@@ -1,6 +1,6 @@
 import { createReview, navigateReview } from './import-review.js';
 import { differences } from './import-differences.js';
-import type { ConfigTarget, DisplayDraft, Operation, ProfilesResult, ResultFor } from '../contracts/ui.js';
+import type { ConfigTarget, DisplayDraft, Operation, ProfileProjectReview, ProfilesResult, ProjectBinding, ResultFor } from '../contracts/ui.js';
 import { t, text, renderMessage, type Language, type LocalizedText } from '../i18n/messages.js';
 import { clip } from '../unicode/index.js';
 import type { Editor } from './draft.js';
@@ -10,9 +10,11 @@ import { BackendError, fileActionFailure, isFileExistsError } from './backend.js
 import { confirmationFacts, itemDetailWindow, wrapItemDetailRows } from './item-detail.js';
 
 type Action = 'edit' | 'activate' | 'save' | 'save_bind' | 'rename' | 'delete' | 'bind' | 'unbind' | 'import' | 'reuse' | 'export';
-type Switch = { target: ConfigTarget; display?: DisplayDraft; from?: string };
+type Switch = { target: ConfigTarget; display?: DisplayDraft; from?: string; project?: ProjectBinding };
+type Mutation = { kind: 'mutation'; payload: Record<string, unknown> };
 type Effect = { kind: 'load' } | { kind: 'switch'; next: Switch; save: boolean } |
-    { kind: 'mutation'; payload: Record<string, unknown> } | { kind: 'import'; path: string } | { kind: 'reuse'; path: string } |
+    Mutation | { kind: 'review-project'; path: string; action: 'bind' | 'unbind'; mutation: Mutation } |
+    { kind: 'import'; path: string } | { kind: 'reuse'; path: string } |
     { kind: 'export'; path: string; name: string; display: DisplayDraft; overwrite: boolean };
 export interface ProfileManager {
     library: ProfilesResult | null;
@@ -28,7 +30,7 @@ export interface ProfileManager {
     field: number;
     candidate: DisplayDraft | null;
     confirmation: Effect | null;
-    confirmedProjectPath: string | null;
+    projectReview: ProfileProjectReview | null;
     next: Switch | null;
     effect: Effect | null;
     message: LocalizedText | null;
@@ -37,7 +39,7 @@ export interface ProfileManager {
 export interface ProfileBackend { request<O extends Operation>(operation: O, payload?: unknown): ResultFor<O> | Promise<ResultFor<O>> }
 export function openProfiles(editor: Editor): void {
     editor.profiles = { library: null, page: 'list', selected: null, projectRoot: null, cursor: 0, listCursor: 0, refreshList: false, detailScroll: 0, action: null, fields: [], field: 0, candidate: null,
-        confirmation: null, confirmedProjectPath: null, next: null, effect: { kind: 'load' }, message: null, uncertain: false };
+        confirmation: null, projectReview: null, next: null, effect: { kind: 'load' }, message: null, uncertain: false };
 }
 /** Open Save as without replacing the caller's unsaved draft. */
 export function saveProfileCopy(editor: Editor, display: DisplayDraft): void {
@@ -71,14 +73,14 @@ function returnToList(e: Editor, restoreSelection = true): void {
     m.detailScroll = 0;
     m.candidate = null;
     m.confirmation = null;
-    m.confirmedProjectPath = null;
+    m.projectReview = null;
     m.next = null;
     m.message = null;
 }
 function startForm(e: Editor, action: Action): void {
     const m = e.profiles!, profile = m.library?.profiles.find(p => p.id === m.selected), project = e.baseline.configuration;
     const path = m.projectRoot ?? (project?.target.kind === 'project' ? project.target.path : project?.project_root ?? '');
-    m.action = action; m.page = 'form'; m.field = 0; m.message = null; m.detailScroll = 0;
+    m.action = action; m.page = 'form'; m.field = 0; m.message = null; m.detailScroll = 0; m.projectReview = null;
     const keys = ['save','rename'].includes(action) ? ['name'] : action === 'save_bind' ? ['name','path'] : ['path'];
     m.fields = keys.map(key => ({ key: key as 'name' | 'path', input: textInput(key === 'name' ? action === 'rename' ? profile?.name ?? '' : '' : ['bind','unbind','save_bind'].includes(action) ? path : 'profile.json') }));
 }
@@ -89,6 +91,10 @@ function switching(e: Editor, next: Switch): void {
     }
     else m.effect = { kind: 'switch', next, save: false };
 }
+function confirm(m: ProfileManager, effect: Effect): void {
+    m.confirmation = effect;
+    m.page = 'confirm'; m.cursor = 1; m.detailScroll = 0; m.message = null;
+}
 function submitForm(e: Editor): void {
     const m = e.profiles!, values = Object.fromEntries(m.fields.map(f => [f.key, f.input.value]));
     const profile = m.library?.profiles.find(p => p.id === m.selected);
@@ -96,16 +102,18 @@ function submitForm(e: Editor): void {
     if (missing !== -1) { m.field = missing; m.message = text('profiles.required'); m.detailScroll = 0; return; }
     if (m.action === 'import' || m.action === 'reuse') { m.effect = { kind: m.action, path: values.path! }; return; }
     if (m.action === 'export' && profile) {
-        m.confirmation = { kind: 'export', path: values.path!, name: profile.name, display: profile.display, overwrite: false };
-    } else {
-        const payload: Record<string, unknown> = { action: m.action === 'save_bind' ? 'save' : m.action, expected_revision: m.library!.revision, overwrite: false };
-        if (m.action === 'save' || m.action === 'save_bind') Object.assign(payload, { name: values.name, display: m.candidate ?? e.draft.display, ...(m.action === 'save_bind' ? { bind_path: values.path } : {}) });
-        if (m.action === 'rename') Object.assign(payload, { id: m.selected, name: values.name });
-        if (m.action === 'bind') Object.assign(payload, { id: m.selected, path: values.path });
-        if (m.action === 'unbind') payload.path = values.path;
-        m.confirmation = { kind: 'mutation', payload };
+        confirm(m, { kind: 'export', path: values.path!, name: profile.name, display: profile.display, overwrite: false });
+        return;
     }
-    m.page = 'confirm'; m.cursor = 1; m.detailScroll = 0; m.message = null; m.confirmedProjectPath = null;
+    const payload: Record<string, unknown> = { action: m.action === 'save_bind' ? 'save' : m.action, expected_revision: m.library!.revision, overwrite: false };
+    if (m.action === 'save' || m.action === 'save_bind') Object.assign(payload, { name: values.name, display: m.candidate ?? e.draft.display, ...(m.action === 'save_bind' ? { bind_path: values.path } : {}) });
+    if (m.action === 'rename') Object.assign(payload, { id: m.selected, name: values.name });
+    if (m.action === 'bind') Object.assign(payload, { id: m.selected, path: values.path });
+    if (m.action === 'unbind') payload.path = values.path;
+    const mutation: Mutation = { kind: 'mutation', payload };
+    if (m.action === 'bind' || m.action === 'save_bind' || m.action === 'unbind')
+        m.effect = { kind: 'review-project', path: values.path!, action: m.action === 'unbind' ? 'unbind' : 'bind', mutation };
+    else confirm(m, mutation);
 }
 
 export function profilesTitle(e: Editor, language: Language): string {
@@ -211,11 +219,13 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
                 if (!selected) { m.message=text('profiles.error.missing',{value:m.selected}); return null; }
                 m.candidate=selected.display; m.page='actions';m.cursor=0;
             }
-        } else if (row.key === 'edit') switching(e, { target: m.projectRoot ? {kind:'project',path:m.projectRoot} : { kind: 'profile', id: m.selected! } });
+        } else if (row.key === 'edit') switching(e, m.projectRoot
+            ? { target: { kind: 'project', path: m.projectRoot }, project: { root: m.projectRoot, profile_id: m.selected! } }
+            : { target: { kind: 'profile', id: m.selected! } });
         else if (row.key === 'activate') switching(e, { target: { kind: 'user' }, display: m.candidate!, from: m.selected ?? undefined });
         else if (row.key === 'delete') {
-            m.action = 'delete'; m.confirmation = { kind: 'mutation', payload: { action: 'delete', id: m.selected, expected_revision: m.library!.revision } };
-            m.page = 'confirm'; m.cursor = 1; m.detailScroll = 0; m.message = null; m.confirmedProjectPath = null;
+            m.action = 'delete'; m.projectReview = null;
+            confirm(m, { kind: 'mutation', payload: { action: 'delete', id: m.selected, expected_revision: m.library!.revision } });
         } else startForm(e, row.key as Action);
     }
     return m.effect ? 'profiles' : null;
@@ -246,6 +256,19 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
             if (copy) startForm(e, 'save');
             m.message = m.uncertain ? text('profiles.review_saved') : null; m.uncertain = false; return;
         }
+        if (effect.kind === 'review-project') {
+            const { project_review: project, ...library } = await backend.request('profiles_read', { project_path: effect.path, project_action: effect.action });
+            if (!permitted()) { m.message = e.compositionError; return; }
+            if (!project) throw new BackendError('profile_path', text('profiles.error.path'));
+            const { payload } = effect.mutation;
+            if (payload.action === 'bind' && !library.profiles.some(profile => profile.id === payload.id))
+                throw new BackendError('profile_missing', text('profiles.error.missing', { value: String(payload.id) }));
+            m.library = library;
+            if (effect.action === 'unbind' && !project.bindings.length) { m.message = text('profiles.unchanged'); return; }
+            m.projectReview = project;
+            confirm(m, { kind: 'mutation', payload: { ...payload, expected_revision: library.revision, project_review_revision: project.revision } });
+            return;
+        }
         if (effect.kind === 'switch') {
             if (effect.save) {
                 if (!e.acceptNumeric()) throw new BackendError('invalid_draft', text('profiles.invalid_draft'));
@@ -257,6 +280,9 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
             if (effect.save) saved = text('profiles.switch_draft_saved');
             const current = await backend.request('read', { target: effect.next.target });
             if(!permitted()) {m.message=e.compositionError;return;}
+            const project = effect.next.project, configuration = current.configuration;
+            if (project && (configuration?.target.kind !== 'project' || configuration.profile_id !== project.profile_id ||
+                configuration.project_root !== project.root)) throw new BackendError('profile_conflict', text('profiles.error.conflict'));
             e.committed(current);
             e.replaceDraft(current.draft);
             if (effect.next.display) e.replaceDraft({ ...current.draft, display: JSON.parse(JSON.stringify(effect.next.display)) as DisplayDraft });
@@ -288,7 +314,7 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
                 : m.action === 'unbind' ? 'profiles.binding_removed' : 'profiles.saved');
             if (effect.payload.bind_path && typeof effect.payload.bind_path === 'string') {
                 const host = e.draft.host;
-                const current = await backend.request('read', { target: { kind: 'project', path: effect.payload.bind_path } });
+                const current = await backend.request('read', { target: { kind: 'project', path: m.projectReview?.root ?? effect.payload.bind_path } });
                 if (!permitted()) { complete(saved); return; }
                 e.committed(current); e.replaceDraft({ ...current.draft, host });
                 if (e.modified) saved = text('profiles.saved_with_pending', { saved });
@@ -310,13 +336,12 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
             complete(text('profiles.saved_refresh_failed', { saved, detail: failure }));
             return;
         }
+        if (effect.kind === 'switch' && !savingDisplay && code === 'profile_conflict') { complete(failure); return; }
         const replace = effect.kind === 'mutation' && (code === 'profile_bound' || code === 'profile_duplicate' && m.action !== 'rename')
             || effect.kind === 'export' && isFileExistsError(error);
         if (replace) {
             m.confirmation = effect.kind === 'mutation' ? { ...effect, payload: { ...effect.payload, overwrite: true } }
                 : effect.kind === 'export' ? { ...effect, overwrite: true } : null;
-            const resolved = error instanceof BackendError ? error.localization?.params.value : null;
-            if (code === 'profile_bound' && typeof resolved === 'string') m.confirmedProjectPath = resolved;
             m.page = 'confirm'; m.cursor = 1; m.detailScroll = 0; m.message = text('profiles.overwrite');
         } else {
             m.uncertain = !savingDisplay && writing && !['profile_conflict','profile_referenced','profile_invalid','profile_name','profile_path','ownership_mismatch','configuration_conflict','invalid_request','profile_size'].includes(code);
@@ -329,6 +354,9 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
                 if (effect.kind === 'mutation' && m.action === 'rename' && code === 'profile_duplicate') {
                     m.uncertain = false;
                     m.page = 'form'; m.field = 0; m.confirmation = null;
+                }
+                if (effect.kind === 'mutation' && m.projectReview && ['profile_conflict', 'profile_path'].includes(code)) {
+                    m.page = 'form'; m.field = m.fields.length - 1; m.confirmation = null; m.projectReview = null;
                 }
                 m.message = failure;
                 if (m.page === 'confirm') m.cursor = 1;
@@ -359,8 +387,7 @@ function projectRoots(m: ProfileManager, id: string | null | undefined): string[
 function switchDetails(e: Editor, language: Language): string[] {
     const m = e.profiles!, next = m.next!, target = next.target, current = e.baseline.configuration;
     const defaultName = t('profiles.user', language);
-    const id = target.kind === 'profile' ? target.id : target.kind === 'project'
-        ? m.library?.bindings.find(binding => binding.root === target.path)?.profile_id : null;
+    const id = target.kind === 'profile' ? target.id : next.project?.profile_id;
     const source = m.library?.profiles.find(profile => profile.id === next.from)?.name;
     const name = m.library?.profiles.find(profile => profile.id === id)?.name ?? defaultName;
     const currentRoots = current?.shared_projects ?? [];
@@ -381,10 +408,14 @@ function confirmationDetails(m: ProfileManager, language: Language): { facts: st
         tr(effect.overwrite ? 'confirm_export_replace' : 'confirm_export_new')], roots: [] };
     if (effect?.kind !== 'mutation') return { facts: [], roots: [] };
     const { payload } = effect;
-    const path = m.confirmedProjectPath ?? payload.bind_path ?? payload.path;
-    const binding = m.library?.bindings.find(row => row.root === path);
+    const path = m.projectReview?.root ?? payload.bind_path ?? payload.path;
+    const binding = m.projectReview?.bindings[0];
+    if (m.action === 'unbind') {
+        const names = [...new Set(m.projectReview?.bindings.map(row => m.library?.profiles.find(profile => profile.id === row.profile_id)?.name ?? row.profile_id))];
+        return { facts: [tr('confirm_scheme', { name: names.join(' · ') }), tr('confirm_project', { path }), tr('confirm_unbind_scope')], roots: [] };
+    }
     const named = typeof payload.name === 'string' ? payload.name.trim().normalize('NFC') : null;
-    const existingId = m.action === 'unbind' ? binding?.profile_id : payload.id;
+    const existingId = payload.id;
     const existing = m.library?.profiles.find(row => typeof existingId === 'string' ? row.id === existingId : row.name === named);
     const name = named ?? existing?.name;
     const roots = projectRoots(m, existing?.id);
@@ -392,11 +423,10 @@ function confirmationDetails(m: ProfileManager, language: Language): { facts: st
         ...(name ? [tr('confirm_scheme', { name })] : []),
         ...(typeof path === 'string' ? [tr('confirm_project', { path })] : []),
     ];
-    if (m.action === 'unbind') return { facts: [...facts, tr('confirm_unbind_scope')], roots: [] };
     if (typeof path === 'string') {
         const old = m.library?.profiles.find(profile => profile.id === binding?.profile_id);
         facts.push(tr('confirm_bind_scope'));
-        if (old?.name && old.id !== existing?.id) facts.push(tr('confirm_current_binding', { name: old.name }));
+        if (binding && binding.profile_id !== existing?.id) facts.push(tr('confirm_current_binding', { name: old?.name ?? binding.profile_id }));
         if (payload.overwrite) facts.push(tr('confirm_bind_replace'));
     }
     if (m.action === 'rename') {

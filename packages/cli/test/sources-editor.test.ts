@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Editor } from '@fbincon/statusline-core/editor/draft';
 import { openSources, performSourceAction, sourceActions, sourcesControls, sourcesKey, sourcesView } from '@fbincon/statusline-core/editor/source-manager';
 import { textInput } from '@fbincon/statusline-core/editor/text-input';
-import { parseResponse, requestText } from '@fbincon/statusline-core/editor/backend';
+import { BackendError, parseResponse, requestText } from '@fbincon/statusline-core/editor/backend';
 import { newInstance } from '@fbincon/statusline-core/editor/instances';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { t as translate } from '@fbincon/statusline-core/i18n/messages';
@@ -29,6 +29,7 @@ test('shared source editor creates, reviews, binds and unbinds in the registered
         const node=newInstance('external-value',editor.draft.display.instances);editor.draft.display.instances.push(node);
         openSources(editor);await performSourceAction(editor,backend);
         const manager = editor.sources!;
+        const emptyRevision = manager.library!.revision;
         async function press(key: string, ctrl = false) {
             if (sourcesKey(editor, { key, ctrl }, language, 32, 8)) await performSourceAction(editor, backend);
         }
@@ -92,5 +93,41 @@ test('shared source editor creates, reviews, binds and unbinds in the registered
         await action('edit');
         assert.equal(editor.sources!.fields.find(field=>field.key==='project')?.input.value,'');
         editor.sources!.effect='close';await performSourceAction(editor,backend);assert.equal(editor.sources,null);
+
+        if (language !== 'en' && language !== 'zh-CN') continue;
+        const registryPath = join(configDir, 'claude-statusline-sources.json');
+        const registryBytes = readFileSync(registryPath);
+        const registryMode = statSync(registryPath).mode;
+        for (const surface of ['native', 'terminal'] as const) {
+            const duplicateEditor = new Editor(backend.request('describe'), backend.request('read'), surface);
+            openSources(duplicateEditor);
+            await performSourceAction(duplicateEditor, backend);
+            const form = duplicateEditor.sources!;
+            for (const key of ['down', 'enter', 'enter', 'tab']) sourcesKey(duplicateEditor, { key }, language, 32, 8);
+            assert.equal(form.page, 'form');
+            assert.equal(form.fields[form.cursor]?.key, 'path');
+            form.fields.find(field => field.key === 'id')!.input = textInput('queue');
+            form.fields.find(field => field.key === 'path')!.input = textInput(sourceFile);
+            form.fields.find(field => field.key === 'name')!.input = textInput('Unsaved source name');
+            const fieldsBefore = structuredClone(form.fields);
+            assert.equal(sourcesKey(duplicateEditor, { key: 's', ctrl: true }, language, 32, 8), 'sources');
+            await performSourceAction(duplicateEditor, backend);
+            assert.equal(form.page, 'form');
+            assert.deepEqual(form.fields, fieldsBefore);
+            assert.equal(form.fields[form.cursor]?.key, 'id');
+            assert.equal(form.message?.key, 'sources.field_error');
+            assert.deepEqual(form.message?.params.reason, { key: 'sources.error.duplicate_id', params: { sourceField: 'id' },
+                fallback: translate('sources.error.duplicate_id') });
+            assert(sourcesView(duplicateEditor, language, 32, 8).some(row => row.selected && row.text.includes('queue')));
+        }
+        const current = backend.request('sources_read');
+        const repeatedAdd = (revision: string) => backend.request('sources_apply', { action: 'add', id: 'queue', expected_revision: revision,
+            source: current.sources[0] });
+        assert.throws(() => repeatedAdd(current.revision), error => error instanceof BackendError && error.code === 'conflict' &&
+            error.localization?.key === 'sources.error.duplicate_id' && error.localization.params.sourceField === 'id');
+        assert.throws(() => repeatedAdd(emptyRevision), error => error instanceof BackendError && error.code === 'conflict' &&
+            error.localization?.key === 'sources.error.conflict' && error.localization.params.sourceField === undefined);
+        assert.deepEqual(readFileSync(registryPath), registryBytes);
+        assert.equal(statSync(registryPath).mode, registryMode);
     }
 });

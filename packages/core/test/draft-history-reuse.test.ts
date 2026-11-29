@@ -17,7 +17,7 @@ import { DEFAULT_HOST } from '../src/config/draft.js';
 import { nodes } from '../src/editor/instances.js';
 import { ITEMS } from '../src/config/catalog.js';
 import { text } from '../src/i18n/messages.js';
-import type { ConfigTarget, DescribeResult, Draft, ReadResult, Operation, ResultFor, SourceDefinition } from '../src/contracts/ui.js';
+import type { ConfigTarget, DescribeResult, Draft, ReadResult, ResolvedConfiguration, Operation, ResultFor, SourceDefinition } from '../src/contracts/ui.js';
 
 const draft = (): Draft => ({ display:defaultDisplay(),host:{...DEFAULT_HOST} });
 const read = (d=draft(), revision='0'.repeat(64)):ReadResult => ({draft:d,revision,installed:true,installation:{},backend_version:'test',capabilities:{} as ReadResult['capabilities']});
@@ -51,6 +51,43 @@ test('definitive save conflicts retain scoped drafts and history without requiri
     assert.deepEqual(e.draft,candidate);assert.equal(JSON.stringify(e.baseline),baseline);assert.equal(JSON.stringify(e.history),history);
     assert(e.canMutateDraft());assert(e.undo());assert.deepEqual(e.draft,initial);
   }
+});
+test('save readback keeps a project draft when the matching content came from another target', () => {
+  const configuration: ResolvedConfiguration = { target: { kind: 'project', path: '/project/sub' }, profile_id: 'current',
+    profile_name: 'Current scheme', project_root: '/project', reason: 'profile', shared_projects: ['/project'] };
+  const cases: Partial<ResolvedConfiguration>[] = [
+    { profile_id: 'other', profile_name: 'Other scheme' },
+    { project_root: '/project/sub' },
+    { target: { kind: 'project', path: '/elsewhere' } },
+  ];
+  for (const changed of cases) {
+    const e = editor();
+    e.baseline.configuration = configuration;
+    const next = copyDraft(e.draft);
+    next.host.padding = 5;
+    assert(e.commitDraft(next));
+    const before = JSON.stringify(e.baseline), history = JSON.stringify(e.history);
+    const submitted = e.beginSave();
+    e.saveFailed('io_error');
+    assert.equal(e.reconcileSave({ ...read(submitted.draft, '1'.repeat(64)), configuration: { ...configuration, ...changed } }), 'target_changed');
+    assert.equal(e.saveState, 'idle');
+    assert.equal(e.pendingSave, null);
+    assert.equal(JSON.stringify(e.baseline), before);
+    assert.equal(JSON.stringify(e.history), history);
+    assert.deepEqual(e.draft, next);
+  }
+  const e = editor();
+  e.baseline.configuration = configuration;
+  const next = copyDraft(e.draft);
+  next.host.padding = 5;
+  assert(e.commitDraft(next));
+  const submitted = e.beginSave();
+  e.saveFailed('io_error');
+  assert.equal(e.reconcileSave({ ...read(submitted.draft, '1'.repeat(64)), configuration: {
+    ...configuration, profile_name: 'Renamed scheme', shared_projects: ['/project', '/shared'],
+  } }), 'saved');
+  assert.equal(e.baseline.configuration?.profile_id, 'current');
+  assert.equal(e.history.undo.length, 0);
 });
 test('history bounds, no-op edits and numeric confirmation/cancellation retain logical action boundaries',()=>{
   const e=editor();for(let i=0;i<105;i++){const d=copyDraft(e.draft);d.host.padding=i%2;e.commitDraft(d);}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setup } from './final-support.js';
 import { Session } from '@fbincon/statusline-tui/session';
@@ -13,6 +13,7 @@ import { LANGUAGES, t as translate } from '@fbincon/statusline-core/i18n/message
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
 import { ProfileService } from '../src/config/profiles.js';
 import { allFiles } from './runtime-support.js';
+import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 
 test('scoped editor save conflicts retain draft/history and winning files until an explicit reviewed retry', async t => {
     for (const kind of ['user','profile','project'] as const) {
@@ -112,6 +113,9 @@ test('scheme form paste stays text, duplicate overwrite is explicit, and activat
 
 test('save and bind shows both targets, cancels without writes and saves without consuming user-level drafts', async t => {
     const f = setup(t, true), service = new ProfileService(f.service);
+    const project = join(f.root, 'project'), alias = join(f.root, 'alias');
+    mkdirSync(project);
+    symlinkSync(project, alias, 'junction');
     const backend: Backend = { request(operation, payload = {}) {
         const response = f.protocol.handle(requestText(operation, payload));
         return parseResponse(operation, { exitCode: response.status, stdout: JSON.stringify(response.response), stderr: '' });
@@ -128,12 +132,13 @@ test('save and bind shows both targets, cancels without writes and saves without
         await key('New scheme', { paste: true });
         await key('enter');
         await key('u', { ctrl: true });
-        await key(f.root, { paste: true });
+        await key(alias, { paste: true });
         await key('enter');
         assert.equal(editor.profiles?.page, 'confirm');
         assert(text().includes(translate('profiles.confirm_scheme', 'en', { name: 'New scheme' })));
         assert(text().includes(translate('profiles.confirm_project', 'en', { path: '' }).trim()));
-        assert.equal(editor.profiles?.fields[1]?.input.value, f.root);
+        assert.equal(editor.profiles?.projectReview?.root, realpathSync.native(project));
+        assert.equal(editor.profiles?.fields[1]?.input.value, alias);
     };
     const initial = allFiles(f.root);
     await key('o', { ctrl: true });
@@ -148,11 +153,112 @@ test('save and bind shows both targets, cancels without writes and saves without
     await key('enter');
     assert.equal(service.read().profiles[0]?.name, 'New scheme');
     assert.equal(service.read().bindings[0]?.profile_id, service.read().profiles[0]?.id);
+    assert.equal(service.read().bindings[0]?.root, realpathSync.native(project));
     assert.equal(editor.baseline.configuration?.target.kind, 'project');
     assert.equal(editor.draft.host.hide_vim_mode_indicator, true);
     assert.equal(editor.modified, true);
     assert.equal(editor.profiles?.message?.key, 'profiles.saved_with_pending');
     assert.equal(f.display().statusline_language, 'en');
+});
+
+test('binding reviews show the actual project and scheme and refuse a moved alias before writing', async t => {
+    const f = setup(t, true), service = new ProfileService(f.service);
+    const first = join(f.root, 'First project'), second = join(f.root, 'Second project'), alias = join(f.root, 'Alias');
+    mkdirSync(first); mkdirSync(second);
+    symlinkSync(first, alias, 'junction');
+    for (const [name, bind_path] of [['First scheme', first], ['Second scheme', second]])
+        service.mutate({ action: 'save', name, display: defaultDisplay(), bind_path, expected_revision: service.read().revision });
+    const backend: Backend = { request(operation, payload = {}) {
+        const response = f.protocol.handle(requestText(operation, payload));
+        return parseResponse(operation, { exitCode: response.status, stdout: JSON.stringify(response.response), stderr: '' });
+    } };
+    const session = await Session.open(backend, 'en'), e = session.state.editor;
+    const key = (key: string, extra = {}) => session.key({ key, ...extra }, 64, 18);
+    const keys = async (...sequence: string[]) => { for (const k of sequence) await key(k); };
+    const text = () => frame(session.state, 64, 18).rows.map(row => row.map(span => span.text).join('')).join('\n');
+    const inputAlias = async () => { await key('u', { ctrl: true }); await key(alias, { paste: true }); await key('enter'); };
+    const before = allFiles(f.root);
+    await key('o', { ctrl: true });
+    await keys('down', 'down', 'enter', 'down', 'down', 'down', 'down', 'enter');
+    await inputAlias();
+    assert.equal(e.profiles?.projectReview?.root, realpathSync.native(first));
+    assert.match(text(), /Scheme: Second scheme/u);
+    assert.match(text(), /First scheme/u);
+    assert.deepEqual(allFiles(f.root), before);
+    await key('enter');
+    assert.deepEqual(allFiles(f.root), before, 'Cancel did not write configuration');
+
+    await keys('end', 'up', 'enter');
+    await inputAlias();
+    assert.equal(e.profiles?.projectReview?.root, realpathSync.native(first));
+    assert.match(text(), /Scheme: First scheme/u);
+    assert.match(text(), /Project: /u);
+    assert.deepEqual(allFiles(f.root), before);
+    removeTree(alias);
+    assert.equal(existsSync(alias), false);
+    symlinkSync(second, alias, 'junction');
+    await keys('up', 'enter');
+    assert.equal(e.profiles?.page, 'form');
+    assert.equal(e.profiles?.fields[0]?.input.value, alias);
+    assert.equal(e.profiles?.message?.key, 'profiles.error.conflict');
+    assert.deepEqual(allFiles(f.root), before, 'The stale approval changed no files');
+
+    await key('enter');
+    assert.equal(e.profiles?.projectReview?.root, realpathSync.native(second));
+    assert.match(text(), /Scheme: Second scheme/u);
+    await keys('up', 'enter');
+    assert.deepEqual(service.read().bindings.map(binding => binding.root), [realpathSync.native(first)]);
+});
+
+test('a rebound project cannot replace the current draft after a reviewed switch', async t => {
+    for (const save of [false, true]) {
+        const f = setup(t, true), service = new ProfileService(f.service);
+        const project = join(f.root, 'project');
+        mkdirSync(project);
+        service.mutate({ action: 'save', name: 'Original target', display: defaultDisplay(), bind_path: project, expected_revision: service.read().revision });
+        const incoming = service.mutate({ action: 'save', name: 'Other target', display: defaultDisplay(), expected_revision: service.read().revision });
+        const other = incoming.profiles.find(profile => profile.name === 'Other target')!;
+        const rebind = () => service.mutate({ action: 'bind', path: project, id: other.id, overwrite: true, expected_revision: service.read().revision });
+        let writes = 0;
+        const backend: Backend = { request(operation, payload = {}) {
+            if (operation === 'read' && Object.keys(payload as object).length === 0) payload = { target: { kind: 'user' } };
+            const response = f.protocol.handle(requestText(operation, payload));
+            const result = parseResponse(operation, { exitCode: response.status, stdout: JSON.stringify(response.response), stderr: '' });
+            if (operation === 'apply') { writes++; if (save) rebind(); }
+            return result;
+        } };
+        const session = await Session.open(backend, 'en'), e = session.state.editor;
+        const proposed = copyDraft(e.draft);
+        proposed.display.statusline_language = 'ko';
+        e.commitDraft(proposed);
+        const originalHistory = JSON.stringify(e.history);
+        await session.key({ key: 'o', ctrl: true }, 64, 18);
+        for (const key of ['down', 'down', 'down', 'enter', 'enter']) await session.key({ key }, 64, 18);
+        assert.equal(e.profiles?.page, 'dirty');
+        const review = frame(session.state, 64, 18).rows.map(row => row.map(span => span.text).join('')).join('\n');
+        assert.match(review, /To \(1 projects\): Original target/u);
+        if (!save) rebind();
+        const before = allFiles(f.root);
+        await session.key({ key: 'up' }, 64, 18);
+        if (save) await session.key({ key: 'up' }, 64, 18);
+        await session.key({ key: 'enter' }, 64, 18);
+        assert.equal(e.profiles?.page, 'list');
+        assert.equal(e.baseline.configuration?.target.kind, 'user');
+        assert.equal(e.profiles?.message?.key, save ? 'profiles.saved_refresh_failed' : 'profiles.error.conflict');
+        if (save) {
+            const result = frame(session.state, 64, 18).rows.map(row => row.map(span => span.text).join('')).join('\n');
+            assert.match(result, /Current draft saved\./u);
+        }
+        else {
+            assert.deepEqual(allFiles(f.root), before);
+            assert.equal(JSON.stringify(e.history), originalHistory);
+        }
+        assert.deepEqual(e.draft, proposed);
+        assert.equal(e.modified, !save);
+        assert.equal(writes, Number(save));
+        assert.equal(f.display().statusline_language, save ? 'ko' : 'en');
+        assert.equal(service.readTarget({ kind: 'project', path: project }).configuration.profile_id, other.id);
+    }
 });
 
 test('a real occupied scheme export path opens an explicit replacement confirmation', async t => {

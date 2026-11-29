@@ -586,13 +586,21 @@ function isConfiguration(value: unknown): boolean {
 function isProfiles(value: Record<string, unknown>): boolean {
   if (value.version !== 1 || !text(value.revision) || !/^[a-f0-9]{64}$/u.test(value.revision) ||
       !Array.isArray(value.profiles) || !Array.isArray(value.bindings) || value.profiles.length > 128 || value.bindings.length > 512) return false;
-  const ids = new Set<string>(), names = new Set<string>(), roots = new Set<string>();
-  return value.profiles.every(p => {
+  const ids = new Set<string>(), names = new Set<string>(), roots = new Map<string, string>();
+  const valid = value.profiles.every(p => {
     if (!object(p) || !exact(p,['id','name','display']) || !text(p.id) || !text(p.name) || ids.has(p.id) || names.has(p.name) || !displayDraft(p.display)) return false;
     ids.add(p.id); names.add(p.name); return true;
   }) && value.bindings.every(b => {
     if (!object(b) || !exact(b,['root','profile_id']) || !text(b.root) || !text(b.profile_id) || roots.has(b.root)) return false;
-    roots.add(b.root); return true;
+    roots.set(b.root, b.profile_id); return true;
+  });
+  const review = value.project_review;
+  if (!valid || review === undefined) return valid;
+  if (!object(review) || !exact(review, ['root', 'revision', 'bindings']) || !text(review.root) || !review.root ||
+      !text(review.revision) || !/^[a-f0-9]{64}$/u.test(review.revision) || !Array.isArray(review.bindings) || review.bindings.length > roots.size) return false;
+  return review.bindings.every(binding => {
+    if (!exact(binding, ['root', 'profile_id']) || !text(binding.root) || !text(binding.profile_id) || roots.get(binding.root) !== binding.profile_id) return false;
+    roots.delete(binding.root); return true;
   });
 }
 function isTaskDetails(value: Record<string, unknown>): boolean {

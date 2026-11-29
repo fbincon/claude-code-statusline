@@ -19398,6 +19398,20 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "b5eb045b2766e9e00c4919d534e65168e36576d8fed2948a5d9c193b4b9575c3"
+    },
+    "sources.error.duplicate_id": {
+      "source": "b8a658df98346b18f60587541830c8f3daca37d924d877a6fc587dbf41d5e8e4",
+      "translation": "3b000007a9147f3b090b2e8ddc71aa7ebd1e249a6b34c134d3afa9ee77e4c122",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "aa0520d7c37a7cca6b6c762165b45c32847d931a70953ad48fdc15c1195cc2d1"
+    },
+    "editor.target_changed": {
+      "source": "a7d7e56b35a6581fff340ec157e4856681a60fb3b3816a8952e398e34074b46b",
+      "translation": "2dde005112f4df96c3b3a62e35414b014022a679467eebf09c57795a2604c5f0",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "f891a24c23cbc5c68852f90cf44daf69ab8bb03c56cc67763691426d411a9af6"
     }
   }
 }

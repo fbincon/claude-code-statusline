@@ -1,7 +1,7 @@
 import { unboundDisplay } from '@fbincon/statusline-core/extensions/portable';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { ConfigTarget, DisplayDraft, ProfileCollection, ProfilesResult } from '@fbincon/statusline-core/contracts/ui';
+import type { ConfigTarget, DisplayDraft, ProfileCollection, ProfileProjectReview, ProfilesResult } from '@fbincon/statusline-core/contracts/ui';
 import { CONFIG_FILENAME, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { validateDraft } from '@fbincon/statusline-core/config/draft';
 import { configTarget, findProfile, profileName, profileError, PROFILES_FILENAME, MAX_PROFILES_BYTES, validateProfiles, importProfile, PROFILE_FORMAT, PROFILE_VERSION } from '@fbincon/statusline-core/config/profiles';
@@ -20,6 +20,17 @@ import { commit } from '../recovery/files.js';
 import { assertClear } from '../recovery/journal.js';
 import { exportBytes } from './transfer.js';
 import { configuredAgentRows } from './agent-rows.js';
+
+function projectReview(raw: unknown, action: 'bind' | 'unbind', collection: ProfileCollection): ProfileProjectReview {
+    if (typeof raw !== 'string' || !raw.trim() || /[\p{Cc}\p{Cs}]/u.test(raw)) return profileError('path');
+    const path = explicitProjectPath(raw), canonical = projectPaths.canonical(path);
+    if (action === 'bind' && !canonical) return profileError('path');
+    const root = canonical ?? path;
+    const matches = collection.bindings.filter(binding => binding.root === (action === 'unbind' ? path : root) ||
+        canonical !== null && projectPaths.canonical(binding.root) === canonical);
+    const bindings = action === 'bind' ? matches.slice(0, 1) : matches;
+    return { root, bindings, revision: revision({ root, bindings }) };
+}
 
 /** This changes only our display callback, never collection or Claude preferences. */
 export function profileRowsSettings(service: ConfigurationService, settings: Record<string, unknown>, display: DisplayDraft, collection: ProfileCollection): Record<string, unknown> {
@@ -56,6 +67,10 @@ export class ProfileService {
     read(): ProfilesResult {
         const loaded = this.load();
         return { ...loaded.collection, revision: loaded.revision };
+    }
+    reviewProject(path: unknown, action: 'bind' | 'unbind'): ProfilesResult {
+        const library = this.read();
+        return { ...library, project_review: projectReview(path, action, library) };
     }
     readTarget(value?: unknown) {
         const parsed = configTarget(value), target = parsed.kind === 'project' ? { ...parsed, path: explicitProjectPath(parsed.path) } : parsed, loaded = this.load();
@@ -101,7 +116,9 @@ export class ProfileService {
     }
     mutate(payload: unknown): ProfilesResult {
         if (!object(payload) || typeof payload.action !== 'string' || typeof payload.expected_revision !== 'string' ||
-            !Object.keys(payload).every(k => ['action','expected_revision','name','id','display','overwrite','path','profile_id','bind_path'].includes(k))) return profileError('invalid');
+            !Object.keys(payload).every(k => ['action','expected_revision','name','id','display','overwrite','path','profile_id','bind_path','project_review_revision'].includes(k)) ||
+            payload.project_review_revision !== undefined && (typeof payload.project_review_revision !== 'string' ||
+                !/^[a-f0-9]{64}$/u.test(payload.project_review_revision))) return profileError('invalid');
         return this.service.io.lock(this.service.context.configDir, () => {
             assertClear(this.service.context.configDir);
             const loaded = this.load();
@@ -109,11 +126,14 @@ export class ProfileService {
             const collection = clone(loaded.collection);
             let display = loaded.display;
             const selected = () => findProfile(collection, typeof payload.id === 'string' ? payload.id : '');
+            const checkProject = (path: unknown, action: 'bind' | 'unbind') => {
+                const project = projectReview(path, action, collection);
+                if (payload.project_review_revision !== undefined && payload.project_review_revision !== project.revision)
+                    return profileError('conflict');
+                return project;
+            };
             const bind = (raw: unknown, id: string, replace: boolean) => {
-                if (typeof raw !== 'string' || !raw.trim()) profileError('path');
-                const root = projectPaths.canonical(explicitProjectPath(raw as string));
-                if (!root) return profileError('path');
-                const existing = collection.bindings.find(b => b.root === root || projectPaths.canonical(b.root) === root);
+                const { root, bindings: [existing] } = checkProject(raw, 'bind');
                 if (existing && existing.profile_id !== id && !replace) profileError('bound', root);
                 if (existing) existing.profile_id = id;
                 else collection.bindings.push({ root, profile_id: id });
@@ -142,9 +162,8 @@ export class ProfileService {
                 case 'activate': display = clone(selected().display); break;
                 case 'bind': bind(payload.path, selected().id, payload.overwrite === true); break;
                 case 'unbind': {
-                    if (typeof payload.path !== 'string' || !payload.path) profileError('path');
-                    const path = explicitProjectPath(payload.path as string), canonical = projectPaths.canonical(path);
-                    collection.bindings = collection.bindings.filter(b => b.root !== path && (!canonical || projectPaths.canonical(b.root) !== canonical));
+                    const removed = new Set(checkProject(payload.path, 'unbind').bindings);
+                    collection.bindings = collection.bindings.filter(binding => !removed.has(binding));
                     break;
                 }
                 default: return profileError('invalid');

@@ -43,10 +43,24 @@ export async function sourcesJourney(j: EditorJourney, existing: boolean): Promi
     const saved = snapshot(displayPath);
     const savedComponent = () => (JSON.parse(readFileSync(displayPath, 'utf8')) as Draft['display']).instances.find(node => node.id === componentId);
 
+    if (j.external) j.resize(64, 18);
     await j.key('\x19', 'Ctrl+Y opens sources');
     await captureWhen(j, 'source-list', tr('title'), tr('add'), existing ? sourceId : tr('empty'));
     if (existing) {
         assert.equal(definition()?.enabled, false);
+        const beforeDuplicate = snapshot(registryPath);
+        await open(j, tr('add'));
+        await open(j, tr('json'));
+        await j.key(sourceId, 'enter an ID already in use');
+        await j.key('\t', 'move to the required path');
+        await j.key(join(j.project, jsonFile), 'enter a valid isolated JSON file path');
+        await j.key('\x13', 'submit the duplicate ID');
+        const duplicate = clip(tr('error.duplicate_id'), 34, '');
+        await j.until(screen => j.selected(tr('field.id')) && screen.includes(duplicate), 'duplicate ID focuses the ID field with its own reason');
+        j.frame('json-duplicate-id');
+        assert.deepEqual(snapshot(registryPath), beforeDuplicate);
+        await j.key(back, 'leave the duplicate source form');
+        await j.key(back, 'return to the unchanged source list');
         await open(j, sourceId);
     } else {
         assert.equal(snapshot(registryPath), null);
@@ -74,7 +88,6 @@ export async function sourcesJourney(j: EditorJourney, existing: boolean): Promi
     assert(!j.read().includes(tr('checks')));
     assert(!j.read().includes(tr('cancel')));
 
-    if (j.external) j.resize(64, 18);
     await captureWhen(j, 'disabled-source-compact', sourceId, tr('disabled'), tr('review'));
     const disabled = snapshot(registryPath);
     await j.key(enter, 'review the exact disabled definition');

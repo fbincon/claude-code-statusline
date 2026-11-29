@@ -308,9 +308,10 @@ async function reconcile(
       state.view.error = '';
     } else {
       state.saveOutcome = 'refused';
-      setMessage(state.view, "error", localizedText("native.hooks.register.configuration_conflict_saved_configuration_differs_discard_the_draft"));
+      setMessage(state.view, "error", localizedText(outcome === 'target_changed' ? 'editor.target_changed'
+        : 'native.hooks.register.configuration_conflict_saved_configuration_differs_discard_the_draft'));
     }
-      state.view.uncertain = false;
+    state.view.uncertain = false;
   } catch (failure) {
     if (state.epoch === saving) {
       const error = processFailure(failure);

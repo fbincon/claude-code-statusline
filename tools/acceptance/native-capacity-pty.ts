@@ -128,7 +128,7 @@ function assertShortcutHelp(screen: Capture): void {
     assert(top >= 0 && bottom > top, 'Shortcut content must have a frame');
     const body = lines.slice(top + 1, bottom);
     assert(body.some(line => line.includes('─ Editor and draft ─')), 'Shortcut group divider is inside the frame');
-    assert(body.some(line => /OPTION +(?:VALUE|ACTIVE KEY +DEFAULT KEY)/u.test(line)), 'Shortcut columns are inside the frame');
+    assert(body.some(line => /OPTION +ACTIVE KEY/u.test(line)), 'Shortcut columns are inside the frame');
     for (const label of ['Save shortcuts', 'Restore all defaults', 'Read saved'])
         assert(body[0]?.includes('[' + label + ']'), 'Shortcut button is at the top of the frame: ' + label);
     assert.match(body.at(-1) ?? '', /Terminal (?:Ctrl\+S|Z) \[Ctrl\+S\] · Client (?:S|Z) \[S\]/u,
@@ -743,7 +743,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 assertShortcutHelp(help);
                 resize(32, 12);
                 await wait('save row and two column headings survive a resize to 32×12', text =>
-                    /OPTION +VALUE/u.test(text) && /› Save display +Z/u.test(text) &&
+                    /OPTION +ACTIVE KEY/u.test(text) && /› Save display +Z/u.test(text) &&
                     ['[Save]', '[Defaults]', '[Reload]', 'Tab to actions'].every(value => text.includes(value)));
                 tty.send('\t\x1b[C');
                 await wait('compact Restore defaults button has focus', text => text.includes('›[Defaults]') && text.includes('Tab to list'));

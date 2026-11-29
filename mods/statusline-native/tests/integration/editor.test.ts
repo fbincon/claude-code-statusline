@@ -378,6 +378,43 @@ test('unknown saves require read reconciliation before retry or close', {timeout
   await ui.unmount();
 });
 
+test('Native save readback reports the changed project binding and keeps the submitted draft', {timeoutMs: 20000}, async ($, on) => {
+  const fixture = setup(on);
+  const target = { kind: 'project', path: START.cwd } as const;
+  const configuration = { target, profile_id: 'a', profile_name: 'Scheme A', project_root: START.cwd, reason: 'profile', shared_projects: [START.cwd] };
+  const stored = readResult(fixture.store.draft);
+  let submitted: typeof stored.draft | undefined;
+  fixture.behavior.process = (request, next) => {
+    if (request.operation === 'apply') {
+      expect(request.payload.target).toEqual(target);
+      expect(request.payload.expected_revision).toBe(stored.revision);
+      submitted = request.payload.draft;
+      return { value: output('{') };
+    }
+    if (request.operation !== 'read') return next();
+    expect(request.payload).toEqual({ target });
+    if (!submitted) return { value: reply({ ...stored, configuration }) };
+    return { value: reply({ ...stored, draft: submitted, revision: '1'.repeat(64),
+      configuration: { ...configuration, profile_id: 'b', profile_name: 'Scheme B' } }) };
+  };
+  await $.session.start(START);
+  await $.command.run(RUN);
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 100 } });
+  await keys(ui, ' ');
+  const attempted = previewDraft(fixture);
+  const reads = () => fixture.calls.filter(call => call.operation === 'read').length;
+  const before = reads();
+  await keys(ui, 's', 'k');
+  const body = await visibleText(ui);
+  expect(body).toContain('The save target changed.');
+  expect(body).toContain('Configure Status Line *');
+  expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(1);
+  expect(reads()).toBe(before + 1);
+  expect(previewDraft(fixture)).toEqual(attempted);
+  expect(fixture.store.draft).toEqual(stored.draft);
+  await ui.unmount();
+});
+
 for (const code of ['configuration_conflict','profile_conflict'])
 test(`${code} retains the draft; explicit reload reads external changes`, {timeoutMs: 20000}, async ($, on) => {
   const fixture = setup(on);

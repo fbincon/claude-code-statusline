@@ -81,8 +81,10 @@ export class SourceService {
             let binding: SourceReference | undefined;
             const id = sourceField('id', () => sourceId(value.id)), selected = state.sources.find(s => s.id === id);
             if (value.action === 'add' || value.action === 'edit') {
-                if (!object(value.source) || (value.action === 'add' ? selected !== undefined : selected === undefined))
+                if (!object(value.source) || (value.action === 'edit' && !selected))
                     sourceError('conflict');
+                if (value.action === 'add' && selected)
+                    throw new ConfigError('sources.error.duplicate_id', { sourceField: 'id' }, 'conflict');
                 const spec = value.source, settings = spec.settings;
                 const useDefaultBranch = value.action === 'add' && spec.kind === 'github' && object(settings) && !Object.hasOwn(settings, 'branch');
                 const source = this.canonical(definition({ ...spec, settings: useDefaultBranch ? { ...settings, branch: null } : settings, id, enabled: false, revision: randomUUID() }));

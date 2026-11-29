@@ -72,12 +72,14 @@ export async function workflowJourney(j: EditorJourney): Promise<void> {
     await j.key(profile, 'type the proposed scheme name');
     await j.key(enter, 'focus the project path');
     await j.key(clear, 'clear the default project path');
-    await j.key(project, 'enter the intended project path');
+    await j.key('audit-binding', 'enter the intended project as a relative path');
     await j.key(enter, 'review save and bind');
     await captureWhen(j, 'profile-confirmation-first-page', tr('profiles.confirm_title.save_bind'), profile);
-    for (let i = 0; i < 4 && !j.read().includes('audit-binding'); i++)
+    const resolved = (text: string) => text.replace(/[│\s]/gu, '').includes('/project中文&/audit-binding');
+    for (let i = 0; i < 4 && !resolved(j.read()); i++)
         await j.key(pageDown, 'read the reviewed project path');
-    await captureWhen(j, 'profile-confirmation-target', 'audit-binding');
+    await j.until(resolved, 'confirmation shows the resolved project path');
+    j.frame('profile-confirmation-target');
     assert(j.selected(tr('profiles.cancel')), 'Cancel is not selected by default');
     await j.key(enter, 'confirm the selected cancellation');
     await captureWhen(j, 'profile-confirmation-cancelled', tr('profiles.title'), tr('profiles.action.save_bind'));

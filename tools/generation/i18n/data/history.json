@@ -33086,6 +33086,28 @@
         "terms": []
       },
       "terms": {}
+    },
+    "b8a658df98346b18f60587541830c8f3daca37d924d877a6fc587dbf41d5e8e4": {
+      "key": "sources.error.duplicate_id",
+      "english": "This ID is already in use. Enter a different ID.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.error.duplicate_id",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a7d7e56b35a6581fff340ec157e4856681a60fb3b3816a8952e398e34074b46b": {
+      "key": "editor.target_changed",
+      "english": "The save target changed. Your draft is retained. Reopen the editor to check the current target.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "editor.target_changed",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {

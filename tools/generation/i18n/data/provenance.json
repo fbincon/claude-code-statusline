@@ -76896,6 +76896,72 @@
       },
       "review": "Reviewed editor action labels, field errors, save scope, confirmation targets and compact English/Simplified Chinese guidance.",
       "validated_inputs_sha256": "fb1f255a947fe4b1e3414baecbfd72ec029dad055d9147bda61a78b8deecca48"
+    },
+    "aa0520d7c37a7cca6b6c762165b45c32847d931a70953ad48fdc15c1195cc2d1": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "en": {
+          "sources.error.duplicate_id": {
+            "source": "b8a658df98346b18f60587541830c8f3daca37d924d877a6fc587dbf41d5e8e4",
+            "translation": "3b000007a9147f3b090b2e8ddc71aa7ebd1e249a6b34c134d3afa9ee77e4c122"
+          }
+        },
+        "zh-CN": {
+          "sources.error.duplicate_id": {
+            "source": "b8a658df98346b18f60587541830c8f3daca37d924d877a6fc587dbf41d5e8e4",
+            "translation": "cde3ede2bfeee7e60205a8146814f2e2d2b22639dbabde0757e6c407e6feb3af"
+          }
+        }
+      },
+      "review": "Reviewed the duplicate-ID reason against the shared source form, its ID field label, and the distinct stale-registry notice in English and Simplified Chinese.",
+      "validated_inputs_sha256": "9f5b5d991a0b86e63c2a110c4e3255073636541e549d3b347fc1c6c3125373ee"
+    },
+    "f891a24c23cbc5c68852f90cf44daf69ab8bb03c56cc67763691426d411a9af6": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "en": {
+          "editor.target_changed": {
+            "source": "a7d7e56b35a6581fff340ec157e4856681a60fb3b3816a8952e398e34074b46b",
+            "translation": "2dde005112f4df96c3b3a62e35414b014022a679467eebf09c57795a2604c5f0"
+          }
+        },
+        "zh-CN": {
+          "editor.target_changed": {
+            "source": "a7d7e56b35a6581fff340ec157e4856681a60fb3b3816a8952e398e34074b46b",
+            "translation": "9ce96a0616c8f1b8e4a2c18217c79b07971d22d1bd158e3464ecd121b232fccb"
+          }
+        }
+      },
+      "review": "Reviewed the lost-save-response flow for a changed project binding, with retained draft and next action shown in English and Simplified Chinese.",
+      "validated_inputs_sha256": "2a3e2e35005299cd164473d28cec2443add9d37842f02a2c4420a96aa9d2bca0"
     }
   }
 }

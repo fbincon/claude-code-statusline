@@ -18,8 +18,11 @@ export interface ChangeReview {
   detailScroll: number;
   effect: 'read' | 'export' | 'reload' | null;
 }
+export function configurationIdentity(configuration: ReadResult['configuration']): string {
+  return semantic([configuration?.target ?? { kind: 'user' }, configuration?.profile_id ?? null, configuration?.project_root ?? null]);
+}
 export function targetIdentity(current: ReadResult): string {
-  return semantic([current.configuration?.target ?? { kind: 'user' }, current.configuration?.profile_id ?? null, current.installation, current.backend_version, current.installed]);
+  return semantic([configurationIdentity(current.configuration), current.installation, current.backend_version, current.installed]);
 }
 export function openChanges(e: Editor, structure = false): void {
   const candidate = structure ? e.structureProposal!.draft : e.draft;

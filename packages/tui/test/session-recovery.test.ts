@@ -69,6 +69,39 @@ test('external uncertain saves freeze mutations and reconcile four outcomes with
   }
 });
 
+test('external save verification reports changed project binding even when the new scheme has the submitted content', async () => {
+  const state = fixture(), editor = state.editor;
+  const target = { kind: 'project', path: '/project/current' } as const;
+  const configuration = { target, profile_id: 'a', profile_name: 'Scheme A', project_root: '/project',
+    reason: 'profile', shared_projects: ['/project'] };
+  editor.baseline.configuration = configuration;
+  const revision = editor.baseline.revision;
+  assert(editor.toggle('main', editor.selected.main));
+  const submitted = copyDraft(editor.draft), original = editor.baseline;
+  let reads = 0, applies = 0;
+  const backend = { request(operation: string, payload: unknown) {
+    if (operation === 'preview') return state.preview;
+    if (operation === 'apply') {
+      applies++;
+      assert.deepEqual(payload, { draft: submitted, expected_revision: revision, target });
+      throw new BackendError('io_error', 'Reply lost');
+    }
+    assert.equal(operation, 'read');
+    reads++;
+    assert.deepEqual(payload, { target });
+    return { ...original, draft: submitted, revision: '1'.repeat(64), configuration: { ...configuration, profile_id: 'b', profile_name: 'Scheme B' } };
+  } } as Backend;
+  const session = new Session(state, backend);
+  await assert.rejects(session.save(), /Reply lost/u);
+  await session.key({ key: 'k', ctrl: true });
+  assert.equal(state.localized.message?.key, 'editor.target_changed');
+  assert.equal(editor.baseline, original);
+  assert.deepEqual(editor.draft, submitted);
+  assert.equal(editor.history.undo.length, 1);
+  assert.equal(applies, 1);
+  assert.equal(reads, 1);
+});
+
 test('a narrow source page retains its return key and shows the latest save readback result', async () => {
   for (const language of ['en', 'zh-CN'] as const) {
     const state = fixture(language), e = state.editor;
