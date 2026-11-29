@@ -91,6 +91,8 @@ claude-statusline config instance main set context-remaining presentation adapti
 
 样例解释与输入诊断会报告表示方式的缩减，保持“已用／剩余”和百分比的含义。[实现与验证](development/adaptive-row-scenarios.zh-CN.md#共享表示与最终着色)。
 
+普通子代理行在 `classic` 和 `compact` 样式下均使用中点。主状态栏使用各样式对应的顶层分隔符。[分隔符和语义分组](reference/cli.zh-CN.md#分隔符和语义分组)
+
 ## 基础 Powerline
 
 ```text

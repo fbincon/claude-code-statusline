@@ -196,11 +196,15 @@
 | `elapsed` | 关 | 从 task 的 epoch 毫秒 `startTime` 计算；未来时间按 0 秒 |
 | `task` | 开 | 优先 `label`，否则 `description`；与名称重复时省略 |
 | `tokens` | 关 | 当前 task 的紧凑 token 数 |
-| `current-dir` | 关 | task 的 `cwd`，遵守目录样式 |
+| `current-dir` | 关 | 任务的 `cwd`，按选中的目录样式显示 |
 | `model` | 关 | 已解析的 `tasks.model`，沿用去除 `claude-` 前缀的子代理格式。 |
 | `effort` | 关 | 配置的强度等级或数值预算。会话回退值显示为 `~effort`。 |
 | `context-tokens` | 关 | `tasks.tokenCount`／`tasks.contextWindowSize`。 |
 | `context-window-size` | 关 | 已解析的 `tasks.contextWindowSize`。 |
+
+Unicode 图标模式下，`status` 和 `status-elapsed` 用 `⏸` 表示暂停，用 `⏳` 表示等待，其余状态使用上表对应的图标。Legacy 和 ASCII 模式对暂停和等待使用同一种表示。自定义图标和隐藏图标选项适用于这两个显示项。
+
+子代理目录使用与主状态栏相同的目录样式。Mod 提供当前会话的项目根目录。启用 `project-relative` 后，位于项目根的任务显示 `.`。任务在项目根之外或旧式回调未提供项目根时，显示完整路径。目录名中的连续空格会保留。启用 OSC 8 链接时，目标仍是原始绝对目录。[目录格式](reference/cli.zh-CN.md#目录格式)
 
 <a id="可选的会话推理强度"></a>
 
@@ -212,7 +216,7 @@
 
 ### 已结束代理的时长
 
-运行中的代理时长递增；已完成、失败或终止行从可靠 native 或已有生命周期 hook 的结束证据冻结。没有结束证据时保留状态标记，不虚构时长。结束历史在关闭实时采集时仍可用；任务计时完成证据见[计时契约](development/timer.zh-CN.md)。
+运行中的子代理从原始任务开始时间累加时长。任务结束后，以最近一次执行的可信结束时间冻结时长。同一任务 ID 恢复运行后可以显示更长的结束时长。如果新一轮任务已报告结束，但缺少可信结束记录，渲染器只显示状态。关闭实时采集时仍可用结束证据。[计时契约](development/timer.zh-CN.md)
 
 ## 布局组件
 
