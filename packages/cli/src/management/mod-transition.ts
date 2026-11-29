@@ -19,6 +19,7 @@ import { integrate } from '../integration/mods.js';
 import { modFailureDetail } from '../integration/mod-diagnostic.js';
 import { BINDING_FILE } from '../integration/ownership.js';
 import { deactivateAgentRowRoute, readAgentRowRoute } from '../integration/agent-row-state.js';
+import { reviewedLegacyLaunch } from '../integration/agent-row-ownership.js';
 import { commit, type Change } from '../integration/transaction.js';
 import { administration } from '../recovery/service.js';
 import { refreshIntents } from '../recovery/journal.js';
@@ -69,10 +70,12 @@ function retireAgentRows(context: InstallContext, intents: string[]): { changes:
     const changes: Change[] = [];
     const retirement = deactivateAgentRowRoute(configDir, disabled);
     if (retirement) changes.push(retirement);
-    if ((marker || route?.installationId) && settings.subagentStatusLine == null && settings.disableAllHooks !== true &&
-        agentRowCapabilities(context.version).legacy && configuredAgentRows(readDisplay(configDir, io)[0], readProfiles(configDir, io)[0])) {
+    const reviewed = reviewedLegacyLaunch(settings.subagentStatusLine, route);
+    if ((marker || route?.installationId) && settings.disableAllHooks !== true && agentRowCapabilities(context.version).legacy &&
+        (reviewed || settings.subagentStatusLine == null && configuredAgentRows(readDisplay(configDir, io)[0], readProfiles(configDir, io)[0]))) {
         const callback = { type: 'command', command: commandFor(context.launch, 'render-subagents') };
-        changes.push({ name: 'settings.json', path: join(configDir, 'settings.json'), raw, desired: jsonBytes({ ...settings, subagentStatusLine: callback }) });
+        if (!equalSettings(settings.subagentStatusLine, callback))
+            changes.push({ name: 'settings.json', path: join(configDir, 'settings.json'), raw, desired: jsonBytes({ ...settings, subagentStatusLine: callback }) });
     }
     return { changes, transition: marker || intent ? { spec: AGENT_ROWS, requested: false, disabled: true } : undefined };
 }

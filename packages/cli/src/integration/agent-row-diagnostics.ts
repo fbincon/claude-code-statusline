@@ -1,15 +1,18 @@
+import { join } from 'node:path';
 import type { DisplayDraft } from '@fbincon/statusline-core/contracts/ui';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { text } from '@fbincon/statusline-core/i18n/messages';
+import { PrivateStateError } from '@fbincon/statusline-platform/private-state';
 import { configuredAgentRows } from '../config/agent-rows.js';
-import { installationIdentity } from '../config/host.js';
 import { readProfiles } from '../rendering/configuration.js';
 import { agentRowCapabilities, inspectAgentRowRoute } from './agent-row-route.js';
 import { latestAgentRowEvidence } from './agent-row-evidence.js';
+import { AGENT_ROW_EVIDENCE_FILE } from './agent-row-paths.js';
 import { AGENT_ROWS, type Diagnostic, type InstallContext } from './model.js';
 import { cacheOwned, owner, registered } from './mod-ownership.js';
 import { bindingMatches, bindingValues } from './mods.js';
 import { bundledFiles, digest } from './resources.js';
+import { UnsafeArtifactPath } from './paths.js';
 
 type DiskState = 'absent' | 'disabled' | 'mismatch' | 'suspended' | 'verified';
 
@@ -38,7 +41,7 @@ function agentRowDisk(context: InstallContext, settings: Record<string, unknown>
 export function agentRowDiagnostics(context: InstallContext, settings: Record<string, unknown>, display: DisplayDraft, rows: Diagnostic[]): void {
     const requested = configuredAgentRows(display, readProfiles(context.configDir, context.io)[0]);
     const route = inspectAgentRowRoute(context, settings, requested, {evidence: false});
-    const legacy = installationIdentity(settings, context.launch).subagentStatusLine!.state;
+    const legacy = route.legacyOwner ? 'owned' : settings.subagentStatusLine == null ? 'absent' : 'foreign';
     const invalidLegacy = route.legacy === 'write' && legacy !== 'owned' || route.legacy === 'remove' && legacy === 'owned';
     const warning = requested && !['legacy', 'mod-selected'].includes(route.reason);
     rows.push({level: invalidLegacy ? 'ERROR' : warning ? 'WARN' : 'OK', message: text('agent_rows.doctor.route', {
@@ -49,7 +52,10 @@ export function agentRowDiagnostics(context: InstallContext, settings: Record<st
         const when = (stamp: number | null) => stamp !== null ? new Date(stamp).toISOString() : text('diagnose.status.not_observed');
         rows.push({level: 'OK', message: text('agent_rows.doctor.evidence', {loaded: when(evidence.loadedAt), verified: when(evidence.verifiedAt)})});
     } catch (error) {
-        rows.push({level: 'ERROR', message: String(error)});
+        const problem = error instanceof PrivateStateError ? error.reason : error instanceof UnsafeArtifactPath ? 'target' : 'invalid';
+        const key = problem === 'permissions' ? 'evidence_permissions' :
+            problem === 'target' || problem === 'owner' ? 'evidence_target' : 'evidence_invalid';
+        rows.push({level: 'ERROR', message: text('agent_rows.doctor.' + key, { path: join(context.configDir, AGENT_ROW_EVIDENCE_FILE) })});
     }
     const disk = agentRowDisk(context, settings, route.installationId);
     const wantsMod = route.mode === 'mod' || route.mode === 'standby';

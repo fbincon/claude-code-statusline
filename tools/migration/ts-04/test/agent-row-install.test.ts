@@ -1,11 +1,15 @@
-import test from 'node:test';
-import { text } from '@fbincon/statusline-core/i18n/messages';
-import { AGENT_ROWS, OWNER_FILE } from '@fbincon/statusline-cli/integration/model';
-import { AGENT_ROW_ROUTE_FILE, readAgentRowRoute } from '@fbincon/statusline-cli/integration/agent-row-route';
+import test, { type TestContext } from 'node:test';
+import { renderMessage, text } from '@fbincon/statusline-core/i18n/messages';
+import { ConfigurationService } from '@fbincon/statusline-cli/config/service';
+import { setOption } from '@fbincon/statusline-cli/config/operations';
+import { AGENT_ROWS, OWNER_FILE, VERSION } from '@fbincon/statusline-cli/integration/model';
+import { AGENT_ROW_EVIDENCE_FILE, AGENT_ROW_ROUTE_FILE, agentRowLoaded, beginAgentRowBatch, confirmAgentRowBatch,
+    agentRowReady, readAgentRowRoute } from '@fbincon/statusline-cli/integration/agent-row-route';
 import { BINDING_FILE } from '@fbincon/statusline-cli/integration/ownership';
 import { digest } from '@fbincon/statusline-cli/integration/resources';
 import { refreshIntents } from '@fbincon/statusline-cli/recovery/journal';
 import { recover } from '@fbincon/statusline-cli/recovery/service';
+import { commandFor } from '@fbincon/statusline-platform/commands';
 import { assert, doctor, fresh, fs, join, snapshot } from './install-support.js';
 
 const rowsOnly = { native: false, external: false, nativeTiming: false, liveMetrics: false };
@@ -51,6 +55,139 @@ test('an old callback stays owned and active throughout the standby installation
     assert.equal(f.install().changed, false);
     assert.equal(readAgentRowRoute(f.root)?.installationId, staging.installationId);
 });
+
+function standbyInstallation(t: TestContext, moved?: 'executable' | 'args') {
+    const f = fresh(t, [2, 1, 322]);
+    if (moved === 'executable') f.context.launch = { ...f.launch, executable: join(f.temporary, 'old-node') };
+    else if (moved === 'args') f.context.launch = { ...f.launch, args: [join(f.temporary, 'old-prefix', 'entry.js')] };
+    assert.equal(f.install({ ...rowsOnly, subagentRenderer: 'legacy' }).failed, false);
+    const old = f.json('settings.json').subagentStatusLine;
+    f.context.launch = f.launch;
+    f.context.version = [2, 1, 332];
+    assert.equal(f.install({ subagentRenderer: 'auto' }).failed, false);
+    assert.equal(readAgentRowRoute(f.root)?.mode, 'standby');
+    return { ...f, old };
+}
+
+test('standby proves ownership after the Node executable or npm entry changes', t => {
+    for (const field of ['executable', 'args'] as const)
+        for (const action of ['legacy', 'uninstall', 'disabled-refresh'] as const) {
+            const f = standbyInstallation(t, field);
+            const service = new ConfigurationService({ ...f.context, hostVersion: () => f.context.version }, f.io);
+            assert.deepEqual(service.read().subagent_statusline, { enabled: true, installed: true, state: 'standby' });
+            const before = f.read(AGENT_ROW_ROUTE_FILE), messages = doctor(f.context).map(row => renderMessage(row.message, 'en'));
+            assert(messages.some(message => message.includes('Legacy command owned')));
+            assert.equal(f.install().changed, false);
+            assert.deepEqual(f.read(AGENT_ROW_ROUTE_FILE), before);
+            assert.deepEqual(f.json('settings.json').subagentStatusLine, f.old);
+            if (action === 'uninstall') {
+                assert.equal(f.uninstall().failed, false);
+                assert.equal(f.json('settings.json').subagentStatusLine, undefined);
+                continue;
+            }
+            if (action === 'legacy') assert.equal(f.install({ subagentRenderer: 'legacy' }).failed, false);
+            else {
+                f.agentRows.enabled(false);
+                f.put(BINDING_FILE, { ...f.json(BINDING_FILE), refresh_disabled: [AGENT_ROWS.name] });
+                assert.equal(recover(f.context).changed, true);
+            }
+            const current = f.json('settings.json').subagentStatusLine;
+            assert.deepEqual(current, { type: 'command', command: commandFor(f.launch, 'render-subagents') });
+            assert.equal(readAgentRowRoute(f.root)?.mode, 'legacy');
+        }
+});
+
+test('a changed standby callback needs its reviewed digest even if the launch still matches', t => {
+    for (const moved of ['args', undefined] as const) {
+        const f = standbyInstallation(t, moved), settings = f.json('settings.json');
+        const changed = { ...f.old, command: f.old.command + ' ' };
+        f.put('settings.json', { ...settings, subagentStatusLine: changed });
+        const before = snapshot(f.root);
+        assert.throws(() => f.install({ subagentRenderer: 'legacy' }),
+            { key: 'errors.install_plan.an_unrelated_subagentstatusline_is_already_configured_choose' });
+        assert.deepEqual(snapshot(f.root), before);
+        assert.equal(f.uninstall().failed, false);
+        assert.deepEqual(f.json('settings.json').subagentStatusLine, changed);
+    }
+});
+
+test('official settings normalization cannot grant ownership to a foreign callback during uninstall', t => {
+    const f = standbyInstallation(t, 'args'), settings = f.json('settings.json');
+    f.put('settings.json', { ...settings, subagentStatusLine: { ...f.old, padding: 17 } });
+    const run = f.agentRows.run.bind(f.agentRows);
+    t.mock.method(f.agentRows, 'run', (...args: Parameters<typeof run>) => {
+        const result = run(...args);
+        if (args[0][0] === 'uninstall') f.agentRows.set('subagentStatusLine', f.old);
+        return result;
+    });
+    assert.equal(f.uninstall().failed, false);
+    assert.deepEqual(f.json('settings.json').subagentStatusLine, f.old);
+});
+
+function bindSession(f: ReturnType<typeof fresh>) {
+    const route = readAgentRowRoute(f.root)!;
+    const settings = f.json('settings.json');
+    f.put('settings.json', { ...settings, pluginConfigs: { [AGENT_ROWS.plugin]: { options: f.agentRows.inputs } } });
+    const service = new ConfigurationService({ ...f.context, hostVersion: () => f.context.version }, f.io);
+    const identity = { session_id: 'fixture', cwd: f.root, installation_id: route.installationId!,
+        host_version: f.context.version!.join('.'), backend_version: VERSION };
+    assert.equal(agentRowLoaded(f.root, identity), route.mode);
+    const batch = beginAgentRowBatch(f.root, identity);
+    assert(batch.revision);
+    const token = confirmAgentRowBatch(f.root, identity, batch.revision);
+    assert(token);
+    return { service, identity, token };
+}
+
+test('official Mod removal leaves historical verification without a current installed route', t => {
+    const f = fresh(t, [2, 1, 332]);
+    assert.equal(f.install(rowsOnly).failed, false);
+    const { service, identity, token } = bindSession(f);
+    assert.equal(agentRowReady(f.root, identity, token), 'mod');
+    assert.deepEqual(service.read().subagent_statusline, { enabled: true, installed: true, state: 'mod-verified' });
+    setOption(service, 'subagent-statusline', 'off');
+    assert.deepEqual(service.read().subagent_statusline, { enabled: false, installed: true, state: 'mod-verified' });
+    setOption(service, 'subagent-statusline', 'on');
+    f.agentRows.run(['uninstall', AGENT_ROWS.plugin, '--scope', 'user']);
+    const settings = f.json('settings.json');
+    delete settings.pluginConfigs;
+    f.put('settings.json', settings);
+    const prior = snapshot(f.root);
+    assert.deepEqual(service.read().subagent_statusline, { enabled: true, installed: false, state: 'absent' });
+    assert.equal(agentRowLoaded(f.root, identity), 'pass');
+    const rows = doctor(f.context);
+    assert(rows.some(({ level, message }) => level === 'ERROR' && renderMessage(message, 'en').includes('installation incomplete')));
+    const historical = rows.map(row => row.message).find(message => typeof message !== 'string' && message.key === 'agent_rows.doctor.evidence');
+    assert(historical && typeof historical !== 'string');
+    assert.equal(typeof historical.params.verified, 'string');
+    assert.deepEqual(snapshot(f.root), prior);
+});
+
+test('private evidence diagnostics identify the mode problem and support a fresh standby proof',
+    { skip: process.platform === 'win32' }, t => {
+        const f = fresh(t, [2, 1, 322]);
+        assert.equal(f.install(rowsOnly).failed, false);
+        f.context.version = [2, 1, 332];
+        assert.equal(f.install().failed, false);
+        const { identity, token } = bindSession(f);
+        const path = join(f.root, AGENT_ROW_EVIDENCE_FILE);
+        fs.chmodSync(path, 0o644);
+        const damaged = f.read(AGENT_ROW_EVIDENCE_FILE), route = snapshot(f.root);
+        const reports = doctor(f.context).filter(row => row.level === 'ERROR').map(row => renderMessage(row.message, 'en'));
+        assert(reports.some(message => message.includes(path) && message.includes('group or other permissions')));
+        assert.throws(() => agentRowReady(f.root, identity, token), /private/u);
+        assert.equal(fs.statSync(path).mode & 0o777, 0o644);
+        assert.deepEqual(snapshot(f.root), route);
+        const quarantine = fs.mkdtempSync(join(f.root, 'quarantine-'));
+        fs.renameSync(path, join(quarantine, 'agent-row-evidence.json'));
+        assert.equal(agentRowReady(f.root, identity, token), 'pass');
+        const freshProof = bindSession(f);
+        assert.notEqual(freshProof.token, token);
+        assert.equal(agentRowReady(f.root, identity, token), 'standby');
+        assert.equal(agentRowReady(f.root, identity, freshProof.token), 'mod');
+        assert.equal(fs.statSync(path).mode & 0o777, 0o600);
+        assert.deepEqual(fs.readFileSync(join(quarantine, 'agent-row-evidence.json')), damaged);
+    });
 
 test('the three callback-gap hosts remove an owned legacy setting and retain lifecycle hooks', t => {
     const f = fresh(t, [2, 1, 322]);

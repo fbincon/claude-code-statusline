@@ -6,14 +6,18 @@ import { defaultDisplay } from '@fbincon/statusline-core/config/display';
 import { agentRowCapabilities } from '@fbincon/statusline-core/integration/agent-row-capabilities';
 import { configurationReasons } from '@fbincon/statusline-core/rendering/explain';
 import { DEFAULT_HOST } from '@fbincon/statusline-core/config/draft';
+import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
+import { commandFor } from '@fbincon/statusline-platform/commands';
 import { ConfigurationService, draft } from '../src/config/service.js';
 import { ProfileService } from '../src/config/profiles.js';
-import { capabilities } from '../src/ui/protocol.js';
+import { setOption } from '../src/config/operations.js';
+import { ConfigurationProtocol, capabilities } from '../src/ui/protocol.js';
 import { explanationFacts } from '../src/ui/explain.js';
 import { parseAdministration } from '../src/integration/arguments.js';
 import { agentRowDiagnostics } from '../src/integration/agent-row-diagnostics.js';
 import { AGENT_ROW_EVIDENCE_FILE, planAgentRowInstall, type AgentRowPreference } from '../src/integration/agent-row-route.js';
-import { AGENT_ROWS, type Diagnostic, type InstallContext } from '../src/integration/model.js';
+import { AGENT_ROWS, OWNER, VERSION, type Diagnostic, type InstallContext } from '../src/integration/model.js';
+import { BINDING_FILE } from '../src/integration/ownership.js';
 import { helpText } from '../src/help.js';
 import { jsonBytes, setup } from './final-support.js';
 import { allFiles } from './runtime-support.js';
@@ -26,15 +30,71 @@ function fixture(t: TestContext, version: readonly number[] = [2, 1, 332]) {
     };
     const service = new ConfigurationService({ ...f.context, hostVersion: () => version }, f.io);
     const settings = () => JSON.parse(readFileSync(f.settingsPath, 'utf8'));
-    function activate(preference: AgentRowPreference) {
-        const plan = planAgentRowInstall(context, settings(), true, {preference});
+    function activate(preference: AgentRowPreference, requested = true) {
+        const plan = planAgentRowInstall(context, settings(), requested, {preference});
         assert(plan.change?.desired);
         mkdirSync(dirname(plan.change.path), {recursive: true});
         writeFileSync(plan.change.path, plan.change.desired, {mode: 0o600});
         return plan;
     }
-    return { ...f, service, context, settings, activate, profiles: new ProfileService(service) };
+    function bindMod(current: Record<string, unknown>, installationId: string | null) {
+        f.io.write(join(f.root, BINDING_FILE), jsonBytes({schema_version: 1, owner: OWNER, launch: f.launch, backend_version: VERSION}));
+        f.io.write(f.settingsPath, jsonBytes({ ...current, enabledPlugins: { [AGENT_ROWS.plugin]: true },
+            pluginConfigs: { [AGENT_ROWS.plugin]: { options: { installationId, backendExecutable: f.launch.executable,
+                backendArgs: JSON.stringify(f.launch.args), backendVersion: VERSION, configDir: f.root } } } }));
+    }
+    return { ...f, service, context, settings, activate, bindMod, profiles: new ProfileService(service) };
 }
+
+test('CLI and editor saves enable an available legacy callback independently of unbound profiles', t => {
+    const cases = [
+        [322, 'auto', true], [323, 'auto', false], [332, 'auto', true],
+        [332, 'legacy', true], [332, 'mod', false], [333, 'auto', false],
+    ] as const;
+    for (const [patch, preference, usesLegacy] of cases)
+        for (const library of ['missing', 'empty', 'unbound'] as const)
+            for (const entry of ['cli', 'apply', 'user-target'] as const) {
+                const f = fixture(t, [2, 1, patch]), settings = f.settings();
+                delete settings.subagentStatusLine;
+                writeFileSync(f.settingsPath, jsonBytes(settings));
+                if (preference !== 'auto') f.activate(preference, false);
+                const display = defaultDisplay();
+                display.subagents.enabled = false;
+                writeFileSync(f.displayPath, jsonBytes(display));
+                if (library === 'empty')
+                    writeFileSync(join(f.root, PROFILES_FILENAME), jsonBytes({ version: 1, profiles: [], bindings: [] }));
+                if (library === 'unbound')
+                    f.profiles.mutate({ action: 'save', name: 'Unbound', display: defaultDisplay(), expected_revision: f.profiles.read().revision });
+                const before = f.settings();
+                if (entry === 'cli') {
+                    setOption(f.service, 'subagent-statusline', 'on');
+                } else {
+                    const protocol = new ConfigurationProtocol(f.service);
+                    const target = entry === 'user-target' ? { target: { kind: 'user' } } : {};
+                    const current = f.call('read', target, protocol).response.result;
+                    current.draft.display.subagents.enabled = true;
+                    const response = f.call('apply', { draft: current.draft, expected_revision: current.revision, ...target }, protocol);
+                    assert.equal(response.status, 0, JSON.stringify(response.response));
+                }
+                assert(f.service.read().display.subagents.enabled, [patch, preference, library, entry].join(' '));
+                assert.deepEqual(f.settings(), usesLegacy ? { ...before,
+                    subagentStatusLine: { type: 'command', command: commandFor(f.launch, 'render-subagents') } } : before,
+                [patch, preference, library, entry].join(' '));
+            }
+});
+
+test('display saves that turn custom rows off preserve a third-party callback on legacy hosts', t => {
+    const f = fixture(t, [2, 1, 322]), settings = f.settings(), target = { kind: 'user' } as const;
+    settings.subagentStatusLine = { type: 'command', command: 'other-renderer' };
+    writeFileSync(f.settingsPath, jsonBytes(settings));
+    const draft = f.profiles.readTarget(target);
+    draft.display.subagents.enabled = false;
+    const saved = f.profiles.applyTarget({display: draft.display, host: draft.host}, draft.revision, target);
+    assert(saved.changed);
+    assert.deepEqual(f.settings(), settings);
+    assert.throws(() => setOption(f.service, 'subagent-statusline', 'on'), {code: 'ownership_mismatch'});
+    assert.deepEqual(f.settings(), settings);
+});
 
 test('the host version gap and future legacy cutoff agree across the installation and both editors', () => {
     const display = defaultDisplay(), node = display.subagents.instances[0]!;
@@ -75,8 +135,7 @@ test('a profile never reinstalls the inactive callback in the gap or on the Mod 
         writeFileSync(f.settingsPath, jsonBytes(settings));
         if (patch === 332) {
             const route = f.activate('mod');
-            settings.pluginConfigs = { [AGENT_ROWS.plugin]: { options: { installationId: route.installationId } } };
-            writeFileSync(f.settingsPath, jsonBytes(settings));
+            f.bindMod(settings, route.installationId);
         }
         const before = readFileSync(f.settingsPath);
         const project = join(f.root, 'project'); mkdirSync(project);
@@ -129,8 +188,7 @@ test('a bound project can request rows while user rows are off, and unreadable s
     settings.enabledPlugins = { [AGENT_ROWS.plugin]: true };
     writeFileSync(f.settingsPath, jsonBytes(settings));
     const plan = f.activate('auto');
-    settings.pluginConfigs = { [AGENT_ROWS.plugin]: { options: { installationId: plan.installationId } } };
-    writeFileSync(f.settingsPath, jsonBytes(settings));
+    f.bindMod(settings, plan.installationId);
     f.profiles.mutate({action:'save', name:'Rows', bind_path:f.root, display:defaultDisplay(), expected_revision:f.profiles.read().revision});
     const user = f.service.read();
     user.display.subagents.enabled = false;

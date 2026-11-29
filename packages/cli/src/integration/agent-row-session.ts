@@ -3,8 +3,6 @@ import { join } from 'node:path';
 import { agentRowCapabilities } from '@fbincon/statusline-core/integration/agent-row-capabilities';
 import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
 import { MAX_PROFILES_BYTES, PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
-import { object } from '@fbincon/statusline-core/config/validation';
-import { ownedCommand } from '@fbincon/statusline-platform/commands';
 import { lock } from '@fbincon/statusline-platform/files';
 import { revision, sha256 } from '@fbincon/statusline-platform/hash';
 import { readBoundedRegularFile } from '@fbincon/statusline-platform/regular-file';
@@ -17,6 +15,7 @@ import { bindingRecord } from './ownership.js';
 import { commit, safeTarget } from './transaction.js';
 import { isGeneration, isHost, privateJson, routeChange, routeSnapshot, type AgentRowMode } from './agent-row-state.js';
 import { addSession, findSession, readEvidence, saveEvidence, type AgentRowIdentity } from './agent-row-evidence.js';
+import { hasAgentRowOptions, reviewedLegacyLaunch } from './agent-row-ownership.js';
 export type { AgentRowIdentity };
 
 const CONFIG_LIMIT = 32 * 1024 * 1024;
@@ -33,20 +32,6 @@ function validIdentity(identity: AgentRowIdentity): boolean {
         typeof identity.cwd === 'string' && identity.cwd.length > 0 && !identity.cwd.includes('\0');
 }
 
-/** Check the options the host will pass to the next session, not just a running plugin's stale copy. */
-function boundOptions(settings: Record<string, unknown>, directory: string, identity: AgentRowIdentity, launch: LaunchSpec): boolean {
-    const enabled = object(settings.enabledPlugins) ? settings.enabledPlugins[AGENT_ROWS.plugin] : undefined;
-    if (enabled !== true) return false;
-    const config = object(settings.pluginConfigs) ? settings.pluginConfigs[AGENT_ROWS.plugin] : undefined;
-    const opts = object(config) ? config.options : undefined;
-    if (!object(opts) || opts.installationId !== identity.installation_id || opts.backendVersion !== identity.backend_version ||
-        opts.configDir !== directory || opts.backendExecutable !== launch.executable) return false;
-    try {
-        const args: unknown = typeof opts.backendArgs === 'string' ? JSON.parse(opts.backendArgs) : opts.backendArgs;
-        return Array.isArray(args) && revision(args) === revision(launch.args);
-    } catch { return false; }
-}
-
 function current(directory: string, identity: AgentRowIdentity) {
     if (!validIdentity(identity)) return null;
     const before = routeSnapshot(directory), state = before.state;
@@ -56,11 +41,12 @@ function current(directory: string, identity: AgentRowIdentity) {
     if (!binding || binding.backend_version !== VERSION || state.launchRevision !== revision(binding.launch)) return null;
     safeTarget(directory, join(directory, 'settings.json'));
     const [settings, settingsRaw] = readSettings(directory, io);
-    if (!settingsRaw || settings.disableAllHooks === true || !boundOptions(settings, directory, identity, binding.launch as LaunchSpec)) return null;
+    // Check the next session's settings as well as the running plugin's identity.
+    if (!settingsRaw || settings.disableAllHooks === true ||
+        !hasAgentRowOptions(settings, { configDir: directory, launch: binding.launch as LaunchSpec }, identity.installation_id)) return null;
     const callback = settings.subagentStatusLine;
     if (state.mode === 'standby') {
-        if (!object(callback) || callback.type !== 'command' || !state.legacyLaunch ||
-            revision(callback) !== state.legacyRevision || !ownedCommand(callback.command, 'render-subagents', state.legacyLaunch)) return null;
+        if (!reviewedLegacyLaunch(callback, state)) return null;
     } else if (callback != null) return null;
     return { before, state, settings, settingsRaw, mode: state.mode as 'standby' | 'mod' };
 }
