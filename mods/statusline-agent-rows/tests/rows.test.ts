@@ -95,6 +95,7 @@ test('batches concurrent rows in host order and computes per-level budgets with 
     .toEqual([1, 'session-1', '/project', '2.1.332', 'test-version', 'test-installation']);
   const tasks = batch.data.tasks!;
   expect(tasks.map(t => [t.id, t._row_columns])).toEqual([['b', 40], ['a', 42], ['c', 38]]);
+  expect(tasks.map(t => t._row_nested)).toEqual([true, undefined, true]);
   expect([tasks[0]!.type, tasks[0]!.agentType, tasks[0]!.status]).toEqual(['local_agent', 'Explore', 'completed']);
   expect('model' in tasks[0]!).toBe(false);
   expect([tasks[1]!.model, tasks[1]!.effort, tasks[1]!.tokenCount, tasks[1]!.contextWindowSize, tasks[1]!.cwd])
@@ -127,6 +128,30 @@ test('passes pre-existing bodies, hidden rows, missing bodies, disabled mode, an
   await $.ui.render({ ...event(parent, ['a']), surface: 'vscode' });
   await paint(event(parent, ['not-this-row']));
   expect(controls.calls.length).toBe(count);
+});
+
+test('batches upstream presentation independently of agent list updates and passes each override through', OPTIONS, async ($, on) => {
+  const { controls, parent, paint } = setup(on, $);
+  const sibling = agent('b'), ids = [parent.id, sibling.id];
+  controls.agents = [parent, sibling];
+  await $.session.start(START);
+  const disposition = () => controls.calls.at(-1)?.data.tasks?.map(row => row._row_upstream);
+
+  await paint(event(parent, ids, { isHidden: true }));
+  expect(disposition()).toEqual(['hidden', undefined]);
+  expect(controls.draws.at(-1)?.isHidden).toBe(true);
+  await paint(event(parent, ids, { body: '' }));
+  expect(controls.draws.at(-1)?.body).toBe('');
+
+  await paint(event({ ...sibling, tokenCount: 901 }, ids));
+  expect(disposition()).toEqual(['hidden', undefined]);
+  await paint(event(parent, ids, { body: 'foreign body' }));
+  expect(disposition()).toEqual(['body', undefined]);
+  expect(controls.draws.at(-1)?.body).toBe('foreign body');
+
+  await paint(event(parent, ids));
+  expect(disposition()).toEqual([undefined, undefined]);
+  expect(controls.draws.at(-1)?.body).toBe('中文 a');
 });
 
 test('a real standby row, including a hidden result, passes through before lifecycle confirmation', OPTIONS, async ($, on) => {

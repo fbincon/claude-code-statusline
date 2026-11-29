@@ -20,6 +20,7 @@ export function taskOf(agent: AgentInfo) {
 }
 
 type Entry = { parentId?: string; task: ReturnType<typeof taskOf>; key: string };
+type Upstream = 'hidden' | 'body';
 
 function entry(agent: AgentInfo): Entry {
   const task = taskOf(agent);
@@ -36,6 +37,7 @@ export class Roster {
   readonly columns: number;
   private readonly rows = new Map<string, Entry>();
   private readonly observed = new Map<string, Entry>();
+  private readonly upstream = new Map<string, Upstream>();
   private readonly membership: Set<string>;
   private readonly sequences = new Map<string, number>();
 
@@ -53,11 +55,15 @@ export class Roster {
     return differsInLayout(this.observed.get(agent.id) ?? this.rows.get(agent.id), agent.parentId, agent.cwd);
   }
 
-  observe(agent: AgentInfo, sequence: number) {
+  observe(agent: RowProps, sequence: number) {
     if (sequence < (this.sequences.get(agent.id) ?? 0)) return false;
     this.sequences.set(agent.id, sequence);
+    const upstream = agent.isHidden || agent.body === '' ? 'hidden' : agent.body === undefined ? undefined : 'body';
+    const changed = upstream !== this.upstream.get(agent.id);
+    if (upstream) this.upstream.set(agent.id, upstream);
+    else if (changed) this.upstream.delete(agent.id);
     const item = entry(agent);
-    if ((this.observed.get(agent.id) ?? this.rows.get(agent.id))?.key === item.key) return false;
+    if (!changed && (this.observed.get(agent.id) ?? this.rows.get(agent.id))?.key === item.key) return false;
     this.observed.set(agent.id, item);
     return true;
   }
@@ -81,7 +87,11 @@ export class Roster {
         parents.add(ancestor);
         ancestor = next.get(ancestor)!.parentId;
       }
-      tasks.push({ ...item.task, _row_columns: Math.max(0, this.columns - 2 * (parents.size - 1)) });
+      const upstream = this.upstream.get(id);
+      tasks.push({
+        ...item.task, _row_columns: Math.max(0, this.columns - 2 * (parents.size - 1)),
+        ...(item.parentId ? { _row_nested: true } : {}), ...(upstream ? { _row_upstream: upstream } : {}),
+      });
     }
     this.rows.clear();
     for (const [id, item] of next) this.rows.set(id, item);

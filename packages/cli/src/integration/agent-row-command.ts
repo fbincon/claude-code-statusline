@@ -44,12 +44,12 @@ export async function agentRowCommand(args: readonly string[], defaultDirectory?
         if (operation !== '--agent-row-batch') return PASS;
         const batch = beginAgentRowBatch(target, identity);
         if (batch.mode === 'pass') return PASS;
-        const rows = await renderAgentRowFrame(data, target);
+        const rows = await renderAgentRowFrame(data, target, { mode: batch.mode });
         // The user may have switched installations or renderers during collection.
         const mode = agentRowAccess(target, identity);
         if (mode === 'pass') return PASS;
         const unavailable = () => JSON.stringify({ protocol: 1, mode, unavailable: true, rows: [] }) + '\n';
-        if (rows === null) return unavailable();
+        if (rows === null || mode !== batch.mode) return unavailable();
         const result = { protocol: 1, mode, rows };
         const response = JSON.stringify(result);
         if (Buffer.byteLength(response) + 1 > AGENT_ROW_PROTOCOL_BYTES) return unavailable();

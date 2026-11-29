@@ -473,7 +473,9 @@ claude-statusline config set subagent-row-limit 6
 claude-statusline config set subagent-task-max-width 48
 ```
 
-subagent-visibility accepts all/running. Row/task limits accept none to restore their defaults; row limit 0 hides all custom rows. Hiding completed does not hide failures. Filtering/limits retain host input order and emit empty content for suppressed IDs; omitting an ID would restore its host default.
+`subagent-visibility` accepts `all` or `running`. Row and task limits accept `none` to restore their defaults. A row limit of `0` hides all custom rows managed by Claude Statusline.
+
+With a positive limit, the AgentRow Mod gives eligible top-level tasks priority over nested tasks. Successfully completed tasks can use slots left by other eligible rows when `subagent-hide-completed` is off. Host row order still determines where each selected row appears. If the top-level rows fill the limit, opening a parent can leave its children without a slot. [Subagent row rules](reference/cli.md#subagent-rows-and-the-three-scopes)
 
 ### Presets and portable configuration
 

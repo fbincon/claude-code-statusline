@@ -257,7 +257,9 @@ export function renderTask(task: Data, config: DisplayDraft, env: RenderEnvironm
 }
 function renderPrepared(task: Data, config: DisplayDraft, env: RenderEnvironment, columns: number, nowMs: number, prepared: Prepared, session: string | null): string {
     if (!prepared.enabled.length) return '';
-    let parts = partsFor(task, config, nowMs, env, prepared, session);
+    return drawParts(partsFor(task, config, nowMs, env, prepared, session), config, env, columns, prepared);
+}
+function drawParts(parts: Part[], config: DisplayDraft, env: RenderEnvironment, columns: number, prepared: Prepared): string {
     const p = prepared.palette, separator = p.separator ? p.separator + ' · ' + p.reset : ' · ';
     const styled = (part: Part) => part.style + part.text + (part.style ? p.reset : '');
     if (config.subagents.groups.length || config.subagents.instances.some(node => node.options.presentation === 'adaptive')) {
@@ -294,49 +296,118 @@ function renderPrepared(task: Data, config: DisplayDraft, env: RenderEnvironment
     }).join('');
     return prepared.measure(content) > columns ? formatters.truncateText(plain(parts), columns) : content;
 }
+export interface AgentRowPresentation {
+    nested?: boolean;
+    upstream?: 'hidden' | 'body';
+}
+
 interface OrderedTasks {
     tasks: readonly unknown[];
     sessionId: unknown;
     columns: number | ReadonlyMap<string, number>;
+    presentation?: ReadonlyMap<string, AgentRowPresentation>;
     /** Lower bound on serialized bytes for bounded transports, in UTF-16 code units. */
     maxOutputUnits?: number;
 }
-/** Fit in list order. Both the visible-row count and the Powerline color cursor span rows. */
+
+/** Allocate a finite quota by visibility, then paint with the host's row order. */
 export function renderOrderedTasks(batch: OrderedTasks, config: DisplayDraft, env: RenderEnvironment, nowMs?: number) {
     const seen = new Set<string>(), rows: { id: string; content: string }[] = [];
+    type Candidate = { task: Data; columns: number; index: number; row: (typeof rows)[number]; parts?: Part[] };
+    const candidates: [Candidate[], Candidate[], Candidate[]] = [[], [], []];
+    const upstreamBodies = [0, 0, 0];
     const session = env.sessionEffort ? effortIdentity(batch.sessionId) : null;
+    const { row_limit: limit, visibility, hide_completed: hideCompleted } = config.subagents;
+    const maxUnits = batch.maxOutputUnits ?? Infinity;
+    let remaining = limit ?? Infinity;
     let failed = false, outputUnits = 0;
-    let visible = 0, endings: Data | null = null, prepared: Prepared | undefined;
-    for (const entry of batch.tasks) {
-        if (!object(entry) || typeof entry.id !== 'string' || !trim(entry.id) || seen.has(entry.id))
+    const markHidden = (id: string) => {
+        if (!env.trace) return;
+        env.trace.select('subagent', id);
+        for (const node of config.subagents.instances) if (node.enabled) env.trace.mark('subagent', node.id, 'row_hidden');
+    };
+    for (const task of batch.tasks) {
+        if (!object(task) || typeof task.id !== 'string' || !trim(task.id) || seen.has(task.id))
             continue;
-        const id = entry.id;
-        let task = entry;
+        const id = task.id, index = rows.length, row = { id, content: '' };
         seen.add(id);
-        env.trace?.begin('subagent',id);
-        const hidden = config.subagents.visibility === 'running' && task.status !== 'running' || config.subagents.hide_completed && task.status === 'completed' || config.subagents.row_limit !== null && visible >= config.subagents.row_limit;
-        if(hidden) for(const node of config.subagents.instances) if(node.enabled) env.trace?.mark('subagent',node.id,'row_hidden');
-        let content = '';
+        rows.push(row);
+        outputUnits += id.length;
+        if (outputUnits > maxUnits) return { rows: [], failed: true };
+        env.trace?.begin('subagent', id);
+        const columns = typeof batch.columns === 'number' ? batch.columns : batch.columns.get(id);
+        const presentation = batch.presentation?.get(id), completed = task.status === 'completed';
+        if (columns === undefined) { failed = true; continue; }
+        const priority = limit === null ? 0 : completed ? 2 : presentation?.nested ? 1 : 0;
+        if (presentation?.upstream === 'body') {
+            // An upstream body in this tier may already use one of its slots.
+            if (columns > 0) upstreamBodies[priority] = upstreamBodies[priority]! + 1;
+            continue;
+        }
+        if (presentation?.upstream === 'hidden' || visibility === 'running' && task.status !== 'running' || hideCompleted && completed || limit === 0) {
+            markHidden(id);
+            continue;
+        }
+        if (columns > 0) candidates[priority].push({ task, columns, index, row });
+    }
+
+    // Width and content do not depend on the continuous color index. Retain
+    // observations when priority can change the eventual order of those colors.
+    const reorderColors = config.use_colors && config.separator_style === 'powerline' &&
+        config.powerline.color_mode === 'continuous' && (candidates[1].length > 0 || candidates[2].length > 0);
+    const trialEnv = reorderColors && env.trace ? { ...env, trace: undefined } : env;
+    let endings: Data | null = null, prepared: Prepared | undefined, trial: Prepared | undefined, sampledAt = nowMs;
+    const readParts = (task: Data, id: string, rendering: Prepared) => {
+        if (['completed', 'failed', 'killed', 'interrupted'].includes(task.status as string) && !Object.hasOwn(task, '_frozen_duration_ms') && typeof batch.sessionId === 'string' && batch.sessionId) {
+            endings ??= env.agentEndings(batch.sessionId);
+            const end = numeric(own(endings, id)), start = finite(task.startTime);
+            if (end !== null && start !== null && start >= 0 && start <= end)
+                task = { ...task, _frozen_duration_ms: end - start };
+        }
+        return partsFor(task, config, sampledAt ??= env.now() * 1000, env, rendering, session);
+    };
+    const draw = (entry: Candidate, final = false) => {
+        const { task, columns, row } = entry;
+        env.trace?.select('subagent', row.id);
+        let layout: Prepared | undefined, colorIndex = 0;
         try {
-            if (['completed', 'failed', 'killed', 'interrupted'].includes(task.status as string) && !Object.hasOwn(task, '_frozen_duration_ms') && typeof batch.sessionId === 'string' && batch.sessionId) {
-                endings ??= env.agentEndings(batch.sessionId);
-                const end = numeric(own(endings, id)), start = finite(task.startTime);
-                if (end !== null && start !== null && start >= 0 && start <= end)
-                    task = { ...task, _frozen_duration_ms: end - start };
+            const rendering = prepared ??= prepare(config, env.trace);
+            if (!rendering.enabled.length) return;
+            const visitEnv = final ? env : trialEnv;
+            layout = visitEnv === env ? rendering : trial ??= { ...rendering, colors: powerline.cursor('subagent') };
+            colorIndex = layout.colors.index;
+            const parts = entry.parts ?? readParts(task, row.id, rendering);
+            row.content = drawParts(parts, config, visitEnv, columns, layout);
+            if (reorderColors && (row.content || env.trace)) entry.parts = parts;
+        } catch {
+            row.content = '';
+            failed = true;
+        }
+        if (!row.content && layout) layout.colors.index = colorIndex;
+        outputUnits += row.content.length;
+    };
+    const painted: Candidate[] = [];
+    for (const [priority, group] of candidates.entries()) {
+        remaining -= upstreamBodies[priority]!;
+        for (const entry of group) {
+            if (remaining <= 0) {
+                markHidden(entry.row.id);
+                continue;
             }
-            const columns = typeof batch.columns === 'number' ? batch.columns : batch.columns.get(id);
-            if (columns === undefined) throw new Error('Missing subagent row width');
-            if (!hidden && columns > 0)
-                content = renderPrepared(task, config, env, columns, nowMs === undefined ? env.now() * 1000 : nowMs, prepared ??= prepare(config, env.trace), session);
+            draw(entry);
+            if (outputUnits > maxUnits) return { rows: [], failed: true };
+            if (entry.row.content) remaining--;
+            if (entry.parts) painted.push(entry);
         }
-        catch { failed = true; }
-        if (batch.maxOutputUnits !== undefined) {
-            outputUnits += id.length + content.length;
-            if (outputUnits > batch.maxOutputUnits) return { rows: [], failed: true };
+    }
+    if (prepared && (trialEnv !== env || painted.some((entry, i) => i > 0 && painted[i - 1]!.index > entry.index))) {
+        // Color-dependent trace decisions come only from the final host order.
+        prepared.colors.index = 0;
+        for (const entry of painted.sort((a, b) => a.index - b.index)) {
+            outputUnits -= entry.row.content.length;
+            draw(entry, true);
         }
-        if (content)
-            visible++;
-        rows.push({ id, content });
+        if (outputUnits > maxUnits) return { rows: [], failed: true };
     }
     return { rows, failed };
 }

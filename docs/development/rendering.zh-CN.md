@@ -51,7 +51,7 @@ Powerline 在适配后组合可见色块，计算内边距／边界并逐行复�
 
 生产 TypeScript 入口支持 `render`（UTF-8 JSON stdin、主行 stdout）和旧式 `render-subagents` 命令（每个有效 ID 一条紧凑 NDJSON）。两者接受 UTF-8 BOM，静默忽略无效输入，并在显示配置无效时使用默认值。这两种调用使用 `CLAUDE_CONFIG_DIR` 选择配置目录。主栏内容预算为 `COLUMNS - 2`，缺省 118 列，最小两列。当前编辑器协议返回两作用域的语义 span，宿主 padding 仅应用于主栏预览。
 
-AgentRow Mod 将宿主的 `kind`、`type`、`taskStatus` 分别映射为渲染任务的 `type`、`agentType`、`status`。它按宿主行 ID 排列任务，提供扣除树形缩进后的逐行正文宽度。共享渲染器只将非空行计入行数上限，并按实际显示的块在各行之间延续 Powerline 配色。Mod 将带样式的正文写入 `body`，行首指针、树连接符和行操作由宿主处理。[子代理行与三种作用域](../reference/cli.zh-CN.md#子-agent-行与三种作用域)
+AgentRow Mod 将宿主的 `kind`、`type`、`taskStatus` 分别映射为渲染任务的 `type`、`agentType`、`status`。它按宿主行 ID 排列任务，提供扣除树形缩进后的逐行正文宽度。共享渲染器为符合条件且可容纳正文的行分配名额，并按输出顺序在各行之间延续 Powerline 配色。Mod 将带样式的正文写入 `body`，行首指针、树连接符和行操作由宿主处理。[子代理行与三种作用域](../reference/cli.zh-CN.md#子-agent-行与三种作用域)
 
 AgentRow 布局稳定时，Mod 在后台刷新指标，继续使用上一次完整的批次结果。结果包含自定义正文和用于隐藏行的空正文。批次变慢或采集途中收到 token 更新时，上一份正文继续可用。每个布局同时只运行一个批次。Mod 合并后续输入，再用最新观测补刷。
 

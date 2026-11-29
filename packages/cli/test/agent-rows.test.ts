@@ -10,6 +10,8 @@ import type { DisplayDraft, InstanceDraft } from '@fbincon/statusline-core/contr
 import { decode } from '@fbincon/statusline-core/json';
 import { displayWidth, strip, styledUnits } from '@fbincon/statusline-core/rendering/layout';
 import { parse } from '@fbincon/statusline-core/rendering/styles';
+import { RenderTrace } from '@fbincon/statusline-core/rendering/trace';
+import { renderOrderedTasks } from '@fbincon/statusline-core/rendering/subagents';
 import { SESSION_EFFORT_TTL_MS } from '@fbincon/statusline-core/rendering/subagent-effort';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { ConfigurationService } from '../src/config/service.js';
@@ -20,7 +22,7 @@ import { AgentDurations } from '../src/runtime/live/durations.js';
 import { TaskService } from '../src/runtime/tasks/service.js';
 import { contextFor } from '../src/sources/context.js';
 import { SourceService } from '../src/sources/service.js';
-import { agentConfig, task } from './render-support.js';
+import { agentConfig, env, task } from './render-support.js';
 
 function fixture(t: TestContext) {
     const root = mkdtempSync(join(tmpdir(), 'agent rows '));
@@ -66,7 +68,8 @@ test('an empty body hides a row while an unavailable or disabled batch leaves ho
     const first = { id: 'a', name: 'A', _row_columns: 4 };
     const valid = f.payload([first], 4);
     for (const invalid of [null, [], { ...valid, session_id: '' }, { ...valid, cwd: 'relative' }, { ...valid, columns: '4' },
-        { ...valid, columns: 10_001 }, { ...valid, tasks: [first, first] }, ...[{}, { id: '   ' }, { id: 'b', _row_columns: -1 },
+        { ...valid, columns: 10_001 }, { ...valid, tasks: [first, first] }, f.payload([{ ...first, _row_nested: 'true' }], 4),
+        f.payload([{ ...first, _row_upstream: 'inactive' }], 4), ...[{}, { id: '   ' }, { id: 'b', _row_columns: -1 },
             { id: 'b', _row_columns: 5 }, { id: 'b', _row_columns: 1.5 }, { id: 'b', _row_columns: '3' }].map(row => f.payload([first, row], 4))]) {
         assert.deepEqual(await renderAgentRowBatch(invalid, f.root), []);
     }
@@ -106,6 +109,111 @@ test('each row fits its own width before it consumes quota or advances continuou
     ]), f.root);
     assert.deepEqual((await taskRows()).map(row => Boolean(row.body)), [false, false, true]);
     assert.deepEqual((await taskRows(1)).map(row => Boolean(row.body)), [false, true, false]);
+});
+
+test('Mod and legacy give active rows priority over successful completions at a finite limit', async t => {
+    const f = fixture(t);
+    const tasks = [
+        { id: 'first', name: 'First', status: 'completed', _row_columns: 80 },
+        { id: 'second', name: 'Second', status: 'running', _row_columns: 80 },
+    ];
+    const input = f.payload(tasks);
+    const cases = [
+        [1, false, ['', 'Second']],
+        [2, false, ['First', 'Second']],
+        [null, false, ['First', 'Second']],
+        [2, true, ['', 'Second']],
+        [0, false, ['', '']],
+    ] as const;
+    await t.test('Mod', async () => {
+        for (const [limit, hideCompleted, expected] of cases) {
+            f.save(agentConfig(['name'], { row_limit: limit, hide_completed: hideCompleted }));
+            assert.deepEqual(await renderAgentRowBatch(input, f.root), tasks.map(({ id }, i) => ({ id, body: expected[i] })));
+        }
+    });
+    await t.test('legacy', async () => {
+        for (const [limit, hideCompleted, expected] of cases) {
+            f.save(agentConfig(['name'], { row_limit: limit, hide_completed: hideCompleted }));
+            const legacy = await render(() => JSON.stringify(input), { configDir: f.root }, true);
+            assert.deepEqual(legacy.trim().split('\n').map(line => JSON.parse(line)),
+                tasks.map(({ id }, i) => ({ id, content: expected[i] })));
+        }
+    });
+    f.save(agentConfig(['name'], { row_limit: 1 }));
+    for (const status of ['running', 'failed', 'killed']) {
+        const both = f.payload([{ ...tasks[0], status }, tasks[1]]);
+        assert.deepEqual((await renderAgentRowBatch(both, f.root)).map(row => row.body), ['First', '']);
+    }
+});
+
+test('nested Mod rows fill spare quota while top-level rows keep their place and final color order', async t => {
+    const f = fixture(t);
+    const parent = { id: 'parent', name: 'Parent', status: 'running', _row_columns: 80 };
+    const child = { id: 'child', name: 'Child', status: 'running', _row_columns: 78, _row_nested: true };
+    const sibling = { id: 'sibling', name: 'Sibling', status: 'running', _row_columns: 80 };
+    const display = agentConfig(['name'], {}, { use_colors: true, theme: 'dark', separator_style: 'powerline' });
+    Object.assign(display.powerline, { color_mode: 'continuous', padding: 'none', end_cap: false });
+    f.save(display);
+    const expected = await renderAgentRowBatch(f.payload([parent, sibling]), f.root);
+    display.subagents.row_limit = 2;
+    f.save(display);
+    assert.deepEqual(await renderAgentRowBatch(f.payload([parent, child, sibling]), f.root), [...expected.slice(0, 1), { id: 'child', body: '' }, expected[1]]);
+    const withSpare = await renderAgentRowBatch(f.payload([parent, child]), f.root);
+    assert.deepEqual(withSpare.map(row => strip(row.body!)), ['Parent', 'Child']);
+    const nestedBeforeTop = await renderAgentRowBatch(f.payload([child, sibling]), f.root);
+    display.subagents.row_limit = null;
+    f.save(display);
+    assert.deepEqual(nestedBeforeTop, await renderAgentRowBatch(f.payload([child, sibling]), f.root));
+    assert.deepEqual((await renderAgentRowBatch(f.payload([parent, child, sibling]), f.root)).map(row => strip(row.body!)),
+        ['Parent', 'Child', 'Sibling']);
+});
+
+test('Mod row quota excludes upstream hides and reserves observable third-party bodies', async t => {
+    const f = fixture(t);
+    const display = agentConfig(['name'], { row_limit: 1 });
+    const alpha = { id: 'alpha', name: 'Alpha', status: 'running', _row_columns: 80 };
+    const beta = { id: 'beta', name: 'Beta', status: 'running', _row_columns: 80 };
+    f.save(display);
+    const hidden = { ...alpha, _row_upstream: 'hidden' };
+    const provided = { ...alpha, _row_upstream: 'body' };
+    assert.deepEqual(await renderAgentRowBatch(f.payload([hidden, beta]), f.root), [{ id: 'alpha' }, { id: 'beta', body: 'Beta' }]);
+    assert.deepEqual(await renderAgentRowBatch(f.payload([beta, provided]), f.root), [{ id: 'beta', body: '' }, { id: 'alpha' }]);
+    assert.deepEqual(await renderAgentRowBatch(f.payload([{ ...provided, _row_nested: true }, beta]), f.root),
+        [{ id: 'alpha' }, { id: 'beta', body: 'Beta' }]);
+    assert.deepEqual(await renderAgentRowBatch(f.payload([{ ...provided, status: 'completed' }, beta]), f.root),
+        [{ id: 'alpha' }, { id: 'beta', body: 'Beta' }]);
+    display.subagents.row_limit = 2;
+    f.save(display);
+    const gamma = { ...beta, id: 'gamma', name: 'Gamma' };
+    for (const lowerTier of [{ _row_nested: true }, { status: 'completed' }]) {
+        const input = f.payload([beta, { ...gamma, ...lowerTier }, { ...provided, ...lowerTier }]);
+        assert.deepEqual(await renderAgentRowBatch(input, f.root),
+            [{ id: 'beta', body: 'Beta' }, { id: 'gamma', body: '' }, { id: 'alpha' }]);
+    }
+    display.subagents.row_limit = 0;
+    f.save(display);
+    assert.deepEqual(await renderAgentRowBatch(f.payload([provided, beta]), f.root), [{ id: 'alpha' }, { id: 'beta', body: '' }]);
+    display.subagents.row_limit = null;
+    f.save(display);
+    assert.deepEqual(await renderAgentRowBatch(f.payload([provided, beta]), f.root), [{ id: 'alpha' }, { id: 'beta', body: 'Beta' }]);
+});
+
+test('reordered Powerline samples observations once and traces the final host order', () => {
+    const display = agentConfig(['name', 'current-dir'], { row_limit: 2 }, { use_colors: true, theme: 'dark', separator_style: 'powerline' });
+    display.powerline.color_mode = 'continuous';
+    const parent = task({ id: 'parent', name: 'Parent', cwd: '/test/parent' });
+    const child = task({ id: 'child', name: 'Child', cwd: '/test/child' });
+    const trace = new RenderTrace(display), visited: string[] = [];
+    const presentation = new Map([['child', { nested: true }]]);
+    const batch = { tasks: [child, parent], columns: 80, sessionId: null, presentation };
+    const result = renderOrderedTasks(batch, display, { ...env, trace, directory(cwd, style) {
+        visited.push(cwd);
+        return env.directory(cwd, style);
+    } });
+    assert.deepEqual(visited, ['/test/parent', '/test/child']);
+    assert.deepEqual(trace.layouts('subagent', 'current-dir').map(({ row_id, outcome }) => [row_id, outcome]),
+        [['child', 'visible'], ['parent', 'visible']]);
+    assert.deepEqual(result, renderOrderedTasks({ ...batch, presentation: undefined }, display, env));
 });
 
 test('a batch that expands beyond its output budget publishes no partial row decisions', async t => {

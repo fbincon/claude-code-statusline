@@ -894,7 +894,11 @@ claude-statusline config enable project-name hostname context-used
 
 ### 子 Agent 行与三种作用域
 
-在支持 `subagentStatusLine` 命令的宿主上，Claude Code 将官方 payload 交给 `claude-statusline render-subagents`。渲染器保持 `tasks` 输入顺序，忽略重复 ID 的后续项，并为每个有效非空字符串 ID 输出一行 `{"id":"...","content":"..."}` NDJSON。AgentRow Mod 将有序的任务列表交给同一渲染器，按 ID 设置每行的正文。行数上限只计可见行。关闭自定义行时继续使用宿主行，启用时过滤规则或空模板可以隐藏相应行。[宿主兼容性](../USER_GUIDE.zh-CN.md#子-agent-行不显示或发生所有权冲突)
+在支持 `subagentStatusLine` 命令的宿主上，Claude Code 将官方 payload 交给 `claude-statusline render-subagents`。渲染器保持 `tasks` 输入顺序，忽略重复 ID 的后续项，并为每个有效非空字符串 ID 输出一行 `{"id":"...","content":"..."}` NDJSON。AgentRow Mod 将有序的任务列表交给同一渲染器，按 ID 设置每行的正文。关闭自定义行时继续使用宿主行。启用后，过滤规则或空模板通过空正文隐藏相应行。
+
+行数上限为正整数时，按符合条件的顶层行、符合条件的嵌套行、允许显示的成功完成行依次分配名额。各组按输入顺序处理，正文能适配宽度才占用名额。失败和停止的任务沿用原有可见性规则。旧式回调提供任务状态。回调缺少树形关系时，渲染器按完成状态划分优先级，各组间仍保持各自的输入顺序。
+
+对 Mod 来说，传入时带隐藏标志或空正文的行释放名额。可见的第三方非空正文可以预留名额，并保留原文。第三方的覆盖可以独立改变可见行数。宿主可以在父任务折叠时仍请求子行，由宿主决定实际何时绘制。[宿主兼容性](../USER_GUIDE.zh-CN.md#子-agent-行不显示或发生所有权冲突)
 
 普通 payload 指标不扫描 transcript 或查询网络。已完成代理计时可以读取已有本地结束证据。已启用的强度实例采用 `session` 且需要回退值时，可读取主栏渲染发布的私有观测。启用并绑定的外部值可以读取选定 JSON 文件、检查本地 Git 身份并发布观测缓存。命令／GitHub 值在渲染时读取已发布结果，不执行 provider。
 
