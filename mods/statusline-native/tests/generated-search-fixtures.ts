@@ -4205,7 +4205,8 @@ export const SEARCH_CATALOG = [
     "format_options": [
       "colors",
       "palette",
-      "separator-style"
+      "separator-style",
+      "directory-style"
     ],
     "excludes": [],
     "unavailable_reasons": [

@@ -91,6 +91,8 @@ claude-statusline config instance main set context-remaining presentation adapti
 
 Sample explanations and input diagnosis report representation changes while retaining used/remaining meaning and percentages. [Implementation and validation](development/adaptive-row-scenarios.md#shared-representation-and-final-paint).
 
+Ordinary subagent rows use a middle dot in both `classic` and `compact`. The main statusline uses each style's own top-level separator. [Separators and semantic groups](reference/cli.md#separators-and-semantic-groups)
+
 ## Basic Powerline
 
 ```text

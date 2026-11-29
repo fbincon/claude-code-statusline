@@ -3,13 +3,14 @@ import type { Draft, Scope, DiagnosticEvidence } from '@fbincon/statusline-core/
 import type { RenderEnvironment, UsageObservation } from '@fbincon/statusline-core/rendering/context';
 import { evidence, identity } from '@fbincon/statusline-core/rendering/diagnose';
 import { liveDirectory } from '@fbincon/statusline-core/rendering/items';
-import { object, own, int, numeric, type Data } from '@fbincon/statusline-core/runtime/values';
+import { dictionary, object, own, int, numeric, type Data } from '@fbincon/statusline-core/runtime/values';
 import { sessionTokenCounts, usageTokenText, type UsageEntry } from '@fbincon/statusline-core/runtime/usage';
 import { END_PRIORITY, TERMINAL_STATUSES, storeFromState, type TaskStore, type Turn } from '@fbincon/statusline-core/runtime/tasks/model';
 import { expectedReports } from '@fbincon/statusline-core/runtime/tasks/agents';
 import { activePoint } from '@fbincon/statusline-core/runtime/tasks/view';
 import { fresh, validateState, type LiveState } from '@fbincon/statusline-core/runtime/live/state';
 import { canonicalPrompt } from '@fbincon/statusline-core/runtime/live/ownership';
+import { latestAgentTurnEnds, type AgentEndEvidence } from '@fbincon/statusline-core/runtime/live/agent-endings';
 import { snapshotMetrics, unavailable, LIVE_ITEMS } from '@fbincon/statusline-core/runtime/live/snapshot';
 import { GIT_CACHE_VERSION, GIT_CACHE_TTL_NS, validGitResult } from '@fbincon/statusline-core/runtime/git';
 import { sha256 } from '@fbincon/statusline-platform/hash';
@@ -205,18 +206,51 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
     }
     if (scope === 'subagent' && ['elapsed', 'status-elapsed'].some(id => selected.has(id))) {
         const loaded = read(join(context.runtimeRoot, 'agent-durations', sha256(session ?? '') + '.json'));
-        const endings: Data = {}, reports: DiagnosticEvidence[] = [];
-        for (const raw of Array.isArray(input.tasks) ? input.tasks : []) {
-            if (!object(raw) || !identity(raw.id)) continue;
-            let status = loaded.status;
-            const saved = object(loaded.value?.agents) ? own(loaded.value.agents, raw.id as string) : null;
+        const tasks = Array.isArray(input.tasks) ? input.tasks : [];
+        const native = includeLocal && session && prompt && tasks.some(raw => object(raw) && identity(raw.id) &&
+            ['completed', 'failed', 'killed', 'interrupted'].includes(raw.status as string) && !Object.hasOwn(raw, '_frozen_duration_ms'))
+            ? read(join(context.runtimeRoot, 'live', sha256(session) + '.json')) : null;
+        const nativeState = native?.value && session ? validateState(native.value, session) : null;
+        const nativeTurns = nativeState ? latestAgentTurnEnds(nativeState, at) : null;
+        const allTurns = nativeState && inputTime !== null ? latestAgentTurnEnds(nativeState) : null;
+        const promptId = turn?.prompt_id ?? prompt;
+        const matchesPrompt = (owner: string | null) => owner !== null && promptId !== null &&
+            (owner === promptId || !!nativeState && canonicalPrompt(nativeState, promptId) === owner);
+        const endings = dictionary<AgentEndEvidence>(), reports: DiagnosticEvidence[] = [];
+        for (const raw of tasks) {
+            const id = object(raw) ? identity(raw.id) : null;
+            if (!id || !object(raw)) continue;
+            const measurement = 'subagent:' + id;
+            const saved = object(loaded.value?.agents) ? own(loaded.value.agents, id) : null;
+            const classicPrompt = object(saved) ? saved.run_prompt_id ?? saved.prompt_id : null;
+            const classicStart = object(saved) && saved.run_prompt_id === promptId ? numeric(saved.started_at_ms) : null;
+            const run = nativeTurns?.get(id);
+            if (run && !(classicStart !== null && classicStart <= at && classicStart > (run.endedAt ?? run.startedAt))) {
+                const start = numeric(raw.startTime), end = run.endedAt;
+                const status: Status = run.promptId === null || start === null || !Number.isFinite(start) || start < 0 || start > run.startedAt
+                    ? 'association_unavailable' : !matchesPrompt(run.promptId) ? 'prompt_mismatch' : end === null ? 'not_observed'
+                    : newer(end) ? 'newer_than_input' : end > at ? 'invalid_field' : 'observed';
+                if (status === 'observed' && end !== null) endings[id] = { startedAt: run.startedAt, endedAt: end };
+                reports.push(report('live_agent_turn', measurement, status, status === 'observed' ? end : null));
+                continue;
+            }
+            let status: Status = includeLocal && session && !prompt ? 'association_unavailable' : loaded.status;
             const end = object(saved) ? numeric(saved.ended_at_ms) : null;
             if (loaded.value) {
-                status = loaded.value.session_id !== session || !object(loaded.value.agents) ? 'invalid_field' : !object(saved) ? 'not_observed' : !prompt ? 'association_unavailable' : saved.prompt_id !== (turn?.prompt_id ?? prompt) ? 'prompt_mismatch' : newer(end) ? 'newer_than_input' : end === null ? 'not_observed' : 'observed';
+                status = loaded.value.session_id !== session || !object(loaded.value.agents) ? 'invalid_field' : !object(saved) ? 'not_observed'
+                    : !prompt ? 'association_unavailable' : classicPrompt !== promptId ? 'prompt_mismatch'
+                    : newer(classicStart) || newer(end) ? 'newer_than_input' : end === null ? 'not_observed' : 'observed';
                 if (status === 'observed' && (end === null || !Number.isFinite(end) || end < 0)) status = 'invalid_field';
-                if (status === 'observed') endings[raw.id as string] = end;
+                if (status === 'observed' && end !== null) endings[id] = classicStart === null ? end : { startedAt: classicStart, endedAt: end };
             }
-            reports.push(report('agent_duration_store', 'subagent:' + raw.id, status, end));
+            const future = allTurns?.get(id);
+            if (!run && status === 'not_observed' && future && matchesPrompt(future.promptId)) {
+                reports.push(report('live_agent_turn', measurement, 'newer_than_input'));
+            }
+            else if (status === 'not_observed' && native && !nativeState && native.status !== 'not_observed') {
+                reports.push(report('live_agent_turn', measurement, native.value ? 'invalid_field' : native.status));
+            }
+            else reports.push(report('agent_duration_store', measurement, status, status === 'observed' ? end : null));
         }
         env.agentEndings = () => endings;
         for (const id of ['elapsed', 'status-elapsed']) result.set(id, reports);

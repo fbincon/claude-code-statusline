@@ -199,11 +199,15 @@ The command callback and the AgentRow Mod use the same components, order, colors
 | `elapsed` | Off | Duration from the task's epoch-millisecond `startTime`; future timestamps count as 0 seconds |
 | `task` | On | `label`, otherwise `description`; omitted when identical to the name |
 | `tokens` | Off | Compact token count for the current task |
-| `current-dir` | Off | Task `cwd`, respecting directory style |
+| `current-dir` | Off | Task `cwd`, formatted with the selected directory style |
 | `model` | Off | Resolved `tasks.model`, using the existing agent format without the `claude-` prefix. |
 | `effort` | Off | Configured effort level or numeric budget, with `~effort` for session fallback. |
 | `context-tokens` | Off | `tasks.tokenCount` versus `tasks.contextWindowSize`. |
 | `context-window-size` | Off | Resolved `tasks.contextWindowSize`. |
+
+In Unicode icon mode, `status` and `status-elapsed` distinguish paused (`⏸`) from waiting (`⏳`) and keep the other lifecycle glyphs above. Legacy and ASCII modes use a single representation for paused and waiting. Explicit icon overrides and the setting to hide icons apply to both items.
+
+Subagent paths use the same directory styles as the main line. The Mod supplies the session's project root. With `project-relative`, a task at that root displays `.`. A path outside the root, or a legacy callback without a project root, displays the full path. Consecutive spaces in path names remain visible. An enabled OSC 8 link points to the original absolute directory. [Directory formats](reference/cli.md#directory-formats)
 
 <a id="optional-session-effort"></a>
 
@@ -215,7 +219,7 @@ A configured `tasks.effort` takes priority. Claude Code added this field in 2.1.
 
 ### Ended-agent durations
 
-Running subagent elapsed values grow. Completed/failed/killed rows freeze at reliable native or existing lifecycle-hook end evidence; if it is absent, retain the status marker without an invented duration. End history works with live collection disabled. Task timing uses the lifecycle evidence described in [timer contracts](development/timer.md).
+A running subagent's elapsed value grows from its original task start. An ended row freezes at the verified end of its latest execution. A resumed agent can therefore show a later duration under the same task ID. If the newer execution has no reliable ending yet and the task reports an ended state, the renderer shows the status alone. Classic hooks can verify a resumed execution when its start identifies a distinct current user prompt and its stop identifies that same prompt. End history works with live collection disabled. [Timer evidence](development/timer.md)
 
 ## Composition components
 

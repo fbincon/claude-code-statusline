@@ -777,7 +777,7 @@ Assume the user's home is `/home/user`, the project root is `/home/user/code/rep
 | `project-relative` | `src/api`; `.` at the project root |
 | `basename` | `api` |
 
-`home` abbreviates only paths actually within the current user's home. `project-relative` falls back to a full path when the current directory is outside the project root provided by Claude Code.
+`home` abbreviates only paths actually within the current user's home. Main and subagent `current-dir` use the same styles and preserve spaces in path names. `project-relative` uses the root provided by Claude Code. If the root is unavailable or the directory is outside it, the renderer shows the full path. An enabled directory link keeps the original absolute target.
 
 Windows drive paths, paths with spaces or Chinese characters, UNC paths, and case normalization use native Windows path semantics. `full` preserves the payload's original `/` or `\`; `home` and `project-relative` use `/` for compact display.
 
@@ -785,7 +785,9 @@ Windows drive paths, paths with spaces or Chinese characters, UNC paths, and cas
 
 #### Separators and semantic groups
 
-`classic` uses ` | ` between top-level units, and `compact` uses ` · `. Powerline uses separate blocks for visible items and can share one block across an explicit group. Block padding and boundaries count toward width. [Powerline behavior](../APPEARANCE.md#basic-powerline)
+On the main line, `classic` uses ` | ` between top-level units, and `compact` uses ` · `. Subagent rows use ` · ` in both styles. In the standard subagent template, a standalone `status` followed by `name` uses a space between them. Explicit groups use spaces between their members.
+
+Powerline uses separate blocks for visible items and can share one block across an explicit group. Block padding and boundaries count toward width. [Powerline behavior](../APPEARANCE.md#basic-powerline)
 
 With either ordinary separator style, adjacent visible standalone items in the same semantic group join with ` · ` within a row. Each side of a spacer is handled separately. The same rule applies in aligned rows, with column padding and reserved slots for hidden members. An explicit group uses spaces between its visible members and the top-level separator between the group and its neighbors. Numeric, bar and adaptive indicators use the same semantic group.
 

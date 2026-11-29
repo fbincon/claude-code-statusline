@@ -63,6 +63,38 @@ test('classic agent duration evidence freezes on first valid end and survives di
     assert.equal(plain(durations.endedAt('s')).a, 43000);
     assert.equal(fs.existsSync(f.store.directory()), false);
 });
+test('classic agent duration needs a new verified prompt before reopening and closing', t => {
+    const f = setup(t), durations = new AgentDurations(f.context);
+    const start = { session_id: 's', prompt_id: 'p', agent_id: 'a', hook_event_name: 'SubagentStart' };
+    const stop = { ...start, hook_event_name: 'SubagentStop' };
+    f.event('UserPromptSubmit', 1);
+    f.event('SubagentStart', 2, { agent_id: 'a' });
+    durations.observe(start, 2000);
+    durations.observe(stop, 3000);
+    assert.equal(plain(durations.endedAt('s')).a, 3000);
+
+    f.event('UserPromptSubmit', 4, { prompt_id: 'next' });
+    durations.observe(start, 5000);
+    durations.observe({ ...start, prompt_id: 'unverified' }, 6000);
+    assert.equal(plain(durations.endedAt('s')).a, 3000);
+    f.event('SubagentStart', 7, { prompt_id: 'next', agent_id: 'a' });
+    durations.observe({ ...start, prompt_id: 'next' }, 7000);
+    assert.equal(plain(durations.endedAt('s')).a, undefined);
+    assert.equal(fs.existsSync(f.store.directory()), false);
+    f.apply(o(), o('turn_start', 1, 2000, { agent: 'a', turn_id: 'first' }),
+        o('turn_end', 2, 2980, { agent: 'a', turn_id: 'first', payload: { status: 'completed' } }));
+    assert.equal(plain(durations.endedAt('s')).a, undefined, 'an earlier native completion is superseded by the verified classic start');
+    durations.observe(stop, 8000);
+    durations.observe({ ...stop, prompt_id: undefined }, 8500);
+    assert.equal(plain(durations.endedAt('s')).a, undefined);
+    durations.observe({ ...stop, prompt_id: 'next' }, 9000);
+    durations.observe({ ...stop, prompt_id: 'next' }, 10000);
+    durations.observe(start, 11000);
+    assert.deepEqual(plain(durations.endedAt('s')).a, { startedAt: 7000, endedAt: 9000 });
+    f.apply(o('turn_start', 3, 6980, { agent: 'a', turn_id: 'resumed' }),
+        o('turn_end', 4, 8980, { agent: 'a', turn_id: 'resumed', payload: { status: 'completed' } }));
+    assert.deepEqual(plain(durations.endedAt('s')).a, { startedAt: 6980, endedAt: 8980 });
+});
 test('runtime byte readers accept BOM encodings without rewriting; legacy text readers retain their boundary', t => {
     const f = setup(t), raw = pythonJson(empty('s')), path = f.store.path('s');
     fs.mkdirSync(f.store.directory(), { recursive: true });

@@ -34,7 +34,8 @@ export function baseEnvironment(language: Presentation, options: EnvironmentOpti
 }
 /** Import sources for enabled components only; each source is collected lazily by RenderState. */
 export async function renderEnvironment(config: DisplayDraft, data: unknown, options: EnvironmentOptions = {}, subagents = false): Promise<RenderEnvironment> {
-    const env = baseEnvironment(await presentation(config.statusline_language), options), selected = new Set(config.instances.filter(node => node.enabled).map(node => node.type_id));
+    const env = baseEnvironment(await presentation(config.statusline_language), options);
+    const selected = new Set((subagents ? config.subagents.instances : config.instances).filter(node => node.enabled).map(node => node.type_id));
     const has = (...types: string[]) => types.some(type => selected.has(type)), payload = object(data) ? data : {}, sid = truth(payload.session_id), overrides = options.observations ?? {};
     let context = options.runtime;
     const runtime = async () => context ??= (await import('../runtime/context.js')).runtimeContext(options.configDir);
@@ -73,7 +74,7 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
             const { sessionEffortReader } = await import('../runtime/session-effort.js');
             env.sessionEffort = sessionEffortReader(await runtime());
         }
-        if (typeof payload.session_id === 'string' && payload.session_id && !overrides.agentEndings && Array.isArray(payload.tasks) && payload.tasks.some(task => object(task) && ['completed', 'failed', 'killed', 'interrupted'].includes(task.status as string) && !Object.hasOwn(task, '_frozen_duration_ms'))) {
+        if (has('elapsed', 'status-elapsed') && typeof payload.session_id === 'string' && payload.session_id && !overrides.agentEndings && Array.isArray(payload.tasks) && payload.tasks.some(task => object(task) && ['completed', 'failed', 'killed', 'interrupted'].includes(task.status as string) && !Object.hasOwn(task, '_frozen_duration_ms'))) {
             const { AgentDurations } = await import('../runtime/live/durations.js'), source = new AgentDurations(await runtime());
             env.agentEndings = session => source.endedAt(session);
         }

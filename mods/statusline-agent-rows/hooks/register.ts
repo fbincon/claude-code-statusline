@@ -37,6 +37,7 @@ interface Layout {
   attempted: number;
   answered: boolean;
   cwd?: string;
+  project?: string;
   frame?: Frame;
   expiry?: Timer;
   batch?: Batch;
@@ -187,19 +188,26 @@ async function collect($: EngineInterface, session: Session, layout: Layout, bat
   const connection = session.connection!;
   const roster = layout.roster;
   layout.attempted = layout.revision;
-  const [agents, cwd] = await Promise.all([$.agent.list().catch(() => []), $.session.cwd()]);
+  const [agents, cwd, root] = await Promise.all([
+    $.agent.list().catch(() => []),
+    $.session.cwd(),
+    Promise.resolve().then(() => $.session.root()).catch(() => null),
+  ]);
   if (layout.batch !== batch || !currentLayout(session, layout, connection)) return;
   // Include sibling paints received while the engine was retrieving the list.
   layout.attempted = layout.revision;
   const snapshot = roster.snapshot(agents);
   if (!snapshot) return;
-  if (snapshot.changedLayout || (layout.cwd !== undefined && layout.cwd !== cwd)) {
+  const project = typeof root === 'string' && root ? root : layout.cwd === cwd ? layout.project : undefined;
+  if (snapshot.changedLayout || (layout.cwd !== undefined && (layout.cwd !== cwd || layout.project !== project))) {
     const hadFrame = layout.frame !== undefined;
     clearFrame(session, layout);
     if (hadFrame) invalidate($);
   }
   layout.cwd = cwd;
-  const command = request(session, connection, cwd, 'batch', { columns: roster.columns, tasks: snapshot.tasks });
+  layout.project = project;
+  const workspace = project ? { project_dir: project } : undefined;
+  const command = request(session, connection, cwd, 'batch', { columns: roster.columns, tasks: snapshot.tasks, workspace });
   if (!command) return;
   const child = startBatch($, command.argv, command.input);
   batch.cancel = child.cancel;

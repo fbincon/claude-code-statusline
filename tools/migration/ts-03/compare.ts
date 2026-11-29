@@ -53,6 +53,7 @@ function subagentCatalogChange(item: CatalogItem): CatalogItem {
   if (['status-elapsed', 'status', 'elapsed'].includes(item.id)) return { ...item, excludes: [] };
   if (item.id === 'name') return { ...item, description: 'Agent name, agent type or task type', sources: ['tasks.name', 'tasks.agentType', 'tasks.type'] };
   if (item.id === 'model-with-effort') return { ...item, description: 'Agent model with configured effort or recent session effort' };
+  if (item.id === 'current-dir') return { ...item, format_options: [...item.format_options, 'directory-style'] };
   if (item.id === 'effort') return { ...item, description: 'Configured agent effort or numeric budget, with recent session effort as fallback',
     guidance: { ...item.guidance, requirements: ['subagent_rows', 'observed_field', 'agent_effort_optional'] } };
   return item;

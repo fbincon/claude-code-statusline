@@ -30,6 +30,37 @@ test('tests.rendering.test_subagent_statusline.RendererTests.test_all_statuses_a
     for (const [status, marker] of Object.entries(statuses))
         assert.equal(renderTask(task({ status }), agentConfig(['status']), env, 80, NOW), marker);
 });
+test('Unicode status formatting preserves each lifecycle state', () => {
+    const icons = { ...statuses, paused: '⏸' };
+    const cfg = agentConfig(['status', 'status-elapsed']);
+    for (const node of cfg.subagents.instances) node.options.formatting.icons = 'unicode';
+    for (const [status, icon] of Object.entries(icons)) {
+        const elapsed = ['pending', 'running', 'waiting', 'paused'].includes(status) ? ' 1m 18s' : ' 0m 15s';
+        const value = task({ status, _frozen_duration_ms: 15000 });
+        assert.equal(renderTask(value, cfg, env, 80, NOW), icon + ' · ' + icon + elapsed);
+        assert.equal(renderTask(value, cfg, env, 1, NOW), displayWidth(icon) > 1 ? '' : icon);
+    }
+
+    const name = agentConfig(['status', 'name']);
+    const status = name.subagents.instances.find(node => node.id === 'status')!.options;
+    status.formatting.icons = 'unicode';
+    assert.equal(renderTask(task(), name, env, 80, NOW), '⏱ Explore');
+    status.label = 'State';
+    assert.equal(renderTask(task(), name, env, 80, NOW), '⏱ State Explore');
+    status.icon = '+';
+    assert.equal(renderTask(task(), name, env, 80, NOW), '+ State Explore');
+    status.icon = null;
+    status.label = null;
+    status.formatting.icons = 'off';
+    name.subagents.instances.find(node => node.id === 'name')!.enabled = false;
+    assert.equal(renderTask(task(), name, env, 80, NOW), '');
+});
+test('classic and compact preserve the subagent separator and relative preview directories', () => {
+    for (const separator_style of ['classic', 'compact'] as const) {
+        const cfg = agentConfig(['status', 'name', 'current-dir'], {}, { separator_style, directory_style: 'project-relative' });
+        assert.deepEqual(previewRows(cfg, 80, env), ['⏱ Explore · src', '✓ Reviewer · tests']);
+    }
+});
 test('tests.rendering.test_subagent_statusline.RendererTests.test_status_elapsed_combined_and_icon_only_fallback', () => {
     for (const [startTime, expected] of [[1788400000000, '⏱ 1m 18s'], [null, '⏱'], ['yesterday', '⏱'], [NOW + 1000, '⏱ 0m 00s']])
         assert.equal(renderTask(task({ startTime }), agentConfig(['status-elapsed']), env, 80, NOW), expected);

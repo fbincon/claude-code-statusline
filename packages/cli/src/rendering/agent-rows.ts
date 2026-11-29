@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 import { safeInteger } from '@fbincon/statusline-core/json';
 import { renderOrderedTasks, type AgentRowPresentation } from '@fbincon/statusline-core/rendering/subagents';
+import { deepGet } from '@fbincon/statusline-core/rendering/formatters';
 import { trim } from '@fbincon/statusline-core/runtime/transcript';
 import { object } from '@fbincon/statusline-core/runtime/values';
 import { renderEnvironment } from './environment.js';
@@ -32,8 +33,11 @@ export async function renderAgentRowFrame(data: unknown, configDir: string,
         if (!display.subagents.enabled) return [];
         const now = Date.now();
         const environment = await renderEnvironment(display, payload, { configDir: directory }, true);
+        const project = deepGet(data, ['workspace', 'project_dir']);
         const { rows, failed } = renderOrderedTasks({
-            tasks: payload.tasks, sessionId: payload.session_id, columns: widths, presentation, maxOutputUnits: AGENT_ROW_PROTOCOL_BYTES,
+            tasks: payload.tasks, sessionId: payload.session_id,
+            projectDirectory: typeof project === 'string' && isAbsolute(project) && !project.includes('\0') ? project : null,
+            columns: widths, presentation, maxOutputUnits: AGENT_ROW_PROTOCOL_BYTES,
         }, display, environment, now);
         return failed ? null : rows.map(({ id, content }) => presentation.get(id)?.upstream ? { id } : { id, body: content });
     }

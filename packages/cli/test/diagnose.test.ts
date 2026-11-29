@@ -340,3 +340,34 @@ test('diagnosis refuses foreign stored session identity and isolates ended-agent
     assert.ok(sub.instances[0]!.evidence.some(e=>e.status==='prompt_mismatch'));
     assert.ok(!output(sub).includes('1s'));
 });
+
+test('subagent diagnosis uses only verified turn ends before the payload capture time', async t => {
+    const f = setup(t), runtime = runtimeSetup(t);
+    const o = observation;
+    runtime.apply(o(), o('prompt', 1, 1010, { prompt: 'p' }),
+        o('agent_start', 2, 1022, { agent: 'a', prompt: 'p' }),
+        o('turn_start', 3, 1022, { agent: 'a', turn_id: 'original' }),
+        o('turn_end', 4, 1733, { agent: 'a', turn_id: 'original', payload: { status: 'completed' } }),
+        o('turn_start', 5, 8202, { agent: 'a', turn_id: 'resumed' }),
+        o('turn_end', 6, 16729, { agent: 'a', turn_id: 'resumed', payload: { status: 'completed' } }));
+    let observationReads = 0;
+    const adapter = await diagnosisAdapter(f.service, { runtime: runtime.context, now: () => 18000,
+        files: { read(path) { observationReads++; return existsSync(path) ? readFileSync(path) : null; } } });
+    const payload = { draft: { display: agentConfig(['status-elapsed']), host: DEFAULT_HOST }, scope: 'subagent', width: 80,
+        input: { session_id: 's', prompt_id: 'p', tasks: [task({ id: 'a', status: 'completed', startTime: 1000 })] } };
+    const before = allFiles(runtime.root);
+    assert.equal(output(adapter({ ...payload, include_local: false })), '✓');
+    assert.equal(observationReads, 0);
+    for (const [stamp, body, status] of [[1200, '✓', 'newer_than_input'], [2000, '✓ 0m 00s', 'observed'],
+        [10000, '✓', 'newer_than_input'], [17000, '✓ 0m 15s', 'observed']] as const) {
+        const result = adapter({ ...payload, include_local: true, observed_at: new Date(stamp).toISOString() });
+        assert.equal(output(result), body);
+        const proof = result.instances[0]!.evidence.find(entry => entry.source === 'live_agent_turn');
+        assert.equal(proof?.status, status);
+        if (status === 'newer_than_input') assert.equal(proof?.observed_at, null);
+    }
+    const noPrompt = adapter({ ...payload, include_local: true, input: { ...payload.input, prompt_id: undefined } });
+    assert.equal(output(noPrompt), '✓');
+    assert.ok(noPrompt.instances[0]!.evidence.some(entry => entry.status === 'association_unavailable'));
+    assert.deepEqual(allFiles(runtime.root), before);
+});

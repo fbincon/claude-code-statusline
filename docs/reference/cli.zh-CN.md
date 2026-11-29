@@ -767,13 +767,15 @@ claude-statusline task view --session-id ID [--prompt-id ID] [--config-dir PATH]
 | `project-relative` | `src/api`；位于项目根时显示 `.` |
 | `basename` | `api` |
 
-`home` 只缩写真实位于当前用户 home 下的路径。`project-relative` 在当前目录不属于 Claude Code 提供的项目根目录时退回完整路径。
+`home` 只缩写真实位于当前用户 home 下的路径。主栏与子代理行的 `current-dir` 使用相同样式，并保留路径名称中的空格。`project-relative` 使用 Claude Code 提供的项目根。缺少项目根或目录在根目录之外时，显示完整路径。启用目录链接时仍使用原始绝对路径作为目标。
 
 Windows drive path、含空格或中文的路径、UNC path 与大小写归一都使用原生 Windows 路径语义。`full` 始终保留 payload 原始的 `/` 或 `\`；`home` 与 `project-relative` 为紧凑显示统一输出 `/`。
 
 #### 分隔符和语义分组
 
-`classic` 使用 ` | ` 分隔顶层单元，`compact` 使用 ` · `。Powerline 为可见条目绘制独立色块，显式组可共享一个色块。内边距和边界计入宽度。[基础 Powerline](../APPEARANCE.zh-CN.md#基础-powerline)
+主状态栏的 `classic` 用 ` | ` 分隔顶层单元，`compact` 用 ` · `。子代理行在这两种样式下都使用 ` · `。在标准子代理模板中，独立的 `status` 紧接 `name` 时，两者以空格分隔。显式组内部也使用空格。
+
+Powerline 为可见条目绘制独立色块，显式组可共享一个色块。内边距和边界计入宽度。[基础 Powerline](../APPEARANCE.zh-CN.md#基础-powerline)
 
 使用两种普通分隔样式时，同一行中相邻、可见且独立的条目，若属于同一语义组，则用 ` · ` 连接。弹性留白两侧独立判断。列对齐时也采用此规则，并保留列填充和隐藏成员的占位。显式组内可见成员之间用空格，组与相邻单元之间用顶层分隔符。数值、条形和自适应指标采用相同的语义组。
 

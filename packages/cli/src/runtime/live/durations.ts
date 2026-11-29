@@ -2,6 +2,8 @@ import { join } from 'node:path';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { number, MAX_AGENTS, MAX_SESSIONS } from '@fbincon/statusline-core/runtime/live/model';
+import { classicResumePrompt, latestAgentTurnEnds, type AgentEndEvidence } from '@fbincon/statusline-core/runtime/live/agent-endings';
+import { lifecycleId } from '@fbincon/statusline-core/runtime/tasks/model';
 import { object, own, numeric, dictionary, type Data } from '@fbincon/statusline-core/runtime/values';
 import { float } from '@fbincon/statusline-core/runtime/transcript';
 import type { RuntimeContext } from '../context.js';
@@ -27,18 +29,28 @@ export class AgentDurations {
         const session = data.session_id, agent = data.agent_id;
         if (typeof session !== 'string' || typeof agent !== 'string' || !session || !agent)
             return;
-        number(nowMs, 'agent observation time');
+        const at = number(nowMs, 'agent observation time');
         const target = this.path(session);
         this.io.lock(target.slice(0, -5) + '.lock', () => {
             const agents = this.load(session), record = own(agents, agent);
             if (data.hook_event_name === 'SubagentStart') {
-                const owners = (this.live.tasks.load(session)?.turns ?? []).filter(row => row.agent_ids.includes(agent));
+                const history = this.live.tasks.load(session);
+                if (!history) return;
+                const owners = history.turns.filter(row => row.agent_ids.includes(agent));
                 if (owners.length !== 1)
                     return;
-                if (record === undefined)
-                    agents[agent] = { prompt_id: owners[0]!.prompt_id, started_at_ms: nowMs, ended_at_ms: null };
+                const owner = owners[0]!.prompt_id;
+                if (record === undefined) {
+                    agents[agent] = { prompt_id: owner, started_at_ms: nowMs, ended_at_ms: null };
+                } else {
+                    if (!object(record) || record.prompt_id !== owner) return;
+                    const prompt = classicResumePrompt(history, record, data.prompt_id, at);
+                    if (prompt === null) return;
+                    Object.assign(record, { run_prompt_id: prompt, started_at_ms: nowMs, ended_at_ms: null });
+                }
             }
-            else if (record && record.ended_at_ms === null && numeric(nowMs)! >= numeric(record.started_at_ms)!)
+            else if (object(record) && record.ended_at_ms === null && at >= (numeric(record.started_at_ms) ?? Infinity) &&
+                (!lifecycleId(record.run_prompt_id) || record.run_prompt_id === data.prompt_id))
                 record.ended_at_ms = nowMs;
             else
                 return;
@@ -50,14 +62,34 @@ export class AgentDurations {
         for (const entry of entries.slice(MAX_SESSIONS))
             this.io.lock(entry.path.slice(0, -5) + '.lock', () => this.io.remove(entry.path));
     }
-    endedAt(session: string): Data {
-        const result: Data = dictionary();
-        for (const agents of [this.live.load(session)?.agents ?? {}, this.load(session)])
-            for (const [key, row] of Object.entries(agents)) {
-                const value = object(row) ? numeric(row.ended_at_ms) : null;
-                if (value !== null && value >= 0)
-                    result[key] = row.ended_at_ms;
+    endedAt(session: string): Record<string, AgentEndEvidence> {
+        const result = dictionary<AgentEndEvidence>(), live = this.live.load(session);
+        const classicStarts = new Map<string, number>();
+        for (const [key, row] of Object.entries(live?.agents ?? {})) {
+            const end = numeric(row.ended_at_ms);
+            if (row.epoch === live?.epoch && end !== null && Number.isFinite(end) && end >= 0)
+                result[key] = end;
+        }
+        for (const [key, row] of Object.entries(this.load(session))) {
+            if (!object(row)) continue;
+            const startedAt = numeric(row.started_at_ms), endedAt = numeric(row.ended_at_ms);
+            const end = endedAt !== null && Number.isFinite(endedAt) && endedAt >= 0 ? endedAt : null;
+            if (lifecycleId(row.run_prompt_id) && startedAt !== null && Number.isFinite(startedAt) && startedAt >= 0) {
+                classicStarts.set(key, startedAt);
+                if (end !== null && startedAt <= end) result[key] = { startedAt, endedAt: end };
+                else delete result[key];
+            } else if (end !== null) {
+                result[key] = end;
             }
+        }
+        if (live) {
+            for (const [id, turn] of latestAgentTurnEnds(live)) {
+                if ((classicStarts.get(id) ?? -1) > (turn.endedAt ?? turn.startedAt)) continue;
+                // An observed new turn needs its own end before it can show a duration.
+                if (turn.endedAt === null) delete result[id];
+                else result[id] = { startedAt: turn.startedAt, endedAt: turn.endedAt };
+            }
+        }
         return result;
     }
 }

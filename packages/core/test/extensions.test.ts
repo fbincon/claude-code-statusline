@@ -62,8 +62,13 @@ test('portable display strips binding authority while keeping component intent a
     assert.equal(display.instances.at(-1)?.source?.binding,'local-id');assert.equal(portable.instances.at(-1)?.id,node.id);
 });
 test('OSC8 survives grapheme clipping, wrapping and span conversion without leaking to the next item',()=>{
-    const target=fileLink('/tmp/中文 path/#name')!;
-    assert.equal(target,'file:///tmp/%E4%B8%AD%E6%96%87%20path/%23name');
+    const target=fileLink('/tmp/目录  path/#name')!;
+    assert.equal(target,'file:///tmp/%E7%9B%AE%E5%BD%95%20%20path/%23name');
+    assert.equal(fileLink('C:\\Work\\目录  path'), 'file:///C:/Work/%E7%9B%AE%E5%BD%95%20%20path');
+    const shortNameLink = fileLink('D:\\Users\\RUNNER~1\\目录  path');
+    assert(shortNameLink);
+    assert.equal(decodeURIComponent(new URL(shortNameLink).pathname), '/D:/Users/RUNNER~1/目录  path');
+    assert.equal(fileLink('\\\\host\\share\\目录'), null);
     const linked=withLink('\x1b[31m中👨‍👩‍👧‍👦文 ab\x1b[0m',target,'on');
     assert.equal(displayWidth(linked),9);
     for(const part of splitAnsiText(linked,4)){
@@ -73,7 +78,9 @@ test('OSC8 survives grapheme clipping, wrapping and span conversion without leak
     const clipped=truncateStyled(linked,4);assert.equal(strip(clipped),'中…');
     assert.equal(styledUnits(clipped+' plain').at(-1)?.link,undefined);
     assert.equal(withLink('text',target,'auto',false),'text');
-    for(const bad of ['javascript:alert(1)','file://remote/share','https://a/\x1b]0;title','https://a/%1b','https://u:p@host/'])assert.equal(safeLink(bad),null);
+    for(const bad of ['javascript:alert(1)','file://remote/share','https://a/\x1b]0;title','https://a/%1b',
+        'https://a/%9B','https://a/%C2%9B','https://a/%C2%9D','https://a/%E2%80%A8','https://u:p@host/'])
+        assert.equal(safeLink(bad),null);
 });
 test('component capabilities supply supported form options consistently',()=>{
     const external=itemFields('main','external-value').map(field=>field.key);

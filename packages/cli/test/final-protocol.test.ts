@@ -23,6 +23,7 @@ test('tests.config.test_catalog.CatalogTests.test_scopes_defaults_and_legacy_des
             item.sources = ['tasks.name', 'tasks.agentType', 'tasks.type'];
         }
         if (item.id === 'model-with-effort') item.description = 'Agent model with configured effort or recent session effort';
+        if (item.id === 'current-dir') item.format_options = [...item.format_options, 'directory-style'];
         if (item.id === 'effort') {
             item.description = 'Configured agent effort or numeric budget, with recent session effort as fallback';
             item.guidance.requirements = ['subagent_rows', 'observed_field', 'agent_effort_optional'];

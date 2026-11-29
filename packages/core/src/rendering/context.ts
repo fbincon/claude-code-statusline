@@ -7,6 +7,7 @@ import type { DirectoryStyle } from '../contracts/ui.js';
 import type { Presentation } from './language.js';
 import type { DateFormatter } from './preferences.js';
 import type { SessionEffortReader } from './subagent-effort.js';
+import type { AgentEndEvidence } from '../runtime/live/agent-endings.js';
 export interface UsageObservation {
     hit: string | null;
     miss: string | null;
@@ -41,5 +42,5 @@ export interface RenderEnvironment {
     activePoint(data: unknown): Data;
     hadSubagents(data: unknown): boolean;
     live(data: unknown, nowMs: number): Data;
-    agentEndings(session: string): Data;
+    agentEndings(session: string): Readonly<Record<string, AgentEndEvidence>>;
 }

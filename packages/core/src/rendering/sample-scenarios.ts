@@ -4,13 +4,14 @@ import type { SourceView, InstanceDraft } from '../contracts/ui.js';
 import { sampleSource } from './extensions.js';
 export const SAMPLE_NOW = 1788400120;
 export const SAMPLE_MODEL = 'claude-opus', SAMPLE_EFFORT = 'high';
+export const SAMPLE_PROJECT = '/project';
 export function sampleAgents(scenario: PreviewScenario): Data[] {
     if (scenario === 'no-agents' || scenario === 'missing')
         return [];
     const now = SAMPLE_NOW * 1000;
     const tasks: Data[] = [
-        { id: 'preview-running', name: 'Explore', type: 'local_agent', status: 'running', label: 'searching auth flow', startTime: now - 78000, model: 'claude-sonnet-5', effort: 'high', contextWindowSize: 200000, tokenCount: 84000, cwd: '/project/src' },
-        { id: 'preview-completed', name: 'Reviewer', type: 'local_agent', status: 'completed', description: 'reviewed lifecycle tests', startTime: now - 42000, _frozen_duration_ms: 42000, model: SAMPLE_MODEL, contextWindowSize: 200000, tokenCount: 18500, cwd: '/project/tests' },
+        { id: 'preview-running', name: 'Explore', type: 'local_agent', status: 'running', label: 'searching auth flow', startTime: now - 78000, model: 'claude-sonnet-5', effort: 'high', contextWindowSize: 200000, tokenCount: 84000, cwd: SAMPLE_PROJECT + '/src' },
+        { id: 'preview-completed', name: 'Reviewer', type: 'local_agent', status: 'completed', description: 'reviewed lifecycle tests', startTime: now - 42000, _frozen_duration_ms: 42000, model: SAMPLE_MODEL, contextWindowSize: 200000, tokenCount: 18500, cwd: SAMPLE_PROJECT + '/tests' },
     ];
     if (scenario === 'many-agents')
         return Array.from({ length: 24 }, (_, i) => ({ ...tasks[i % 2], id: 'preview-agent-' + i, name: 'Agent ' + (i + 1) }));
