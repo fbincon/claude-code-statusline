@@ -127,20 +127,15 @@ test('Mod and legacy give active rows priority over successful completions at a 
         [2, true, ['', 'Second']],
         [0, false, ['', '']],
     ] as const;
-    await t.test('Mod', async () => {
-        for (const [limit, hideCompleted, expected] of cases) {
-            f.save(agentConfig(['name'], { row_limit: limit, hide_completed: hideCompleted }));
-            assert.deepEqual(await renderAgentRowBatch(input, f.root), tasks.map(({ id }, i) => ({ id, body: expected[i] })));
-        }
-    });
-    await t.test('legacy', async () => {
-        for (const [limit, hideCompleted, expected] of cases) {
-            f.save(agentConfig(['name'], { row_limit: limit, hide_completed: hideCompleted }));
-            const legacy = await render(() => JSON.stringify(input), { configDir: f.root }, true);
-            assert.deepEqual(legacy.trim().split('\n').map(line => JSON.parse(line)),
-                tasks.map(({ id }, i) => ({ id, content: expected[i] })));
-        }
-    });
+    for (const [limit, hideCompleted, expected] of cases) {
+        f.save(agentConfig(['name'], { row_limit: limit, hide_completed: hideCompleted }));
+        const settings = `row_limit=${limit}, hide_completed=${hideCompleted}`;
+        const mod = await renderAgentRowBatch(input, f.root);
+        assert.deepEqual(mod, tasks.map(({ id }, i) => ({ id, body: expected[i] })), `Mod with ${settings}`);
+        const legacy = await render(() => JSON.stringify(input), { configDir: f.root }, true);
+        assert.deepEqual(legacy.trim().split('\n').map(line => JSON.parse(line)),
+            tasks.map(({ id }, i) => ({ id, content: expected[i] })), `legacy with ${settings}`);
+    }
     f.save(agentConfig(['name'], { row_limit: 1 }));
     for (const status of ['running', 'failed', 'killed']) {
         const both = f.payload([{ ...tasks[0], status }, tasks[1]]);
