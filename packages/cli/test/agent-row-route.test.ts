@@ -1,20 +1,22 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
 import { chmodSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
 import { revision } from '@fbincon/statusline-platform/hash';
 import { run } from '@fbincon/statusline-platform/launch';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import { setup, jsonBytes } from './final-support.js';
+import { agentRowCommand } from '../src/integration/agent-row-command.js';
 import { commit } from '../src/integration/transaction.js';
 import { BINDING_FILE } from '../src/integration/ownership.js';
 import { AGENT_ROWS, OWNER, VERSION, type InstallContext } from '../src/integration/model.js';
 import { inventory } from '../src/integration/resources.js';
 import { stage } from '../src/integration/mods.js';
 import { observeTransactions, pending } from '../src/recovery/journal.js';
-import { agentRowCommand } from '../src/integration/agent-row-command.js';
 import { AGENT_ROW_EVIDENCE_FILE, AGENT_ROW_ROUTE_FILE, agentRowAccess, agentRowLoaded, beginAgentRowBatch,
     confirmAgentRowBatch, agentRowReady, deactivateAgentRowRoute, inspectAgentRowRoute, planAgentRowInstall,
     readAgentRowRoute, type AgentRowIdentity } from '../src/integration/agent-row-route.js';
@@ -244,4 +246,96 @@ test('the checked batch distinguishes a temporary render failure, an explicit op
     assert.deepEqual(await batch(-1), { protocol: 1, mode: 'pass', rows: [] });
     assert.deepEqual(readFileSync(evidencePath), evidence);
     assert.deepEqual(f.settings(), settings);
+});
+
+test('retained terminal bodies are reused only for the verified request and configuration bytes', async t => {
+    const f = fixture(t, false);
+    const display = agentConfig(['name']);
+    f.io.write(f.displayPath, jsonBytes(display));
+    const session = { ...f.identity, protocol: 1, columns: 80 };
+    const tasks = [
+        { id: 'a', name: 'Alpha', status: 'completed', _row_columns: 80 },
+        { id: 'b', name: 'Bravo', status: 'failed', _row_columns: 80 },
+    ];
+    const batch = async (fields: Record<string, unknown> = {}) => JSON.parse(await agentRowCommand(
+        ['--agent-row-batch', '--config-dir', f.dir], undefined, () => JSON.stringify({ ...session, tasks, ...fields })));
+    assert.equal(agentRowReady(f.dir, f.identity, f.prove()), 'mod');
+    const initial = await batch();
+    assert.match(initial.reuse, /^[a-f0-9]{64}$/u);
+    assert.deepEqual(initial.rows, [{ id: 'a', body: 'Alpha' }, { id: 'b', body: 'Bravo' }]);
+    const evidence = join(f.dir, AGENT_ROW_EVIDENCE_FILE), before = readFileSync(evidence);
+    assert.deepEqual(await batch({ reuse: initial.reuse }),
+        { protocol: 1, mode: 'mod', rows: [], reuse: initial.reuse, unchanged: true });
+    assert.deepEqual(readFileSync(evidence), before);
+    assert.equal((await batch({ columns: 79, tasks: tasks.map(task => ({ ...task, _row_columns: 79 })),
+        reuse: initial.reuse })).unchanged, undefined);
+    assert.equal((await batch({ workspace: { project_dir: f.dir }, reuse: initial.reuse })).unchanged, undefined);
+    const resumed = await batch({ tasks: [{ ...tasks[0], status: 'running' }, tasks[1]], reuse: initial.reuse });
+    assert.equal(resumed.reuse, undefined);
+    assert.equal(resumed.rows.length, 2);
+
+    const disabled = agentConfig(['name'], { enabled: false });
+    const profiles = { version: 1, profiles: [{ id: 'disabled', name: 'Disabled', display: disabled }],
+        bindings: [{ root: f.dir, profile_id: 'disabled' }] };
+    const profilePath = join(f.dir, PROFILES_FILENAME);
+    f.io.write(profilePath, jsonBytes(profiles));
+    assert.deepEqual(await batch({ reuse: initial.reuse }), { protocol: 1, mode: 'mod', rows: [] });
+    f.io.write(profilePath, jsonBytes({ ...profiles, bindings: [] }));
+    assert.notEqual((await batch({ reuse: initial.reuse })).reuse, initial.reuse);
+
+    f.io.write(f.displayPath, jsonBytes(agentConfig(['status-elapsed', 'name'])));
+    assert.equal((await batch({ reuse: initial.reuse })).reuse, undefined);
+    f.io.write(f.displayPath, jsonBytes(display));
+    f.io.write(f.settingsPath, jsonBytes({ ...f.settings(), enabledPlugins: { [AGENT_ROWS.plugin]: false } }));
+    assert.deepEqual(await batch({ reuse: initial.reuse }), { protocol: 1, mode: 'pass', rows: [] });
+});
+
+test('verified batches refuse a session receipt revoked while the display snapshot is read', async t => {
+    const f = fixture(t, false), evidence = join(f.dir, AGENT_ROW_EVIDENCE_FILE);
+    f.io.write(f.displayPath, jsonBytes(agentConfig(['name'])));
+    assert.equal(agentRowReady(f.dir, f.identity, f.prove()), 'mod');
+    const batch = async (columns: number, reuse?: string) => JSON.parse(await agentRowCommand(
+        ['--agent-row-batch'], f.dir, () => JSON.stringify({ ...f.identity, protocol: 1, columns, reuse,
+            tasks: [{ id: 'a', name: 'Alpha', status: 'completed', _row_columns: columns }] })));
+    const { reuse } = await batch(80);
+    assert.match(reuse, /^[a-f0-9]{64}$/u);
+    const receipt = readFileSync(evidence);
+    const states = [
+        () => f.io.write(evidence, jsonBytes({ ...JSON.parse(receipt.toString()), sessions: [] })),
+        () => {
+            const current = JSON.parse(receipt.toString());
+            current.sessions[0].verifiedAt = null;
+            f.io.write(evidence, jsonBytes(current));
+        },
+        ...(process.platform !== 'win32' ? [() => chmodSync(evidence, 0o644)] : []),
+    ];
+    const original = fs.openSync;
+    let duringRead: (() => void) | undefined, intercepted = 0;
+    let revoked: { bytes: Buffer; mode: number } | undefined;
+    const open = t.mock.method(fs, 'openSync', (path: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode) => {
+        if (path === f.displayPath && duringRead) {
+            const replace = duringRead;
+            duringRead = undefined;
+            intercepted++;
+            replace();
+            revoked = { bytes: readFileSync(evidence), mode: statSync(evidence).mode };
+        }
+        return original(path, flags, mode);
+    });
+    syncBuiltinESMExports();
+    try {
+        for (const change of states) {
+            for (const columns of [80, 79]) {
+                const attempted = intercepted;
+                f.io.write(evidence, receipt);
+                duringRead = change;
+                assert.deepEqual(await batch(columns, reuse), { protocol: 1, mode: 'pass', rows: [] });
+                assert.equal(intercepted, attempted + 1);
+                assert.deepEqual({ bytes: readFileSync(evidence), mode: statSync(evidence).mode }, revoked);
+            }
+        }
+    } finally {
+        open.mock.restore();
+        syncBuiltinESMExports();
+    }
 });

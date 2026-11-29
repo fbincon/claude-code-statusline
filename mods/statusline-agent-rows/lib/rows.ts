@@ -7,6 +7,8 @@ export interface Reply {
   rows: Map<string, string | undefined>;
   confirmation?: string;
   unavailable?: true;
+  reuse?: string;
+  unchanged?: true;
 }
 
 /** Only the classic renderer's input fields cross the process boundary. */
@@ -129,5 +131,11 @@ export function replyOf(stdout: string, ids: readonly string[]): Reply | null {
   // An empty decision set can explicitly release the host rows. A nonempty set
   // must describe the entire layout, with omitted bodies passed through by ID.
   if (rows.size && rows.size !== ids.length) return null;
-  return { mode: raw.mode, rows, confirmation, unavailable };
+  const reuse = 'reuse' in raw ? raw.reuse : undefined;
+  const unchanged = 'unchanged' in raw ? raw.unchanged : undefined;
+  if (reuse !== undefined && (typeof reuse !== 'string' || !/^[a-f0-9]{64}$/u.test(reuse) ||
+      raw.mode !== 'mod' || unavailable || confirmation)) return null;
+  if (unchanged !== undefined && (unchanged !== true || reuse === undefined || rows.size)) return null;
+  if (reuse !== undefined && unchanged === undefined && !rows.size) return null;
+  return { mode: raw.mode, rows, confirmation, unavailable, reuse, unchanged };
 }

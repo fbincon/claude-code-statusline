@@ -33,7 +33,7 @@ export function validateProfiles(value: unknown): ProfileCollection {
     if (!object(value) || Object.keys(value).sort().join(',') !== 'bindings,profiles,version' || !isSchema(value.version, 1) ||
         !Array.isArray(value.profiles) || !Array.isArray(value.bindings) || value.profiles.length > 128 || value.bindings.length > 512)
         return profileError('invalid');
-    const ids = new Set<string>(), names = new Set<string>(), roots = new Set<string>();
+    const ids = new Set<string>(), names = new Set<string>();
     const profiles = value.profiles.map(raw => {
         if (!object(raw) || Object.keys(raw).sort().join(',') !== 'display,id,name') return profileError('invalid');
         const id = profileId(raw.id), name = profileName(raw.name);
@@ -41,14 +41,18 @@ export function validateProfiles(value: unknown): ProfileCollection {
         ids.add(id); names.add(name);
         return { id, name, display: validateDisplay(raw.display) };
     });
-    const bindings = value.bindings.map(raw => {
+    return { version: 1, profiles, bindings: validateProfileBindings(value.bindings) };
+}
+export function validateProfileBindings(value: unknown): ProfileCollection['bindings'] {
+    if (!Array.isArray(value) || value.length > 512) return profileError('invalid');
+    const roots = new Set<string>();
+    return value.map(raw => {
         if (!object(raw) || Object.keys(raw).sort().join(',') !== 'profile_id,root' ||
             typeof raw.root !== 'string' || !raw.root || /[\p{Cc}\p{Cs}]/u.test(raw.root) || roots.has(raw.root)) return profileError('invalid');
         roots.add(raw.root);
         // Retain a dangling reference so resolution can explain it without rewriting the file.
         return { root: raw.root, profile_id: profileId(raw.profile_id) };
     });
-    return { version: 1, profiles, bindings };
 }
 export function findProfile(collection: ProfileCollection, nameOrId: string): DisplayProfile {
     const found = collection.profiles.find(p => p.id === nameOrId) ?? collection.profiles.find(p => p.name === nameOrId.trim().normalize('NFC'));

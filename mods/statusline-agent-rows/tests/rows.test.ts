@@ -12,7 +12,7 @@ interface Request {
   argv: readonly string[]; operation: string; data: {
     protocol: number; session_id: string; cwd: string; host_version: string; backend_version: string; installation_id: string;
     workspace?: { project_dir: string };
-    confirmation?: string; columns?: number; tasks?: { id: string; [key: string]: unknown }[];
+    confirmation?: string; columns?: number; tasks?: { id: string; [key: string]: unknown }[]; reuse?: string;
   };
 }
 function agent(id: string, extra: Partial<AgentInfo> = {}): AgentInfo {
@@ -572,4 +572,39 @@ test('a stuck host lookup times out and cannot launch after a later warm refresh
   release([parent]);
   await clock.settle();
   expect(controls.calls.filter(call => call.operation === 'batch').length).toBe(2);
+});
+
+test('retained terminal rows recheck without rerendering and drop cached ownership on a route change', OPTIONS, async ($, on) => {
+  const { clock, controls, paint } = setup(on, $);
+  const ids = ['a', 'b', 'c', 'd', 'e'];
+  controls.agents = ids.map(id => agent(id, { status: 'idle', taskStatus: 'completed' }));
+  const reuse = 'a'.repeat(64);
+  let full = 0, checked = 0, enabled = true;
+  controls.batch = ({ data }) => {
+    if (!enabled) return '{"protocol":1,"mode":"pass","rows":[]}';
+    if (data.reuse === reuse) {
+      checked++;
+      return JSON.stringify({ protocol: 1, mode: 'mod', rows: [], reuse, unchanged: true });
+    }
+    full++;
+    return JSON.stringify({ protocol: 1, mode: 'mod', reuse,
+      rows: ids.map(id => ({ id, body: id === 'b' ? '' : 'saved ' + id })) });
+  };
+  await $.session.start(START);
+  await paint(...controls.agents.map(row => event(row, ids)));
+  expect(controls.draws.map(row => [row.id, row.body, row.isHidden])).toEqual(
+    ids.map(id => [id, id === 'b' ? '' : 'saved ' + id, id === 'b']));
+  for (let tick = 0; tick < 3; tick++) {
+    await clock.advance(5000);
+    await clock.settle();
+  }
+  expect([full, checked, controls.invalidations]).toEqual([1, 3, 0]);
+  await paint(event(controls.agents[1]!, ids));
+  expect(controls.draws.at(-1)?.isHidden).toBe(true);
+  enabled = false;
+  await clock.advance(5000);
+  await clock.settle();
+  expect(controls.invalidations).toBe(1);
+  await paint(event(controls.agents[0]!, ids));
+  expect(controls.draws.at(-1)?.body).toBeUndefined();
 });
