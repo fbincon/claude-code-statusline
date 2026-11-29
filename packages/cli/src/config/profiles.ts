@@ -18,7 +18,7 @@ import { settingsWithHost } from './host.js';
 import { commit } from '../recovery/files.js';
 import { assertClear } from '../recovery/journal.js';
 import { exportBytes } from './transfer.js';
-import { configuredAgentRows, reconcileAgentRowSettings } from './agent-rows.js';
+import { assertLegacyRowsWritable, configuredAgentRows, reconcileAgentRowSettings } from './agent-rows.js';
 
 function projectReview(raw: unknown, action: 'bind' | 'unbind', collection: ProfileCollection): ProfileProjectReview {
     if (typeof raw !== 'string' || !raw.trim() || /[\p{Cc}\p{Cs}]/u.test(raw)) return profileError('path');
@@ -86,6 +86,8 @@ export class ProfileService {
                 findProfile(collection, current.configuration.profile_id).display = candidate.display;
             } else display = candidate.display;
             const settings = settingsWithHost(loaded.settings, this.service.context.launch, candidate.host);
+            if (loaded.base.installation.subagentStatusLine!.state === 'foreign')
+                assertLegacyRowsWritable(settings, this.service.agentRowRoute(settings, configuredAgentRows(display, collection)));
             const backup = this.publish('profile-display', loaded, display, collection, settings, current.configuration.profile_id === null);
             return { changed: backup !== null, effective: this.readTarget(target), backup_dir: backup };
         });
