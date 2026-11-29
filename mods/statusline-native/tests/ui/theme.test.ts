@@ -110,20 +110,42 @@ test('editing highlights complete original graphemes and keeps the selected fiel
   expect(JSON.stringify(e.draft)).toBe(before);
 });
 
-test('catalog search fits its translated label and shortcuts around the styled input', () => {
-  const state = view(), language = 'zh-CN';
-  state.language = language;
-  handleKey(state, { key: '/' }, 80, 24);
-  handleKey(state, { key: '中文', text: true }, 80, 24);
-  handleKey(state, { key: 'left' }, 80, 24);
+test('catalog search preserves its translated field and caret, then exposes the active catalog key', () => {
+  const language = 'zh-CN';
   const label = t('native.ui.client.draw.filter', language);
-  for (const [columns, rows] of [[80, 24], [32, 12]]) {
-    const tree = draw(elements, state, columns!, rows!) as unknown as Node;
-    const filter = nodes(tree.children[3] as Node).find(node => node.type === 'Text' && text(node).startsWith(label))!;
-    expect(text(filter).startsWith(label + '中文')).toBe(true);
+  const search = '/ ' + t('native.ui.client.draw.search', language);
+  for (const [columns, rows] of [[80, 24], [32, 12]] as const) {
+    const state = view(), editor = state.editor!;
+    state.language = language;
+    editor.shortcuts.snapshot.bindings = { 'add-item': 'M' };
+    const press = (event: Parameters<typeof handleKey>[1]) => handleKey(state, event, columns, rows);
+    const region = (key: string) => nodes(draw(elements, state, columns, rows) as unknown as Node).find(node => node.props.key === key)!;
+    const body = () => region('content-region');
+    const filterRow = () => nodes(body()).find(node => node.type === 'Text' && text(node).startsWith(label))!;
+    expect(text(filterRow())).toContain(search);
+    press({ key: '/' });
+    press({ key: '中文', text: true });
+    press({ key: 'left' });
+    const filter = filterRow();
+    expect(text(filter)).toBe(label + '中文');
     expect(filter.children.some(child => typeof child !== 'string' && text(child) === '文' &&
       child.props.color === 'inverseText' && child.props.backgroundColor === 'text')).toBe(true);
-    expect(text(filter)).toContain('/ ' + t('native.ui.client.draw.search', language));
+    expect(text(body())).toContain(t('catalog.search.confirm_catalog', language, { enter: 'Enter', key: 'M' }));
+    press({ key: 'm' });
+    expect(editor.listContext('main').search).toBe('中m文');
+    expect(editor.adding).toBe(false);
+    press({ key: 'return' });
+    expect(text(filterRow())).toContain(label + '中m文');
+    expect(text(filterRow())).toContain('Ctrl+F');
+    if (columns === 80) expect(text(filterRow())).toContain(search);
+    expect(text(region('shortcut-region'))).toContain(search);
+    press({ key: '/' });
+    expect(state.input?.kind).toBe('search');
+    press({ key: 'g', ctrl: true });
+    expect(text(body())).toContain(t('catalog.search.open_catalog', language, { key: 'M' }));
+    press({ key: 'm' });
+    expect(editor.picker?.search).toBe('中m文');
+    expect(text(body())).toContain(t('composition.picker', language));
   }
 });
 

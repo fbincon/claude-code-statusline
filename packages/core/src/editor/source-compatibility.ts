@@ -17,8 +17,16 @@ export function observationContext(source: SourceDefinition, actual: SourceConte
   };
 }
 
+export function compatibleSourceType(node: InstanceDraft, source: SourceDefinition): boolean {
+  return node.type_id === 'external-value' ? source.kind === 'json' || source.kind === 'command'
+    : source.kind === 'github' && (node.type_id === 'github-pr' || node.type_id === 'github-ci');
+}
+
+export function sourceScopeMismatches(source: SourceDefinition, context: SourceContext | null) {
+  return (['project', 'session', 'agent'] as const).filter(key => source.scope[key] !== null && source.scope[key] !== context?.[key]);
+}
+
 /** Matching a local source never authorizes it or collects an observation. */
 export function compatibleSource(node: InstanceDraft, source: SourceDefinition, context: SourceContext | null): boolean {
-  if (node.type_id === 'external-value' ? !['json','command'].includes(source.kind) : !['github-pr','github-ci'].includes(node.type_id) || source.kind !== 'github') return false;
-  return (['project','session','agent'] as const).every(key => source.scope[key] === null || source.scope[key] === context?.[key]);
+  return compatibleSourceType(node, source) && !sourceScopeMismatches(source, context).length;
 }

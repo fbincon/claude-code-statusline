@@ -47,7 +47,9 @@ In the external editor’s **Task details** page and in `task view`, leave the r
 
 Automatic reads pause while you edit a field. Search is case-insensitive, and matching children retain their parents as context. The initial view shows the summary and all statuses. The external viewer uses the agent names present in the published report.
 
-Short panes reserve space for the selected report row and page by the actual body height. Use S to inspect identities when the heading is compact. Refresh and resizing retain a selected row that still exists. Selecting another task resets task-specific reading state. A first read failure offers a retry or another session ID. A failed refresh with an earlier report shows the failure and keeps that report with its original read time.
+Short panes reserve space for the selected report row and page by the actual body height. Use S to inspect identities when the heading is compact. Refresh and resizing retain a selected row that still exists. Selecting another task resets task-specific reading state.
+
+If both the task record and the live record are unreadable, the report shows the read failure. Check the session ID or retry after correcting the files. A failed refresh can retain the last successful report for the same session and task, with its original read time. When one source is readable, inspect the evidence available from that source. If an explicitly entered task ID has no match in the readable records, verify the session and task IDs before reading again.
 
 ## Read the evidence
 

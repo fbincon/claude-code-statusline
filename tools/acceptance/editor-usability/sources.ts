@@ -60,9 +60,17 @@ export async function sourcesJourney(j: EditorJourney, existing: boolean): Promi
         await j.key('x', 'edit the ID after validation');
         await j.until(screen => screen.includes(tr('field.id') + ': ' + sourceId + 'x'), 'the edited value confirms focus returned to the ID');
         assert.deepEqual(snapshot(registryPath), beforeDuplicate);
+        const completedRegistryReads = () => j.requests().filter(event =>
+            event.operation === 'sources_read' && event.phase === 'complete' && event.status === 0).length;
+        const readsBeforeReturn = completedRegistryReads();
         await j.key(back, 'leave the duplicate source form');
         await j.key(back, 'return to the unchanged source list');
-        await open(j, sourceId);
+        const listRows = [sourceId, tr('add'), tr('bindings')];
+        await j.until(screen => completedRegistryReads() > readsBeforeReturn && screen.includes(sourceId) && listRows.some(label => j.selected(label)),
+            'this registry reread completed with a visible selection in the source list');
+        await j.key(home, 'select the first existing source');
+        await j.until(screen => screen.includes(tr('disabled')) && j.selected(sourceId), 'the existing disabled source has focus');
+        await j.key(enter, 'open the selected existing source');
     } else {
         assert.equal(snapshot(registryPath), null);
         await open(j, tr('add'));

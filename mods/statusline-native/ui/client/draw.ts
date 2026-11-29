@@ -3,7 +3,7 @@ import { reuseView } from '../../lib/editor/reuse-manager.ts';
 import { packageNotice, packageTitle, packageView } from '../../lib/editor/package-view.ts';
 import { diagnosisOutput, diagnosisPage } from '../../lib/editor/diagnosis-view.ts';
 import { previewWidth } from '../../lib/editor/preview-settings.ts';
-import { editorPreviewDraft, samplePreview } from '../../lib/editor/preview-view.ts';
+import { editorPreviewDraft, previewRowHint, samplePreview } from '../../lib/editor/preview-view.ts';
 import { colorsTitle, colorsView } from '../../lib/editor/color-manager.ts';
 import { EDITOR_PAGES } from '../../lib/editor/draft.ts';
 import { alignmentsView } from '../../lib/editor/alignment-manager.ts';
@@ -15,7 +15,7 @@ import { inputView, textInput } from '../../lib/editor/text-input.ts';
 import type { ClientElements, RenderElement, TextProps } from 'claude-code';
 import type { View } from '../../lib/session.ts';
 import { preferenceChanged, preferenceForKey } from '../../lib/preferences.ts';
-import { settingRows } from '../../lib/client/settings.ts';
+import { settingRows, shortcutContext } from '../../lib/client/settings.ts';
 import { catalogEmptyLine, formWindow, pageWindow } from '../../lib/editor/navigation.ts';
 import { clip, column, displayWidth, contentColumns, editorBodySizeLines, headerColumns, MIN_COLUMNS, MIN_ROWS } from '../layout.ts';
 import { editorLayout } from './help.ts';
@@ -36,6 +36,15 @@ import { profilesTitle, profilesView, targetLabel } from '../../lib/editor/profi
 import { shortcutPanelView } from '../../lib/editor/shortcut-settings.ts';
 import { editorLineSpans, hintLine, prependLine, sectionDivider, type EditorLine } from '../../lib/editor/hints.ts';
 import { itemDecorationNotice, layoutFormNotice } from '../../lib/editor/forms.ts';
+
+/** Ctrl+G unwinds the current modal one level at a time before K reaches the editor. */
+function saveCheckBackSteps(e: NonNullable<View['editor']>): number {
+  if (e.changeReview) return e.changeReview.input || e.changeReview.confirm ? 2 : 1;
+  if (e.diagnosis) return e.diagnosis.input || e.diagnosis.report ? 2 : 1;
+  const page = e.sources?.page;
+  if (!page) return 0;
+  return page === 'list' ? 1 : ['actions', 'kind', 'bindings'].includes(page) ? 2 : 3;
+}
 
 const itemDetailStyles = {
   heading: { ...styles.accent, bold: true },
@@ -85,7 +94,7 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
   const pending = (view.input?.kind === 'field' && view.input.original !== undefined && view.input.buffer !== view.input.original) || e.modified || view.preferences.some(preferenceChanged);
   const header = (title: string) => chromeRow(ui, line(title, { ...styles.accent, bold: true },
     headerColumns(columns, rows, language, paneColumns)), columns);
-  const editorTitle = tr("native.ui.client.draw.configure_status_line") + (pending ? ' *' : '') +
+  const editorTitle = e.profileDecision ? '* ' + targetLabel(e, language) : tr("native.ui.client.draw.configure_status_line") + (pending ? ' *' : '') +
     (e.baseline.configuration ? ' · ' + targetLabel(e, language) : '');
   if (e.shortcuts.panel) {
     const shortcuts = shortcutPanelView(e.shortcuts, language, columns, rows);
@@ -129,10 +138,14 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
   const editorMessage = messageBindings.length && message
     ? hintLine(message.key, language, Object.fromEntries(messageBindings.map(key => [key, String(message.params[key])])))
     : viewMessage(view, 'message');
+  const backSteps = view.uncertain ? saveCheckBackSteps(e) : 0;
+  const checkRoute = backSteps ? hintLine('editor.save_check_from_editor', language, {
+    back: backSteps === 1 ? 'Ctrl+G' : 'Ctrl+G ×' + backSteps, check: 'K',
+  }) : null;
   let notice: string | EditorLine = e.review ? editorMessage || importShortcutHelp(e.review, e.shortcuts, language) :
     (view.input?.kind === 'path' && editorMessage) ||
     Object.entries(e.fieldErrors).map(([key, error]) => `${key}: ${renderMessage(e.fieldErrorMessages[key as keyof typeof e.fieldErrorMessages] ?? error ?? '', view.language ?? 'en')}`).join(' · ') ||
-    viewMessage(view, 'busy') || (view.uncertain && e.sources ? tr('editor.save_check_from_editor') : viewMessage(view, 'error')) ||
+    viewMessage(view, 'busy') || checkRoute || viewMessage(view, 'error') ||
     (view.uncertain ? tr('editor.save_unconfirmed') : '') ||
     (pickerNotice ? renderMessage(pickerNotice, view.language) : '') || editorMessage ||
     (e.advanced
@@ -262,7 +275,7 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
     const filter = view.input?.kind === 'search'
       ? [{ text: filterLabel, style: styles.muted }, ...inputSpans(inputDisplay(filterWidth), filterWidth)]
       : filterLabel + search + '  ';
-    content.push(shortcuts(ui, [
+    content.push(shortcuts(ui, view.input?.kind === 'search' ? [] : [
       {key: e.shortcuts.hint(e.adding ? 'picker' : 'list', 'category'), label: tr('catalog.categories.' + category), short: category === 'all' ? tr('values.all') : clip(tr('catalog.categories.' + category), 8)},
       {key: e.shortcuts.hint(e.adding ? 'picker' : 'list', 'search'), label: tr('native.ui.client.draw.search')},
     ], inner, filter));
@@ -277,7 +290,7 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
         children: [spanLine(ui, itemSpans(item, match, search, view.language ?? 'en', inner, active, marker, type?.count), inner, rowStyle(active))],
       }));
     }
-    if (!visible.length) content.push(line(catalogEmptyLine(e, language), styles.muted));
+    if (!visible.length) content.push(line(catalogEmptyLine(e, language, view.input?.kind === 'search'), styles.muted));
     const gap = layout.bodyRows - Number(layout.showDetails) - Number(layout.showSummary) - content.length;
     if (gap > 0) content.push(ui.Box({ height: gap, flexShrink: 0, children: [] }));
     if (layout.showDetails) content.push(line(current ? tr('native.item_detail', {detail: tr('items.' + scope + '.' + (current.type_id ?? current.id) + '.description'), examples: current.examples.join(' · ')}) : tr('native.empty_detail'), styles.muted));
@@ -297,16 +310,30 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
   const { display } = editorPreviewDraft(e);
   const sample = diagnostic ?? samplePreview(e, display, view.preview, language, { busy: view.previewBusy, error: viewMessage(view, 'previewError') });
   const overflow = !diagnostic && layout.previewRows > 1 && sample.rows.length > layout.previewRows;
+  const next = !diagnostic && !view.input && !view.busy && sample.rows.length
+    ? previewRowHint(e, view.preview, language, shortcutContext(view)) : '';
   const shown = sample.rows.slice(0, overflow ? layout.previewRows - 1 : layout.previewRows);
   const preview: RenderElement[] = shown.map((row) => previewLine(ui, row, inner, background));
-  if (overflow) preview.push(previewText(ui, tr('native.ui.client.draw.more_preview_rows', { value0: sample.rows.length - shown.length }), inner, background));
+  if (overflow) {
+    const more = tr('native.ui.client.draw.more_preview_rows', { value0: sample.rows.length - shown.length });
+    preview.push(previewText(ui, next ? next + ' · ' + more : more, inner, background));
+  }
   if (!sample.rows.length) preview.push(previewText(ui, sample.empty, inner, background));
   while (preview.length < layout.previewRows) preview.push(previewText(ui, '', inner, background));
-  const sampleTitle = e.colors ? tr('colors.candidate_preview') : e.review
+  const sampleTitle = e.groupManager ? tr('preview.group_scope', { scope: tr('composition.groups.' + e.groupManager.scope) })
+    : e.colors ? tr('colors.candidate_preview') : e.review
     ? tr('review.preview', { scope: tr('review.sections.' + e.review.previewScope) })
     : previewTitle(display, columns, view.previewBusy, background, language);
-  const previewCaption = diagnostic?.title ?? (e.review ? sampleTitle :
-    sampleTitle + ' · ' + tr('preview.scenario.' + e.previewScenario) + ' · ' + previewWidth(inner, e.previewWidth) + 'c');
+  const widthLabel = previewWidth(inner, e.previewWidth) + 'c';
+  const details = e.review ? sampleTitle : sampleTitle + ' · ' + tr('preview.scenario.' + e.previewScenario);
+  let previewCaption = e.review ? details : details + ' · ' + widthLabel;
+  if (diagnostic) previewCaption = diagnostic.title;
+  else if (next && !overflow) {
+    if (e.groupManager && columns < 64) {
+      const scope = tr('native.tabs.short.' + (e.groupManager.scope === 'main' ? 'main' : 'subagents'));
+      previewCaption = scope + ' ' + widthLabel + ' · ' + next;
+    } else previewCaption = next + ' · ' + widthLabel + ' · ' + details;
+  }
   const focusHint = hintLine('native.ui.client.draw.click_region_for_keys', language, { escape: 'Esc' });
   const shortFocusHint = { text: tr('native.ui.client.draw.click_body_short') };
   const focusForWidth = (width: number) => displayWidth(focusHint.text) <= width ? focusHint : shortFocusHint;
@@ -325,6 +352,7 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
     children: [
       header(editorTitle),
       ...(layout.previewHeight ? [chromeRow(ui, spanLine(ui, tabs, columns), columns)] : []),
+      ...(layout.retainedTarget ? [chromeRow(ui, line(layout.retainedTarget, styles.accent), columns)] : []),
       chromeRow(ui, notice ? line(notice, view.error || Object.keys(e.fieldErrors).length ? styles.error : styles.text)
         : line(capacityNotice || focusForWidth(inner), styles.muted), columns),
       section(ui, 'content-region', title, content, columns, layout.bodyHeight, layout.framed),

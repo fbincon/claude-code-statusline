@@ -5,6 +5,7 @@ import { groupScope, reconcileGroups, insertionAfter } from './groups.ts';
 import type { ExplanationView } from './explanation.ts';
 import type { SourceManager } from './source-manager.ts';
 import type { ProfileManager } from './profile-manager.ts';
+import type { ProfileTargetDecision } from './profile-target.ts';
 import type { QuickSetup } from './quick-setup.ts';
 import { t, text, type Language } from '../i18n/index.ts';
 import { emptyHistory, remember, snapshot, boundHistory, clone, semantic, type DraftHistory } from './history.ts';
@@ -13,7 +14,7 @@ import { configurationIdentity, openChanges, targetIdentity, type ChangeReview }
 import { EditorShortcuts } from './shortcut-settings.ts';
 import type { EditorSurface } from './shortcut-map.ts';
 import { componentTypes, instanceUnit, nodes, newInstance, reconcileRows, swapAdjacentUnits } from './instances.ts';
-import { isDraft } from '../backend.ts';
+import { BackendError, isDraft } from '../backend.ts';
 import type {
   CatalogItem,
   DescribeResult,
@@ -44,7 +45,7 @@ export function copyDraft(draft: Draft): Draft {
 }
 
 export function sameDraft(left: Draft, right: Draft): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+  return semantic(left) === semantic(right);
 }
 export const isSaveConflict = (code: string): boolean => code === 'configuration_conflict' || code === 'profile_conflict';
 export const definitiveSaveRefusal = (code: string): boolean => isSaveConflict(code) || ['invalid_request','invalid_configuration','not_installed','ownership_mismatch','unsupported_protocol','unsupported_operation'].includes(code);
@@ -90,6 +91,7 @@ export class Editor {
   colors: import('./color-manager.js').ColorManager | null = null;
   explanation: ExplanationView | null = null;
   profiles: ProfileManager | null = null;
+  profileDecision: ProfileTargetDecision | null = null;
   sourceDraftRegistered = false;
   sourceDraftOwner = 'draft-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
   sources: SourceManager | null = null;
@@ -126,6 +128,7 @@ export class Editor {
     this.saveState = value;
   }
   beginSave(): PendingSave {
+    if (this.profileDecision) throw new BackendError('profile_target_required', text('profiles.resolve_before_save'));
     if (!this.canMutateDraft()) throw new Error('A display save is already unresolved');
     const { revision, configuration, installation } = this.baseline;
     this.pendingSave = {
@@ -137,16 +140,32 @@ export class Editor {
     return this.pendingSave;
   }
   saveFailed(code: string): void {
+    if (code === 'profile_missing' && this.pendingSave?.target?.kind === 'profile') {
+      const name = this.baseline.configuration?.profile_name ?? this.pendingSave.target.id;
+      this.pendingSave = null;
+      this.setSaveState('idle');
+      this.retainProfileDraft({ kind: 'deleted', name });
+      return;
+    }
     const refused = definitiveSaveRefusal(code);
     this.setSaveState(refused ? 'idle' : 'unknown');
     if (refused) this.pendingSave = null;
+  }
+  missingProfileReadback(code: string): boolean {
+    const target = this.pendingSave?.target;
+    if (code !== 'profile_missing' || target?.kind !== 'profile') return false;
+    const name = this.baseline.configuration?.profile_name ?? target.id;
+    this.pendingSave = null;
+    this.setSaveState('idle');
+    this.retainProfileDraft({ kind: 'deleted', name, unverifiedSave: true });
+    return true;
   }
   reconcileSave(current: ReadResult): 'saved' | 'not_committed' | 'conflict' | 'target_changed' {
     const submitted = this.pendingSave;
     if (!submitted) throw new Error('No pending display save');
     const sameTarget = configurationIdentity(current.configuration) === submitted.targetIdentity;
-    if (sameTarget && sameDraft(current.draft, submitted.draft) && current.installed &&
-        JSON.stringify(current.installation) === JSON.stringify(submitted.installation)) {
+    if (sameTarget && current.installed && semantic(current.installation) === semantic(submitted.installation) &&
+        sameDraft(current.draft, submitted.draft)) {
       this.committed(current);
       return 'saved';
     }
@@ -154,6 +173,11 @@ export class Editor {
     this.setSaveState('idle');
     if (!sameTarget) return 'target_changed';
     return current.revision === submitted.revision ? 'not_committed' : 'conflict';
+  }
+  saveReadbackMessage(outcome: ReturnType<Editor['reconcileSave']>): LocalizedText {
+    return outcome === 'conflict'
+      ? text('editor.readback_conflict', { history: this.shortcuts.hint('list', 'history') })
+      : text('editor.' + outcome);
   }
 
   constructor(
@@ -268,7 +292,7 @@ export class Editor {
 
   get modified(): boolean {
     return (
-      !sameDraft(this.draft, this.baseline.draft) ||
+      this.profileDecision !== null || !sameDraft(this.draft, this.baseline.draft) ||
       this.buffers.padding !== String(this.draft.host.padding) ||
       this.buffers.refresh_interval !== String(this.draft.host.refresh_interval)
     );
@@ -530,7 +554,15 @@ export class Editor {
     return true;
   }
 
+  retainProfileDraft(decision: ProfileTargetDecision): void {
+    this.profileDecision = decision;
+    this.structureProposal = null;
+    this.changeReview = null;
+    this.mutationGeneration++;
+  }
+
   committed(current: ReadResult): void {
+    this.profileDecision = null;
     this.pendingSave=null;this.setSaveState('idle');
     this.numericBefore = null; this.history = emptyHistory(); this.structureProposal = null; this.changeReview = null;
     this.baseline = { ...current, draft: copyDraft(current.draft) };

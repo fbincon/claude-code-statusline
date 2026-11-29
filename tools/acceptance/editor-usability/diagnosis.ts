@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultItem } from '@fbincon/statusline-core/config/display';
 import type { Draft } from '@fbincon/statusline-core/contracts/ui';
@@ -7,20 +7,30 @@ import { t } from '@fbincon/statusline-core/i18n/messages';
 import { back, captureWhen, clear, end, enter, open, snapshot, up, type EditorJourney } from './terminal.js';
 
 const first = 'DIAG-01', last = 'DIAG-06', input = 'audit-input.json', empty = 'audit-empty-agents.json';
+const hidden = 'audit-hidden.json', mixed = 'audit-mixed.json';
+const agentFiles = [empty, hidden, mixed] as const;
 
 export function prepareDiagnosisJourney(draft: Draft, project: string): void {
     const instances = Array.from({ length: 6 }, (_, i) => ({ id: 'audit-diag-' + (i + 1), type_id: 'text', enabled: true,
         text: 'DIAG-0' + (i + 1), options: defaultItem() }));
     draft.display.instances = instances;
     draft.display.layout = { mode: 'explicit', rows: instances.map(({ id }) => [id]) };
+    draft.display.subagents.enabled = true;
+    draft.display.subagents.hide_completed = true;
+    const finished = { id: 'archived-1', status: 'completed', name: 'finished-one' };
+    const running = { id: 'live-3', status: 'running', name: 'running-now' };
     writeFileSync(join(project, input), '{"model":{"id":"audit-model"}}\n', { mode: 0o600 });
     writeFileSync(join(project, empty), '{"tasks":[]}\n', { mode: 0o600 });
+    writeFileSync(join(project, hidden), JSON.stringify({ tasks: [finished, { ...finished, id: 'archived-2' }] }), { mode: 0o600 });
+    writeFileSync(join(project, mixed), JSON.stringify({ tasks: [finished, running] }), { mode: 0o600 });
 }
 
 export async function diagnosisJourney(j: EditorJourney): Promise<void> {
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, j.language, params);
     const display = join(j.config, 'claude-statusline.json');
-    const saved = snapshot(display), files = [input, empty].map(name => snapshot(join(j.project, name)));
+    const saved = snapshot(display), inputs = [input, ...agentFiles];
+    const files = inputs.map(name => snapshot(join(j.project, name)));
+    const writes = j.requestCount('apply');
     const sampleTitle = j.external ? tr('ui.drawing.preview_sample_data').trim() : tr('native.preview.full').split('{choice}')[0]!.trim();
     const sample = (text: string) => sectionOutput(text, sampleTitle);
     const output = (text: string) => sectionOutput(text, tr('diagnosis.output'));
@@ -57,15 +67,33 @@ export async function diagnosisJourney(j: EditorJourney): Promise<void> {
 
     await j.key(back, 'return to file diagnosis inputs');
     await open(j, tr('diagnosis.scope'));
-    await path(join(j.project, empty));
-    await run();
-    await captureWhen(j, 'diagnosis-empty-output', tr('diagnosis.no_output'));
-    assert(!output(j.read()).includes(first));
-    assert(!j.read().includes(failure));
-    await j.key(back, 'return to the diagnosed inputs');
+    const callbackResults = [];
+    for (const file of agentFiles) {
+        const ids = file === empty ? [] : ['archived-1', file === hidden ? 'archived-2' : 'live-3'];
+        const rows = file === mixed ? 1 : 0;
+        const target = join(j.project, file);
+        const reply = j.cli(['render-subagents'], readFileSync(target, 'utf8')).trimEnd();
+        const records = reply ? reply.split('\n').map(line => JSON.parse(line) as { id: string; content: string }) : [];
+        assert.deepEqual(records.map(record => record.id), ids);
+        assert(records.filter(record => record.id.startsWith('archived')).every(record => record.content === ''));
+        assert.equal(records.filter(record => record.content).length, rows);
+        if (rows) assert(records[1]?.content.includes('running-now'));
+        callbackResults.push({ file, records, visible_rows: rows });
+        await path(target);
+        await run();
+        const count = tr('diagnosis.visible_rows', { rows, width: 'WIDTH' }).split('WIDTH')[0]!.trim();
+        await j.until(text => text.includes(count) && output(text).includes(rows ? 'running-now' : tr('diagnosis.no_output')),
+            file + ' displays the callback’s visible output count and content');
+        j.frame(file === empty ? 'diagnosis-empty-output' : file === mixed ? 'diagnosis-mixed-output' : 'diagnosis-hidden-output');
+        assert(!output(j.read()).includes(first));
+        assert(!j.read().includes(failure));
+        await j.key(back, 'return to the diagnosed inputs');
+    }
     await j.key(back, 'return to the retained editor');
     assert.deepEqual(snapshot(display), saved);
-    assert.deepEqual([input, empty].map(name => snapshot(join(j.project, name))), files);
+    assert.deepEqual(inputs.map(name => snapshot(join(j.project, name))), files);
+    assert.equal(j.requestCount('apply'), writes);
+    j.evidence('diagnostic-output', { cases: callbackResults, display_and_input_bytes_and_modes_unchanged: true, display_writes: 0 });
 }
 
 function sectionOutput(screen: string, heading: string): string {

@@ -6,11 +6,11 @@ import { diagnosisRequest, receiveDiagnosis, receiveDiagnosisFailure } from '../
 import { previewWidth } from '../lib/editor/preview-settings.ts';
 import { editorPreviewDraft } from '../lib/editor/preview-view.ts';
 import { defaultShortcuts } from '../lib/editor/shortcut-settings.ts';
-import { performSourceAction, closeSources, closeSourceDraft } from '../lib/editor/source-manager.ts';
+import { performSourceAction, closeSources, closeSourceDraft, type SourceBackend } from '../lib/editor/source-manager.ts';
 import { SOURCE_MAX_BACKOFF_MS, sourceObservationTarget } from '../lib/editor/source-observation.ts';
-import { taskViewer, taskViewerView, taskViewerKey, replaceTaskField, receiveTask, taskIdentityHelp, type TaskViewer } from '../lib/editor/task-viewer.ts';
+import { taskViewer, taskViewerView, taskViewerKey, replaceTaskField, receiveTask, taskReadFailure, taskIdentityHelp, type TaskViewer } from '../lib/editor/task-viewer.ts';
 import { receivePreset } from '../lib/editor/quick-setup.ts';
-import { performProfileAction } from '../lib/editor/profile-manager.ts';
+import { chooseProfileSaveTarget, performProfileAction } from '../lib/editor/profile-manager.ts';
 import type {
   Register,
   On,
@@ -130,6 +130,9 @@ interface Session {
   placed: boolean;
   clientFault: string;
   inputChain: Promise<void>;
+  opening: Promise<{ text?: string }> | null;
+  closing: { epoch: number; decided: Promise<void>; finish: () => void } | null;
+  unreleased: Set<Editor>;
   epoch: number;
   previewKey: string;
   previewTimer: Timer | null;
@@ -173,6 +176,19 @@ function followSource($: EngineInterface, state: Session, options: PluginOptions
   });
 }
 
+function beginClose(state: Session): NonNullable<Session['closing']> {
+  if (state.closing) return state.closing;
+  let finish!: () => void;
+  const decided = new Promise<void>(resolve => { finish = resolve; });
+  return state.closing = { epoch: state.epoch, decided, finish };
+}
+
+function finishClose(state: Session, decision: NonNullable<Session['closing']>): void {
+  if (state.closing !== decision) return;
+  state.closing = null;
+  decision.finish();
+}
+
 function discard(state: Session): void {
   state.previewTimer?.cancel();
   state.previewTimer = null;
@@ -183,9 +199,43 @@ function discard(state: Session): void {
   state.previewKey = '';
   state.writing = false;
   state.ack = 0;
+  state.inputChain = Promise.resolve();
   state.placed = false;
   state.clientFault = '';
   state.saveOutcome = 'none';
+  if (state.closing) finishClose(state, state.closing);
+}
+
+async function releaseSources($: EngineInterface, editor: Editor | null, options: PluginOptions): Promise<void> {
+  if (!editor || editor.packageLocked || (!editor.sources && !editor.sourceDraftRegistered)) return;
+  const backend: SourceBackend = { request: (operation, payload) => callBackend($, options, operation, payload) };
+  await closeSources(editor, backend);
+  await closeSourceDraft(editor, backend);
+}
+
+async function confirmPaneClosed($: EngineInterface, state: Session, options: PluginOptions, decision: NonNullable<Session['closing']>) {
+  if (state.epoch !== decision.epoch) return;
+  const panes = await $.ui.panes();
+  if (state.epoch !== decision.epoch || panes.some(pane => pane.id === PANE)) return;
+  const editor = state.view.editor;
+  // The pane has gone. A new command can load immediately, independent of this owner's release.
+  state.opening = null;
+  discard(state);
+  if (editor) state.unreleased.add(editor);
+  await releaseRetiredSources($, state, options);
+}
+
+async function releaseRetiredSources($: EngineInterface, state: Session, options: PluginOptions): Promise<void> {
+  // Take pending owners before the first await. Concurrent closes release only their own work.
+  const retired = [...state.unreleased];
+  state.unreleased.clear();
+  for (const owner of retired) {
+    try { await releaseSources($, owner, options); }
+    catch (failure) {
+      state.unreleased.add(owner);
+      $.ui.log(failureText(failure));
+    }
+  }
 }
 
 function props(state: Session) {
@@ -212,8 +262,11 @@ async function load(
   state: Session,
   options: PluginOptions,
 ) {
+  const previous = state.epoch;
   if (state.view.editor?.packages) await closePackage(state.view.editor.packages,{request:(operation,payload)=>callBackend($,options,operation,payload),control:(control,operation,payload)=>callBackend($,options,operation,payload,control)});
-  if (state.view.editor?.sources && !state.view.editor.packageLocked) {await closeSources(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});await closeSourceDraft(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});}
+  if (state.epoch !== previous) return;
+  await releaseSources($, state.view.editor, options);
+  if (state.epoch !== previous) return;
   discard(state);
   const opening = state.epoch;
   setMessage(state.view, "busy", localizedText("native.hooks.register.loading_configuration"));
@@ -308,13 +361,18 @@ async function reconcile(
       state.view.error = '';
     } else {
       state.saveOutcome = 'refused';
-      setMessage(state.view, "error", localizedText(outcome === 'target_changed' ? 'editor.target_changed'
-        : 'native.hooks.register.configuration_conflict_saved_configuration_differs_discard_the_draft'));
+      setMessage(state.view, "error", editor.saveReadbackMessage(outcome));
     }
     state.view.uncertain = false;
   } catch (failure) {
     if (state.epoch === saving) {
       const error = processFailure(failure);
+      if (editor.missingProfileReadback(error.code)) {
+        state.view.uncertain = false;
+        state.saveOutcome = 'none';
+        await chooseProfileSaveTarget(editor, { request: (operation, payload) => callBackend($, options, operation, payload) });
+        return;
+      }
       setMessage(state.view, 'error', localizedText('editor.still_unknown', { detail: error.localization ?? error.message }));
     }
   } finally {
@@ -334,6 +392,16 @@ async function save(
 ) {
   const editor = state.view.editor;
   if (!editor || state.writing || state.view.uncertain) return;
+  if (editor.profileDecision) {
+    state.writing = true;
+    try {
+      await chooseProfileSaveTarget(editor, { request: (operation, payload) => callBackend($, options, operation, payload) });
+    } finally {
+      state.writing = false;
+      $.ui.invalidate('ui.render');
+    }
+    return;
+  }
   if (!editor.acceptNumeric()) {
     setMessage(state.view, "error", localizedText("native.hooks.register.correct_the_numeric_fields_before_saving"));
     editor.page = 'settings';
@@ -353,7 +421,7 @@ async function save(
     const result = await callBackend($, options, 'apply', {
       draft: submitted.draft,
       expected_revision: submitted.revision,
-      ...(editor.baseline.configuration ? { target: editor.baseline.configuration.target } : {}),
+      ...(submitted.target ? { target: submitted.target } : {}),
     });
     if (state.epoch !== saving) return;
     editor.committed(result);
@@ -364,6 +432,8 @@ async function save(
     if (state.epoch !== saving) return;
     const error = processFailure(failure);
     editor.saveFailed(error.code);
+    if (editor.profileDecision)
+      await chooseProfileSaveTarget(editor, { request: (operation, payload) => callBackend($, options, operation, payload) });
     state.view.uncertain = editor.saveState === 'unknown';
     setMessage(state.view, 'error', state.view.uncertain
       ? localizedText('editor.still_unknown', { detail: error.localization ?? error.message })
@@ -533,16 +603,18 @@ async function close($: EngineInterface, state: Session, options: PluginOptions)
     $.ui.invalidate('ui.render');
     return;
   }
+  if (state.closing) return;
+  const decision = beginClose(state);
   try {
     if (state.view.editor?.packages) await closePackage(state.view.editor.packages,{request:(operation,payload)=>callBackend($,options,operation,payload),control:(control,operation,payload)=>callBackend($,options,operation,payload,control)});
-  if (state.view.editor?.sources && !state.view.editor.packageLocked) {await closeSources(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});await closeSourceDraft(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});}
     await $.ui.close({ id: PANE });
-    const open = await $.ui.panes();
-    if (!open.some((p) => p.id === PANE)) discard(state);
+    await confirmPaneClosed($, state, options, decision);
   } catch (failure) {
-    setMessage(state.view, "error", failureMessage(failure));
-    $.ui.invalidate('ui.render');
-  }
+    if (state.epoch === decision.epoch) {
+      setMessage(state.view, "error", failureMessage(failure));
+      $.ui.invalidate('ui.render');
+    }
+  } finally { finishClose(state, decision); }
 }
 
 async function openEditor(
@@ -550,8 +622,16 @@ async function openEditor(
   state: Session,
   options: PluginOptions,
 ) {
-  const tr = (key: string, params: Record<string, unknown> = {}) => t(key, state.view.language ?? 'en', params);
+  while (state.closing) await state.closing.decided;
+  if (state.opening) return state.opening;
+  const opening = placeEditor($, state, options);
+  state.opening = opening;
+  try { return await opening; }
+  finally { if (state.opening === opening) state.opening = null; }
+}
 
+async function placeEditor($: EngineInterface, state: Session, options: PluginOptions) {
+  const tr = (key: string, params: Record<string, unknown> = {}) => t(key, state.view.language ?? 'en', params);
   if (state.writing || state.view.uncertain)
     return {
       text: tr("native.hooks.register.finish_checking_the_pending_save_before_reopening_the"),
@@ -561,6 +641,7 @@ async function openEditor(
     await load($, state, options);
     if (state.epoch !== opening) return {};
   }
+  const epoch = state.epoch;
   const opened = await $.ui.open({
     id: PANE,
     title: tr("native.hooks.register.statusline_configuration"),
@@ -569,6 +650,7 @@ async function openEditor(
     rows: 24,
     columns: 72,
   });
+  if (state.epoch !== epoch) return {};
   state.placed = opened.isPlaced;
   if (!opened.isPlaced) return { text: opened.reason };
   return {};
@@ -628,7 +710,7 @@ async function refreshTaskDetails($: EngineInterface, options: PluginOptions, st
     if(state.generation!==generation)return;
     receiveTask(state,result);
   }catch(failure) {
-    if(state.generation===generation)state.error=failureMessage(failure);
+    if(state.generation===generation)state.error=taskReadFailure(state,failure,failureMessage(failure));
   }finally {
     if(state.generation===generation){state.busy=false;$.ui.invalidate('ui.render');}
   }
@@ -834,6 +916,9 @@ export const register: Register = (on, options) => {
     placed: false,
     clientFault: '',
     inputChain: Promise.resolve(),
+    opening: null,
+    closing: null,
+    unreleased: new Set(),
     previewKey: '',
     previewTimer: null,
     diagnosisTimer:null,
@@ -845,8 +930,10 @@ export const register: Register = (on, options) => {
     await startTaskDetails($, taskDetails, options);
     state.ownsCommand = false;
     if (state.view.editor?.packages) await closePackage(state.view.editor.packages,{request:(operation,payload)=>callBackend($,options,operation,payload),control:(control,operation,payload)=>callBackend($,options,operation,payload,control)});
-  if (state.view.editor?.sources && !state.view.editor.packageLocked) {await closeSources(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});await closeSourceDraft(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});}
+    await releaseSources($, state.view.editor, options);
+    state.opening = null;
     discard(state);
+    await releaseRetiredSources($, state, options);
     const open = await $.ui.panes();
     if (open.some((p) => p.id === PANE)) {
       await $.ui.close({ id: PANE });
@@ -883,12 +970,13 @@ export const register: Register = (on, options) => {
       $.ui.invalidate('ui.render');
       return { deny: state.view.error };
     }
-    if (state.view.editor?.packages) await closePackage(state.view.editor.packages,{request:(operation,payload)=>callBackend($,options,operation,payload),control:(control,operation,payload)=>callBackend($,options,operation,payload,control)});
-  if (state.view.editor?.sources && !state.view.editor.packageLocked) {await closeSources(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});await closeSourceDraft(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});}
-    const result = await next(e);
-    const open = await $.ui.panes();
-    if (!open.some((p) => p.id === PANE)) discard(state);
-    return result;
+    const decision = beginClose(state);
+    try {
+      if (state.view.editor?.packages) await closePackage(state.view.editor.packages,{request:(operation,payload)=>callBackend($,options,operation,payload),control:(control,operation,payload)=>callBackend($,options,operation,payload,control)});
+      const result = await next(e);
+      if (!result.deny) await confirmPaneClosed($, state, options, decision);
+      return result;
+    } finally { finishClose(state, decision); }
   });
 
   // Namespace registration remains valid on hosts predating ui.fault.
@@ -969,7 +1057,13 @@ export const register: Register = (on, options) => {
           state.writing=true;try { if(effect==='changes')await performChanges(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});else await performReuse(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)}); } finally {state.writing=false;state.previewKey='';}
         } else if (effect === 'close') await close($, state, options);
         else if (effect === 'reload') {
-          if(state.view.editor?.modified){openChanges(state.view.editor);state.view.editor.changeReview!.confirm=true;}else {await load($,state,options);state.placed=true;}
+          if (state.view.editor?.modified) {
+            openChanges(state.view.editor);
+            state.view.editor.changeReview!.confirm = true;
+          } else {
+            await load($, state, options);
+            if (state.epoch === currentEpoch + 1) state.placed = true;
+          }
         } else if (effect === 'reconcile') await reconcile($, state, options);
         else if (effect === 'transfer') await transferDraft($, state, options);
         else if(effect==='diagnoseFile'&&state.view.editor) {
@@ -1067,6 +1161,7 @@ export const register: Register = (on, options) => {
     return run;
   }).catch(($, e, next) => {
     if (e.requestId !== PANE || !state.ownsCommand) return next(e);
+    if (e.element !== 'statusline-client-' + state.epoch) return {};
     state.clientFault = failureText(next.error.message ?? 'Client reply failed').slice(0, 200);
     $.ui.invalidate('ui.render');
     return {};
@@ -1131,7 +1226,11 @@ export const register: Register = (on, options) => {
     }
     const retry = async () => {
       if (state.writing || state.view.uncertain) return;
-      if (!state.view.editor) await load($, state, options);
+      if (!state.view.editor) {
+        const opening = state.epoch + 1;
+        await load($, state, options);
+        if (state.epoch !== opening) return;
+      }
       else {
         state.epoch++;
         state.ack = 0;

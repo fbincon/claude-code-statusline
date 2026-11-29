@@ -8,7 +8,7 @@ import type { Editor } from './draft.js';
 import { hintLine, wrapEditorLine, type EditorLine } from './hints.js';
 import { clone } from './history.js';
 import { itemDetailWindow } from './item-detail.js';
-import { compatibleSource, observationContext, sameContext } from './source-compatibility.js';
+import { compatibleSourceType, observationContext, sameContext, sourceScopeMismatches } from './source-compatibility.js';
 import {
     applicableJob, clearSourceReadError, sourceObservationJob, sourceObservationPending, sourceObservationTarget, sourceReadFailed, verifySourceInspection,
 } from './source-observation.js';
@@ -140,18 +140,23 @@ function selectedAction(editor: Editor) {
     return rows.find(row => row.id === editor.sources!.action) ?? rows[0];
 }
 
-function targets(editor: Editor, includeBound = false): Target[] {
+function bindingChoices(editor: Editor) {
     const m = editor.sources!;
     const selected = source(editor);
-    if (!selected) return [];
-    const sourceBindings = new Set(m.library?.bindings.filter(binding => binding.source_id === selected.id).map(binding => binding.id));
-    return (['main', 'subagent'] as const).flatMap(scope =>
-        (scope === 'main' ? editor.draft.display : editor.draft.display.subagents).instances
-            .filter(node => {
-                const bound = node.source?.binding != null && sourceBindings.has(node.source.binding);
-                return m.page === 'unbind' ? bound : compatibleSource(node, selected, m.context) && (includeBound || !bound);
-            })
-            .map(node => ({ scope, id: node.id })));
+    const targets: Target[] = [];
+    const mismatches = selected ? sourceScopeMismatches(selected, m.context) : [];
+    const bindings = new Set(m.library?.bindings.filter(binding => binding.source_id === selected?.id).map(binding => binding.id));
+    let hasType = false;
+    for (const scope of ['main', 'subagent'] as const) {
+        for (const node of (scope === 'main' ? editor.draft.display : editor.draft.display.subagents).instances) {
+            const bound = node.source?.binding != null && bindings.has(node.source.binding);
+            const compatible = !!selected && compatibleSourceType(node, selected);
+            hasType ||= compatible;
+            if (m.page === 'unbind' ? bound : compatible && !mismatches.length && !bound) targets.push({ scope, id: node.id });
+        }
+    }
+    const empty = m.page === 'unbind' ? 'no_unbind' : !hasType ? 'no_components' : mismatches.length ? 'binding_scope' : 'already_bound';
+    return { targets, empty, mismatches };
 }
 
 function form(editor: Editor, kind: SourceDefinition['kind'], editing = false): void {
@@ -190,10 +195,11 @@ export function sourcesControls(editor: Editor): {
     page: boolean;
     adjust: boolean;
     reload: 'registry' | 'observation' | null;
+    saveDisplay: string | null;
 } {
     const m = editor.sources!;
     const result: ReturnType<typeof sourcesControls> = { enter: null, back: m.page === 'list' ? 'close' : 'back', movement: null,
-        page: false, adjust: false, reload: null };
+        page: false, adjust: false, reload: null, saveDisplay: null };
     const actions: Record<string, string> = { review: 'enable', remove: 'remove', 'auto-review': 'apply_auto',
         'binding-cleanup': 'delete_binding', cancel: 'cancel', bind: 'bind', unbind: 'unbind' };
     if (readingPages.has(m.page)) result.movement = 'scroll';
@@ -205,14 +211,17 @@ export function sourcesControls(editor: Editor): {
     } else if (m.page === 'actions') {
         result.enter = selectedAction(editor) ? 'sources.open' : null;
         result.movement = result.enter ? 'select' : null;
-        if (source(editor)) result.reload = 'observation';
+        if (m.bindingChanged && editor.saveState === 'idle' && !editor.packageLocked && editor.modified)
+            result.saveDisplay = editor.shortcuts.hint('list', 'save');
+        if (source(editor) && result.saveDisplay !== editor.shortcuts.hint('sources', 'reload-sources')) result.reload = 'observation';
     } else if (m.page === 'form') {
         result.enter = m.cursor < m.fields.length - 1 ? 'sources.next_field' : 'sources.save';
         result.movement = 'fields';
     } else if (m.page === 'bind' || m.page === 'unbind') {
-        if (targets(editor).length && editor.saveState === 'idle') {
+        const choices = bindingChoices(editor);
+        if (choices.targets.length && editor.saveState === 'idle') {
             result.enter = 'sources.' + actions[m.page]; result.movement = 'select';
-        }
+        } else if (choices.empty === 'binding_scope') result.movement = 'scroll';
     } else if (m.page === 'bindings') {
         if (m.bindingReview?.rows.length) result.movement = 'select';
         if (m.bindingReview?.rows[m.cursor]?.removable) result.enter = 'sources.review_binding';
@@ -264,7 +273,7 @@ function applyBinding(editor: Editor, target: Target, change: 'bound' | 'unbound
     showActions(m);
 }
 
-export function sourcesKey(editor: Editor, event: TextKey, language: Language = 'en', width = 80, height = 18): 'sources' | null {
+export function sourcesKey(editor: Editor, event: TextKey, language: Language = 'en', width = 80, height = 18): 'sources' | 'save' | null {
     const m = editor.sources;
     if (!m) return null;
     const key = event.key === 'return' ? 'enter' : event.key;
@@ -292,11 +301,16 @@ export function sourcesKey(editor: Editor, event: TextKey, language: Language = 
         return m.effect ? 'sources' : null;
     }
     const controls = sourcesControls(editor);
+    if (controls.saveDisplay && editor.shortcuts.action('list', event) === 'save') return 'save';
     if (controls.reload && editor.shortcuts.action('sources', event) === 'reload-sources') {
         m.effect = controls.reload === 'registry' ? m.library ? 'reload-library' : 'load' : 'observe-job';
         return 'sources';
     }
     if (!plain) return null;
+    if (m.page === 'actions' && (key === 'pageup' || key === 'pagedown')) {
+        const header = sourceHeader(editor, language, width, height, key);
+        if (header.noticeScroll !== null) { m.scroll = header.noticeScroll; return null; }
+    }
     if (controls.page && (key === 'left' || key === 'right')) {
         const total = m.page === 'checks' ? m.inspection?.total : m.bindingReview?.total;
         const lastPage = Math.max(0, Math.floor(((total ?? 1) - 1) / 16)) * 16;
@@ -314,14 +328,14 @@ export function sourcesKey(editor: Editor, event: TextKey, language: Language = 
     if (scrollKeys.includes(key)) {
         if (controls.movement === 'scroll') m.scroll = reportWindow(editor, language, width, height, key).start;
         else if (controls.movement === 'select') {
-            const capacity = Math.max(1, height - headerRows(editor, language, width, height).length);
+            const capacity = Math.max(1, height - sourceHeader(editor, language, width, height).rows.length);
             if (m.page === 'actions') {
                 const rows = sourceActions(editor);
                 const active = rows.findIndex(row => row.id === selectedAction(editor)?.id);
                 m.action = rows[move(active, key, rows.length, capacity)]?.id ?? null;
             } else {
                 const count = m.page === 'list' ? (m.library?.sources.length ?? 0) + 2 : m.page === 'kind' ? kinds.length
-                    : m.page === 'bindings' ? m.bindingReview?.rows.length ?? 0 : targets(editor).length;
+                    : m.page === 'bindings' ? m.bindingReview?.rows.length ?? 0 : bindingChoices(editor).targets.length;
                 m.cursor = move(m.cursor, key, count, capacity);
             }
         }
@@ -367,7 +381,7 @@ export function sourcesKey(editor: Editor, event: TextKey, language: Language = 
         m.scroll = 0;
     } else if (m.page === 'bind' || m.page === 'unbind') {
         if (!editor.canMutateDraft()) { m.message = editor.compositionError; return null; }
-        const target = targets(editor)[m.cursor];
+        const target = bindingChoices(editor).targets[m.cursor];
         if (target && m.page === 'bind') {
             m.target = target;
             m.effect = 'bind';
@@ -591,22 +605,42 @@ function componentLabel(editor: Editor, target: Target, language: Language): str
         name: editor.instanceLabel(target.scope, target.id, language) });
 }
 
-function headerRows(editor: Editor, language: Language, width: number, height: number): SourceRow[] {
+function sourceHeader(editor: Editor, language: Language, width: number, height: number, key?: string) {
     const m = editor.sources!;
-    const tr = (key: string) => t('sources.' + key, language);
+    const tr = (key: string, params: Record<string, unknown> = {}) => t('sources.' + key, language, params);
     const rows: SourceRow[] = [];
+    const notice: SourceRow[] = [];
+    const room = Math.max(0, height - 1);
     const current = m.page === 'review' || m.page === 'auto-review' ? m.review?.source ?? source(editor) : source(editor);
     if (current && m.page !== 'list' && m.page !== 'bindings' && m.page !== 'binding-cleanup') {
         rows.push(row(clip(current.name, width), false, true),
             row(clip(tr(current.kind === 'command' ? 'kind_command' : current.kind) + ' · ' + tr(current.enabled ? 'enabled' : 'disabled'), width)));
+        if (m.page === 'actions' && m.library?.sources.some(other => other.name === current.name && other.id !== current.id))
+            notice.push(...wrapEditorLine({ text: tr('field.id') + ': ' + current.id }, width).map(line => row(line)));
     }
-    if (m.message) rows.push(...wrapEditorLine({ text: renderMessage(m.message, language) }, width).map(line => row(line)));
-    if (m.bindingChanged) {
-        const key = m.bindingChanged.action === 'bound' && !current?.enabled ? 'bound_disabled' : m.bindingChanged.action;
-        const notice = hintLine('sources.' + key, language,
-            { save: editor.shortcuts.hint('list', 'save') }, { component: componentLabel(editor, m.bindingChanged, language) });
-        rows.push(...wrapEditorLine(notice, width).map(line => row(line)));
+    if (m.page === 'auto-review') {
+        const policy = m.library?.automatic.find(policy => policy.source_id === current?.id);
+        const saved = policy ? tr('policy_saved', { state: t(policy.enabled ? 'values.on' : 'values.off', language), interval: policy.interval_seconds })
+            : tr('policy_unsaved');
+        const pending = tr('policy_pending', { state: t('values.on', language), interval: m.automaticInterval });
+        rows.push(...[saved, pending].flatMap(label => wrapEditorLine({ text: label }, width).map(line => row(line, false, true))));
     }
+    if (m.message) notice.push(...wrapEditorLine({ text: renderMessage(m.message, language) }, width).map(line => row(line)));
+    if (m.bindingChanged && editor.saveState === 'idle') {
+        const { action } = m.bindingChanged;
+        const component = componentLabel(editor, m.bindingChanged, language);
+        const staged = editor.profileDecision ? action + '_choose_target' : action === 'bound' && !current?.enabled ? 'bound_disabled' : action;
+        const result = editor.modified ? hintLine('sources.' + staged, language, { save: editor.shortcuts.hint('list', 'save') }, { component })
+            : { text: tr(action + '_saved', { component }) };
+        notice.push(...wrapEditorLine(result, width).map(line => row(line)));
+    }
+    if (m.page === 'actions' && notice.length > room - rows.length && room >= 2) {
+        // Keep the selected action in view. Even a long ID or result can be read to its last line.
+        const fixed = rows.slice(0, room - 2);
+        const page = itemDetailWindow(notice, m.scroll, room - fixed.length - 1, key);
+        return { rows: [...fixed, ...page.rows, row('PgUp/PgDn ' + page.summary)], noticeScroll: page.start };
+    }
+    rows.push(...notice);
     if (m.page === 'list' && m.library?.sources.length === 0) rows.push(row(tr('empty')));
     if (m.page === 'actions' && editor.saveState !== 'idle')
         rows.push(...wrapEditorLine({ text: tr('binding_locked') }, width).map(line => row(line)));
@@ -615,7 +649,7 @@ function headerRows(editor: Editor, language: Language, width: number, height: n
         rows.push(...wrapEditorLine({ text: tr(help) }, width).map(line => row(line)));
     }
     if (m.page === 'form') rows.push(row(tr('required_fields')));
-    return rows.slice(0, Math.max(0, height - 1));
+    return { rows: rows.slice(0, room), noticeScroll: null };
 }
 
 function reportRows(editor: Editor, language: Language): (string | EditorLine)[] {
@@ -623,8 +657,15 @@ function reportRows(editor: Editor, language: Language): (string | EditorLine)[]
     const tr = (key: string, params: Record<string, unknown> = {}) => t('sources.' + key, language, params);
     if (m.page === 'review' || m.page === 'auto-review') {
         const lines = m.review ? sourceReviewLines(m.review.source, language) : [];
-        return m.page === 'review' ? lines
-            : [tr('interval') + ': ' + m.automaticInterval + ' s', tr('automatic_scope'), ...lines];
+        return m.page === 'review' ? lines : [tr('automatic_scope'), ...lines];
+    }
+    if (m.page === 'bind' || m.page === 'unbind') {
+        const choices = bindingChoices(editor);
+        if (choices.empty !== 'binding_scope') return [tr(choices.empty)];
+        const selected = source(editor)!;
+        return [tr(choices.empty), ...choices.mismatches.map(field => tr('requires_' + field, {
+            required: selected.scope[field], current: m.context?.[field] ?? t('review.value.unset', language),
+        }))];
     }
     if (m.page === 'cancel') return m.cancelJob ? [tr('cancel_scope'),
         tr('summary_job', { id: m.cancelJob.id, state: tr('reason.' + m.cancelJob.state), reason: sourceJobLine(m.cancelJob, language) }),
@@ -651,7 +692,7 @@ function reportRows(editor: Editor, language: Language): (string | EditorLine)[]
 }
 
 function reportWindow(editor: Editor, language: Language, width: number, height: number, key?: string) {
-    const header = headerRows(editor, language, width, height);
+    const header = sourceHeader(editor, language, width, height).rows;
     const rows = reportRows(editor, language).flatMap(line => wrapEditorLine(typeof line === 'string' ? { text: line } : line, width));
     const available = Math.max(1, height - header.length);
     const showRange = rows.length > available && available > 1;
@@ -661,13 +702,23 @@ function reportWindow(editor: Editor, language: Language, width: number, height:
 
 export function sourcesView(editor: Editor, language: Language, width: number, height: number): SourceRow[] {
     const m = editor.sources!;
-    if (readingPages.has(m.page)) return reportWindow(editor, language, width, height).rows;
+    const choices = m.page === 'bind' || m.page === 'unbind' ? bindingChoices(editor) : null;
+    if (readingPages.has(m.page) || choices && !choices.targets.length) return reportWindow(editor, language, width, height).rows;
     const tr = (key: string, params: Record<string, unknown> = {}) => t('sources.' + key, language, params);
-    const header = headerRows(editor, language, width, height);
+    const header = sourceHeader(editor, language, width, height).rows;
     const entries: SourceRow[] = [];
     if (m.page === 'list' && m.library) {
-        m.library.sources.forEach((entry, i) => entries.push(row(
-            `${entry.name} · ${tr(entry.kind)} · ${tr(entry.enabled ? 'enabled' : 'disabled')}`, m.cursor === i)));
+        const names = new Set<string>(), duplicates = new Set<string>();
+        for (const entry of m.library.sources) {
+            if (names.has(entry.name)) duplicates.add(entry.name);
+            names.add(entry.name);
+        }
+        m.library.sources.forEach((entry, i) => {
+            const selected = m.cursor === i;
+            entries.push(row(`${entry.name} · ${tr(entry.kind)} · ${tr(entry.enabled ? 'enabled' : 'disabled')}`, selected));
+            if (duplicates.has(entry.name))
+                entries.push(...wrapEditorLine({ text: tr('field.id') + ': ' + entry.id }, width).map(line => row(line, selected)));
+        });
         entries.push(row('+ ' + tr('add'), m.cursor === m.library.sources.length),
             row(tr('bindings'), m.cursor === m.library.sources.length + 1));
     } else if (m.page === 'bindings') {
@@ -691,19 +742,13 @@ export function sourcesView(editor: Editor, language: Language, width: number, h
             entries.push(row(selected && (!m.editing || field.key !== 'id')
                 ? prefixedInputView(label, { ...field.input }, width) : clip(label + field.input.value, width), selected));
         });
-    } else if (m.page === 'bind' || m.page === 'unbind') {
-        const rows = targets(editor);
-        if (!rows.length) {
-            const reason = m.page === 'unbind' ? 'no_unbind' : targets(editor, true).length ? 'already_bound' : 'no_components';
-            entries.push(...wrapEditorLine({ text: tr(reason) }, width).map(line => row(line)));
-        } else {
-            const effect = m.page === 'bind' && !source(editor)?.enabled ? 'binding_effect_disabled' : 'binding_effect';
-            entries.push(...wrapEditorLine({ text: tr(effect) }, width).map(line => row(line)),
-                ...rows.map((target, i) => row(componentLabel(editor, target, language), m.cursor === i)));
-        }
+    } else if (choices) {
+        const effect = m.page === 'bind' && !source(editor)?.enabled ? 'binding_effect_disabled' : 'binding_effect';
+        entries.push(...wrapEditorLine({ text: tr(effect) }, width).map(line => row(line)),
+            ...choices.targets.map((target, i) => row(componentLabel(editor, target, language), m.cursor === i)));
     }
     const capacity = Math.max(1, height - header.length);
-    const selected = Math.max(0, entries.findIndex(entry => entry.selected));
+    const selected = Math.max(0, entries.findLastIndex(entry => entry.selected));
     const start = Math.max(0, selected - capacity + 1);
     return [...header, ...entries.slice(start, start + capacity)];
 }

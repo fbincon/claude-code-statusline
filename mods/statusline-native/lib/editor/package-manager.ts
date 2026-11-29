@@ -7,6 +7,7 @@ import { BackendError, fileActionFailure } from '../backend.ts';
 import type { Editor } from './draft.ts';
 import { detailOffset } from './item-detail.ts';
 import { closeSourceDraft } from './source-manager.ts';
+import { chooseProfileSaveTarget } from './profile-manager.ts';
 import { resolveShortcut } from './shortcut-map.ts';
 import type { EditorShortcuts } from './shortcut-settings.ts';
 import { inputKey, textInput, type TextInput, type TextKey } from './text-input.ts';
@@ -136,10 +137,16 @@ export function packageCanRecover(view: PackageManager): boolean {
     return packageCanReview(view) && view.status?.pending?.running === false;
 }
 
+export function packageUpdateIsCurrent(view: PackageManager): boolean {
+    const job = view.job, review = job?.review;
+    return !view.reviewInvalidated && job?.state === 'complete' && job.request.action === 'update' &&
+        review?.action === 'update' && review.compatible && !!review.target && review.current === review.target;
+}
+
 export function packageCanExecute(view: PackageManager): boolean {
     const job = view.job, review = job?.review;
     return !view.reviewInvalidated && (!view.execution || view.execution.running === false) &&
-        job?.state === 'complete' && !!review?.compatible && job.request.action !== 'check' &&
+        job?.state === 'complete' && !!review?.compatible && job.request.action !== 'check' && !packageUpdateIsCurrent(view) &&
         (review.artifact_verified || job.request.action === 'restore-config');
 }
 
@@ -151,19 +158,25 @@ export function packageProgress(view: PackageManager): PackageExecution | Packag
 }
 
 /** Keep footer hints and keyboard routing in agreement on the available controls. */
+function selectedPackageCommand(view: PackageManager): PackageCommand | undefined {
+    const row = view.rows[view.rowIndex];
+    return row?.key === view.selected && row.part === view.part ? row.command : undefined;
+}
+
 export function packageControls(view: PackageManager) {
-    if (view.busy) return { pick: false, reload: false, cancel: false, refresh: false, scroll: false };
-    if (view.input) return { pick: true, reload: false, cancel: false, refresh: false,
+    if (view.busy) return { pick: false, pickLabel: 'select', reload: false, cancel: false, refresh: false, scroll: false };
+    if (view.input) return { pick: true, pickLabel: 'accept', reload: false, cancel: false, refresh: false,
         scroll: view.editing === 'export_path' && !!view.message };
-    const pick = view.mode === 'review' ? packageCanExecute(view) : view.mode === 'cleanup'
-        ? !!view.cleanup && (view.cleanup.offset > 0 || view.cleanup.offset + PACKAGE_RECORDS_PER_PAGE < view.cleanup.total ||
-            packageCanReview(view) && !view.cleanup.uncertain && view.cleanup.rows.some(row => row.removable))
-        : view.mode !== 'execution' && (view.mode !== 'installation' || !view.execution);
+    const command = selectedPackageCommand(view);
+    const pick = !!command;
+    const pickLabel = command?.kind === 'back' ? 'cancel' : command?.kind === 'cleanup' ? 'review'
+        : command?.kind === 'page' ? 'page' : command?.kind === 'effect' && command.effect === 'execute' ? 'confirm'
+        : command?.kind === 'effect' && command.effect === 'cleanup-apply' ? 'delete' : 'select';
     const reload = view.mode === 'status' || view.mode === 'installation' || view.mode === 'history' || view.mode === 'review';
     const cancel = (view.mode === 'status' || view.mode === 'review') && !!view.job &&
         (!view.execution || view.execution.running === false);
-    return { pick, reload, cancel, refresh: reload || view.mode === 'execution' || view.mode === 'cleanup',
-        scroll: view.mode !== 'cleanup' || !!view.cleanup?.rows.length || pick };
+    return { pick, pickLabel, reload, cancel, refresh: reload || view.mode === 'execution' || view.mode === 'cleanup',
+        scroll: view.mode !== 'cleanup' || !!view.cleanup?.rows.length || !!view.cleanup?.offset || pick };
 }
 
 export async function closePackage(view: PackageManager, backend: PackageBackend): Promise<void> {
@@ -354,6 +367,11 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
                 break;
             case 'save-draft': {
                 if (!editor || editor.saveState !== 'idle') throw new BackendError('configuration_conflict', text('editor.save_locked'));
+                if (editor.profileDecision) {
+                    await closePackage(view, backend);
+                    await chooseProfileSaveTarget(editor, backend);
+                    break;
+                }
                 if (!editor.acceptNumeric()) {
                     view.message = text('package.ui.draft_required');
                     break;
@@ -365,6 +383,11 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
                     editor.committed(saved);
                 } catch (error) {
                     editor.saveFailed(error instanceof BackendError ? error.code : '');
+                    if (editor.profileDecision) {
+                        await closePackage(view, backend);
+                        await chooseProfileSaveTarget(editor, backend);
+                        break;
+                    }
                     view.draftSaveLocked = editor.saveState !== 'idle';
                     throw error;
                 }
@@ -389,8 +412,13 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
                 editor.setSaveState('pending');
                 try {
                     const saved = await backend.request('read', pending.target ? { target: pending.target } : {});
-                    view.message = text('editor.' + editor.reconcileSave(saved));
+                    view.message = editor.saveReadbackMessage(editor.reconcileSave(saved));
                 } catch (error) {
+                    if (error instanceof BackendError && editor.missingProfileReadback(error.code)) {
+                        await closePackage(view, backend);
+                        await chooseProfileSaveTarget(editor, backend);
+                        break;
+                    }
                     editor.setSaveState('unknown');
                     throw error;
                 }
@@ -644,8 +672,8 @@ export function packageKey(view: PackageManager, event: TextKey, shortcuts?: Edi
     }
     if (event.ctrl) return null;
     if (key === 'enter') {
-        const row = view.rows[view.rowIndex];
-        return row?.command && row.key === view.selected && row.part === view.part ? activate(view, row.command) : null;
+        const command = selectedPackageCommand(view);
+        return command ? activate(view, command) : null;
     }
     if ((view.mode === 'execute-confirm' || view.mode === 'cleanup-confirm') && ['pageup', 'pagedown', 'home', 'end'].includes(key)) {
         view.detailScroll = detailOffset(view.detailLength, view.detailScroll, view.detailCapacity, key);

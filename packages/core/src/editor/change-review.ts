@@ -162,6 +162,7 @@ export async function performChanges(e: Editor, backend: ReviewBackend): Promise
       if (permitted() && m.input === input) { m.input = null; m.message = text('history.exported'); }
       return;
     }
+    if (e.profileDecision) { m.confirm = false; m.message = text('profiles.resolve_before_save'); return; }
     const current = await backend.request('read', e.baseline.configuration ? { target: e.baseline.configuration.target } : {});
     if (!permitted()) { m.message = text('history.stale'); return; }
     if (effect === 'reload') {

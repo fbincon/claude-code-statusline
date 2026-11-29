@@ -71,7 +71,13 @@ export function taskDetails(s: DetailSources): TaskDetails {
         evidence.push({ source: 'native_task_timing', scope: 'task', status: String(point.reason ?? 'observed'),
             observed_at: iso(numeric(point.observed_at_ms)), freshness: turn.status === 'running' ? taskFresh ? 'current' : 'unknown' : 'current' });
         if (point.reason) limitations.push(String(point.reason));
-    } else limitations.push('task_not_observed');
+    } else {
+        limitations.push('task_not_observed');
+        if (s.prompt && !matches.length && (!s.live || selected === null) &&
+            (s.history || s.live || evidence.some(source => source.status === 'not_observed')) &&
+            !evidence.some(source => source.status === 'newer_than_input'))
+            limitations.push('explicit_task_not_found');
+    }
     if (s.live) {
         const history = turn && s.history ? { ...s.history, current_prompt_id: turn.prompt_id, turns: [turn] } : null;
         const points = selected ? snapshotMetrics(s.live, history, selected, s.now, s.liveMetrics) : unavailable('ambiguous_owner');

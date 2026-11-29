@@ -3,8 +3,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { back, captureWhen, clear, enter, open, pageDown, snapshot, type EditorJourney } from './terminal.js';
+import { dropApplyReplyFile } from './transport.js';
 
-export const dropApplyReplyFile = 'editor-audit-drop-apply';
+export { dropApplyReplyFile };
 
 export async function verifyInitialFocus(j: EditorJourney, focusBody: () => Promise<void>): Promise<void> {
     const tr = (key: string) => t(key, j.language);
@@ -33,6 +34,21 @@ export async function workflowJourney(j: EditorJourney): Promise<void> {
     const profilePath = join(j.config, 'claude-statusline-profiles.json');
     const displayBefore = snapshot(displayPath);
     if (j.external) j.resize(64, 18);
+
+    const catalogKey = j.external ? 'Ctrl+A' : 'A';
+    const query = 'zz-audit-miss';
+    await j.key('/', 'start a component filter');
+    await j.key(query, 'type a filter with no configured matches');
+    await captureWhen(j, 'search-while-typing', tr('catalog.search.confirm_catalog', { enter: 'Enter', key: catalogKey }));
+    await j.key('a', 'keep ordinary letters in the search field');
+    await j.until(screen => screen.includes(query + 'a'), 'the ordinary A remained filter text');
+    await j.key(enter, 'confirm the filter');
+    await captureWhen(j, 'search-confirmed', tr('catalog.search.open_catalog', { key: catalogKey }));
+    await j.key(j.external ? '\x01' : 'a', 'follow the catalog shortcut on screen');
+    await captureWhen(j, 'filtered-catalog', tr('catalog.search.no_types'));
+    await j.key(back, 'leave catalog');
+    await j.key(back, 'clear the retained filter');
+    assert.deepEqual(snapshot(displayPath), displayBefore);
 
     await j.key('\x05', 'Ctrl+E opens item format');
     await open(j, tr('reuse.style'));
@@ -107,13 +123,23 @@ export async function workflowJourney(j: EditorJourney): Promise<void> {
     await j.key('\x19', 'open read-only sources despite the unresolved save');
     await captureWhen(j, 'save-unknown-sources', tr('sources.title'), 'Ctrl+G');
     if (!j.external) {
-        await j.until(text => text.includes(tr('editor.save_check_from_editor')), 'source modal explains the return route');
+        await j.until(text => text.includes(tr('editor.save_check_from_editor', { back: 'Ctrl+G', check: 'K' })), 'source modal explains the return route');
         assert(!j.read().includes(tr('ui.hints.check_saved_state')), 'Native source modal advertises a check key it does not handle');
         await j.key('k', 'the Native source modal does not consume K as readback');
     }
     await j.key(back, 'leave sources for the save check');
     await j.until(text => text.toLowerCase().includes(check), 'save check is visible again');
     const reads = j.requestCount('read');
+    if (!j.external) {
+        for (const [name, shortcut] of [['history', '\x14'], ['diagnosis', '\x0c']] as const) {
+            await j.key(shortcut, 'open ' + name + ' while the save needs checking');
+            await captureWhen(j, name + '-save-check-route', tr('editor.save_check_from_editor', { back: 'Ctrl+G', check: 'K' }));
+            await j.key('k', 'K inside ' + name + ' does not read back the display');
+            assert.equal(j.requestCount('read'), reads);
+            await j.key(back, 'follow the displayed route back to the editor');
+            await j.until(text => text.toLowerCase().includes(check), 'the editor offers readback again');
+        }
+    }
     await j.key(j.external ? '\x0b' : 'k', 'check the saved revision without resaving');
     await captureWhen(j, 'save-confirmed', tr(j.external ? 'editor.saved' : 'native.hooks.register.the_submitted_tool_configuration_is_saved'));
     assert.equal(j.requestCount('read'), reads + 1);

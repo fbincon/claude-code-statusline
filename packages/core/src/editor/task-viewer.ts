@@ -17,6 +17,7 @@ export interface TaskViewer {
     session: string;
     prompt: string | null;
     report: TaskDetails | null;
+    failedSources: TaskEvidence[];
     language: Language;
     warning: LocalizedText | null;
     error: LocalizedText | string | null;
@@ -44,15 +45,27 @@ export interface TaskViewer {
     searchInput: TextInput;
 }
 export function taskViewer(session = '', prompt: string | null = null, language: Language = 'en'): TaskViewer {
-    return { session, prompt, language, report: null, warning: null, error: null, busy: false, closed: false, generation: 0,
+    return { session, prompt, language, report: null, failedSources: [], warning: null, error: null, busy: false, closed: false, generation: 0,
         query: '', status: '', evidence: false, collapsed: [], selected: '', scroll: 0, rows: [], capacity: 1, cache: null,
         input: session ? null : 'session', sessionInput: textInput(session), promptInput: textInput(prompt ?? ''), searchInput: textInput('') };
 }
+function unavailableStore(entry: TaskEvidence): boolean {
+    return (entry.source === 'task_store' || entry.source === 'live_store') &&
+        ['source_unavailable', 'invalid_field', 'session_mismatch', 'preferences_unavailable'].includes(entry.status);
+}
+
 export function receiveTask(view: TaskViewer, report: TaskDetails): void {
-    if (view.report && report.evidence.length && report.evidence.every(e => ['source_unavailable', 'invalid_field', 'session_mismatch', 'preferences_unavailable'].includes(e.status)))
-        throw new BackendError('task_read_failed', text('task.viewer.read_failed'));
     if (report.session_id !== view.session || view.prompt !== null && report.prompt_id === null)
         throw new BackendError('invalid_request', text('task.error.input'));
+    const failed = report.evidence.filter(unavailableStore);
+    if (failed.some(source => source.source === 'task_store') && failed.some(source => source.source === 'live_store')) {
+        view.failedSources = failed;
+        view.error = text(view.report ? 'task.viewer.read_failed' : 'task.viewer.first_read_failed');
+        view.cache = null;
+        return;
+    }
+    if (view.failedSources.length) view.cache = null;
+    view.failedSources = [];
     if (view.report && view.report.prompt_id !== report.prompt_id) {
         view.selected = '';
         view.scroll = 0;
@@ -63,7 +76,10 @@ export function receiveTask(view: TaskViewer, report: TaskDetails): void {
     view.error = null;
 }
 
-export function taskReadFailure(view: TaskViewer, error: unknown): LocalizedText {
+export function taskReadFailure(view: TaskViewer, error: unknown, detail?: LocalizedText): LocalizedText {
+    view.failedSources = [];
+    view.cache = null;
+    if (detail) return detail;
     return error instanceof BackendError && error.localization ? error.localization :
         text(view.report ? 'task.viewer.read_failed' : 'task.viewer.first_read_failed');
 }
@@ -138,20 +154,33 @@ export function taskViewerRows(view: TaskViewer, width: number): TaskRow[] {
         }
     };
     const report = view.report;
+    const missingStores = (prefix: string, stores: TaskEvidence[]) => {
+        if (!stores.length) return;
+        add(prefix + '-sources', tr('task.viewer.unavailable_sources', { sources: stores.map(entry => entry.source).join(', ') }));
+    };
+    missingStores('failed', view.failedSources);
+    if (view.evidence) evidence('failed', view.failedSources);
     if (!report) {
         add('empty', tr(!view.session ? 'task.viewer.set_session' : view.error ? 'task.viewer.retry_read' :
             view.busy ? 'profiles.loading' : 'task.viewer.waiting'));
         return rows;
     }
-    const currentMissing = report.limitations.find(reason => reason === 'no_current_task' || reason === 'ambiguous_current_task');
+    const currentMissing = report.limitations.find(reason =>
+        reason === 'no_current_task' || reason === 'ambiguous_current_task' || reason === 'explicit_task_not_found');
     if (currentMissing) {
         add('current', tr('task.limit.' + currentMissing), { heading: true });
+        if (currentMissing === 'explicit_task_not_found' && view.prompt)
+            add('requested', tr('task.prompt', { value: view.prompt }));
+        missingStores('report', report.evidence.filter(unavailableStore));
         add('captured', tr('task.captured', { value: report.captured_at }));
         if (view.evidence) evidence('evidence', report.evidence);
-        report.limitations.filter(reason => reason !== currentMissing).forEach(reason => add('limit:' + reason, t('task.limit.' + reason, language, {}, reason)));
+        report.limitations.filter(reason => reason !== currentMissing &&
+            !(currentMissing === 'explicit_task_not_found' && reason === 'task_not_observed')).forEach(reason =>
+            add('limit:' + reason, t('task.limit.' + reason, language, {}, reason)));
         view.cache = { report, key: cacheKey, rows, agentStart: rows.length, agentEnd: rows.length };
         return rows;
     }
+    missingStores('report', report.evidence.filter(unavailableStore));
     add('captured', tr('task.captured', { value: report.captured_at }));
     add('status', tr('task.status', { value: status(report.status), phase: status(report.phase) }));
     add('elapsed', tr('task.elapsed', { value: duration(report.elapsed_seconds) }));
@@ -344,6 +373,9 @@ export function taskViewerKey(view: TaskViewer, event: TextKey, shortcuts?: Edit
                 view.generation++;
                 view.busy = false;
                 view.report = null;
+                view.failedSources = [];
+                view.error = null;
+                view.cache = null;
                 view.selected = '';
                 view.scroll = 0;
                 view.collapsed = [];

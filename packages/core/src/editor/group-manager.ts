@@ -1,12 +1,13 @@
 /** Group edits affect the display draft only; Save retains its existing boundary. */
 import type { Editor } from './draft.js';
-import type { GroupDraft, Scope } from '../contracts/ui.js';
+import type { GroupDraft, PreviewResult, Scope } from '../contracts/ui.js';
 import type { TextKey } from './text-input.js';
 import { t, text, renderMessage, type LocalizedText, type Language } from '../i18n/messages.js';
 import { AlignmentReferenceError } from './alignments.js';
 import { editGroup, groupScope, type GroupEdit } from './groups.js';
 import { newInstance } from './instances.js';
 import { wrapEditorLine, type EditorLine } from './hints.js';
+import { applyPreviewShortcut } from './preview-settings.js';
 
 export interface GroupManager {
   scope: Scope; page: 'list' | 'actions' | 'form'; cursor: number; selected: string | null;
@@ -80,9 +81,10 @@ export function groupsTitle(e: Editor, language: Language): string {
     : title + ' · ' + (selected ? e.instanceLabel(m.scope, selected.primary_id, language) : t('composition.groups.' + m.scope, language));
 }
 
-export function groupsKey(e: Editor, event: TextKey): null {
+export function groupsKey(e: Editor, event: TextKey, preview: PreviewResult | null = null): null {
   const m = e.groupManager!;
   if (event.text || event.paste || event.meta || event.overflow) return null;
+  if (applyPreviewShortcut(e, e.shortcuts.action('groups', event), preview)) return null;
   const key = event.key === 'return' ? 'enter' : event.key;
   if (key === 'escape' || event.ctrl && key.toLowerCase() === 'g') {
     if (m.page === 'list') e.groupManager = null;

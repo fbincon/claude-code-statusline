@@ -54,6 +54,34 @@ test('a compact Native task pane shows a missing current task before reading evi
     expect(await ui.find({ in: body, type: 'Text', text: t('task.viewer.source', 'zh-CN', { source: 'task_store' }) })).toBeDefined();
     await ui.unmount();
 });
+for (const language of ['en', 'zh-CN'] as const)
+    test('unreadable task records before and after a successful native read in ' + language, async ($, on) => {
+        const f = setup(on);
+        f.store.uiLanguage = language;
+        let broken = true;
+        f.behavior.process = (request, next) => request.operation === 'task_details' ? { value: reply({
+            ...report, session_id: request.payload.session_id, ...(broken ? { prompt_id: null, limitations: ['no_current_task'],
+                evidence: ['task_store', 'live_store'].map(source => ({ source, scope: source === 'live_store' ? 'session' : 'task',
+                    status: 'source_unavailable', observed_at: null, freshness: 'unknown' })) } : {}),
+        }) } : next();
+        await $.session.start(START);
+        await $.command.run({ ...RUN, command: 'statusline-task' });
+        const ui = await $.ui.mount({ ...languagePane, props: { ...languagePane.props, bodyColumns: 32, scroll: { offset: 0, bodyRows: 12 } } });
+        const body = await taskClient(ui);
+        const first = { in: body, type: 'Text' as const, text: t('task.viewer.first_read_failed', language) };
+        expect(await ui.find(first)).toBeDefined();
+        await ui.press({ key: 'task-refresh' });
+        expect(await ui.find(first)).toBeDefined();
+        const retained = new RegExp(t('task.viewer.retained', language, { time: '' }).trim());
+        expect(await ui.find({ in: body, type: 'Text', text: retained })).toBeUndefined();
+        broken = false;
+        await ui.press({ key: 'task-refresh' });
+        expect(await ui.find(first)).toBeUndefined();
+        broken = true;
+        await ui.press({ key: 'task-refresh' });
+        expect(await ui.find({ in: body, type: 'Text', text: retained })).toBeDefined();
+        await ui.unmount();
+    });
 
 test('failed task preference reads use English guidance and do not prevent task reads',async($,on)=>{
     const f=setup(on);f.store.uiLanguage='ja';

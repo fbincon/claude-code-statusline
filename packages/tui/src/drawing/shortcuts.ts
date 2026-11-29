@@ -34,9 +34,10 @@ export function taskFooter(view: TaskViewer, keys?: EditorShortcuts): { actions:
     const read: Hint = [binding('reload-tasks'), tr('ui.refresh.read_now')];
     if (!view.session) return { actions: [editId, close], help: [] };
     const scroll: Hint = ['↑↓ PgUp/PgDn', tr('ui.hints.scroll')];
-    if (!view.report) return { actions: [read, close], help: [editId, scroll] };
+    const evidence: Hint = [binding('task-evidence'), tr('task.controls.evidence')];
+    if (!view.report) return { actions: [read, close], help: [editId, ...(view.failedSources.length ? [evidence] : []), scroll] };
     return { actions: [read, close], help: [
-        scroll, editId, [binding('task-evidence'), tr('task.controls.evidence')],
+        scroll, editId, evidence,
         [binding('task-search'), tr('ui.hints.search')], [binding('task-filter'), tr('statusline.short.subagent.status')],
         ['←→', tr('task.controls.fold')],
     ] };
@@ -82,7 +83,9 @@ function pageFooter(state: State): EditorFooter {
         short ? t('ui.hints.' + short, state.language) : undefined,
     ];
     const keys = e.shortcuts;
-    const saveAndExit = (context: State['shortcutContext']) => hint(keys.aliases(context, 'save'), 'save_and_exit', 'save');
+    const saveAndExit = (context: State['shortcutContext']): Hint => e.profileDecision
+        ? [keys.aliases(context, 'save'), t('profiles.choose_save_target', state.language)]
+        : hint(keys.aliases(context, 'save'), 'save_and_exit', 'save');
     if (e.changeReview?.input || e.reuse?.page === 'path') return {
         actions: [hint('Enter', e.changeReview ? 'export_new_file' : 'read_file'), hint('Esc/Ctrl+G', 'back')],
         help: [hint('←→ Home/End', 'move_cursor'), hint('Ctrl+U', 'clear'),
@@ -98,9 +101,9 @@ function pageFooter(state: State): EditorFooter {
             actions: [hint('Enter', e.packages.editing === 'export_path' ? 'export_new_file' : 'accept'), hint('Esc/Ctrl+G', 'back')],
             help: [hint('←→', 'move_cursor'), hint('Ctrl+U', 'clear'), ...(e.packages.message ? [hint('PgUp/PgDn', 'scroll')] : [])],
         };
-        const { pick, refresh, reload, cancel, scroll } = packageControls(e.packages);
+        const { pick, pickLabel, refresh, reload, cancel, scroll } = packageControls(e.packages);
         const actions: Hint[] = [
-            ...(pick ? [hint('Enter', 'select')] : []),
+            ...(pick ? [hint('Enter', pickLabel)] : []),
             hint(keys.hint('packages', 'close-packages') + '/Esc', e.packages.mode === 'status' ? 'close' : 'back'),
         ];
         if (refresh) actions.push([keys.hint('packages', 'refresh-package'), t('ui.refresh.read_now', state.language)]);
@@ -141,6 +144,7 @@ function pageFooter(state: State): EditorFooter {
     if (e.sources) {
         const control = sourcesControls(e);
         const actions: Hint[] = [hint('Esc/Ctrl+G', control.back)];
+        if (control.saveDisplay) actions.unshift([control.saveDisplay, t(e.profileDecision ? 'profiles.choose_save_target' : 'sources.save_display', state.language)]);
         if (control.enter) actions.push(['Enter', t(control.enter, state.language), t('ui.hints.select', state.language)]);
         if (control.movement === 'fields') actions.push([keys.hint('source-form', 'save-source'), t('sources.save', state.language)]);
         const help: Hint[] = [];
@@ -282,6 +286,7 @@ export function notice(state: State, width: number, visibleHelp: readonly Paint[
     if (e.packages || e.taskViewer) return [];
     if (state.input?.kind === 'category') return [paint(tr('catalog.search.choose_category'))];
     if (state.input?.kind === 'search') return paintLine(state.inputDisplay(width), width);
+    if ((!e.inDraftView && !e.adding) || e.guidanceScroll !== null || e.explanation) return [];
     if (e.detail) {
         const prefix = tr('ui.drawing.item_format');
         if (state.input && decorationNotice) return [paint(decorationNotice)];

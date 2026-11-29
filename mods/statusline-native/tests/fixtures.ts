@@ -207,6 +207,8 @@ export function hostRows(): ConfigRow[] {
 
 type ProcessReply = { value: ProcessRunResult } | { deny: string };
 interface Behavior {
+  editorPaneStillOpen?: boolean;
+  beforePaneList?: () => Promise<void>;
   process?: (
     request: any,
     next: () => ProcessReply,
@@ -268,7 +270,11 @@ export function setup(on: On, executableOverride: string | undefined = '/tmp/bin
   // Event dispatch is testable here; API focus is verified through real PTYs.
   on('ui.focus', () => ({}));
   on('clock.after', () => ({ value: undefined }));
-  on('ui.panes', () => ({ value: [] }));
+  on('ui.panes', async () => {
+    await behavior.beforePaneList?.();
+    return { value: behavior.editorPaneStillOpen
+      ? [{ id: PANE.requestId, title: 'Editor', isShown: true, isFocused: true, isPlaced: true }] : [] };
+  });
   on('ui.toast', () => ({ value: undefined }));
   on('ui.log', () => ({ value: undefined }));
   on('ui.message', () => ({}));

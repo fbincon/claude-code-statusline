@@ -1,7 +1,7 @@
 import { t, renderMessage, type Language } from '../i18n/messages.js';
 import { clipEditorLine, hintLine, prependLine, sectionDivider, wrapEditorLine, type EditorLine } from './hints.js';
 import {
-    PACKAGE_CHANNELS, PACKAGE_RECORDS_PER_PAGE, packageCanExecute, packageCanRecover, packageCanReview, packageRowCanFocus,
+    PACKAGE_CHANNELS, PACKAGE_RECORDS_PER_PAGE, packageCanExecute, packageCanRecover, packageCanReview, packageRowCanFocus, packageUpdateIsCurrent,
     type PackageCommand, type PackageManager, type PackagePage,
 } from './package-manager.js';
 import { shortcutHint } from './shortcut-map.js';
@@ -158,6 +158,7 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
             const result = job.review;
             const action = job.request.action;
             add('review-state', result?.compatible === false ? tr('review_blocked')
+                : packageUpdateIsCurrent(view) ? t('management.current', language, { version: result!.target })
                 : result?.action === 'restore-config' ? tr('restore_review')
                 : result?.artifact_verified ? tr('verified')
                 : result ? tr('unverified') : jobState('state_', job.state));

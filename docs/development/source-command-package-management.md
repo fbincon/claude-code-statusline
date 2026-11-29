@@ -30,6 +30,10 @@ Readable summaries separate current failure from retained-success freshness. Git
 
 The external editor reads `source_status` for a known job on the visible source, revision and context. A final result triggers one read of the published observation. Periodic reads are independent of `source_refresh`, automatic leases and draft registration. The source and profile lists reread saved definitions on entry, return or manual reload. Their forms and confirmations retain the revision under review. [Terminal read intervals](task-version-review.md#responsibilities-and-interfaces)
 
+When a partial observation supplies a value, the source view reports `value_origin: "current"`. If it supplies no value and an earlier success is still applicable, the view reports `value_origin: "last_success"` with that value's observation time and freshness. Older partial results can omit this field. The editor displays their available value with its origin marked unknown.
+
+Leaving source management keeps the editor's draft binding references available to undo and redo. Closing or replacing that editor releases its registered owner after the pane closes or the draft is discarded. A running package handoff retains its existing lock protection.
+
 ## Safe package handoff
 
 A compatible verified review is required. Draft save must complete or reconcile; export stays dirty, discard is explicit and cancellation retains edits. Saving changes requires fresh review. Execution checks installation/configuration/target identity again before mutation. The executor and controls live outside the package being replaced; persistent IDs, stages and process identity distinguish package, integration and configuration outcomes. Interactive persistent TUI processes also copy their runtime before native modules load, allowing Windows npm replacement.

@@ -1,6 +1,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,32 @@ test('setup dry-run and non-TTY mode leave an absent configuration tree absent',
     assert(!fs.existsSync(f.config));
     for(const version of [null,[2,1,1]]) {
         const inspected=inspectSetup({...f.context,version}); assert(inspected.canSave);assert(!inspected.canIntegrate);assert(!fs.existsSync(f.config));
+    }
+});
+test('a blocked setup prints an executable replacement preview for this installation and configuration', async t => {
+    const f = fixture(t);
+    const settings = join(f.config, 'settings.json');
+    fs.writeFileSync(settings, JSON.stringify({ statusLine: { type: 'command', command: 'third-party' } }), { mode: 0o600 });
+    const snapshot = () => fs.readdirSync(f.config).sort().map(name => {
+        const path = join(f.config, name);
+        return { name, bytes: fs.readFileSync(path).toString('hex'), mode: fs.statSync(path).mode };
+    });
+    const before = snapshot();
+    for (const language of ['en', 'zh-CN']) {
+        let output = '';
+        const code = await main(['--language', language, 'setup', '--dry-run', '--config-dir', f.config], {
+            launch: f.context.launch, hostVersion: () => [2, 1, 258], stdout: value => { output += value; },
+        });
+        assert.equal(code, 1);
+        const preview = output.split('\n').find(line => !line.startsWith('[') && line.includes(' install --force --dry-run --config-dir '));
+        assert(preview, output);
+        assert(output.split('\n').some(line => line.startsWith('[ERROR]') && line.endsWith(preview)));
+        const result = process.platform === 'win32'
+            ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', preview], { encoding: 'utf8' })
+            : spawnSync('/bin/sh', ['-c', preview], { encoding: 'utf8' });
+        assert.equal(result.status, 0, result.stderr);
+        assert.match(result.stdout, /settings\.json/);
+        assert.deepEqual(snapshot(), before);
     }
 });
 test('setup saves before integration, verifies resources, and can be repeated without resetting opt-outs', t => {

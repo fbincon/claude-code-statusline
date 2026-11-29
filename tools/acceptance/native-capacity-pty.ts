@@ -23,16 +23,24 @@ import { diagnosisJourney, prepareDiagnosisJourney } from './editor-usability/di
 import { prepareSourceJourney, sourcesJourney } from './editor-usability/sources.js';
 import { open as openChoice, type EditorJourney } from './editor-usability/terminal.js';
 import { dropApplyReplyFile, verifyInitialFocus, workflowJourney } from './editor-usability/workflow.js';
+import { prepareProfileTargets, profileTargetsJourney } from './editor-usability/profile-targets.js';
+import { prepareSaveReadback, saveReadbackJourney, saveReadbackScenarios } from './editor-usability/save-readback.js';
+import { prepareSourceFeedback, sourceFeedbackJourney } from './editor-usability/source-feedback.js';
+import { taskDetailsJourney } from './editor-usability/tasks.js';
+import { itemIdentitiesJourney, prepareItemIdentities } from './editor-usability/item-identities.js';
 
 const { values } = parseArgs({ options: {
     artifact: { type: 'string' }, commit: { type: 'string' }, output: { type: 'string' },
     claude: { type: 'string', default: 'claude' }, 'component-picker': { type: 'boolean' }, 'header-controls': { type: 'boolean' },
     'editor-shortcuts': { type: 'boolean' }, 'version-installation': { type: 'boolean' }, 'item-details': { type: 'boolean' },
-    'editor-usability': { type: 'string' },
+    'editor-usability': { type: 'string' }, 'only-case': { type: 'string' },
 } });
-if (!values.artifact || !values.commit || !values.output) throw new Error('Require --artifact TGZ --commit SHA --output NEW_DIRECTORY [--claude EXECUTABLE] [--component-picker | --header-controls | --editor-shortcuts | --version-installation | --item-details | --editor-usability sources|workflow|diagnosis]');
+if (!values.artifact || !values.commit || !values.output) throw new Error('Require --artifact TGZ --commit SHA --output NEW_DIRECTORY [--claude EXECUTABLE] [--component-picker | --header-controls | --editor-shortcuts | --version-installation | --item-details | --editor-usability SUITE [--only-case NAME]]');
 const usability = values['editor-usability'];
-assert(usability === undefined || ['sources', 'workflow', 'diagnosis'].includes(usability), 'Select an editor usability journey: sources, workflow or diagnosis');
+const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities'];
+assert(usability === undefined || ['sources', 'workflow', 'diagnosis', ...installedSuites].includes(usability), 'Unknown editor usability suite: ' + usability);
+assert(!values['only-case'] || usability, '--only-case requires an editor usability suite');
+const probeInstalled = !!usability && installedSuites.includes(usability);
 assert([values['component-picker'], values['header-controls'], values['editor-shortcuts'], values['version-installation'], values['item-details'], usability]
     .filter(Boolean).length <= 1, 'Select one focused PTY journey');
 if (process.platform !== 'linux') throw new Error('This receipt covers Linux PTYs only');
@@ -46,6 +54,18 @@ assert(versionRun.status === 0 && version?.[2]! >= 289, 'An official host with b
 const matrix = nativeCapacityData(), reports: Record<string, unknown>[] = [];
 const project = join(installed.temporary, 'project 中文 &'), template = join(installed.temporary, 'template'), shim = join(installed.temporary, 'backend-entry.mjs');
 fs.mkdirSync(project); fs.mkdirSync(template);
+const publicBin = fs.realpathSync.native(installed.bin);
+const probe = join(installed.temporary, 'editor-transport.mjs');
+const manifestBytes = fs.readFileSync(join(installed.root, 'candidate.json'));
+const installedManifest = JSON.parse(manifestBytes.toString('utf8'));
+assert.equal(installedManifest.commit, artifact.source.commit);
+const binHash = sha256(fs.readFileSync(publicBin)), entryHash = sha256(fs.readFileSync(installed.entry));
+assert.equal(installedManifest.files['bin/claude-statusline.js'], binHash);
+assert.equal(installedManifest.files['node_modules/@fbincon/statusline-cli/dist/src/entry.js'], entryHash);
+if (probeInstalled) {
+    fs.copyFileSync(fileURLToPath(new URL('./editor-usability/transport.js', import.meta.url)), probe);
+    fs.symlinkSync(host.executable, join(installed.nodeDir, 'claude'));
+}
 const cliModule = (path: string) => JSON.stringify(pathToFileURL(join(installed.modules, 'statusline-cli/dist/src', path)).href);
 fs.writeFileSync(shim, `import fs from 'node:fs';
 import path from 'node:path';
@@ -67,7 +87,7 @@ const dropReply = operation => {
 };
 
 if (command === 'configure') {
-  // External editor requests go directly through the in-process protocol.
+  // Action requests use the in-process protocol; a returning source list uses a separate worker.
   const { ConfigurationProtocol } = await import(${cliModule('ui/protocol.js')});
   const handle = ConfigurationProtocol.prototype.handle;
   ConfigurationProtocol.prototype.handle = function (request, diagnostics) {
@@ -79,6 +99,19 @@ if (command === 'configure') {
     if (result.status === 0 && dropReply(operation)) return { ...result, response: null };
     return result;
   };
+  if (audit) {
+    const { EditorObservations } = await import(${cliModule('integration/editor-observations.js')});
+    const observe = EditorObservations.prototype.read;
+    EditorObservations.prototype.read = function (operation, ...args) {
+      if (operation !== 'sources_read') return observe.call(this, operation, ...args);
+      const channel = 'foreground-observation';
+      record({ command, operation, channel, phase: 'request' });
+      const pending = observe.call(this, operation, ...args);
+      pending.then(() => record({ command, operation, channel, phase: 'complete', status: 0 }),
+        () => record({ command, operation, channel, phase: 'complete', status: 2 }));
+      return pending;
+    };
+  }
 }
 
 let operation = null, sourceValue = null, preview = {};
@@ -109,8 +142,8 @@ record({ command, operation, phase: 'complete', status: process.exitCode, ...pre
 });
 `);
 const env = officialEnvironment(installed);
-function command(executable: string, args: string[], environment = env, timeout = 180000) {
-    const result = spawnSync(executable, args, { cwd: project, env: environment, encoding: 'utf8', timeout, maxBuffer: 8 * 1024 * 1024 });
+function command(executable: string, args: string[], environment = env, timeout = 180000, input?: string) {
+    const result = spawnSync(executable, args, { cwd: project, env: environment, encoding: 'utf8', input, timeout, maxBuffer: 8 * 1024 * 1024 });
     if (result.status !== 0 || result.error) throw new Error('Acceptance command failed: ' + JSON.stringify({ args, status: result.status, error: result.error?.message, stderr: result.stderr, stdout: result.stdout.slice(-3000) }));
     return result.stdout;
 }
@@ -162,21 +195,34 @@ function showsText(screen: Capture, text: string, bold: boolean): boolean {
     });
 }
 
+let currentCase: string | undefined, runError: string | undefined;
 async function runCase(name: string, fixtureName: string, action: string, external = false, language: Language = 'en') {
+    if (values['only-case'] && name !== values['only-case']) return;
+    currentCase = name;
     const directory = join(output, name); fs.mkdirSync(directory);
     const config = join(installed.temporary, name);
     // The live-command journey reruns the real installer, whose ownership
     // checks correctly refuse registrations copied from another config root.
-    if (action === 'live-command') fs.mkdirSync(config); else fs.cpSync(template, config, { recursive: true });
+    if (probeInstalled) prepareHost(config, join(directory, 'installed.json'));
+    else if (action === 'live-command') fs.mkdirSync(config);
+    else fs.cpSync(template, config, { recursive: true });
+    const cli = (argv: string[], stdin?: string) => command(installed.node, [publicBin, ...argv], { ...env, CLAUDE_CONFIG_DIR: config }, 30000, stdin);
     const data = caseData(fixtureName), draft = (fixtureName === 'import-four-gradients' ? data.review.result.draft : data.draft) as Draft;
     const itemDetails = action === 'item-details';
     const sourceJourney = action === 'usability-source-new' || action === 'usability-source-disabled';
     const workflow = action === 'usability-workflow';
     const diagnosis = action === 'usability-diagnosis';
-    const audit = sourceJourney || workflow || diagnosis;
+    const sourceFeedback = action === 'usability-source-feedback-new' || action === 'usability-source-feedback-existing';
+    const profileTargets = action === 'usability-profile-targets';
+    const taskDetails = action === 'usability-tasks';
+    const itemIdentities = action === 'usability-item-identities';
+    const readback = saveReadbackScenarios.find(scenario => action === 'usability-save-readback-' + scenario);
+    const audit = sourceJourney || workflow || diagnosis || probeInstalled;
     if (sourceJourney) prepareSourceJourney(draft, project, action === 'usability-source-disabled', args =>
         command(installed.node, [installed.entry, ...args], { ...env, CLAUDE_CONFIG_DIR: config }));
     if (diagnosis) prepareDiagnosisJourney(draft, project);
+    if (sourceFeedback) prepareSourceFeedback(draft, project, action.endsWith('-existing'), cli, config);
+    if (itemIdentities) prepareItemIdentities(draft, project, config, language);
     if (itemDetails) {
         const item = draft.display.instances[0]!;
         assert.equal(item.type_id, 'model-with-effort');
@@ -199,6 +245,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     }
     if (data.profiles?.library) { const { revision: _, ...library } = data.profiles.library; record(join(config, 'claude-statusline-profiles.json'), library); }
     if (data.sources?.library) { const { revision: _, ...library } = data.sources.library; record(join(config, 'claude-statusline-sources.json'), library); }
+    if (readback) prepareSaveReadback(config, project, readback, cli);
+    if (profileTargets) prepareProfileTargets(config, cli);
     const importPath = join(config, 'identical-display.json');const imported=structuredClone(draft.display);if(action==='style-reuse'){imported.instances[0]!.options.foreground='#abcdef';imported.instances[0]!.options.label='Copied style';}record(importPath, imported);
     const diagnosticPath=join(config,'explicit input 中文.json');record(diagnosticPath,{session_id:'explicit-file',version:'2.1.310',model:{id:'File-input-model'},context_window:{used_percentage:95,remaining_percentage:5}});
     const taskEvidence=taskFixture(config,'task-pty');
@@ -222,20 +270,25 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const pickerDiscard = action === 'picker-discard';
     fs.writeFileSync(join(config, 'backend.jsonl'), '');
     const hostLog = join(directory, 'host.log'), environment = { ...env, CLAUDE_CONFIG_DIR: config, COLORTERM: 'truecolor',
-        ...(audit ? { STATUSLINE_EDITOR_USABILITY: '1' } : {}) };
-    const nativeTask = action === 'native-task';
+        ...(audit ? { STATUSLINE_EDITOR_USABILITY: '1' } : {}),
+        ...(probeInstalled ? { STATUSLINE_EDITOR_PROBE_ENTRY: installed.entry, STATUSLINE_EDITOR_PROBE_BIN: publicBin,
+            NODE_OPTIONS: '--import=' + pathToFileURL(probe).href } : {}) };
+    const nativeTask = action === 'native-task' || !external && taskDetails;
     const compactTask = nativeTask && name === 'native-task-viewer';
     const header = action === 'header-controls';
     const initialColumns = header ? 190 : nativeTask ? compactTask ? 80 : 140 : external ? 120 : 200;
     const initialRows = itemDetails ? 26 : header ? 40 : nativeTask ? compactTask ? 24 : 44 : action === 'tall' ? 220 : external ? 32 : 50;
     let columns = initialColumns, rows = initialRows;
     const startPty = () => openPty(config, columns, rows, environment, language, external
-        ? { executable: installed.node, args: [shim, 'configure', '--config-dir', config], cwd: project }
+        ? { executable: installed.node, args: [probeInstalled ? publicBin : shim, 'configure', '--config-dir', config], cwd: project }
         : { executable: host.executable, args: [...host.args, '--debug-file', hostLog, '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}'], cwd: project });
     let p = startPty();
     let screen = new Capture(columns, rows), offset = 0, accepted = false;
     const steps: { name: string; elapsed_ms: number }[] = [], start = Date.now();
-    const records = () => fs.readFileSync(join(config, 'backend.jsonl'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
+    const records = () => {
+        const input = fs.readFileSync(join(config, 'backend.jsonl'), 'utf8');
+        return input.slice(0, input.lastIndexOf('\n') + 1).split('\n').filter(Boolean).map(line => JSON.parse(line));
+    };
     const completed = (operation: string) => records().some(row => row.operation === operation && row.phase === 'complete' && row.status === 0);
     const applyRequests = () => records().filter(row => row.operation === 'apply' && row.phase === 'request').length;
     const read = () => {
@@ -262,7 +315,9 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const key = async (bytes: string, label: string) => { p.send(bytes); await delay(180); read(); steps.push({ name: label, elapsed_ms: Date.now() - start }); };
     const capture = (label: string, refresh = true) => { if (refresh) read(); record(join(directory, label + '.cells.json'), { columns, rows, cells: screen.buffer, terminal_foreground: '#dedee7', terminal_background: '#17191e' }); fs.writeFileSync(join(directory, label + '.txt'), screen.buffer.map(row => row.map(cell => cell.data).join('')).join('\n')); };
     const title = t('native.ui.client.draw.configure_status_line', language);
-    const journey: EditorJourney = { external, language, project, config, read, key, until, frame: capture,
+    let reopened = 0;
+    const journey: EditorJourney = { external, language, project, config, read, key, until, frame: capture, cli, requests: records,
+        evidence: (name, value) => record(join(directory, name + '.json'), value),
         selected(label) {
             read();
             const width = displayWidth(label);
@@ -287,12 +342,31 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await p.exited();
             assert.equal(p.child.exitCode, 0);
             assert.deepEqual(p.attributes(), p.before);
-            fs.writeFileSync(join(directory, 'bound-session.ansi'), p.captured());
+            fs.writeFileSync(join(directory, reopened++ ? `session-${reopened}.ansi` : 'bound-session.ansi'), p.captured());
             await p.close();
             p = startPty();
             screen = new Capture(columns, rows);
             offset = 0;
             await until(text => text.includes(title) && text.includes('[x]'), 'external editor reopened against the saved display');
+        },
+        async reopenSaved() {
+            if (external) { await journey.reopenExternal(); return; }
+            const configured = t('composition.configured_title', language);
+            if (read().includes(title)) await until(text => !text.includes(title + ' *'), 'Native confirmed the saved draft before closing');
+            for (let layer = 0; layer < 4 && read().includes(title) && !read().includes(configured); layer++)
+                await key('\x07', 'return from the saved result before closing the Native pane');
+            if (read().includes(title)) {
+                await until(text => text.includes(configured) && text.includes('[x]') && !text.includes(title + ' *'),
+                    'the clean Native component list is ready to close');
+                await focusBody();
+                await key('q', 'close the saved Native editor');
+                await until(text => !text.includes(title) && text.includes('❯'), 'Native editor fully closed');
+            }
+            const previous = journey.requestCount('read');
+            await key('/statusline-configure-native\r', 'reopen the installed Native editor');
+            await until(text => text.includes(title) && text.includes('[x]') && journey.requestCount('read') > previous,
+                'reopened Native editor loaded its saved configuration');
+            await focusBody();
         },
         requestCount: operation => records().filter(row => row.operation === operation && row.phase === 'request').length,
     };
@@ -322,6 +396,16 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             if (!external) await focusBody();
         } else if (diagnosis) {
             await diagnosisJourney(journey);
+        } else if (sourceFeedback) {
+            await sourceFeedbackJourney(journey, action.endsWith('-existing'));
+        } else if (profileTargets) {
+            await profileTargetsJourney(journey);
+        } else if (readback) {
+            await saveReadbackJourney(journey, readback);
+        } else if (taskDetails) {
+            await taskDetailsJourney(journey);
+        } else if (itemIdentities) {
+            await itemIdentitiesJourney(journey);
         } else if (header) {
             const retry = '[ ' + t('native.hooks.register.retry', language) + ' ]';
             const close = '[ ' + t('native.hooks.register.close', language) + ' ]';
@@ -1083,23 +1167,23 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await until(text => text.includes('Configure Status Line *') && text.includes('Preview'), 'draft retained after safe resize'); capture('resized');
         } else { await key('2', 'subagent page'); await key('1', 'main page'); capture('after'); }
         if (external) {
-            if (!pickerSave && !sourceJourney) p.send('\x1b');
+            if (!pickerSave && !sourceJourney && p.child.exitCode === null && (!probeInstalled || read().includes(title))) p.send('\x1b');
             if (pickerDiscard || ['version-status', 'package-cleanup', 'external-task'].includes(action)) {
                 await until(text => text.includes(t('ui.exit.unsaved','en')) && text.includes('› ' + t('ui.exit.keep','en')), 'keep dirty draft selected');
                 await key('\x1b[B\r', 'confirm discard');
             }
             await p.exited(); assert.equal(p.child.exitCode, 0); assert.deepEqual(p.attributes(), p.before);
         }
-        else if (!nativeTask && !header) {
+        else if (!nativeTask && !header && (!probeInstalled || read().includes(title))) {
             await key(action === 'shortcut-preset' ? 'z' : 'q', 'close without another save');
             await until(text => !text.includes(title), 'pane closed');
         }
         if (action === 'shortcut-preset') assert.equal(applyRequests(), 0, 'Discarding the native preset requested a configuration save');
-        if (action !== 'save' && action !== 'editor-shortcuts' && !pickerSave && !sourceJourney && !workflow) {
+        if (action !== 'save' && action !== 'editor-shortcuts' && !pickerSave && !sourceJourney && !workflow && !readback && !profileTargets && !sourceFeedback && !itemIdentities) {
             assert.deepEqual(fs.readFileSync(displayPath), before, 'Cancelled journey changed display configuration');
             if (pickerDiscard || header || action === 'shortcut-preset' || itemDetails) assert.equal(fs.statSync(displayPath).mode, beforeMode, 'Cancelled journey changed display file mode');
         }
-        if (!sourceJourney) assert(!records().some(row => row.operation === 'source_refresh'), 'A disabled source was executed');
+        if (!sourceJourney && !sourceFeedback) assert(!records().some(row => row.operation === 'source_refresh'), 'A disabled source was executed');
         if (itemDetails) {
             assert(!records().some(row => ['apply', 'sources_apply'].includes(row.operation)), 'Reading item details requested a configuration change');
             for (const preference of preferences) {
@@ -1117,28 +1201,35 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         await delay(100); try { process.kill(-p.child.pid!, 'SIGKILL'); } catch { /* Already ended. */ }
         await p.close();
         const report = { name, status, error, external, host: version!.join('.'), terminal_columns: initialColumns, initial_rows: initialRows, language, body_columns: bodyColumns,
-            model_calls: 0, source_commands: action==='live-command'?1:0, source_commit: artifact.source.commit, tarball_sha256: artifact.sha256, display_before_sha256: sha256(before),
+            ...(probeInstalled ? { entry: external ? publicBin : taskDetails ? '/statusline-task' : '/statusline-configure-native', installed_backend: installed.entry,
+                node: installed.node, probe_sha256: sha256(fs.readFileSync(probe)), installed_host: host.executable } : {}),
+            model_calls: fs.existsSync(hostLog) ? (fs.readFileSync(hostLog, 'utf8').match(/\[API REQUEST\]/gu) ?? []).length : 0,
+            source_commands: action==='live-command'?1:0, source_commit: artifact.source.commit, tarball_sha256: artifact.sha256, display_before_sha256: sha256(before),
             display_after_sha256: sha256(fs.readFileSync(join(config, 'claude-statusline.json'))), steps };
         record(join(directory, 'result.json'), report); reports.push(report); console.log(JSON.stringify({ name, status, error }));
     }
 }
-const expectedJourneys = usability ? usability === 'sources' ? 8 : 4 : values['editor-shortcuts'] ? 2 : values['header-controls'] ? 3 :
+const driver = join(installed.temporary, 'prepare-host.mjs'), request = join(installed.temporary, 'prepare.json');
+function prepareHost(directory: string, receipt: string): void {
+    command(installed.node, [driver, installed.modules, 'prepare-host', directory, receipt, request], { ...env, CLAUDE_CONFIG_DIR: directory });
+}
+function usabilityActions(suite: string): string[] {
+    if (suite === 'sources') return ['source-new', 'source-disabled'];
+    if (suite === 'source-feedback') return ['source-feedback-new', 'source-feedback-existing'];
+    if (suite === 'save-readback') return saveReadbackScenarios.map(scenario => 'save-readback-' + scenario);
+    return [suite];
+}
+const expectedJourneys = values['only-case'] ? 1 : usability ? 4 * usabilityActions(usability).length : values['editor-shortcuts'] ? 2 : values['header-controls'] ? 3 :
     values['component-picker'] || values['version-installation'] || values['item-details'] ? 4 : 43;
 try {
-    const request = join(installed.temporary, 'prepare.json'), driver = join(installed.temporary, 'prepare-host.mjs');
-    record(request, { host, version, launch: { executable: installed.node, args: [shim] } });
+    record(request, { host, version, launch: { executable: installed.node, args: [probeInstalled ? installed.entry : shim] } });
     fs.copyFileSync(fileURLToPath(new URL('../migration/ts-04/test/installed-driver.js', import.meta.url)), driver);
-    command(installed.node, [driver, installed.modules, 'prepare-host', template, join(installed.temporary, 'prepared.json'), request], { ...env, CLAUDE_CONFIG_DIR: template });
+    if (!probeInstalled) prepareHost(template, join(installed.temporary, 'prepared.json'));
     if (usability) {
         for (const external of [false, true]) for (const language of ['en', 'zh-CN'] as const) {
             const name = (external ? 'external' : 'native') + '-' + language;
-            if (usability === 'sources') {
-                await runCase(name + '-source-new', 'plain-main-w72', 'usability-source-new', external, language);
-                await runCase(name + '-source-disabled', 'plain-main-w72', 'usability-source-disabled', external, language);
-            } else {
-                await runCase(name + '-' + usability, usability === 'workflow' ? 'profiles-list-2-w72' : 'plain-main-w72',
-                    'usability-' + usability, external, language);
-            }
+            for (const action of usabilityActions(usability))
+                await runCase(name + '-' + action, usability === 'workflow' ? 'profiles-list-2-w72' : 'plain-main-w72', 'usability-' + action, external, language);
         }
     } else if (values['editor-shortcuts']) {
         await runCase('editor-shortcuts', 'plain-main-w72', 'editor-shortcuts');
@@ -1176,12 +1267,16 @@ try {
     }
     assert.equal(reports.length, expectedJourneys);
     assert(reports.every(report => report.status === 'pass'), 'Native or external PTY journey failed');
-} catch (error) { console.error(String(error)); process.exitCode = 1; }
+} catch (error) { runError = String(error); console.error(runError); process.exitCode = 1; }
 finally {
     record(join(output, 'report.json'), { status: reports.length === expectedJourneys && reports.every(row => row.status === 'pass') ? 'pass' : 'fail', commit: artifact.source.commit, tarball_sha256: artifact.sha256,
+        ...(runError && { error: runError, last_case: currentCase }),
         platform: process.platform, arch: process.arch, os: release(), host: version?.join('.'),
-        ...(usability ? { usability, node: process.version, node_sha256: sha256(fs.readFileSync(process.execPath)),
+        ...(usability ? { usability, ...(values['only-case'] && { only_case: values['only-case'] }), node: process.version, node_sha256: sha256(fs.readFileSync(process.execPath)),
             host_sha256: sha256(fs.readFileSync(host.executable)), source_manifest_sha256: artifact.source.source_manifest_sha256 } : {}),
-        model_calls: 0, physical_visual_acceptance: false, journeys: reports });
+        ...(probeInstalled && { installed_package: { name: installedManifest.name, version: installedManifest.version,
+            application_version: installedManifest.application_version, commit: installedManifest.commit, manifest_sha256: sha256(manifestBytes),
+            bin: publicBin, bin_sha256: binHash, backend: installed.entry, backend_sha256: entryHash } }),
+        model_calls: reports.reduce((count, report) => count + Number(report.model_calls), 0), physical_visual_acceptance: false, journeys: reports });
     installed.cleanup();
 }

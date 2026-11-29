@@ -16,6 +16,8 @@ The version-1 collection holds profiles and project bindings in one user file. A
 
 Scoped revisions cover collection state, the selected configuration, installation identity and target. Save-as plus binding is one transaction. Readers never create the collection. Render selection stays outside management initialization and uses no Git or network lookup. A disabled custom-agent display emits no overrides, preserving the host's default rows even when another project needs the shared callback.
 
+After save-as and bind, both editors verify the reviewed project root and the saved profile ID against the subsequent project read before adopting its draft. A different binding leaves the editor with an explicit choice of target. Deleting the current profile also leaves a session draft awaiting a writable target. These decisions happen before ordinary or nested display saves. Checking an uncertain save reads the submitted target and compares the display and host draft by content. Object member order is insignificant, while array order, item IDs and installation ownership remain significant.
+
 ## Read-only task evidence
 
 Inspection reads known session task/live files through the bounded diagnostic-file capability, then uses the existing lifecycle decoder, snapshot metrics and timer rules. It does not call collectors, reconcile bindings or persist a new lifecycle representation.

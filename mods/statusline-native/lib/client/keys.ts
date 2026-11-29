@@ -74,12 +74,12 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     return diagnosisKey(e, event, view.language ?? 'en', contentColumns(columns, rows), layout.bodyRows - 1, layout.previewRows);
   }
   if (e.colors) {
-    const message = colorsKey(e, event, view.language ?? 'en', contentColumns(columns, rows), editorLayout(view, columns, rows).bodyRows);
+    const message = colorsKey(e, event, view.language ?? 'en', contentColumns(columns, rows), editorLayout(view, columns, rows).bodyRows, view.preview);
     if (message) setMessage(view, 'message', message);
     return null;
   }
   if (e.alignmentManager) return alignmentsKey(e, event);
-  if (e.groupManager) return groupsKey(e, event);
+  if (e.groupManager) return groupsKey(e, event, view.preview);
   if (e.sources || e.profiles) {
     const language = view.language ?? 'en';
     const width = contentColumns(columns, rows), height = editorLayout(view, columns, rows).bodyRows;

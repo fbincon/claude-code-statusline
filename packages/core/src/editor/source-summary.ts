@@ -40,10 +40,23 @@ export function sourceObservationLines(report: SourceInspection | null, job: Sou
     const { source, view, automatic } = report;
     const reason = sourceReason(view.reason, language);
     const value = view.value === '' ? '""' : String(view.value);
-    const lines = view.value === null ? [tr('no_observation', { reason })]
-        : [tr('observed_value', { value: view.unit ? value + ' ' + view.unit : value, freshness: tr('reason.' + view.freshness) })];
-    if (job) lines.push(sourceJobLine(job, language));
-    if (view.value !== null && view.reason !== 'valid') lines.push(tr('summary_reason', { reason }));
+    // A completed job can publish a missing observation. The view then carries the
+    // last successful value and its own observation time and TTL.
+    const retained = view.value !== null && (view.value_origin === 'last_success' || !['valid', 'partial'].includes(view.state));
+    const missed = job && !sourceObservationPending(job) && job.reason === view.reason &&
+        (retained || view.state === 'partial' && view.value === null || ['missing', 'error', 'unsupported'].includes(view.state) && view.reason !== 'not_refreshed');
+    const stopped = job && !sourceObservationPending(job) && (job.state === 'failed' || job.state === 'cancelled');
+    const lines: string[] = [];
+    if (missed) lines.push(tr('no_new_value', { reason }));
+    else if (stopped) lines.push(sourceJobLine(job, language));
+    if (view.value !== null) {
+        const label = retained || stopped && view.state !== 'partial' ? 'retained_value'
+            : view.state === 'partial' && !view.value_origin ? 'partial_value_origin_unknown' : 'observed_value';
+        lines.push(tr(label, { value: view.unit ? value + ' ' + view.unit : value, freshness: tr('reason.' + view.freshness) }));
+    }
+    else if (!missed) lines.push(tr('no_observation', { reason }));
+    if (job && !missed && !stopped) lines.push(sourceJobLine(job, language));
+    if (view.value !== null && view.reason !== 'valid' && !missed) lines.push(tr('summary_reason', { reason }));
     if (view.value !== null) lines.push(view.observed_at
         ? tr('observed_at', { value: view.observed_at }) : tr('observed_time_missing'));
     if (job?.result) {

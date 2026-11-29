@@ -430,6 +430,41 @@ test('history offers recovery only for a confirmed stopped executor and empty cl
     assert(packageView(view, 'en', 64, 7).every(row => !row.command));
 });
 
+test('same-version upgrade reports the current installation and leaves its draft editable', () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const view = openStatus(), editor = editorFixture(), reviewed = verifiedJob(view);
+        editor.draft.display.statusline_language = 'ko';
+        const current = reviewed.review!.current;
+        view.job = { ...reviewed, review: { ...reviewed.review!, target: current } };
+        view.mode = 'review'; view.selected = 'review-state';
+        const draw = () => packageView(view, language, 64, 8);
+        assert.equal(draw()[0]!.text.trim(), t('management.current', language, { version: current }));
+        assert(!view.rows.some(row => row.command?.kind === 'effect' && row.command.effect === 'execute'));
+        assert(!packageControls(view).pick);
+        assert.equal(packageKey(view, { key: 'return' }), null);
+        assert.equal(view.effect, null);
+        assert.equal(editor.packageLocked, false);
+        assert(editor.modified);
+
+        view.job.review = { ...view.job.review!, compatible: false, reasons: ['configuration'] };
+        assert.equal(draw()[0]!.text.trim(), t('package.ui.review_blocked', language));
+        view.job = { ...reviewed, request: { ...reviewed.request, action: 'check' },
+            review: { ...reviewed.review!, action: 'check', target: current, artifact_verified: false } };
+        assert.equal(draw()[0]!.text.trim(), t('package.ui.unverified', language));
+        assert(view.rows.some(row => row.key === 'check-next' && row.text === t('package.ui.check_current', language)));
+        for (const action of ['recover-package', 'restore-config'] as const) {
+            view.job = { ...reviewed, request: { ...reviewed.request, action }, review: { ...reviewed.review!, action, target: current } };
+            draw();
+            assert(view.rows.some(row => row.key === 'execute' && row.command));
+            assert(!packageControls(view).pick);
+            view.selected = 'execute'; draw();
+            assert.equal(packageControls(view).pickLabel, 'confirm');
+            assert.equal(packageKey(view, { key: 'return' }), 'packages');
+            view.effect = null; view.selected = 'review-state';
+        }
+    }
+});
+
 test('returning from clean or dirty execution preparation restores the execute action', async () => {
     for (const dirty of [false, true]) {
         const editor = editorFixture(), view = openStatus();

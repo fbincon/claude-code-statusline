@@ -17,6 +17,7 @@ export interface DiagnosisView {
     cursor: number;
     input: TextInput | null;
     result: DiagnoseResult | null;
+    visibleOutput: DiagnoseResult['output'];
     error: LocalizedText | string | null;
     scroll: number;
     outputScroll: number;
@@ -28,12 +29,16 @@ export interface DiagnosisView {
 
 export function openDiagnosis(e: Editor): void {
     e.diagnosis = { path: '', scope: e.detail?.scope ?? (e.page === 'subagents' ? 'subagent' : 'main'),
-        observedAt: '', includeLocal: false, cursor: 0, input: null, result: null, error: null, scroll: 0,
+        observedAt: '', includeLocal: false, cursor: 0, input: null, result: null, visibleOutput: [], error: null, scroll: 0,
         outputScroll: 0, reportFocus: 'details', busy: false, report: false, generation: 0 };
 }
 
 export function receiveDiagnosis(view: DiagnosisView, result: DiagnoseResult): void {
     view.result = result;
+    // The callback retains an empty record for each hidden task. Only painted
+    // cells belong in the editor's output count, scroll window and focus order.
+    view.visibleOutput = result.output.filter(row => row.spans.some(span =>
+        displayWidth(span.background === null ? span.text.trim() : span.text) > 0));
     view.error = null;
     view.report = true;
     view.scroll = 0;
@@ -65,7 +70,7 @@ const formActions = ['edit', 'adjust', 'edit', 'toggle', 'read file', 'previous 
 export function diagnosisControls(view: DiagnosisView) {
     if (view.report) return {
         enter: null,
-        tab: (view.result?.output.length ?? 0) > 1 ? view.reportFocus === 'details' ? 'report output' : 'report details' : null,
+        tab: view.visibleOutput.length > 1 ? view.reportFocus === 'details' ? 'report output' : 'report details' : null,
     } as const;
     return { enter: view.input ? 'accept' : view.cursor === 4 && view.busy ? null : formActions[view.cursor], tab: null };
 }
@@ -109,7 +114,7 @@ export function diagnosisKey(e: Editor, event: TextKey, language: Language = 'en
             v.reportFocus = v.reportFocus === 'details' ? 'output' : 'details';
         } else if (['up', 'down', 'pageup', 'pagedown', 'home', 'end'].includes(key)) {
             if (v.reportFocus === 'output')
-                v.outputScroll = itemDetailWindow(v.result.output, v.outputScroll, outputCapacity, key).start;
+                v.outputScroll = itemDetailWindow(v.visibleOutput, v.outputScroll, outputCapacity, key).start;
             else v.scroll = itemDetailWindow(reportLines(e, language, width), v.scroll, capacity, key).start;
         }
         return null;
@@ -160,10 +165,10 @@ export function diagnosisKey(e: Editor, event: TextKey, language: Language = 'en
     return null;
 }
 function reportLines(e: Editor, language: Language, width: number): ItemDetailRow[] {
-    const r = e.diagnosis!.result!;
+    const view = e.diagnosis!, r = view.result!;
     const tr = (key: string, params: Record<string, unknown> = {}) => t('diagnose.' + key, language, params);
     const lines: ItemDetailBlock[] = [
-        { kind: 'heading', text: r.output.length ? t('diagnosis.visible_rows', language, { rows: r.output.length, width: r.width }) : t('diagnosis.no_output', language) },
+        { kind: 'heading', text: t('diagnosis.visible_rows', language, { rows: view.visibleOutput.length, width: r.width }) },
         { kind: 'body', text: t(r.include_local ? 'diagnosis.with_local' : 'diagnosis.input_only', language) },
         { kind: 'body', text: tr('source', { value: r.source }) },
         { kind: 'body', text: t('diagnosis.target', language, { target: targetLabel(e, language) }) },
@@ -194,7 +199,7 @@ function reportLines(e: Editor, language: Language, width: number): ItemDetailRo
 
 export function diagnosisOutput(view: DiagnosisView | null, language: Language, titleWidth: number, capacity: number) {
     if (!view?.report || !view.result) return null;
-    const { output } = view.result;
+    const output = view.visibleOutput;
     const window = itemDetailWindow(output, view.outputScroll, capacity);
     const active = view.reportFocus === 'output' ? '› ' : '';
     const range = output.length > capacity ? ' ' + window.summary : '';

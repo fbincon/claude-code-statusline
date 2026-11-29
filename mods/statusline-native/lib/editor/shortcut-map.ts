@@ -28,7 +28,8 @@ function scenario(defaults: Defaults, fixed: readonly string[] = []): Scenario {
 
 function editorScenarios(surface: EditorSurface, legacyNativeAliases = false) {
   const native = surface === 'native';
-  const preview: Defaults = { 'preview-scenario': ['Ctrl+V'], 'preview-width': ['Ctrl+W'], 'preview-row': ['Ctrl+N'] };
+  const nextRow = { 'preview-row': ['Ctrl+N'] };
+  const preview: Defaults = { 'preview-scenario': ['Ctrl+V'], 'preview-width': ['Ctrl+W'], ...nextRow };
   const undo = native ? ['Ctrl+/'] : ['Ctrl+Z'];
   const copy = native ? ['D'] : ['Ctrl+D'];
   const remove = native ? ['X'] : ['Ctrl+X'];
@@ -73,7 +74,8 @@ function editorScenarios(surface: EditorSurface, legacyNativeAliases = false) {
     'import-selection': scenario({ ...importActions, 'select-import': ['S'], 'full-import': ['F'] }, ['Enter', 'Space']),
     history: scenario({ 'close-history': ['Q'], undo: ['U'], redo: ['R'], 'compare-saved': ['C'], 'export-draft': ['E'], 'discard-to-saved': ['L'] }, ['Enter', 'K']),
     repair: scenario({ 'close-history': ['Q'], 'accept-repair': ['A'] }, ['Enter']),
-    colors: scenario({ 'apply-color': ['Ctrl+S'] }, ['Enter', 'Left', 'Right']),
+    groups: scenario(nextRow, ['Enter', 'Left', 'Right']),
+    colors: scenario({ 'apply-color': ['Ctrl+S'], ...nextRow }, ['Enter', 'Left', 'Right']),
     profiles: scenario({ 'reload-profiles': ['R'] }, ['Enter']),
     sources: scenario({ 'reload-sources': ['R'] }, ['Enter', 'Left', 'Right']),
     'source-form': scenario({ 'save-source': ['Ctrl+S'] }, ['Enter', 'Left', 'Right', 'Space']),
@@ -161,6 +163,12 @@ export function isBindingMap(value: unknown): value is ShortcutBindings {
 function effectiveKeys(defaults: Defaults, bindings: ShortcutBindings, action: ShortcutAction): readonly string[] {
   const keys = defaults[action], custom = bindings[action];
   if (!keys) return [];
+  // Previously these actions had disjoint contexts. Retain any saved Apply key
+  // and use a free paging key in the color picker only.
+  if (action === 'preview-row' && defaults['apply-color']) {
+    const apply = bindings['apply-color'] ?? defaults['apply-color'][0];
+    if ((custom ?? keys[0]) === apply) return [apply === keys[0] ? 'Ctrl+P' : keys[0]!];
+  }
   if (custom === undefined) return keys;
   return action === 'close' && keys.includes('Esc') ? [custom, 'Esc'] : [custom];
 }

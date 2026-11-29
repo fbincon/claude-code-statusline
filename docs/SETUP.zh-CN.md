@@ -53,6 +53,15 @@ claude-statusline.cmd setup --config-dir 'C:\Users\Example\Claude Config'
 
 最终审阅先列出可执行的操作。接入检查通过时提供**保存显示并接入**。接入受阻但可保存显示时，默认选择**仅保存显示**，并展示阻止接入的检查结果。用 PgUp/PgDn 查看显示变更以及所选操作涉及的资源。Backspace 返回上一步，Esc 取消。
 
+如果已有第三方状态栏，**仅保存显示**会保留原接入。要查看替换会影响哪些文件，请执行向导显示的预览命令。它指向当前安装和本次选择的 Claude 配置目录。以下示例使用 PATH 中的 CLI 和一个含空格的目录。
+
+<!-- docs-example: setup-replacement-preview -->
+```sh
+claude-statusline install --force --dry-run --config-dir '/path with spaces/claude'
+```
+
+核对列出的更改后，如果决定替换，可从同一条安装命令中移除 `--dry-run` 再执行。
+
 显示保存与接入是两个独立的持久化提交，各自保留备份。安装前也可以仅保存显示，该操作不应用 Claude 宿主偏好。接入复用现有安装器与插件恢复日志。选择方案不会启用原生计时或实时指标；已保存的关闭选项继续有效。
 
 应用前取消不改变显示与接入；明确保存的界面语言仍然保留。如果后续阶段失败，结果说明显示是否已保存，打印可用备份位置，并提供 `doctor`／`recover` 指引，不承诺整个流程自动回滚。重试前应检查待恢复事务；并发变化需要重新审阅。

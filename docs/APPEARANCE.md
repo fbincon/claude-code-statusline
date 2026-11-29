@@ -164,7 +164,7 @@ Use the [complete schemes](SCHEMES.md) to preview adaptive indicators and contin
 
 ## Visual color selection and sample scenarios
 
-Press Enter on a theme, foreground, background or gradient field to open the color page. The page labels the saved value, the display draft value and the candidate shown in the sample. Move the cursor to browse swatches, then press Enter to select a candidate. Use the displayed **Apply to display draft** shortcut, default Ctrl+S, and then the display **Save** shortcut to persist the change. Ctrl+G cancels the candidate. The external editor also accepts Esc.
+Press Enter on a theme, foreground, background or gradient field to open the color page. When editing a component, check the field name and instance in the title. They identify which color you are changing even if both foreground and background inherit their values. The page labels the saved value, the display draft value and the candidate shown in the sample. Move the cursor to browse swatches, then press Enter to select a candidate. Use the displayed **Apply to display draft** shortcut, default Ctrl+S, and then the display **Save** shortcut to persist the change. Ctrl+G cancels the candidate. The external editor also accepts Esc.
 
 Custom colors support `inherit`, `default`, `ansi:N` and RGB. Gradients support 2–5 RGB stops, individual edits, reversal, adding/removing stops and disabling while retaining the saved solid color.
 

@@ -370,7 +370,7 @@ export class SourceService {
         let view = sourceView(source, context, data?.current ?? null, data?.good ?? null, this.now());
         const identity = data?.current.identity ?? data?.good?.identity;
         if (source.kind === 'github' && identity && identity.auth_revision !== authRevision())
-            view = { ...view, state: 'mismatch', reason: 'identity', value: null, fields: undefined };
+            view = { ...view, state: 'mismatch', reason: 'identity', value: null, value_origin: undefined, fields: undefined };
         const jobs = this.jobs().filter(job => job.source_id === source.id);
         return { source, view, jobs, automatic: automaticStatus(this.configuration.context.configDir, source, context, this.now(), jobs) };
     }

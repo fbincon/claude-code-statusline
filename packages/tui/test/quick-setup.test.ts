@@ -97,3 +97,17 @@ test('first setup review leads with the available save action and the integratio
     assert.equal(state.key('return'), 'save');
   }
 });
+
+test('setup wraps a replacement preview at the drawable width of an oversized terminal', () => {
+  const sample = fixture(), draft = sample.editor.draft;
+  const preview = 'Preview ' + '/long-entry'.repeat(38) + ' install --force --dry-run --config-dir "/target/' + 'folder/'.repeat(20) + 'END-CONFIG"';
+  const state = new SetupState({
+    checks: [{ level: 'ERROR', message: preview }], resources: [], notes: [], draft,
+    hasDisplay: true, canSave: true, canIntegrate: false,
+  }, 'en');
+  state.phase = 'review';
+  const adapter = { preset: () => draft, preview: () => sample.preview!, language: () => {}, review: () => [] };
+  const screen = setupFrame(state, adapter, 850, 35, 0);
+  assert.equal(screen, setupFrame(state, adapter, 500, 35, 0));
+  assert(screen.includes('END-CONFIG"'));
+});

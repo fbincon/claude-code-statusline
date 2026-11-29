@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import type { Language } from '@fbincon/statusline-core/i18n/messages';
+import type { EditorRequest } from './transport.js';
 
 export const enter = '\r', back = '\x07', down = '\x1b[B', up = '\x1b[A',
     home = '\x1b[H', end = '\x1b[F', pageDown = '\x1b[6~', clear = '\x15';
@@ -17,6 +18,11 @@ export interface EditorJourney {
     frame(name: string): void;
     resize(columns: number, rows: number): void;
     reopenExternal(): Promise<void>;
+    /** The external process has exited; the Native pane is clean or has just closed. */
+    reopenSaved(): Promise<void>;
+    cli(argv: string[], stdin?: string): string;
+    evidence(name: string, value: unknown): void;
+    requests(): EditorRequest[];
     requestCount(operation: string): number;
 }
 

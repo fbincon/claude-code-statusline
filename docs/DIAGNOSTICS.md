@@ -36,7 +36,7 @@ Open **Diagnose input file** in Settings or an item's form, or press Ctrl+L. Ent
 
 The JSON result identifies the actual file, scope, input/diagnosis times and evidence range; text reports identify scope in individual evidence rows. Missing time stays unknown. Style reasons identify disabled colors, non-Powerline background gradients, shared primary backgrounds, threshold overrides, ANSI conversion and contrast protection. They accompany each instance/agent row's layout outcome.
 
-The report opens with the result, the evidence scope and the first fitted output row. When there is no visible output, the report says so for this input. Tab switches between the report details and multi-line output. The active section shows its position. Use the arrow keys, Page Up/Down and Home/End to move through that section.
+The report opens with the result, the evidence scope and the first visible output row. Its count includes only rows with visible output. For example, with completed subagents hidden, two completed tasks yield zero visible rows. One completed task and one visible running task yield one row. The JSON output still includes an entry for each task ID, including hidden tasks. Tab switches between the report details and multi-line output. The active section shows its position. Use the arrow keys, Page Up/Down and Home/End to move through that section.
 
 Use Ctrl+G to return to the form, then to the editor. A failed diagnosis preserves the path and displays the cause on the form. Choose **View previous successful report** to revisit an earlier result and its original file and diagnosis time. [Implementation](development/appearance-preview-diagnosis.md)
 

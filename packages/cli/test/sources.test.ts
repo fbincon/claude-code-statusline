@@ -9,6 +9,8 @@ import { SourceService } from '../src/sources/service.js';
 import { contextFor } from '../src/sources/context.js';
 import { checkSummary, refreshGithub, refreshCommand } from '../src/sources/providers.js';
 import { definition } from '@fbincon/statusline-core/extensions/model';
+import { isSourceResult } from '@fbincon/statusline-core/editor/source-validation';
+import { sourceObservationLines } from '@fbincon/statusline-core/editor/source-summary';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { fileURLToPath } from 'node:url';
 test('manual workers publish observations, reject concurrent refreshes and cancel late commands',async t=>{
@@ -68,6 +70,48 @@ test('local registration, review, binding, failure retention and disabling form 
 });
 test('check summaries never turn absence, cancellation or unknown states into passing',()=>{
     for(const [input,expected]of [[[],'no_checks'],[[{bucket:'skipping'}],'skipped'],[[{bucket:'pass'},{bucket:'cancel'}],'cancelled'],[[{bucket:'pending'},{bucket:'fail'}],'failure'],[[{bucket:'pass'},{bucket:'mystery'}],'unknown']] as const)assert.equal(checkSummary(input),expected);
+});
+test('a structured command partial result identifies a new scalar or a retained successful value through inspection', async t => {
+    const root = mkdtempSync(join(tmpdir(), 'command observation '));
+    t.after(() => removeTree(root));
+    const configuration = new ConfigurationService({ configDir: join(root, 'config'), launch: { executable: process.execPath, args: [] },
+        hostVersion: () => null }, createStorage());
+    const service = new SourceService(configuration, Date.now, () => {});
+    const input = join(root, 'observation.json'), context = contextFor(root);
+    const id = 'partial-command', scope = { project: null, session: null, agent: null };
+    service.mutate({ action: 'add', id, expected_revision: service.read().revision, source: { name: id, kind: 'command', scope,
+        ttl_seconds: 3600, settings: { executable: process.execPath, args: ['-e', 'process.stdout.write(require("node:fs").readFileSync(process.argv[1]))', input],
+            cwd: root, input: {}, output: 'json', timeout_ms: 10000 } } });
+    service.mutate({ action: 'enable', id, expected_revision: service.read().revision, review_revision: service.review(id).review_revision });
+    const observed_at = new Date(Date.now() - 60000).toISOString();
+    async function refresh(state: 'valid' | 'partial', value: string | number | boolean | null) {
+        writeFileSync(input, JSON.stringify({ version: 1, source_id: id, scope, state, value, observed_at, unit: null }));
+        const job = service.start(id, context, 'reader');
+        await service.work(job.id);
+        const completed = service.job(job.id), report = service.inspect(id, context);
+        assert.equal(completed.state, 'completed');
+        assert.equal(completed.reason, state);
+        assert(isSourceResult('source_inspect', JSON.parse(JSON.stringify(report))));
+        return { view: report.view, lines: sourceObservationLines(report, completed, 'en'), report };
+    }
+    const empty = await refresh('partial', null);
+    assert.equal(empty.view.value, null);
+    assert.equal(empty.view.value_origin, undefined);
+    assert.match(empty.lines[0]!, /No new value/);
+    assert.equal((await refresh('valid', 42)).view.value_origin, undefined);
+    const cached = await refresh('partial', null);
+    assert.equal(cached.view.value, 42);
+    assert.equal(cached.view.value_origin, 'last_success');
+    assert(cached.lines[0]!.includes('No new value') && cached.lines[1]!.includes('Last successful value 42'));
+    assert(cached.lines.some(line => line.includes(observed_at)));
+    assert(!isSourceResult('source_inspect', { ...cached.report, view: { ...cached.view, value_origin: 'invalid' } }));
+    for (const value of [42, 0, false, '']) {
+        const current = await refresh('partial', value);
+        assert.equal(current.view.value_origin, 'current');
+        assert.equal(current.view.value, value);
+        assert.equal(current.view.observed_at, observed_at);
+        assert(current.lines[0]!.startsWith('Value '));
+    }
 });
 test('GitHub provider binds every query to repository, branch, account and HEAD',async()=>{
     const context={project:process.cwd(),session:null,agent:null,branch:'main',head:'a'.repeat(40)};

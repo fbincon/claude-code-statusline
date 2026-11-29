@@ -3,7 +3,9 @@ import { t, type Language } from '../i18n/messages.js';
 import { changePreview } from './change-review.js';
 import { colorDraft } from './color-manager.js';
 import type { Editor } from './draft.js';
+import { reviewShortcutContext } from './import-review.js';
 import { previewRows, previewScope } from './preview-settings.js';
+import type { ShortcutContext } from './shortcut-map.js';
 
 export function editorPreviewDraft(editor: Editor): Draft {
     if (editor.changeReview) return changePreview(editor);
@@ -11,6 +13,16 @@ export function editorPreviewDraft(editor: Editor): Draft {
     if (editor.colors) return colorDraft(editor);
     if (editor.profiles?.candidate) return { ...editor.draft, display: editor.profiles.candidate };
     return editor.quick?.candidate ?? editor.review?.result.draft ?? editor.draft;
+}
+
+export function previewRowHint(editor: Editor, preview: PreviewResult | null, language: Language, page: ShortcutContext): string {
+    if (!preview || editor.packageLocked || editor.saveState === 'pending' || editor.colors?.input) return '';
+    const rows = previewScope(editor) === 'main' ? preview.main : preview.subagents;
+    if (rows.length < 2) return '';
+    const context = editor.quick ? 'quick' : editor.review ? reviewShortcutContext(editor.review) : editor.groupManager ? 'groups'
+        : editor.colors ? 'colors' : editor.inDraftView ? page : null;
+    const key = context && editor.shortcuts.hint(context, 'preview-row');
+    return key ? t('preview.next_row_hint', language, { key }) : '';
 }
 
 export function samplePreview(editor: Editor, display: Draft['display'], preview: PreviewResult | null, language: Language,

@@ -1,6 +1,6 @@
 import type { View } from '../../lib/session.ts';
 import { canEdit, preferenceChanged, preferenceForKey } from '../../lib/preferences.ts';
-import { clip, dimensions, displayWidth } from '../layout.ts';
+import { clip, contentColumns, dimensions, displayWidth, headerColumns } from '../layout.ts';
 import { shortcutRows } from '../components/shortcuts.ts';
 import type { Shortcut } from '../components/shortcuts.ts';
 import { translatedShortcuts } from '../../lib/i18n/presentation.ts';
@@ -11,8 +11,9 @@ import { automaticRowBoundary, itemDecorationKind } from '../../lib/editor/forms
 import { groupControls } from '../../lib/editor/group-manager.ts';
 import { colorControls } from '../../lib/editor/color-manager.ts';
 import { packageControls } from '../../lib/editor/package-manager.ts';
+import { packageView } from '../../lib/editor/package-view.ts';
 import { diagnosisControls } from '../../lib/editor/diagnosis-view.ts';
-import { profileControls } from '../../lib/editor/profile-manager.ts';
+import { profileControls, targetLabel } from '../../lib/editor/profile-manager.ts';
 import { sourcesControls } from '../../lib/editor/source-manager.ts';
 import { usesFullEditorBody } from '../../lib/editor/navigation.ts';
 import { quickAction, quickAdjusts } from '../../lib/editor/quick-setup.ts';
@@ -21,7 +22,7 @@ import { t } from '../../lib/i18n/index.ts';
 const focus: Shortcut = { key: 'Esc', label: 'focus', optional: 6 };
 
 /** Advertise only the controls available in the current editor state. */
-export function editorShortcuts(view: View): Shortcut[][] {
+export function editorShortcuts(view: View, packageWidth?: number): Shortcut[][] {
   const e = view.editor;
   if (!e) return [[focus]];
   const keys = e.shortcuts;
@@ -43,9 +44,12 @@ export function editorShortcuts(view: View): Shortcut[][] {
     if (e.packages.input) return [[{ key: 'Enter', label: e.packages.editing === 'export_path' ? 'export new file' : 'accept' },
       { key: 'Ctrl+G', label: 'back' }, focus], [{ key: '←→ Home/End', label: 'edit', optional: 10 },
       { key: 'Ctrl+U', label: 'clear', optional: 11 }, ...(e.packages.message ? [{ key: 'PgUp/PgDn', label: 'scroll' }] : [])]];
-    const { pick, refresh, reload, cancel, scroll } = packageControls(e.packages);
+    const packages = { ...e.packages };
+    // The footer determines body height. Package selection only needs the wrapped width.
+    if (packageWidth !== undefined) packageView(packages, view.language ?? 'en', packageWidth, 1, keys);
+    const { pick, pickLabel, refresh, reload, cancel, scroll } = packageControls(packages);
     const actions: Shortcut[] = [
-      ...(pick ? [{ key: 'Enter', label: 'select' }] : []),
+      ...(pick ? [{ key: 'Enter', label: pickLabel }] : []),
       { key: keys.hint('packages', 'close-packages') + '/Ctrl+G', label: e.packages.mode === 'status' ? 'close' : 'back' },
     ];
     if (refresh) actions.push({ key: keys.hint('packages', 'refresh-package'), label: 'reload' });
@@ -87,6 +91,8 @@ export function editorShortcuts(view: View): Shortcut[][] {
     const control = sourcesControls(e);
     const actions: Shortcut[] = [{ key: 'Ctrl+G', label: control.back }];
     if (control.enter) actions.unshift({ key: 'Enter', label: 'select', labelKey: control.enter, short: 'select' });
+    if (control.saveDisplay) actions.unshift(e.profileDecision ? { key: control.saveDisplay, label: 'choose save target', labelKey: 'profiles.choose_save_target' }
+      : { key: control.saveDisplay, label: 'save', labelKey: 'sources.save_display', short: 'save' });
     if (control.movement === 'fields') actions.push({ key: keys.hint('source-form', 'save-source'), label: 'save', labelKey: 'sources.save', short: 'save' });
     actions.push(focus);
     const help: Shortcut[] = [];
@@ -146,7 +152,9 @@ export function editorShortcuts(view: View): Shortcut[][] {
     focus,
   ]];
   const context = shortcutContext(view);
-  const saveActions: Shortcut[] = [
+  const saveActions: Shortcut[] = e.profileDecision ? [
+    { key: keys.hint(context, 'save', 'finish'), label: 'choose save target', labelKey: 'profiles.choose_save_target' },
+  ] : [
     { key: keys.hint(context, 'save'), label: 'save and continue', short: 'save' },
     { key: keys.hint(context, 'finish'), label: 'save and exit', short: 'finish' },
   ];
@@ -215,11 +223,12 @@ export function editorShortcuts(view: View): Shortcut[][] {
   ];
   if (!e.detail) tools.push({ key: keys.hint(context, 'quick-setup'), label: 'quick setup', optional: 0 });
   const notice = view.localized?.message;
-  if (notice && notice.fallback === view.message && (notice.key === 'shortcuts.native-preset-applied' || notice.key === 'shortcuts.host-preferences-pending')) {
+  if (e.profileDecision || notice && notice.fallback === view.message && (notice.key === 'shortcuts.native-preset-applied' || notice.key === 'shortcuts.host-preferences-pending')) {
     // A clipped notice leaves its save, discard and apply instructions to the footer.
     // Drop navigation before shortening those action labels on small panes.
     for (const hint of contextual) {
-      if (hint.optional === undefined && hint.label !== 'apply separately') hint.optional = 14;
+      const keep = e.profileDecision && ['add', 'catalog', 'item format'].includes(hint.label);
+      if (hint.optional === undefined && hint.label !== 'apply separately' && !keep) hint.optional = 14;
     }
   }
   return [actions, contextual, tools];
@@ -228,7 +237,7 @@ export function editorShortcuts(view: View): Shortcut[][] {
 /** Share footer and viewport budgets between drawing and keyboard paging. */
 export function editorLayout(view: View, columns: number, rows: number) {
   // A required hint must still fit when its translated label alone is long.
-  let groups = translatedShortcuts(editorShortcuts(view), view.language).map(group => group.map(hint => {
+  let groups = translatedShortcuts(editorShortcuts(view, contentColumns(columns, rows)), view.language).map(group => group.map(hint => {
     const room = columns - displayWidth(hint.key) - 1;
     const short = hint.short ?? hint.label;
     return hint.optional === undefined && displayWidth(short) > room ? { ...hint, short: clip(short, room) } : hint;
@@ -236,8 +245,13 @@ export function editorLayout(view: View, columns: number, rows: number) {
   const framed = columns >= 64 && rows >= 20;
   const e = view.editor;
   const hostField = !view.input && e?.page === 'settings' && e.advanced && !e.detail && e.setting.startsWith('host-');
+  const language = view.language ?? 'en';
+  const retainedTarget = e?.profileDecision && e.inDraftView &&
+    displayWidth('* ' + targetLabel(e, language)) > headerColumns(columns, rows, language)
+    ? t('profiles.detached_compact', language, { name: e.profileDecision.name }) : '';
+  const retainedRows = Number(Boolean(retainedTarget));
   // Keep the header, section edges, filter/selection and one preview row.
-  const limit = Math.max(1, rows - (framed || e?.colors ? 10 : hostField ? 9 : 8));
+  const limit = Math.max(1, rows - (framed || e?.colors ? 10 : hostField ? 9 : 8) - retainedRows);
   let footer = shortcutRows(groups, columns);
   if (footer.length > limit) footer = shortcutRows(groups, columns, true);
   const optional = [...new Set(groups.flatMap(group => group.flatMap(hint => hint.optional === undefined ? [] : [hint.optional])))].sort((a, b) => a - b);
@@ -255,9 +269,9 @@ export function editorLayout(view: View, columns: number, rows: number) {
     })));
     footer = shortcutRows(bounded, columns);
   }
-  const layout = dimensions(columns, rows, footer.length, !!e && usesFullEditorBody(e));
+  const layout = dimensions(columns, rows, footer.length + retainedRows, !!e && usesFullEditorBody(e));
   const hostRows = hostField ? Math.min(3, layout.bodyRows - 1) : 0;
-  return { ...layout, footer, hostRows, ...(hostRows && {
+  return { ...layout, footerRows: footer.length, footer, hostRows, retainedTarget, ...(hostRows && {
     formHeight: layout.bodyRows - hostRows,
     tableHeading: false, showSummary: false,
   }) };

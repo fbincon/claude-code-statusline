@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing';
-import { setup, START, RUN, PANE, keys, selectSetting, reply, visibleText, previewDraft } from '../fixtures.ts';
+import { setup, START, RUN, PANE, keys, selectSetting, reply, visibleText, previewDraft, presentation } from '../fixtures.ts';
 import { LANGUAGES, t } from '../../lib/i18n/index.ts';
 import type { PackageStatus, PackageReviewJob } from '../../lib/generated-contracts.ts';
 const status: PackageStatus = { version: 1, backend_version: 'test', captured_at: '2026-10-28T00:00:00Z', revision: 'a'.repeat(64), prefix: '/prefix', entry: '/prefix/entry', config_dir: '/config', current: '3.10.0', previous: '3.9.2', channel: 'latest', node_version: '24.21.0', host: '2.1.310', compatible: true, reasons: [], pending: null, history: [], offset: 0, total: 0 };
@@ -86,3 +86,68 @@ test('native channel selection exposes its Enter action and restores the row at 
     expect(f.calls.filter(call => call.operation.startsWith('package_')).map(call => call.operation)).toEqual(['package_status']);
     await ui.unmount();
 });
+
+for (const [columns, rows] of [[32, 12], [72, 26]] as const) for (const language of ['en', 'zh-CN'] as const) {
+    test(`version review follows the selected action and identifies a current target at ${columns}×${rows} in ${language}`, { timeoutMs: 20000 }, async ($, on) => {
+        const f = setup(on);
+        f.store.uiLanguage = language;
+        let target = '3.11.0', job: PackageReviewJob | null = null;
+        const prefix = '/fixture/' + 'installation prefix/'.repeat(6) + 'END-PREFIX';
+        f.behavior.process = (request, next) => {
+            if (request.operation === 'package_status') return { value: reply({ ...status, prefix }) };
+            if (request.operation === 'package_review_start') {
+                job = { version: 1, id: 'review-00000000-0000-4000-8000-000000000003', owner: request.payload.owner,
+                    started_at: status.captured_at, finished_at: status.captured_at, state: 'complete', error: null,
+                    request: request.payload.request, review: { action: 'update', current: status.current, target, prefix,
+                        entry: status.entry, config_dir: status.config_dir, channel: 'latest', registry: 'https://registry.npmjs.org/',
+                        integrity: 'sha512-' + 'A'.repeat(86) + '==', node_engine: '>=22', host: status.host,
+                        artifact_verified: true, compatible: true, reasons: [], configuration_conflicts: [], backup_id: null, files: [] } };
+                return { value: reply(job) };
+            }
+            if (request.operation === 'package_review_cancel') return { value: reply({ ...job!, state: 'cancelled' }) };
+            return next();
+        };
+        await $.session.start(START);
+        await $.command.run(RUN);
+        const ui = await $.ui.mount({ ...PANE, viewport: { columns: 160, rows: 50 },
+            props: { ...PANE.props, bodyColumns: columns, scroll: { offset: 0, bodyRows: rows } } });
+        expect((await presentation(ui)).displayColumns).toBe(columns);
+        expect((await presentation(ui)).displayRows).toBe(rows);
+        const screen = async () => (await visibleText(ui)).replace(/\s+/gu, ' ');
+        const select = async (label: string) => {
+            const marker = '› Enter · ' + label.slice(0, 14);
+            for (let step = 0; step < 80 && !(await screen()).includes(marker); step++) await keys(ui, 'down');
+            expect(await screen()).toContain(marker);
+        };
+        await keys(ui, '4');
+        await selectSetting(ui, 'package-management');
+        await keys(ui, 'return');
+        await select(t('package.ui.update', language));
+        await keys(ui, 'return');
+        const initial = await screen();
+        expect(initial).toContain(t('package.ui.verified', language));
+        expect(initial.includes('Enter ' + t('ui.hints.select', language))).toBe(false);
+        await keys(ui, 'return');
+        expect(await screen()).toBe(initial);
+        await select(t('package.ui.confirm_title.update', language));
+        expect(await screen()).toContain('Enter ' + t('ui.hints.confirm', language));
+        await keys(ui, 'return');
+        expect(await screen()).toContain('› Enter · ' + t('ui.hints.cancel', language));
+        let details = await screen();
+        for (let page = 0; page < 15 && !details.includes('END-PREFIX'); page++) {
+            await keys(ui, 'pagedown');
+            details += await screen();
+        }
+        expect(details).toContain('END-PREFIX');
+        await keys(ui, 'return', 'q');
+        target = status.current!;
+        await select(t('package.ui.update', language));
+        await keys(ui, 'return');
+        const unchanged = t('management.current', language, { version: target });
+        expect(await screen()).toContain(unchanged);
+        await keys(ui, 'return');
+        expect(await screen()).toContain(unchanged);
+        expect(f.calls.some(call => call.operation === 'package_execute_start')).toBe(false);
+        await ui.unmount();
+    });
+}

@@ -3,6 +3,7 @@ import { EDITOR_FIELDS, type Draft, type ImportChange, type ImportReviewResult, 
 import type { Editor } from './draft.ts';
 import { IMPORT_FIELDS, selectImport, type ImportField } from './import-selection.ts';
 import { differences } from './import-differences.ts';
+import { nodes } from './instances.ts';
 import type { Language } from '../i18n/index.ts';
 import { LANGUAGE_NAMES, renderMessage, t, text, type LocalizedText } from '../i18n/index.ts';
 import { wrapText } from '../../ui/text.ts';
@@ -110,7 +111,15 @@ export function reviewRows(review: ReviewState, language: Language, width: numbe
     const changes = review.result.changes.filter(change => change.section === section);
     rows.push({section, heading:true, text:`${review.selected === section ? '› ' : '  '}${review.expanded.includes(section) ? '[-]' : '[+]'} ${t('review.sections.' + section, language)} (${changes.length})`});
     if (review.expanded.includes(section)) for (const change of changes) {
-      const paragraphs = [renderMessage(change.label, language),
+      let title = renderMessage(change.label, language);
+      if (change.scope && change.item_id) {
+        const source = change.kind === 'remove' && review.base ? review.base : review.result.draft;
+        const instance = nodes(source, change.scope).find(node => node.id === change.item_id);
+        const label = instance?.options.label || (instance?.type_id === 'text' ? instance.text : null);
+        const id = safeValue(change.item_id);
+        title = (label ? safeValue(label) + ' (' + id + ')' : id) + ' · ' + title;
+      }
+      const paragraphs = [title,
         t('review.before', language, { value: formatReviewValue(change, change.before, language, review.base ?? review.result.draft) }),
         t('review.after', language, { value: formatReviewValue(change, change.after, language, review.result.draft) })];
       rows.push(...wrapText(paragraphs, width).map(text => ({text, section, heading:false})));
