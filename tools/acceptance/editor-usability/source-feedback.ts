@@ -336,8 +336,11 @@ async function checkAutomaticAndScope(j: EditorJourney): Promise<void> {
         await j.until(() => completedReads(j, 'source_inspect') > before && j.selected(tr('review')), 'the ID-specific source actions finished loading');
         await expectText(j, id + '-actions', sameTitle, id, tr('disabled'), tr('review'));
         await j.key(enter, 'review the selected disabled source');
+        await j.until(screen => j.requests().some(event => event.operation === 'source_review' && event.phase === 'complete' &&
+            event.status === 0 && event.result?.source?.id === id) && panelContains(j, screen, tr('review_title')) &&
+            panelContains(j, screen, 'audit-value.json'), 'the actual review for ' + id + ' has opened');
         await j.key('\x1b[F', 'read the identity at the end of the definition');
-        await expectText(j, id + '-review', tr('field.id') + ': ' + id);
+        await expectText(j, id + '-review', tr('review_title'), tr('field.id') + ': ' + id);
         assert.equal(j.requests().filter(entry => entry.operation === 'source_review' && entry.phase === 'request').at(-1)?.payload?.id, id);
         await j.key(back, 'cancel the review of ' + id);
         await returnToSourceList(j, sameTitle);

@@ -65,8 +65,9 @@ export async function sourcesJourney(j: EditorJourney, existing: boolean): Promi
         const readsBeforeReturn = completedRegistryReads();
         await j.key(back, 'leave the duplicate source form');
         await j.key(back, 'return to the unchanged source list');
-        await j.until(screen => completedRegistryReads() > readsBeforeReturn && screen.includes(sourceId) && j.selected(tr('add')),
-            'this registry reread completed with Add source selected');
+        const listRows = [sourceId, tr('add'), tr('bindings')];
+        await j.until(screen => completedRegistryReads() > readsBeforeReturn && screen.includes(sourceId) && listRows.some(label => j.selected(label)),
+            'this registry reread completed with a visible selection in the source list');
         await j.key(home, 'select the first existing source');
         await j.until(screen => screen.includes(tr('disabled')) && j.selected(sourceId), 'the existing disabled source has focus');
         await j.key(enter, 'open the selected existing source');

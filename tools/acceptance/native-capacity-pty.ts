@@ -87,7 +87,7 @@ const dropReply = operation => {
 };
 
 if (command === 'configure') {
-  // External editor requests go directly through the in-process protocol.
+  // Action requests use the in-process protocol; a returning source list uses a separate worker.
   const { ConfigurationProtocol } = await import(${cliModule('ui/protocol.js')});
   const handle = ConfigurationProtocol.prototype.handle;
   ConfigurationProtocol.prototype.handle = function (request, diagnostics) {
@@ -99,6 +99,19 @@ if (command === 'configure') {
     if (result.status === 0 && dropReply(operation)) return { ...result, response: null };
     return result;
   };
+  if (audit) {
+    const { EditorObservations } = await import(${cliModule('integration/editor-observations.js')});
+    const observe = EditorObservations.prototype.read;
+    EditorObservations.prototype.read = function (operation, ...args) {
+      if (operation !== 'sources_read') return observe.call(this, operation, ...args);
+      const channel = 'foreground-observation';
+      record({ command, operation, channel, phase: 'request' });
+      const pending = observe.call(this, operation, ...args);
+      pending.then(() => record({ command, operation, channel, phase: 'complete', status: 0 }),
+        () => record({ command, operation, channel, phase: 'complete', status: 2 }));
+      return pending;
+    };
+  }
 }
 
 let operation = null, sourceValue = null, preview = {};
