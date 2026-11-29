@@ -123,7 +123,13 @@ export class ConfigurationProtocol {
         if (operation === 'task_details') return this.readTask(payload);
         if (operation === 'profiles_read' || operation === 'profiles_apply' || operation === 'profile_import' || operation === 'profile_export') {
             const profiles = new ProfileService(this.service, this.nextId);
-            if (operation === 'profiles_read') { requestObject(payload, [], 'payload'); return profiles.read(); }
+            if (operation === 'profiles_read') {
+                if (object(payload) && Object.keys(payload).length === 0) return profiles.read();
+                requestObject(payload, ['project_path', 'project_action'], 'payload');
+                if (payload.project_action !== 'bind' && payload.project_action !== 'unbind')
+                    throw new ConfigError('profiles.error.invalid', { value: '' }, 'invalid_request');
+                return profiles.reviewProject(payload.project_path, payload.project_action);
+            }
             if (operation === 'profiles_apply') return profiles.mutate(payload);
             requestObject(payload, operation === 'profile_import' ? ['path', ...(object(payload) && Object.hasOwn(payload, 'selection') ? ['draft', 'selection'] : [])] : ['path', 'name', 'display', 'overwrite'], 'payload');
             if (typeof payload.path !== 'string' || !payload.path.trim() || payload.path.includes('\0'))

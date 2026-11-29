@@ -7,9 +7,9 @@ import type { SourceManager } from './source-manager.ts';
 import type { ProfileManager } from './profile-manager.ts';
 import type { QuickSetup } from './quick-setup.ts';
 import { t, text, type Language } from '../i18n/index.ts';
-import { emptyHistory, remember, snapshot, boundHistory, semantic, type DraftHistory } from './history.ts';
+import { emptyHistory, remember, snapshot, boundHistory, clone, semantic, type DraftHistory } from './history.ts';
 import { repairStructure, type StructureProposal } from './structure.ts';
-import { openChanges, targetIdentity, type ChangeReview } from './change-review.ts';
+import { configurationIdentity, openChanges, targetIdentity, type ChangeReview } from './change-review.ts';
 import { EditorShortcuts } from './shortcut-settings.ts';
 import type { EditorSurface } from './shortcut-map.ts';
 import { componentTypes, instanceUnit, nodes, newInstance, reconcileRows, swapAdjacentUnits } from './instances.ts';
@@ -50,6 +50,7 @@ export const isSaveConflict = (code: string): boolean => code === 'configuration
 export const definitiveSaveRefusal = (code: string): boolean => isSaveConflict(code) || ['invalid_request','invalid_configuration','not_installed','ownership_mismatch','unsupported_protocol','unsupported_operation'].includes(code);
 export interface PendingSave {
   draft: Draft; revision: string; target?: ConfigTarget; installation: ReadResult['installation'];
+  targetIdentity: string;
 }
 
 interface ItemListContext {
@@ -78,7 +79,7 @@ export class Editor {
   page: Page = 'main';
   previewScenario: import('./preview-settings.js').PreviewScenario = 'normal';
   previewWidth = 'auto';
-  previewOffset = 0;
+  previewOffsets: import('./preview-settings.js').PreviewOffsets = {};
   advanced = false;
   picker: Picker | null = null;
   detail: { scope: Scope; id: string } | null = null;
@@ -126,8 +127,12 @@ export class Editor {
   }
   beginSave(): PendingSave {
     if (!this.canMutateDraft()) throw new Error('A display save is already unresolved');
-    this.pendingSave = {draft:copyDraft(this.draft),revision:this.baseline.revision,installation:JSON.parse(JSON.stringify(this.baseline.installation)) as ReadResult['installation'],
-      ...(this.baseline.configuration ? {target:JSON.parse(JSON.stringify(this.baseline.configuration.target)) as ConfigTarget} : {})};
+    const { revision, configuration, installation } = this.baseline;
+    this.pendingSave = {
+      draft: copyDraft(this.draft), revision, installation: clone(installation),
+      targetIdentity: configurationIdentity(configuration),
+      ...(configuration && { target: clone(configuration.target) }),
+    };
     this.setSaveState('pending');
     return this.pendingSave;
   }
@@ -136,13 +141,19 @@ export class Editor {
     this.setSaveState(refused ? 'idle' : 'unknown');
     if (refused) this.pendingSave = null;
   }
-  reconcileSave(current: ReadResult): 'saved' | 'not_committed' | 'conflict' {
+  reconcileSave(current: ReadResult): 'saved' | 'not_committed' | 'conflict' | 'target_changed' {
     const submitted = this.pendingSave;
     if (!submitted) throw new Error('No pending display save');
-    const outcome = sameDraft(current.draft,submitted.draft) && current.installed && JSON.stringify(current.installation) === JSON.stringify(submitted.installation) ? 'saved' : current.revision === submitted.revision ? 'not_committed' : 'conflict';
-    if (outcome === 'saved') this.committed(current);
-    else { this.pendingSave=null;this.setSaveState('idle'); }
-    return outcome;
+    const sameTarget = configurationIdentity(current.configuration) === submitted.targetIdentity;
+    if (sameTarget && sameDraft(current.draft, submitted.draft) && current.installed &&
+        JSON.stringify(current.installation) === JSON.stringify(submitted.installation)) {
+      this.committed(current);
+      return 'saved';
+    }
+    this.pendingSave = null;
+    this.setSaveState('idle');
+    if (!sameTarget) return 'target_changed';
+    return current.revision === submitted.revision ? 'not_committed' : 'conflict';
   }
 
   constructor(
@@ -194,8 +205,10 @@ export class Editor {
     }
     return true;
   }
-  replaceDraft(draft: Draft, label: LocalizedText = text('history.replace')): void {
-    if (this.commitDraft(draft, label)) this.restoreDraft(draft);
+  replaceDraft(draft: Draft, label: LocalizedText = text('history.replace')): boolean {
+    if (!this.commitDraft(draft, label)) return false;
+    this.restoreDraft(draft);
+    return true;
   }
   undo(redo = false): boolean {
     if (!this.canMutateDraft() || this.numericBefore) return false;
@@ -210,12 +223,12 @@ export class Editor {
     this.groupManager = null; this.colors = null; this.structureProposal = null; this.changeReview = null;
     return true;
   }
-  applyStructure(draft: Draft): boolean {
+  applyStructure(draft: Draft, confirmation?: LocalizedText): boolean {
     if (!this.canMutateDraft()) return false;
     try {
       const proposal = repairStructure(this.draft, draft);
-      if (!proposal.repairs.length) return this.commitDraft(proposal.draft, text('history.structure'));
-      this.structureProposal = { ...proposal, generation: this.mutationGeneration, target: targetIdentity(this.baseline) };
+      if (!confirmation && !proposal.repairs.length) return this.commitDraft(proposal.draft, text('history.structure'));
+      this.structureProposal = { ...proposal, generation: this.mutationGeneration, target: targetIdentity(this.baseline), confirmation };
       openChanges(this, true); return true;
     } catch (error) {
       this.compositionError = text(error instanceof Error && error.message === 'composition.groups.invalid'

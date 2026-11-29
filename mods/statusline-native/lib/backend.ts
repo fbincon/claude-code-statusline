@@ -47,6 +47,26 @@ export class BackendError extends Error {
   }
 }
 
+function fileErrno(error: unknown): number | undefined {
+  if (!(error instanceof BackendError) || error.code !== 'io_error') return undefined;
+  const errno = /^\[Errno (\d+)\]/u.exec(error.message);
+  return errno ? Number(errno[1]) : undefined;
+}
+
+export function isFileExistsError(error: unknown): boolean {
+  return fileErrno(error) === 17;
+}
+
+export function fileActionFailure(error: unknown): LocalizedText {
+  if (error instanceof BackendError && error.localization) return error.localization;
+  switch (fileErrno(error)) {
+    case 1: case 13: return localizedText('history.file_permission');
+    case 2: return localizedText('history.file_missing');
+    case 17: return localizedText('history.file_exists');
+    default: return localizedText('history.failed', { detail: error instanceof Error ? error.message : String(error) });
+  }
+}
+
 export function processFailure(error: unknown): BackendError {
   if (error instanceof BackendError) return error;
   const message =
@@ -566,13 +586,21 @@ function isConfiguration(value: unknown): boolean {
 function isProfiles(value: Record<string, unknown>): boolean {
   if (value.version !== 1 || !text(value.revision) || !/^[a-f0-9]{64}$/u.test(value.revision) ||
       !Array.isArray(value.profiles) || !Array.isArray(value.bindings) || value.profiles.length > 128 || value.bindings.length > 512) return false;
-  const ids = new Set<string>(), names = new Set<string>(), roots = new Set<string>();
-  return value.profiles.every(p => {
+  const ids = new Set<string>(), names = new Set<string>(), roots = new Map<string, string>();
+  const valid = value.profiles.every(p => {
     if (!object(p) || !exact(p,['id','name','display']) || !text(p.id) || !text(p.name) || ids.has(p.id) || names.has(p.name) || !displayDraft(p.display)) return false;
     ids.add(p.id); names.add(p.name); return true;
   }) && value.bindings.every(b => {
     if (!object(b) || !exact(b,['root','profile_id']) || !text(b.root) || !text(b.profile_id) || roots.has(b.root)) return false;
-    roots.add(b.root); return true;
+    roots.set(b.root, b.profile_id); return true;
+  });
+  const review = value.project_review;
+  if (!valid || review === undefined) return valid;
+  if (!object(review) || !exact(review, ['root', 'revision', 'bindings']) || !text(review.root) || !review.root ||
+      !text(review.revision) || !/^[a-f0-9]{64}$/u.test(review.revision) || !Array.isArray(review.bindings) || review.bindings.length > roots.size) return false;
+  return review.bindings.every(binding => {
+    if (!exact(binding, ['root', 'profile_id']) || !text(binding.root) || !text(binding.profile_id) || roots.get(binding.root) !== binding.profile_id) return false;
+    roots.delete(binding.root); return true;
   });
 }
 function isTaskDetails(value: Record<string, unknown>): boolean {

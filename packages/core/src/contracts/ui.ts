@@ -875,7 +875,13 @@ export interface ResolvedConfiguration {
   reason: string;
   shared_projects: string[];
 }
-export interface ProfilesResult extends ProfileCollection { revision: string; changed?: boolean; backup_dir?: string | null }
+export interface ProfileProjectReview { root: string; bindings: ProjectBinding[]; revision: string }
+export interface ProfilesResult extends ProfileCollection {
+  revision: string;
+  changed?: boolean;
+  backup_dir?: string | null;
+  project_review?: ProfileProjectReview;
+}
 export interface ProfileImportResult { name: string; display: DisplayDraft }
 export interface TaskEvidence {
   source: string;
