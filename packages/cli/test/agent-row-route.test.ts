@@ -8,16 +8,17 @@ import { revision } from '@fbincon/statusline-platform/hash';
 import { run } from '@fbincon/statusline-platform/launch';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import { setup, jsonBytes } from './final-support.js';
-import { agentRowCommand } from '../src/integration/agent-row-command.js';
 import { commit } from '../src/integration/transaction.js';
 import { BINDING_FILE } from '../src/integration/ownership.js';
 import { AGENT_ROWS, OWNER, VERSION, type InstallContext } from '../src/integration/model.js';
 import { inventory } from '../src/integration/resources.js';
 import { stage } from '../src/integration/mods.js';
 import { observeTransactions, pending } from '../src/recovery/journal.js';
+import { agentRowCommand } from '../src/integration/agent-row-command.js';
 import { AGENT_ROW_EVIDENCE_FILE, AGENT_ROW_ROUTE_FILE, agentRowAccess, agentRowLoaded, beginAgentRowBatch,
     confirmAgentRowBatch, agentRowReady, deactivateAgentRowRoute, inspectAgentRowRoute, planAgentRowInstall,
     readAgentRowRoute, type AgentRowIdentity } from '../src/integration/agent-row-route.js';
+import { agentConfig } from './render-support.js';
 
 function fixture(t: TestContext, withCommand = true) {
     const f = setup(t, true), dir = f.root;
@@ -140,6 +141,20 @@ test('handoff rechecks the reviewed display, project collection, legacy value, b
     f.io.lock(f.dir,()=>commit(f.dir,'agent-row-test-deactivate',[change],f.io));
     assert.equal(agentRowReady(f.dir,f.identity,retry),'pass');
     assert.deepEqual(f.settings(),original);
+});
+
+test('standby proves an intentional hide even when every input row is hidden by the owned legacy command', async t => {
+    const f = fixture(t);
+    f.io.write(f.displayPath, jsonBytes(agentConfig(['name'], { row_limit: 0 })));
+    assert.equal(agentRowLoaded(f.dir, f.identity), 'standby');
+    const data = { ...f.identity, protocol: 1, columns: 80, tasks: [{ id: 'first', name: 'First', _row_columns: 80, _row_upstream: 'hidden' }] };
+    const batch = async () => JSON.parse(await agentRowCommand(['--agent-row-batch'], f.dir, () => JSON.stringify(data)));
+    const candidate = await batch();
+    assert.equal(candidate.mode, 'standby');
+    assert.deepEqual(candidate.rows, [{ id: 'first', body: '' }]);
+    assert.equal(agentRowReady(f.dir, f.identity, candidate.confirmation), 'mod');
+    assert.equal(f.settings().subagentStatusLine, undefined);
+    assert.deepEqual(await batch(), { protocol: 1, mode: 'mod', rows: [{ id: 'first' }] });
 });
 
 test('handoff rolls back an interrupted settings write before retrying the same reviewed generation', t => {

@@ -8,8 +8,9 @@ export class RenderTrace {
   private rows = new Map<string, InstanceLayout[]>();
   private current: Record<Scope,string> = {main:'main',subagent:'subagent'};
   constructor(private config: DisplayDraft) {}
+  select(scope: Scope, row: string): void { this.current[scope] = row; }
   begin(scope: Scope, row: string): void {
-    this.current[scope] = row;
+    this.select(scope, row);
     for (const node of scope === 'main' ? this.config.instances : this.config.subagents.instances) {
       if (node.enabled && (scope === 'main' || this.config.subagents.enabled)) this.mark(scope,node.id,'empty');
     }
