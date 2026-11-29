@@ -438,7 +438,7 @@ test('same-version upgrade reports the current installation and leaves its draft
         view.job = { ...reviewed, review: { ...reviewed.review!, target: current } };
         view.mode = 'review'; view.selected = 'review-state';
         const draw = () => packageView(view, language, 64, 8);
-        assert.equal(draw()[0]!.text.trim(), t('package.ui.check_current', language));
+        assert.equal(draw()[0]!.text.trim(), t('management.current', language, { version: current }));
         assert(!view.rows.some(row => row.command?.kind === 'effect' && row.command.effect === 'execute'));
         assert(!packageControls(view).pick);
         assert.equal(packageKey(view, { key: 'return' }), null);
@@ -448,6 +448,10 @@ test('same-version upgrade reports the current installation and leaves its draft
 
         view.job.review = { ...view.job.review!, compatible: false, reasons: ['configuration'] };
         assert.equal(draw()[0]!.text.trim(), t('package.ui.review_blocked', language));
+        view.job = { ...reviewed, request: { ...reviewed.request, action: 'check' },
+            review: { ...reviewed.review!, action: 'check', target: current, artifact_verified: false } };
+        assert.equal(draw()[0]!.text.trim(), t('package.ui.unverified', language));
+        assert(view.rows.some(row => row.key === 'check-next' && row.text === t('package.ui.check_current', language)));
         for (const action of ['recover-package', 'restore-config'] as const) {
             view.job = { ...reviewed, request: { ...reviewed.request, action }, review: { ...reviewed.review!, action, target: current } };
             draw();

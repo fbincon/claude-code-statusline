@@ -223,11 +223,12 @@ export function editorShortcuts(view: View, packageWidth?: number): Shortcut[][]
   ];
   if (!e.detail) tools.push({ key: keys.hint(context, 'quick-setup'), label: 'quick setup', optional: 0 });
   const notice = view.localized?.message;
-  if (notice && notice.fallback === view.message && (notice.key === 'shortcuts.native-preset-applied' || notice.key === 'shortcuts.host-preferences-pending')) {
+  if (e.profileDecision || notice && notice.fallback === view.message && (notice.key === 'shortcuts.native-preset-applied' || notice.key === 'shortcuts.host-preferences-pending')) {
     // A clipped notice leaves its save, discard and apply instructions to the footer.
     // Drop navigation before shortening those action labels on small panes.
     for (const hint of contextual) {
-      if (hint.optional === undefined && hint.label !== 'apply separately') hint.optional = 14;
+      const keep = e.profileDecision && ['add', 'catalog', 'item format'].includes(hint.label);
+      if (hint.optional === undefined && hint.label !== 'apply separately' && !keep) hint.optional = 14;
     }
   }
   return [actions, contextual, tools];

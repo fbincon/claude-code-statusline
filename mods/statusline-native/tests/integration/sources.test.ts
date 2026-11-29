@@ -114,6 +114,68 @@ for (const end of ['quit', 'close button', 'reload', 'session restart'] as const
   });
 }
 
+function checkpoint() {
+  let arrive!: () => void, release!: () => void;
+  const arrived = new Promise<void>(resolve => { arrive = resolve; });
+  const allowed = new Promise<void>(resolve => { release = resolve; });
+  return { arrived, release, async wait() { arrive(); await allowed; } };
+}
+
+for (const when of ['checking the pane', 'releasing the old owner', 'keeping the pane'] as const) {
+  test(`immediate source editor reopen while ${when}`, { timeoutMs: 20000 }, async ($, on) => {
+    const f = setup(on), pane = checkpoint(), release = checkpoint();
+    const keeping = when === 'keeping the pane';
+    let owner = '';
+    f.store.draft.display.instances.push({ ...JSON.parse(JSON.stringify(f.store.draft.display.instances[0]!)),
+      id: 'external', type_id: 'external-value', source: { binding: 'binding', hint: 'Local' } });
+    f.behavior.process = async (request, next) => {
+      if (request.operation === 'sources_read') return { value: reply(library) };
+      if (request.operation === 'source_context') return { value: reply(context) };
+      if (request.operation === 'source_draft' && request.payload.close && request.payload.owner === owner) await release.wait();
+      return next();
+    };
+    const requests = (operation: string) => f.calls.filter(call => call.operation === operation);
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount(PANE), firstEpoch = (await presentation(ui)).epoch;
+    await keys(ui, open, back);
+    owner = requests('source_draft')[0]!.payload.owner;
+    f.behavior.editorPaneStillOpen = keeping;
+    if (when !== 'releasing the old owner') f.behavior.beforePaneList = () => pane.wait();
+    const closing = keys(ui, 'q');
+    try {
+      await (when === 'releasing the old owner' ? release : pane).arrived;
+      const reopening = $.command.run(RUN);
+      pane.release();
+      if (!keeping) await release.arrived;
+      await reopening;
+      await ui.redraw();
+      const reopenedEpoch = (await presentation(ui)).epoch;
+      expect(keeping ? reopenedEpoch === firstEpoch : reopenedEpoch > firstEpoch).toBe(true);
+      expect(requests('read').length).toBe(keeping ? 1 : 2);
+      expect(await ui.find({ type: 'Client' })).toBeDefined();
+      await keys(ui, open);
+      const active = requests('source_draft').filter(call => !call.payload.close).at(-1)!.payload.owner;
+      expect(active === owner).toBe(keeping);
+      release.release();
+      await closing;
+      await ui.redraw();
+      expect((await presentation(ui)).epoch).toBe(reopenedEpoch);
+      expect(await visibleText(ui)).toContain('Data sources');
+      expect(requests('source_draft').filter(call => call.payload.close).map(call => call.payload.owner))
+        .toEqual(keeping ? [] : [owner]);
+      f.behavior.editorPaneStillOpen = false;
+      await keys(ui, back, 'q');
+      expect(requests('source_draft').filter(call => call.payload.close).map(call => call.payload.owner))
+        .toEqual(keeping ? [owner] : [owner, active]);
+    } finally {
+      pane.release();
+      release.release();
+      await ui.unmount();
+    }
+  });
+}
+
 test('native source management follows an explicit refresh and reads it again on demand', async ($, on) => {
   const f = setup(on);
   const before = JSON.stringify(f.store.draft);

@@ -66,22 +66,22 @@ async function expectText(j: EditorJourney, frame: string, ...labels: string[]):
     j.frame(frame);
 }
 
-function inspections(j: EditorJourney): number {
-    return j.requests().filter(event => event.operation === 'source_inspect' && event.phase === 'complete' && event.status === 0).length;
+function completedReads(j: EditorJourney, operation: 'source_inspect' | 'sources_read'): number {
+    return j.requests().filter(event => event.operation === operation && event.phase === 'complete' && event.status === 0).length;
 }
 
 async function openSourceActions(j: EditorJourney, name: string, enabled: boolean): Promise<void> {
-    const before = inspections(j);
+    const before = completedReads(j, 'source_inspect');
     await open(j, name);
     const action = t(enabled ? 'sources.refresh' : 'sources.review', j.language);
-    await j.until(screen => inspections(j) > before && panelContains(j, screen, name) && j.selected(action),
+    await j.until(screen => completedReads(j, 'source_inspect') > before && panelContains(j, screen, name) && j.selected(action),
         'source inspection and default action are ready for ' + name);
 }
 
 async function returnToSourceList(j: EditorJourney, label: string): Promise<void> {
-    const reads = j.requestCount('sources_read');
+    const reads = completedReads(j, 'sources_read');
     await j.key(back, 'return from actions to the original source in the registry');
-    await j.until(screen => j.requestCount('sources_read') > reads && panelContains(j, screen, label) && j.selected(label),
+    await j.until(screen => completedReads(j, 'sources_read') > reads && panelContains(j, screen, label) && j.selected(label),
         'the selected source is still ' + label + ' after the registry reread');
 }
 
@@ -318,6 +318,11 @@ async function checkAutomaticAndScope(j: EditorJourney): Promise<void> {
     const registryFile = join(j.config, SOURCE_FILENAME);
     const displayFile = join(j.config, 'claude-statusline.json'), savedDisplay = snapshot(displayFile);
     const beforeScope = snapshot(registryFile), initialWrites = j.requestCount('sources_apply');
+    const contextRead = () => j.requests().findLast(event => event.operation === 'source_context' && event.phase === 'complete' && event.status === 0)?.result;
+    await j.until(() => typeof contextRead()?.project === 'string', 'the backend provided the active project and session context');
+    const context = contextRead();
+    if (!j.external) assert.equal(typeof context.session, 'string', 'Native must use the real Claude session');
+    j.evidence('source-context', { project: context.project, session: context.session, agent: context.agent });
     await expectText(j, 'same-name-list-ids', ...sameIds, sameTitle);
     for (const id of sameIds) {
         const index = sourceRegistry(j).sources.findIndex(row => row.id === id);
@@ -326,9 +331,9 @@ async function checkAutomaticAndScope(j: EditorJourney): Promise<void> {
         for (let i = 0; i < index; i++) await j.key(down, 'select the visible registry row for ' + id);
         assert(j.selected(sameTitle) && j.selected(tr('field.id') + ': ' + id),
             'Both the duplicate name and its distinct ID should identify the selected source');
-        const before = inspections(j);
+        const before = completedReads(j, 'source_inspect');
         await j.key(enter, 'open the source with the inspected ID ' + id);
-        await j.until(() => inspections(j) > before && j.selected(tr('review')), 'the ID-specific source actions finished loading');
+        await j.until(() => completedReads(j, 'source_inspect') > before && j.selected(tr('review')), 'the ID-specific source actions finished loading');
         await expectText(j, id + '-actions', sameTitle, id, tr('disabled'), tr('review'));
         await j.key(enter, 'review the selected disabled source');
         await j.key('\x1b[F', 'read the identity at the end of the definition');
@@ -346,8 +351,8 @@ async function checkAutomaticAndScope(j: EditorJourney): Promise<void> {
         await openSourceActions(j, name, false);
         await open(j, tr('bind'));
         const requirement = name === 'Session meter'
-            ? tr('requires_session', { required, current: t('review.value.unset', j.language) })
-            : tr('requires_project', { required: join(j.project, required), current: j.project });
+            ? tr('requires_session', { required, current: context.session ?? t('review.value.unset', j.language) })
+            : tr('requires_project', { required: join(j.project, required), current: context.project });
         await expectText(j, 'ineligible-' + required, tr('binding_scope'), requirement);
         assert(!panelContains(j, j.read(), tr('no_components')), 'a scoped source incorrectly recommends adding a component');
         await j.key(back, 'leave the scope explanation');

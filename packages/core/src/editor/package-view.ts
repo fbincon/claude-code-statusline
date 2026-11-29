@@ -158,7 +158,8 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
             const result = job.review;
             const action = job.request.action;
             add('review-state', result?.compatible === false ? tr('review_blocked')
-                : packageUpdateIsCurrent(view) ? tr('check_current') : result?.action === 'restore-config' ? tr('restore_review')
+                : packageUpdateIsCurrent(view) ? t('management.current', language, { version: result!.target })
+                : result?.action === 'restore-config' ? tr('restore_review')
                 : result?.artifact_verified ? tr('verified')
                 : result ? tr('unverified') : jobState('state_', job.state));
             if (job.error) add('job-error', t('package.reason_' + job.error, language, {}, job.error));

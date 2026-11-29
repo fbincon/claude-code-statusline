@@ -61,6 +61,7 @@ test(`native ${columns}×${rows} ${language} retains a deleted editing target an
   const f = setup(on);
   f.store.uiLanguage = language;
   f.store.shortcuts.bindings = { save: 'Z' };
+  f.store.shortcuts.revision = 'a'.repeat(64);
   const originalName = 'Review-Me';
   const library: ProfilesResult = { version: 1, revision: '1'.repeat(64), bindings: [],
     profiles: [{ id: 'original', name: originalName, display: BASE.display }] };

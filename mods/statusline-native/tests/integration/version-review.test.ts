@@ -143,9 +143,10 @@ for (const [columns, rows] of [[32, 12], [72, 26]] as const) for (const language
         target = status.current!;
         await select(t('package.ui.update', language));
         await keys(ui, 'return');
-        expect(await screen()).toContain(t('package.ui.check_current', language));
+        const unchanged = t('management.current', language, { version: target });
+        expect(await screen()).toContain(unchanged);
         await keys(ui, 'return');
-        expect(await screen()).toContain(t('package.ui.check_current', language));
+        expect(await screen()).toContain(unchanged);
         expect(f.calls.some(call => call.operation === 'package_execute_start')).toBe(false);
         await ui.unmount();
     });
