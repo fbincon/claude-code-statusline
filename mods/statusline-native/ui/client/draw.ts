@@ -324,8 +324,16 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
     : e.colors ? tr('colors.candidate_preview') : e.review
     ? tr('review.preview', { scope: tr('review.sections.' + e.review.previewScope) })
     : previewTitle(display, columns, view.previewBusy, background, language);
-  const previewCaption = diagnostic?.title ?? (next && !overflow ? next + ' · ' : '') + (e.review ? sampleTitle :
-    sampleTitle + ' · ' + tr('preview.scenario.' + e.previewScenario) + ' · ' + previewWidth(inner, e.previewWidth) + 'c');
+  const widthLabel = previewWidth(inner, e.previewWidth) + 'c';
+  const details = e.review ? sampleTitle : sampleTitle + ' · ' + tr('preview.scenario.' + e.previewScenario);
+  let previewCaption = e.review ? details : details + ' · ' + widthLabel;
+  if (diagnostic) previewCaption = diagnostic.title;
+  else if (next && !overflow) {
+    if (e.groupManager && columns < 64) {
+      const scope = tr('native.tabs.short.' + (e.groupManager.scope === 'main' ? 'main' : 'subagents'));
+      previewCaption = scope + ' ' + widthLabel + ' · ' + next;
+    } else previewCaption = next + ' · ' + widthLabel + ' · ' + details;
+  }
   const focusHint = hintLine('native.ui.client.draw.click_region_for_keys', language, { escape: 'Esc' });
   const shortFocusHint = { text: tr('native.ui.client.draw.click_body_short') };
   const focusForWidth = (width: number) => displayWidth(focusHint.text) <= width ? focusHint : shortFocusHint;
@@ -344,6 +352,7 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
     children: [
       header(editorTitle),
       ...(layout.previewHeight ? [chromeRow(ui, spanLine(ui, tabs, columns), columns)] : []),
+      ...(layout.retainedTarget ? [chromeRow(ui, line(layout.retainedTarget, styles.accent), columns)] : []),
       chromeRow(ui, notice ? line(notice, view.error || Object.keys(e.fieldErrors).length ? styles.error : styles.text)
         : line(capacityNotice || focusForWidth(inner), styles.muted), columns),
       section(ui, 'content-region', title, content, columns, layout.bodyHeight, layout.framed),

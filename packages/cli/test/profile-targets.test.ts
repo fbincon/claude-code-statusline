@@ -6,6 +6,7 @@ import { Session, type Backend } from '@fbincon/statusline-tui/session';
 import { frame } from '@fbincon/statusline-tui/drawing';
 import { BackendError, parseResponse, requestText } from '@fbincon/statusline-core/editor/backend';
 import { copyDraft } from '@fbincon/statusline-core/editor/draft';
+import { packageManager, performPackage } from '@fbincon/statusline-core/editor/package-manager';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import type { ConfigTarget, Operation } from '@fbincon/statusline-core/contracts/ui';
@@ -134,6 +135,29 @@ test('a missing directory only permits another project read or an explicitly cho
     assert.equal(a.e.profileDecision, null);
 });
 
+test('Save As from the rebind decision reviews the current registry and refuses further concurrent edits', async t => {
+    const a = await fixture(t, ['B']);
+    a.control.beforeRead = target => {
+        if (target.kind !== 'project') return;
+        a.control.beforeRead = () => {}; a.rebind('B');
+    };
+    await a.saveBind();
+    const chooseCopy = () => a.keys('down','down','down','enter');
+    await chooseCopy();
+    assert.equal(a.e.profiles?.library?.revision, a.profiles.read().revision);
+    await a.key('Copy-C', { paste: true }); await a.key('enter');
+    a.profiles.mutate({ action: 'rename', id: a.profile('B').id, name: 'Renamed B', expected_revision: a.profiles.read().revision });
+    await a.keys('up','enter');
+    assert.equal(a.profile('Copy-C'), undefined);
+    assert.equal(a.e.profiles?.message?.key, 'profiles.error.conflict');
+    await a.key('enter');
+    assert.equal(a.e.profiles?.page, 'target');
+    await chooseCopy();
+    await a.key('Copy-C', { paste: true }); await a.keys('enter','up','enter');
+    assert.equal(a.e.baseline.configuration?.profile_id, a.profile('Copy-C').id);
+    assert.deepEqual(a.profiles.read().bindings, [{ root: a.project, profile_id: a.profile('Renamed B').id }]);
+});
+
 test('a late post-bind answer does not detach a newer editing target', async t => {
     const a = await fixture(t, ['New target']), next = await a.session.backend.request('read', { target: { kind: 'profile', id: a.profile('New target').id } });
     a.control.beforeRead = target => {
@@ -227,6 +251,12 @@ test('deleting the current scheme preserves clean and modified drafts for Save A
         assert.deepEqual(allFiles(a.f.root), afterDelete);
         assert.equal(a.calls.filter(call => call.operation === 'apply').length, 0);
         if (!modified) {
+            await a.key('enter');
+            const pkg = packageManager(); pkg.effect = 'save-draft';
+            await performPackage(pkg, a.session.backend, a.e);
+            assert.equal(pkg.closed, true);
+            assert.equal(a.e.profiles?.page, 'target');
+            assert.deepEqual(allFiles(a.f.root), afterDelete);
             await a.keys('down','down','enter','home','down','enter','enter');
             assert.equal(a.e.profiles?.page, 'dirty');
             await a.keys('up','enter');

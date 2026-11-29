@@ -1,4 +1,4 @@
-import type { Draft, Scope, Span } from '../contracts/ui.js';
+import type { Draft, PreviewResult, Scope, Span } from '../contracts/ui.js';
 import type { Editor } from './draft.js';
 import { copyDraft } from './draft.js';
 import { THEME_IDS, ANSI_ROLES, ANSI_BLOCKS, themeDefinition } from './themes.js';
@@ -8,6 +8,7 @@ import { inputKey, inputView, textInput, type TextInput, type TextKey } from './
 import { t, text, type Language, type LocalizedText } from '../i18n/messages.js';
 import { displayWidth } from '../unicode/index.js';
 import { editorLineSpans, hintLine, type EditorLine } from './hints.js';
+import { applyPreviewShortcut } from './preview-settings.js';
 type ColorValue = string | string[] | null;
 export interface ColorManager {
     kind: 'theme' | 'solid' | 'gradient';
@@ -114,10 +115,16 @@ export function colorsTitle(e: Editor, language: Language): string {
     return label + ' · ' + e.instanceLabel(color.scope, color.id, language) + ' (' + color.id + ')';
 }
 
-export function colorsKey(e: Editor, event: TextKey, language: Language, width = 80, height = 10): LocalizedText | null {
+export function colorsKey(e: Editor, event: TextKey, language: Language, width = 80, height = 10,
+    preview: PreviewResult | null = null): LocalizedText | null {
     const m = e.colors!, key = event.key;
     const commandKey = !event.text && !event.paste && !event.meta;
     const cancel = commandKey && (key === 'escape' || event.ctrl && key.toLowerCase() === 'g');
+    const action = !m.input ? e.shortcuts.action('colors', event) : null;
+    if (action === 'preview-row') {
+        applyPreviewShortcut(e, action, preview);
+        return null;
+    }
     const navigation = commandKey && !event.ctrl && ['up', 'down', 'home', 'end', 'pageup', 'pagedown'].includes(key);
     if ((e.packageLocked || e.saveState !== 'idle' || m.generation !== e.mutationGeneration) && !cancel && !navigation) {
         e.canMutateDraft(m.generation);
@@ -165,7 +172,7 @@ export function colorsKey(e: Editor, event: TextKey, language: Language, width =
         return null;
     }
     const rows = choices(e, language);
-    if (e.shortcuts.action('colors', event) === 'apply-color' || !event.ctrl && key === 'return' && rows[m.cursor]?.id === 'apply') {
+    if (action === 'apply-color' || !event.ctrl && key === 'return' && rows[m.cursor]?.id === 'apply') {
         if (!e.canMutateDraft(m.generation)) return e.compositionError;
         const changed = !sameColor(m.candidate, draftColor(e.draft, m.key, m.scope, m.id));
         if (!e.commitDraft(colorDraft(e))) return text('colors.invalid');

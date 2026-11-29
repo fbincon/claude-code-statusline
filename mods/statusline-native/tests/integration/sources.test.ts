@@ -72,12 +72,47 @@ test('unknown native save keeps source inspection and refresh available while bl
   expect(f.calls.filter(call => call.operation === 'source_refresh').length).toBe(1);
   await ui.press({ key: 'close' });
   expect(f.calls.filter(call => call.operation === 'source_release').length).toBe(0);
+  expect(f.calls.some(call => call.operation === 'source_draft' && call.payload.close)).toBe(false);
   await keys(ui, back, back, back, 'k');
   expect(f.calls.filter(call => call.operation === 'source_release').length).toBe(1);
   expect(f.calls.filter(call => call.operation === 'apply').length).toBe(1);
   expect(f.store.draft.display.instances.find(node => node.id === 'external')!.source).toEqual(binding);
+  await keys(ui, 'q');
+  expect(f.calls.filter(call => call.operation === 'source_draft' && call.payload.close).length).toBe(1);
   await ui.unmount();
 });
+
+for (const end of ['quit', 'close button', 'reload', 'session restart'] as const) {
+  test(`native source draft owner after returning to the editor and ${end}`, async ($, on) => {
+    const f = setup(on);
+    f.store.draft.display.instances.push({ ...JSON.parse(JSON.stringify(f.store.draft.display.instances[0]!)),
+      id: 'external', type_id: 'external-value', source: { binding: 'binding', hint: 'Local' } });
+    f.behavior.process = (request, next) => {
+      if (request.operation === 'sources_read') return { value: reply(library) };
+      if (request.operation === 'source_context') return { value: reply(context) };
+      return next();
+    };
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount(PANE);
+    await keys(ui, open, back);
+    const reservations = () => f.calls.filter(call => call.operation === 'source_draft').map(call => call.payload);
+    const owner = reservations()[0].owner;
+    expect(reservations()).toEqual([{ owner, bindings: ['binding'], close: false }]);
+    if (end === 'quit') {
+      f.behavior.editorPaneStillOpen = true;
+      await keys(ui, 'q');
+      expect(f.closes.length).toBe(1);
+      expect(reservations().length).toBe(1);
+      f.behavior.editorPaneStillOpen = false;
+      await keys(ui, 'q');
+    } else if (end === 'close button') await ui.press({ key: 'close' });
+    else if (end === 'reload') await keys(ui, 'r');
+    else await $.session.start(START);
+    expect(reservations().slice(1)).toEqual([{ owner, bindings: [], close: true }]);
+    await ui.unmount();
+  });
+}
 
 test('native source management follows an explicit refresh and reads it again on demand', async ($, on) => {
   const f = setup(on);

@@ -209,7 +209,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         command(installed.node, [installed.entry, ...args], { ...env, CLAUDE_CONFIG_DIR: config }));
     if (diagnosis) prepareDiagnosisJourney(draft, project);
     if (sourceFeedback) prepareSourceFeedback(draft, project, action.endsWith('-existing'), cli, config);
-    if (itemIdentities) prepareItemIdentities(draft, project);
+    if (itemIdentities) prepareItemIdentities(draft, project, config, language);
     if (itemDetails) {
         const item = draft.display.instances[0]!;
         assert.equal(item.type_id, 'model-with-effort');
@@ -339,9 +339,13 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         async reopenSaved() {
             if (external) { await journey.reopenExternal(); return; }
             const configured = t('composition.configured_title', language);
+            if (read().includes(title)) await until(text => !text.includes(title + ' *'), 'Native confirmed the saved draft before closing');
             for (let layer = 0; layer < 4 && read().includes(title) && !read().includes(configured); layer++)
                 await key('\x07', 'return from the saved result before closing the Native pane');
             if (read().includes(title)) {
+                await until(text => text.includes(configured) && text.includes('[x]') && !text.includes(title + ' *'),
+                    'the clean Native component list is ready to close');
+                await focusBody();
                 await key('q', 'close the saved Native editor');
                 await until(text => !text.includes(title) && text.includes('❯'), 'Native editor fully closed');
             }

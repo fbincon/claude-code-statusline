@@ -11,7 +11,7 @@ export function isScenario(value: unknown): value is PreviewScenario { return ty
 export function previewWidth(available: number, requested: string): number { return Math.max(2, Math.min(available, requested === 'auto' ? available : Number(requested))); }
 export function cyclePreview<T>(values: readonly T[], value: T, delta: number): T { return values[(values.indexOf(value) + delta + values.length) % values.length]!; }
 
-type PreviewViewport = `${'editor' | 'quick' | 'import' | 'groups'}:${Scope}`;
+type PreviewViewport = `${'editor' | 'quick' | 'import' | 'groups' | 'colors'}:${Scope}`;
 export type PreviewOffsets = Partial<Record<PreviewViewport, number>>;
 
 export function previewScope(editor: Editor): Scope {
@@ -20,7 +20,7 @@ export function previewScope(editor: Editor): Scope {
 }
 
 function previewViewport(editor: Editor): PreviewViewport {
-    const page = editor.quick ? 'quick' : editor.review ? 'import' : editor.groupManager ? 'groups' : 'editor';
+    const page = editor.quick ? 'quick' : editor.review ? 'import' : editor.groupManager ? 'groups' : editor.colors ? 'colors' : 'editor';
     return `${page}:${previewScope(editor)}`;
 }
 

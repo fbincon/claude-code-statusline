@@ -43,16 +43,18 @@ export function sourceObservationLines(report: SourceInspection | null, job: Sou
     const value = view.value === '' ? '""' : String(view.value);
     // A completed job can publish a missing observation. The view then carries the
     // last successful value and its own observation time and TTL.
-    const retained = view.value !== null && !['valid', 'partial'].includes(view.state);
+    const retained = view.value !== null && (view.value_origin === 'last_success' || !['valid', 'partial'].includes(view.state));
     const missed = job && !sourceObservationPending(job) && job.reason === view.reason &&
-        (retained || ['missing', 'error', 'unsupported'].includes(view.state) && view.reason !== 'not_refreshed');
+        (retained || view.state === 'partial' && view.value === null || ['missing', 'error', 'unsupported'].includes(view.state) && view.reason !== 'not_refreshed');
     const stopped = job && !sourceObservationPending(job) && (job.state === 'failed' || job.state === 'cancelled');
     const lines: string[] = [];
     if (missed) lines.push(tr('no_new_value', { reason }));
     else if (stopped) lines.push(sourceJobLine(job, language));
-    if (view.value !== null) lines.push(tr(retained || stopped ? 'retained_value' : 'observed_value', {
-        value: view.unit ? value + ' ' + view.unit : value, freshness: tr('reason.' + view.freshness),
-    }));
+    if (view.value !== null) {
+        const label = retained || stopped && view.state !== 'partial' ? 'retained_value'
+            : view.state === 'partial' && !view.value_origin ? 'partial_value_origin_unknown' : 'observed_value';
+        lines.push(tr(label, { value: view.unit ? value + ' ' + view.unit : value, freshness: tr('reason.' + view.freshness) }));
+    }
     else if (!missed) lines.push(tr('no_observation', { reason }));
     if (job && !missed && !stopped) lines.push(sourceJobLine(job, language));
     if (view.value !== null && view.reason !== 'valid' && !missed) lines.push(tr('summary_reason', { reason }));

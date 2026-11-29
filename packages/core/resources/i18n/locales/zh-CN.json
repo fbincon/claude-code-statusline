@@ -2815,5 +2815,7 @@
   "profiles.choose_save_target": "选择保存目标",
   "profiles.receipt_missing_scheme": "保存回执中未找到方案 {name}。",
   "sources.bound_choose_target": "已在草稿中绑定 {component}。注册表映射已保存。按 {save} 选择显示配置的保存目标。",
-  "sources.unbound_choose_target": "已在草稿中解绑 {component}。注册表映射已保留。按 {save} 选择显示配置的保存目标。"
+  "sources.unbound_choose_target": "已在草稿中解绑 {component}。注册表映射已保留。按 {save} 选择显示配置的保存目标。",
+  "sources.partial_value_origin_unknown": "可用值 {value} · 新鲜度{freshness}。无法确定这个值来自哪次刷新。",
+  "profiles.detached_compact": "待选保存目标 · 来自 {name}"
 }

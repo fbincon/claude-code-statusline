@@ -743,6 +743,8 @@ export interface SourceView {
   source_id: string | null; name: string; state: SourceState | 'disabled' | 'unbound' | 'mismatch';
   reason: string; observed_at: string | null; freshness: 'current' | 'stale' | 'unknown';
   value: string | number | boolean | null; unit: string | null;
+  /** Partial observations can contain a value or fall back to an earlier success. */
+  value_origin?: 'current' | 'last_success';
   fields?: Record<string, string | number | boolean | null>;
 }
 export interface SourceJob {

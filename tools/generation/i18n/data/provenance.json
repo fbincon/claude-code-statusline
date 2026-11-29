@@ -77403,6 +77403,72 @@
       },
       "review": "Checked the Chinese and English wording against editor selection, retained drafts, registry changes, task evidence, setup preview and the actual bound keys. Reviewed the compact prompts and the distinction between inspection, staging and persistence.",
       "validated_inputs_sha256": "69e5e70901f5497b303b2d423cb8c71e4313706e066a01a3da0dfb00a5b02931"
+    },
+    "7104ce485c9a5cfe3187d8fa0006dca686baca8fd7801deb3cd15c93a2c67ab2": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "en": {
+          "sources.partial_value_origin_unknown": {
+            "source": "361a1d7c896263a8e22836532c29b631d1aa128c30bf44b70ec6bfeb7f09f600",
+            "translation": "343a013582577e27cd6a74b2a662a3052db33000b56575894f436aae9870ad9e"
+          }
+        },
+        "zh-CN": {
+          "sources.partial_value_origin_unknown": {
+            "source": "361a1d7c896263a8e22836532c29b631d1aa128c30bf44b70ec6bfeb7f09f600",
+            "translation": "bf854ac7138999daa9052b0c236f2ed6a54857c7ef80188a272150a11e432612"
+          }
+        }
+      },
+      "review": "Verified that older partial observations without a value origin are described as available with unknown origin, in both languages.",
+      "validated_inputs_sha256": "bbb4c1d6940b9c3b40d10a783a4495cf18de60b6ce8fae7fb80c83003ea341da"
+    },
+    "306ef9be29d411ea469082dec46fc7ed5aee7a82f010c319a536cf5069aa0095": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "en": {
+          "profiles.detached_compact": {
+            "source": "62627f9eed608572620e4d1db8fe19b8321a7a4edc1818135ad4d5e922c20e04",
+            "translation": "7a4a30f5c7c48413d5bceafd738abc073c453dd9da7a4bf684e83b50e63ac6ed"
+          }
+        },
+        "zh-CN": {
+          "profiles.detached_compact": {
+            "source": "62627f9eed608572620e4d1db8fe19b8321a7a4edc1818135ad4d5e922c20e04",
+            "translation": "f0c156c18fbc9bb1b9e21a1dfef5ba28e12d69fa65f66160f6a21cc4cba32b14"
+          }
+        }
+      },
+      "review": "Reviewed the compact home status in English and Simplified Chinese so the source scheme and lack of a destination are visible at 32 columns.",
+      "validated_inputs_sha256": "2e516e5bf51950b9493c318f74ccfe3e830055504be35c4b9390aace84b993dc"
     }
   }
 }

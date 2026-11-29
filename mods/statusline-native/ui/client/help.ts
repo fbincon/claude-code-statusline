@@ -1,6 +1,6 @@
 import type { View } from '../../lib/session.ts';
 import { canEdit, preferenceChanged, preferenceForKey } from '../../lib/preferences.ts';
-import { clip, contentColumns, dimensions, displayWidth } from '../layout.ts';
+import { clip, contentColumns, dimensions, displayWidth, headerColumns } from '../layout.ts';
 import { shortcutRows } from '../components/shortcuts.ts';
 import type { Shortcut } from '../components/shortcuts.ts';
 import { translatedShortcuts } from '../../lib/i18n/presentation.ts';
@@ -13,7 +13,7 @@ import { colorControls } from '../../lib/editor/color-manager.ts';
 import { packageControls } from '../../lib/editor/package-manager.ts';
 import { packageView } from '../../lib/editor/package-view.ts';
 import { diagnosisControls } from '../../lib/editor/diagnosis-view.ts';
-import { profileControls } from '../../lib/editor/profile-manager.ts';
+import { profileControls, targetLabel } from '../../lib/editor/profile-manager.ts';
 import { sourcesControls } from '../../lib/editor/source-manager.ts';
 import { usesFullEditorBody } from '../../lib/editor/navigation.ts';
 import { quickAction, quickAdjusts } from '../../lib/editor/quick-setup.ts';
@@ -244,8 +244,13 @@ export function editorLayout(view: View, columns: number, rows: number) {
   const framed = columns >= 64 && rows >= 20;
   const e = view.editor;
   const hostField = !view.input && e?.page === 'settings' && e.advanced && !e.detail && e.setting.startsWith('host-');
+  const language = view.language ?? 'en';
+  const retainedTarget = e?.profileDecision && e.inDraftView &&
+    displayWidth('* ' + targetLabel(e, language)) > headerColumns(columns, rows, language)
+    ? t('profiles.detached_compact', language, { name: e.profileDecision.name }) : '';
+  const retainedRows = Number(Boolean(retainedTarget));
   // Keep the header, section edges, filter/selection and one preview row.
-  const limit = Math.max(1, rows - (framed || e?.colors ? 10 : hostField ? 9 : 8));
+  const limit = Math.max(1, rows - (framed || e?.colors ? 10 : hostField ? 9 : 8) - retainedRows);
   let footer = shortcutRows(groups, columns);
   if (footer.length > limit) footer = shortcutRows(groups, columns, true);
   const optional = [...new Set(groups.flatMap(group => group.flatMap(hint => hint.optional === undefined ? [] : [hint.optional])))].sort((a, b) => a - b);
@@ -263,9 +268,9 @@ export function editorLayout(view: View, columns: number, rows: number) {
     })));
     footer = shortcutRows(bounded, columns);
   }
-  const layout = dimensions(columns, rows, footer.length, !!e && usesFullEditorBody(e));
+  const layout = dimensions(columns, rows, footer.length + retainedRows, !!e && usesFullEditorBody(e));
   const hostRows = hostField ? Math.min(3, layout.bodyRows - 1) : 0;
-  return { ...layout, footer, hostRows, ...(hostRows && {
+  return { ...layout, footerRows: footer.length, footer, hostRows, retainedTarget, ...(hostRows && {
     formHeight: layout.bodyRows - hostRows,
     tableHeading: false, showSummary: false,
   }) };

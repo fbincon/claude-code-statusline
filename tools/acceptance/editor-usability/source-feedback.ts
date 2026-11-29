@@ -66,11 +66,44 @@ async function expectText(j: EditorJourney, frame: string, ...labels: string[]):
     j.frame(frame);
 }
 
+function inspections(j: EditorJourney): number {
+    return j.requests().filter(event => event.operation === 'source_inspect' && event.phase === 'complete' && event.status === 0).length;
+}
+
+async function openSourceActions(j: EditorJourney, name: string, enabled: boolean): Promise<void> {
+    const before = inspections(j);
+    await open(j, name);
+    const action = t(enabled ? 'sources.refresh' : 'sources.review', j.language);
+    await j.until(screen => inspections(j) > before && panelContains(j, screen, name) && j.selected(action),
+        'source inspection and default action are ready for ' + name);
+}
+
 async function returnToSourceList(j: EditorJourney, label: string): Promise<void> {
     const reads = j.requestCount('sources_read');
     await j.key(back, 'return from actions to the original source in the registry');
     await j.until(screen => j.requestCount('sources_read') > reads && panelContains(j, screen, label) && j.selected(label),
         'the selected source is still ' + label + ' after the registry reread');
+}
+
+function draftPins(j: EditorJourney): { owners: Record<string, string[]>; closed?: string[] } {
+    return JSON.parse(readFileSync(join(j.config, 'statusline_runtime', 'sources', 'drafts.json'), 'utf8'));
+}
+
+function activeOwner(j: EditorJourney, binding: string): string {
+    const owner = j.requests().findLast(event => event.operation === 'source_draft' && event.phase === 'request' &&
+        event.payload?.close === false)?.payload?.owner;
+    assert.equal(typeof owner, 'string', 'missing active owner on the actual source_draft request');
+    assert(draftPins(j).owners[owner]?.includes(binding), 'the open editor must protect its source binding');
+    return owner;
+}
+
+async function verifyClosedOwner(j: EditorJourney, owner: string): Promise<void> {
+    const closes = () => j.requests().filter(event => event.operation === 'source_draft' && event.phase === 'request' &&
+        event.payload?.close === true && event.payload.owner === owner);
+    await j.until(() => {
+        const pins = draftPins(j);
+        return closes().length === 1 && !Object.hasOwn(pins.owners, owner) && pins.closed?.includes(owner) === true;
+    }, 'closing released the previous source draft owner exactly once');
 }
 
 function fileReceipt(path: string) {
@@ -142,7 +175,7 @@ export async function sourceFeedbackJourney(j: EditorJourney, existing: boolean)
         await j.until(() => existsSync(sourcesFile) && sourceRegistry(j).sources.some(row => row.id === source), 'JSON definition persisted');
     } else {
         assert.equal(sourceRegistry(j).sources.find(row => row.id === source)?.enabled, false);
-        await open(j, source);
+        await openSourceActions(j, source, false);
     }
     await expectText(j, 'disabled-review-action', source, tr('review'));
     await open(j, tr('review'));
@@ -161,6 +194,7 @@ export async function sourceFeedbackJourney(j: EditorJourney, existing: boolean)
     const binding = mappings[0]!.id, registryWithBinding = snapshot(sourcesFile);
     assert.deepEqual(snapshot(displayFile), displayBefore);
     assert.equal(j.requestCount('apply'), beforeDisplay);
+    const bindOwner = activeOwner(j, binding);
     record('bind-staged');
     if (existing && j.language === 'zh-CN') {
         await j.key('b', 'try the unpublished B shortcut on the binding result');
@@ -181,7 +215,8 @@ export async function sourceFeedbackJourney(j: EditorJourney, existing: boolean)
     assert.deepEqual(boundDisplay, expectedDisplay, 'binding saved a different display change');
     record('bind-saved');
     await j.reopenSaved();
-    await openRegistry(); await open(j, source);
+    await verifyClosedOwner(j, bindOwner);
+    await openRegistry(); await openSourceActions(j, source, true);
     await open(j, tr('unbind'));
     await expectText(j, 'reopened-bound-instance', label, source);
     await open(j, label);
@@ -190,6 +225,8 @@ export async function sourceFeedbackJourney(j: EditorJourney, existing: boolean)
     assert.equal(j.requestCount('sources_apply'), beforeBind + 1);
     assert.deepEqual(snapshot(displayFile), boundFile);
     assert.deepEqual(snapshot(sourcesFile), registryWithBinding);
+    const unbindOwner = activeOwner(j, binding);
+    assert.notEqual(unbindOwner, bindOwner, 'the reopened editor has a distinct live owner');
     record('unbind-staged');
     await j.key(save.key, 'save directly on the unbinding result using its displayed shortcut ' + save.hint);
     await j.until(() => j.requestCount('apply') === beforeDisplay + 2 && reference().binding === null,
@@ -201,7 +238,10 @@ export async function sourceFeedbackJourney(j: EditorJourney, existing: boolean)
     if (!j.external) await expectText(j, 'unbound-save-confirmed', tr('unbound_saved', { component }));
     record('unbind-saved');
     await j.reopenSaved();
-    await openRegistry(); await open(j, source); await open(j, tr('unbind'));
+    await verifyClosedOwner(j, unbindOwner);
+    j.evidence('draft-owners', { bind_owner: bindOwner, unbind_owner: unbindOwner, binding,
+        after_second_close: draftPins(j) });
+    await openRegistry(); await openSourceActions(j, source, true); await open(j, tr('unbind'));
     await expectText(j, 'reopened-no-binding', tr('no_unbind'));
     await j.key(back, 'return from empty unbind to the source actions');
     await returnToSourceList(j, source);
@@ -286,22 +326,24 @@ async function checkAutomaticAndScope(j: EditorJourney): Promise<void> {
         for (let i = 0; i < index; i++) await j.key(down, 'select the visible registry row for ' + id);
         assert(j.selected(sameTitle) && j.selected(tr('field.id') + ': ' + id),
             'Both the duplicate name and its distinct ID should identify the selected source');
+        const before = inspections(j);
         await j.key(enter, 'open the source with the inspected ID ' + id);
-        await expectText(j, id + '-actions', sameTitle, id, tr('disabled'));
-        await open(j, tr('review'));
+        await j.until(() => inspections(j) > before && j.selected(tr('review')), 'the ID-specific source actions finished loading');
+        await expectText(j, id + '-actions', sameTitle, id, tr('disabled'), tr('review'));
+        await j.key(enter, 'review the selected disabled source');
         await j.key('\x1b[F', 'read the identity at the end of the definition');
         await expectText(j, id + '-review', tr('field.id') + ': ' + id);
         assert.equal(j.requests().filter(entry => entry.operation === 'source_review' && entry.phase === 'request').at(-1)?.payload?.id, id);
         await j.key(back, 'cancel the review of ' + id);
         await returnToSourceList(j, sameTitle);
     }
-    await open(j, 'Forge only');
+    await openSourceActions(j, 'Forge only', false);
     await open(j, tr('bind'));
     await expectText(j, 'no-compatible-component-type', tr('no_components'));
     await j.key(back, 'leave the missing-component explanation');
     await returnToSourceList(j, 'Forge only');
     for (const [name, required] of [['Session meter', 'another-session'], ['Project meter', 'other-project']] as const) {
-        await open(j, name);
+        await openSourceActions(j, name, false);
         await open(j, tr('bind'));
         const requirement = name === 'Session meter'
             ? tr('requires_session', { required, current: t('review.value.unset', j.language) })
@@ -314,7 +356,7 @@ async function checkAutomaticAndScope(j: EditorJourney): Promise<void> {
     assert.deepEqual(snapshot(registryFile), beforeScope);
     assert.equal(j.requestCount('sources_apply'), initialWrites);
 
-    await open(j, 'Policy meter');
+    await openSourceActions(j, 'Policy meter', true);
     const on = t('values.on', j.language);
     const pending = (interval: number) => tr('policy_pending', { state: on, interval });
     const saved = (interval: number) => tr('policy_saved', { state: on, interval });

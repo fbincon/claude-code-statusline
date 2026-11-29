@@ -40,6 +40,12 @@ function persistedDisplay(state: ReturnType<typeof files>, profile: string | nul
     return entry.display;
 }
 
+function diskComponents(state: ReturnType<typeof files>, profile: string | null) {
+    const display = persistedDisplay(state, profile);
+    return { profile, total: display.instances.length, ids: display.instances.filter(item => item.type_id === costRate).map(item => item.id),
+        displaySha256: sha256(Buffer.from(JSON.stringify(display))) };
+}
+
 // Each control call starts a second, uninstrumented process of the installed CLI.
 function otherClient<O extends Operation>(j: EditorJourney, operation: O, payload: Record<string, unknown>): ResultFor<O> {
     const input = JSON.stringify({ protocol_version: PROTOCOL_VERSION, operation, payload });
@@ -195,6 +201,8 @@ export async function saveReadbackJourney(j: EditorJourney, scenario: SaveReadba
         currentTarget: current.configuration, initialRevision: opening.revision, appliedRevision: applied?.revision ?? null,
         readRevision: current.revision, editorAttempts: attempts.length, editorCommits: writes.length, verificationReads: verification.length,
         otherClientCommits: Number(concurrent), newBackups: checkBackups.filter(name => !initialBackups.includes(name)),
+        componentsBefore: diskComponents(initial, profile), componentsAfterApply: diskComponents(afterApply, profile),
+        componentsAfterCheck: [diskComponents(beforeCheck, profile), ...(scenario === 'rebound' ? [diskComponents(beforeCheck, newProfile)] : [])],
         prior: fileEvidence(initial), afterApply: fileEvidence(afterApply), afterCheck: fileEvidence(beforeCheck) });
 
     if (keptConflict) {

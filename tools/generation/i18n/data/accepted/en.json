@@ -19734,6 +19734,20 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "ac3ad31d867c69d2f4b88f1d7fcfba09b58da482830b9c9b51ddbebc64004c01"
+    },
+    "sources.partial_value_origin_unknown": {
+      "source": "361a1d7c896263a8e22836532c29b631d1aa128c30bf44b70ec6bfeb7f09f600",
+      "translation": "343a013582577e27cd6a74b2a662a3052db33000b56575894f436aae9870ad9e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "7104ce485c9a5cfe3187d8fa0006dca686baca8fd7801deb3cd15c93a2c67ab2"
+    },
+    "profiles.detached_compact": {
+      "source": "62627f9eed608572620e4d1db8fe19b8321a7a4edc1818135ad4d5e922c20e04",
+      "translation": "7a4a30f5c7c48413d5bceafd738abc073c453dd9da7a4bf684e83b50e63ac6ed",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "306ef9be29d411ea469082dec46fc7ed5aee7a82f010c319a536cf5069aa0095"
     }
   }
 }

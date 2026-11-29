@@ -164,25 +164,36 @@ test('sample paging follows the active binding and groups show the scope they ed
         const state = fixture(language), editor = state.editor;
         const screen = () => plain(state, 64, 18).join('\n');
         const key = (key: string, ctrl = false) => state.key({ key, ctrl }, 64, 18);
-        editor.shortcuts.snapshot.bindings = { 'preview-row': 'M' };
+        const binding = language === 'en' ? 'M' : 'Ctrl+N';
+        if (language === 'en') editor.shortcuts.snapshot.bindings = { 'preview-row': binding };
+        const next = () => key(binding.at(-1)!.toLowerCase(), binding.startsWith('Ctrl+'));
         const main = ['MAIN-1', 'MAIN-2', 'MAIN-3'].map(name => [paint(name)]);
-        const subagents = [[paint('AGENT-1')]];
+        const subagents = ['AGENT-1', 'AGENT-2', 'AGENT-3'].map(name => [paint(name)]);
         state.preview = { sample: true, main, subagents };
-        const hint = t('preview.next_row_hint', language, { key: 'M' });
+        const hint = t('preview.next_row_hint', language, { key: binding });
         assert(screen().includes(hint));
-        key('m');
+        next();
         assert(screen().includes('MAIN-2') && !screen().includes('MAIN-1'));
         key('b', true);
         assert(screen().includes('MAIN-1'));
+        assert(screen().includes(hint));
+        next(); next();
+        assert(screen().includes('MAIN-3') && !screen().includes('MAIN-2'));
         key('return');
         assert(screen().includes(t('preview.group_scope', language, { scope: t('composition.groups.subagent', language) })));
         assert(screen().includes('AGENT-1') && !screen().includes('MAIN-1'));
         for (const action of ['f', '/']) {
             const before = screen();
-            assert(!before.includes('Ctrl+F') && !before.includes(hint));
+            assert(!before.includes('Ctrl+F') && before.includes(hint));
             key(action, action === 'f');
             assert.equal(screen(), before);
         }
+        next();
+        assert(screen().includes('AGENT-2') && !screen().includes('AGENT-1'));
+        key('return');
+        assert(screen().includes('MAIN-3') && !screen().includes('MAIN-1'));
+        key('return');
+        assert(screen().includes('AGENT-2') && !screen().includes('AGENT-1'));
         key('end'); key('return'); key('end'); key('return');
         assert.equal(editor.draft.display.subagents.groups.length, 1);
         assert.equal(editor.draft.display.groups.length, 0);
@@ -195,7 +206,7 @@ test('sample paging follows the active binding and groups show the scope they ed
         key('/'); key('m');
         assert.equal(editor.listContext('main').search, 'm');
         assert(!screen().includes(hint));
-        key('g', true); key('m'); key('m');
+        key('g', true); next(); next();
         assert(screen().includes('MAIN-1'));
     }
 });
@@ -205,6 +216,8 @@ test('color selectors identify an inherited field and stage only the selected ch
         const state = fixture(language), editor = state.editor;
         const key = (key: string, ctrl = false) => state.key({ key, ctrl }, 64, 18);
         const screen = () => plain(state, 64, 18).join('\n');
+        state.preview = { sample: true, main: ['COLOR-1', 'COLOR-2', 'COLOR-3'].map(name => [paint(name)]), subagents: [] };
+        editor.shortcuts.snapshot.bindings = { 'preview-row': 'J', 'apply-color': 'J' };
         key('e', true);
         const id = editor.detail!.id;
         for (const field of ['foreground', 'background'] as const) {
@@ -212,9 +225,18 @@ test('color selectors identify an inherited field and stage only the selected ch
             key('return');
             assert(screen().includes(t('colors.' + field, language) + ' · '));
             assert(screen().includes(t('colors.inherit', language)));
+            const hint = t('preview.next_row_hint', language, { key: 'Ctrl+N' });
+            assert(screen().includes(hint));
+            key('n', true);
+            assert(screen().includes('COLOR-2') && !screen().includes('COLOR-1'));
+            key('end'); key('up'); key('up'); key('return'); key('u', true); key('j');
+            assert.equal(editor.colors!.input!.value, 'j');
+            assert(!screen().includes(hint) && screen().includes('COLOR-2'));
+            key('g', true); key('home');
+            key('n', true); key('n', true);
             key('down'); key('return');
             if (field === 'foreground') key('g', true);
-            else key('s', true);
+            else key('j');
         }
         assert.equal(editor.instance('main', id)!.options.foreground, null);
         assert.equal(editor.instance('main', id)!.options.background, 'default');

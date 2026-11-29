@@ -276,12 +276,12 @@ export class State {
         }
         if (e.diagnosis) return diagnosisKey(e, event, this.language, size.content.innerWidth, size.content.innerHeight - 1, size.preview.innerHeight);
         if (e.colors) {
-            const message = colorsKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
+            const message = colorsKey(e, event, this.language, body.innerWidth, body.innerHeight - 1, this.preview);
             if (message) this.notice(message);
             return null;
         }
         if (e.alignmentManager) return alignmentsKey(e, event);
-        if (e.groupManager) return groupsKey(e, event);
+        if (e.groupManager) return groupsKey(e, event, this.preview);
         if (e.sources) return sourcesKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
         if (e.profiles) return profilesKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
         if ((event.paste || event.text) && (!this.input || this.input.kind === 'category')) return null;

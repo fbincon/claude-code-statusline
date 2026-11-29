@@ -17,12 +17,12 @@ export function editorPreviewDraft(editor: Editor): Draft {
 }
 
 export function previewRowHint(editor: Editor, preview: PreviewResult | null, language: Language, page: ShortcutContext): string {
-    if (!preview || editor.packageLocked || editor.saveState === 'pending' || !(editor.inDraftView || editor.quick || editor.review))
-        return '';
+    if (!preview || editor.packageLocked || editor.saveState === 'pending' || editor.colors?.input) return '';
     const rows = previewScope(editor) === 'main' ? preview.main : preview.subagents;
     if (rows.length < 2) return '';
-    const context = editor.quick ? 'quick' : editor.review ? reviewShortcutContext(editor.review) : page;
-    const key = editor.shortcuts.hint(context, 'preview-row');
+    const context = editor.quick ? 'quick' : editor.review ? reviewShortcutContext(editor.review) : editor.groupManager ? 'groups'
+        : editor.colors ? 'colors' : editor.inDraftView ? page : null;
+    const key = context && editor.shortcuts.hint(context, 'preview-row');
     return key ? t('preview.next_row_hint', language, { key }) : '';
 }
 

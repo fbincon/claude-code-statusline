@@ -157,8 +157,9 @@ export function frame(state: State, columns: number, rows: number): Frame {
     const sample = samplePreview(e, display, state.preview, state.language, { error: renderMessage(state.previewError ?? '', state.language) });
     const overflow = sample.rows.length > capacity && capacity > 1;
     const next = !state.input && sample.rows.length ? previewRowHint(e, state.preview, state.language, state.shortcutContext) : '';
-    const caption = (next && !overflow ? next + ' · ' : '') + previewTitle + ' · ' +
-        tr('preview.scenario.' + e.previewScenario) + ' · ' + previewWidth(size.preview.innerWidth, e.previewWidth) + 'c';
+    const widthLabel = previewWidth(size.preview.innerWidth, e.previewWidth) + 'c';
+    const details = previewTitle + ' · ' + tr('preview.scenario.' + e.previewScenario);
+    const caption = next && !overflow ? next + ' · ' + widthLabel + ' · ' + details : details + ' · ' + widthLabel;
     canvas.panel(size.preview, caption);
     const count = overflow ? capacity - 1 : capacity;
     if (!sample.rows.length) canvas.content(size.preview, 0, [paint(sample.empty)]);

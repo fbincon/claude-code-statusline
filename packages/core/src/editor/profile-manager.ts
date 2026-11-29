@@ -16,6 +16,7 @@ type Action = 'edit' | 'activate' | 'save' | 'save_bind' | 'rename' | 'delete' |
 type Switch = { target: ConfigTarget; display?: DisplayDraft; from?: string; project?: { root: string | null; profile_id: string | null }; revision?: string; reviewedName?: string | null; sharedCount?: number };
 type Mutation = { kind: 'mutation'; payload: Record<string, unknown>; reviewedRoot?: string };
 type Effect = { kind: 'load' } | { kind: 'switch'; next: Switch; save: boolean } | { kind: 'resolve'; choice: 'saved' | 'retry' } |
+    { kind: 'destination'; choice: 'copy' | 'choose' } |
     Mutation | { kind: 'review-project'; path: string; action: 'bind' | 'unbind'; mutation: Mutation } |
     { kind: 'import'; path: string } | { kind: 'reuse'; path: string } |
     { kind: 'export'; path: string; name: string; display: DisplayDraft; overwrite: boolean };
@@ -208,8 +209,7 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
         if (key === 'enter') {
             const action = options[m.cursor]?.action;
             if (action === 'keep') e.profiles = null;
-            else if (action === 'copy') { m.saveForTarget = true; m.candidate = null; startForm(e, 'save'); }
-            else if (action === 'choose') returnToList(e, false);
+            else if (action === 'copy' || action === 'choose') m.effect = { kind: 'destination', choice: action };
             else if (action === 'saved' || action === 'retry') m.effect = { kind: 'resolve', choice: action };
             else if (action === 'project' && decision.kind === 'saved' && decision.root && decision.observed) {
                 switching(e, { target: { kind: 'project', path: decision.root },
@@ -318,6 +318,14 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
             m.refreshList = false;
             if (copy) startForm(e, 'save');
             m.message = m.uncertain ? text('profiles.review_saved') : null; m.uncertain = false; return;
+        }
+        if (effect.kind === 'destination') {
+            const library = await backend.request('profiles_read');
+            if (!permitted()) return;
+            returnToList(e, false);
+            m.library = library; m.refreshList = false;
+            if (effect.choice === 'copy') { m.saveForTarget = true; startForm(e, 'save'); }
+            return;
         }
         if (effect.kind === 'review-project') {
             const { project_review: project, ...library } = await backend.request('profiles_read', { project_path: effect.path, project_action: effect.action });

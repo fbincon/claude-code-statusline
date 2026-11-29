@@ -33756,6 +33756,33 @@
         "terms": []
       },
       "terms": {}
+    },
+    "361a1d7c896263a8e22836532c29b631d1aa128c30bf44b70ec6bfeb7f09f600": {
+      "key": "sources.partial_value_origin_unknown",
+      "english": "Available value {value} · Freshness {freshness}. Its origin is unknown for this partial result.",
+      "placeholders": [
+        "freshness",
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "sources.partial_value_origin_unknown",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "62627f9eed608572620e4d1db8fe19b8321a7a4edc1818135ad4d5e922c20e04": {
+      "key": "profiles.detached_compact",
+      "english": "No save target · From {name}",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "profiles.detached_compact",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {

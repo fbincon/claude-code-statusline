@@ -69,7 +69,7 @@ if (entry && configDir && (command === 'ui' || command === 'configure' || worker
     const handle = ConfigurationProtocol.prototype.handle;
     ConfigurationProtocol.prototype.handle = function (input: string, diagnostics?: (error: unknown) => void) {
         const { operation, payload } = JSON.parse(input);
-        const detailed = ['apply', 'read', 'profiles_apply', 'sources_apply', 'source_review', 'task_details'].includes(operation);
+        const detailed = ['apply', 'read', 'profiles_apply', 'sources_apply', 'source_review', 'source_draft', 'task_details'].includes(operation);
         record({ operation, phase: 'request', ...(detailed && { payload }) });
         if (operation === 'read' && beforeProjectRead(configDir, bin, payload?.target, record)) {
             record({ operation, phase: 'project-read-dropped' });

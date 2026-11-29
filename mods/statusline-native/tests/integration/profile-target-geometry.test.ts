@@ -21,7 +21,7 @@ for (const [columns, rows] of [[32, 12], [72, 26]] as const) for (const language
       if (request.operation === 'profiles_apply') {
         expect(request.payload.name).toBe('A');
         saved = { name: 'A', id: 'saved-id', display: request.payload.display };
-        return { value: reply({ ...library(), changed: true, bindings: [{ root, profile_id: saved.id }] }) };
+        return { value: reply({ ...library(), changed: true, backup_dir: '/fixture/backup', bindings: [{ root, profile_id: saved.id }] }) };
       }
       const target = request.payload.target;
       if (request.operation === 'read' && saved &&

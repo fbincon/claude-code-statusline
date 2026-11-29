@@ -1,5 +1,5 @@
 import {expect,test} from 'claude-code/testing';
-import {setup,START,RUN,PANE,BASE,readResult,reply,keys,selectSetting,visibleText,previewDraft} from '../fixtures.ts';
+import {setup,START,RUN,PANE,BASE,readResult,reply,keys,selectSetting,visibleText,previewDraft,presentation} from '../fixtures.ts';
 import type {ProfilesResult,ResolvedConfiguration} from '../../lib/generated-contracts.ts';
 import {LANGUAGES,t} from '../../lib/i18n/index.ts';
 
@@ -56,12 +56,14 @@ test('a native 32×12 dirty switch shows the next scheme and cancels on Enter', 
   await ui.unmount();
 });
 
-test('native 32×12 retains a deleted editing target and Save opens the choice to keep a new copy', { timeoutMs: 20000 }, async ($, on) => {
+for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [[32, 12], [72, 26]] as const)
+test(`native ${columns}×${rows} ${language} retains a deleted editing target and chooses a new scheme on Save`, { timeoutMs: 20000 }, async ($, on) => {
   const f = setup(on);
-  const language = 'zh-CN';
   f.store.uiLanguage = language;
+  f.store.shortcuts.bindings = { save: 'Z' };
+  const originalName = 'Review-Me';
   const library: ProfilesResult = { version: 1, revision: '1'.repeat(64), bindings: [],
-    profiles: [{ id: 'original', name: 'Old', display: BASE.display }] };
+    profiles: [{ id: 'original', name: originalName, display: BASE.display }] };
   f.behavior.process = (request, next) => {
     const payload = request.payload;
     if (request.operation === 'profiles_read') return { value: reply(library) };
@@ -85,9 +87,11 @@ test('native 32×12 retains a deleted editing target and Save opens the choice t
     return next();
   };
   await $.session.start(START); await $.command.run(RUN);
-  const ui = await $.ui.mount(PANE);
-  await ui.resize({ columns: 32, rows: 12 });
-  const select = { key: 'o', ctrl: true };
+  const ui = await $.ui.mount({ ...PANE, viewport: { columns, rows: rows + 6 },
+    props: { ...PANE.props, bodyColumns: columns, scroll: { offset: 0, bodyRows: rows } } });
+  const measured = await presentation(ui);
+  expect([measured.columns, measured.rows, measured.displayColumns, measured.displayRows]).toEqual([columns, rows, columns, rows]);
+  const select = { key: 'o', ctrl: true } as const;
   await keys(ui, select, 'down','return','return','d', select, 'down','return','down','down','down','return');
   await keys(ui, 'return');
   expect(library.profiles.length).toBe(1);
@@ -96,9 +100,14 @@ test('native 32×12 retains a deleted editing target and Save opens the choice t
   expect(await visibleText(ui)).toContain(t('profiles.resolve_title', language));
   await keys(ui, 'return');
   const retained = await visibleText(ui);
+  expect(retained).toContain(originalName);
+  expect(retained).toContain(t(columns === 32 ? 'profiles.detached_compact' : 'profiles.detached_target', language, { name: originalName }));
   expect(retained).toContain(t('profiles.choose_save_target', language));
-  expect(retained).toContain('Old');
-  await keys(ui, 'd','s');
+  expect(retained).toContain('Z');
+  const text = retained.replace(/\s/gu, '');
+  expect(['native.ui.client.draw.click_body_short', 'native.ui.client.draw.click_region_for_keys'].some(key =>
+    text.includes(t(key, language, { escape: 'Esc' }).replace(/\s/gu, '')))).toBe(true);
+  await keys(ui, 'd','z');
   expect(await visibleText(ui)).toContain(t('profiles.resolve_title', language));
   expect(f.calls.some(c => c.operation === 'apply')).toBe(false);
   await keys(ui, 'down','return','K','e','p','t','return','up','return');

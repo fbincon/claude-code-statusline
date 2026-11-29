@@ -50,6 +50,28 @@ test('configured lists share toggle keys and keep their own save bindings', () =
     }
 });
 
+test('group and color paging preserve existing color apply bindings even when both actions use the same key', () => {
+    for (const surface of ['terminal', 'native'] as const) {
+        for (const [bindings, group, color, apply] of [
+            [{}, 'Ctrl+N', 'Ctrl+N', 'Ctrl+S'],
+            [{ 'preview-row': 'J', 'apply-color': 'M' }, 'J', 'J', 'M'],
+            [{ 'preview-row': 'J', 'apply-color': 'J' }, 'J', 'Ctrl+N', 'J'],
+            [{ 'apply-color': 'Ctrl+N' }, 'Ctrl+N', 'Ctrl+P', 'Ctrl+N'],
+        ] as const) {
+            assert.equal(shortcutConflict(bindings), null);
+            assert.deepEqual(readShortcutBindings(bindings), { bindings, warning: null });
+            for (const [context, action, label] of [
+                ['groups', 'preview-row', group], ['colors', 'preview-row', color], ['colors', 'apply-color', apply],
+            ] as const) {
+                assert.equal(shortcutHint(surface, context, bindings, action), label);
+                const event = { key: label.at(-1)!.toLowerCase(), ctrl: label.startsWith('Ctrl+') };
+                assert.equal(resolveShortcut(surface, context, event, bindings), action);
+                assert.equal(resolveShortcut(surface, context, { ...event, text: true }, bindings), null);
+            }
+        }
+    }
+});
+
 test('terminal Settings reserve Enter and use the active save binding', () => {
     const remapped = { save: 'Z' };
     for (const context of ['settings', 'numeric-settings', 'refresh-settings'] as const) {

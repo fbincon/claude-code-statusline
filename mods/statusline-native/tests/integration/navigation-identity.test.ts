@@ -12,10 +12,13 @@ for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [
   test(`Native ${language} ${columns}×${rows} follows visible keys and identifies group and color targets`, { timeoutMs: 20000 }, async ($, on) => {
     const fixture = setup(on);
     fixture.store.uiLanguage = language;
-    fixture.store.shortcuts = { ...fixture.store.shortcuts, bindings: { 'preview-row': 'J', 'add-item': 'M' }, revision: '3'.repeat(64) };
+    const remap = language === 'en';
+    fixture.store.shortcuts = { ...fixture.store.shortcuts, bindings: {
+      'add-item': 'M', ...(remap ? { 'preview-row': 'J', 'apply-color': 'J' } : {}),
+    }, revision: '3'.repeat(64) };
     const span = (text: string) => [{ text, bold: false, foreground: null, background: null }];
     fixture.behavior.process = (request, next) => request.operation === 'preview'
-      ? { value: reply({ sample: true, main: ['MAIN-1', 'MAIN-2', 'MAIN-3', 'MAIN-4'].map(span), subagents: [span('AGENT-1')] }) } : next();
+      ? { value: reply({ sample: true, main: ['MAIN-1', 'MAIN-2', 'MAIN-3', 'MAIN-4'].map(span), subagents: ['AGENT-1', 'AGENT-2'].map(span) }) } : next();
     await $.session.start(START);
     await $.command.run(RUN);
     const ui = await $.ui.mount(pane);
@@ -27,11 +30,16 @@ for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [
       return nodeText(projected.frame, index);
     };
     const sample = () => region('preview-region'), content = () => region('content-region');
-    const hint = t('preview.next_row_hint', language, { key: 'J' });
+    const next = remap ? { key: 'j' } as const : { key: 'n', ctrl: true } as const;
+    const hint = t('preview.next_row_hint', language, { key: remap ? 'J' : 'Ctrl+N' });
     expect(await sample()).toContain(hint);
-    await keys(ui, 'j');
+    await keys(ui, next);
     expect(await sample()).toContain('MAIN-2');
     expect(await sample()).not.toContain('MAIN-1');
+    await keys(ui, { key: 'w', ctrl: true }, next, next);
+    expect(await sample()).toContain(hint);
+    expect(await sample()).toContain(columns < 40 ? '32c' : '40c');
+    expect(await sample()).toContain('MAIN-4');
     await keys(ui, '/', 'zz-miss');
     expect(await content()).toContain(t('catalog.search.confirm_catalog', language, { enter: 'Enter', key: 'M' }));
     expect(await sample()).not.toContain(hint);
@@ -41,21 +49,45 @@ for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [
     expect(await content()).toContain(t('catalog.search.open_catalog', language, { key: 'M' }));
     await keys(ui, 'm');
     expect(await content()).toContain(t('composition.picker', language));
-    await keys(ui, back, back, { key: 'b', ctrl: true }, 'return');
-    expect(await sample()).toContain(t('preview.group_scope', language, { scope: t('composition.groups.subagent', language) }));
+    await keys(ui, back, back, { key: 'b', ctrl: true });
+    expect(await sample()).toContain(hint);
+    expect(await sample()).toContain('MAIN-1');
+    await keys(ui, next, next, next, 'return');
+    expect(await content()).toContain(t('composition.groups.subagent', language));
     expect(await sample()).toContain('AGENT-1');
     expect(await sample()).not.toContain('MAIN-1');
+    expect(await sample()).toContain(hint);
+    await keys(ui, next);
+    expect(await sample()).toContain('AGENT-2');
+    expect(await sample()).not.toContain('AGENT-1');
+    await keys(ui, 'return');
+    expect(await sample()).toContain('MAIN-4');
+    expect(await sample()).not.toContain('MAIN-1');
+    await keys(ui, 'return');
+    expect(await sample()).toContain('AGENT-2');
     await keys(ui, 'end', 'return', 'end', 'return');
     expect(previewDraft(fixture).display.subagents.groups).toHaveLength(1);
     expect(previewDraft(fixture).display.groups).toHaveLength(0);
     expect(fixture.store.draft.display.subagents.groups).toHaveLength(0);
     await keys(ui, back, { key: 'e', ctrl: true });
+    const colorNext = { key: 'n', ctrl: true } as const;
+    const colorHint = t('preview.next_row_hint', language, { key: 'Ctrl+N' });
+    const applyColor = remap ? { key: 'j' } as const : { key: 's', ctrl: true } as const;
     for (const field of ['foreground', 'background'] as const) {
       await selectSetting(ui, 'item:' + field);
       await keys(ui, 'return');
       expect(await content()).toContain(t('colors.' + field, language) + ' · ');
       expect(await content()).toContain(t('colors.inherit', language));
-      await keys(ui, 'down', 'return', field === 'foreground' ? back : { key: 's', ctrl: true });
+      expect(await sample()).toContain(colorHint);
+      await keys(ui, colorNext);
+      expect(await sample()).toContain('MAIN-2');
+      expect(await sample()).not.toContain('MAIN-1');
+      await keys(ui, 'end', 'up', 'up', 'return', { key: 'u', ctrl: true }, 'j');
+      expect(await content()).toContain('j');
+      expect(await sample()).not.toContain(colorHint);
+      expect(await sample()).toContain('MAIN-2');
+      await keys(ui, back, 'home', colorNext, colorNext, colorNext);
+      await keys(ui, 'down', 'return', field === 'foreground' ? back : applyColor);
     }
     const item = previewDraft(fixture).display.instances[0]!;
     expect(item.options.background).toBe('default');

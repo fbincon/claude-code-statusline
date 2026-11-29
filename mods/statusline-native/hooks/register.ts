@@ -6,7 +6,7 @@ import { diagnosisRequest, receiveDiagnosis, receiveDiagnosisFailure } from '../
 import { previewWidth } from '../lib/editor/preview-settings.ts';
 import { editorPreviewDraft } from '../lib/editor/preview-view.ts';
 import { defaultShortcuts } from '../lib/editor/shortcut-settings.ts';
-import { performSourceAction, closeSources, closeSourceDraft } from '../lib/editor/source-manager.ts';
+import { performSourceAction, closeSources, closeSourceDraft, type SourceBackend } from '../lib/editor/source-manager.ts';
 import { SOURCE_MAX_BACKOFF_MS, sourceObservationTarget } from '../lib/editor/source-observation.ts';
 import { taskViewer, taskViewerView, taskViewerKey, replaceTaskField, receiveTask, taskReadFailure, taskIdentityHelp, type TaskViewer } from '../lib/editor/task-viewer.ts';
 import { receivePreset } from '../lib/editor/quick-setup.ts';
@@ -173,7 +173,13 @@ function followSource($: EngineInterface, state: Session, options: PluginOptions
   });
 }
 
-function discard(state: Session): void {
+async function discard($: EngineInterface, state: Session, options: PluginOptions): Promise<void> {
+  const editor = state.view.editor;
+  if (editor && !editor.packageLocked && (editor.sources || editor.sourceDraftRegistered)) {
+    const backend: SourceBackend = { request: (operation, payload) => callBackend($, options, operation, payload) };
+    await closeSources(editor, backend);
+    await closeSourceDraft(editor, backend);
+  }
   state.previewTimer?.cancel();
   state.previewTimer = null;
   state.diagnosisTimer?.cancel();state.diagnosisTimer=null;
@@ -213,8 +219,7 @@ async function load(
   options: PluginOptions,
 ) {
   if (state.view.editor?.packages) await closePackage(state.view.editor.packages,{request:(operation,payload)=>callBackend($,options,operation,payload),control:(control,operation,payload)=>callBackend($,options,operation,payload,control)});
-  if (state.view.editor?.sources && !state.view.editor.packageLocked) {await closeSources(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});await closeSourceDraft(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});}
-  discard(state);
+  await discard($, state, options);
   const opening = state.epoch;
   setMessage(state.view, "busy", localizedText("native.hooks.register.loading_configuration"));
   $.ui.invalidate('ui.render');
@@ -552,10 +557,9 @@ async function close($: EngineInterface, state: Session, options: PluginOptions)
   }
   try {
     if (state.view.editor?.packages) await closePackage(state.view.editor.packages,{request:(operation,payload)=>callBackend($,options,operation,payload),control:(control,operation,payload)=>callBackend($,options,operation,payload,control)});
-  if (state.view.editor?.sources && !state.view.editor.packageLocked) {await closeSources(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});await closeSourceDraft(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});}
     await $.ui.close({ id: PANE });
     const open = await $.ui.panes();
-    if (!open.some((p) => p.id === PANE)) discard(state);
+    if (!open.some((p) => p.id === PANE)) await discard($, state, options);
   } catch (failure) {
     setMessage(state.view, "error", failureMessage(failure));
     $.ui.invalidate('ui.render');
@@ -862,8 +866,7 @@ export const register: Register = (on, options) => {
     await startTaskDetails($, taskDetails, options);
     state.ownsCommand = false;
     if (state.view.editor?.packages) await closePackage(state.view.editor.packages,{request:(operation,payload)=>callBackend($,options,operation,payload),control:(control,operation,payload)=>callBackend($,options,operation,payload,control)});
-  if (state.view.editor?.sources && !state.view.editor.packageLocked) {await closeSources(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});await closeSourceDraft(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});}
-    discard(state);
+    await discard($, state, options);
     const open = await $.ui.panes();
     if (open.some((p) => p.id === PANE)) {
       await $.ui.close({ id: PANE });
@@ -901,10 +904,9 @@ export const register: Register = (on, options) => {
       return { deny: state.view.error };
     }
     if (state.view.editor?.packages) await closePackage(state.view.editor.packages,{request:(operation,payload)=>callBackend($,options,operation,payload),control:(control,operation,payload)=>callBackend($,options,operation,payload,control)});
-  if (state.view.editor?.sources && !state.view.editor.packageLocked) {await closeSources(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});await closeSourceDraft(state.view.editor,{request:(operation,payload)=>callBackend($,options,operation,payload)});}
     const result = await next(e);
     const open = await $.ui.panes();
-    if (!open.some((p) => p.id === PANE)) discard(state);
+    if (!result.deny && !open.some((p) => p.id === PANE)) await discard($, state, options);
     return result;
   });
 

@@ -101,9 +101,14 @@ test('a completed refresh without a value labels the retained value and its obse
         const noPrior = { ...report, last_success: null, view: { ...report.view, value: null, observed_at: null } };
         assert(!sourceObservationLines(noPrior, job, language).includes(lines[1]!));
         for (const value of [0, false, '']) {
-            const partial = { ...report, view: { ...report.view, state: 'partial' as const, reason: 'partial', value } };
-            assert.equal(sourceObservationLines(partial, { ...job, reason: 'partial' }, language)[0],
-                t('sources.observed_value', language, { value: value === '' ? '""' : String(value), freshness: t('sources.reason.current', language) }));
+            const partial = { ...report, view: { ...report.view, state: 'partial' as const, reason: 'partial', value,
+                value_origin: 'current' as const } };
+            const available = t('sources.observed_value', language, { value: value === '' ? '""' : String(value), freshness: t('sources.reason.current', language) });
+            assert.equal(sourceObservationLines(partial, { ...job, reason: 'partial' }, language)[0], available);
+            assert.equal(sourceObservationLines(partial, { ...job, state: 'cancelled', reason: 'cancelled' }, language)[1], available);
+            const legacy = { ...partial, view: { ...partial.view, value_origin: undefined } };
+            assert.equal(sourceObservationLines(legacy, { ...job, reason: 'partial' }, language)[0],
+                t('sources.partial_value_origin_unknown', language, { value: value === '' ? '""' : String(value), freshness: t('sources.reason.current', language) }));
         }
     }
 });

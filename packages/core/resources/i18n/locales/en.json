@@ -2815,5 +2815,7 @@
   "profiles.choose_save_target": "choose save target",
   "profiles.receipt_missing_scheme": "The save response did not identify scheme {name}.",
   "sources.bound_choose_target": "Bound {component} in draft. Registry link saved. {save} chooses where to save the display.",
-  "sources.unbound_choose_target": "Unbound {component} in draft. Registry link kept. {save} chooses where to save the display."
+  "sources.unbound_choose_target": "Unbound {component} in draft. Registry link kept. {save} chooses where to save the display.",
+  "sources.partial_value_origin_unknown": "Available value {value} · Freshness {freshness}. Its origin is unknown for this partial result.",
+  "profiles.detached_compact": "No save target · From {name}"
 }

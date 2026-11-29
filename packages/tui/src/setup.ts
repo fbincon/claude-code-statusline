@@ -9,6 +9,7 @@ import { colorCapacity } from './session.js';
 import { Canvas, ansiFrame, paintLine, safe } from './drawing/canvas.js';
 import { paint } from './theme.js';
 import { shortcuts, type Hint } from './drawing/shortcuts.js';
+import { canvasSize } from './layout.js';
 
 export interface SetupAdapter {
     preset(draft: Draft, id: string): Draft;
@@ -40,8 +41,9 @@ function setupPage(state: SetupState, adapter: SetupAdapter, columns: number, ro
     return { draft, previewRows, bottom, viewport, menu, lines };
 }
 
-export function setupFrame(state: SetupState, adapter: SetupAdapter, columns: number, rows: number, colors = colorCapacity()): string {
-    const canvas = new Canvas(columns, rows), tr = (key: string) => t('setup.' + key, state.language);
+export function setupFrame(state: SetupState, adapter: SetupAdapter, terminalColumns: number, terminalRows: number, colors = colorCapacity()): string {
+    const canvas = new Canvas(terminalColumns, terminalRows), { columns, rows } = canvas;
+    const tr = (key: string) => t('setup.' + key, state.language);
     canvas.line(0, tr('title'), true);
     if (columns < 64 || rows < 18) {
         canvas.line(2, tr('small'));
@@ -90,8 +92,9 @@ export async function runSetup(state: SetupState, adapter: SetupAdapter, options
     return terminal<SetupEffect>({
         ready: capability => { colors = capability.colors; },
         draw: (columns, rows) => setupFrame(state, adapter, columns, rows, colors),
-        key: (event, columns, rows) => {
+        key: (event, terminalColumns, terminalRows) => {
             if (event.paste || event.text || event.meta) return null;
+            const { columns, rows } = canvasSize(terminalColumns, terminalRows);
             const key = event.ctrl&&['v','w','n'].includes(event.key)?({'v':'preview-scenario','w':'preview-width','n':'preview-next'}[event.key]!) : event.ctrl && event.key === 'c' ? 'interrupt' : event.ctrl && event.key === 'g' ? 'cancel' : event.ctrl ? '' : event.key;
             if ((columns < 64 || rows < 18) && !['escape','cancel','interrupt'].includes(key)) return null;
             const viewport = key === 'pageup' || key === 'pagedown' ? setupPage(state, adapter, columns, rows).viewport : undefined;
