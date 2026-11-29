@@ -2,6 +2,16 @@
 
 **English** | [简体中文](CHANGELOG.zh-CN.md)
 
+## 3.18.0 — 2026-11-30
+
+- Enable or disable components directly in the catalog and choose a specific copy when a type has multiple instances.
+- Navigate version, installation, settings, shortcuts, and component search with clearer controls.
+- Review the current Profile or project save target and preserve newer external source observations.
+- Keep eligible subagent rows stable through refresh and confirmation, and show verified resumed durations and relative directories.
+- Retain AgentRow integration ownership during recovery and reduce repeated subagent rendering work.
+- Upgrade with display schema 17, editor protocol 33 and shortcut preferences schema 1.
+- Published on npm, GitHub and Gitee on 2026-11-30. [Release notes](docs/releases/v3.18.0.md) · [Delivery record](docs/development/history/deliveries/v3-18-0.md#final-release).
+
 ## 3.17.0 — 2026-11-28
 
 - Render custom subagent lines through the AgentRow Mod or the compatible Claude Code command callback.
