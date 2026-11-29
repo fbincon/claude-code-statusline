@@ -469,7 +469,9 @@ claude-statusline config set subagent-row-limit 6
 claude-statusline config set subagent-task-max-width 48
 ```
 
-subagent-visibility 接受 all/running。行数／任务宽度接受 none 恢复默认；行数 0 隐藏全部自定义行。隐藏 completed 不隐藏失败。筛选与限制沿用宿主输入顺序，对隐藏 ID 输出空内容；省略 ID 会恢复宿主默认行。
+`subagent-visibility` 接受 `all` 或 `running`。行数和任务宽度设为 `none` 时恢复默认值。行数上限为 `0` 时隐藏 Claude Statusline 管理的全部自定义行。
+
+设置正整数上限后，AgentRow Mod 先为符合条件的顶层任务分配名额，再为嵌套任务分配。`subagent-hide-completed` 关闭时，成功完成的任务可以使用其他合格行剩下的名额。选中的行仍按宿主顺序显示。顶层行占满名额时，打开父代理也可能看不到子行。[子代理行规则](reference/cli.zh-CN.md#子-agent-行与三种作用域)
 
 ### 预设与可移植配置
 
