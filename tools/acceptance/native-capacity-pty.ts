@@ -839,7 +839,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             const appliesBeforeCustom = applyRequests();
             await runExternal('terminal-custom', async (tty, wait) => {
                 await wait(customSave);
-                await wait('Y search');
+                await wait('the remapped Search key is shown beside the terminal search field', text => text.split('\n').some(line =>
+                    line.includes(terminalFilter) && line.includes('Y ' + t('ui.hints.edit', language))));
                 await wait(customClose);
                 tty.send('yz');
                 await wait('terminal search treats Z as input with a caret on the trailing blank', (_text, screen) => screen.buffer.some(row => {

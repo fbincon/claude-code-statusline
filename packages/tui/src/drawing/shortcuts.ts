@@ -234,7 +234,7 @@ function pageFooter(state: State): EditorFooter {
         const selected = e.listContext(state.scope).selected;
         return {
             actions: [...(selected ? [hint('Enter/Space', 'add_enable')] : []), hint('Ctrl+G/Esc', 'back'), saveAndExit('picker')],
-            help: [...(selected ? [hint('↑↓', 'select')] : []), hint(keys.hint('picker', 'search'), 'search'),
+            help: [...(selected ? [hint('↑↓', 'select')] : []),
                 hint(keys.hint('picker', 'category'), 'category'), hint('Ctrl+U', 'clear'),
                 ...(selected ? [hint(keys.hint('picker', 'item-details'), 'details')] : [])],
         };
@@ -264,8 +264,12 @@ function pageFooter(state: State): EditorFooter {
         return { actions, primaryActions, help };
     }
     const filtered = e.filtered(state.scope), selected = e.listContext(state.scope).selected;
-    const help = [hint('Tab', 'page'), ...(selected ? [hint('↑↓', 'select'), hint(keys.aliases(context, 'toggle-item'), 'toggle')] : []),
-        hint(keys.hint(context, 'search'), 'search')];
+    const help: Hint[] = [hint('Tab', 'page')];
+    if (selected) {
+        const select = t('ui.hints.select', state.language);
+        const toggle = t('ui.hints.toggle', state.language);
+        help.push(['↑↓', select, clip(select, 8)], [keys.aliases(context, 'toggle-item'), toggle, clip(toggle, 8)]);
+    }
     if (filtered) help.push(hint('Ctrl+G', 'clear_filters', 'clear_filters_short'));
     help.push(hint(keys.hint(context, 'category'), 'category'));
     if (selected) {
@@ -293,8 +297,10 @@ export function catalogSearchRow(state: State, width: number, visibleHelp: reado
     const context = state.shortcutContext;
     const keys = e.shortcuts;
     const categoryName = tr('catalog.categories.' + category);
+    const categoryKey = keys.hint(context, 'category');
+    const shortCategory = clip(categoryName, 8);
     const edit: Hint = [keys.hint(context, 'search'), tr('ui.hints.edit')];
-    const controls: Hint[] = [[keys.hint(context, 'category'), categoryName, clip(categoryName, 8)]];
+    const controls: Hint[] = [[categoryKey, categoryName, shortCategory]];
     const visible = new Set(visibleHelp.filter(span => span.bold).map(span => span.text));
     if (e.adding) {
         if (search && !visible.has('Ctrl+U')) controls.push(['Ctrl+U', tr('ui.hints.clear')]);
@@ -308,11 +314,16 @@ export function catalogSearchRow(state: State, width: number, visibleHelp: reado
     if (selected && !visible.has(details))
         controls.push([details, tr(e.adding ? 'ui.hints.details' : 'ui.hints.item_format'), tr('ui.hints.format')]);
 
-    const value = search || tr('ui.drawing.type_to_search');
+    const placeholder = tr('ui.drawing.type_to_search');
+    const value = search || placeholder;
     const separator = ' · ';
     const sideWidth = fieldWidth - displayWidth(separator);
-    const reserve = Math.min(displayWidth(value), Math.floor(width / 2), sideWidth - displayWidth(edit.join(' ')));
-    const side = shortcuts([edit, ...controls], sideWidth - reserve, 1);
+    const editWidth = displayWidth(edit.join(' '));
+    const categoryWidth = displayWidth(separator + categoryKey + ' ' + shortCategory);
+    const alongsideCategory = sideWidth - editWidth - categoryWidth;
+    const preferredWidth = Math.min(displayWidth(value), Math.floor(width / 2));
+    const reserve = Math.min(preferredWidth, sideWidth - editWidth, Math.max(displayWidth(placeholder), alongsideCategory));
+    const side = shortcuts([edit, ...controls], sideWidth - reserve, 2);
     const valueWidth = side.length ? sideWidth - displayWidth(side.map(span => span.text).join('')) : fieldWidth;
     const sideKeys = new Set(side.filter(span => span.bold).map(span => span.text));
     return {

@@ -360,13 +360,13 @@ test('the search field and essential list controls stay visible in every languag
             e.page = page;
             for (const category of e.categories(state.scope)) {
                 e.chooseCategory(state.scope, category);
-                for (const query of ['', 'model']) {
+                for (const query of ['', 'model', 'model'.padEnd(80)]) {
                     state.search(query);
                     const { rows } = frame(state, 64, 18);
                     const keys = (row: number) => rows[row]!.filter(span => span.bold).map(span => span.text);
                     const label = [language, page, category, query].join(' / ');
                     const field = rows[3]!.map(span => span.text).join('');
-                    const value = query || t('ui.drawing.type_to_search', language);
+                    const value = query.trimEnd() || t('ui.drawing.type_to_search', language);
                     assert.ok(field.startsWith(t('catalog.search.field', language) + ' [' + value), label);
                     assert.ok(field.includes(']'), label);
                     assert.ok(field.includes('/ ' + t('ui.hints.edit', language)), label);
