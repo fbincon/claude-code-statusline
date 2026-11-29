@@ -62,7 +62,7 @@ test('remapped terminal search accepts bound characters and Esc retains its guar
         bindings: { save: 'Z', search: 'Y', close: 'M' }, expected_revision: null,
     });
     f.state.notice('An unrelated message');
-    assert.match(text(f.state, 64, 18), /Y search/);
+    assert.match(text(f.state, 64, 18).split('\n')[3]!, /Y edit/u);
     assert.ok(text(f.state, 64, 18).includes('M/Esc ' + tMessage('ui.hints.close', 'en')));
     assert.deepEqual(f.keys('z'), ['save']);
     assert.equal(f.e.search.main, '');
@@ -74,7 +74,7 @@ test('remapped terminal search accepts bound characters and Esc retains its guar
     assert.equal(f.e.search.main, 'x');
     f.keys({ key: 'g', ctrl: true }, { key: 'a', ctrl: true });
     assert.equal(f.e.adding, true);
-    assert.match(text(f.state, 64, 18), /Y search/);
+    assert.match(text(f.state, 64, 18).split('\n')[3]!, /Y edit/u);
     f.keys('y', 'z');
     assert.equal(f.e.listContext('main').search, 'z');
     assert.deepEqual(f.keys('escape', 'escape'), [null, null]);

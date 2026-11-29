@@ -3,6 +3,7 @@ import { editorPreviewDraft, previewRowHint, samplePreview } from '@fbincon/stat
 import { diagnosisOutput } from '@fbincon/statusline-core/editor/diagnosis-view';
 /** External-editor frame composition. Existing drawing exports remain stable. */
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
+import { clipSpans } from '@fbincon/statusline-core/terminal/spans';
 import { targetLabel } from '@fbincon/statusline-core/editor/profile-manager';
 import { EDITOR_PAGES } from '@fbincon/statusline-core/editor/draft';
 import { usesFullEditorBody } from '@fbincon/statusline-core/editor/navigation';
@@ -14,7 +15,7 @@ import { paint, heading } from './theme.js';
 import { Canvas, paintLine, type Frame } from './drawing/canvas.js';
 import { drawPage } from './drawing/pages.js';
 import { contentTitle } from './drawing/presentation.js';
-import { footer, notice, shortcuts } from './drawing/shortcuts.js';
+import { catalogSearchRow, footer, notice, shortcuts } from './drawing/shortcuts.js';
 import {
     SHORTCUT_PANEL_MIN_COLUMNS, SHORTCUT_PANEL_MIN_ROWS, shortcutPanelFits, shortcutPanelView,
 } from '@fbincon/statusline-core/editor/shortcut-settings';
@@ -113,21 +114,23 @@ export function frame(state: State, columns: number, rows: number): Frame {
                     : 'adjust_display_and_tool_refresh_settings'));
     const { actions, help, primaryActions } = footer(state);
     const visibleHelp = shortcuts(help, canvas.columns);
+    const status = notice(state, canvas.columns);
+    const search = !reportPage && catalogSearchRow(state, canvas.columns, visibleHelp);
     if (!reportPage) {
-        const list = !state.form && !state.input && e.inDraftView && e.saveState === 'idle';
-        const visibleKeys = visibleHelp.filter(span => span.bold).map(span => span.text);
-        const add = e.shortcuts.hint('list', 'add-item');
-        const format = e.shortcuts.hint('list', 'item-details');
-        const start = list ? shortcuts([
-            ...(visibleKeys.includes(e.shortcuts.hint('list', 'add-item', 'copy-item', 'remove-item'))
-                ? [] : [[add, tr('ui.hints.catalog')] as const]),
-            ...(!e.listContext(state.scope).selected || visibleKeys.includes(format)
-                ? [] : [[format, tr('ui.hints.item_format'), tr('ui.hints.format')] as const]),
-        ], canvas.columns) : [];
-        canvas.put(1, 0, start.length ? start : [paint(description)]);
+        const message = search && status.length ? status : pickerNotice ? [paint(description)] : [];
+        const separator = ' · ';
+        const messageWidth = displayWidth(message.map(span => span.text).join(''));
+        const saveNotice = state.localized.message?.key.startsWith('editor.');
+        const reserve = saveNotice ? messageWidth : Math.min(messageWidth, Math.floor(canvas.columns / 3));
+        const gap = message.length ? displayWidth(separator) : 0;
+        const controls = search ? shortcuts(search.remaining, canvas.columns - reserve - gap) : [];
+        const top = message.length && controls.length
+            ? [...clipSpans(message, canvas.columns - displayWidth(controls.map(span => span.text).join('')) - gap), paint(separator), ...controls]
+            : [...message, ...controls];
+        canvas.put(1, 0, top.length ? top : [paint(description)]);
         drawTabs(canvas, state.language, e.page, 2);
     }
-    canvas.put(reportPage ? 1 : 3, 0, notice(state, canvas.columns, visibleHelp));
+    canvas.put(reportPage ? 1 : 3, 0, search ? search.spans : status);
     const summaryLine = typeof summary === 'string' ? { text: summary } : summary;
     const summaryHints = state.form && !e.diagnosis && !e.packages && !e.taskViewer && !e.profiles && !e.sources && !e.groupManager && !e.alignmentManager && !e.explanation && !e.quick && !e.review && e.guidanceScroll === null
         ? shortcuts([['↑↓', tr('ui.hints.select')]], panel.innerWidth - displayWidth(summaryLine.text + ' · '))

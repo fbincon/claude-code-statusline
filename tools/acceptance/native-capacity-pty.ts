@@ -154,6 +154,7 @@ function caseData(name: string): any {
 }
 const failures = /props serializes to more than|a tree serializing to more than|too many nodes|too deep|a hook returned a tree that does not validate|instance unmounted|returned a tree that does not validate/u;
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const searchRemaps = { category: '?', 'item-details': 'Ctrl+F', 'add-item': 'Ctrl+E' } as const;
 function assertShortcutHelp(screen: Capture): void {
     const lines = screen.buffer.map(row => row.map(cell => cell.data).join(''));
     const top = lines.findIndex(line => /[┌╭]─ Keyboard shortcuts ─/u.test(line));
@@ -237,7 +238,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     let legacyShortcuts: { bytes: Buffer; mode: number } | undefined;
     if (action === 'editor-shortcuts') {
         record(shortcutPath, {
-            schema_version: 1, bindings: { close: 'M', search: 'Y', undo: 'Ctrl+Z', redo: 'U', 'reload-profiles': 'Ctrl+D', 'reload-sources': 'Ctrl+X' },
+            schema_version: 1,
+            bindings: { close: 'M', search: 'Y', ...searchRemaps, undo: 'Ctrl+Z', redo: 'U', 'reload-profiles': 'Ctrl+D', 'reload-sources': 'Ctrl+X' },
         });
         legacyShortcuts = { bytes: fs.readFileSync(shortcutPath), mode: fs.statSync(shortcutPath).mode };
     } else if (action === 'shortcut-preset') {
@@ -299,7 +301,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         if (fs.existsSync(hostLog)) {
             const log = fs.readFileSync(hostLog, 'utf8');
             assert(!failures.test(log), 'Host refused a presentation');
-            if (audit) assert(!/\[API REQUEST\]/u.test(log), 'The UI journey submitted a model request');
+            if (audit || pickerSave || pickerDiscard || action === 'editor-shortcuts')
+                assert(!/\[API REQUEST\]/u.test(log), 'The UI journey submitted a model request');
         }
         return text;
     };
@@ -444,13 +447,16 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await until(text => !text.includes(title) && !text.includes(retry) && !text.includes(close), 'Close dismissed the pane');
             assert(!records().some(row => row.operation === 'apply'), 'Closing applied the draft');
         } else if (pickerSave || pickerDiscard) {
-            const marker = (text: string, value: string) =>
-                text.split('\n').some(line => /›\s+\[/u.test(line) && line.includes('[' + value + ']'));
-            const query = async (id: string) => {
+            const marker = (text: string, value: string, label = '') =>
+                text.split('\n').some(line => /›\s+\[/u.test(line) && line.includes('[' + value + ']') && line.includes(label));
+            const format = t(external ? 'ui.drawing.item_format_2' : 'native.ui.client.draw.item_format', language).trim();
+            const filter = external ? t('catalog.search.field', language) + ' [' : t('native.ui.client.draw.filter', language);
+            const modelCategory = 'Ctrl+F ' + t('catalog.categories.model', language);
+            const modelWithEffort = 'model-with-effort';
+            const editQuery = async (id: string) => {
                 await key('/', 'open search');
                 await key('\x15', 'clear search');
                 await key(id, 'type ' + id);
-                await key('\r', 'accept search');
             };
             for (const scope of ['main', 'subagent'] as const) {
                 if (scope === 'subagent') await key(external ? '\t' : '2', 'switch to subagents');
@@ -465,13 +471,33 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                     configured: 1, unconfigured: catalog.filter(item => item.group === 'model').length - 1,
                 });
                 await until(text => text.includes(totals), 'configured and unconfigured counts visible');
-                await query('model-with-effort');
-                await key('\r', 'toggle the configured model instance with Enter');
-                await until(text => marker(text, ' '), 'configured instance disabled in the draft');
+                const modelLabel = t(`items.${scope}.${modelWithEffort}.label`, language);
+                await editQuery(modelWithEffort);
+                await key('\x05', 'open the selected format with Ctrl+E directly from search');
+                await until(text => text.split('\n').some(line => line.includes(format) && line.includes(modelLabel)), 'the matching item format opened');
+                await key('\x07', 'return from format');
+                await until(text => text.includes(filter + modelWithEffort) && marker(text, 'x', modelLabel), 'query and selected item retained');
+
+                await editQuery(modelWithEffort);
+                if (scope === 'main') {
+                    await key('\x1b[B', 'leave the search field with Down');
+                    await key(' ', 'toggle the configured model instance with Space');
+                } else {
+                    await key('\t', 'leave the search field with Tab');
+                    await key('\r', 'toggle the configured model instance with Enter');
+                }
+                await until(text => text.includes(filter + modelWithEffort) && marker(text, ' ', modelLabel), 'configured instance disabled in the draft');
                 await key(external ? '\x01' : 'a', 'open component catalog');
-                await until(text => text.includes('Component catalog') && text.includes('model-with-effort') && marker(text, '–'), 'inherited search and disabled type');
+                await until(text => text.includes('Component catalog') && text.includes(filter + modelWithEffort) &&
+                    text.includes(modelCategory) && marker(text, '–', modelLabel), 'inherited search, category and disabled type');
                 await key('\r', 'enable the existing instance');
                 await until(text => text.includes('Enabled in draft') && marker(text, 'x'), 'enabled instance reused');
+                await editQuery('model');
+                await until(text => text.includes(filter + 'model') && marker(text, ' '), 'exact catalog match selected while typing');
+                await key('\x1b[B', 'select the next catalog result directly from search');
+                await until(text => marker(text, 'x', modelLabel), 'first Down selects the next catalog result');
+                await key(' ', 'activate the selected catalog result with Space');
+                await until(text => text.includes('Already enabled') && marker(text, 'x', modelLabel), 'catalog Space works after Down without adding a duplicate');
                 await key('\x15', 'clear the catalog search');
                 const modelTypes = catalog.filter(item => item.group === 'model');
                 for (const id of ['effort', 'model']) {
@@ -486,9 +512,10 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 await key('\r', 'activate the enabled type again');
                 await until(text => text.includes('Already enabled') && marker(text, 'x'), 'duplicate prevented');
                 await key('\x07', 'return to the configured list');
-                await until(text => text.includes('Configured components') && text.includes('model-with-effort') && !text.includes('Component catalog'), 'configured filters restored');
+                await until(text => text.includes('Configured components') && text.includes(filter + modelWithEffort) &&
+                    text.includes(modelCategory) && !text.includes('Component catalog'), 'configured filters restored');
                 await key('\x07', 'clear the configured list filters');
-                await until(text => text.includes('All categories') && !text.includes('Filter: model-with-effort'), 'all configured instances visible');
+                await until(text => text.includes('All categories') && !text.includes(filter + modelWithEffort), 'all configured instances visible');
             }
             assert.deepEqual(fs.readFileSync(displayPath), before);
             assert.equal(fs.statSync(displayPath).mode, beforeMode);
@@ -676,6 +703,15 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             const preference = shortcutPath, languageBytes = fs.readFileSync(join(config, 'statusline-ui.json'));
             const settingsPath = join(config, 'settings.json');
             const settingsBytes = fs.readFileSync(settingsPath), settingsMode = fs.statSync(settingsPath).mode;
+            const firstItem = 'model-with-effort', firstLabel = t('items.main.model-with-effort.label', language);
+            const terminalFilter = t('catalog.search.field', language) + ' [';
+            const catalogTitle = t('composition.picker', language);
+            const emptyQuery = 'zz-pty-search-no-match';
+            const emptyHelp = t('catalog.search.confirm_catalog', language, { enter: 'Tab', key: searchRemaps['add-item'] });
+            const formatOpened = (text: string, external: boolean) => {
+                const format = t(external ? 'ui.drawing.item_format_2' : 'native.ui.client.draw.item_format', language).trim();
+                return text.split('\n').some(line => line.includes(format) && line.includes(firstLabel));
+            };
             assert.ok(legacyShortcuts);
             const { bytes: legacy, mode: preferenceMode } = legacyShortcuts;
             const openNativeSettings = async () => {
@@ -737,7 +773,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             assert.equal(fs.statSync(preference).mode, preferenceMode);
             await key('\t\r', 'save shortcut changes');
             await until(text => text.includes('Keyboard shortcuts saved'), 'native shortcut save confirmed');
-            assert.deepEqual(JSON.parse(fs.readFileSync(preference, 'utf8')).bindings, { close: 'M', save: 'Z', search: 'Y' });
+            assert.deepEqual(JSON.parse(fs.readFileSync(preference, 'utf8')).bindings, { close: 'M', save: 'Z', search: 'Y', ...searchRemaps });
             const backupRoot = join(config, 'backups/statusline');
             const shortcutBackup = fs.readdirSync(backupRoot).find(name => name.includes('editor-shortcuts'));
             assert.ok(shortcutBackup);
@@ -775,6 +811,22 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             capture('native-search-caret-end');
             assert.equal(records().filter(row => row.operation === 'apply').length, 0);
             await key('\x07', 'cancel native search');
+            await key('y', 'reopen the remapped native search');
+            await key(firstItem, 'filter to the model component');
+            await key('\x06', 'open item format from search with the remapped Ctrl+F');
+            await until(text => formatOpened(text, false), 'native format opened without Enter');
+            await key('\x07', 'return from the native format');
+            await until(text => text.includes(filterLabel + firstItem), 'native format retained the query');
+            await key('y', 'edit the retained native query');
+            await key('\x15', 'clear the retained native query');
+            await key(emptyQuery, 'type a query with no results');
+            await until(text => text.includes(emptyHelp), 'native empty-result help names Tab and the remapped catalog key');
+            await key('\t', 'return focus to the empty native list');
+            await key('\x05', 'open the remapped native catalog with Ctrl+E');
+            await until(text => text.includes(catalogTitle) && text.includes(filterLabel + emptyQuery), 'native catalog inherited the unmatched query');
+            await key('\x07', 'return to the native configured list');
+            await until(text => text.includes(filterLabel + emptyQuery) && !text.includes(catalogTitle), 'native configured list retained the unmatched query');
+            await key('\x07', 'clear the native query');
             await key('s', 'try previous native save key');
             assert.equal(records().filter(row => row.operation === 'apply').length, 0);
             await key('z', 'use new native save key');
@@ -790,10 +842,26 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 await wait('Y search');
                 await wait(customClose);
                 tty.send('yz');
-                await wait('terminal search treats Z as input with a caret on the trailing blank', (_text, screen) =>
-                    showsInputCaret(screen.buffer[3]!, 0, 'z', 'z', cell => cell.reverse));
+                await wait('terminal search treats Z as input with a caret on the trailing blank', (_text, screen) => screen.buffer.some(row => {
+                    const start = cellColumn(row, terminalFilter + 'z');
+                    return start >= 0 && showsInputCaret(row, start + displayWidth(terminalFilter), 'z', 'z', cell => cell.reverse);
+                }));
                 assert.deepEqual(fs.readFileSync(displayPath), before);
                 tty.send('\x1b');
+                await wait(toggleHint);
+                tty.send('y' + firstItem + '\x06');
+                await wait('terminal format opened from search with remapped Ctrl+F', text => formatOpened(text, true));
+                tty.send('\x07');
+                await wait(terminalFilter + firstItem + ']');
+                tty.send('y\x15' + emptyQuery);
+                await wait(emptyHelp);
+                tty.send('\t\x05');
+                await wait('terminal catalog inherited the unmatched query after Tab and remapped Ctrl+E', text =>
+                    text.includes(catalogTitle) && text.includes(terminalFilter + emptyQuery + ']'));
+                tty.send('\x07');
+                await wait('terminal configured list retained the unmatched query', text =>
+                    text.includes(terminalFilter + emptyQuery + ']') && !text.includes(catalogTitle));
+                tty.send('\x07');
                 await wait(toggleHint);
                 tty.send('\r');
                 await wait('Configure Status Line *');
@@ -853,6 +921,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 await wait('Ctrl+S ' + t('ui.hints.save_and_exit', 'en'));
                 await wait(toggleHint);
                 await wait('› [ ]');
+                tty.send(firstItem);
+                await wait(terminalFilter + firstItem + ']');
                 tty.send('\r');
                 await wait('Configure Status Line *');
                 await wait('› [x]');

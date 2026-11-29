@@ -349,13 +349,14 @@ export class Editor {
     }
   }
 
-  matches(scope: Scope): {item: CatalogItem & {type_id?:string;custom_label?:string|null;ordinal?:number}; match: Match}[] {
+  matches(scope: Scope, onlyId?: string): {item: CatalogItem & {type_id?:string;custom_label?:string|null;ordinal?:number}; match: Match}[] {
     const catalog = new Map(this.catalog(scope).map(item=>[item.id as string,item]));
     const picker = this.picker?.scope === scope;
     const { category, search } = this.listContext(scope);
     const order = picker ? [...catalog.keys()] : this.order[scope];
+    const candidates = onlyId === undefined ? order : order.filter(id => id === onlyId);
     const searching = normalize(search).characters.length > 0;
-    return order.flatMap(id=> {
+    return candidates.flatMap(id=> {
       const node = picker ? undefined : this.instance(scope,id);
       const definition = catalog.get(node?.type_id ?? id);
       if (!definition || (category !== 'all' && definition.group !== category)) return [];

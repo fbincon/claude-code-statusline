@@ -1,6 +1,8 @@
+import type { Scope } from '../contracts/ui.js';
 import type { Editor } from './draft.js';
 import { t, type Language } from '../i18n/messages.js';
 import { hintLine, type EditorLine } from './hints.js';
+import type { TextKey } from './text-input.js';
 
 /** File, confirmation and observation pages give the sample space to the current task. */
 export function usesFullEditorBody(editor: Editor): boolean {
@@ -13,8 +15,25 @@ export function usesFullEditorBody(editor: Editor): boolean {
 export function catalogEmptyLine(editor: Editor, language: Language, editingSearch = false): EditorLine {
     if (editor.adding) return { text: t('catalog.search.no_types', language) };
     const key = editor.shortcuts.hint('list', 'add-item');
-    return editingSearch ? hintLine('catalog.search.confirm_catalog', language, { enter: 'Enter', key })
+    return editingSearch ? hintLine('catalog.search.confirm_catalog', language, { enter: 'Tab', key })
         : hintLine('catalog.search.open_catalog', language, { key });
+}
+
+export function searchDetailsKey(editor: Editor, scope: Scope): string | null {
+  const key = editor.shortcuts.hint(editor.adding ? 'picker' : 'list', 'item-details');
+  const { selected } = editor.listContext(scope);
+  return key.startsWith('Ctrl+') && selected && editor.matches(scope, selected).length > 0 ? key : null;
+}
+
+/** These commands keep the current query and give control to the result list. */
+export function searchHandoff(editor: Editor, scope: Scope, event: TextKey & { shift?: boolean }): 'results' | 'navigate' | 'item-details' | null {
+  if (event.text || event.paste || event.overflow || event.meta || event.shift) return null;
+  if (event.ctrl) {
+    const action = editor.shortcuts.action(editor.adding ? 'picker' : 'list', event);
+    return action === 'item-details' && searchDetailsKey(editor, scope) ? action : null;
+  }
+  if (event.key === 'tab') return 'results';
+  return ['up', 'down', 'pageup', 'pagedown'].includes(event.key) ? 'navigate' : null;
 }
 
 export const SETTING_KEYS = [

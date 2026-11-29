@@ -53,6 +53,8 @@ Tab / Shift+Tab changes pages outside input editing. Page changes and resizing r
 
 Display-editing pages show the draft and `Preview (sample data)` in separate regions, using frames at 64×20 and above and compact separators at 64×18–19. Main, Subagents and the catalog picker show `ON`, `ITEM` and `DESCRIPTION`, with a single line below the list for the selected component’s catalog example. Settings and forms show `OPTION` and `VALUE`. Data sources, task details, version management and file or configuration confirmations use the full content area where applicable. A file diagnosis shows rendered output in its own area. Tab switches between the report and output when there are rows to read.
 
+Main, Subagents and the component catalog show a labeled **Search** field above the list. Brackets mark the query area. Press the displayed shortcut to edit the query. A reverse-video caret marks focus.
+
 In both editors, horizontal dividers mark the groups in **Version and installation**. Enter opens the marked actions and the channel chooser. Going back from details, a review or a confirmation restores the originating row. [Package management](PACKAGE_MANAGEMENT.md#review-from-either-editor)
 
 The footer changes with the current operation. Available keys appear in bold in the footer and in panel instructions. Component lists lead with page, selection and toggle controls. Use the active Save key to save to the selected target and exit the terminal editor. If your draft is waiting for a save target, that key opens the target choices and keeps the draft open. Filtered lists offer a way to clear filters and hide ordering hints. Input fields show accept/cancel and cursor/delete controls, while pickers show selection controls. Opening a field or editing a file path alone does not modify the display draft. Changed configuration text can mark the title before it is accepted.
@@ -65,7 +67,7 @@ Leave a task report or a running job’s status open to follow changes. The acti
 
 At 64×20 and above, frames separate content and preview. Compact panes use titled separators. Active tabs, group headings and selected fields have distinct styles. Save and close controls form a separate group from page controls. Component lists show the catalog shortcut and the selected component's format shortcut. Settings shows H for Claude preferences and A when those preferences are expanded.
 
-Input editing replaces ordinary shortcuts with accept/cancel/clear/delete controls. Busy operations and unknown saves show their applicable controls. Hints wrap as complete key/action pairs. At 32×12, compact descriptions and fewer detail rows preserve the selection, basic operations and a sample preview; secondary hints may be omitted. Resizing recomputes field pages while retaining the selected field and input buffer.
+While editing a component query, the footer shows how to select a result or return to the list. Other input fields show accept, cancel, clear and delete controls. Busy operations and unknown saves show their applicable controls. Hints wrap as complete key/action pairs. At 32×12, compact descriptions and fewer detail rows preserve the selection, basic operations and a sample preview. Resizing recomputes field pages while retaining the selected field and input buffer.
 
 <a id="keyboard-controls"></a>
 
@@ -81,7 +83,7 @@ These tables describe the main editor. Active fields, pickers, reviews and manag
 | Enter / Space | Toggle the selected component in the Main or Subagents list |
 | ↑ / ↓; PgUp / PgDn; Home / End | Select, page, first/last item or field |
 | ← / → | Reorder components and whole groups, or adjust a setting. Clear filters to reorder. |
-| `/`; printable text; Backspace / Ctrl+U | Enter or update item search; delete/clear it |
+| `/`, unbound characters, Backspace / Ctrl+U | Open or update item search, delete or clear the query |
 | Ctrl+F | Choose a category |
 | Ctrl+E / Ctrl+G | Open item details / return, cancel input or clear list filters |
 | Ctrl+A / Ctrl+D / Ctrl+X | Open the catalog / copy / remove an instance on an item page |
@@ -144,7 +146,7 @@ Choose an ASCII letter, digit, symbol, or a distinguishable Ctrl+letter. Letter 
 
 Invalid preferences trigger a warning and load the presets. The editors retain usable overrides from supported older maps. If an older map uses Left/Right to refresh sources or Enter for event-only refresh, those actions use their R or E presets. Choose **Save shortcuts** to store the resulting map.
 
-Rebinding Save replaces its preset keys, and Enter continues to confirm menu choices. Rebinding terminal Close adds the chosen key alongside Esc. In the terminal component list or catalog, bound characters run their actions and unbound characters filter the list. To include any bound letter or symbol in the query, use the current **Search** key shown on screen to open the input field. Its preset is `/`.
+Rebinding Save replaces its preset keys, and Enter continues to confirm menu choices. Rebinding terminal Close adds the chosen key alongside Esc. See [component search](#find-items-and-inspect-requirements) for using the active Search and item details keys.
 
 The tables on this page show presets. After a change, look at the footer or shortcut panel for active bindings. Your terminal and host must deliver the key to the editor for recording and dispatch. The Client cannot distinguish paste that the host delivers as an ordinary single-character key event.
 
@@ -164,11 +166,18 @@ Terminal bracketed paste and recognizable Client multi-character text do not exe
 
 ## Find items and inspect requirements
 
-Press `/` on Main/Subagents to enter a query; Enter accepts it, Ctrl+U clears it and Ctrl+G restores the previous query. The terminal editor also accepts direct typing; Esc cancels explicit search input. Search matches IDs, names and descriptions in all twelve languages, custom labels and categories in any interface language. Exact matches rank before prefixes, English initials (for example `mwe`), substrings and ordered subsequences; equal ranks preserve the existing order. Highlighting identifies the match, including an alternate-language snippet when needed.
+In Main, Subagents or the component catalog, press the current Search key (default `/`) to edit a query. Results update as you type. In the terminal editor, typing an unbound character in the list filters it directly. Use the search field for spaces, bound characters and pasted text.
 
-Ctrl+F opens the category picker. Select with arrows and accept with Enter. **All categories** clears the category. In the configured list, Ctrl+G clears both filters and restores ordering. If a search has no match while you are typing, press Enter to accept the query, then use the catalog key shown on screen (Ctrl+A in the terminal or A in the Client by default). The catalog inherits the query and category. Use Ctrl+U to clear its query and Ctrl+F to change its category. Catalog filters stay in that view. Enter and Space add or enable the selected type in the draft and keep the catalog open. [Component catalog and instance controls](COMPOSITION.md#use-either-editor)
+- Press ↑/↓ or Page Up/Down to return to the list and move through the results with the same keypress.
+- Press Tab or Enter to return to the list on the current page with the query and selected row retained. Then use the active toggle key on Main or Subagents. In the catalog, Enter or Space adds or enables the selected type in the draft and keeps the catalog open.
+- When a result is selected, the current Ctrl combination for item details (default Ctrl+E) opens its format form directly from search. In the catalog it opens the type’s read-only **Sources and requirements**. A printable binding for item details enters query text while you edit. Use that shortcut from the list.
+- Press Ctrl+U to clear the query. While editing, Ctrl+G restores the previous query and selection. Esc also cancels editing in the terminal editor.
 
-In the format form (Ctrl+E), open **Sources and requirements** with Enter. In the add-component catalog, Ctrl+E opens it directly. Start with **Data source and scope** and **When it appears**. Further down, look for possible reasons the value is missing, source field names, verified version requirements and setup or diagnostic commands. The page describes general conditions for the selected component.
+If the configured list has no matches while the search field has focus, press Tab, then the catalog key shown on screen (Ctrl+A in the terminal or A in the Client by default). The catalog inherits the query and category. Its filter changes apply only in the catalog. Use the Category key (default Ctrl+F) to open the category picker, the arrows to select and Enter to accept. **All categories** clears the category. In the configured list, Ctrl+G clears both filters and restores ordering. [Component catalog and instance controls](COMPOSITION.md#use-either-editor)
+
+Search matches IDs, names and descriptions in all twelve languages, custom labels and categories in any interface language. Exact matches rank before prefixes, English initials (for example `mwe`), substrings and ordered subsequences. Equal ranks preserve the existing order. Highlighting identifies the match, including an alternate-language snippet when needed.
+
+In the format form, select **Sources and requirements** and press Enter. Start with **Data source and scope** and **When it appears**. Further down, look for possible reasons the value is missing, source field names, verified version requirements and setup or diagnostic commands. The page describes general conditions for the selected component.
 
 Scroll with the arrow keys or Page Up/Down. Home and End jump to the beginning and end. Ctrl+G returns to the format form or catalog. Esc also returns in the terminal editor.
 

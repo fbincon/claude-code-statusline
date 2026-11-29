@@ -12,7 +12,9 @@ Since v1.3.0, the project provides Client TUI inside the current Claude Code ter
 
 `mods/statusline-native` is the only native-editor Mod source; the installed plugin identity remains `statusline-native@claude-statusline-local`. `hooks/register.ts` owns host API calls, commands, backend requests, save lifetimes and serialized input batches. `lib/editor/` owns draft/order/numeric rules; `lib/client/` owns validated batches, keys and settings; `lib/session.ts` serializes independent snapshots. `ui/client/` owns surface input and drawing, `ui/components/` reusable sections, and `ui/layout.ts` the cell budget. Tests mirror backend, client, editor, integration and UI responsibilities. The external TypeScript UI lives in `packages/tui`; platform launchers remain separate and both editors use the shared CLI configuration services.
 
-`ui/client/help.ts` selects state-dependent footer controls and computes their wrapped row budget. Drawing and keyboard pagination both use `editorLayout`. Complete hint wrapping lives in `ui/components/shortcuts.ts`. The heading uses the host theme accent for **Configure Status Line**. Main/Subagents start with Tab, selection arrows and the active toggle keys. Search or filter clearing comes before component controls such as A/D/X for adding, copying and removing. Settings offers H to show or hide preferences and A when expanded. Item forms offer Ctrl+G to go back. Editing offers accept, cancel, clear and delete. Ordinary letter shortcuts accept either ASCII case outside editing and Ctrl/Meta combinations. Esc remains host-owned.
+`ui/client/help.ts` selects state-dependent footer controls and computes their wrapped row budget. Drawing and keyboard pagination both use `editorLayout`. Complete hint wrapping lives in `ui/components/shortcuts.ts`. The heading uses the host theme accent for **Configure Status Line**. Main/Subagents start with Tab, selection arrows and the active toggle keys. Search or filter clearing comes before component controls such as A/D/X for adding, copying and removing. Settings offers H to show or hide preferences and A when expanded. Item forms offer Ctrl+G to go back. Ordinary letter shortcuts accept either ASCII case outside editing and Ctrl/Meta combinations. Esc remains host-owned.
+
+Core classifies component-search keys for both editors. The Client ends search editing before dispatching result navigation or opening the selected item's details with its active Ctrl binding. Page Up/Down uses the result list's pagination budget after the footer changes. Search hints reflect the available controls and current bindings. [Component search workflow](../EDITORS.md#find-items-and-inspect-requirements)
 
 At 32×12, shorten hints and omit secondary V/R/Esc help before sacrificing current controls. Auxiliary detail/count rows yield space to the footer; the selected row and one actual sample row remain visible. Resizing retains state and recomputes both rendering and navigation from the same budget. These presentation changes do not modify protocol or configuration schemas.
 
@@ -80,7 +82,7 @@ The editor exchanges current UI protocol operations through its injected `Backen
 
 User operations are documented in [configuration editors: terminal page regions and footer](../EDITORS.md#terminal-page-regions-and-footer). Historical parity and regression evidence remains in the [external TUI parity](history/migration/external-tui-parity.md) and [external TUI regressions](history/migration/external-tui-regressions.md) records; reconstructed terminal cells do not establish human desktop acceptance.
 
-Core owns shortcut presets, action dispatch and conflict contexts. Both editors load the separate shortcut preferences and pass active bindings to their hints. The installed Linux shortcut check below saves, reads and restores bindings across both editors using the same isolated configuration.
+Core owns shortcut presets, action dispatch and conflict contexts. Both editors load the separate shortcut preferences and pass active bindings to their hints. The external editor reserves terminal columns for the labeled search field before fitting context hints and displays search input errors in the description area. The installed Linux shortcut check below saves, reads and restores bindings across both editors using the same isolated configuration.
 
 ## Persistent installation and recovery
 
@@ -105,9 +107,12 @@ Set `ARTIFACT` and `SOURCE_COMMIT` to the built package and its immutable commit
 npm run test:installed -- --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --report dist/validation/native/installed.json
 npm run test:mods -- --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --report dist/validation/native/mods.json
 npm run capture:native-capacity -- --editor-shortcuts --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --output dist/validation/native/editor-shortcuts
+npm run capture:native-capacity -- --component-picker --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --output dist/validation/native/component-picker
 ```
 
-Record each fixed candidate's real loading, initial click, Space/Enter, page/order/search, numeric Ctrl+G, save/finish/cancel, Esc focus/close, narrow/CJK layout, preferences, conflicts and return to the same session. Windows/macOS human checks remain separate from CI.
+For component search, check that the first navigation key acts on the results, Tab keeps the current page and selection, and the active Ctrl binding opens details from search. Record the query and category inherited by the catalog.
+
+Record each fixed candidate's real loading, initial click, Space/Enter, paging and ordering, numeric Ctrl+G, save/finish/cancel, Esc focus/close, narrow/CJK layout, preferences, conflicts and return to the same session. Windows/macOS human checks remain separate from CI.
 
 > **Scope:** The acceptance records below are historical human-acceptance evidence for the named versions. They are not current setup or verification steps; current checks are described above. See the [acceptance records index](history/acceptance-records.md#contents-and-version-index).
 

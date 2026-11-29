@@ -1,6 +1,29 @@
 {
   "schema_version": 1,
   "entries": {
+    "ui.drawing.type_to_search": {
+      "version": 2,
+      "description": "Short placeholder in the empty component search field. The field label and shortcut are supplied separately.",
+      "terms": [],
+      "cell_budget": 22
+    },
+    "catalog.search.field": {
+      "version": 1,
+      "description": "Visible label for the component search field in the external editor. The field can show a placeholder or a query.",
+      "terms": [],
+      "cell_budget": 10
+    },
+    "catalog.search.results": {
+      "version": 1,
+      "description": "Short footer action beside Tab. It keeps the current search query and moves keyboard focus to the component results.",
+      "terms": [],
+      "cell_budget": 16
+    },
+    "catalog.search.confirm_catalog": {
+      "version": 2,
+      "description": "No configured components match. The enter placeholder displays Tab to move from the search field to its results. The key placeholder shows the current shortcut for opening the component catalog from there.",
+      "terms": []
+    },
     "settings.ui-language": {
       "version": 1,
       "description": "Editor interface language is persisted immediately and independently of the display draft; cancelling the draft keeps this preference.",

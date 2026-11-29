@@ -15284,11 +15284,11 @@
       "evidence": "v3.14.0-verified-pr"
     },
     "ui.drawing.type_to_search": {
-      "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
-      "translation": "48bec7282bc0ce9ad426de74b0c8f0299615316902ddc5c1ae84214c7a026d7a",
-      "method": "baseline_accepted",
+      "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+      "translation": "61ec976adadeee22efeadfff16929060a89fa5698033bd876bf4a6d655e3f22c",
+      "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "v3.14.0-verified-pr"
+      "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
     },
     "ui.drawing.use_arrows_to_change_values": {
       "source": "4246b644f6720674c0eb2c37e85639f7d38a11fd520ee61df14b06d589040ca8",
@@ -17858,6 +17858,27 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "6e00ae6d0371dec4f4a158e05d2153ba038c9a5a07c01e51a080e92839371288"
+    },
+    "catalog.search.confirm_catalog": {
+      "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+      "translation": "c8f7edfcd35660b80a44be2dec838658c02dc0cf01f4cd73aedb4f4ff94f5c4d",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
+    },
+    "catalog.search.field": {
+      "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+      "translation": "44ce7ae909bbb28bbbe3cbbba8d617b71217869d62741b4c104dc123a6ef603d",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
+    },
+    "catalog.search.results": {
+      "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+      "translation": "b2bb1d62da39a55589ed275d41a5e81af5255fb01bd9731cb9c2aef687543ad0",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
     }
   }
 }
