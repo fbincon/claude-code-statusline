@@ -219,7 +219,7 @@ A configured `tasks.effort` takes priority. Claude Code added this field in 2.1.
 
 ### Ended-agent durations
 
-A running subagent's elapsed value grows from its original task start. An ended row freezes at the verified end of its latest execution. A resumed agent can therefore show a later duration under the same task ID. If the newer execution has no reliable ending yet and the task reports an ended state, the renderer shows the status alone. End history works with live collection disabled. [Timer evidence](development/timer.md)
+A running subagent's elapsed value grows from its original task start. An ended row freezes at the verified end of its latest execution. A resumed agent can therefore show a later duration under the same task ID. If the newer execution has no reliable ending yet and the task reports an ended state, the renderer shows the status alone. Classic hooks can verify a resumed execution when its start identifies a distinct current user prompt and its stop identifies that same prompt. End history works with live collection disabled. [Timer evidence](development/timer.md)
 
 ## Composition components
 
