@@ -6,6 +6,7 @@ export interface Reply {
   mode: Mode;
   rows: Map<string, string | undefined>;
   confirmation?: string;
+  unavailable?: true;
 }
 
 /** Only the classic renderer's input fields cross the process boundary. */
@@ -25,6 +26,10 @@ function entry(agent: AgentInfo): Entry {
   return { parentId: agent.parentId, task, key: JSON.stringify([agent.parentId, task]) };
 }
 
+function differsInLayout(previous: Entry | undefined, parentId: string | undefined, cwd: string) {
+  return previous !== undefined && (previous.parentId !== parentId || previous.task.cwd !== cwd);
+}
+
 /** One ordered roster for row limits and one body budget per displayed level. */
 export class Roster {
   readonly ids: string[];
@@ -32,7 +37,7 @@ export class Roster {
   private readonly rows = new Map<string, Entry>();
   private readonly observed = new Map<string, Entry>();
   private readonly membership: Set<string>;
-  revision = 0;
+  private readonly sequences = new Map<string, number>();
 
   constructor(ids: readonly string[], columns: number) {
     this.ids = [...ids];
@@ -44,34 +49,44 @@ export class Roster {
     return columns === this.columns && ids.length === this.ids.length && ids.every((id, i) => this.ids[i] === id);
   }
 
-  observe(agent: AgentInfo) {
+  changesLayout(agent: AgentInfo) {
+    return differsInLayout(this.observed.get(agent.id) ?? this.rows.get(agent.id), agent.parentId, agent.cwd);
+  }
+
+  observe(agent: AgentInfo, sequence: number) {
+    if (sequence < (this.sequences.get(agent.id) ?? 0)) return false;
+    this.sequences.set(agent.id, sequence);
     const item = entry(agent);
-    if ((this.observed.get(agent.id) ?? this.rows.get(agent.id))?.key === item.key) return;
-    this.revision++;
+    if ((this.observed.get(agent.id) ?? this.rows.get(agent.id))?.key === item.key) return false;
     this.observed.set(agent.id, item);
+    return true;
   }
 
   snapshot(agents: readonly AgentInfo[]) {
-    this.rows.clear();
+    const next = new Map(this.observed);
+    let changedLayout = false;
     for (const agent of agents) {
-      if (this.membership.has(agent.id)) this.rows.set(agent.id, entry(agent));
+      if (!this.membership.has(agent.id) || next.has(agent.id)) continue;
+      if (differsInLayout(this.rows.get(agent.id), agent.parentId, agent.cwd)) changedLayout = true;
+      next.set(agent.id, entry(agent));
     }
-    for (const [id, item] of this.observed) this.rows.set(id, item);
-    if (this.rows.size !== this.ids.length) return null;
-    this.observed.clear();
+    if (next.size !== this.ids.length) return null;
     const tasks = [];
     for (const id of this.ids) {
-      const item = this.rows.get(id)!;
+      const item = next.get(id)!;
       const parents = new Set([id]);
       let ancestor = item.parentId;
-      while (ancestor && this.rows.has(ancestor)) {
+      while (ancestor && next.has(ancestor)) {
         if (parents.has(ancestor)) return null;
         parents.add(ancestor);
-        ancestor = this.rows.get(ancestor)!.parentId;
+        ancestor = next.get(ancestor)!.parentId;
       }
       tasks.push({ ...item.task, _row_columns: Math.max(0, this.columns - 2 * (parents.size - 1)) });
     }
-    return tasks;
+    this.rows.clear();
+    for (const [id, item] of next) this.rows.set(id, item);
+    this.observed.clear();
+    return { tasks, changedLayout };
   }
 }
 
@@ -99,5 +114,10 @@ export function replyOf(stdout: string, ids: readonly string[]): Reply | null {
   }
   const confirmation = 'confirmation' in raw ? raw.confirmation : undefined;
   if (confirmation !== undefined && (typeof confirmation !== 'string' || !confirmation)) return null;
-  return { mode: raw.mode, rows, confirmation };
+  const unavailable = 'unavailable' in raw ? raw.unavailable : undefined;
+  if (unavailable !== undefined && (unavailable !== true || raw.mode === 'pass' || rows.size || confirmation)) return null;
+  // An empty decision set can explicitly release the host rows. A nonempty set
+  // must describe the entire layout, with omitted bodies passed through by ID.
+  if (rows.size && rows.size !== ids.length) return null;
+  return { mode: raw.mode, rows, confirmation, unavailable };
 }

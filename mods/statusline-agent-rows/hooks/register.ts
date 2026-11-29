@@ -1,4 +1,5 @@
 import type { EngineInterface, PluginOptions, Register, Timer } from 'claude-code';
+import { PROCESS_TIMEOUT_MS, startBatch } from '../lib/batch';
 import { binding, type LaunchSpec } from '../lib/launch';
 import { columnsOf, replyOf, Roster, usable, type Reply, type RowProps } from '../lib/rows';
 
@@ -6,7 +7,9 @@ const REFRESH_MS = 5000;
 const MAX_BYTES = 8 * 1024 * 1024;
 // The terminal waits up to 300 ms for a new agent row before showing an empty body.
 const FIRST_PAINT_MS = 150;
-type Operation = 'loaded' | 'batch' | 'ready';
+// Two refresh opportunities and the backend deadline bound an unvalidated frame.
+const FRAME_LEASE_MS = 2 * REFRESH_MS + PROCESS_TIMEOUT_MS;
+type Operation = 'loaded' | 'ready';
 interface Connection {
   launch: LaunchSpec;
   directory: string;
@@ -15,10 +18,26 @@ interface Connection {
   installation_id: string;
 }
 interface Frame {
-  roster: Roster;
-  revision: number;
   cwd: string;
   reply: Reply;
+}
+interface Batch {
+  firstPaint: Promise<void>;
+  release: () => void;
+  start?: Timer;
+  deadline?: Timer;
+  cancel?: () => void;
+}
+interface Layout {
+  roster: Roster;
+  sequence: number;
+  revision: number;
+  attempted: number;
+  answered: boolean;
+  cwd?: string;
+  frame?: Frame;
+  expiry?: Timer;
+  batch?: Batch;
 }
 interface Session {
   id: string;
@@ -27,10 +46,7 @@ interface Session {
   loading?: Promise<void>;
   bootstrap?: Timer;
   retryLoad?: boolean;
-  roster?: Roster;
-  frame?: Frame;
-  attempted?: { roster: Roster; revision: number };
-  pending?: Promise<void>;
+  layout?: Layout;
   refresh?: Timer;
   handoff?: Timer;
   attemptedHandoff?: Frame;
@@ -48,11 +64,31 @@ function invalidate($: EngineInterface) {
   try { $.ui.invalidate('ui.render'); } catch { /* The surface may have detached. */ }
 }
 
+function clearFrame(session: Session, layout: Layout) {
+  layout.expiry?.cancel();
+  layout.expiry = undefined;
+  layout.frame = undefined;
+  session.handoff?.cancel();
+  session.handoff = undefined;
+  session.attemptedHandoff = undefined;
+}
+
+function closeLayout(session: Session) {
+  const layout = session.layout;
+  session.layout = undefined;
+  if (!layout) return;
+  clearFrame(session, layout);
+  layout.batch?.start?.cancel();
+  layout.batch?.deadline?.cancel();
+  layout.batch?.release();
+  layout.batch?.cancel?.();
+}
+
 function close(session: Session) {
   session.active = false;
   session.bootstrap?.cancel();
   session.refresh?.cancel();
-  session.handoff?.cancel();
+  closeLayout(session);
 }
 
 function fitsPipe(text: string) {
@@ -60,16 +96,22 @@ function fitsPipe(text: string) {
   return text.length <= MAX_BYTES / 3 || (text.length <= MAX_BYTES && new TextEncoder().encode(text).length <= MAX_BYTES);
 }
 
-async function run($: EngineInterface, session: Session, connection: Connection, cwd: string,
-                   operation: Operation, extra: Record<string, unknown> = {}, ids: readonly string[] = []) {
+function request(session: Session, connection: Connection, cwd: string,
+                 operation: Operation | 'batch', extra: Record<string, unknown>) {
   const { launch, directory, host_version, backend_version, installation_id } = connection;
   const argv = [launch.executable, ...launch.args, 'render-subagents', '--agent-row-' + operation];
   if (directory) argv.push('--config-dir', directory);
-  const stdin = JSON.stringify({ protocol: 1, session_id: session.id, cwd, host_version, backend_version, installation_id, ...extra });
-  if (!fitsPipe(stdin)) return null;
-  const result = await $.process.run(argv, { stdin, timeoutMs: 3000 });
+  const input = JSON.stringify({ protocol: 1, session_id: session.id, cwd, host_version, backend_version, installation_id, ...extra });
+  return fitsPipe(input) ? { argv, input } : undefined;
+}
+
+async function run($: EngineInterface, session: Session, connection: Connection, cwd: string,
+                   operation: Operation, extra: Record<string, unknown> = {}) {
+  const command = request(session, connection, cwd, operation, extra);
+  if (!command) return null;
+  const result = await $.process.run(command.argv, { stdin: command.input, timeoutMs: PROCESS_TIMEOUT_MS });
   if (result.exitCode !== 0 || result.isStdoutTruncated || !fitsPipe(result.stdout)) return null;
-  return replyOf(result.stdout, ids);
+  return replyOf(result.stdout, []);
 }
 
 async function load($: EngineInterface, options: PluginOptions, session: Session) {
@@ -85,10 +127,7 @@ async function load($: EngineInterface, options: PluginOptions, session: Session
       };
       if (!session.active) return;
       const ack = await run($, session, connection, cwd, 'loaded');
-      if (ack && ack.mode !== 'pass' && session.active) {
-        session.connection = connection;
-        if (session.roster) session.roster.revision++;
-      }
+      if (ack && ack.mode !== 'pass' && !ack.unavailable && session.active) session.connection = connection;
     })().finally(() => { session.loading = undefined; });
   }
   await session.loading;
@@ -99,86 +138,144 @@ function scheduleRefresh($: EngineInterface, session: Session) {
   if (session.refresh || !session.active) return;
   session.refresh = $.clock.after(REFRESH_MS, () => {
     session.refresh = undefined;
-    if (!session.active || !session.roster) return;
-    session.roster.revision++;
+    if (!session.active || !session.layout) return;
+    session.layout.revision++;
     invalidate($);
   });
 }
 
-function valid(session: Session, roster: Roster, revision: number) {
-  return session.active && session.roster === roster && roster.revision === revision;
+function currentLayout(session: Session, layout: Layout, connection?: Connection) {
+  return session.active && session.layout === layout && session.connection !== undefined &&
+    (connection === undefined || session.connection === connection);
 }
 
-async function collect($: EngineInterface, session: Session, roster: Roster) {
+function sameAnswer(previous: Reply | undefined, reply: Reply) {
+  if (!previous || previous.mode !== reply.mode || previous.confirmation !== reply.confirmation ||
+      previous.rows.size !== reply.rows.size) return false;
+  for (const [id, body] of reply.rows) if (!previous.rows.has(id) || previous.rows.get(id) !== body) return false;
+  return true;
+}
+
+function keepFrame($: EngineInterface, session: Session, layout: Layout, frame: Frame) {
+  const previous = layout.frame?.reply;
+  const retryHandoff = frame.reply.confirmation && session.confirmed !== frame.reply.confirmation &&
+    layout.frame === session.attemptedHandoff && !session.confirming;
+  if (previous?.mode !== frame.reply.mode || !frame.reply.rows.size) clearFrame(session, layout);
+  layout.expiry?.cancel();
+  layout.frame = frame;
+  if (frame.reply.mode === 'mod' && frame.reply.rows.size) {
+    layout.expiry = $.clock.after(FRAME_LEASE_MS, () => {
+      if (!currentLayout(session, layout) || layout.frame !== frame) return;
+      clearFrame(session, layout);
+      invalidate($);
+    });
+  }
+  if (layout.answered && (retryHandoff || !sameAnswer(previous, frame.reply))) invalidate($);
+}
+
+async function collect($: EngineInterface, session: Session, layout: Layout, batch: Batch) {
   const connection = session.connection!;
+  const roster = layout.roster;
+  layout.attempted = layout.revision;
   const [agents, cwd] = await Promise.all([$.agent.list().catch(() => []), $.session.cwd()]);
-  if (!session.active || session.roster !== roster) return;
-  // Include sibling renders received while the engine was retrieving the list.
-  const revision = roster.revision;
-  session.attempted = { roster, revision };
-  const tasks = roster.snapshot(agents);
-  if (!tasks) return;
-  const reply = await run($, session, connection, cwd, 'batch', { columns: roster.columns, tasks }, roster.ids);
-  if (!reply || !valid(session, roster, revision)) return;
+  if (!currentLayout(session, layout, connection)) return;
+  // Include sibling paints received while the engine was retrieving the list.
+  layout.attempted = layout.revision;
+  const snapshot = roster.snapshot(agents);
+  if (!snapshot) return;
+  if (snapshot.changedLayout || (layout.cwd !== undefined && layout.cwd !== cwd)) {
+    const hadFrame = layout.frame !== undefined;
+    clearFrame(session, layout);
+    if (hadFrame) invalidate($);
+  }
+  layout.cwd = cwd;
+  const command = request(session, connection, cwd, 'batch', { columns: roster.columns, tasks: snapshot.tasks });
+  if (!command) return;
+  const child = startBatch($, command.argv, command.input);
+  batch.cancel = child.cancel;
+  const stdout = await child.output;
+  if (stdout === null || !currentLayout(session, layout, connection)) return;
+  const reply = replyOf(stdout, roster.ids);
+  if (!reply) return;
   if (reply.mode === 'pass') {
-    // The bounded backend ledger can evict a long-running session. Re-register on a later paint.
+    // A route or installation change (or a session evicted from the ledger) ends the lease.
     session.connection = undefined;
-    session.frame = undefined;
     session.confirmed = undefined;
     session.retryLoad = true;
+    closeLayout(session);
+    if (layout.answered) invalidate($);
     return;
   }
-  session.frame = { roster, revision, cwd, reply };
+  if (reply.unavailable) {
+    // Standby is an authoritative route change even if its body calculation failed.
+    if (reply.mode === 'standby' && layout.frame?.reply.mode === 'mod') {
+      clearFrame(session, layout);
+      invalidate($);
+    }
+    return;
+  }
+  keepFrame($, session, layout, { cwd, reply });
 }
 
-async function frameFor($: EngineInterface, session: Session, props: RowProps) {
-  const columns = columnsOf(props);
-  if (!session.roster?.matches(props.rowIds, columns)) {
-    session.roster = new Roster(props.rowIds, columns);
-    session.frame = undefined;
-  }
-  const roster = session.roster;
-  roster.observe(props);
-  scheduleRefresh($, session);
-  if (session.frame && valid(session, session.frame.roster, session.frame.revision)) return session.frame;
-  if (!session.pending) {
-    if (session.attempted && valid(session, session.attempted.roster, session.attempted.revision)) return;
-    const initialRevision = roster.revision;
-    let timedOut = false;
-    let release!: () => void;
-    const fallback = new Promise<void>(resolve => { release = resolve; });
-    const timer = $.clock.after(FIRST_PAINT_MS, () => { timedOut = true; release(); });
-    const work = collect($, session, roster).finally(() => {
-      timer.cancel();
-      session.pending = undefined;
-      const fresh = session.frame && valid(session, session.frame.roster, session.frame.revision);
-      if (session.active && (timedOut && fresh || !fresh && !valid(session, roster, initialRevision))) invalidate($);
+function queueBatch($: EngineInterface, session: Session, layout: Layout) {
+  if (!currentLayout(session, layout) || layout.batch || layout.attempted === layout.revision) return;
+  let release!: () => void;
+  const firstPaint = new Promise<void>(resolve => { release = resolve; });
+  const batch: Batch = { firstPaint, release };
+  layout.batch = batch;
+  // The deadline only serves the first answer for a layout. Warm answers never wait.
+  if (!layout.answered) batch.deadline = $.clock.after(FIRST_PAINT_MS, release);
+  // An independent timer coalesces sibling inputs and lets the work outlive an individual paint.
+  batch.start = $.clock.after(0, () => {
+    void collect($, session, layout, batch).catch(() => {
+      // A transient collection or transport failure leaves the last validated frame intact.
+    }).finally(() => {
+      batch.deadline?.cancel();
+      batch.release();
+      layout.batch = undefined;
+      // Coalesce all intervening input into one follow-up. Completed work was
+      // still applicable while the row order, width and connection matched.
+      queueBatch($, session, layout);
     });
-    // All paints share both the process and its first-paint deadline, even after it expired.
-    session.pending = Promise.race([work, fallback]);
+  });
+}
+
+async function layoutFor($: EngineInterface, session: Session, props: RowProps, sequence: number) {
+  const columns = columnsOf(props);
+  let layout = session.layout;
+  if (!layout || !layout.roster.matches(props.rowIds, columns) || layout.roster.changesLayout(props)) {
+    if (layout && sequence < layout.sequence) return;
+    closeLayout(session);
+    layout = { roster: new Roster(props.rowIds, columns), sequence, revision: 0, attempted: -1, answered: false };
+    session.layout = layout;
   }
-  await session.pending;
-  const frame = session.frame;
-  return frame && frame.roster === roster && valid(session, roster, frame.revision) ? frame : undefined;
+  layout.sequence = Math.max(layout.sequence, sequence);
+  if (layout.roster.observe(props, sequence)) layout.revision++;
+  scheduleRefresh($, session);
+  queueBatch($, session, layout);
+  if (!layout.answered && !layout.frame) await layout.batch?.firstPaint;
+  if (!currentLayout(session, layout)) return;
+  layout.answered = true;
+  return layout;
 }
 
 /** A checked batch can authorize one separate lifecycle call after the host drew its fallback. */
-function confirmAfterRender($: EngineInterface, session: Session, frame: Frame, rowId: string) {
-  const confirmation = frame.reply.confirmation;
-  if (!confirmation || frame.reply.mode === 'pass' || frame.reply.rows.get(rowId) === undefined ||
-      !valid(session, frame.roster, frame.revision) || session.confirmed === confirmation ||
+function confirmAfterRender($: EngineInterface, session: Session, layout: Layout, frame: Frame, rowId: string) {
+  const confirmation = frame.reply.confirmation, connection = session.connection;
+  if (!connection || !confirmation || frame.reply.mode === 'pass' || frame.reply.rows.get(rowId) === undefined ||
+      !currentLayout(session, layout, connection) || session.confirmed === confirmation ||
       session.confirming || session.handoff || session.attemptedHandoff === frame) return;
   session.handoff = $.clock.after(0, async () => {
     session.handoff = undefined;
-    if (!valid(session, frame.roster, frame.revision)) return;
-    session.attemptedHandoff = frame;
+    if (!currentLayout(session, layout, connection) || layout.frame?.reply.confirmation !== confirmation) return;
+    session.attemptedHandoff = layout.frame;
     session.confirming = confirmation;
     try {
-      const ack = await run($, session, session.connection!, frame.cwd, 'ready', { confirmation });
-      if (ack?.mode === 'mod' && session.active) {
+      const ack = await run($, session, connection, frame.cwd, 'ready', { confirmation });
+      if (ack?.mode === 'mod' && session.active && session.connection === connection) {
         session.confirmed = confirmation;
-        if (valid(session, frame.roster, frame.revision)) {
-          frame.roster.revision++;
+        if (session.layout) {
+          session.layout.revision++;
           invalidate($);
         }
       }
@@ -187,8 +284,7 @@ function confirmAfterRender($: EngineInterface, session: Session, frame: Frame, 
   });
 }
 
-async function current($: EngineInterface, options: PluginOptions, sessions: Sessions, started = false) {
-  const sequence = ++sessions.calls;
+async function current($: EngineInterface, options: PluginOptions, sessions: Sessions, sequence: number, started = false) {
   const id = await $.session.id();
   if (!id || (sequence < sessions.adopted && sessions.active?.id !== id)) return;
   if (started && id === sessions.ended) sessions.ended = undefined;
@@ -217,7 +313,9 @@ async function current($: EngineInterface, options: PluginOptions, sessions: Ses
 export const register: Register = (on, options) => {
   const sessions: Sessions = { calls: 0, adopted: 0 };
   on('session.start', async ($, e, next) => {
-    try { if (e.isInteractive && e.surface === 'terminal') await current($, options, sessions, true); } catch { /* Startup is independent of rows. */ }
+    try {
+      if (e.isInteractive && e.surface === 'terminal') await current($, options, sessions, ++sessions.calls, true);
+    } catch { /* Startup is independent of rows. */ }
     return next(e);
   });
   on('session.end', ($, e, next) => {
@@ -230,20 +328,26 @@ export const register: Register = (on, options) => {
     return next(e);
   });
   on('ui.render', { component: 'AgentRow', surface: 'terminal' }, async ($, e, next) => {
-    let found: Session | undefined, frame: Frame | undefined;
+    let found: Session | undefined, layout: Layout | undefined;
     try {
       if (usable(e.props)) {
-        found = await current($, options, sessions);
-        if (found) frame = await frameFor($, found, e.props);
+        // The ingress sequence belongs to this request even if session.id resolves out of order.
+        const sequence = ++sessions.calls;
+        found = await current($, options, sessions, sequence);
+        if (found) layout = await layoutFor($, found, e.props, sequence);
       }
     } catch { /* Missing observations, denied calls and malformed replies preserve the host row. */ }
-    const body = found && frame?.reply.mode === 'mod' && valid(found, frame.roster, frame.revision) &&
-      e.props.body === undefined && !e.props.isHidden
+    const frame = found && layout && currentLayout(found, layout) ? layout.frame : undefined;
+    const body = frame?.reply.mode === 'mod' && e.props.body === undefined && !e.props.isHidden
       ? frame.reply.rows.get(e.props.id) : undefined;
     const drawing = await next(body === undefined ? e : {
       ...e, props: { ...e.props, body, isHidden: body === '' },
     });
-    try { if (found && frame) confirmAfterRender($, found, frame, e.props.id); } catch { /* Keep the drawing if timers are unavailable. */ }
+    try {
+      if (found && layout && frame && (body !== undefined || frame.reply.mode === 'standby')) {
+        confirmAfterRender($, found, layout, frame, e.props.id);
+      }
+    } catch { /* Keep the drawing if timers are unavailable. */ }
     return drawing;
   });
 };

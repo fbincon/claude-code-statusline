@@ -1,5 +1,5 @@
 import type { AgentInfo, On, RenderInput } from 'claude-code';
-import { expect, mock, test } from 'claude-code/testing';
+import { expect, mock, test, type Engine } from 'claude-code/testing';
 
 const OPTIONS = { options: {
   backendExecutable: '/node with spaces/node', backendArgs: '["/entry 中文 & $`/main.js"]',
@@ -22,7 +22,7 @@ function event(item: AgentInfo, rowIds: string[], extra: Partial<Row['props']> =
   return { component: 'AgentRow', surface: 'terminal', requestId: item.id,
     props: { ...item, columns: 42, rowIds, isHidden: false, ...extra } };
 }
-function setup(on: On) {
+function setup(on: On, engine: Engine) {
   const clock = mock.clock(on, { now: 1000 });
   mock.env(on, { CLAUDE_CONFIG_DIR: '/config 中文' });
   const parent = agent('a', { name: '父', model: 'sonnet', effort: 'high', contextWindowSize: 200000 });
@@ -34,6 +34,7 @@ function setup(on: On) {
     agents: [parent, child, grandchild], body: (id: string): string | undefined => id === 'b' ? '' : '中文 ' + id,
     batch: undefined as ((req: Request) => Promise<string> | string) | undefined,
     calls: [] as Request[], draws: [] as Row['props'][], invalidations: 0,
+    readyBodies: [] as (string | undefined)[],
   };
   on('session.start', ($, e) => ({ cwd: e.cwd }));
   on('session.end', ($, e) => ({ sessionId: e.sessionId }));
@@ -46,25 +47,45 @@ function setup(on: On) {
     controls.draws.push(e.props);
     return { type: 'Text', props: {}, children: [e.props.body ?? 'host'] };
   });
-  on('process.run', async ($, e) => {
-    const operation = e.argv.find(arg => arg.startsWith('--agent-row-'))!.slice('--agent-row-'.length);
-    const req: Request = { argv: e.argv, operation, data: JSON.parse(e.init?.stdin ?? '{}') };
+  function request(argv: readonly string[], input?: string) {
+    const operation = argv.find(arg => arg.startsWith('--agent-row-'))!.slice('--agent-row-'.length);
+    const req: Request = { argv, operation, data: JSON.parse(input ?? '{}') };
     controls.calls.push(req);
-    const stdout = operation === 'batch' && controls.batch ? await controls.batch(req) : JSON.stringify({
+    if (operation === 'ready') controls.readyBodies.push(controls.draws.at(-1)?.body);
+    return req;
+  }
+  async function response(req: Request) {
+    const { operation } = req;
+    return operation === 'batch' && controls.batch ? await controls.batch(req) : JSON.stringify({
       protocol: 1, mode: operation === 'ready' ? controls.readyMode : operation === 'loaded' ? controls.loadedMode ?? controls.mode : controls.mode,
       ...(operation === 'batch' ? { confirmation: controls.confirmation } : {}),
       rows: operation === 'batch' ? req.data.tasks!.map(t => ({ id: t.id, body: controls.body(t.id) })) : [],
     });
+  }
+  on('process.run', async ($, e) => {
+    const stdout = await response(request(e.argv, e.init?.stdin));
     return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } };
   });
-  return { clock, controls, parent, child, grandchild };
+  on('process.spawn', async function* ($, e) {
+    const stdout = await response(request(e.argv, e.input));
+    const split = Math.floor(stdout.length / 2);
+    yield { stream: 'stdout', text: stdout.slice(0, split) };
+    yield { stream: 'stdout', text: stdout.slice(split) };
+    return { value: { code: 0, signal: null } };
+  });
+  async function paint(...events: Row[]) {
+    const drawing = Promise.all(events.map(row => engine.ui.render(row)));
+    await clock.settle();
+    return drawing;
+  }
+  return { clock, controls, parent, child, grandchild, paint };
 }
 
 test('batches concurrent rows in host order and computes per-level budgets with the classic fields', OPTIONS, async ($, on) => {
-  const { controls, parent, child, grandchild } = setup(on);
+  const { controls, parent, child, grandchild, paint } = setup(on, $);
   await $.session.start(START);
   const ids = ['b', 'a', 'c'];
-  await Promise.all([$.ui.render(event(grandchild, ids)), $.ui.render(event(parent, ids)), $.ui.render(event(child, ids))]);
+  await paint(event(grandchild, ids), event(parent, ids), event(child, ids));
   expect(controls.calls.map(c => c.operation)).toEqual(['loaded', 'batch']);
   const batch = controls.calls[1]!;
   expect(batch.argv).toEqual(['/node with spaces/node', '/entry 中文 & $`/main.js', 'render-subagents', '--agent-row-batch', '--config-dir', '/config 中文']);
@@ -78,81 +99,82 @@ test('batches concurrent rows in host order and computes per-level budgets with 
     .toEqual(['sonnet', 'high', 900, 200000, '/worktree']);
   expect(controls.draws.find(p => p.id === 'b')?.isHidden).toBe(true);
   expect(controls.draws.find(p => p.id === 'a')?.body).toBe('中文 a');
-  await $.ui.render(event(parent, ids, { columns: 2 }));
+  await paint(event(parent, ids, { columns: 2 }));
   expect(controls.calls.at(-1)?.data.tasks?.map(t => t._row_columns)).toEqual([0, 2, 0]);
-  await $.ui.render(event(parent, ['a'], { columns: 0 }));
+  await paint(event(parent, ['a'], { columns: 0 }));
   expect(controls.calls.at(-1)?.data.columns).toBe(0);
-  await $.ui.render(event(parent, ['a'], { columns: undefined }));
+  await paint(event(parent, ['a'], { columns: undefined }));
   expect(controls.calls.at(-1)?.data.columns).toBe(80);
 });
 
 test('passes pre-existing bodies, hidden rows, missing bodies, disabled mode, and unsupported surfaces through', OPTIONS, async ($, on) => {
-  const { controls, parent } = setup(on);
+  const { controls, parent, paint } = setup(on, $);
   await $.session.start(START);
-  await $.ui.render(event(parent, ['a'], { body: 'foreign' }));
-  await $.ui.render(event(parent, ['a'], { body: '', isHidden: true }));
-  await $.ui.render(event(parent, ['a'], { isHidden: true }));
+  await paint(event(parent, ['a'], { body: 'foreign' }));
+  await paint(event(parent, ['a'], { body: '', isHidden: true }));
+  await paint(event(parent, ['a'], { isHidden: true }));
   expect(controls.draws.map(p => [p.body, p.isHidden])).toEqual([['foreign', false], ['', true], [undefined, true]]);
   controls.body = () => undefined;
-  await $.ui.render(event(parent, ['a'], { columns: 20 }));
+  await paint(event(parent, ['a'], { columns: 20 }));
   expect(controls.draws.at(-1)?.body).toBeUndefined();
   controls.mode = 'pass';
   controls.body = () => 'ignore';
-  await $.ui.render(event(parent, ['a'], { columns: 21 }));
+  await paint(event(parent, ['a'], { columns: 21 }));
   expect(controls.draws.at(-1)?.body).toBeUndefined();
   const count = controls.calls.length;
   await $.ui.render({ ...event(parent, ['a']), surface: 'vscode' });
-  await $.ui.render(event(parent, ['not-this-row']));
+  await paint(event(parent, ['not-this-row']));
   expect(controls.calls.length).toBe(count);
 });
 
 test('a real standby row, including a hidden result, passes through before lifecycle confirmation', OPTIONS, async ($, on) => {
-  const { clock, controls, child } = setup(on);
+  const { clock, controls, child, paint } = setup(on, $);
   controls.mode = 'standby'; controls.confirmation = 'proof';
   await $.session.start(START);
   await $.session.start(START);
   await clock.advance(1);
   expect(controls.calls.map(c => c.operation)).toEqual(['loaded']);
-  await $.ui.render(event(child, ['b'], { body: 'old command' }));
+  await paint(event(child, ['b'], { body: 'old command' }));
   expect(controls.draws.at(-1)?.body).toBe('old command');
-  expect(controls.calls.map(c => c.operation)).toEqual(['loaded', 'batch']);
-  await clock.advance(1);
   expect(controls.calls.map(c => c.operation)).toEqual(['loaded', 'batch', 'ready']);
+  expect(controls.readyBodies).toEqual(['old command']);
   const ack = controls.calls.at(-1)!;
   expect(ack.data.confirmation).toBe('proof');
   expect(ack.data.session_id).toBe('session-1');
-  await $.ui.render(event(child, ['b'], { body: 'old command' }));
+  await paint(event(child, ['b'], { body: 'old command' }));
   await clock.advance(1);
   expect(controls.calls.filter(c => c.operation === 'ready').length).toBe(1);
 });
 
 test('hot load is scheduled outside paint; invalid output, missing roster and unavailable proof preserve the row', OPTIONS, async ($, on) => {
-  const { clock, controls, parent } = setup(on);
+  const { clock, controls, parent, paint } = setup(on, $);
   await $.ui.render(event(parent, ['a']));
   expect(controls.calls.length).toBe(0);
   expect(controls.draws.at(-1)?.body).toBeUndefined();
   await clock.advance(1);
   expect(controls.calls.map(c => c.operation)).toEqual(['loaded']);
   controls.batch = () => '{"protocol":1,"mode":"mod","confirmation":"bad","rows":[{"id":"else","body":"wrong"}]}';
-  await $.ui.render(event(parent, ['a']));
-  await $.ui.render(event(parent, ['a']));
+  await paint(event(parent, ['a']));
+  await paint(event(parent, ['a']));
   expect(controls.calls.map(c => c.operation)).toEqual(['loaded', 'batch']);
   expect(controls.draws.at(-1)?.body).toBeUndefined();
   controls.batch = undefined;
   await clock.advance(5000);
-  await $.ui.render(event(parent, ['a']));
+  await paint(event(parent, ['a']));
+  await paint(event(parent, ['a']));
   expect(controls.draws.at(-1)?.body).toBe('中文 a');
-  await $.ui.render(event(parent, ['a','unseen']));
+  await paint(event(parent, ['a','unseen']));
   expect(controls.draws.at(-1)?.body).toBeUndefined();
   expect(controls.calls.filter(c => c.operation === 'ready').length).toBe(0);
 });
 
 test('an old in-flight width cannot replace a new frame or confirm an earlier candidate', OPTIONS, async ($, on) => {
-  const { clock, controls, parent } = setup(on);
+  const { clock, controls, parent, paint } = setup(on, $);
   await $.session.start(START);
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
-  controls.batch = async () => {
+  controls.batch = async req => {
+    if (req.data.columns === 24) return batchRows(req, () => '中文 a');
     await pending;
     return '{"protocol":1,"mode":"mod","confirmation":"old","rows":[{"id":"a","body":"stale"}]}';
   };
@@ -161,24 +183,32 @@ test('an old in-flight width cannot replace a new frame or confirm an earlier ca
   expect(controls.calls.at(-1)?.operation).toBe('batch');
   const second = $.ui.render(event(parent, ['a'], { columns: 24 }));
   await clock.settle();
+  await second;
+  expect(controls.draws.at(-1)?.body).toBe('中文 a');
   release();
-  await Promise.all([first, second]);
+  await first;
   expect(controls.draws.some(p => p.body === 'stale')).toBe(false);
   controls.batch = undefined;
-  await $.ui.render(event(parent, ['a'], { columns: 24 }));
+  await paint(event(parent, ['a'], { columns: 24 }));
   await clock.advance(1);
   expect(controls.draws.at(-1)?.body).toBe('中文 a');
   expect(controls.calls.filter(c => c.operation === 'ready').length).toBe(0);
 });
 
 test('ending a session cancels timers and old proof; a new session independently loads', OPTIONS, async ($, on) => {
-  const { clock, controls, parent } = setup(on);
+  const { clock, controls, parent, paint } = setup(on, $);
   await $.session.start(START);
   controls.confirmation = 'abandoned'; controls.mode = 'standby';
-  await $.ui.render(event(parent, ['a']));
+  controls.batch = async () => {
+    await clock.sleep(100);
+    return JSON.stringify({ protocol: 1, mode: 'standby', confirmation: 'abandoned', rows: [{ id: 'a', body: 'old session' }] });
+  };
+  const drawing = $.ui.render(event(parent, ['a']));
+  await clock.settle();
   await $.session.end({ sessionId: controls.session, resume: { id: controls.session }, reason: 'other' });
+  await drawing;
   await clock.advance(5000);
-  await $.ui.render(event(parent, ['a']));
+  await paint(event(parent, ['a']));
   expect(controls.calls.map(c => c.operation)).toEqual(['loaded','batch']);
   controls.session = 'session-2';
   await $.session.start(START);
@@ -187,34 +217,36 @@ test('ending a session cancels timers and old proof; a new session independently
 });
 
 test('transient pass replies do not mark loading or automatic handoff successful', OPTIONS, async ($, on) => {
-  const { clock, controls, parent } = setup(on);
+  const { clock, controls, parent, paint } = setup(on, $);
   controls.loadedMode = 'pass';
   await $.session.start(START);
   controls.loadedMode = 'standby'; controls.mode = 'standby'; controls.readyMode = 'pass';
   controls.confirmation = 'same-proof';
-  await $.ui.render(event(parent, ['a'], { body: 'legacy' }));
+  await paint(event(parent, ['a'], { body: 'legacy' }));
   expect(controls.draws.at(-1)?.body).toBe('legacy');
   await clock.advance(1);
-  await $.ui.render(event(parent, ['a'], { body: 'legacy' }));
+  await paint(event(parent, ['a'], { body: 'legacy' }));
   await clock.advance(1);
   expect(controls.calls.map(c => c.operation)).toEqual(['loaded','loaded','batch','ready']);
-  await $.ui.render(event(parent, ['a'], { body: 'legacy' }));
+  await paint(event(parent, ['a'], { body: 'legacy' }));
   await clock.advance(1);
   expect(controls.calls.filter(c => c.operation === 'ready').length).toBe(1);
   controls.readyMode = 'mod';
   await clock.advance(5000);
-  await $.ui.render(event(parent, ['a'], { body: 'legacy' }));
+  await paint(event(parent, ['a'], { body: 'legacy' }));
+  await paint(event(parent, ['a'], { body: 'legacy' }));
   await clock.advance(1);
   expect(controls.calls.filter(c => c.operation === 'ready').map(c => c.data.confirmation)).toEqual(['same-proof','same-proof']);
   controls.mode = 'mod';
-  await $.ui.render(event(parent, ['a']));
+  await paint(event(parent, ['a']));
+  await paint(event(parent, ['a']));
   await clock.advance(1);
   expect(controls.draws.at(-1)?.body).toBe('中文 a');
   expect(controls.calls.filter(c => c.operation === 'ready').length).toBe(2);
 });
 
 test('slow batches release the host row before its first-paint deadline and redraw the current result', OPTIONS, async ($, on) => {
-  const { clock, controls, parent } = setup(on);
+  const { clock, controls, parent, paint } = setup(on, $);
   await $.session.start(START);
   let release!: () => void;
   const delayed = new Promise<void>(resolve => { release = resolve; });
@@ -227,26 +259,130 @@ test('slow batches release the host row before its first-paint deadline and redr
   await clock.advance(175);
   await first;
   expect(controls.draws.at(-1)?.body).toBeUndefined();
-  await $.ui.render(event(parent, ['a'], { body: 'foreign' }));
+  await paint(event(parent, ['a'], { body: 'foreign' }));
   expect(controls.draws.at(-1)?.body).toBe('foreign');
   expect(controls.calls.filter(c => c.operation === 'batch').length).toBe(1);
   release();
   await clock.settle();
   expect(controls.invalidations).toBeGreaterThan(0);
-  await $.ui.render(event(parent, ['a']));
+  await paint(event(parent, ['a']));
   expect(controls.draws.at(-1)?.body).toBe('ready');
 });
 
 test('a batch denied after loading re-registers its live session outside paint', OPTIONS, async ($, on) => {
-  const { clock, controls, parent } = setup(on);
+  const { clock, controls, parent, paint } = setup(on, $);
   await $.session.start(START);
   controls.mode = 'pass';
-  await $.ui.render(event(parent, ['a']));
+  await paint(event(parent, ['a']));
   controls.mode = 'mod';
-  await $.ui.render(event(parent, ['a']));
+  await paint(event(parent, ['a']));
   expect(controls.calls.map(c => c.operation)).toEqual(['loaded', 'batch']);
   await clock.advance(5000);
-  await $.ui.render(event(parent, ['a']));
+  await paint(event(parent, ['a']));
   expect(controls.calls.map(c => c.operation)).toEqual(['loaded', 'batch', 'loaded', 'batch']);
   expect(controls.draws.at(-1)?.body).toBe('中文 a');
+});
+
+const FIVE = ['a', 'b', 'c', 'd', 'e'];
+
+function fiveAgents() {
+  return FIVE.map(id => agent(id, { name: 'Agent ' + id }));
+}
+
+function batchRows(req: Request, bodies: (id: string) => string) {
+  return JSON.stringify({ protocol: 1, mode: 'mod',
+    rows: req.data.tasks!.map(task => ({ id: task.id, body: bodies(task.id) })) });
+}
+
+for (const limit of [0, 1, 5]) {
+  test('five warm rows preserve bodies and hides through three slow refreshes at limit ' + limit,
+    OPTIONS, async ($, on) => {
+      const { clock, controls, paint } = setup(on, $);
+      controls.agents = fiveAgents();
+      let version = 0;
+      const body = (id: string) => FIVE.indexOf(id) < limit ? id + ':' + version : '';
+      controls.body = body;
+      const draw = () => Promise.all(controls.agents.map(item => $.ui.render(event(item, FIVE))));
+      const observed = () => controls.draws.splice(0).map(props => [props.id, props.body, props.isHidden]);
+      const expected = () => FIVE.map(id => [id, body(id), body(id) === '']);
+      await $.session.start(START);
+      await paint(...controls.agents.map(item => event(item, FIVE)));
+      expect(observed()).toEqual(expected());
+      for (let i = 0; i < 3; i++) {
+        controls.batch = async req => {
+          await clock.sleep(200);
+          return batchRows(req, body);
+        };
+        await clock.advance(5000);
+        const pending = draw();
+        await clock.settle();
+        await clock.advance(150);
+        await pending;
+        expect(observed()).toEqual(expected());
+        version++;
+        await clock.advance(50);
+        await draw();
+        expect(observed()).toEqual(expected());
+      }
+    });
+}
+
+test('a 100 ms warm snapshot and its coalesced follow-up survive token updates at 50 ms', OPTIONS, async ($, on) => {
+  const { clock, controls, paint } = setup(on, $);
+  controls.agents = fiveAgents();
+  controls.body = id => id + ':900';
+  let current = 900;
+  const draw = (items = controls.agents) => Promise.all(items.map(item => $.ui.render(event(item, FIVE))));
+  const update = (tokenCount: number) => {
+    current = tokenCount;
+    controls.agents[0] = { ...controls.agents[0]!, tokenCount };
+  };
+  const batches = () => controls.calls.filter(call => call.operation === 'batch');
+  await $.session.start(START);
+  await paint(...controls.agents.map(item => event(item, FIVE)));
+  controls.draws.length = 0;
+  controls.batch = async req => {
+    await clock.sleep(100);
+    return JSON.stringify({ protocol: 1, mode: 'mod', rows: req.data.tasks!.map(task => ({
+      id: task.id, body: task.id + ':' + task.tokenCount,
+    })) });
+  };
+  update(1000);
+  const original = draw();
+  await clock.advance(50);
+  expect(batches().at(-1)?.data.tasks?.[0]?.tokenCount).toBe(1000);
+  update(2000);
+  const changing = draw([controls.agents[0]!]);
+  update(3000);
+  const latest = draw([controls.agents[0]!]);
+  await clock.advance(50);
+  await Promise.all([original, changing, latest]);
+  expect(controls.draws.every(row => row.body !== undefined)).toBe(true);
+  expect(controls.draws.every(row => row.body === row.id + ':900')).toBe(true);
+  await draw();
+  expect(controls.draws.at(-5)?.body).toBe('a:1000');
+  await clock.advance(100);
+  await draw();
+  expect(controls.draws.at(-5)?.body).toBe('a:' + current);
+  expect(batches().map(call => call.data.tasks?.[0]?.tokenCount)).toEqual([900, 1000, 3000]);
+});
+
+test('a replacement width and ordered roster paint before the original 2.8 s batch ends', OPTIONS, async ($, on) => {
+  const { clock, controls, paint } = setup(on, $);
+  controls.agents = fiveAgents();
+  controls.batch = async req => {
+    if (req.data.columns === 120) await clock.sleep(2800);
+    return batchRows(req, id => id + ':' + req.data.columns);
+  };
+  await $.session.start(START);
+  const old = $.ui.render(event(controls.agents[0]!, FIVE, { columns: 120 }));
+  await clock.advance(150);
+  await old;
+  const ids = ['e', 'd', 'c', 'a'];
+  await paint(event(controls.agents[0]!, ids, { columns: 80 }));
+  expect(controls.draws.at(-1)?.body).toBe('a:80');
+  expect(controls.calls.at(-1)?.data.tasks?.map(task => task.id)).toEqual(ids);
+  await clock.advance(2650);
+  await paint(event(controls.agents[0]!, ids, { columns: 80 }));
+  expect(controls.draws.at(-1)?.body).toBe('a:80');
 });
