@@ -75,7 +75,10 @@ export async function workflowJourney(j: EditorJourney): Promise<void> {
     await j.key('audit-binding', 'enter the intended project as a relative path');
     await j.key(enter, 'review save and bind');
     await captureWhen(j, 'profile-confirmation-first-page', tr('profiles.confirm_title.save_bind'), profile);
-    const resolved = (text: string) => text.replace(/[│\s]/gu, '').includes('/project中文&/audit-binding');
+    const resolved = (text: string) => {
+        const editor = j.external ? text : text.split('\n').map(row => /│([^│]*)│\s*$/u.exec(row)?.[1] ?? '').join('\n');
+        return editor.replace(/[│\s]/gu, '').includes('/project中文&/audit-binding');
+    };
     for (let i = 0; i < 4 && !resolved(j.read()); i++)
         await j.key(pageDown, 'read the reviewed project path');
     await j.until(resolved, 'confirmation shows the resolved project path');

@@ -56,8 +56,9 @@ export async function sourcesJourney(j: EditorJourney, existing: boolean): Promi
         await j.key(join(j.project, jsonFile), 'enter a valid isolated JSON file path');
         await j.key('\x13', 'submit the duplicate ID');
         const duplicate = clip(tr('error.duplicate_id'), 34, '');
-        await j.until(screen => j.selected(tr('field.id')) && screen.includes(duplicate), 'duplicate ID focuses the ID field with its own reason');
-        j.frame('json-duplicate-id');
+        await captureWhen(j, 'json-duplicate-id', duplicate, tr('field.id'));
+        await j.key('x', 'edit the ID after validation');
+        await j.until(screen => screen.includes(tr('field.id') + ': ' + sourceId + 'x'), 'the edited value confirms focus returned to the ID');
         assert.deepEqual(snapshot(registryPath), beforeDuplicate);
         await j.key(back, 'leave the duplicate source form');
         await j.key(back, 'return to the unchanged source list');
