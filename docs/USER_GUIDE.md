@@ -668,6 +668,8 @@ Run `claude --version` and `claude-statusline doctor`. On Claude Code 2.1.323–
 
 The default installation preference, `auto`, prefers the Mod on compatible hosts. To restore automatic selection after pinning a renderer, run `claude-statusline install --subagent-renderer auto`. Use `legacy` to request the command on a compatible host or `mod` to require the Mod. The editor, timing and live-metrics switches are independent.
 
+Enable custom rows with `config set subagent-statusline on` or by saving the display setting in either editor. An existing installation can write the legacy callback when the host and chosen renderer support it. If custom rows were off in every active configuration during installation, run `install` after enabling them to set up the Mod.
+
 When migrating an owned command, open a fresh trusted Claude Code terminal and start a subagent. The command continues drawing until the Mod has calculated its first applicable batch. The installation then removes the owned command automatically. Run `doctor` to distinguish installation on disk, loading in a session and verification of a row batch. If the Mod is unavailable, `auto` can use the legacy callback on known compatible hosts when policy permits. If `doctor` reports a foreign command, choose how to handle its ownership.
 
 ```bash
@@ -680,6 +682,25 @@ claude-statusline install
 ```
 
 Turning custom rows off leaves the host or other renderer in control. With custom rows enabled, an empty template or an explicit row filter hides the corresponding row. Opening a subagent transcript keeps the bottom status line attached to the main session.
+
+#### Recover private AgentRow session evidence
+
+If `doctor` reports unsafe permissions or invalid session evidence, close the Claude Code sessions using that configuration. Inspect the exact path from `doctor`. For a regular file owned by the current user under a trusted configuration directory, move the file to a private directory. If the file is a link, reparse point or belongs to another user, inspect the path and ownership before proceeding.
+
+On Linux and macOS, set `config_dir` to the configuration directory named by `doctor`. Check that the directory and its parents are trusted and that `ls` shows a regular file you own before moving it.
+
+```bash
+config_dir="$HOME/.claude"
+evidence_file="$config_dir/statusline_runtime/agent-row-evidence.json"
+ls -ld "$config_dir" "$config_dir/statusline_runtime" "$evidence_file"
+```
+
+```bash
+evidence_backup=$(mktemp -d "$config_dir/statusline_runtime/agent-row-evidence.XXXXXXXX") &&
+  mv "$evidence_file" "$evidence_backup/agent-row-evidence.json"
+```
+
+On Windows, use a directory with access restricted to your account. Start a fresh Claude Code session, start a subagent and rerun `doctor` with the same configuration. The Mod creates new evidence and any confirmation from the moved file expires with it.
 
 <a id="statusline-config-不可见"></a>
 

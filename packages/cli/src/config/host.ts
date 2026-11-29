@@ -4,7 +4,7 @@ import { ConfigError, clone, fail, object } from '@fbincon/statusline-core/confi
 import { safeInteger } from '@fbincon/statusline-core/json';
 import { normalizedPath, ownedCommand, splitCommand, which } from '@fbincon/statusline-platform/commands';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
-export function installationIdentity(settings: Record<string, unknown>, launch: LaunchSpec): Record<string, Record<string, unknown>> {
+export function installationIdentity(settings: Record<string, unknown>, launch: LaunchSpec, legacyLaunch: LaunchSpec | null = launch): Record<string, Record<string, unknown>> {
     return Object.fromEntries([['statusLine', 'render'], ['subagentStatusLine', 'render-subagents']].map(([key, operation]) => {
         const current = settings[key!] ?? null;
         if (current === null)
@@ -12,12 +12,13 @@ export function installationIdentity(settings: Record<string, unknown>, launch: 
         if (!object(current))
             return [key, { state: 'foreign', value: current }];
         const command = current.command ?? null, argv = splitCommand(command);
-        const owned = current.type === 'command' && ownedCommand(command, operation!, launch);
+        const owner = key === 'subagentStatusLine' ? legacyLaunch : launch;
+        const owned = owner && current.type === 'command' && ownedCommand(command, operation!, owner);
         let normalized: unknown = command;
         if (argv?.length) {
             let program = argv[0]!;
             if (owned && /[/\\]/u.test(program))
-                program = launch.executable;
+                program = owner.executable;
             normalized = [normalizedPath(which(program) ?? program), ...argv.slice(1)];
         }
         return [key, { state: owned ? 'owned' : 'foreign', type: current.type ?? null, command: normalized }];

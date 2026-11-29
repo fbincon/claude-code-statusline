@@ -10,16 +10,15 @@ import { readJson } from '@fbincon/statusline-core/json-read';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { revision } from '@fbincon/statusline-platform/hash';
 import { projectPaths, explicitProjectPath } from '@fbincon/statusline-platform/project-paths';
-import { commandFor } from '@fbincon/statusline-platform/commands';
 import { readDiagnosticFile } from '@fbincon/statusline-platform/diagnostic-files';
 import type { ConfigurationService } from './service.js';
 import { readProfiles, resolveProfile } from '../rendering/configuration.js';
 import { artifact, decodeUtf8, jsonBytes, readDisplay, readSettings } from './storage.js';
-import { installationIdentity, settingsWithHost } from './host.js';
+import { settingsWithHost } from './host.js';
 import { commit } from '../recovery/files.js';
 import { assertClear } from '../recovery/journal.js';
 import { exportBytes } from './transfer.js';
-import { configuredAgentRows } from './agent-rows.js';
+import { assertLegacyRowsWritable, configuredAgentRows, reconcileAgentRowSettings } from './agent-rows.js';
 
 function projectReview(raw: unknown, action: 'bind' | 'unbind', collection: ProfileCollection): ProfileProjectReview {
     if (typeof raw !== 'string' || !raw.trim() || /[\p{Cc}\p{Cs}]/u.test(raw)) return profileError('path');
@@ -32,28 +31,6 @@ function projectReview(raw: unknown, action: 'bind' | 'unbind', collection: Prof
     return { root, bindings, revision: revision({ root, bindings }) };
 }
 
-/** This changes only our display callback, never collection or Claude preferences. */
-export function profileRowsSettings(service: ConfigurationService, settings: Record<string, unknown>, display: DisplayDraft, collection: ProfileCollection): Record<string, unknown> {
-    const identity = installationIdentity(settings, service.context.launch);
-    if (identity.statusLine!.state !== 'owned') return settings;
-    const needed = configuredAgentRows(display, collection);
-    const route = service.agentRowRoute(settings, needed);
-    const legacy = identity.subagentStatusLine!.state;
-    if (legacy === 'foreign') {
-        if (route.legacy === 'write')
-            throw new ConfigError('errors.service.claude_code_subagentstatusline_belongs_to_another_renderer', {}, 'ownership_mismatch');
-        return settings;
-    }
-    if (route.legacy === 'keep') return settings;
-    if (route.legacy === 'write') {
-        return legacy === 'owned' ? settings : { ...settings,
-            subagentStatusLine: { type: 'command', command: commandFor(service.context.launch, 'render-subagents') } };
-    }
-    if (legacy !== 'owned') return settings;
-    const updated = { ...settings };
-    delete updated.subagentStatusLine;
-    return updated;
-}
 export class ProfileService {
     constructor(readonly service: ConfigurationService, readonly nextId: () => string = () => randomUUID().replaceAll('-', '')) {}
     private load() {
@@ -88,7 +65,7 @@ export class ProfileService {
         const affectsDisplay = materializeDefault || !equalSettings(display, loaded.display) ||
             !equalSettings(collection.bindings, loaded.collection.bindings) ||
             [...bound].some(id=>!equalSettings(collection.profiles.find(p=>p.id===id)?.display ?? null, loaded.collection.profiles.find(p=>p.id===id)?.display ?? null));
-        const settings = affectsDisplay ? profileRowsSettings(this.service, requestedSettings, display, collection) : requestedSettings;
+        const settings = affectsDisplay ? reconcileAgentRowSettings(this.service, requestedSettings, display, collection) : requestedSettings;
         const changes = [
             ...(!equalSettings(display, loaded.display) || materializeDefault && !loaded.displayRaw?.equals(jsonBytes(display)) ? [{ ...artifact(join(configDir, CONFIG_FILENAME), loaded.displayRaw), desired: jsonBytes(display) }] : []),
             ...(!equalSettings(collection, loaded.collection) ? [{ ...artifact(join(configDir, PROFILES_FILENAME), loaded.collectionRaw), desired: library }] : []),
@@ -103,13 +80,14 @@ export class ProfileService {
             const current = this.readTarget(target);
             if (current.revision !== expected) profileError('conflict');
             const loaded = this.load();
-            this.service.assertRowOwnership(loaded.settings, loaded.base.installation);
             let display = loaded.display;
             const collection = clone(loaded.collection);
             if (current.configuration.profile_id) {
                 findProfile(collection, current.configuration.profile_id).display = candidate.display;
             } else display = candidate.display;
             const settings = settingsWithHost(loaded.settings, this.service.context.launch, candidate.host);
+            if (loaded.base.installation.subagentStatusLine!.state === 'foreign')
+                assertLegacyRowsWritable(settings, this.service.agentRowRoute(settings, configuredAgentRows(display, collection)));
             const backup = this.publish('profile-display', loaded, display, collection, settings, current.configuration.profile_id === null);
             return { changed: backup !== null, effective: this.readTarget(target), backup_dir: backup };
         });

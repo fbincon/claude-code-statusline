@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { commandFor, ownedCommand } from '@fbincon/statusline-platform/commands';
+import { commandFor } from '@fbincon/statusline-platform/commands';
 import { HOOK_TIMEOUT_SECONDS } from '@fbincon/statusline-platform/terminal/bridge';
 import { clone, object, fail } from '@fbincon/statusline-core/config/validation';
 import { safeInteger } from '@fbincon/statusline-core/json';
@@ -15,6 +15,7 @@ export interface PlanContext {
     external: boolean;
     subagentLifecycle: boolean;
     legacyRows: 'write' | 'keep' | 'remove';
+    legacyOwner: LaunchSpec | null;
 }
 export function cleanHooks(groups: unknown, context: PlanContext, operations = ['hook'], removeLegacy = false): unknown[] {
     if (groups == null)
@@ -31,11 +32,10 @@ export function cleanHooks(groups: unknown, context: PlanContext, operations = [
         return hooks.length ? [{ ...clone(group), hooks: clone(hooks) }] : [];
     });
 }
-export function setLegacyRows(settings: Record<string, unknown>, context: Pick<PlanContext, 'launch' | 'previous' | 'force'>, action: PlanContext['legacyRows']): void {
+export function setLegacyRows(settings: Record<string, unknown>, context: Pick<PlanContext, 'launch' | 'legacyOwner' | 'force'>, action: PlanContext['legacyRows']): void {
     if (action === 'keep') return;
     const current = settings.subagentStatusLine;
-    const owned = object(current) && current.type === 'command' && (ownedCommand(current.command, 'render-subagents', context.launch) ||
-        Boolean(context.previous && ownedCommand(current.command, 'render-subagents', context.previous)));
+    const owned = context.legacyOwner !== null;
     if (action === 'remove') {
         if (owned) delete settings.subagentStatusLine;
         return;

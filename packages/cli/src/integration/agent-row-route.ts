@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { agentRowCapabilities } from '@fbincon/statusline-core/integration/agent-row-capabilities';
-import { ownedCommand } from '@fbincon/statusline-platform/commands';
 import { revision } from '@fbincon/statusline-platform/hash';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { AGENT_ROWS, VERSION, type InstallContext } from './model.js';
-import { previousBinding } from './ownership.js';
+import { hasBoundAgentRowMod, ownedLegacyLaunch, reviewedLegacyLaunch } from './agent-row-ownership.js';
 import type { Change } from './transaction.js';
 import { idleRoute, isDigest, isPreference, readAgentRowRoute, routeChange, routeSnapshot,
     type AgentRowPreference, type AgentRowRoute, type RouteReason, type SelectedRows } from './agent-row-state.js';
@@ -27,24 +26,19 @@ interface Selection {
     mode: SelectedRows;
     reason: RouteReason;
     legacy: LegacyAction;
+    legacyOwner: LaunchSpec | null;
     wantMod: boolean;
     unsupported: boolean;
 }
 export interface AgentRowInstallPlan extends Selection { installationId: string | null; change: Change | null }
 
-function ownerLaunch(context: Context, current: unknown): LaunchSpec | null {
-    if (!object(current) || current.type !== 'command') return null;
-    if (ownedCommand(current.command, 'render-subagents', context.launch)) return context.launch;
-    const previous = previousBinding(context.configDir, context.io);
-    return previous && ownedCommand(current.command, 'render-subagents', previous) ? previous : null;
-}
-
 function choose(context: Context, settings: Settings, rows: boolean, options: RowOptions, before: AgentRowRoute | null): Selection {
     const preference = options.preference ?? before?.preference ?? 'auto';
     if (!isPreference(preference)) throw new Error('Invalid subagent renderer preference');
     const capabilities = agentRowCapabilities(context.version);
+    const old = settings.subagentStatusLine, legacyOwner = ownedLegacyLaunch(context, old, before);
     const chooseMode = (mode: SelectedRows, reason: RouteReason, legacy: LegacyAction, unsupported = false): Selection =>
-        ({ preference, mode, reason, legacy, wantMod: mode === 'mod' || mode === 'standby', unsupported });
+        ({ preference, mode, reason, legacy, legacyOwner, wantMod: mode === 'mod' || mode === 'standby', unsupported });
     const unavailable = (reason: RouteReason) => chooseMode('preserve', reason, 'keep', true);
     if (preference !== 'auto' && !capabilities[preference]) return unavailable('unavailable');
     if (!rows) return chooseMode('builtin', 'disabled', 'remove');
@@ -56,8 +50,7 @@ function choose(context: Context, settings: Settings, rows: boolean, options: Ro
         return gap ? chooseMode('builtin', 'callback-gap', 'remove') : chooseMode('preserve', 'unsupported-host', 'keep');
     }
     if (preference === 'legacy' || !capabilities.mod) return chooseMode('legacy', 'legacy', 'write');
-    const old = settings.subagentStatusLine, owner = ownerLaunch(context, old);
-    if (old != null && !owner) return preference === 'mod' ?
+    if (old != null && !legacyOwner) return preference === 'mod' ?
         unavailable('foreign') : chooseMode('preserve', 'foreign', 'keep');
     const configured = object(settings.enabledPlugins) ? settings.enabledPlugins[AGENT_ROWS.plugin] : undefined;
     // The host accepts a version list in settings, but only literal true enables
@@ -82,7 +75,7 @@ function activation(context: Context, settings: Settings, before: AgentRowRoute 
         resourceRevision: (typeof options.resourceRevision === 'function' ? options.resourceRevision() : options.resourceRevision) ??
             before?.resourceRevision ?? null,
         legacyRevision: legacy ? revision(legacy) : null,
-        legacyLaunch: standby ? ownerLaunch(context, legacy) : null,
+        legacyLaunch: standby ? selection.legacyOwner : null,
     };
     if (signature.resourceRevision !== null && !isDigest(signature.resourceRevision))
         throw new Error('Invalid agent row resource revision');
@@ -111,23 +104,24 @@ export function inspectAgentRowRoute(context: Context, settings: Settings, rows:
     const state = readAgentRowRoute(context.configDir);
     const selection = choose(context, settings, rows, {}, state);
     const caps = agentRowCapabilities(context.version);
-    if (!rows && state?.mode === 'standby' && state.legacyRevision === revision(settings.subagentStatusLine ?? null)) {
+    const reviewed = reviewedLegacyLaunch(settings.subagentStatusLine, state);
+    if (!rows && reviewed) {
         // Config/Profile saves only change display settings. The old command
         // already passes when off; keep this reviewed handoff resumable on re-enable.
         selection.legacy = 'keep';
     } else if (selection.wantMod) {
         if (!state?.installationId || state.backendVersion !== VERSION || state.launchRevision !== revision(context.launch)) {
             const current = settings.subagentStatusLine;
-            const fallback = caps.legacy && !!ownerLaunch(context, current);
+            const fallback = caps.legacy && selection.legacyOwner !== null;
             selection.mode = fallback ? 'legacy' : 'builtin';
             selection.reason = state?.reason === 'mod-failed' ? 'mod-failed' : 'not-installed';
-            // A newly enabled Profile can acquire its first owned row without an
+            // A newly enabled display can acquire its first owned row without an
             // interactive plugin install while the legacy command still works.
             const firstLegacy = !state?.installationId && current == null && selection.preference === 'auto' && caps.legacy;
             selection.legacy = fallback || firstLegacy || state?.mode === 'legacy' && caps.legacy ? 'write' : 'keep';
         } else if (state.mode === 'standby') {
             selection.legacy = 'keep';
-            if (revision(settings.subagentStatusLine ?? null) !== state.legacyRevision) {
+            if (!reviewed) {
                 selection.mode = 'preserve';
                 selection.reason = 'ownership-changed';
             }
@@ -139,5 +133,6 @@ export function inspectAgentRowRoute(context: Context, settings: Settings, rows:
     }
     const evidence = options.evidence === false ? { loadedAt: null, verifiedAt: null } :
         latestAgentRowEvidence(context.configDir, state?.installationId ?? null, context.version?.join('.') ?? '');
-    return { ...selection, installationId: state?.installationId ?? null, ...evidence };
+    return { ...selection, installationId: state?.installationId ?? null,
+        modBound: caps.mod && hasBoundAgentRowMod(context, settings, state), ...evidence };
 }

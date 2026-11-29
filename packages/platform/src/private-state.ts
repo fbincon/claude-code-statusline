@@ -4,24 +4,32 @@ import { FileChangedError, fileIdentity, sameFileIdentity, isLinkOrReparse } fro
 import { readLimitedInput } from './input.js';
 import type { BigIntStats } from 'node:fs';
 
-function privateFile(stat: BigIntStats): boolean {
-    return stat.isFile() && (process.platform === 'win32' ||
-        (stat.mode & 0o077n) === 0n && stat.uid === BigInt(process.geteuid!()));
+export class PrivateStateError extends Error {
+    constructor(readonly reason: 'target' | 'owner' | 'permissions' | 'size', message: string) { super(message); }
+}
+
+function privateFileProblem(stat: BigIntStats): PrivateStateError['reason'] | null {
+    if (!stat.isFile()) return 'target';
+    if (process.platform === 'win32') return null;
+    if (stat.uid !== BigInt(process.geteuid!())) return 'owner';
+    return (stat.mode & 0o077n) === 0n ? null : 'permissions';
 }
 function snapshot(path: string, maximum: number): Buffer {
     const before = lstatSync(path, { bigint: true });
-    if (!privateFile(before) || isLinkOrReparse(path) || before.size > BigInt(maximum))
-        throw new Error('Unsafe, non-private or oversized private state');
+    const problem = privateFileProblem(before) ?? (isLinkOrReparse(path) ? 'target' : before.size > BigInt(maximum) ? 'size' : null);
+    if (problem) throw new PrivateStateError(problem, 'Unsafe, non-private or oversized private state');
     const identity = fileIdentity(path, before);
     const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
     try {
         const opened = fstatSync(fd, { bigint: true });
-        if (!privateFile(opened) || opened.size > BigInt(maximum)) throw new Error('Unsafe private state');
+        const openedProblem = privateFileProblem(opened) ?? (opened.size > BigInt(maximum) ? 'size' : null);
+        if (openedProblem) throw new PrivateStateError(openedProblem, 'Unsafe private state');
         if (!sameFileIdentity(identity, opened)) throw new FileChangedError();
         const bytes = readLimitedInput(maximum, fd, Number(opened.size));
-        if (bytes.length > maximum) throw new Error('Private state grew past its limit');
+        if (bytes.length > maximum) throw new PrivateStateError('size', 'Private state grew past its limit');
         const after = fstatSync(fd, { bigint: true });
-        if (!privateFile(after)) throw new Error('Private state permissions changed');
+        const afterProblem = privateFileProblem(after);
+        if (afterProblem) throw new PrivateStateError(afterProblem, 'Private state permissions changed');
         if (after.mtimeNs !== opened.mtimeNs || after.size !== opened.size) throw new FileChangedError();
         return bytes;
     } finally { closeSync(fd); }

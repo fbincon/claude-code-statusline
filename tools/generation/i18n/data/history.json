@@ -33783,6 +33783,45 @@
         "terms": []
       },
       "terms": {}
+    },
+    "38e314f4c169fc488a48afa1263b15f0c3e3e0fe370411c724a91a4c13b01229": {
+      "key": "agent_rows.doctor.evidence_invalid",
+      "english": "AgentRow session evidence at {path} is unreadable or invalid. Check the file and follow the recovery steps in the user guide.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "agent_rows.doctor.evidence_invalid",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "50a388bd585638f3c326326375a46147dc70abf80de4d7bb3637c503dd91b0ca": {
+      "key": "agent_rows.doctor.evidence_permissions",
+      "english": "AgentRow session evidence at {path} has group or other permissions. Close Claude Code sessions using this configuration. Move the file to a private directory and start a new session.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "agent_rows.doctor.evidence_permissions",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d6a40e3a22ce87cd50848172406ffe81e66e16709ac97c63fa7aa9b610529ed4": {
+      "key": "agent_rows.doctor.evidence_target",
+      "english": "AgentRow session evidence at {path} has an unsafe path, type or owner. Inspect the path and ownership before following the recovery steps in the user guide.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "agent_rows.doctor.evidence_target",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {

@@ -52,7 +52,6 @@ function applyFlags(service: ConfigurationService, flags: ConfigArguments['flags
     for (const name of ['padding', 'refresh-interval', 'hide-vim-mode-indicator'])
         host = hostOption(host, name, flags[name]);
     return service.mutate('config-apply', (current, settings) => {
-        service.assertRowOwnership(settings);
         let display = selectedItems(current, 'main', 'set-items', flags.items as string[]);
         if (flags['subagent-items'] !== undefined)
             display = selectedItems(display, 'subagent', 'set-items', flags['subagent-items'] as string[]);

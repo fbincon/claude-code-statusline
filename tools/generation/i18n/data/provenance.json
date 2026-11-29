@@ -77469,6 +77469,195 @@
       },
       "review": "Reviewed the compact home status in English and Simplified Chinese so the source scheme and lack of a destination are visible at 32 columns.",
       "validated_inputs_sha256": "2e516e5bf51950b9493c318f74ccfe3e830055504be35c4b9390aace84b993dc"
+    },
+    "6e00ae6d0371dec4f4a158e05d2153ba038c9a5a07c01e51a080e92839371288": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "de": {
+          "agent_rows.doctor.evidence_invalid": {
+            "source": "38e314f4c169fc488a48afa1263b15f0c3e3e0fe370411c724a91a4c13b01229",
+            "translation": "a4d10f7b8bc4b19e4f488ca21613ff95649eda58e445184034729523d5edd9c7"
+          },
+          "agent_rows.doctor.evidence_permissions": {
+            "source": "50a388bd585638f3c326326375a46147dc70abf80de4d7bb3637c503dd91b0ca",
+            "translation": "c3f76906b4bd9d2e9f9dae7d5800ada712375380b4687d9c3e8389fef258c327"
+          },
+          "agent_rows.doctor.evidence_target": {
+            "source": "d6a40e3a22ce87cd50848172406ffe81e66e16709ac97c63fa7aa9b610529ed4",
+            "translation": "ef3f26706f8a2acc86e42f2b6464e5755fcd888f210b1894f58e86b3e9d46298"
+          }
+        },
+        "en": {
+          "agent_rows.doctor.evidence_invalid": {
+            "source": "38e314f4c169fc488a48afa1263b15f0c3e3e0fe370411c724a91a4c13b01229",
+            "translation": "085a5bbd3de2ea9f4d1dc62574c4b3f65fe71fdd45dd288ab601753a5189561d"
+          },
+          "agent_rows.doctor.evidence_permissions": {
+            "source": "50a388bd585638f3c326326375a46147dc70abf80de4d7bb3637c503dd91b0ca",
+            "translation": "0868aecbe6a5990ffc9340742fb8432ff264e1e07089c66c77daa83d7fe433a5"
+          },
+          "agent_rows.doctor.evidence_target": {
+            "source": "d6a40e3a22ce87cd50848172406ffe81e66e16709ac97c63fa7aa9b610529ed4",
+            "translation": "6391c57b439fae2e42f5bba0a3110f6fa4bc1d7f4631d8730bc6471339ae0f8e"
+          }
+        },
+        "es": {
+          "agent_rows.doctor.evidence_invalid": {
+            "source": "38e314f4c169fc488a48afa1263b15f0c3e3e0fe370411c724a91a4c13b01229",
+            "translation": "5c06af6d7b4c6bd5b7ade2ce9b468a81b4aa4f1e6c30f9fbd56a35da2db27a23"
+          },
+          "agent_rows.doctor.evidence_permissions": {
+            "source": "50a388bd585638f3c326326375a46147dc70abf80de4d7bb3637c503dd91b0ca",
+            "translation": "2ca3935e7d3042227448a7b4f191288fe6009b1318be84e4a9cf5ae9aab1ac90"
+          },
+          "agent_rows.doctor.evidence_target": {
+            "source": "d6a40e3a22ce87cd50848172406ffe81e66e16709ac97c63fa7aa9b610529ed4",
+            "translation": "80537b7db02052d72658b7dc346614436c02bb215d577aaefd35c22d7349c7f5"
+          }
+        },
+        "fr": {
+          "agent_rows.doctor.evidence_invalid": {
+            "source": "38e314f4c169fc488a48afa1263b15f0c3e3e0fe370411c724a91a4c13b01229",
+            "translation": "602527b3e021f452d8c29b156e8c82d62da090036b92cdd298c1db62ffaa1cab"
+          },
+          "agent_rows.doctor.evidence_permissions": {
+            "source": "50a388bd585638f3c326326375a46147dc70abf80de4d7bb3637c503dd91b0ca",
+            "translation": "5ed3a451bfaf539d3f77c17e96fff46c167027354a4c4756d8337534a55fc62b"
+          },
+          "agent_rows.doctor.evidence_target": {
+            "source": "d6a40e3a22ce87cd50848172406ffe81e66e16709ac97c63fa7aa9b610529ed4",
+            "translation": "c506a99df1e5eb6c13721b90a4c1db9dbef1fe617a082cbaf65b6f3bd408578e"
+          }
+        },
+        "id": {
+          "agent_rows.doctor.evidence_invalid": {
+            "source": "38e314f4c169fc488a48afa1263b15f0c3e3e0fe370411c724a91a4c13b01229",
+            "translation": "92d90325c91427eecedeb47e7f766b26316073f9651531db7a4c7e2c5d9a6862"
+          },
+          "agent_rows.doctor.evidence_permissions": {
+            "source": "50a388bd585638f3c326326375a46147dc70abf80de4d7bb3637c503dd91b0ca",
+            "translation": "f573a96e8d29742b4ff5b480d05cd4190fbe34b1d315e1b4fe58fac3419ae742"
+          },
+          "agent_rows.doctor.evidence_target": {
+            "source": "d6a40e3a22ce87cd50848172406ffe81e66e16709ac97c63fa7aa9b610529ed4",
+            "translation": "34c6dc47a5ea84a4fd948eee99c501f4ab60a7c1a883c5b4268cd8a48679cadd"
+          }
+        },
+        "ja": {
+          "agent_rows.doctor.evidence_invalid": {
+            "source": "38e314f4c169fc488a48afa1263b15f0c3e3e0fe370411c724a91a4c13b01229",
+            "translation": "ae80f876adfcdb23957fa1b1011c5073d5e88cc21def88e2ac49a0952e9776d0"
+          },
+          "agent_rows.doctor.evidence_permissions": {
+            "source": "50a388bd585638f3c326326375a46147dc70abf80de4d7bb3637c503dd91b0ca",
+            "translation": "1c564fb6b69fe21bf9cd59d0104ec62778722f608c186074d022ba40ae3afd52"
+          },
+          "agent_rows.doctor.evidence_target": {
+            "source": "d6a40e3a22ce87cd50848172406ffe81e66e16709ac97c63fa7aa9b610529ed4",
+            "translation": "eb7b3e3ca35ca164208db8313e6dae078e9ec4d35b660b640bf953af2855da3c"
+          }
+        },
+        "ko": {
+          "agent_rows.doctor.evidence_invalid": {
+            "source": "38e314f4c169fc488a48afa1263b15f0c3e3e0fe370411c724a91a4c13b01229",
+            "translation": "3077b38e7e093e9a682d0bc488655358cc58d088463813d0a237e788fae321b1"
+          },
+          "agent_rows.doctor.evidence_permissions": {
+            "source": "50a388bd585638f3c326326375a46147dc70abf80de4d7bb3637c503dd91b0ca",
+            "translation": "320c08d376a3351aa234d33ca8556ea6c51b831fe01ddbd441cf297725a0cf22"
+          },
+          "agent_rows.doctor.evidence_target": {
+            "source": "d6a40e3a22ce87cd50848172406ffe81e66e16709ac97c63fa7aa9b610529ed4",
+            "translation": "141677a3ea71ca8d4b48777c0beeb21a13150db30ac26f46061b500a1dc5d230"
+          }
+        },
+        "pt-BR": {
+          "agent_rows.doctor.evidence_invalid": {
+            "source": "38e314f4c169fc488a48afa1263b15f0c3e3e0fe370411c724a91a4c13b01229",
+            "translation": "579577789a3b2e503c8a0624658119adb55110de6ba504689a3bde81dd3c97bc"
+          },
+          "agent_rows.doctor.evidence_permissions": {
+            "source": "50a388bd585638f3c326326375a46147dc70abf80de4d7bb3637c503dd91b0ca",
+            "translation": "34fdacd234544dd9d8e8ee548ef9537cfee05a2ba3afa1ab11c1c7008a5e6385"
+          },
+          "agent_rows.doctor.evidence_target": {
+            "source": "d6a40e3a22ce87cd50848172406ffe81e66e16709ac97c63fa7aa9b610529ed4",
+            "translation": "473c72113628db23c9aefd515006ad7282280c5eda90990c06f9015658bd4444"
+          }
+        },
+        "ru": {
+          "agent_rows.doctor.evidence_invalid": {
+            "source": "38e314f4c169fc488a48afa1263b15f0c3e3e0fe370411c724a91a4c13b01229",
+            "translation": "ba4ae91241a3398400fd596dd57bed7b864ca6680ce9782244a0e7c98b57e6ea"
+          },
+          "agent_rows.doctor.evidence_permissions": {
+            "source": "50a388bd585638f3c326326375a46147dc70abf80de4d7bb3637c503dd91b0ca",
+            "translation": "14eab069fa87cd64ef3ae8f9c95597bf221b97e942152fd0027e71d13b5ceefb"
+          },
+          "agent_rows.doctor.evidence_target": {
+            "source": "d6a40e3a22ce87cd50848172406ffe81e66e16709ac97c63fa7aa9b610529ed4",
+            "translation": "984e041e9cde50a14c8371855ce724228f360d583ec5673b73d4adb369488959"
+          }
+        },
+        "zh-CN": {
+          "agent_rows.doctor.evidence_invalid": {
+            "source": "38e314f4c169fc488a48afa1263b15f0c3e3e0fe370411c724a91a4c13b01229",
+            "translation": "cd428be6ebe8b160cc182a0ecd4661970eb5eeabbb991498eddb95990e31e43f"
+          },
+          "agent_rows.doctor.evidence_permissions": {
+            "source": "50a388bd585638f3c326326375a46147dc70abf80de4d7bb3637c503dd91b0ca",
+            "translation": "3de13b8572bf0aeaea994197c668919ee0797a826efbc6825645045236cceb49"
+          },
+          "agent_rows.doctor.evidence_target": {
+            "source": "d6a40e3a22ce87cd50848172406ffe81e66e16709ac97c63fa7aa9b610529ed4",
+            "translation": "158f5913d1f32b10d39ebdec2a7c315163207352fd963633894e9d7c0a22b570"
+          }
+        },
+        "zh-HK": {
+          "agent_rows.doctor.evidence_invalid": {
+            "source": "38e314f4c169fc488a48afa1263b15f0c3e3e0fe370411c724a91a4c13b01229",
+            "translation": "220c211a2e91f79daf1aaaf0548a85e6e864fb6741b030667311cedf2cd27c70"
+          },
+          "agent_rows.doctor.evidence_permissions": {
+            "source": "50a388bd585638f3c326326375a46147dc70abf80de4d7bb3637c503dd91b0ca",
+            "translation": "38d70fa14e7b4dffa4be803f4036f5f2d0b41f0f761521e8e5a4df83ae414588"
+          },
+          "agent_rows.doctor.evidence_target": {
+            "source": "d6a40e3a22ce87cd50848172406ffe81e66e16709ac97c63fa7aa9b610529ed4",
+            "translation": "01ef4594ce61cbe09cd0f5d7dc48cf17447ddadbee50dbe5335ba9dabbb7e470"
+          }
+        },
+        "zh-TW": {
+          "agent_rows.doctor.evidence_invalid": {
+            "source": "38e314f4c169fc488a48afa1263b15f0c3e3e0fe370411c724a91a4c13b01229",
+            "translation": "4a0c03ae0f736791da39dfd79d584932a19909e62f4e31a93018049ab3e33484"
+          },
+          "agent_rows.doctor.evidence_permissions": {
+            "source": "50a388bd585638f3c326326375a46147dc70abf80de4d7bb3637c503dd91b0ca",
+            "translation": "5207cdd41d64f3b6259c55949ecd94cd896b5c5b6de47e1f3cdf766bc7248722"
+          },
+          "agent_rows.doctor.evidence_target": {
+            "source": "d6a40e3a22ce87cd50848172406ffe81e66e16709ac97c63fa7aa9b610529ed4",
+            "translation": "c1b1992df996320eddd0409921444b7acf13b4a9723542a0842e0000c60ab33b"
+          }
+        }
+      },
+      "review": "Checked recovery wording for an unsafe target or owner, group and other permissions, and unreadable or invalid evidence. The move and restart instructions apply to a trusted private directory. All translations retain the path placeholder and distinguish target inspection from safe evidence replacement.",
+      "validated_inputs_sha256": "8f2f964342dc153edb7df51f7638f43093549ed7c402733d0d05bf81195e4269"
     }
   }
 }

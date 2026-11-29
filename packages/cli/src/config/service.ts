@@ -12,8 +12,7 @@ import { artifact, createStorage, errorDetail, jsonBytes, readDisplay, readSetti
 import { commit } from '../recovery/files.js';
 import { assertClear } from '../recovery/journal.js';
 import { readProfiles } from '../rendering/configuration.js';
-import { profileRowsSettings } from './profiles.js';
-import { configuredAgentRows, hasAgentRowBinding } from './agent-rows.js';
+import { configuredAgentRows, reconcileAgentRowSettings } from './agent-rows.js';
 import { agentRowCapabilities, inspectAgentRowRoute } from '../integration/agent-row-route.js';
 import { latestAgentRowEvidence } from '../integration/agent-row-evidence.js';
 export interface ConfigurationContext {
@@ -64,24 +63,20 @@ export class ConfigurationService {
     agentRowRoute(settings: Record<string, unknown>, requested: boolean, version = this.context.hostVersion()) {
         return inspectAgentRowRoute({ ...this.context, io: this.io, version }, settings, requested, {evidence: false});
     }
-    assertRowOwnership(settings: Record<string, unknown>, identity = installationIdentity(settings, this.context.launch)): void {
-        if (identity.subagentStatusLine!.state === 'foreign' && this.agentRowRoute(settings, true).legacy === 'write')
-            throw new ConfigError('errors.service.claude_code_subagentstatusline_belongs_to_another_renderer', {}, 'ownership_mismatch');
-    }
     snapshot(display: DisplayDraft, settings: Record<string, unknown>, requestedRows?: boolean): EffectiveConfig {
         const { configDir, launch } = this.context;
         const { host, installed } = hostFromSettings(settings, launch);
-        const installation = installationIdentity(settings, launch);
         const version = this.context.hostVersion(), capabilities = agentRowCapabilities(version);
         const rows = requestedRows ?? (display.subagents.enabled || configuredAgentRows(display, readProfiles(configDir, this.io)[0]));
         const route = this.agentRowRoute(settings, rows, version);
+        const installation = installationIdentity(settings, launch, route.legacyOwner);
         const legacy = String(installation.subagentStatusLine!.state);
         let state = capabilities.legacy ? legacy : capabilities.mod ? 'absent' : 'unsupported';
         if (route.installationId || route.preference !== 'auto') {
             // Revisions bind edits to the reviewed route. Session timestamps must never stale a draft.
             installation.agentRows = { preference: route.preference, generation: route.installationId && revision(route.installationId), mode: route.mode };
         }
-        if (route.mode === 'mod') {
+        if (route.modBound) {
             // Session evidence is observational. Damaged evidence belongs in doctor and must not block a display save.
             try {
                 const observed = latestAgentRowEvidence(configDir, route.installationId, version?.join('.') ?? '');
@@ -90,9 +85,8 @@ export class ConfigurationService {
         } else if (route.mode === 'standby') state = 'standby';
         else if (route.mode === 'preserve' && legacy === 'foreign') state = 'foreign';
         else if (route.mode === 'builtin' && ['restricted', 'mod-disabled', 'mod-failed', 'unavailable'].includes(route.reason)) state = route.reason;
-        const bound = route.mode === 'mod' && hasAgentRowBinding(settings, route.installationId);
-        const rowInstalled = bound || state === 'owned' || state === 'mod-verified' || state === 'mod-loaded' ||
-            (state === 'standby' && legacy === 'owned');
+        const rowInstalled = route.modBound || state === 'owned' ||
+            (state === 'standby' && capabilities.legacy && legacy === 'owned');
         return {
             scope: 'user', config_path: join(configDir, CONFIG_FILENAME), installed, display, host,
             subagent_statusline: { enabled: display.subagents.enabled, installed: rowInstalled, state },
@@ -128,10 +122,10 @@ export class ConfigurationService {
             const [settings, settingsRaw] = readSettings(configDir, this.io);
             const { host, installed } = hostFromSettings(settings, launch);
             const [newDisplay, proposedSettings] = mutation(display, settings, host, installed);
-            const [collection, collectionRaw] = readProfiles(configDir, this.io);
-            const newSettings = collectionRaw === null ? proposedSettings : profileRowsSettings(this,
+            const [collection] = readProfiles(configDir, this.io);
+            const newSettings = newDisplay === UNCHANGED ? proposedSettings : reconcileAgentRowSettings(this,
                 proposedSettings === UNCHANGED ? settings : proposedSettings,
-                newDisplay === DELETE ? defaultDisplay() : newDisplay === UNCHANGED ? display : newDisplay, collection);
+                newDisplay === DELETE ? defaultDisplay() : newDisplay, collection);
             const displayBytes = newDisplay === DELETE ? null : newDisplay === UNCHANGED ? displayRaw : jsonBytes(validateDisplay(newDisplay));
             const displayChanged = newDisplay !== UNCHANGED && (displayBytes === null ? displayRaw !== null : !displayRaw?.equals(displayBytes));
             // Settings use semantic comparison, retaining unrelated values and their original bytes on a no-op.
@@ -161,7 +155,6 @@ export class ConfigurationService {
             const current = this.snapshot(display, settings);
             if (expectedRevision !== undefined && current.revision !== expectedRevision)
                 throw new ConfigError('errors.service.status_line_configuration_changed_while_the_editor', {}, 'configuration_conflict');
-            this.assertRowOwnership(settings, current.installation);
             return [parsed.display, settingsWithHost(settings, this.context.launch, parsed.host)];
         });
     }

@@ -11,7 +11,7 @@ import { validateProfiles, emptyProfiles } from '@fbincon/statusline-core/config
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { ConfigurationService } from '../config/service.js';
-import { profileRowsSettings } from '../config/profiles.js';
+import { reconcileAgentRowSettings } from '../config/agent-rows.js';
 import { previousBinding } from '../integration/ownership.js';
 import { detectClaudeVersion } from '@fbincon/statusline-platform/commands';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
@@ -37,7 +37,7 @@ export async function restoreConfiguration(flags: ManagementOptions, configDir: 
     const changes = names.filter(name => current[name] === null ? proposed[name] !== null : proposed[name] === null || !current[name]!.equals(proposed[name]!)).map(name => ({ ...artifact(join(configDir, name), current[name] ?? null), desired: proposed[name] ?? null }));
     if (binding) {
         const service = new ConfigurationService({ configDir, launch: binding, hostVersion: detectClaudeVersion }, io), [settings, raw] = readSettings(configDir, io);
-        const updated = profileRowsSettings(service, settings, display, profiles);
+        const updated = reconcileAgentRowSettings(service, settings, display, profiles);
         if (!equalSettings(settings, updated))
             changes.push({ ...artifact(join(configDir, 'settings.json'), raw), desired: jsonBytes(updated) });
     }
