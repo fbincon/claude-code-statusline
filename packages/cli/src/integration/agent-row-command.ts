@@ -6,7 +6,7 @@ import { expandUser, resolvedPath } from '@fbincon/statusline-platform/commands'
 import { isLinkOrReparse } from '@fbincon/statusline-platform/files';
 import { readLimitedInput } from '@fbincon/statusline-platform/input';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
-import { AGENT_ROW_PROTOCOL_BYTES, renderAgentRowBatch } from '../rendering/agent-rows.js';
+import { AGENT_ROW_PROTOCOL_BYTES, renderAgentRowFrame } from '../rendering/agent-rows.js';
 import { agentRowAccess, agentRowLoaded, agentRowReady, beginAgentRowBatch, confirmAgentRowBatch, type AgentRowIdentity } from './agent-row-route.js';
 
 const PASS = '{"protocol":1,"mode":"pass","rows":[]}\n';
@@ -44,18 +44,20 @@ export async function agentRowCommand(args: readonly string[], defaultDirectory?
         if (operation !== '--agent-row-batch') return PASS;
         const batch = beginAgentRowBatch(target, identity);
         if (batch.mode === 'pass') return PASS;
-        const rows = await renderAgentRowBatch(data, target);
+        const rows = await renderAgentRowFrame(data, target);
         // The user may have switched installations or renderers during collection.
         const mode = agentRowAccess(target, identity);
         if (mode === 'pass') return PASS;
+        const unavailable = () => JSON.stringify({ protocol: 1, mode, unavailable: true, rows: [] }) + '\n';
+        if (rows === null) return unavailable();
         const result = { protocol: 1, mode, rows };
         const response = JSON.stringify(result);
-        if (Buffer.byteLength(response) + 1 > AGENT_ROW_PROTOCOL_BYTES) return PASS;
+        if (Buffer.byteLength(response) + 1 > AGENT_ROW_PROTOCOL_BYTES) return unavailable();
         const confirmation = batch.revision && rows.some(row => row.body !== undefined)
             ? confirmAgentRowBatch(target, identity, batch.revision) : undefined;
         if (!confirmation) return response + '\n';
         const confirmed = JSON.stringify({ ...result, confirmation }) + '\n';
-        return Buffer.byteLength(confirmed) <= AGENT_ROW_PROTOCOL_BYTES ? confirmed : PASS;
+        return Buffer.byteLength(confirmed) <= AGENT_ROW_PROTOCOL_BYTES ? confirmed : response + '\n';
     } catch {
         return PASS;
     }

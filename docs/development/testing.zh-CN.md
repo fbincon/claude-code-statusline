@@ -26,6 +26,8 @@
 
 执行 `npm run test:agent-rows -- --artifact TGZ --commit FULL_SHA --hosts DIR --output NEW_DIR`，在 `DIR` 放置按精确版本命名的 Linux 官方可执行文件。PTY 探针使用本地回环模拟服务启动真实子代理，对照旧回调、空窗和 Mod 版本的可见行。CI 的 `agent-rows` 诊断在 Linux、Windows 和 macOS 上用同一源码绑定包验证 CLI、渲染、恢复及已安装的官方 Mod。两类诊断的付费模型调用均为零。
 
+完整 AgentRow 诊断包含 2.1.332 的五代理刷新场景。可使用 `--case refresh-natural-332`、`--case refresh-slow-332`、`--case refresh-token-332` 或 `--case refresh-hidden-332` 单跑一项。这些场景记录首次自定义绘制，在预期行全部就绪后继续观察至少 20 秒，跨过至少三个刷新周期。检查自定义绘制后是否退回原生正文、是否混排、已隐藏行是否重新出现及活动行是否消失。慢批和 token 场景通过时间线验证实际时序。token 场景要求一次小于 150 ms 的批次在开始和结束之间收到新指标。将原始 ANSI、单调时间和可重放偏移随候选回执保存。
+
 在这两个宿主上，AgentRow 运行严格插件校验。Native 和 Runtime 的运行时校验会把显式 `.ts` 导入标为 TS5097，并可能在 Native 容量测试中漏看测试用版本文件。检查器仅接纳这两种已复现的诊断，核验实际版本文件后再使用宿主导出的精确声明运行 TypeScript。
 
 维护改动按[影响计划](impact-checks.zh-CN.md)执行 `npm run ci:plan` 与选中的 `ci:check` 任务。核心改动执行 `npm run check` 及适用的完整产品验收。

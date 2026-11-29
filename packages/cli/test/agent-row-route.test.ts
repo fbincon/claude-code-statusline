@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { defaultDisplay } from '@fbincon/statusline-core/config/display';
 import { revision } from '@fbincon/statusline-platform/hash';
 import { run } from '@fbincon/statusline-platform/launch';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import { setup, jsonBytes } from './final-support.js';
+import { agentRowCommand } from '../src/integration/agent-row-command.js';
 import { commit } from '../src/integration/transaction.js';
 import { BINDING_FILE } from '../src/integration/ownership.js';
 import { AGENT_ROWS, OWNER, VERSION, type InstallContext } from '../src/integration/model.js';
@@ -204,4 +206,27 @@ test('a non-private session receipt never authorizes removal or blocks read-only
     assert.throws(()=>agentRowReady(f.dir,f.identity,token),/private/);
     assert.equal(inspectAgentRowRoute(f.context,old,true,{evidence:false}).mode,'standby');
     assert.deepEqual(f.settings(),old);
+});
+
+test('the checked batch distinguishes a temporary render failure, an explicit opt-out and lost ownership', async t => {
+    const f = fixture(t, false), token = f.prove();
+    assert.equal(agentRowReady(f.dir, f.identity, token), 'mod');
+    const evidencePath = join(f.dir, AGENT_ROW_EVIDENCE_FILE), evidence = readFileSync(evidencePath);
+    const display = defaultDisplay();
+    const row = { id: 'a', name: 'Worker', status: 'running', _row_columns: 80 };
+    const batch = async (width: number) => JSON.parse(await agentRowCommand(['--agent-row-batch'], f.dir,
+        () => JSON.stringify({ ...f.identity, protocol: 1, columns: 80, tasks: [{ ...row, _row_columns: width }] })));
+    f.io.write(f.displayPath, jsonBytes(display));
+    const valid = await batch(80);
+    assert.equal(valid.mode, 'mod');
+    assert.equal(typeof valid.rows[0].body, 'string');
+    assert.deepEqual(await batch(-1), { protocol: 1, mode: 'mod', unavailable: true, rows: [] });
+    display.subagents.enabled = false;
+    f.io.write(f.displayPath, jsonBytes(display));
+    assert.deepEqual(await batch(80), { protocol: 1, mode: 'mod', rows: [] });
+    const settings = { ...f.settings(), subagentStatusLine: { type: 'command', command: 'foreign-renderer' } };
+    f.io.write(f.settingsPath, jsonBytes(settings));
+    assert.deepEqual(await batch(-1), { protocol: 1, mode: 'pass', rows: [] });
+    assert.deepEqual(readFileSync(evidencePath), evidence);
+    assert.deepEqual(f.settings(), settings);
 });

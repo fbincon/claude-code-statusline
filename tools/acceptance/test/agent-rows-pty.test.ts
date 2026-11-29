@@ -3,6 +3,23 @@ import { test } from 'node:test';
 import { Capture } from '../../migration/ts-04/capture.js';
 import { AGENTS, openProvider } from '../agent-rows/provider.js';
 import { colouredLikeFixture, matchRows, visibleRows } from '../agent-rows/terminal.js';
+import { evaluateWarmRows, refreshTimeline } from '../agent-rows/refresh.js';
+
+test('warm observation retains a brief mixed frame and a missing active row after recovery', () => {
+    const capture = refreshTimeline();
+    const candidate = { label: 'Alpha', custom: true, foreign: false, text: 'Alpha first' };
+    const native = { label: 'Bravo', custom: false, foreign: false, text: 'Bravo native' };
+    capture.observe({ at: 0, offset: 10, boundary: 'quiescent', rows: [native] });
+    capture.observe({ at: 500, offset: 20, boundary: 'quiescent', rows: [candidate] });
+    capture.observe({ at: 5500, offset: 30, boundary: 'synchronized', rows: [candidate, native] });
+    capture.observe({ at: 5560, offset: 40, boundary: 'quiescent', rows: [] });
+    capture.observe({ at: 5600, offset: 50, boundary: 'quiescent', rows: [{ ...candidate, text: 'Alpha updated' }] });
+    capture.observe({ at: 7000, offset: 60, boundary: 'quiescent', rows: [{ ...candidate, text: 'Alpha updated' }] });
+    assert.equal(capture.frames.length, 5);
+    assert.deepEqual(evaluateWarmRows(capture.frames, 500, ['Alpha']), {
+        missing: [40], hidden: [30], native: [30], mixed: [30], duplicate: [], painted: [5600],
+    });
+});
 
 test('the PTY oracle distinguishes a candidate body and its configured colour from host and foreign rows', () => {
     const screen = new Capture(100, 10), colour = '\x1b[1;38;2;20;175;210m';

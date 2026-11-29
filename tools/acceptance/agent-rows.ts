@@ -12,12 +12,14 @@ import { verifyDelivery } from '../build/verify.js';
 import { repoRoot } from '../migration/ts-03/common.js';
 import { FOREIGN, inspectSession, NAME_BACKGROUND, NAME_COLOR, SAMPLE_KEY, TASK_GRADIENT, type ExpectedRows } from './agent-rows/terminal.js';
 import { verifiedHost, VERSIONS, type Version } from './agent-rows/hosts.js';
+import { prepareRefresh, type RefreshWorkload } from './agent-rows/refresh.js';
+import { REFRESH_AGENTS } from './agent-rows/provider.js';
 
 const MOD = 'statusline-agent-rows@claude-statusline-agent-rows-local';
 const SYSTEM_PATH = '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin';
 interface Scenario {
     id: string; version: Version; mode: 'auto' | 'mod' | 'legacy'; appearance: ExpectedRows['appearance'];
-    foreign?: boolean; gap?: boolean; featureOff?: boolean; limit?: number;
+    foreign?: boolean; gap?: boolean; featureOff?: boolean; limit?: number; refresh?: RefreshWorkload;
 }
 export const SCENARIOS: readonly Scenario[] = [
     { id: 'legacy-322', version: '2.1.322', mode: 'auto', appearance: 'custom' },
@@ -30,6 +32,10 @@ export const SCENARIOS: readonly Scenario[] = [
     { id: 'off-332', version: '2.1.332', mode: 'auto', appearance: 'default', featureOff: true },
     { id: 'legacy-332', version: '2.1.332', mode: 'legacy', appearance: 'custom' },
     { id: 'foreign-332', version: '2.1.332', mode: 'auto', appearance: 'foreign', foreign: true },
+    { id: 'refresh-natural-332', version: '2.1.332', mode: 'auto', appearance: 'custom', refresh: 'natural' },
+    { id: 'refresh-slow-332', version: '2.1.332', mode: 'auto', appearance: 'custom', refresh: 'slow' },
+    { id: 'refresh-token-332', version: '2.1.332', mode: 'auto', appearance: 'custom', refresh: 'token' },
+    { id: 'refresh-hidden-332', version: '2.1.332', mode: 'auto', appearance: 'custom', refresh: 'slow', limit: 1 },
 ];
 type Candidate = ReturnType<typeof installCandidate>;
 type Host = Awaited<ReturnType<typeof verifiedHost>>;
@@ -61,13 +67,15 @@ function invoke(candidate: Candidate, w: Workspace, env: NodeJS.ProcessEnv, args
     if (requireSuccess) assert.equal(result.status, 0, args.join(' ') + '\n' + result.stdout + result.stderr);
     return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
-function configure(candidate: Candidate, w: Workspace, env: NodeJS.ProcessEnv, limit?: number) {
+function configure(candidate: Candidate, w: Workspace, env: NodeJS.ProcessEnv, scenario?: Scenario) {
+    const limit = scenario?.limit ?? (scenario?.refresh ? REFRESH_AGENTS.length : undefined);
+    const refresh = scenario?.refresh;
     for (const args of [
-        ['config', 'subagents', 'set-items', 'name', 'task'],
+        ['config', 'subagents', 'set-items', ...(refresh ? ['status-elapsed', 'name', 'task', 'tokens'] : ['name', 'task'])],
         ['config', 'item', 'subagent', 'name', 'foreground', '#' + NAME_COLOR],
         ['config', 'item', 'subagent', 'name', 'background', '#' + NAME_BACKGROUND],
         ['config', 'instance', 'subagent', 'set', 'task', 'foreground-gradient', TASK_GRADIENT.map(rgb => '#' + rgb).join(',')],
-        ['config', 'set', 'statusline-language', 'zh-CN'],
+        ['config', 'set', 'statusline-language', refresh ? 'en' : 'zh-CN'],
         ...(limit === undefined ? [] : [['config', 'set', 'subagent-row-limit', String(limit)]]),
     ]) invoke(candidate, w, env, args);
 }
@@ -90,8 +98,10 @@ async function runStage(candidate: Candidate, host: Host, work: Workspace, outpu
     const env = environment(work, candidate, host), settings = join(work.config, 'settings.json');
     const foreign = scenario.foreign || scenario.gap ? foreignCommand(work, candidate.node) : undefined;
     if (scenario.foreign) write(settings, { ...(fs.existsSync(settings) ? read(settings) : {}), subagentStatusLine: foreign!.setting });
+    const timing = scenario.refresh && scenario.refresh !== 'token'
+        ? ['--native-timing', '--live-metrics'] : ['--no-native-timing', '--no-live-metrics'];
     const install = options.reopen ? null : invoke(candidate, work, env, ['install', '--subagent-renderer', scenario.mode,
-        '--no-native-editor', '--no-native-timing', '--no-live-metrics', '--no-experimental-slash-tui'], !scenario.foreign);
+        '--no-native-editor', ...timing, '--no-experimental-slash-tui'], !scenario.foreign);
     if (install) write(join(output, 'install.json'), install);
     const start = installation(settings);
     if (scenario.foreign) assert.deepEqual(start.legacy, foreign!.setting);
@@ -103,8 +113,15 @@ async function runStage(candidate: Candidate, host: Host, work: Workspace, outpu
         if (options.handoff) assert.equal(splitCommand(start.legacy?.command)?.at(-1), 'render-subagents');
         else assert.equal(start.legacy, null);
     }
+    if (scenario.refresh) {
+        const options = read(settings).pluginConfigs?.[MOD]?.options;
+        assert.equal(options?.backendExecutable, candidate.node);
+        assert.deepEqual(JSON.parse(options?.backendArgs ?? 'null'), [candidate.entry], 'Fixture must preserve the installed Mod binding');
+    }
+    const refresh = scenario.refresh && await prepareRefresh(scenario.refresh, candidate.entry, work.config, output);
     const actual = await inspectSession({ executable: host.executable, config: work.config, project: work.project, env, output,
-        expected: { appearance: scenario.appearance, count: scenario.limit ?? 2 }, verifyColours: scenario.appearance === 'custom',
+        expected: { appearance: scenario.appearance, count: scenario.limit ?? (refresh ? REFRESH_AGENTS.length : 2) },
+        verifyColours: scenario.appearance === 'custom', ...(refresh && { refresh }),
         ...(scenario.gap ? { settingsOverride: { subagentStatusLine: foreign!.setting } } : {}),
         ...(options.handoff ? { readyAfterRender: () => installation(settings).legacy === null,
             setNameColor: (colour: string) => { invoke(candidate, work, env, ['config', 'item', 'subagent', 'name', 'foreground', '#' + colour]); } } : {}) });
@@ -115,6 +132,7 @@ async function runStage(candidate: Candidate, host: Host, work: Workspace, outpu
     }
     const finish = installation(settings);
     if (scenario.foreign) assert.deepEqual(finish.legacy, foreign!.setting);
+    if (scenario.refresh) assert.deepEqual(finish, start);
     if (options.handoff) { assert.equal(finish.legacy, null); assert.equal(finish.mod, true); }
     const doctor = invoke(candidate, work, env, ['--language', 'en', 'doctor'], false);
     write(join(output, 'doctor.json'), doctor);
@@ -140,7 +158,7 @@ async function matrix(options: Options) {
     const delivery = verifyDelivery(options.artifact, options.commit);
     const candidate = installCandidate(options.artifact, options.commit);
     const results: Awaited<ReturnType<typeof runStage>>[] = [];
-    const driverFiles = ['tools/acceptance/agent-rows', 'tools/acceptance/agent-rows/hosts', 'tools/acceptance/agent-rows/provider',
+    const driverFiles = ['tools/acceptance/agent-rows', 'tools/acceptance/agent-rows/hosts', 'tools/acceptance/agent-rows/provider', 'tools/acceptance/agent-rows/refresh',
         'tools/acceptance/agent-rows/terminal', 'tools/migration/ts-04/capture', 'tools/migration/ts-04/test/pty'];
     const driver = driverFiles.map(file => {
         const source = file + '.ts', archived = delivery.sourceEntries.get(source);
@@ -173,7 +191,7 @@ async function matrix(options: Options) {
         for (const scenario of selected) {
             const work = workspace(join(candidate.temporary, scenario.id));
             const env = environment(work, candidate, hosts.get(scenario.version)!);
-            configure(candidate, work, env, scenario.limit);
+            configure(candidate, work, env, scenario);
             if (scenario.featureOff) invoke(candidate, work, env, ['config', 'set', 'subagent-statusline', 'off']);
             await stage(scenario, work);
         }
