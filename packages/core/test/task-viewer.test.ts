@@ -158,6 +158,52 @@ test('missing and conflicting current tasks show their status first and retain s
         taskViewerKey(view, { key: 'e' });
     }
 });
+test('unreadable stores retain only a successful report for the selected identity', () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const view = taskViewer('session', null, language);
+        const broken: TaskDetails = { ...report(), prompt_id: null, agents: [], limitations: ['no_current_task'],
+            evidence: [
+                { source: 'task_store', scope: 'task', status: 'source_unavailable', freshness: 'unknown', observed_at: null },
+                { source: 'live_store', scope: 'session', status: 'invalid_field', freshness: 'unknown', observed_at: null },
+                { source: 'native.checklist', scope: 'task', status: 'not_observed', freshness: 'unknown', observed_at: null },
+            ] };
+        for (let read = 0; read < 2; read++) {
+            receiveTask(view, broken);
+            assert.equal(view.report, null);
+            const rows = taskViewerView(view, 32, 9);
+            assert(rows.some(row => row.key === 'error' && row.text === t('task.viewer.first_read_failed', language)));
+            assert(!rows.some(row => row.key === 'retained' || row.key.startsWith('current:')));
+        }
+        taskViewerKey(view, { key: 'e' });
+        assert(taskViewerRows(view, 32).some(row => row.text.includes('task_store')));
+        const partial = { ...report(), evidence: [report().evidence[0]!, broken.evidence[1]!] };
+        receiveTask(view, partial);
+        assert.equal(view.report, partial);
+        assert.equal(view.error, null);
+        assert(taskViewerRows(view, 80).some(row => row.text === t('task.viewer.unavailable_sources', language, { sources: 'live_store' })));
+        receiveTask(view, broken);
+        assert.equal(view.report, partial);
+        assert(taskViewerView(view, 80, 12).some(row => row.key === 'retained' && row.text.includes(partial.captured_at)));
+        taskViewerKey(view, { key: 's' });
+        replaceTaskField(view, 'prompt', 'different-id');
+        taskViewerKey(view, { key: 'return' });
+        receiveTask(view, { ...broken, prompt_id: 'different-id' });
+        assert.equal(view.report, null);
+        assert(!taskViewerView(view, 32, 9).some(row => row.key === 'retained'));
+    }
+});
+test('a missing explicit ID leads with how to find it and keeps the complete ID readable', () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const prompt = 'requested-task-'.repeat(5);
+        const view = taskViewer('session', prompt, language);
+        receiveTask(view, { ...report(), prompt_id: prompt, limitations: ['task_not_observed', 'explicit_task_not_found'] });
+        const rows = taskViewerRows(view, 32);
+        assert(rows[0]?.key.startsWith('current:'));
+        assert.equal(rows.filter(row => row.key.startsWith('requested:')).map(row => row.text).join('').replace(/\s/gu, ''),
+            t('task.prompt', language, { value: prompt }).replace(/\s/gu, ''));
+        assert(!rows.some(row => row.key.startsWith('status:') || row.key.startsWith('no-agents:')));
+    }
+});
 for (const language of LANGUAGES)
     test(`task viewer bounds large lists and preserves complete graphemes in ${language}`, () => {
         const view = taskViewer('session', null, language), value = report();

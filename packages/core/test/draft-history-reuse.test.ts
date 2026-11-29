@@ -13,7 +13,7 @@ import { compatibleSource } from '../src/editor/source-compatibility.js';
 import { draftBindings } from '../src/editor/source-manager.js';
 import { changesView, openChanges, performChanges, changesKey } from '../src/editor/change-review.js';
 import { defaultDisplay, defaultItem } from '../src/config/display.js';
-import { DEFAULT_HOST } from '../src/config/draft.js';
+import { DEFAULT_HOST, validateDraft } from '../src/config/draft.js';
 import { nodes } from '../src/editor/instances.js';
 import { ITEMS } from '../src/config/catalog.js';
 import { text } from '../src/i18n/messages.js';
@@ -50,6 +50,58 @@ test('definitive save conflicts retain scoped drafts and history without requiri
     assert.equal(e.saveState,'idle',code);assert.equal(e.pendingSave,null);
     assert.deepEqual(e.draft,candidate);assert.equal(JSON.stringify(e.baseline),baseline);assert.equal(JSON.stringify(e.history),history);
     assert(e.canMutateDraft());assert(e.undo());assert.deepEqual(e.draft,initial);
+  }
+});
+test('lost catalog-save receipt compares the complete normalized draft and installation by content', () => {
+  const e = editor();
+  e.baseline.installation = { main: { command: 'owned', installed: true }, subagent: { installed: false } };
+  e.openPicker('main');
+  e.picker!.selected = 'session-cost-rate';
+  e.activatePicker('main', 'D');
+  e.closePicker();
+  assert(e.modified);
+  const submitted = e.beginSave();
+  e.saveFailed('io_error');
+  const persisted = validateDraft(submitted.draft, true);
+  const added = persisted.display.instances.find(item => item.type_id === 'session-cost-rate');
+  assert(added);
+  added.options = Object.fromEntries(Object.entries(added.options).reverse()) as typeof added.options;
+  assert.deepEqual(persisted, submitted.draft);
+  assert.notEqual(JSON.stringify(persisted), JSON.stringify(submitted.draft));
+  const current = { ...read(persisted, '1'.repeat(64)),
+    installation: { subagent: { installed: false }, main: { installed: true, command: 'owned' } } };
+  assert.equal(e.reconcileSave(current), 'saved');
+  assert.equal(e.baseline.revision, current.revision);
+  assert.equal(e.modified, false);
+  assert.equal(e.pendingSave, null);
+  assert.deepEqual(e.history.undo, []);
+  e.draft = copyDraft(submitted.draft);
+  assert.equal(e.modified, false, 'Object member order must not mark the saved draft as modified');
+});
+test('lost receipt retains the editable draft when a write is absent, reordered, changed or becomes foreign', () => {
+  for (const scenario of ['not committed', 'reordered', 'changed', 'foreign', 'uninstalled'] as const) {
+    const e = editor();
+    e.baseline.installation = { main: { command: 'owned' } };
+    const baseline = e.baseline;
+    assert(e.instanceAction('main', 'add', 'session-cost-rate'));
+    const submitted = e.beginSave();
+    const history = structuredClone(e.history);
+    e.saveFailed('io_error');
+    const current = { ...baseline, draft: validateDraft(submitted.draft, true), revision: '1'.repeat(64) };
+    if (scenario === 'reordered') current.draft.display.instances.reverse();
+    if (scenario === 'changed') current.draft.display.instances[0]!.options.label = 'Changed elsewhere';
+    if (scenario === 'foreign') current.installation = { main: { command: 'third party' } };
+    if (scenario === 'uninstalled') current.installed = false;
+    const result = e.reconcileSave(scenario === 'not committed' ? baseline : current);
+    assert.equal(result, scenario === 'not committed' ? 'not_committed' : 'conflict', scenario);
+    if (result === 'conflict') {
+      e.shortcuts.snapshot.bindings = { history: 'J' };
+      assert.deepEqual(e.saveReadbackMessage(result), text('editor.readback_conflict', { history: 'J' }));
+    }
+    assert.equal(e.baseline, baseline);
+    assert.deepEqual(e.draft, submitted.draft);
+    assert.deepEqual(e.history, history);
+    assert(e.canMutateDraft());
   }
 });
 test('save readback keeps a project draft when the matching content came from another target', () => {

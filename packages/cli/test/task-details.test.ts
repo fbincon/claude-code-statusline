@@ -50,7 +50,10 @@ test('details never pick an unrelated last task, read another session or create 
     const path=join(f.context.runtimeRoot,'turns',sha256('s')+'.json');
     writeFileSync(path,pythonJson({schema:1,session_id:'s',lifecycle:history}));
     assert.equal(detailService({session_id:'s'},f.context).prompt_id,null);
-    assert.equal(detailService({session_id:'s',prompt_id:'missing'},f.context).elapsed_seconds,null);
+    const unknown = detailService({session_id:'s',prompt_id:'missing'},f.context);
+    assert.equal(unknown.elapsed_seconds,null);
+    assert(unknown.limitations.includes('explicit_task_not_found'));
+    assert(!detailService({session_id:'s',prompt_id:'other'},f.context).limitations.includes('explicit_task_not_found'));
     writeFileSync(path,pythonJson({schema:1,session_id:'another',lifecycle:history}));
     assert.equal(detailService({session_id:'s'},f.context).evidence[0]!.status,'session_mismatch');
     assert.throws(()=>detailService({session_id:''},f.context));
@@ -66,6 +69,7 @@ test('future records, stale live state, missing start events and corrupt inputs 
     writeFileSync(path,pythonJson(mirrorState('s',history)));
     let r=detailService({session_id:'s'},f.context);
     assert.equal(r.elapsed_seconds,null);assert.equal(r.evidence[0]!.status,'newer_than_input');
+    assert(!detailService({session_id:'s',prompt_id:'p'},f.context).limitations.includes('explicit_task_not_found'));
     turn.updated_wall_ns=9_000_000_000n;turn.started_wall_ns=null;
     writeFileSync(path,pythonJson(mirrorState('s',history)));
     r=detailService({session_id:'s'},f.context);
@@ -119,6 +123,7 @@ test('a fresh heartbeat for another task cannot refresh an old unfinished task o
     const missing=allFiles(f.root),unobserved=detailService({session_id:'s',prompt_id:'old'},f.context);
     assert.equal(unobserved.status,null,'A noncurrent prompt without lifecycle evidence must not be inferred queued or running');
     assert(unobserved.limitations.includes('stale'));
+    assert(!unobserved.limitations.includes('explicit_task_not_found'), 'Published live evidence still identifies the requested task');
     assert.deepEqual(allFiles(f.root),missing);
 });
 

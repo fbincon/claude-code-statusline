@@ -1,6 +1,9 @@
 import { expect, test } from 'claude-code/testing';
-import { setup, START, RUN, PANE, reply, keys, output, visibleText } from '../fixtures.ts';
+import { setup, START, RUN, PANE, reply, keys, output, presentation, visibleText } from '../fixtures.ts';
 import type { SourceDefinition, SourceInspection, SourceJob, SourcesResult } from '../../lib/generated-contracts.ts';
+import { wrapEditorLine } from '../../lib/editor/hints.ts';
+import { t } from '../../lib/i18n/index.ts';
+import { contentColumns } from '../../ui/layout.ts';
 
 const context = { project: null, session: null, agent: null, branch: null, head: null };
 const local: SourceDefinition = {
@@ -137,3 +140,79 @@ test('native source inspection uses the confirmed host project and session witho
   expect(f.calls.some(call => call.operation === 'source_refresh')).toBe(false);
   await ui.unmount();
 });
+
+for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [[32, 12], [72, 26]] as const) {
+  test(`automatic policy review and receipt in the ${columns}x${rows} ${language} pane`, { timeoutMs: 25000 }, async ($, on) => {
+    const f = setup(on);
+    f.store.uiLanguage = language;
+    const command: SourceDefinition = { ...local, id: 'compile', name: 'Compile', kind: 'command', ttl_seconds: 577,
+      settings: { executable: '/fixture/node', args: ['x'.repeat(450)], cwd: '/fixture', input: {}, output: 'text', timeout_ms: 5000 } };
+    const registered: SourcesResult = { version: 4, sources: [command], bindings: [], revision: 'a'.repeat(64),
+      automatic: [{ source_id: command.id, enabled: false, review_revision: command.revision, interval_seconds: 300, auth_revision: 'a'.repeat(64) }] };
+    f.behavior.process = (request, next) => {
+      if (request.operation === 'sources_read') return { value: reply(registered) };
+      if (request.operation === 'source_context') return { value: reply(context) };
+      if (request.operation === 'source_inspect') {
+        const clean = report(null);
+        return { value: reply({ ...clean, source: command, view: { ...clean.view, source_id: command.id, name: command.name } }) };
+      }
+      if (request.operation === 'source_review') {
+        expect(request.payload.id).toBe(command.id);
+        return { value: reply({ source: command, review_revision: command.revision }) };
+      }
+      if (request.operation === 'sources_apply') {
+        expect(request.payload).toEqual({ action: 'auto-on', id: command.id, expected_revision: registered.revision,
+          review_revision: command.revision, interval_seconds: 360 });
+        registered.revision = 'b'.repeat(64);
+        registered.automatic[0] = { ...registered.automatic[0]!, enabled: true, interval_seconds: 360 };
+        return { value: reply({ ...registered, backup_dir: null }) };
+      }
+      return next();
+    };
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount({ ...PANE, viewport: { columns: 160, rows: 50 },
+      props: { ...PANE.props, bodyColumns: columns, scroll: { offset: 0, bodyRows: rows } } });
+    expect((await presentation(ui)).displayColumns).toBe(columns);
+    expect((await presentation(ui)).displayRows).toBe(rows);
+    const compact = (value: string) => value.replace(/\s+/gu, '');
+    const screen = async () => compact(await visibleText(ui));
+    const saved = (on: boolean, seconds: number) => compact(t('sources.policy_saved', language, {
+      state: t(on ? 'values.on' : 'values.off', language), interval: seconds,
+    }));
+    const pending = (seconds: number) => compact(t('sources.policy_pending', language, { state: t('values.on', language), interval: seconds }));
+    const selectReview = async () => {
+      await keys(ui, 'home', 'down', 'down', 'down', 'down', 'down', 'return');
+      expect(await screen()).toContain(compact(t('sources.auto-review', language)));
+    };
+    await keys(ui, open, 'return');
+    await selectReview();
+    expect(await screen()).toContain(saved(false, 300));
+    expect(await screen()).toContain(pending(300));
+    await keys(ui, 'end', 'right');
+    expect(await screen()).toContain('577');
+    expect(await screen()).toContain(saved(false, 300));
+    expect(await screen()).toContain(pending(360));
+    expect(f.calls.some(call => call.operation === 'sources_apply')).toBe(false);
+    await keys(ui, 'return');
+    const parts = wrapEditorLine({ text: t('sources.automatic_saved', language) }, contentColumns(columns, rows)).map(row => compact(row.text));
+    const screens = [await screen()];
+    for (let page = 0; page < parts.length && !parts.every(line => screens.some(value => value.includes(line))); page++) {
+      expect(screens.at(-1)).toContain('PgUp/PgDn');
+      await keys(ui, 'pagedown');
+      screens.push(await screen());
+    }
+    expect(parts.every(line => screens.some(value => value.includes(line)))).toBe(true);
+    await selectReview();
+    expect(await screen()).toContain(saved(true, 360));
+    await keys(ui, 'end', 'right');
+    expect(await screen()).toContain(pending(420));
+    await keys(ui, back);
+    await selectReview();
+    expect(await screen()).toContain(saved(true, 360));
+    expect(await screen()).toContain(pending(360));
+    expect(f.calls.filter(call => call.operation === 'sources_apply').length).toBe(1);
+    expect(f.calls.some(call => call.operation === 'source_refresh' || call.operation === 'apply')).toBe(false);
+    await ui.unmount();
+  });
+}

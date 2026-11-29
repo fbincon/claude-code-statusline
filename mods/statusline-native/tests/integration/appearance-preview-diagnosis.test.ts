@@ -4,6 +4,7 @@ import { setup, START, RUN, PANE, keys, selectSetting, previewDraft, clientKey, 
 import { withinBudget } from '../../ui/frame.ts';
 import { Editor } from '../../lib/editor/draft.ts';
 import { openColors, colorsKey, colorDraft } from '../../lib/editor/color-manager.ts';
+import { openDiagnosis, receiveDiagnosis } from '../../lib/editor/diagnosis-view.ts';
 import { description, readResult } from '../fixtures.ts';
 import { LANGUAGES } from '../../lib/i18n/index.ts';
 import { clientProps } from '../../lib/session.ts';
@@ -106,6 +107,26 @@ test('short native diagnosis pane keeps the active path and selected action visi
     expect(await ui.find({ in: await clientKey(ui), type: 'Text', text: new RegExp('› ' + t('colors.cancel', 'en')) })).toBeDefined();
     expect(f.calls.some(c => c.operation === 'apply' || c.operation === 'diagnose_file')).toBe(false);
     await ui.unmount();
+});
+test('native diagnosis at 32x12 shows the visible row count for hidden and mixed task records', () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const editor = new Editor(description(), readResult());
+        openDiagnosis(editor);
+        const view: View = { editor, language, input: null, preview: null, preferences: [], preferencesError: '',
+            error: '', previewError: '', previewBusy: false, message: '', busy: '', uncertain: false };
+        for (const visible of [false, true]) {
+            receiveDiagnosis(editor.diagnosis!, { sample: false, scope: 'subagent', width: 28, source: 'agent-file',
+                observed_at: null, diagnosed_at: '2026-11-29T00:00:00Z', session_id: null, prompt_id: null, host_version: null,
+                include_local: false, instances: [], output: [{ id: 'hidden', spans: [] }, { id: 'second',
+                    spans: visible ? [{ text: 'running-now', bold: false, foreground: null, background: null }] : [] }],
+                host_fields: { worktree: { session_name: null, git_name: null, selected_source: null },
+                    cache_miss: { status: 'not_observed', causes: [], last_miss_at: null, tools_added: null, tools_removed: null, system_char_delta: null } } });
+            const { frame } = clientProps(view, 1, 0, 1, 32, 12);
+            const screen = frame.flatMap(([kind], index) => kind === 'Text' ? [nodeText(frame, index)] : []);
+            expect(screen.includes(t('diagnosis.visible_rows', language, { rows: Number(visible), width: 28 }))).toBe(true);
+            expect(screen.some(line => line.includes(visible ? 'running-now' : t('diagnosis.no_output', language)))).toBe(true);
+        }
+    }
 });
 test('closing a pending file diagnosis keeps the editor responsive and rejects its late report', { timeoutMs: 20000 }, async ($, on) => {
     const f = setup(on);

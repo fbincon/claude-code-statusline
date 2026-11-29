@@ -1,6 +1,7 @@
 import { clientKey } from '../fixtures.ts';
 import { PROTOCOL_VERSION, MAIN_ITEM_IDS } from '../../lib/generated-contracts.ts';
 import { expect, test } from 'claude-code/testing';
+import { t } from '../../lib/i18n/index.ts';
 import type { ProcessRunResult } from 'claude-code';
 import type { ClientProps } from '../../lib/session.ts';
 import {
@@ -350,13 +351,27 @@ test('unknown saves require read reconciliation before retry or close', {timeout
   await ui.resize({ columns: 32, rows: 12 });
   await keys(ui, {key:'y', ctrl:true});
   const inspection = await visibleText(ui);
-  expect(inspection).toContain('Back to editor to check save.');
+  const route = (back: string) => t('editor.save_check_from_editor', 'en', { back, check: 'K' });
+  expect(inspection.replace(/ +/gu, ' ')).toContain(route('Ctrl+G'));
   expect(inspection).toContain('Ctrl+G');
   expect(inspection).not.toContain('K check saved state');
   await keys(ui, 'k');
   expect(reads()).toBe(before);
   await keys(ui, {key:'g', ctrl:true});
   expect((await visibleText(ui)).replace(/ +/gu, ' ')).toContain('K check saved state');
+  for (const shortcut of ['t', 'l']) {
+    await keys(ui, { key: shortcut, ctrl: true });
+    expect((await visibleText(ui)).replace(/ +/gu, ' ')).toContain(route('Ctrl+G'));
+    await keys(ui, 'k');
+    expect(reads()).toBe(before);
+    if (shortcut === 'l') {
+      await keys(ui, 'return');
+      expect((await visibleText(ui)).replace(/ +/gu, ' ')).toContain(route('Ctrl+G ×2'));
+      await keys(ui, { key: 'g', ctrl: true });
+    }
+    await keys(ui, { key: 'g', ctrl: true });
+    expect((await visibleText(ui)).replace(/ +/gu, ' ')).toContain('K check saved state');
+  }
   failRead = true;
   await keys(ui, 'k');
   expect(await visibleText(ui)).toContain('Read unavailable');

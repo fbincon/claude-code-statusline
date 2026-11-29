@@ -106,3 +106,25 @@ test('expanded import describes added components and an empty selection cannot c
     assert.deepEqual(e.baseline.draft, base);
   }
 });
+
+test('expanded changes identify same-type and same-label instances, including removals', () => {
+  for (const language of ['en', 'zh-CN'] as const) {
+    const state = fixture(language), base = structuredClone(state.editor.draft);
+    for (const [id, label] of [['slot-a', 'North'], ['slot-b', 'South'], ['slot-c', 'South']] as const)
+      base.display.instances.push({ id, type_id: 'text', enabled: true, text: '', options: { ...defaultItem(), label } });
+    const incoming = structuredClone(base);
+    incoming.display.instances.find(node => node.id === 'slot-a')!.enabled = false;
+    incoming.display.instances.find(node => node.id === 'slot-b')!.enabled = false;
+    incoming.display.instances = incoming.display.instances.filter(node => node.id !== 'slot-c');
+    const review = state.editor.review = createReview({ draft: incoming, changes: differences(base, incoming) }, base);
+    state.key({ key: 'return' }, 64, 18);
+    let screens = '';
+    for (let index = 0; index < 6; index++) {
+      screens += plain(state, 64, 18).join('\n');
+      state.key({ key: 'pagedown' }, 64, 18);
+    }
+    for (const instance of ['North (slot-a)', 'South (slot-b)', 'South (slot-c)']) assert(screens.includes(instance));
+    assert.equal(state.editor.review, review);
+    assert.equal(state.editor.modified, false);
+  }
+});

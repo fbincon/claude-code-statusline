@@ -5,7 +5,7 @@ import { LANGUAGES, t, text } from '@fbincon/statusline-core/i18n/messages';
 import type { DiagnoseResult } from '@fbincon/statusline-core/contracts/ui';
 import { BackendError } from '@fbincon/statusline-core/editor/backend';
 import { openColors, colorsKey, colorDraft } from '@fbincon/statusline-core/editor/color-manager';
-import { openDiagnosis, diagnosisKey, diagnosisRequest, receiveDiagnosis } from '@fbincon/statusline-core/editor/diagnosis-view';
+import { openDiagnosis, diagnosisKey, diagnosisRequest, receiveDiagnosis, diagnosisControls, diagnosisOutput } from '@fbincon/statusline-core/editor/diagnosis-view';
 import { THEME_IDS } from '@fbincon/statusline-core/editor/themes';
 import { SetupState } from '@fbincon/statusline-core/editor/setup';
 import { frame } from '../src/drawing.js';
@@ -79,6 +79,29 @@ test('file diagnosis starts at the first output row and both panes scroll by the
     assert(plain(s, 64, 18).some(row => row.includes('Second sample row')));
 });
 
+test('diagnosis counts and pages just visible callback rows while retaining each task ID', () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const state = fixture(language);
+        openDiagnosis(state.editor);
+        const view = state.editor.diagnosis!;
+        for (const lines of [[], ['', ''], ['', 'running'], ['running', '', 'waiting', '']]) {
+            const result = diagnosticReport('callback', lines);
+            const wire = structuredClone(result.output);
+            receiveDiagnosis(view, result);
+            const visible = lines.filter(Boolean);
+            assert(plain(state, 64, 18).join('\n').includes(t('diagnosis.visible_rows', language, { rows: visible.length, width: 60 })));
+            assert.deepEqual(diagnosisOutput(view, language, 62, 1)!.rows.map(row => row[0]!.text), visible.slice(0, 1));
+            assert.equal(Boolean(diagnosisControls(view).tab), visible.length > 1);
+            if (visible.length > 1) {
+                diagnosisKey(state.editor, { key: 'tab' }, language, 62, 6, 1);
+                diagnosisKey(state.editor, { key: 'end' }, language, 62, 6, 1);
+                assert.equal(diagnosisOutput(view, language, 62, 1)!.rows[0]![0]!.text, visible.at(-1));
+            }
+            assert.deepEqual(view.result!.output, wire);
+        }
+    }
+});
+
 test('file diagnosis isolates empty output and keeps the failed path available for correction', async () => {
     for (const language of ['en', 'zh-CN'] as const) {
         const state = fixture(language), editor = state.editor, before = JSON.stringify(editor.draft);
@@ -133,6 +156,70 @@ test('sample preview positions follow scope and workflow, while empty states fol
         assert(!screen().includes(t('ui.drawing.no_enabled_items', language)));
         editor.draft.display.subagents.enabled = false;
         assert(screen().includes(t('preview.empty_subagents_off', language)));
+    }
+});
+
+test('sample paging follows the active binding and groups show the scope they edit', () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const state = fixture(language), editor = state.editor;
+        const screen = () => plain(state, 64, 18).join('\n');
+        const key = (key: string, ctrl = false) => state.key({ key, ctrl }, 64, 18);
+        editor.shortcuts.snapshot.bindings = { 'preview-row': 'M' };
+        const main = ['MAIN-1', 'MAIN-2', 'MAIN-3'].map(name => [paint(name)]);
+        const subagents = [[paint('AGENT-1')]];
+        state.preview = { sample: true, main, subagents };
+        const hint = t('preview.next_row_hint', language, { key: 'M' });
+        assert(screen().includes(hint));
+        key('m');
+        assert(screen().includes('MAIN-2') && !screen().includes('MAIN-1'));
+        key('b', true);
+        assert(screen().includes('MAIN-1'));
+        key('return');
+        assert(screen().includes(t('preview.group_scope', language, { scope: t('composition.groups.subagent', language) })));
+        assert(screen().includes('AGENT-1') && !screen().includes('MAIN-1'));
+        for (const action of ['f', '/']) {
+            const before = screen();
+            assert(!before.includes('Ctrl+F') && !before.includes(hint));
+            key(action, action === 'f');
+            assert.equal(screen(), before);
+        }
+        key('end'); key('return'); key('end'); key('return');
+        assert.equal(editor.draft.display.subagents.groups.length, 1);
+        assert.equal(editor.draft.display.groups.length, 0);
+        assert.equal(editor.baseline.draft.display.subagents.groups.length, 0);
+        key('g', true);
+        assert(screen().includes('MAIN-2') && !screen().includes('MAIN-1'));
+        key('l', true);
+        assert(!screen().includes('Ctrl+F') && !screen().includes(hint));
+        key('g', true);
+        key('/'); key('m');
+        assert.equal(editor.listContext('main').search, 'm');
+        assert(!screen().includes(hint));
+        key('g', true); key('m'); key('m');
+        assert(screen().includes('MAIN-1'));
+    }
+});
+
+test('color selectors identify an inherited field and stage only the selected channel', () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const state = fixture(language), editor = state.editor;
+        const key = (key: string, ctrl = false) => state.key({ key, ctrl }, 64, 18);
+        const screen = () => plain(state, 64, 18).join('\n');
+        key('e', true);
+        const id = editor.detail!.id;
+        for (const field of ['foreground', 'background'] as const) {
+            editor.setting = 'item:' + field;
+            key('return');
+            assert(screen().includes(t('colors.' + field, language) + ' · '));
+            assert(screen().includes(t('colors.inherit', language)));
+            key('down'); key('return');
+            if (field === 'foreground') key('g', true);
+            else key('s', true);
+        }
+        assert.equal(editor.instance('main', id)!.options.foreground, null);
+        assert.equal(editor.instance('main', id)!.options.background, 'default');
+        assert.equal(editor.baseline.draft.display.instances.find(node => node.id === id)!.options.background, null);
+        assert.equal(key('s', true), 'save');
     }
 });
 test('selected theme bands retain their actual colors while their labels remain highlighted', () => {

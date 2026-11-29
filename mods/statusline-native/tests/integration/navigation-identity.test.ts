@@ -1,0 +1,107 @@
+import { expect, test } from 'claude-code/testing';
+import { copyDraft } from '../../lib/editor/draft.ts';
+import { differences } from '../../lib/editor/import-differences.ts';
+import { t } from '../../lib/i18n/index.ts';
+import { component, keys, nodeText, PANE, presentation, previewDraft, reply, RUN, selectSetting, setup, START } from '../fixtures.ts';
+
+const back = { key: 'g', ctrl: true } as const;
+for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [[32, 12], [72, 26]] as const) {
+  const pane = { ...PANE, viewport: { columns: 160, rows: 50 },
+    props: { ...PANE.props, bodyColumns: columns, scroll: { offset: 0, bodyRows: rows } } };
+
+  test(`Native ${language} ${columns}×${rows} follows visible keys and identifies group and color targets`, { timeoutMs: 20000 }, async ($, on) => {
+    const fixture = setup(on);
+    fixture.store.uiLanguage = language;
+    fixture.store.shortcuts = { ...fixture.store.shortcuts, bindings: { 'preview-row': 'J', 'add-item': 'M' }, revision: '3'.repeat(64) };
+    const span = (text: string) => [{ text, bold: false, foreground: null, background: null }];
+    fixture.behavior.process = (request, next) => request.operation === 'preview'
+      ? { value: reply({ sample: true, main: ['MAIN-1', 'MAIN-2', 'MAIN-3', 'MAIN-4'].map(span), subagents: [span('AGENT-1')] }) } : next();
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount(pane);
+    const region = async (key: string) => {
+      const projected = await presentation(ui);
+      expect([projected.displayColumns, projected.displayRows]).toEqual([columns, rows]);
+      const index = projected.frame.findIndex(node => node[1].key === key);
+      expect(index >= 0).toBe(true);
+      return nodeText(projected.frame, index);
+    };
+    const sample = () => region('preview-region'), content = () => region('content-region');
+    const hint = t('preview.next_row_hint', language, { key: 'J' });
+    expect(await sample()).toContain(hint);
+    await keys(ui, 'j');
+    expect(await sample()).toContain('MAIN-2');
+    expect(await sample()).not.toContain('MAIN-1');
+    await keys(ui, '/', 'zz-miss');
+    expect(await content()).toContain(t('catalog.search.confirm_catalog', language, { enter: 'Enter', key: 'M' }));
+    expect(await sample()).not.toContain(hint);
+    await keys(ui, 'm');
+    expect(await content()).toContain('zz-missm');
+    await keys(ui, 'return');
+    expect(await content()).toContain(t('catalog.search.open_catalog', language, { key: 'M' }));
+    await keys(ui, 'm');
+    expect(await content()).toContain(t('composition.picker', language));
+    await keys(ui, back, back, { key: 'b', ctrl: true }, 'return');
+    expect(await sample()).toContain(t('preview.group_scope', language, { scope: t('composition.groups.subagent', language) }));
+    expect(await sample()).toContain('AGENT-1');
+    expect(await sample()).not.toContain('MAIN-1');
+    await keys(ui, 'end', 'return', 'end', 'return');
+    expect(previewDraft(fixture).display.subagents.groups).toHaveLength(1);
+    expect(previewDraft(fixture).display.groups).toHaveLength(0);
+    expect(fixture.store.draft.display.subagents.groups).toHaveLength(0);
+    await keys(ui, back, { key: 'e', ctrl: true });
+    for (const field of ['foreground', 'background'] as const) {
+      await selectSetting(ui, 'item:' + field);
+      await keys(ui, 'return');
+      expect(await content()).toContain(t('colors.' + field, language) + ' · ');
+      expect(await content()).toContain(t('colors.inherit', language));
+      await keys(ui, 'down', 'return', field === 'foreground' ? back : { key: 's', ctrl: true });
+    }
+    const item = previewDraft(fixture).display.instances[0]!;
+    expect(item.options.background).toBe('default');
+    expect(item.options.foreground).toBe(null);
+    expect(fixture.store.draft.display.instances[0]!.options.background).toBe(null);
+    await keys(ui, back, 's');
+    expect(fixture.store.draft.display.instances[0]!.options.background).toBe('default');
+    expect(fixture.store.draft.display.subagents.groups).toHaveLength(1);
+    expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(1);
+    await ui.unmount();
+  });
+
+  test(`Native ${language} ${columns}×${rows} identifies same-type import changes before accepting`, { timeoutMs: 20000 }, async ($, on) => {
+    const fixture = setup(on);
+    fixture.store.uiLanguage = language;
+    for (const [id, label] of [['slot-a', 'North'], ['slot-b', 'South']] as const) {
+      const instance = component('text');
+      instance.id = id;
+      instance.options.label = label;
+      fixture.store.draft.display.instances.push(instance);
+    }
+    fixture.behavior.process = (request, next) => {
+      if (request.operation !== 'review_import') return next();
+      const draft = copyDraft(request.payload.draft);
+      for (const item of draft.display.instances) if (item.type_id === 'text') item.enabled = false;
+      return { value: reply({ draft, changes: differences(request.payload.draft, draft) }) };
+    };
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount(pane);
+    await keys(ui, '4');
+    await selectSetting(ui, 'import-file');
+    await keys(ui, 'return', 'return', 'return');
+    let seen = '';
+    for (let page = 0; page < 16 && !seen.includes('South(slot-b)'); page++) {
+      const { frame } = await presentation(ui);
+      const content = frame.findIndex(node => node[1].key === 'content-region');
+      seen += nodeText(frame, content).replace(/\s/gu, '');
+      await keys(ui, 'pagedown');
+    }
+    expect(seen).toContain('North(slot-a)');
+    expect(seen).toContain('South(slot-b)');
+    expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(0);
+    await keys(ui, 'a');
+    expect(previewDraft(fixture).display.instances.filter(item => item.type_id === 'text').every(item => !item.enabled)).toBe(true);
+    expect(fixture.store.draft.display.instances.every(item => item.enabled)).toBe(true);
+    await ui.unmount();
+  });
+}

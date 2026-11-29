@@ -116,6 +116,26 @@ test('failed task reads retain the report, localize through the selected languag
     assert.equal(view.report?.status, 'completed');
 });
 
+test('identical store failures on automatic task refresh update the screen once', async () => {
+    const view = taskViewer('session');
+    const next = report();
+    next.evidence = ['task_store', 'live_store'].map(source => ({
+        source, scope: source === 'task_store' ? 'task' : 'session', status: 'source_unavailable', observed_at: null, freshness: 'unknown',
+    }));
+    const backend = reader(() => structuredClone(next));
+    assert.equal(await update(taskRefresh(view, backend)), true);
+    assert.equal(view.report, null);
+    assert.equal(await update(taskRefresh(view, backend)), false);
+    next.evidence[0] = { ...next.evidence[0]!, status: 'observed' };
+    assert.equal(await update(taskRefresh(view, backend)), true);
+    assert.deepEqual(view.report, next);
+    const good = view.report;
+    next.evidence = next.evidence.map(source => ({ ...source, status: 'invalid_field' }));
+    assert.equal(await update(taskRefresh(view, backend)), true);
+    assert.equal(view.report, good);
+    assert.equal(await update(taskRefresh(view, backend)), false);
+});
+
 test('clock-only snapshots reuse the wrapped rows of a large agent tree and its evidence', async () => {
     const view = taskViewer('session'), first = report();
     first.agents = Array.from({ length: 256 }, (_, index) => ({

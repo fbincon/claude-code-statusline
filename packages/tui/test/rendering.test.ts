@@ -392,7 +392,14 @@ test('minimum-size lists show the effective catalog and item-format shortcuts', 
         state.key({ key: 'g', ctrl: true }, 64, 18);
         assert.equal(e.listContext(state.scope).selected, selected);
 
-        state.search('no-such-component');
+        state.key({ key: '/' }, 64, 18);
+        state.key({ key: 'no-such-component', text: true }, 64, 18);
+        assert.ok(plain(state, 64, 18).some(row => row.includes(t('catalog.search.confirm_catalog', language, { enter: 'Enter', key: 'M' }))));
+        state.key({ key: 'm' }, 64, 18);
+        assert.equal(e.adding, false);
+        assert.equal(e.listContext(state.scope).search, 'no-such-componentm');
+        state.key({ key: 'backspace' }, 64, 18);
+        state.key({ key: 'return' }, 64, 18);
         assert.ok(plain(state, 64, 18).some(row => row.includes(t('catalog.search.open_catalog', language, { key: 'M' }))));
         assert.ok(!keys().includes('Ctrl+E'));
         state.key({ key: 'm' }, 64, 18);
