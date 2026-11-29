@@ -56,7 +56,7 @@ export function integrationHandoffPending(directory: string, binding: LaunchSpec
         const target = join(globalPackageRoot(prefix), 'node_modules/@fbincon/statusline-cli/dist/src/entry.js');
         if (normalizedPath(target) === expected) {
             if (!fs.existsSync(pendingPath(prefix))) return false;
-            const operation = readOperation(directory, prefix);
+            const operation = readPendingOperation(directory, prefix, true);
             return operation.integrated === true && operation.before?.entry !== undefined &&
                 normalizedPath(resolvedPath(operation.before.entry)) === expected;
         }
@@ -124,19 +124,36 @@ export function readInstallation(configDir: string, prefix: string): Installatio
     return value;
 }
 export function readOperation(configDir: string, prefix: string, id?: string): PackageOperation {
-    if (!id) {
-        const marker = pendingPath(prefix);
-        safeTarget(prefix, marker);
-        if (!fs.existsSync(marker))
-            throw new PackageError('no_pending');
-        const value = JSON.parse(readPrivateState(marker, 65536).toString('utf8'));
-        if (value.owner !== 'claude-code-statusline' || value.schema_version !== 1 || value.prefix !== prefix || value.configDir !== configDir)
-            throw new PackageError('journal');
-        id = value.id;
-    }
+    return id ? readOperationFile(configDir, prefix, id) : readPendingOperation(configDir, prefix);
+}
+
+function readPendingOperation(configDir: string, prefix: string, allowCanonicalConfig = false): PackageOperation {
+    const marker = pendingPath(prefix);
+    safeTarget(prefix, marker);
+    if (!fs.existsSync(marker))
+        throw new PackageError('no_pending');
+    const value = JSON.parse(readPrivateState(marker, 65536).toString('utf8'));
+    if (value.owner !== 'claude-code-statusline' || value.schema_version !== 1 || value.prefix !== prefix)
+        throw new PackageError('journal');
+    if (value.configDir === configDir)
+        return readOperationFile(configDir, prefix, value.id);
+    if (!allowCanonicalConfig || typeof value.configDir !== 'string')
+        throw new PackageError('journal');
+    // Package changes record the real directory. Ordinary recovery may have
+    // selected it through an aliased ancestor, such as macOS /var.
+    const canonical = fs.realpathSync.native(configDir);
+    if (value.configDir !== canonical)
+        throw new PackageError('journal');
+    return readOperationFile(canonical, prefix, value.id, configDir);
+}
+
+function readOperationFile(configDir: string, prefix: string, id: unknown, requestedConfigDir = configDir): PackageOperation {
     if (typeof id !== 'string' || !/^pkg-[0-9a-f-]{36}$/u.test(id))
         throw new PackageError('journal');
-    const path = join(configDir, MANAGEMENT_ROOT, 'transactions', id, 'operation.json');
+    const file = join(MANAGEMENT_ROOT, 'transactions', id, 'operation.json');
+    if (requestedConfigDir !== configDir)
+        safeTarget(requestedConfigDir, join(requestedConfigDir, file));
+    const path = join(configDir, file);
     safeTarget(configDir, path);
     let value: PackageOperation;
     try {
