@@ -20,6 +20,7 @@ Current guides live under [`docs/development`](../). This directory owns frozen 
 
 | Area | Delivery records |
 | --- | --- |
+| Editor usability | [Native and external editor usability](deliveries/editor-usability.md) |
 | v3.17.0 AgentRow and editors | [AgentRow and editor delivery](deliveries/v3-17-0.md#final-release) |
 | Subagent row compatibility | [AgentRow and legacy subagent rows](deliveries/agent-row-compatibility.md) |
 | Editor shortcuts | [Shortcut toolbar and fixed details](deliveries/editor-shortcut-toolbar.md) · [Version and shortcut panels](deliveries/editor-panel-layout.md) · [Item format and shortcut hints](deliveries/editor-hint-clarity.md) · [Custom shortcuts in both editors](deliveries/editor-shortcuts.md) · [Shortcut reliability](deliveries/editor-shortcut-reliability.md) · [Component list shortcuts](deliveries/editor-list-shortcuts.md) · [Terminal Settings shortcuts](deliveries/terminal-settings-shortcuts.md) · [Shortcut correctness and committed saves](deliveries/editor-shortcut-correctness.md) |

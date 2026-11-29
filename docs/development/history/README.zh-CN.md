@@ -20,6 +20,7 @@
 
 | 领域 | 交付记录 |
 | --- | --- |
+| 编辑器可用性 | [内置与外部编辑器可用性](deliveries/editor-usability.zh-CN.md) |
 | v3.17.0 AgentRow 与编辑器 | [AgentRow 与编辑器交付](deliveries/v3-17-0.zh-CN.md#final-release) |
 | 子代理行兼容 | [AgentRow 与旧版子代理行兼容](deliveries/agent-row-compatibility.zh-CN.md) |
 | 编辑器快捷键 | [快捷键操作区与固定详情](deliveries/editor-shortcut-toolbar.zh-CN.md) · [版本与快捷键面板](deliveries/editor-panel-layout.zh-CN.md) · [项目格式与快捷键提示](deliveries/editor-hint-clarity.zh-CN.md) · [两种编辑器的自定义快捷键](deliveries/editor-shortcuts.zh-CN.md) · [快捷键可靠性](deliveries/editor-shortcut-reliability.zh-CN.md) · [组件列表快捷键](deliveries/editor-list-shortcuts.zh-CN.md) · [终端设置快捷键](deliveries/terminal-settings-shortcuts.zh-CN.md) · [快捷键修复与保存确认](deliveries/editor-shortcut-correctness.zh-CN.md) |
