@@ -659,6 +659,8 @@ Doctor 检查平台与 Node、PATH、配置有效性、命令归属、hooks、�
 
 默认安装偏好 `auto` 在兼容宿主上优先使用 Mod。手动指定过接入方式后，运行 `claude-statusline install --subagent-renderer auto` 可恢复自动选择。设置 `legacy` 可在兼容宿主上指定命令回调，`mod` 则要求使用 Mod。编辑器、计时和实时指标仍可独立开关。
 
+可运行 `config set subagent-statusline on` 或在任一编辑器保存显示设置来开启自定义行。如果宿主和所选接入方式支持 legacy，已安装的状态栏可以写入旧回调。如果安装时所有生效的配置都关闭了自定义行，开启后请运行 `install` 配置 Mod。
+
 迁移本工具拥有的命令时，请打开一个新的受信任 Claude Code 终端会话并启动子代理。Mod 成功算出首批适用行之前，旧命令继续绘制。验证通过后，安装器自动移除本工具的旧命令。运行 `doctor` 可分别检查磁盘安装、会话加载和首批行验证。Mod 不可用时，若已知宿主兼容旧回调且策略允许，`auto` 可以采用旧回调。如果 `doctor` 报告已有第三方命令，可按归属选择下面的操作。
 
 <a id="明确接管第三方子-agent-行"></a>
@@ -673,6 +675,25 @@ claude-statusline install
 ```
 
 关闭自定义行时由宿主或原渲染器继续绘制。启用自定义行时，空模板或显式行过滤会隐藏相应行。进入子代理 transcript 后，底部状态栏仍显示主会话。
+
+#### 恢复 AgentRow 私有会话证据
+
+如果 `doctor` 报告会话证据的权限不安全或内容无效，请关闭使用该配置的 Claude Code 会话，检查诊断给出的确切路径。如果证据是可信配置目录中由当前用户拥有的普通文件，请将其移到私有目录。如果证据是链接、重解析点或属于其他用户，请先核查路径和归属。
+
+Linux 和 macOS 上，请将 `config_dir` 设为 `doctor` 指出的配置目录。移动前确认目录及其父目录可信，并用 `ls` 确认目标是当前用户拥有的普通文件。
+
+```bash
+config_dir="$HOME/.claude"
+evidence_file="$config_dir/statusline_runtime/agent-row-evidence.json"
+ls -ld "$config_dir" "$config_dir/statusline_runtime" "$evidence_file"
+```
+
+```bash
+evidence_backup=$(mktemp -d "$config_dir/statusline_runtime/agent-row-evidence.XXXXXXXX") &&
+  mv "$evidence_file" "$evidence_backup/agent-row-evidence.json"
+```
+
+Windows 上请使用仅当前账户可访问的目录。打开新的 Claude Code 会话，启动一个子代理，再针对同一配置运行 `doctor`。Mod 会生成新证据，随原文件移走的确认票据立即失效。
 
 ### `/statusline-config` 不可见
 
