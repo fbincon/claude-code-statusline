@@ -472,6 +472,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 });
                 await until(text => text.includes(totals), 'configured and unconfigured counts visible');
                 const modelLabel = t(`items.${scope}.${modelWithEffort}.label`, language);
+                const modelOnlyLabel = t(`items.${scope}.model.label`, language);
                 await editQuery(modelWithEffort);
                 await key('\x05', 'open the selected format with Ctrl+E directly from search');
                 await until(text => text.split('\n').some(line => line.includes(format) && line.includes(modelLabel)), 'the matching item format opened');
@@ -493,9 +494,11 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 await key('\r', 'enable the existing instance');
                 await until(text => text.includes('Enabled in draft') && marker(text, 'x'), 'enabled instance reused');
                 await editQuery('model');
-                await until(text => text.includes(filter + 'model') && marker(text, ' '), 'exact catalog match selected while typing');
+                await until(text => text.includes(filter + 'model') && marker(text, 'x', modelLabel), 'the enabled type stays selected while typing');
                 await key('\x1b[B', 'select the next catalog result directly from search');
-                await until(text => marker(text, 'x', modelLabel), 'first Down selects the next catalog result');
+                await until(text => marker(text, ' ', modelOnlyLabel), 'first Down selects the unconfigured model');
+                await key('\x1b[A', 'return to the original catalog result');
+                await until(text => marker(text, 'x', modelLabel), 'Up selects the enabled type again');
                 await key(' ', 'activate the selected catalog result with Space');
                 await until(text => text.includes('Already enabled') && marker(text, 'x', modelLabel), 'catalog Space works after Down without adding a duplicate');
                 await key('\x15', 'clear the catalog search');
