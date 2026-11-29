@@ -6,7 +6,7 @@ import { expandUser, resolvedPath } from '@fbincon/statusline-platform/commands'
 import { isLinkOrReparse } from '@fbincon/statusline-platform/files';
 import { readLimitedInput } from '@fbincon/statusline-platform/input';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
-import { AGENT_ROW_PROTOCOL_BYTES, renderAgentRowFrame } from '../rendering/agent-rows.js';
+import { AGENT_ROW_PROTOCOL_BYTES, retainedAgentRowInputs } from './agent-row-inputs.js';
 import { agentRowAccess, agentRowLoaded, agentRowReady, beginAgentRowBatch, confirmAgentRowBatch, type AgentRowIdentity } from './agent-row-route.js';
 
 const PASS = '{"protocol":1,"mode":"pass","rows":[]}\n';
@@ -44,16 +44,27 @@ export async function agentRowCommand(args: readonly string[], defaultDirectory?
         if (operation !== '--agent-row-batch') return PASS;
         const batch = beginAgentRowBatch(target, identity);
         if (batch.mode === 'pass') return PASS;
-        const rows = await renderAgentRowFrame(data, target, { mode: batch.mode });
-        // The user may have switched installations or renderers during collection.
-        const mode = agentRowAccess(target, identity);
+        const verification = batch.revision ? 'loaded' : 'verified';
+        const terminal = batch.mode === 'mod' && verification === 'verified' ? retainedAgentRowInputs(target, data) : undefined;
+        if (terminal && data.reuse === terminal.key) {
+            const mode = agentRowAccess(target, identity, 'verified');
+            if (mode === 'pass') return PASS;
+            return JSON.stringify({ protocol: 1, mode, rows: [], ...(mode === 'mod'
+                ? { reuse: terminal.key, unchanged: true } : { unavailable: true }) }) + '\n';
+        }
+        const { renderAgentRowFrame } = await import('../rendering/agent-rows.js');
+        const frame = await renderAgentRowFrame(data, target, { mode: batch.mode, files: terminal?.files });
+        // The route and this session's authorization may have changed during collection.
+        const mode = agentRowAccess(target, identity, verification);
         if (mode === 'pass') return PASS;
         const unavailable = () => JSON.stringify({ protocol: 1, mode, unavailable: true, rows: [] }) + '\n';
-        if (rows === null || mode !== batch.mode) return unavailable();
-        const result = { protocol: 1, mode, rows };
+        if (!frame || mode !== batch.mode) return unavailable();
+        const { rows } = frame, applicable = rows.some(row => row.body !== undefined);
+        const reuse = mode === 'mod' && frame.reusable && applicable ? terminal?.key : undefined;
+        const result = { protocol: 1, mode, rows, reuse };
         const response = JSON.stringify(result);
         if (Buffer.byteLength(response) + 1 > AGENT_ROW_PROTOCOL_BYTES) return unavailable();
-        const confirmation = batch.revision && rows.some(row => row.body !== undefined)
+        const confirmation = batch.revision && applicable
             ? confirmAgentRowBatch(target, identity, batch.revision) : undefined;
         if (!confirmation) return response + '\n';
         const confirmed = JSON.stringify({ ...result, confirmation }) + '\n';

@@ -144,14 +144,18 @@ async function load($: EngineInterface, options: PluginOptions, session: Session
   await session.loading;
 }
 
-/** One wake-up per active roster. A layout that stops asking for rows goes idle. */
+/** A retained static layout can recheck its lease without requesting another paint. */
 function scheduleRefresh($: EngineInterface, session: Session) {
   if (session.refresh || !session.active) return;
   session.refresh = $.clock.after(REFRESH_MS, () => {
     session.refresh = undefined;
-    if (!session.active || !session.layout) return;
-    session.layout.revision++;
-    invalidate($);
+    const layout = session.layout;
+    if (!session.active || !layout) return;
+    layout.revision++;
+    if (layout.frame?.reply.reuse) {
+      queueBatch($, session, layout);
+      scheduleRefresh($, session);
+    } else invalidate($);
   });
 }
 
@@ -161,6 +165,7 @@ function currentLayout(session: Session, layout: Layout, connection?: Connection
 }
 
 function sameAnswer(previous: Reply | undefined, reply: Reply) {
+  if (previous === reply) return true;
   if (!previous || previous.mode !== reply.mode || previous.confirmation !== reply.confirmation ||
       previous.rows.size !== reply.rows.size) return false;
   for (const [id, body] of reply.rows) if (!previous.rows.has(id) || previous.rows.get(id) !== body) return false;
@@ -189,14 +194,15 @@ async function collect($: EngineInterface, session: Session, layout: Layout, bat
   const roster = layout.roster;
   layout.attempted = layout.revision;
   const [agents, cwd, root] = await Promise.all([
-    $.agent.list().catch(() => []),
+    $.agent.list().catch(() => null),
     $.session.cwd(),
     Promise.resolve().then(() => $.session.root()).catch(() => null),
   ]);
   if (layout.batch !== batch || !currentLayout(session, layout, connection)) return;
   // Include sibling paints received while the engine was retrieving the list.
   layout.attempted = layout.revision;
-  const snapshot = roster.snapshot(agents);
+  if (layout.frame?.reply.reuse && agents && !agents.some(agent => agent.hasRow && roster.ids.includes(agent.id))) return;
+  const snapshot = roster.snapshot(agents ?? []);
   if (!snapshot) return;
   const project = typeof root === 'string' && root ? root : layout.cwd === cwd ? layout.project : undefined;
   if (snapshot.changedLayout || (layout.cwd !== undefined && (layout.cwd !== cwd || layout.project !== project))) {
@@ -207,7 +213,8 @@ async function collect($: EngineInterface, session: Session, layout: Layout, bat
   layout.cwd = cwd;
   layout.project = project;
   const workspace = project ? { project_dir: project } : undefined;
-  const command = request(session, connection, cwd, 'batch', { columns: roster.columns, tasks: snapshot.tasks, workspace });
+  const previous = layout.frame, reuse = previous?.reply.reuse;
+  const command = request(session, connection, cwd, 'batch', { columns: roster.columns, tasks: snapshot.tasks, workspace, reuse });
   if (!command) return;
   const child = startBatch($, command.argv, command.input);
   batch.cancel = child.cancel;
@@ -230,6 +237,11 @@ async function collect($: EngineInterface, session: Session, layout: Layout, bat
       clearFrame(session, layout);
       invalidate($);
     }
+    return;
+  }
+  if (reply.unchanged) {
+    if (previous && layout.frame === previous && reply.reuse === reuse)
+      keepFrame($, session, layout, { cwd, reply: previous.reply });
     return;
   }
   keepFrame($, session, layout, { cwd, reply });

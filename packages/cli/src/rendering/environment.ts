@@ -1,6 +1,5 @@
 import { supportsLinks } from '@fbincon/statusline-core/terminal/links';
-import { incompatibleSourceView, matchesScope, observationContext } from '@fbincon/statusline-core/extensions/model';
-import { compatibleSourceType } from '@fbincon/statusline-core/editor/source-compatibility';
+import { SOURCE_TYPES } from '@fbincon/statusline-core/extensions/model';
 import { homedir, release } from 'node:os';
 import type { DisplayDraft } from '@fbincon/statusline-core/contracts/ui';
 import type { RenderEnvironment, UsageObservation } from '@fbincon/statusline-core/rendering/context';
@@ -40,35 +39,11 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
     const has = (...types: string[]) => types.some(type => selected.has(type)), payload = object(data) ? data : {}, sid = truth(payload.session_id), overrides = options.observations ?? {};
     let context = options.runtime;
     const runtime = async () => context ??= (await import('../runtime/context.js')).runtimeContext(options.configDir);
-    const sourceNodes = (subagents ? config.subagents.instances : config.instances).filter(node => node.enabled && ['external-value','github-pr','github-ci'].includes(node.type_id));
-    if (sourceNodes.length && !overrides.source) {
-        const [{ SourceService }, { contextFor }, { ConfigurationService }, { createStorage }] = await Promise.all([import('../sources/service.js'), import('../sources/context.js'), import('../config/service.js'), import('../config/storage.js')]);
-        const sourceService = new SourceService(new ConfigurationService({ configDir: (await runtime()).configDir, launch: {executable:process.execPath,args:[]}, hostVersion:()=>null }, createStorage()));
-        const views = new Map<string, import('@fbincon/statusline-core/contracts/ui').SourceView>();
-        const contexts = new Map<string, ReturnType<typeof contextFor>>();
-        let registry: ReturnType<typeof sourceService.read> | null;
-        try { registry = sourceService.read(); } catch { registry = null; }
-        env.source = (node, input, agent) => {
-            const broken = (): import('@fbincon/statusline-core/contracts/ui').SourceView => ({source_id:null,name:node.source?.hint??'',state:'error',reason:'invalid',observed_at:null,freshness:'unknown',value:null,unit:null});
-            if (!registry) return broken();
-            const source = sourceService.sourceForBinding(node.source, registry);
-            if (source && !compatibleSourceType(node, source)) return incompatibleSourceView(source);
-            const cwd = liveDirectory(input) ?? liveDirectory(payload), session = typeof payload.session_id === 'string' ? payload.session_id : null;
-            const contextKey = JSON.stringify([cwd, session]);
-            let context = contexts.get(contextKey);
-            if (!context) {
-                context = !source?.enabled ? {project:null,session:null,agent:null,branch:null,head:null} : contextFor(cwd, session);
-                if (source?.enabled) contexts.set(contextKey, context);
-            }
-            context = {...context, agent:agent ?? null};
-            const key = (source?.id ?? node.source?.binding ?? '') + ':' + JSON.stringify(source && matchesScope(source.scope, context) ? observationContext(source, context) : context);
-            let view = views.get(key);
-            if (!view) {
-                try { view = sourceService.viewSource(source, context); } catch { view = broken(); }
-                views.set(key, view);
-            }
-            return view;
-        };
+    const sourceBound = (subagents ? config.subagents.instances : config.instances)
+        .some(node => node.enabled && node.source?.binding && SOURCE_TYPES.includes(node.type_id));
+    if (sourceBound && !overrides.source) {
+        const { renderSources } = await import('../sources/rendering.js');
+        env.source = renderSources((await runtime()).configDir, payload);
     }
     if (subagents) {
         if (!overrides.sessionEffort && effortIdentity(payload.session_id) && Array.isArray(payload.tasks) && payload.tasks.length && sessionEffortEnabled(config)) {

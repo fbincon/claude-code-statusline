@@ -1,19 +1,34 @@
 import { isAbsolute } from 'node:path';
+import type { DisplayDraft } from '@fbincon/statusline-core/contracts/ui';
+import { SOURCE_TYPES } from '@fbincon/statusline-core/extensions/model';
 import { safeInteger } from '@fbincon/statusline-core/json';
 import { renderOrderedTasks, type AgentRowPresentation } from '@fbincon/statusline-core/rendering/subagents';
+import { sessionEffortEnabled } from '@fbincon/statusline-core/rendering/subagent-effort';
 import { deepGet } from '@fbincon/statusline-core/rendering/formatters';
 import { trim } from '@fbincon/statusline-core/runtime/transcript';
 import { object } from '@fbincon/statusline-core/runtime/values';
+import { AGENT_ROW_PROTOCOL_BYTES, noProjectBindings } from '../integration/agent-row-inputs.js';
 import { renderEnvironment } from './environment.js';
-import { configDirectory, displayForRender } from './main.js';
+import { configDirectory, displayForRender, type RenderConfigurationFiles } from './main.js';
 
-export const AGENT_ROW_PROTOCOL_BYTES = 8 * 1024 * 1024;
+export { AGENT_ROW_PROTOCOL_BYTES };
 
 type Row = { id: string; body?: string };
+interface Frame { rows: Row[]; reusable?: boolean }
+interface FrameOptions { mode?: 'mod' | 'standby'; files?: RenderConfigurationFiles }
+
+function staticTerminalDisplay(display: DisplayDraft, tasks: readonly unknown[]) {
+    const config = display.subagents;
+    if (config.row_limit === 0 || config.visibility === 'running' ||
+        config.hide_completed && tasks.every(task => object(task) && task.status === 'completed')) return true;
+    return !sessionEffortEnabled(display) && !config.instances.some(node => node.enabled &&
+        (node.type_id === 'elapsed' || node.type_id === 'status-elapsed' ||
+            node.source?.binding && SOURCE_TYPES.includes(node.type_id)));
+}
 
 /** An omitted body passes the host row through. An empty body explicitly hides it. */
 export async function renderAgentRowFrame(data: unknown, configDir: string,
-    { mode = 'mod' }: { mode?: 'mod' | 'standby' } = {}): Promise<Row[] | null> {
+    { mode = 'mod', files }: FrameOptions = {}): Promise<Frame | null> {
     if (!object(data) || !Array.isArray(data.tasks) || !data.tasks.length ||
         typeof data.session_id !== 'string' || !trim(data.session_id) ||
         typeof data.cwd !== 'string' || !isAbsolute(data.cwd) || data.cwd.includes('\0') || !configDir) return null;
@@ -29,8 +44,8 @@ export async function renderAgentRowFrame(data: unknown, configDir: string,
             if (nested || mode === 'mod' && upstream) presentation.set(task.id, { nested, upstream: mode === 'mod' ? upstream : undefined });
         }
         const payload = { session_id: data.session_id, cwd: data.cwd, tasks: data.tasks };
-        const directory = configDirectory(configDir), display = displayForRender(directory, payload);
-        if (!display.subagents.enabled) return [];
+        const directory = configDirectory(configDir), display = displayForRender(directory, payload, files);
+        if (!display.subagents.enabled) return { rows: [] };
         const now = Date.now();
         const environment = await renderEnvironment(display, payload, { configDir: directory }, true);
         const project = deepGet(data, ['workspace', 'project_dir']);
@@ -39,7 +54,9 @@ export async function renderAgentRowFrame(data: unknown, configDir: string,
             projectDirectory: typeof project === 'string' && isAbsolute(project) && !project.includes('\0') ? project : null,
             columns: widths, presentation, maxOutputUnits: AGENT_ROW_PROTOCOL_BYTES,
         }, display, environment, now);
-        return failed ? null : rows.map(({ id, content }) => presentation.get(id)?.upstream ? { id } : { id, body: content });
+        if (failed) return null;
+        return { rows: rows.map(({ id, content }) => presentation.get(id)?.upstream ? { id } : { id, body: content }),
+            reusable: files !== undefined && staticTerminalDisplay(display, payload.tasks) && noProjectBindings(files.profiles) };
     }
     catch {
         // A partial batch could hide a different sibling or rotate its colors incorrectly.
@@ -47,6 +64,6 @@ export async function renderAgentRowFrame(data: unknown, configDir: string,
     }
 }
 
-export async function renderAgentRowBatch(data: unknown, configDir: string): Promise<Row[]> {
-    return (await renderAgentRowFrame(data, configDir)) ?? [];
+export async function renderAgentRowBatch(data: unknown, configDir: string, options?: FrameOptions): Promise<Row[]> {
+    return (await renderAgentRowFrame(data, configDir, options))?.rows ?? [];
 }

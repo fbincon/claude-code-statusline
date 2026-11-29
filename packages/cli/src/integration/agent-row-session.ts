@@ -86,8 +86,14 @@ function underInstallLock<T>(directory: string, action: () => T): T {
     } finally { release(); }
 }
 
-export function agentRowAccess(directory: string, identity: AgentRowIdentity): AgentRowMode {
-    return current(directory, identity)?.mode ?? 'pass';
+export function agentRowAccess(directory: string, identity: AgentRowIdentity, requireSession?: 'loaded' | 'verified'): AgentRowMode {
+    const checked = current(directory, identity);
+    if (!checked) return 'pass';
+    if (requireSession) {
+        const session = findSession(readEvidence(directory, identity.installation_id), identity);
+        if (!session || requireSession === 'verified' && session.verifiedAt === null) return 'pass';
+    }
+    return checked.mode;
 }
 
 export function agentRowLoaded(directory: string, identity: AgentRowIdentity): AgentRowMode {

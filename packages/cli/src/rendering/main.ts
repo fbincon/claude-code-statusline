@@ -10,15 +10,21 @@ import { coercedInteger } from '@fbincon/statusline-core/rendering/formatters';
 import { effortIdentity, sessionEffortEnabled } from '@fbincon/statusline-core/rendering/subagent-effort';
 import { object } from '@fbincon/statusline-core/runtime/values';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
+import { readDiagnosticFile } from '@fbincon/statusline-platform/diagnostic-files';
 import { renderEnvironment, type EnvironmentOptions } from './environment.js';
-import { resolvedDisplay } from './configuration.js';
+import { resolveRenderDisplay } from './configuration.js';
 export function configDirectory(value?: string): string { value ??= process.env.CLAUDE_CONFIG_DIR ?? '~/.claude'; return resolve(value === '~' ? homedir() : value.startsWith('~/') || value.startsWith('~\\') ? join(homedir(), value.slice(2)) : value); }
-export function readDisplay(directory: string) { try {
-    return validateDisplay(decode(decodeUtf8(readFileSync(join(directory, CONFIG_FILENAME)))));
+function parseRenderDisplay(read: () => Buffer | null) {
+    try {
+        const raw = read();
+        return raw ? validateDisplay(decode(decodeUtf8(raw))) : defaultDisplay();
+    } catch {
+        return defaultDisplay();
+    }
 }
-catch {
-    return defaultDisplay();
-} }
+export function readDisplay(directory: string) {
+    return parseRenderDisplay(() => readFileSync(join(directory, CONFIG_FILENAME)));
+}
 export function renderInput(read: () => string | Uint8Array): unknown {
     const raw = read();
     let text = typeof raw === 'string' ? raw : decodeUtf8(raw);
@@ -30,17 +36,13 @@ export function contentWidth(columns?: string): number {
     const parsed = coercedInteger(columns), width = parsed !== null && parsed > 0n ? Number(parsed) : 120;
     return Math.max(2, width - 2);
 }
-export function displayForRender(configDir: string, data: unknown) {
-    const directory = liveDirectory(data);
-    return resolvedDisplay(configDir, {
-        read(path) {
-            try { return readFileSync(path); }
-            catch (error) {
-                if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-                throw error;
-            }
-        },
-    }, readDisplay(configDir), directory ? { kind: 'project', path: directory } : { kind: 'user' }).display;
+export interface RenderConfigurationFiles {
+    display: Buffer | null;
+    profiles: Buffer | null;
+}
+export function displayForRender(configDir: string, data: unknown, files?: RenderConfigurationFiles) {
+    return resolveRenderDisplay(configDir, { read: path => files ? files.profiles : readDiagnosticFile(path, true) },
+        files ? parseRenderDisplay(() => files.display) : readDisplay(configDir), liveDirectory(data));
 }
 export async function render(read: () => string | Uint8Array, options: EnvironmentOptions = {}, subagents = false, columns = process.env.COLUMNS): Promise<string> {
     let data: unknown;

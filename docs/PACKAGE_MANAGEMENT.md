@@ -83,6 +83,8 @@ The executor is copied outside the package before npm can replace it. A retained
 
 Recovery first inspects the actual package on disk. A valid target is verified and proceeds to integration without repeating the global npm replacement. A recorded incomplete/old package can be repaired from the verified retained archive after review. An unexpected package, changed target or invalid record blocks recovery. Ordinary `recover --dry-run` handles separate file/plugin transactions; resolve those before resuming the package operation.
 
+If an unfinished package transaction owns an AgentRow refresh, ordinary `recover` and `recover --dry-run` can direct you to `recover --package`. This also works when the selected configuration directory is reached through a system path alias such as `/var` on macOS. Use the same npm prefix and configuration directory for package recovery.
+
 Package replacement and integration are separate durable stages. A successful npm exit is not an upgrade-complete result. Failed integration, interruption or a configuration edit during npm leaves an incomplete record; review the actual state before resuming. The flow does not promise atomicity across npm and configuration. Completed transitions preserve schemes, project bindings, execution authorization and independent disabled options. Restart Claude after the verified integration to load matching resources.
 
 ### Resume a 3.16.4 update on Claude Code 2.1.330

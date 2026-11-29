@@ -1,5 +1,6 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { spawnSync, spawn } from 'node:child_process';
+import { basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fresh, snapshot, assert, fs, join, NATIVE, doctor } from './install-support.js';
 import { allowedArtifact, pending, readJournal, refreshIntents, RecoveryRequired } from '@fbincon/statusline-cli/recovery/journal';
@@ -13,7 +14,7 @@ import { main } from '@fbincon/statusline-cli/main';
 import { AGENT_ROWS } from '@fbincon/statusline-cli/integration/model';
 import { AGENT_ROW_ROUTE_FILE, AGENT_ROW_EVIDENCE_FILE } from '@fbincon/statusline-cli/integration/agent-row-paths';
 import { BINDING_FILE } from '@fbincon/statusline-cli/integration/ownership';
-import { startOperation, saveOperation } from '@fbincon/statusline-cli/management/store';
+import { operationPath, pendingPath, readOperation, saveOperation, startOperation } from '@fbincon/statusline-cli/management/store';
 import { globalPackageRoot } from '@fbincon/statusline-platform/npm';
 const helper = fileURLToPath(new URL('./recovery-child.js', import.meta.url));
 
@@ -48,28 +49,145 @@ test('uncertain AgentRow operations reconcile against the owned row plugin witho
     }
 });
 
+function startRowHandoff(directory: string, prefix: string, root: string, entry: string) {
+    const operation = startOperation(directory, prefix, '3.7.0', 'https://registry.npmjs.org/',
+        { prefix, root, entry, version: '3.16.5', integrity: null, registry: null }, 'rollback');
+    operation.integrated = true;
+    operation.stage = 'integrating';
+    saveOperation(operation);
+    return operation;
+}
+
 test('ordinary recovery leaves a package handoff to its verified target while the original CLI is missing', t => {
-    const f = fresh(t, [2, 1, 332]), prefix = join(f.temporary, 'installed');
-    fs.mkdirSync(prefix);
+    const f = fresh(t, [2, 1, 332]), requestedPrefix = join(f.temporary, 'installed');
+    fs.mkdirSync(requestedPrefix);
+    // The package manager stores the canonical npm prefix, even under an aliased temp directory.
+    const prefix = fs.realpathSync.native(requestedPrefix);
     const root = globalPackageRoot(prefix), entry = join(root, 'node_modules/@fbincon/statusline-cli/dist/src/entry.js');
     const alias = join(f.temporary, 'selected-prefix');
     fs.symlinkSync(prefix, alias, process.platform === 'win32' ? 'junction' : 'dir');
     const selectedEntry = join(globalPackageRoot(alias), 'node_modules/@fbincon/statusline-cli/dist/src/entry.js');
     f.put(BINDING_FILE, { owner: 'claude-code-statusline', schema_version: 1, backend_version: '3.16.5',
         launch: { executable: process.execPath, args: [selectedEntry] }, refresh_disabled: [AGENT_ROWS.name] });
-    const operation = startOperation(f.root, prefix, '3.7.0', 'https://registry.npmjs.org/',
-        { prefix, root, entry, version: '3.16.5', integrity: null, registry: null }, 'rollback');
-    operation.integrated = true;
-    operation.stage = 'integrating';
-    saveOperation(operation);
+    startRowHandoff(f.root, prefix, root, entry);
+    const marker = pendingPath(prefix), originalMarker = fs.readFileSync(marker), originalMode = fs.lstatSync(marker).mode;
     const before = snapshot(f.root);
     for (const dryRun of [true, false]) {
         assert.deepEqual(recover(f.context, dryRun), { changed: false,
             transactions: [{ id: AGENT_ROWS.name, kind: 'plugin-refresh', outcome: 'recover --package' }] });
         assert.deepEqual(snapshot(f.root), before);
+        assert.deepEqual(fs.readFileSync(marker), originalMarker);
+        assert.equal(fs.lstatSync(marker).mode, originalMode);
     }
     assert.deepEqual(refreshIntents(f.root), [AGENT_ROWS.name]);
     assert.equal(fs.existsSync(entry), false);
+});
+
+function aliasedHandoff(t: TestContext, lexicalRecord = false) {
+    const f = fresh(t, [2, 1, 332]);
+    const temporary = fs.realpathSync.native(f.temporary), prefix = join(temporary, 'installed');
+    fs.mkdirSync(prefix);
+    const root = globalPackageRoot(prefix), entry = join(root, 'node_modules/@fbincon/statusline-cli/dist/src/entry.js');
+    const binding = f.put(BINDING_FILE, { owner: 'claude-code-statusline', schema_version: 1, backend_version: '3.16.5',
+        launch: { executable: process.execPath, args: [entry] }, refresh_disabled: [AGENT_ROWS.name] });
+    const canonical = fs.realpathSync.native(f.root), leaf = join(temporary, 'config-link');
+    const parent = join(temporary, 'parent-link'), alternateParent = join(temporary, 'other-parent-link');
+    const linkType: 'junction' | 'dir' = process.platform === 'win32' ? 'junction' : 'dir';
+    fs.symlinkSync(canonical, leaf, linkType);
+    fs.symlinkSync(temporary, parent, linkType);
+    fs.symlinkSync(temporary, alternateParent, linkType);
+    const ancestor = join(parent, basename(canonical)), alternate = join(alternateParent, basename(canonical));
+    const operation = startRowHandoff(lexicalRecord ? ancestor : canonical, prefix, root, entry);
+    const marker = pendingPath(prefix), journal = operationPath(operation);
+    const evidence = () => [binding, marker, journal].map(path => [fs.readFileSync(path), fs.lstatSync(path).mode]);
+    async function cli(directory: string, dryRun: boolean) {
+        let output = '', error = '';
+        const code = await main(['--language', 'en', 'recover', '--config-dir', directory, ...(dryRun ? ['--dry-run'] : [])], {
+            launch: f.launch, hostVersion: () => [2, 1, 332], installation: { io: f.io, host: f.context.host },
+            stdout: text => { output += text; }, stderr: text => { error += text; },
+        });
+        assert.equal(f.agentRows.calls.length, 0, 'Recover must leave plugin execution to the verified package');
+        assert.equal(fs.existsSync(entry), false);
+        return { code, output, error };
+    }
+    return { prefix, canonical, leaf, ancestor, alternate, operation, marker, journal, linkType, evidence, cli };
+}
+
+test('ordinary CLI recovery recognizes a canonical package handoff through the selected directory alias', async t => {
+    const f = aliasedHandoff(t), original = f.evidence();
+    for (const [name, directory] of [['canonical', f.canonical], ['leaf link', f.leaf], ['ancestor link', f.ancestor]] as const) {
+        for (const dryRun of [true, false]) {
+            const { code, output, error } = await f.cli(directory, dryRun);
+            assert.equal(code, 0, name + ' ' + error);
+            assert.match(output, /recover --package/u);
+            assert.equal(error, '');
+            assert.deepEqual(f.evidence(), original);
+        }
+    }
+    assert.throws(() => readOperation(f.ancestor, f.prefix), { code: 'journal' });
+    assert.throws(() => readOperation(f.ancestor, f.prefix, f.operation.id), { code: 'journal' });
+});
+
+test('ordinary CLI recovery keeps the exact selected spelling of a legacy handoff', async t => {
+    const f = aliasedHandoff(t, true), original = f.evidence();
+    for (const dryRun of [true, false]) {
+        const { code, output, error } = await f.cli(f.ancestor, dryRun);
+        assert.equal(code, 0, error);
+        assert.match(output, /recover --package/u);
+        assert.equal(error, '');
+        assert.deepEqual(f.evidence(), original);
+        const other = await f.cli(f.alternate, dryRun);
+        assert.equal(other.code, 2);
+        assert.equal(other.output, '');
+        assert.match(other.error, /journal/u);
+        assert.deepEqual(f.evidence(), original);
+    }
+});
+
+test('ordinary CLI recovery rejects invalid handoff evidence at a selected alias', async t => {
+    const f = aliasedHandoff(t);
+    const marker = JSON.parse(fs.readFileSync(f.marker, 'utf8'));
+    const cases = [
+        { name: 'foreign owner', marker: { ...marker, owner: 'other-product' } },
+        { name: 'foreign prefix', marker: { ...marker, prefix: f.prefix + '-foreign' } },
+        { name: 'foreign directory', marker: { ...marker, configDir: f.canonical + '-foreign' } },
+        { name: 'unselected alias', marker: { ...marker, configDir: f.alternate }, operation: { ...f.operation, configDir: f.alternate } },
+        { name: 'mismatched config spelling', operation: { ...f.operation, configDir: f.ancestor } },
+        { name: 'mismatched operation prefix', operation: { ...f.operation, prefix: f.prefix + '-foreign' } },
+        { name: 'corrupted marker', marker: '{', reason: /JSON/u },
+        { name: 'corrupted operation', operation: '{' },
+    ];
+    async function rejects(name: string, reason = /journal/u) {
+        const before = f.evidence();
+        for (const dryRun of [true, false]) {
+            const { code, output, error } = await f.cli(f.ancestor, dryRun);
+            assert.equal(code, 2, name);
+            assert.equal(output, '', name);
+            assert.match(error, reason, name);
+            assert.deepEqual(f.evidence(), before, name);
+        }
+    }
+    const write = (path: string, value: unknown) => fs.writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value) + '\n');
+    for (const scenario of cases) {
+        write(f.marker, scenario.marker ?? marker);
+        write(f.journal, scenario.operation ?? f.operation);
+        await rejects(scenario.name, scenario.reason);
+    }
+    write(f.marker, marker);
+    write(f.journal, f.operation);
+    if (process.platform !== 'win32') {
+        fs.chmodSync(f.marker, 0o644);
+        await rejects('non-private marker', /non-private/u);
+        fs.chmodSync(f.marker, 0o600);
+        fs.chmodSync(f.journal, 0o644);
+        await rejects('non-private operation');
+        fs.chmodSync(f.journal, 0o600);
+    }
+    const directory = dirname(f.journal), moved = directory + '-moved';
+    fs.renameSync(directory, moved);
+    fs.symlinkSync(moved, directory, f.linkType);
+    await rejects('linked transaction directory', /symbolic link|reparse/u);
+    assert(fs.lstatSync(directory).isSymbolicLink());
 });
 
 test('mixed refresh intents preserve explicit disablement and the installed binding when recovery runs from another copy', t => {

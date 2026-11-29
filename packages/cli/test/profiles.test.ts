@@ -9,8 +9,8 @@ import { setup, jsonBytes } from './final-support.js';
 import { allFiles } from './runtime-support.js';
 import { ProfileService } from '../src/config/profiles.js';
 import { ConfigurationService } from '../src/config/service.js';
-import { resolvedDisplay } from '../src/rendering/configuration.js';
-import { render } from '../src/rendering/main.js';
+import { resolveRenderDisplay, resolvedDisplay } from '../src/rendering/configuration.js';
+import { displayForRender, render } from '../src/rendering/main.js';
 import { main } from '../src/main.js';
 import { observeTransactions, pending } from '../src/recovery/journal.js';
 
@@ -63,6 +63,45 @@ test('nested roots, native path aliases, rename references and missing schemes r
     writeFileSync(join(f.root,PROFILES_FILENAME),'{broken');
     assert.equal(resolvedDisplay(f.root,f.io,defaultDisplay(),{kind:'project',path:inner}).configuration.reason,'invalid_collection');
     assert.throws(()=>p.read());
+});
+
+test('rendering skips unrelated Profile validation and picks up an atomically replaced binding', t => {
+    const f = setup(t);
+    const profilePath = join(f.root, PROFILES_FILENAME);
+    const project = join(f.root, 'project'), unrelated = join(f.root, 'unrelated');
+    mkdirSync(project);
+    mkdirSync(unrelated);
+    const display = defaultDisplay();
+    const profiles = Array.from({ length: 128 }, (_, index) => ({
+        id: 'profile-' + index, name: 'Profile ' + index,
+        display: { ...display, use_colors: index !== 127 },
+    }));
+    const publish = (bindings: { root: string; profile_id: string }[]) => {
+        const staged = profilePath + '.next';
+        writeFileSync(staged, JSON.stringify({ version: 1, profiles, bindings }));
+        renameSync(staged, profilePath);
+    };
+    let reads = 0;
+    const noRead = { read() { reads++; return null; } };
+    assert.equal(resolveRenderDisplay(f.root, noRead, display, null), display);
+    assert.equal(reads, 0);
+    publish([]);
+    const payload = { cwd: project };
+    assert.equal(displayForRender(f.root, payload).use_colors, true);
+    publish([{ root: unrelated, profile_id: 'profile-127' }]);
+    assert.equal(displayForRender(f.root, payload).use_colors, true);
+    publish([{ root: project, profile_id: 'profile-127' }]);
+    assert.equal(displayForRender(f.root, payload).use_colors, false);
+    publish([{ root: project, profile_id: 'profile-125' }]);
+    assert.equal(displayForRender(f.root, payload).use_colors, true);
+    publish([{ root: project, profile_id: 'profile-127' }]);
+    const raw = readFileSync(profilePath, 'utf8');
+    writeFileSync(profilePath, raw.replace('"version":1', '"version":1.0'));
+    assert.equal(displayForRender(f.root, payload).use_colors, true);
+    writeFileSync(profilePath, raw.replace('"id":"profile-0"', '"id":"profile-0","id":"profile-0"'));
+    assert.equal(displayForRender(f.root, payload).use_colors, true);
+    publish([]);
+    assert.equal(displayForRender(f.root, payload).use_colors, true);
 });
 
 test('project edits protect against concurrent rebindings and save-as plus binding is one commit', t => {

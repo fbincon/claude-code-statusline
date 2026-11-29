@@ -4,16 +4,27 @@ export function sameContext(a: SourceContext, b: SourceContext): boolean {
   return (['project', 'session', 'agent', 'branch', 'head'] as const).every(key => a[key] === b[key]);
 }
 
-/** Cache only declared scope and supplied input identities. */
-export function observationContext(source: SourceDefinition, actual: SourceContext): SourceContext {
+export function sourceContextFields(source: SourceDefinition): Record<keyof SourceContext, boolean> {
   const inputs = Object.values(source.settings.input ?? {});
   const git = source.kind === 'github';
   return {
-    project: source.scope.project !== null || git || inputs.some(key => ['project', 'branch', 'head'].includes(key)) ? actual.project : null,
-    session: source.scope.session !== null || inputs.includes('session') || inputs.includes('agent') ? actual.session : null,
-    agent: source.scope.agent !== null || inputs.includes('agent') ? actual.agent : null,
-    branch: git || inputs.includes('branch') ? actual.branch : null,
-    head: git || inputs.includes('head') ? actual.head : null,
+    project: source.scope.project !== null || git || inputs.some(key => ['project', 'branch', 'head'].includes(key)),
+    session: source.scope.session !== null || inputs.includes('session') || inputs.includes('agent'),
+    agent: source.scope.agent !== null || inputs.includes('agent'),
+    branch: git || inputs.includes('branch'),
+    head: git || inputs.includes('head'),
+  };
+}
+
+/** Cache only declared scope and supplied input identities. */
+export function observationContext(source: SourceDefinition, actual: SourceContext): SourceContext {
+  const fields = sourceContextFields(source);
+  return {
+    project: fields.project ? actual.project : null,
+    session: fields.session ? actual.session : null,
+    agent: fields.agent ? actual.agent : null,
+    branch: fields.branch ? actual.branch : null,
+    head: fields.head ? actual.head : null,
   };
 }
 
