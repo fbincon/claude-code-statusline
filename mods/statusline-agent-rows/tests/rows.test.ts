@@ -33,6 +33,7 @@ function setup(on: On, engine: Engine) {
     getSession: undefined as (() => Promise<string>) | undefined,
     loadedMode: undefined as Mode | undefined, readyMode: 'mod' as Mode,
     agents: [parent, child, grandchild], body: (id: string): string | undefined => id === 'b' ? '' : '中文 ' + id,
+    getAgents: undefined as (() => Promise<AgentInfo[]>) | undefined,
     batch: undefined as ((req: Request) => Promise<string> | string) | undefined,
     calls: [] as Request[], draws: [] as Row['props'][], invalidations: 0,
     readyBodies: [] as (string | undefined)[],
@@ -42,7 +43,7 @@ function setup(on: On, engine: Engine) {
   on('session.id', async () => ({ value: await (controls.getSession?.() ?? controls.session) }));
   on('session.cwd', () => ({ value: '/project' }));
   on('session.version', () => ({ value: { version: '2.1.332' } }));
-  on('agent.list', () => ({ value: controls.agents }));
+  on('agent.list', async () => ({ value: await (controls.getAgents?.() ?? controls.agents) }));
   on('ui.invalidate', () => { controls.invalidations++; return { value: undefined }; });
   on('ui.render', { component: 'AgentRow' }, ($, e) => {
     controls.draws.push(e.props);
@@ -494,4 +495,28 @@ test('a sibling in the current instance can finish its lookup behind a newer ing
   const batches = controls.calls.filter(call => call.operation === 'batch');
   expect(batches.map(call => call.data.tasks?.[1]?.tokenCount)).toEqual([900, 555]);
   expect(controls.draws.at(-1)?.isHidden).toBe(true);
+});
+
+test('a stuck host lookup times out and cannot launch after a later warm refresh recovers', OPTIONS, async ($, on) => {
+  const { clock, controls, parent, paint } = setup(on, $);
+  const row = event(parent, ['a']);
+  await $.session.start(START);
+  await paint(row);
+  expect(controls.draws.at(-1)?.body).toBe('中文 a');
+  let release!: (items: AgentInfo[]) => void;
+  const waiting = new Promise<AgentInfo[]>(resolve => { release = resolve; });
+  controls.getAgents = () => waiting;
+  await clock.advance(5000);
+  await paint(row);
+  expect(controls.draws.at(-1)?.body).toBe('中文 a');
+  await clock.advance(3000);
+  controls.getAgents = undefined;
+  controls.body = () => 'recovered';
+  await clock.advance(2000);
+  await paint(row);
+  await paint(row);
+  expect(controls.draws.at(-1)?.body).toBe('recovered');
+  release([parent]);
+  await clock.settle();
+  expect(controls.calls.filter(call => call.operation === 'batch').length).toBe(2);
 });

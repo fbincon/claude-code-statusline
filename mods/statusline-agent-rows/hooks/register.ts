@@ -1,5 +1,5 @@
 import type { EngineInterface, PluginOptions, Register, Timer } from 'claude-code';
-import { PROCESS_TIMEOUT_MS, startBatch } from '../lib/batch';
+import { startBatch } from '../lib/batch';
 import { binding, type LaunchSpec } from '../lib/launch';
 import { columnsOf, replyOf, Roster, usable, type Reply, type RowProps } from '../lib/rows';
 
@@ -7,8 +7,9 @@ const REFRESH_MS = 5000;
 const MAX_BYTES = 8 * 1024 * 1024;
 // The terminal waits up to 300 ms for a new agent row before showing an empty body.
 const FIRST_PAINT_MS = 150;
+const BACKEND_TIMEOUT_MS = 3000;
 // Two refresh opportunities and the backend deadline bound an unvalidated frame.
-const FRAME_LEASE_MS = 2 * REFRESH_MS + PROCESS_TIMEOUT_MS;
+const FRAME_LEASE_MS = 2 * REFRESH_MS + BACKEND_TIMEOUT_MS;
 type Operation = 'loaded' | 'ready';
 interface Connection {
   launch: LaunchSpec;
@@ -26,6 +27,7 @@ interface Batch {
   release: () => void;
   start?: Timer;
   deadline?: Timer;
+  timeout?: Timer;
   cancel?: () => void;
 }
 interface Layout {
@@ -74,15 +76,22 @@ function clearFrame(session: Session, layout: Layout) {
   session.attemptedHandoff = undefined;
 }
 
+function stopBatch(layout: Layout) {
+  const batch = layout.batch;
+  layout.batch = undefined;
+  batch?.start?.cancel();
+  batch?.deadline?.cancel();
+  batch?.timeout?.cancel();
+  batch?.release();
+  batch?.cancel?.();
+}
+
 function closeLayout(session: Session) {
   const layout = session.layout;
   session.layout = undefined;
   if (!layout) return;
   clearFrame(session, layout);
-  layout.batch?.start?.cancel();
-  layout.batch?.deadline?.cancel();
-  layout.batch?.release();
-  layout.batch?.cancel?.();
+  stopBatch(layout);
 }
 
 function close(session: Session) {
@@ -110,7 +119,7 @@ async function run($: EngineInterface, session: Session, connection: Connection,
                    operation: Operation, extra: Record<string, unknown> = {}) {
   const command = request(session, connection, cwd, operation, extra);
   if (!command) return null;
-  const result = await $.process.run(command.argv, { stdin: command.input, timeoutMs: PROCESS_TIMEOUT_MS });
+  const result = await $.process.run(command.argv, { stdin: command.input, timeoutMs: BACKEND_TIMEOUT_MS });
   if (result.exitCode !== 0 || result.isStdoutTruncated || !fitsPipe(result.stdout)) return null;
   return replyOf(result.stdout, []);
 }
@@ -179,7 +188,7 @@ async function collect($: EngineInterface, session: Session, layout: Layout, bat
   const roster = layout.roster;
   layout.attempted = layout.revision;
   const [agents, cwd] = await Promise.all([$.agent.list().catch(() => []), $.session.cwd()]);
-  if (!currentLayout(session, layout, connection)) return;
+  if (layout.batch !== batch || !currentLayout(session, layout, connection)) return;
   // Include sibling paints received while the engine was retrieving the list.
   layout.attempted = layout.revision;
   const snapshot = roster.snapshot(agents);
@@ -195,7 +204,7 @@ async function collect($: EngineInterface, session: Session, layout: Layout, bat
   const child = startBatch($, command.argv, command.input);
   batch.cancel = child.cancel;
   const stdout = await child.output;
-  if (stdout === null || !currentLayout(session, layout, connection)) return;
+  if (stdout === null || layout.batch !== batch || !currentLayout(session, layout, connection)) return;
   const reply = replyOf(stdout, roster.ids);
   if (!reply) return;
   if (reply.mode === 'pass') {
@@ -224,20 +233,23 @@ function queueBatch($: EngineInterface, session: Session, layout: Layout) {
   const firstPaint = new Promise<void>(resolve => { release = resolve; });
   const batch: Batch = { firstPaint, release };
   layout.batch = batch;
+  const finish = () => {
+    if (layout.batch !== batch) return;
+    stopBatch(layout);
+    // Coalesce all intervening input into one follow-up. Completed work was
+    // still applicable while the row order, width and connection matched.
+    queueBatch($, session, layout);
+  };
   // The deadline only serves the first answer for a layout. Warm answers never wait.
   if (!layout.answered) batch.deadline = $.clock.after(FIRST_PAINT_MS, release);
   // An independent timer coalesces sibling inputs and lets the work outlive an individual paint.
   batch.start = $.clock.after(0, () => {
+    // Host collection and the child share one deadline. A late host lookup
+    // cannot launch a process after this batch no longer owns the slot.
+    batch.timeout = $.clock.after(BACKEND_TIMEOUT_MS, finish);
     void collect($, session, layout, batch).catch(() => {
       // A transient collection or transport failure leaves the last validated frame intact.
-    }).finally(() => {
-      batch.deadline?.cancel();
-      batch.release();
-      layout.batch = undefined;
-      // Coalesce all intervening input into one follow-up. Completed work was
-      // still applicable while the row order, width and connection matched.
-      queueBatch($, session, layout);
-    });
+    }).finally(finish);
   });
 }
 
