@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { Session, type Backend } from '@fbincon/statusline-tui/session';
 import { frame } from '@fbincon/statusline-tui/drawing';
@@ -16,8 +16,10 @@ import { allFiles } from './runtime-support.js';
 
 async function fixture(t: TestContext, names: string[]) {
     const f = setup(t, true), profiles = new ProfileService(f.service);
-    const project = join(f.root, 'Project 中文');
-    mkdirSync(project);
+    const requestedProject = join(f.root, 'Project 中文');
+    mkdirSync(requestedProject);
+    // The scheme stores the canonical root even when the input uses a temp path alias.
+    const project = realpathSync.native(requestedProject);
     for (const name of names)
         profiles.mutate({ action: 'save', name, display: defaultDisplay(), expected_revision: profiles.read().revision });
     const calls: { operation: Operation; payload: unknown }[] = [];
@@ -35,12 +37,12 @@ async function fixture(t: TestContext, names: string[]) {
     const open = () => key('o', { ctrl: true });
     const screen = () => frame(session.state, 64, 18).rows.map(row => row.map(span => span.text).join('')).join('\n');
     const profile = (name: string) => profiles.read().profiles.find(p => p.name === name)!;
-    const rebind = (name: string) => profiles.mutate({ action: 'bind', id: profile(name).id, path: project, overwrite: true, expected_revision: profiles.read().revision });
+    const rebind = (name: string) => profiles.mutate({ action: 'bind', id: profile(name).id, path: requestedProject, overwrite: true, expected_revision: profiles.read().revision });
     const saveBind = async () => {
         await open();
         await keys('end','up','up','up','enter');
         await key('Reviewed-A', { paste: true }); await key('enter');
-        await key('u', { ctrl: true }); await key(project, { paste: true }); await key('enter');
+        await key('u', { ctrl: true }); await key(requestedProject, { paste: true }); await key('enter');
         assert.equal(e.profiles?.action, 'save_bind');
         assert.equal(e.profiles?.cursor, 1);
         await keys('up','enter');
