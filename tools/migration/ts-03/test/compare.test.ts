@@ -28,6 +28,10 @@ test('host coverage comparison permits only the exact catalog changes', () => {
   const excluded=structuredClone(ITEMS);
   excluded.find(i=>i.scope==='subagent'&&i.id==='status')!.excludes=['elapsed'];
   assert.ok(compare(wrap(old),wrap(excluded)).length);
+  const directory=structuredClone(ITEMS);
+  const agentDirectory=directory.find(i=>i.scope==='subagent'&&i.id==='current-dir')!;
+  agentDirectory.format_options = [...agentDirectory.format_options, 'unrelated-format'];
+  assert.ok(compare(wrap(old),wrap(directory)).length);
 });
 
 test('frozen subagent preview admits the marked session effort at its original case and style', () => {
