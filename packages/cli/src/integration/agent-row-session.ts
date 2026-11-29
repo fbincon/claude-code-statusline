@@ -86,12 +86,16 @@ function underInstallLock<T>(directory: string, action: () => T): T {
     } finally { release(); }
 }
 
-export function agentRowAccess(directory: string, identity: AgentRowIdentity, requireSession?: 'loaded' | 'verified'): AgentRowMode {
+export function agentRowAccess(directory: string, identity: AgentRowIdentity, requireSession?: 'loaded' | 'verified', expectedReview?: string): AgentRowMode {
     const checked = current(directory, identity);
     if (!checked) return 'pass';
     if (requireSession) {
         const session = findSession(readEvidence(directory, identity.installation_id), identity);
         if (!session || requireSession === 'verified' && session.verifiedAt === null) return 'pass';
+    }
+    if (expectedReview !== undefined) {
+        assertClear(directory);
+        if (reviewRevision(directory, identity, checked) !== expectedReview) return 'pass';
     }
     return checked.mode;
 }

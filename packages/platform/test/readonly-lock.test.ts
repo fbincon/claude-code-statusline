@@ -29,7 +29,7 @@ test('shared read locks interoperate with the production writer across processes
     } finally { release(); }
     readWithExistingLock(path, locked => {
         assert.equal(locked, true);
-        child(path, "assert.equal(readWithExistingLock(path, locked => locked), true); assert.throws(() => lock(path, true), /flock failed|LockFileEx/)");
+        child(path, "assert.equal(readWithExistingLock(path, locked => locked), true); assert.throws(() => lock(path, true), { name: 'FileLockBusyError', message: /flock failed|LockFileEx/ })");
     });
     child(path, 'lock(path, true)()');
 });

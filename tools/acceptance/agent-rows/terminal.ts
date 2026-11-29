@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { Capture, type Cell } from '../../migration/ts-04/capture.js';
+import { Capture, cellColumn, type Cell } from '../../migration/ts-04/capture.js';
 import { openPty } from '../../migration/ts-04/test/pty.js';
 import { AGENTS, REFRESH_AGENTS, openProvider, type ProbeAgent } from './provider.js';
 import { OBSERVATION_MS, POLL_MS, QUIET_MS, refreshTimeline, type prepareRefresh } from './refresh.js';
@@ -20,17 +20,21 @@ export interface VisibleRow { label: string; text: string; custom: boolean; fore
 const paint = ({ fg, bg, bold }: Cell): Paint => ({ fg, bg, bold });
 
 export function visibleRows(buffer: Cell[][], nameColor = NAME_COLOR, agents: readonly ProbeAgent[] = AGENTS): VisibleRow[] {
+    const candidateName = 'General Purpose';
     return buffer.flatMap(cells => {
         const text = cells.map(cell => cell.data).join('').trimEnd();
         const agent = agents.find(item => text.includes(item.label));
         if (!agent) return [];
-        const custom = cells.filter(cell => cell.fg === nameColor).map(cell => cell.data).join('').includes('General Purpose');
+        const nameColumn = cellColumn(cells, candidateName);
+        // A cursor move can leave the visible space in the name at the default colour.
+        const custom = nameColumn >= 0 && cells.slice(nameColumn, nameColumn + candidateName.length)
+            .every(cell => cell.data === ' ' || cell.fg === nameColor);
         const foreign = text.includes(FOREIGN);
         // Capture only actual row bodies. A tool notice or command output can mention a task's label too.
         if (!custom && !foreign && !/general-purpose\s+/u.test(text)) return [];
-        const name = custom && cells.find(cell => cell.data === 'G' && cell.fg === nameColor);
+        const name = custom && cells[nameColumn];
         const task = cells.filter(cell => cell.data !== '' && [...agent.label].includes(cell.data)).map(paint);
-        return [{ label: agent.label, text: text.trimStart(), custom, foreign, body: custom ? text.slice(text.indexOf('General Purpose')) : '',
+        return [{ label: agent.label, text: text.trimStart(), custom, foreign, body: custom ? text.slice(text.indexOf(candidateName)) : '',
             ...(name ? { style: { name: paint(name), task } } : {}) }];
     });
 }
