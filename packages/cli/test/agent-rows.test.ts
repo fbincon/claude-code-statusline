@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { BY_SCOPE } from '@fbincon/statusline-core/config/catalog';
 import { CONFIG_FILENAME, defaultItem } from '@fbincon/statusline-core/config/display';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
@@ -380,6 +380,15 @@ test('directory labels and original link targets agree in the main row and both 
     const local = f.payload(tasks, 300);
     const input = { ...local, workspace: { project_dir: project, current_dir: child } };
     const options = { configDir: f.root };
+    // Node and the renderer can serialize a Windows short-name tilde differently.
+    const assertDirectoryLinks = (body: string, target: string) => {
+        const units = styledUnits(body);
+        assert(units.length > 0, 'Expected visible directory text');
+        for (const { link } of units) {
+            assert(link && !/[?#]/u.test(link), 'Expected a file link with no query or fragment');
+            assert.equal(fileURLToPath(link), target);
+        }
+    };
     const renderAll = async (payload: typeof local, labels: string[]) => {
         const raw = JSON.stringify(payload);
         const legacy = (await render(() => raw, options, true)).trim().split('\n').map(line => JSON.parse(line).content as string);
@@ -387,13 +396,13 @@ test('directory labels and original link targets agree in the main row and both 
         assert.deepEqual(legacy, batch);
         assert.deepEqual(batch.map(strip), labels);
         for (const [index, body] of batch.entries())
-            assert(styledUnits(body).every(unit => unit.link === pathToFileURL(tasks[index]!.cwd).href));
+            assertDirectoryLinks(body, tasks[index]!.cwd);
     };
     await renderAll(input, ['.', 'src  api/目录', '  ', outside]);
     await renderAll(local, [project, child, spaces, outside]);
     const main = (await render(() => JSON.stringify(input), options, false, '302')).trimEnd();
     assert.equal(strip(main), 'src  api/目录');
-    assert(styledUnits(main).every(unit => unit.link === pathToFileURL(child).href));
+    assertDirectoryLinks(main, child);
     const noRoot = (await render(() => JSON.stringify({ cwd: child }), options, false, '302')).trimEnd();
     assert.equal(strip(noRoot), child);
 
@@ -402,7 +411,7 @@ test('directory labels and original link targets agree in the main row and both 
     f.save(display);
     const [row] = await renderAgentRowBatch({ ...input, tasks: [tasks[1]] }, f.root);
     assert.equal(strip(row!.body!), 'src  ap…');
-    assert(styledUnits(row!.body!).every(unit => unit.link === pathToFileURL(child).href));
+    assertDirectoryLinks(row!.body!, child);
 });
 
 test('elapsed evidence is loaded once for rows that reach rendering', () => {

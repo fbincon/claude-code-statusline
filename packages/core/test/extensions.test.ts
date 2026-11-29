@@ -65,6 +65,9 @@ test('OSC8 survives grapheme clipping, wrapping and span conversion without leak
     const target=fileLink('/tmp/目录  path/#name')!;
     assert.equal(target,'file:///tmp/%E7%9B%AE%E5%BD%95%20%20path/%23name');
     assert.equal(fileLink('C:\\Work\\目录  path'), 'file:///C:/Work/%E7%9B%AE%E5%BD%95%20%20path');
+    const shortNameLink = fileLink('D:\\Users\\RUNNER~1\\目录  path');
+    assert(shortNameLink);
+    assert.equal(decodeURIComponent(new URL(shortNameLink).pathname), '/D:/Users/RUNNER~1/目录  path');
     assert.equal(fileLink('\\\\host\\share\\目录'), null);
     const linked=withLink('\x1b[31m中👨‍👩‍👧‍👦文 ab\x1b[0m',target,'on');
     assert.equal(displayWidth(linked),9);
