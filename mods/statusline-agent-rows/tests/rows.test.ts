@@ -30,6 +30,7 @@ function setup(on: On, engine: Engine) {
   const grandchild = agent('c', { parentId: 'b' });
   const controls = {
     mode: 'mod' as Mode, confirmation: undefined as string | undefined, session: 'session-1',
+    getSession: undefined as (() => Promise<string>) | undefined,
     loadedMode: undefined as Mode | undefined, readyMode: 'mod' as Mode,
     agents: [parent, child, grandchild], body: (id: string): string | undefined => id === 'b' ? '' : '中文 ' + id,
     batch: undefined as ((req: Request) => Promise<string> | string) | undefined,
@@ -38,7 +39,7 @@ function setup(on: On, engine: Engine) {
   };
   on('session.start', ($, e) => ({ cwd: e.cwd }));
   on('session.end', ($, e) => ({ sessionId: e.sessionId }));
-  on('session.id', () => ({ value: controls.session }));
+  on('session.id', async () => ({ value: await (controls.getSession?.() ?? controls.session) }));
   on('session.cwd', () => ({ value: '/project' }));
   on('session.version', () => ({ value: { version: '2.1.332' } }));
   on('agent.list', () => ({ value: controls.agents }));
@@ -316,6 +317,7 @@ for (const limit of [0, 1, 5]) {
         await clock.advance(5000);
         const pending = draw();
         await clock.settle();
+        expect(controls.draws.length).toBe(5);
         await clock.advance(150);
         await pending;
         expect(observed()).toEqual(expected());
@@ -327,14 +329,12 @@ for (const limit of [0, 1, 5]) {
     });
 }
 
-test('a 100 ms warm snapshot and its coalesced follow-up survive token updates at 50 ms', OPTIONS, async ($, on) => {
+test('three 100 ms warm snapshots survive mid-batch token updates and coalesce each follow-up', OPTIONS, async ($, on) => {
   const { clock, controls, paint } = setup(on, $);
   controls.agents = fiveAgents();
   controls.body = id => id + ':900';
-  let current = 900;
   const draw = (items = controls.agents) => Promise.all(items.map(item => $.ui.render(event(item, FIVE))));
   const update = (tokenCount: number) => {
-    current = tokenCount;
     controls.agents[0] = { ...controls.agents[0]!, tokenCount };
   };
   const batches = () => controls.calls.filter(call => call.operation === 'batch');
@@ -348,23 +348,28 @@ test('a 100 ms warm snapshot and its coalesced follow-up survive token updates a
     })) });
   };
   update(1000);
-  const original = draw();
-  await clock.advance(50);
-  expect(batches().at(-1)?.data.tasks?.[0]?.tokenCount).toBe(1000);
-  update(2000);
-  const changing = draw([controls.agents[0]!]);
-  update(3000);
-  const latest = draw([controls.agents[0]!]);
-  await clock.advance(50);
-  await Promise.all([original, changing, latest]);
-  expect(controls.draws.every(row => row.body !== undefined)).toBe(true);
-  expect(controls.draws.every(row => row.body === row.id + ':900')).toBe(true);
   await draw();
-  expect(controls.draws.at(-5)?.body).toBe('a:1000');
+  await clock.settle();
+  expect(controls.draws.map(row => row.body)).toEqual(FIVE.map(id => id + ':900'));
+  for (const tokens of [1000, 2000, 3000]) {
+    expect(batches().at(-1)?.data.tasks?.[0]?.tokenCount).toBe(tokens);
+    await clock.advance(50);
+    const previous = controls.draws.at(-5)?.body;
+    update(tokens + 250);
+    const changing = draw([controls.agents[0]!]);
+    update(tokens + 1000);
+    const latest = draw([controls.agents[0]!]);
+    await clock.settle();
+    await Promise.all([changing, latest]);
+    expect(controls.draws.slice(-2).map(row => row.body)).toEqual([previous, previous]);
+    await clock.advance(50);
+    await draw();
+    expect(controls.draws.at(-5)?.body).toBe('a:' + tokens);
+  }
   await clock.advance(100);
   await draw();
-  expect(controls.draws.at(-5)?.body).toBe('a:' + current);
-  expect(batches().map(call => call.data.tasks?.[0]?.tokenCount)).toEqual([900, 1000, 3000]);
+  expect(controls.draws.at(-5)?.body).toBe('a:4000');
+  expect(batches().map(call => call.data.tasks?.[0]?.tokenCount)).toEqual([900, 1000, 2000, 3000, 4000]);
 });
 
 test('a replacement width and ordered roster paint before the original 2.8 s batch ends', OPTIONS, async ($, on) => {
@@ -385,4 +390,69 @@ test('a replacement width and ordered roster paint before the original 2.8 s bat
   await clock.advance(2650);
   await paint(event(controls.agents[0]!, ids, { columns: 80 }));
   expect(controls.draws.at(-1)?.body).toBe('a:80');
+});
+
+test('explicit disabled and standby responses release a warm custom frame', OPTIONS, async ($, on) => {
+  const { clock, controls, parent, paint } = setup(on, $);
+  const row = event(parent, ['a']);
+  const draw = async () => { await paint(row); return controls.draws.at(-1)?.body; };
+  await $.session.start(START);
+  expect(await draw()).toBe('中文 a');
+  controls.batch = () => '{"protocol":1,"mode":"mod","rows":[]}';
+  await clock.advance(5000);
+  expect(await draw()).toBe('中文 a');
+  expect(await draw()).toBeUndefined();
+  controls.batch = undefined;
+  await clock.advance(5000);
+  expect(await draw()).toBeUndefined();
+  expect(await draw()).toBe('中文 a');
+  controls.batch = () => '{"protocol":1,"mode":"standby","unavailable":true,"rows":[]}';
+  await clock.advance(5000);
+  expect(await draw()).toBe('中文 a');
+  expect(await draw()).toBeUndefined();
+  await paint(event(parent, ['a'], { body: 'third party' }));
+  expect(controls.draws.at(-1)?.body).toBe('third party');
+});
+
+test('transient replies never publish partial bodies and an unvalidated frame expires', OPTIONS, async ($, on) => {
+  const { clock, controls, parent, child, paint } = setup(on, $);
+  const rows = [event(parent, ['a', 'b']), event(child, ['a', 'b'])];
+  const draw = async () => {
+    await paint(...rows);
+    return controls.draws.slice(-2).map(row => [row.body, row.isHidden]);
+  };
+  const original = [['中文 a', false], ['', true]];
+  await $.session.start(START);
+  expect(await draw()).toEqual(original);
+  controls.batch = () => '{"protocol":1,"mode":"mod","rows":[{"id":"a","body":"partial"}]}';
+  await clock.advance(5000);
+  await draw();
+  expect(await draw()).toEqual(original);
+  controls.batch = () => '{"protocol":1,"mode":"mod","unavailable":true,"rows":[]}';
+  await clock.advance(5000);
+  await draw();
+  expect(await draw()).toEqual(original);
+  await clock.advance(2999);
+  expect(await draw()).toEqual(original);
+  await clock.advance(1);
+  expect(await draw()).toEqual([[undefined, false], [undefined, false]]);
+});
+
+test('an older layout observation resumed after session lookup cannot replace a later one', OPTIONS, async ($, on) => {
+  const { clock, controls, parent, paint } = setup(on, $);
+  await $.session.start(START);
+  let release!: (session: string) => void;
+  const waiting = new Promise<string>(resolve => { release = resolve; });
+  controls.getSession = () => waiting;
+  const older = $.ui.render(event(parent, ['a'], { columns: 120 }));
+  await clock.settle();
+  controls.getSession = undefined;
+  await paint(event(parent, ['a'], { columns: 80 }));
+  expect(controls.draws.at(-1)?.body).toBe('中文 a');
+  release(controls.session);
+  await older;
+  await clock.settle();
+  expect(controls.calls.filter(call => call.operation === 'batch').map(call => call.data.columns)).toEqual([80]);
+  await paint(event(parent, ['a'], { columns: 80 }));
+  expect(controls.draws.at(-1)?.body).toBe('中文 a');
 });
