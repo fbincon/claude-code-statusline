@@ -42,6 +42,7 @@ interface Layout {
 interface Session {
   id: string;
   active: boolean;
+  ingressFloor: number;
   connection?: Connection;
   loading?: Promise<void>;
   bootstrap?: Timer;
@@ -287,13 +288,16 @@ function confirmAfterRender($: EngineInterface, session: Session, layout: Layout
 async function current($: EngineInterface, options: PluginOptions, sessions: Sessions, sequence: number, started = false) {
   const id = await $.session.id();
   if (!id || (sequence < sessions.adopted && sessions.active?.id !== id)) return;
+  if (sessions.active?.id === id && sequence <= sessions.active.ingressFloor) return;
   if (started && id === sessions.ended) sessions.ended = undefined;
   if (id === sessions.ended) return;
-  sessions.adopted = Math.max(sessions.adopted, sequence);
   if (sessions.active?.id !== id) {
     if (sessions.active) close(sessions.active);
-    sessions.active = { id, active: true };
+    // Ending a session advances adopted even when the next session reuses its
+    // ID. Earlier requests cannot join the new instance after a delayed lookup.
+    sessions.active = { id, active: true, ingressFloor: sessions.adopted };
   }
+  sessions.adopted = Math.max(sessions.adopted, sequence);
   const found = sessions.active;
   if (started) await load($, options, found);
   else if (!found.connection && !found.bootstrap && options.installationId && options.backendVersion) {

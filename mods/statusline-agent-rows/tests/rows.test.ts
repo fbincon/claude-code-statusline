@@ -456,3 +456,42 @@ test('an older layout observation resumed after session lookup cannot replace a 
   await paint(event(parent, ['a'], { columns: 80 }));
   expect(controls.draws.at(-1)?.body).toBe('中文 a');
 });
+
+test('a lookup from an ended session cannot populate its resumed instance with the same ID', OPTIONS, async ($, on) => {
+  const { clock, controls, parent, paint } = setup(on, $);
+  await $.session.start(START);
+  let release!: (session: string) => void;
+  const waiting = new Promise<string>(resolve => { release = resolve; });
+  controls.getSession = () => waiting;
+  const older = $.ui.render(event(parent, ['a'], { columns: 120 }));
+  await clock.settle();
+  controls.getSession = undefined;
+  await $.session.end({ sessionId: controls.session, resume: { id: controls.session }, reason: 'other' });
+  await $.session.start(START);
+  release(controls.session);
+  await clock.settle();
+  await older;
+  expect(controls.draws.at(-1)?.body).toBeUndefined();
+  expect(controls.calls.map(call => call.operation)).toEqual(['loaded', 'loaded']);
+  await paint(event(parent, ['a'], { columns: 80 }));
+  expect(controls.draws.at(-1)?.body).toBe('中文 a');
+  expect(controls.calls.filter(call => call.operation === 'batch').map(call => call.data.columns)).toEqual([80]);
+});
+
+test('a sibling in the current instance can finish its lookup behind a newer ingress', OPTIONS, async ($, on) => {
+  const { clock, controls, parent, child, paint } = setup(on, $);
+  await $.session.start(START);
+  let release!: (session: string) => void;
+  const waiting = new Promise<string>(resolve => { release = resolve; });
+  controls.getSession = () => waiting;
+  const sibling = $.ui.render(event({ ...child, tokenCount: 555 }, ['a', 'b']));
+  await clock.settle();
+  controls.getSession = undefined;
+  await paint(event(parent, ['a', 'b']));
+  release(controls.session);
+  await sibling;
+  await clock.settle();
+  const batches = controls.calls.filter(call => call.operation === 'batch');
+  expect(batches.map(call => call.data.tasks?.[1]?.tokenCount)).toEqual([900, 555]);
+  expect(controls.draws.at(-1)?.isHidden).toBe(true);
+});
