@@ -305,7 +305,7 @@ test('footers follow actual category, numeric, filtered and add actions', () => 
     assert.ok(!plain(state).at(-1)!.includes('Ctrl+U'));
     state.key({ key: 'escape' });
     state.key({ key: 'a', ctrl: true });
-    assert.ok(plain(state).at(-2)!.includes('Enter/Space ' + t('ui.hints.add_enable', 'zh-CN')));
+    assert.ok(plain(state).at(-2)!.includes('Enter/Space ' + t('ui.hints.disable_component', 'zh-CN')));
     assert.ok(plain(state).at(-2)!.includes('Ctrl+S ' + t('ui.hints.save_and_exit', 'zh-CN')));
     state.key({ key: 'escape' });
     state.editor.page = 'settings';
@@ -480,7 +480,7 @@ test('list hints show active remaps while the catalog retains its own activation
     assert.ok(!output.at(-1)!.includes('Enter/Space'));
     state.key({ key: 'o' });
     const catalog = plain(state, 80, 24);
-    assert.match(catalog.at(-2)!, /^Enter\/Space add\/enable · Ctrl\+G\/Esc back · Z save and exit/u);
+    assert.match(catalog.at(-2)!, /^Enter\/Space disable · Ctrl\+G\/Esc back · Z save and exit/u);
     assert.match(catalog[3]!, /\? edit/u);
     assert.ok(catalog.some(row => row.includes('Ctrl+Q ')));
 });

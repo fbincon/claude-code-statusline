@@ -173,14 +173,23 @@ export function editorShortcuts(view: View, packageWidth?: number): Shortcut[][]
     { key: keys.hint(context, 'save'), label: 'save and continue', short: 'save' },
     { key: keys.hint(context, 'finish'), label: 'save and exit', short: 'finish' },
   ];
-  if (e.adding) {
-    const selected = e.listContext(e.picker!.scope).selected;
+  if (e.picker) {
+    const action = e.pickerAction(e.picker.scope);
+    const labels = { add: 'add', enable: 'enable component', disable: 'disable component', 'choose-instance': 'choose instance' };
+    const activate = action ? [{ key: 'Enter/Space', label: labels[action] }] : [];
+    const back = { key: keys.hint('picker', 'close-picker') + '/Ctrl+G', label: 'back' };
+    const save = saveActions.map(hint => ({ ...hint, optional: 0 }));
+    if (e.picker.instances) return [
+      [...activate, back, focus],
+      [{ key: '↑↓', label: 'select' }, { key: 'PgUp/PgDn Home/End', label: 'select', optional: 9 }, ...save],
+    ];
+    const selected = e.picker.selected;
     return [
-    [...(selected ? [{key:'Enter/Space',label:'add enable'}] : []), {key:keys.hint('picker','close-picker') + '/Ctrl+G',label:'back'}, focus],
+    [...activate, back, focus],
     [...(selected ? [{key:'↑↓',label:'select'}] : []), {key:keys.hint('picker','search'),label:'search',optional:9},
       {key:keys.hint('picker','category'),label:'category',optional:13}, {key:'Ctrl+U',label:'clear',optional:11},
       ...(selected ? [{key:keys.hint('picker','item-details'),label:'details',optional:12}] : []),
-      ...saveActions.map(hint => ({ ...hint, optional: 0 }))],
+      ...save],
     ];
   }
   const pending = e.modified || view.preferences.some(preferenceChanged);

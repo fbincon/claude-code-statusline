@@ -19783,6 +19783,41 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
+    },
+    "composition.picker_disabled": {
+      "source": "a42643970c8b7bf14c22fdb497953e1bcc4d05e2b1be180bab35d5da465e6df3",
+      "translation": "41af1d21baa5ec46cf1669228a405f180db152a15f499842a64914fc33a26a38",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "701266641cd51a64527f9ccbacc71f06f59d093547ba9480ec87709df91b361f"
+    },
+    "composition.picker_instances": {
+      "source": "f99aae9cb95f8dd417366f508f83b91f3ecfa648a45329889e1c4f7914a975e8",
+      "translation": "cbf9ee7630a2c701f84a3de9318ea756f351ea6c094eeb3b601f5d12256d2588",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "701266641cd51a64527f9ccbacc71f06f59d093547ba9480ec87709df91b361f"
+    },
+    "ui.hints.choose_instance": {
+      "source": "b7bf6504f02320a47774d176baa0256afe32af1cd90bb6dfaad4ffc8d1dfdb5e",
+      "translation": "d97653b2c0332d2de063c71f2a28996cef1cc57c9aebacf22100197957d5df95",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "701266641cd51a64527f9ccbacc71f06f59d093547ba9480ec87709df91b361f"
+    },
+    "ui.hints.disable_component": {
+      "source": "08891ec0d52066c451aeeedf81230f1dbc110bd3aece643840722d765bb9e159",
+      "translation": "4e6fd0e28c55860b8905d8edaf15be0440060a4361975031f797469ca43142b5",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "701266641cd51a64527f9ccbacc71f06f59d093547ba9480ec87709df91b361f"
+    },
+    "ui.hints.enable_component": {
+      "source": "9f39af46846276af03f44f56643059707690aa40aeb0cf182271495d2af615df",
+      "translation": "f4f0ead1116b5b6262acd34416ca92f9896a706976973b14218484693f28a437",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "701266641cd51a64527f9ccbacc71f06f59d093547ba9480ec87709df91b361f"
     }
   }
 }

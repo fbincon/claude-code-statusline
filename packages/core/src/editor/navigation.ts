@@ -86,6 +86,19 @@ export function pageSelection(
   return keys[Math.min(keys.length - 1, page * window.size + offset)] || '';
 }
 
+export function pickerInstanceSelection(keys: readonly string[], selectedId: string, capacity: number, key: string): string {
+  if (!keys.length) return '';
+  if (key === 'home') return keys[0]!;
+  if (key === 'end') return keys[keys.length - 1]!;
+  if (!['up', 'down', 'pageup', 'pagedown'].includes(key)) return selectedId;
+
+  const index = keys.indexOf(selectedId);
+  if (index < 0) return keys[0]!;
+  if (key === 'pageup' || key === 'pagedown') return pageSelection(keys, selectedId, capacity, key === 'pageup' ? -1 : 1);
+  const next = index + (key === 'up' ? -1 : 1);
+  return keys[Math.max(0, Math.min(keys.length - 1, next))]!;
+}
+
 interface GroupedRow {
   key: string;
   group: string;

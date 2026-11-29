@@ -231,12 +231,20 @@ function pageFooter(state: State): EditorFooter {
         };
     }
     if (e.adding) {
-        const selected = e.listContext(state.scope).selected;
+        const action = e.pickerAction(state.scope);
+        const labels = { add: 'add', enable: 'enable_component', disable: 'disable_component', 'choose-instance': 'choose_instance' };
+        const actions = [hint('Ctrl+G/Esc', 'back'), saveAndExit('picker')];
+        if (action) actions.unshift(hint('Enter/Space', labels[action], action === 'choose-instance' ? 'choose' : undefined));
+        const primaryActions = actions.length - 1;
+        if (e.picker?.instances) return {
+            actions, primaryActions,
+            help: [hint('↑↓', 'select'), hint('PgUp/PgDn', 'page'), hint('Home/End', 'select')],
+        };
         return {
-            actions: [...(selected ? [hint('Enter/Space', 'add_enable')] : []), hint('Ctrl+G/Esc', 'back'), saveAndExit('picker')],
-            help: [...(selected ? [hint('↑↓', 'select')] : []),
+            actions, primaryActions,
+            help: [...(action ? [hint('↑↓', 'select')] : []),
                 hint(keys.hint('picker', 'category'), 'category'), hint('Ctrl+U', 'clear'),
-                ...(selected ? [hint(keys.hint('picker', 'item-details'), 'details')] : [])],
+                ...(action ? [hint(keys.hint('picker', 'item-details'), 'details')] : [])],
         };
     }
     const context = state.shortcutContext;
@@ -283,7 +291,7 @@ function pageFooter(state: State): EditorFooter {
 /** Give the search field priority, then fit complete controls beside or above it. */
 export function catalogSearchRow(state: State, width: number, visibleHelp: readonly Paint[]): { spans: Paint[]; remaining: Hint[] } | null {
     const e = state.editor;
-    if (state.form || (state.input && state.input.kind !== 'search') || (!e.inDraftView && !e.adding) ||
+    if (e.picker?.instances || state.form || (state.input && state.input.kind !== 'search') || (!e.inDraftView && !e.adding) ||
         e.saveState !== 'idle' || e.packageLocked) return null;
 
     const tr = (key: string) => t(key, state.language);

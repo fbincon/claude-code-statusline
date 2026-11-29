@@ -88,6 +88,7 @@ export function contentTitle(state: State): string {
     if (e.review) return tr(e.review.choosing ? 'review.selection_title' : 'review.title');
     if (e.guidanceScroll !== null) return tr('guidance.title');
     if (state.input?.kind === 'category') return tr('catalog.search.categories');
+    if (e.picker?.instances) return tr('composition.picker_instances');
     if (e.adding) return tr('composition.picker');
     if (e.detail) {
         const scope = tr(e.detail.scope === 'main' ? 'ui.drawing.main_items' : 'ui.drawing.subagent_items');

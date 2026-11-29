@@ -14,7 +14,7 @@ import { openProfiles, profilesKey } from '@fbincon/statusline-core/editor/profi
 import { openExplanation, explanationRows } from '@fbincon/statusline-core/editor/explanation';
 import { guidanceRows } from '@fbincon/statusline-core/editor/guidance';
 import { itemDetailWindow } from '@fbincon/statusline-core/editor/item-detail';
-import { searchHandoff, usesFullEditorBody } from '@fbincon/statusline-core/editor/navigation';
+import { pickerInstanceSelection, searchHandoff, usesFullEditorBody } from '@fbincon/statusline-core/editor/navigation';
 import { openQuick, controlQuick } from '@fbincon/statusline-core/editor/quick-setup';
 import { inputKey, inputView, textInput, type TextInput } from '@fbincon/statusline-core/editor/text-input';
 import type { EditorLine } from '@fbincon/statusline-core/editor/hints';
@@ -54,7 +54,7 @@ export interface Row extends SettingRow {
 const backspace = (value: string) => graphemes(value).slice(0, -1).join('');
 const printable = (key: Key) => !key.ctrl && !key.meta && [...key.key].length === 1 && !/[\p{Cc}\p{Cs}]/u.test(key.key);
 const groups = ['Appearance', 'Refresh / behavior', 'Git metrics', 'Formatting', 'Risk colors', 'Subagent visibility', 'Presets / portable files', 'Inspection', 'Preview', 'Interface'];
-const itemDetailKeys = new Set(['up', 'down', 'pageup', 'pagedown', 'home', 'end']);
+const listNavigationKeys = new Set(['up', 'down', 'pageup', 'pagedown', 'home', 'end']);
 /** External-editor navigation and drafts. All persistence is supplied by Session. */
 export class State {
     editor: Editor;
@@ -136,7 +136,9 @@ export class State {
     }
     selectedRow(): Row { const rows = this.rows(); return rows.find(row => row.key === this.editor.setting) ?? rows[0]!; }
     ensureVisible(height: number): void {
-        const e = this.editor, slot = this.form ? e.detail ? 'detail' : e.page : this.listScrollKey;
+        const e = this.editor;
+        if (e.picker?.instances) return;
+        const slot = this.form ? e.detail ? 'detail' : e.page : this.listScrollKey;
         if (this.form) {
             const rows = this.rows(), index = Math.max(0, rows.findIndex(row => row.key === e.setting));
             e.setting = rows[index]?.key ?? '';
@@ -304,7 +306,7 @@ export class State {
         }
         if (e.explanation) {
             if (cancel) e.explanation = null;
-            else if (!ctrl && !event.meta && itemDetailKeys.has(k))
+            else if (!ctrl && !event.meta && listNavigationKeys.has(k))
                 e.explanation.scroll = this.itemDetailPage(size.content.innerWidth, size.content.innerHeight - 1, k).start;
             return null;
         }
@@ -343,7 +345,7 @@ export class State {
                 e.guidanceScroll = null;
                 if (e.adding)
                     e.detail = null;
-            } else if (!ctrl && !event.meta && itemDetailKeys.has(k)) {
+            } else if (!ctrl && !event.meta && listNavigationKeys.has(k)) {
                 e.guidanceScroll = this.itemDetailPage(size.content.innerWidth, size.content.innerHeight - 1, k).start;
             }
             return null;
@@ -413,7 +415,20 @@ export class State {
         if (!this.form) {
             if (e.adding && cancel) {
                 e.closePicker();
+                this.ensureVisible(height);
                 return null;
+            }
+            if (e.adding && (k === 'return' || k === ' ')) {
+                if (!ctrl && !event.meta) e.activatePicker(this.scope);
+                return null;
+            }
+            const instancePicker = e.picker?.instances;
+            if (instancePicker) {
+                if (!ctrl && !event.meta && listNavigationKeys.has(k)) {
+                    const ids = e.pickerInstances(this.scope).map(item => item.id);
+                    e.selectPickerInstance(this.scope, pickerInstanceSelection(ids, instancePicker.selectedId, height, k));
+                }
+                return action === 'save' ? 'save' : null;
             }
             if (cancel && k === 'g') {
                 e.clearListFilters(this.scope);
@@ -447,10 +462,6 @@ export class State {
                 e.setting = ['item:text', 'item:label'].find(key => keys.includes(key)) ?? keys[0] ?? '';
                 if (e.adding)
                     e.guidanceScroll = 0;
-                return null;
-            }
-            if (e.adding && (k === 'return' || k === ' ')) {
-                if (!ctrl && !event.meta) e.activatePicker(this.scope, e.shortcuts.hint('list', 'copy-item'));
                 return null;
             }
         }

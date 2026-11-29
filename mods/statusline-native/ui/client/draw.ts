@@ -28,7 +28,7 @@ import { t, renderMessage } from '../../lib/i18n/index.ts';
 import { viewMessage, preferenceResult } from '../../lib/i18n/messages.ts';
 import { settingPresentation, preferenceLabel } from '../../lib/i18n/presentation.ts';
 import { itemSpans } from '../components/catalog.ts';
-import { catalogMarker } from '../../lib/editor/instances.ts';
+import { catalogMarker, instanceName } from '../../lib/editor/instances.ts';
 import { guidanceRows } from '../../lib/editor/guidance.ts';
 import { itemDetailWindow, type ItemDetailRow } from '../../lib/editor/item-detail.ts';
 import { importShortcutHelp, reviewRows } from '../../lib/editor/import-review.ts';
@@ -206,6 +206,19 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
       ? row.section === review.selected ? rowStyle(true) : { ...styles.accent, bold: true }
       : rowStyle(false))));
     content.push(line(`${start + 1}–${Math.min(lines.length, start + capacity)}/${lines.length}`, styles.muted));
+  } else if (e.picker?.instances) {
+    const { scope, instances: { typeId, selectedId } } = e.picker;
+    const choices = e.pickerInstances(scope);
+    const window = pageWindow(choices.map(instance => instance.id), selectedId, layout.bodyRows);
+    title = tr('composition.picker_instances') + ' · ' + tr(`items.${scope}.${typeId}.label`);
+    choices.slice(window.start, window.end).forEach((instance, index) => {
+      const selected = instance.id === selectedId;
+      const label = `${selected ? '›' : ' '} [${instance.enabled ? 'x' : ' '}] (${window.start + index + 1}) ${instanceName(scope, instance, language)}`;
+      content.push(ui.Box({
+        key: 'picker-instance-' + scope + ':' + instance.id, flexShrink: 0,
+        children: [line(label, rowStyle(selected))],
+      }));
+    });
   } else if (view.input?.kind === 'category') {
     title = tr('catalog.search.categories');
     const input = view.input, categories = e.categories(input.scope);
@@ -287,7 +300,7 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
       const active = selected === item.id;
       content.push(ui.Box({
         key: 'item-' + scope + ':' + item.id, flexShrink: 0,
-        children: [spanLine(ui, itemSpans(item, match, search, view.language ?? 'en', inner, active, marker, type?.count), inner, rowStyle(active))],
+        children: [spanLine(ui, itemSpans(item, match, search, language, inner, active, marker, type), inner, rowStyle(active))],
       }));
     }
     if (!visible.length) content.push(line(catalogEmptyLine(e, language, view.input?.kind === 'search'), styles.muted));

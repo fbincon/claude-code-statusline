@@ -11,8 +11,8 @@ import { profilesView } from '@fbincon/statusline-core/editor/profile-manager';
 import { quickView } from '@fbincon/statusline-core/editor/quick-setup';
 /** Page content, using one bounded canvas and shared terminal geometry. */
 import { clip, displayWidth } from '@fbincon/statusline-core/unicode/index';
-import { catalogMarker } from '@fbincon/statusline-core/editor/instances';
-import { catalogEmptyLine } from '@fbincon/statusline-core/editor/navigation';
+import { catalogMarker, instanceName } from '@fbincon/statusline-core/editor/instances';
+import { catalogEmptyLine, pageWindow } from '@fbincon/statusline-core/editor/navigation';
 import { reviewRows } from '@fbincon/statusline-core/editor/import-review';
 import { matchText, segments, snippet } from '@fbincon/statusline-core/editor/search';
 import { renderMessage, t } from '@fbincon/statusline-core/i18n/messages';
@@ -113,6 +113,22 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
     }
     if (e.guidanceScroll !== null) return drawItemDetail();
 
+    const scope = state.scope, instancePicker = e.picker?.instances;
+    if (instancePicker) {
+        const values = e.pickerInstances(scope);
+        const { start, end } = pageWindow(values.map(item => item.id), instancePicker.selectedId, size.listHeight);
+        canvas.content(panel, 0, [heading(tr(`items.${scope}.${instancePicker.typeId}.label`))]);
+        values.slice(start, end).forEach((item, index) => {
+            const selected = item.id === instancePicker.selectedId;
+            const marker = item.enabled ? 'x' : ' ';
+            const prefix = `${selected ? '›' : ' '} [${marker}]  (${start + index + 1}) `;
+            drawRow({ text: prefix + instanceName(scope, item, state.language), selected }, index + 1);
+        });
+        const type = e.catalog(scope).find(item => item.id === instancePicker.typeId);
+        if (type) canvas.content(panel, size.listHeight + 1, [paint(itemExample(type, state.language))]);
+        return `${start + 1}–${end}/${values.length}`;
+    }
+
     if (state.input?.kind === 'category') {
         const input = state.input;
         const values = e.categories(state.scope);
@@ -157,7 +173,6 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
         return tr('ui.drawing.fields', { value0: window.start + 1, end: window.end, value2: values.length });
     }
 
-    const scope = state.scope;
     const { category, search: query, selected: selectedId } = e.listContext(scope);
     const values = e.matches(scope);
     const types = e.adding ? e.typeStates(scope) : null;
@@ -172,7 +187,7 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
         const type = types?.get(item.id);
         const marker = types ? catalogMarker(type) : enabled?.has(item.id) ? 'x' : ' ';
         const label = types ? tr(`items.${scope}.${item.id}.label`) : e.instanceLabel(scope, item.id, state.language);
-        const suffix = type && type.count > 1 ? ` (${type.count})` : '';
+        const suffix = type && type.count > 1 ? ` (${type.enabledCount}/${type.count})` : '';
         const shown = column(clip(label, itemWidth - displayWidth(suffix)) + suffix, itemWidth);
         const description = tr(`items.${scope}.${item.type_id ?? item.id}.description`);
         const labelMatch = query ? matchText(label, query) : null;

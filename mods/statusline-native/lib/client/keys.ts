@@ -22,7 +22,7 @@ import { formRows, setFormValue } from './forms.ts';
 import { canEdit, preferenceForKey, validPreferenceValue } from '../preferences.ts';
 import { contentColumns, MIN_COLUMNS, MIN_ROWS } from '../../ui/layout.ts';
 import { editorLayout } from '../../ui/client/help.ts';
-import { formSelection, pageSelection, searchHandoff } from '../editor/navigation.ts';
+import { formSelection, pageSelection, pickerInstanceSelection, searchHandoff } from '../editor/navigation.ts';
 import { guidanceRows } from '../editor/guidance.ts';
 import { itemDetailWindow } from '../editor/item-detail.ts';
 import { acceptImport, navigateReview, reviewShortcutContext } from '../editor/import-review.ts';
@@ -217,6 +217,24 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     }
     return null;
   }
+  if (action === 'close' || action === 'save' || action === 'finish' || action === 'reload') return action;
+  if (action === 'retry-preview') return 'retry';
+  const picker = e.picker;
+  if (picker && !e.detail) {
+    if (action === 'close-picker') { e.closePicker(); return null; }
+    if (!event.ctrl && !event.meta && (key === 'return' || key === ' ')) {
+      if (available) e.activatePicker(picker.scope);
+      return null;
+    }
+    if (picker.instances) {
+      if (available && !event.ctrl && !event.meta && ['up', 'down', 'pageup', 'pagedown', 'home', 'end'].includes(key)) {
+        const candidates = e.pickerInstances(picker.scope).map(instance => instance.id);
+        const next = pickerInstanceSelection(candidates, picker.instances.selectedId, editorLayout(view, columns, rows).bodyRows, key);
+        e.selectPickerInstance(picker.scope, next);
+      }
+      return null;
+    }
+  }
   const numberedPage = /^[1-9]$/u.test(key) ? EDITOR_PAGES[Number(key) - 1] : undefined;
   if(!e.detail&&(e.page==='main'||e.page==='subagents')){
     const scope=e.page==='main'?'main':'subagent';
@@ -226,11 +244,6 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
         setMessage(view,'message',e.compositionError);
       return null;
     }
-    if(e.adding&&!event.ctrl&&!event.meta&&(key==='return'||key===' ')){
-      e.activatePicker(scope, e.shortcuts.hint('list', 'copy-item'));
-      return null;
-    }
-    if(action === 'close-picker'){e.closePicker();return null;}
     if(event.ctrl&&!event.meta&&shortcut==='u'){e.filter(scope, '');return null;}
     if (e.adding && (key === 'tab' || numberedPage)) return null;
   }
@@ -249,8 +262,6 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     view.input = {kind: 'category', scope, selected: e.listContext(scope).category};
     return null;
   }
-  if (action === 'close' || action === 'save' || action === 'finish' || action === 'reload') return action;
-  if (action === 'retry-preview') return 'retry';
   if (action === 'apply-host-preferences') return 'applyPreferences';
   if (action === 'show-host-preferences') {
     e.advanced = !e.advanced;

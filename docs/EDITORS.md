@@ -51,7 +51,7 @@ Tab / Shift+Tab changes pages outside input editing. Page changes and resizing r
 
 ### Terminal page regions and footer
 
-Display-editing pages show the draft and `Preview (sample data)` in separate regions, using frames at 64×20 and above and compact separators at 64×18–19. Main, Subagents and the catalog picker show `ON`, `ITEM` and `DESCRIPTION`, with a single line below the list for the selected component’s catalog example. Settings and forms show `OPTION` and `VALUE`. Data sources, task details, version management and file or configuration confirmations use the full content area where applicable. A file diagnosis shows rendered output in its own area. Tab switches between the report and output when there are rows to read.
+Display-editing pages show the draft and `Preview (sample data)` in separate regions, using frames at 64×20 and above and compact separators at 64×18–19. Main, Subagents and the component catalog show `ON`, `ITEM` and `DESCRIPTION`, with a single line below the list for the selected component’s catalog example. Settings and forms show `OPTION` and `VALUE`. Data sources, task details, version management and file or configuration confirmations use the full content area where applicable. A file diagnosis shows rendered output in its own area. Tab switches between the report and output when there are rows to read.
 
 Main, Subagents and the component catalog show a labeled **Search** field above the list. Brackets mark the query area. Press the displayed shortcut to edit the query. A reverse-video caret marks focus.
 
@@ -166,10 +166,10 @@ Terminal bracketed paste and recognizable Client multi-character text do not exe
 
 ## Find items and inspect requirements
 
-In Main, Subagents or the component catalog, press the current Search key (default `/`) to edit a query. Results update as you type. In the terminal editor, typing an unbound character in the list filters it directly. Use the search field for spaces, bound characters and pasted text.
+In Main, Subagents or the component catalog, press the current Search key (default `/`) to edit a query. Results update as you type. In the terminal editor, typing an unbound character in the list filters it directly. Use the search field for bound characters and pasted text.
 
 - Press ↑/↓ or Page Up/Down to return to the list and move through the results with the same keypress.
-- Press Tab or Enter to return to the list on the current page with the query and selected row retained. Then use the active toggle key on Main or Subagents. In the catalog, Enter or Space adds or enables the selected type in the draft and keeps the catalog open.
+- Press Tab or Enter to finish search and return to the list with the query and selected row retained. While the search field has focus, Space enters a space. Back in the list, use the current toggle key on a configured instance. In the catalog, Enter or Space adds an unconfigured type, toggles its sole instance, or opens **Component instances** for a type with several instances.
 - When a result is selected, the current Ctrl combination for item details (default Ctrl+E) opens its format form directly from search. In the catalog it opens the type’s read-only **Sources and requirements**. A printable binding for item details enters query text while you edit. Use that shortcut from the list.
 - Press Ctrl+U to clear the query. While editing, Ctrl+G restores the previous query and selection. Esc also cancels editing in the terminal editor.
 
