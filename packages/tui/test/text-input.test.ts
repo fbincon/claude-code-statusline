@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { t } from '@fbincon/statusline-core/i18n/messages';
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { ansiFrame, frame } from '../src/drawing.js';
 import type { State } from '../src/state.js';
@@ -86,11 +87,66 @@ test('external search keeps the caret visible in monochrome on the existing text
   state.key({ key: 'left' });
   const screen = frame(state, 64, 18);
   const row = screen.rows[3]!;
-  assert.equal(row.map(span => span.text).join('').trimEnd(), query);
+  const field = t('catalog.search.field', 'en') + ' [';
+  assert.ok(row.map(span => span.text).join('').startsWith(field + query));
+  assert.ok(row.some(span => span.text.includes(']')));
   assert.deepEqual(row.filter(span => span.reverse).map(span => span.text), ['中']);
   assert.ok(ansiFrame(screen, 0).includes('\x1b[7m中'));
   state.key({ key: 'return' });
   assert.equal(state.editor.search.main, query);
+});
+
+test('the external search field retains its grapheme caret and closing boundary during input errors', () => {
+  const state = fixture('zh-CN');
+  const query = '界👩🏽‍💻é'.repeat(18);
+  state.key({ key: '/' });
+  state.key({ key: query, paste: true });
+  state.key({ key: 'left' });
+  const before = frame(state, 64, 18).rows[3]!;
+  const field = before.map(span => span.text).join('');
+  assert.ok(field.startsWith(t('catalog.search.field', 'zh-CN') + ' ['));
+  assert.ok(field.includes(']'));
+  assert.ok(!field.includes(query));
+  assert.deepEqual(before.filter(span => span.reverse).map(span => span.text), ['é']);
+
+  state.key({ key: '界'.repeat(256), paste: true });
+  const lines = plain(state, 64, 18);
+  assert.equal(lines[3], field);
+  assert.ok(lines.some(line => line.includes(t('input.limit', 'zh-CN', { limit: 256 }))));
+  assert.equal(state.editor.search.main, query);
+  assert.equal(state.input?.kind, 'search');
+  assert.equal(state.modified, false);
+});
+
+test('remapped printable keys, spaces and pasted control names stay in search until cancellation', () => {
+  for (const cancel of [{ key: 'escape' }, { key: 'g', ctrl: true }]) {
+    const state = fixture(), e = state.editor;
+    e.shortcuts.snapshot.bindings = { search: 'Y', 'item-details': 'M', save: 'Z' };
+    state.key({ key: 'e' });
+    state.key({ key: 'down' });
+    const original = e.listContext('main');
+    const draft = structuredClone(e.draft), history = structuredClone(e.history);
+
+    state.key({ key: 'y' });
+    state.key({ key: 'u', ctrl: true });
+    for (const key of ['m', 'z', ' ']) assert.equal(state.key({ key }), null);
+    for (const key of ['up', 'down', 'pageup', 'pagedown', 'tab', 'return']) {
+      assert.equal(state.key({ key, paste: true }), null);
+      assert.equal(state.input?.kind, 'search', key);
+    }
+    state.key({ key: 'tab', shift: true });
+    state.key({ key: 'x', ctrl: true });
+    assert.equal(e.listContext('main').search, 'mz updownpageuppagedowntabreturn');
+    assert.equal(e.listContext('main').selected, '');
+    assert.equal(e.detail, null);
+    assert.equal(state.input?.kind, 'search');
+
+    assert.equal(state.key(cancel), null);
+    assert.equal(state.input, null);
+    assert.deepEqual(e.listContext('main'), original);
+    assert.deepEqual(e.draft, draft);
+    assert.deepEqual(e.history, history);
+  }
 });
 
 function assertEndCaret(state: State, value: string): void {

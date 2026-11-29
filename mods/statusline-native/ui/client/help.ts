@@ -15,7 +15,7 @@ import { packageView } from '../../lib/editor/package-view.ts';
 import { diagnosisControls } from '../../lib/editor/diagnosis-view.ts';
 import { profileControls, targetLabel } from '../../lib/editor/profile-manager.ts';
 import { sourcesControls } from '../../lib/editor/source-manager.ts';
-import { usesFullEditorBody } from '../../lib/editor/navigation.ts';
+import { searchDetailsKey, usesFullEditorBody } from '../../lib/editor/navigation.ts';
 import { quickAction, quickAdjusts } from '../../lib/editor/quick-setup.ts';
 import { t } from '../../lib/i18n/index.ts';
 
@@ -138,6 +138,21 @@ export function editorShortcuts(view: View, packageWidth?: number): Shortcut[][]
   }
   if (view.input?.kind === 'category') return [[{key: 'Enter', label: 'accept'}, {key: 'Ctrl+G', label: 'cancel'}, focus], [{key: '↑↓', label: 'select'}]];
   if (e.guidanceScroll !== null || e.explanation) return [[{key:'Ctrl+G', label:'back'}, focus], [{key:'↑↓', label:'scroll'}, {key:'PgUp/PgDn', label:'page'}]];
+  if (view.input?.kind === 'search') {
+    const details = searchDetailsKey(e, view.input.scope);
+    return [[
+      { key: '↑↓', label: 'select' },
+      { key: 'Tab', label: 'results', labelKey: 'catalog.search.results' },
+      ...(details ? [{ key: details, label: e.adding ? 'details' : 'item format', short: 'format' }] : []),
+      { key: 'Enter', label: 'accept' },
+      { key: 'Ctrl+G', label: 'cancel editing', short: 'cancel' },
+      { key: 'Ctrl+U', label: 'clear', optional: 11 },
+      { key: '←→ Home/End', label: 'edit', optional: 10 },
+      { key: 'PgUp/PgDn', label: 'select', optional: 9 },
+      { key: 'Backspace/Delete', label: 'delete', short: 'del', optional: 8 },
+      focus,
+    ]];
+  }
   if (view.input) return [[
     { key: 'Enter', label: view.input.kind === 'path' ? view.input.action === 'import' ? 'read file' : 'export new file' : 'accept' },
     { key: 'Ctrl+G', label: 'cancel editing', short: 'cancel' },

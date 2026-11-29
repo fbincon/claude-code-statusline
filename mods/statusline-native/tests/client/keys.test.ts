@@ -5,10 +5,10 @@ import { handleKey } from '../../lib/client/keys.ts';
 import { editorLayout } from '../../ui/client/help.ts';
 import { formWindow, pageWindow } from '../../lib/editor/navigation.ts';
 import { settingRows } from '../../lib/client/settings.ts';
-import { description, readResult } from '../fixtures.ts';
+import { BASE, component, description, readResult } from '../fixtures.ts';
 
-function view(): View {
-  return { editor: new Editor(description(), readResult()), input: null, preview: null,
+function view(draft = BASE): View {
+  return { editor: new Editor(description(), readResult(draft)), input: null, preview: null,
     preferences: [], preferencesError: '', error: '', previewError: '', previewBusy: false,
     message: '', busy: '', uncertain: false };
 }
@@ -56,6 +56,187 @@ test('search input uses the same 256-codepoint limit as the external editor', ()
   handleKey(state,{key:'x'},80,24);
   expect([...e.search.main].length).toBe(256);
   expect(e.search.main.endsWith('界')).toBe(true);
+});
+
+test('the first vertical arrow leaves Native search and selects a filtered result', () => {
+  for (const scope of ['main', 'subagent'] as const) {
+    const state = view({
+      ...BASE, display: { ...BASE.display, instances: [...BASE.display.instances, component('model')] },
+    });
+    const e = state.editor!, before = JSON.stringify(e.draft);
+    e.page = scope === 'main' ? 'main' : 'subagents';
+    e.shortcuts.snapshot.bindings = { 'toggle-item': 'T' };
+    const press = (key: string, text?: true) => handleKey(state, { key, ...(text ? { text } : {}) }, 80, 24);
+    press('/');
+    press('Description of', true);
+    const matches = e.visible(scope).map(item => item.id);
+    expect(matches).toHaveLength(2);
+    expect(e.listContext(scope).selected).toBe(matches[0]);
+    press('down');
+    expect(state.input).toBeNull();
+    expect(e.listContext(scope).selected).toBe(matches[1]);
+    expect(e.listContext(scope).search).toBe('Description of');
+    expect(JSON.stringify(e.draft)).toBe(before);
+    expect(e.history.undo).toHaveLength(0);
+
+    press('t');
+    expect(e.instance(scope, matches[1]!)?.enabled).toBe(false);
+    expect(e.instance(scope, matches[0]!)?.enabled).toBe(true);
+    expect(e.history.undo).toHaveLength(1);
+    press('/');
+    press('up');
+    expect(state.input).toBeNull();
+    expect(e.listContext(scope).selected).toBe(matches[0]);
+    expect(e.history.undo).toHaveLength(1);
+  }
+});
+
+test('leaving Native catalog search with a page key uses the result footer capacity', () => {
+  let capacitiesDiffer = false;
+  for (const [columns, rows] of [[32, 12], [36, 16], [64, 18], [80, 24], [120, 30]] as const) {
+    const state = view(), e = state.editor!;
+    const press = (event: Parameters<typeof handleKey>[1]) => handleKey(state, event, columns, rows);
+    press({ key: 'a' });
+    press({ key: '/' });
+    press({ key: 'Description of', text: true });
+    const matches = e.visible('main').map(item => item.id);
+    const first = e.listContext('main').selected;
+    expect(first).toBe(matches[0]);
+    const capacity = editorLayout({ ...state, input: null }, columns, rows).itemCapacity;
+    capacitiesDiffer ||= capacity !== editorLayout(state, columns, rows).itemCapacity;
+    expect(matches.length).toBeGreaterThan(capacity);
+    press({ key: 'pagedown' });
+    expect(state.input).toBeNull();
+    expect(e.listContext('main').selected).toBe(matches[capacity]);
+    expect(e.listContext('main').search).toBe('Description of');
+    expect(e.adding).toBe(true);
+    press({ key: '/' });
+    press({ key: 'pageup' });
+    expect(state.input).toBeNull();
+    expect(e.listContext('main').selected).toBe(first);
+    expect(e.history.undo).toHaveLength(0);
+  }
+  expect(capacitiesDiffer).toBe(true);
+});
+
+test('Native search Tab keeps the current result and Enter keeps its existing accept behavior', () => {
+  for (const key of ['tab', 'return']) {
+    for (const query of ['model-with-effort', 'xqz-no-such-component']) {
+      const state = view(), e = state.editor!, before = JSON.stringify(e.draft);
+      const press = (event: Parameters<typeof handleKey>[1]) => handleKey(state, event, 80, 24);
+      press({ key: '/' });
+      press({ key: query, text: true });
+      const selected = e.listContext('main').selected;
+      expect(selected).toBe(query === 'model-with-effort' ? 'model-with-effort' : '');
+      for (const event of [{ key: 'tab', shift: true }, { key: 'up', ctrl: true }, { key: 'down', meta: true }] as const) {
+        press(event);
+        expect(state.input?.kind).toBe('search');
+      }
+      press({ key });
+      expect(state.input).toBeNull();
+      expect(e.page).toBe('main');
+      expect(e.listContext('main')).toEqual({ category: 'all', search: query, selected });
+      expect(JSON.stringify(e.draft)).toBe(before);
+      expect(e.history.undo).toHaveLength(0);
+      if (key === 'tab') {
+        press({ key: 'tab' });
+        expect(e.page).toBe('subagents');
+        expect(e.search.main).toBe(query);
+      } else if (selected) {
+        press({ key: 'return' });
+        expect(e.instance('main', selected)?.enabled).toBe(false);
+        expect(e.history.undo).toHaveLength(1);
+      }
+    }
+  }
+});
+
+test('Native search cancellation restores both the query and the prior selected instance', () => {
+  const state = view({
+    ...BASE, display: { ...BASE.display, instances: [...BASE.display.instances, component('model')] },
+  });
+  const e = state.editor!;
+  const press = (event: Parameters<typeof handleKey>[1]) => handleKey(state, event, 80, 24);
+  e.chooseCategory('main', 'test');
+  e.filter('main', 'Description of');
+  e.selectItem('main', 'model');
+  const original = e.listContext('main');
+  press({ key: '/' });
+  press({ key: 'u', ctrl: true });
+  press({ key: 'model-with-effort', text: true });
+  expect(e.selected.main).toBe('model-with-effort');
+  press({ key: 'g', ctrl: true });
+  expect(state.input).toBeNull();
+  expect(e.listContext('main')).toEqual(original);
+  press({ key: '/' });
+  press({ key: 'tab' });
+  press({ key: 'g', ctrl: true });
+  expect(e.listContext('main')).toEqual({ search: '', category: 'all', selected: 'model' });
+  expect(e.history.undo).toHaveLength(0);
+});
+
+test('Native search opens selected formats only with the active Ctrl shortcut', () => {
+  for (const [binding, key] of [[{}, 'e'], [{ category: 'J', 'item-details': 'Ctrl+F' }, 'f']] as const) {
+    const state = view(), e = state.editor!, before = JSON.stringify(e.draft);
+    const press = (event: Parameters<typeof handleKey>[1]) => handleKey(state, event, 80, 24);
+    e.shortcuts.snapshot.bindings = binding;
+    press({ key: '/' });
+    press({ key: 'xqz-no-such-component', text: true });
+    for (const selected of ['', 'model-with-effort']) {
+      // Removing a filtered item can leave a configured but hidden neighbor selected.
+      e.selectItem('main', selected);
+      press({ key, ctrl: true });
+      expect(state.input?.kind).toBe('search');
+      expect(e.detail).toBeNull();
+    }
+    press({ key: 'u', ctrl: true });
+    press({ key: 'model-with-effort', text: true });
+    if (key !== 'e') {
+      press({ key: 'e', ctrl: true });
+      expect(state.input?.kind).toBe('search');
+      expect(e.detail).toBeNull();
+    }
+    press({ key, ctrl: true });
+    expect(state.input).toBeNull();
+    expect(e.detail).toEqual({ scope: 'main', id: 'model-with-effort' });
+    expect(e.setting).toBe('item:label');
+    expect(e.search.main).toBe('model-with-effort');
+    expect(JSON.stringify(e.draft)).toBe(before);
+    expect(e.history.undo).toHaveLength(0);
+  }
+
+  const state = view(), e = state.editor!;
+  const press = (event: Parameters<typeof handleKey>[1]) => handleKey(state, event, 80, 24);
+  e.page = 'subagents';
+  press({ key: 'a' });
+  press({ key: '/' });
+  press({ key: 'name', text: true });
+  press({ key: 'e', ctrl: true });
+  expect(state.input).toBeNull();
+  expect(e.detail).toEqual({ scope: 'subagent', id: 'name' });
+  expect(e.guidanceScroll).toBe(0);
+  expect(e.picker?.search).toBe('name');
+  expect(e.search.subagent).toBe('');
+  expect(e.history.undo).toHaveLength(0);
+});
+
+test('a printable Native format binding and a pasted key name remain query text', () => {
+  const state = view(), e = state.editor!;
+  e.shortcuts.snapshot.bindings = { 'item-details': 'J' };
+  const press = (event: Parameters<typeof handleKey>[1]) => handleKey(state, event, 80, 24);
+  press({ key: '/' });
+  press({ key: 'j' });
+  press({ key: 'down', text: true });
+  press({ key: 'space', text: true });
+  expect(state.input?.kind).toBe('search');
+  expect(e.search.main).toBe('jdownspace');
+  expect(e.detail).toBeNull();
+  press({ key: 'u', ctrl: true });
+  press({ key: 'model-with-effort', text: true });
+  press({ key: 'tab' });
+  press({ key: 'j' });
+  expect(e.detail).toEqual({ scope: 'main', id: 'model-with-effort' });
+  expect(e.history.undo).toHaveLength(0);
 });
 
 test('ordinary controls accept both cases and Shift without consuming Ctrl or Meta combinations', () => {

@@ -153,7 +153,9 @@ test('search and categories use local state without preview processes or writes'
   await $.command.run(RUN);
   const ui = await $.ui.mount(PANE);
   const count = fixture.calls.length;
-  await keys(ui, '/', 'git', 'return', {key:'f', ctrl:true}, 'end', 'return', 'left');
+  await keys(ui, '/', 'model-with-effort', { key: 'e', ctrl: true });
+  expect(await ui.find({ in: await clientKey(ui), key: 'setting-item:label' })).toBeDefined();
+  await keys(ui, { key: 'g', ctrl: true }, '/', { key: 'u', ctrl: true }, 'git', 'tab', { key: 'f', ctrl: true }, 'end', 'return', 'left');
   expect(fixture.calls.length).toBe(count);
   expect(fixture.configCalls).toEqual([]);
   await keys(ui, 'q');
@@ -260,7 +262,8 @@ test('search reserves ordinary shortcuts; Ctrl+G restores filter and numeric edi
   await $.session.start(START);
   await $.command.run(RUN);
   const ui = await $.ui.mount(PANE);
-  await keys(ui, '/', 's', 'f', 'q');
+  await keys(ui, '/', 's', 'f', 'q', 'space', 'FQ中');
+  expect(await ui.find({ in: await clientKey(ui), type: 'Text', text: 'Filter: sfq FQ中' })).toBeDefined();
   expect(fixture.calls.some((c) => c.operation === 'apply')).toBe(false);
   expect(fixture.closes).toHaveLength(0);
   await keys(ui, {key: 'g', ctrl: true}, '4');

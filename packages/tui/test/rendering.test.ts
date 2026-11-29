@@ -353,29 +353,56 @@ test('Settings explains the selected action, including the effective refresh key
     }
 });
 
-test('navigation, switching, save and filtered list controls stay visible at 64 columns', () => {
+test('the search field and essential list controls stay visible in every language at 64 columns', () => {
     for (const language of LANGUAGES) {
         for (const page of ['main', 'subagents'] as const) {
             const state = fixture(language), e = state.editor;
             e.page = page;
             for (const category of e.categories(state.scope)) {
                 e.chooseCategory(state.scope, category);
-                for (const query of ['', 'model']) {
+                for (const query of ['', 'model', 'model'.padEnd(80)]) {
                     state.search(query);
                     const { rows } = frame(state, 64, 18);
                     const keys = (row: number) => rows[row]!.filter(span => span.bold).map(span => span.text);
                     const label = [language, page, category, query].join(' / ');
-                    const mainKeys = e.listContext(state.scope).selected ? ['Tab', '↑↓', 'Enter/Space', '/'] : ['Tab', '/'];
-                    assert.deepEqual(keys(17).slice(0, mainKeys.length), mainKeys, label);
+                    const field = rows[3]!.map(span => span.text).join('');
+                    const value = query.trimEnd() || t('ui.drawing.type_to_search', language);
+                    assert.ok(field.startsWith(t('catalog.search.field', language) + ' [' + value), label);
+                    assert.ok(field.includes(']'), label);
+                    assert.ok(field.includes('/ ' + t('ui.hints.edit', language)), label);
+                    assert.ok(keys(17).includes('Tab'), label);
+                    if (e.listContext(state.scope).selected) {
+                        assert.ok(keys(17).includes('↑↓'), label);
+                        assert.ok(keys(17).includes('Enter/Space'), label);
+                    }
                     assert.deepEqual(keys(16).slice(0, 3), ['Ctrl+S', 'Esc', 'Ctrl+C'], label);
-                    assert.ok(keys(3).includes('Ctrl+F'), label);
-                    const clear = [...keys(3), ...keys(17)].filter(key => key === 'Ctrl+G');
+                    const controls = [1, 3, 16, 17].flatMap(keys);
+                    assert.ok(controls.includes('Ctrl+F'), label);
+                    if (e.listContext(state.scope).selected) assert.ok(controls.includes('Ctrl+E'), label);
+                    const clear = controls.filter(key => key === 'Ctrl+G');
                     assert.equal(clear.length, e.filtered(state.scope) ? 1 : 0, label);
-                    if (category !== 'all') assert.ok(keys(3).includes('Ctrl+A'), label);
+                    if (category !== 'all') assert.ok(controls.some(key => key === 'Ctrl+A' || key.startsWith('Ctrl+A/')), label);
                 }
             }
         }
     }
+
+    const state = fixture('ru');
+    const query = '界👩🏽‍💻é'.repeat(18);
+    const notice = 'Connection lost.';
+    state.editor.shortcuts.snapshot.bindings = { 'add-item': 'M' };
+    state.editor.chooseCategory('main', 'repository');
+    state.search(query);
+    state.notice((notice + ' ').repeat(6));
+    const { rows } = frame(state, 64, 18);
+    const search = rows[3]!.map(span => span.text).join('');
+    const bold = rows.flat().filter(span => span.bold).map(span => span.text);
+    assert.ok(search.startsWith(t('catalog.search.field', 'ru') + ' [界'));
+    assert.ok(search.includes(']'));
+    assert.ok(bold.some(span => span.includes(notice)));
+    assert.ok(bold.includes('Ctrl+F'));
+    assert.ok(bold.includes('Ctrl+G'));
+    assert.ok(bold.includes('M'));
 });
 
 test('minimum-size lists show the effective catalog and item-format shortcuts', () => {
@@ -394,17 +421,49 @@ test('minimum-size lists show the effective catalog and item-format shortcuts', 
 
         state.key({ key: '/' }, 64, 18);
         state.key({ key: 'no-such-component', text: true }, 64, 18);
-        assert.ok(plain(state, 64, 18).some(row => row.includes(t('catalog.search.confirm_catalog', language, { enter: 'Enter', key: 'M' }))));
+        assert.ok(plain(state, 64, 18).some(row => row.includes(t('catalog.search.confirm_catalog', language, { enter: 'Tab', key: 'M' }))));
         state.key({ key: 'm' }, 64, 18);
         assert.equal(e.adding, false);
         assert.equal(e.listContext(state.scope).search, 'no-such-componentm');
         state.key({ key: 'backspace' }, 64, 18);
-        state.key({ key: 'return' }, 64, 18);
+        state.key({ key: 'tab' }, 64, 18);
+        assert.equal(e.page, page);
         assert.ok(plain(state, 64, 18).some(row => row.includes(t('catalog.search.open_catalog', language, { key: 'M' }))));
         assert.ok(!keys().includes('Ctrl+E'));
         state.key({ key: 'm' }, 64, 18);
         assert.equal(e.picker?.search, 'no-such-component');
         assert.ok(plain(state, 64, 18).some(row => row.includes(t('catalog.search.no_types', language))));
+    }
+});
+
+test('explicit search advertises only the active result controls in a narrow terminal', () => {
+    for (const language of LANGUAGES) {
+        const state = fixture(language), e = state.editor;
+        e.shortcuts.snapshot.bindings = { search: 'Y', 'item-details': 'Ctrl+Q' };
+        state.key({ key: 'y' }, 64, 18);
+        state.key({ key: 'model-with-effort', text: true }, 64, 18);
+        const footer = () => frame(state, 64, 18).rows.slice(-2);
+        const keySpans = () => footer().flat().filter(span => span.bold).map(span => span.text);
+        assert.ok(footer().some(row => row.map(span => span.text).join('').includes('Tab ' + t('catalog.search.results', language))), language);
+        assert.ok(keySpans().some(key => key.includes('↑↓')), language);
+        assert.ok(keySpans().includes('Ctrl+Q'), language);
+        assert.ok(!keySpans().includes('Ctrl+E'), language);
+        assert.ok(!keySpans().includes('Ctrl+S'), language);
+
+        e.shortcuts.snapshot.bindings = { search: 'Y', 'item-details': 'M', 'add-item': 'Ctrl+Q' };
+        assert.ok(!keySpans().includes('Ctrl+Q'), language);
+        assert.ok(!keySpans().includes('M'), language);
+        state.key({ key: 'u', ctrl: true }, 64, 18);
+        state.key({ key: 'no-such-component', text: true }, 64, 18);
+        const hint = t('catalog.search.confirm_catalog', language, { enter: 'Tab', key: 'Ctrl+Q' });
+        const row = frame(state, 64, 18).rows.find(row => row.map(span => span.text).join('').includes(hint));
+        assert.ok(row, language);
+        assert.deepEqual(row.filter(span => span.bold).map(span => span.text), ['Tab', 'Ctrl+Q'], language);
+        state.key({ key: 'q', ctrl: true }, 64, 18);
+        assert.equal(state.input?.kind, 'search');
+        state.key({ key: 'tab' }, 64, 18);
+        state.key({ key: 'q', ctrl: true }, 64, 18);
+        assert.equal(e.picker?.search, 'no-such-component');
     }
 });
 
@@ -414,13 +473,16 @@ test('list hints show active remaps while the catalog retains its own activation
     e.chooseCategory(state.scope, 'model');
     const output = plain(state, 64, 18);
     assert.match(output.at(-2)!, /^Z save and exit · M\/Esc close · Ctrl\+C interrupt/u);
-    assert.match(output.at(-1)!, /^Tab page · ↑↓ select · T toggle · \? search/u);
-    assert.match(output[3]!, /^Ctrl\+Q .*\bO catalog/u);
+    assert.match(output.at(-1)!, /Tab page · ↑↓ select · T toggle/u);
+    assert.match(output[3]!, /\? edit/u);
+    assert.ok(output.some(row => row.includes('Ctrl+Q ')));
+    assert.ok(output.some(row => /\bO(?: catalog|\/Ctrl\+D)/u.test(row)));
     assert.ok(!output.at(-1)!.includes('Enter/Space'));
     state.key({ key: 'o' });
     const catalog = plain(state, 80, 24);
     assert.match(catalog.at(-2)!, /^Enter\/Space add\/enable · Ctrl\+G\/Esc back · Z save and exit/u);
-    assert.match(catalog.at(-1)!, /\? search · Ctrl\+Q category/u);
+    assert.match(catalog[3]!, /\? edit/u);
+    assert.ok(catalog.some(row => row.includes('Ctrl+Q ')));
 });
 
 test('pending configuration input marks modifications without marking open or path dialogs', () => {
@@ -476,7 +538,9 @@ test('preview overflow pluralizes and 8-color bright foregrounds retain intensit
 test('notices and inline keys retain bold while review headings preserve full-row selection', () => {
     const state = fixture();
     state.notice('Example warning');
-    assert.ok(frame(state, 80, 24).rows[3]!.some(span => span.text.includes('Example warning') && span.bold));
+    const notified = frame(state, 80, 24).rows;
+    assert.ok(notified.some(row => row.some(span => span.text.includes('Example warning') && span.bold)));
+    assert.ok(notified[3]!.map(span => span.text).join('').startsWith(t('catalog.search.field', 'en') + ' ['));
     state.notice('');
     state.key({ key: 'e', ctrl: true });
     assert.ok(frame(state, 80, 24).rows[3]!.some(span => span.text === 'Ctrl+G' && span.bold));

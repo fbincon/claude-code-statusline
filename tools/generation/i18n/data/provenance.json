@@ -77658,6 +77658,243 @@
       },
       "review": "Checked recovery wording for an unsafe target or owner, group and other permissions, and unreadable or invalid evidence. The move and restart instructions apply to a trusted private directory. All translations retain the path placeholder and distinguish target inspection from safe evidence replacement.",
       "validated_inputs_sha256": "8f2f964342dc153edb7df51f7638f43093549ed7c402733d0d05bf81195e4269"
+    },
+    "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "de": {
+          "catalog.search.confirm_catalog": {
+            "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+            "translation": "31e452392ac9d51ce1ecdbd0aa8f2ce3b372391bace9373beac3abc98841d1c6"
+          },
+          "catalog.search.field": {
+            "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+            "translation": "a4f2922e2d958e6a9389caa11ab521aabd1d88ac1488d201afc5615723829fba"
+          },
+          "catalog.search.results": {
+            "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+            "translation": "4fd33aa72cc9ade4dd5db00628ee313856bf157edb8d54dc78eda283089c7109"
+          },
+          "ui.drawing.type_to_search": {
+            "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+            "translation": "9bf2453d8833c671f8267233e2615cc9e5e9a8f85ab244775bce89af63be5aa2"
+          }
+        },
+        "en": {
+          "catalog.search.confirm_catalog": {
+            "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+            "translation": "58d8215744c1c17d368c82f0d7de4787094ab0aea5c49f6180f65aad6689fa3e"
+          },
+          "catalog.search.field": {
+            "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+            "translation": "49c266baaaa70981ea188fa714d5c40cf13830d786a861c9943ae0d26a7f3fe9"
+          },
+          "catalog.search.results": {
+            "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+            "translation": "c099142bc3186ded72786ba27e9ea6d2da240fb9fd3fe79b479ecf8e734b2850"
+          },
+          "ui.drawing.type_to_search": {
+            "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+            "translation": "b33b0ac593ba7f4ab25def55999232753be26852128ee9e0a7b85bd35e5594c2"
+          }
+        },
+        "es": {
+          "catalog.search.confirm_catalog": {
+            "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+            "translation": "52ef89ffdbe94d9eba3c555c8280c3473c2c0b22bbff4ee5fcc6a91d2f45099f"
+          },
+          "catalog.search.field": {
+            "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+            "translation": "5f55edf9008960128df99fce2812a6b1e54e099351ed83fa544b7fb7b4c1a1c5"
+          },
+          "catalog.search.results": {
+            "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+            "translation": "f2016b78c975fb231e16fda9b7942213a0c8efd699ea019afb63755a810a2067"
+          },
+          "ui.drawing.type_to_search": {
+            "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+            "translation": "942b244bf97553ff94f4df8658d29dc45f4ef77565b2ded070c8f3e9f519ee7a"
+          }
+        },
+        "fr": {
+          "catalog.search.confirm_catalog": {
+            "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+            "translation": "56770a58569690a7b8ed3622aca3f0850b45be04eb4e4b5e168a543ac105edab"
+          },
+          "catalog.search.field": {
+            "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+            "translation": "a12b73cf58da594f6ff5bccdeac67fbe5a2b489a6946741013795562fbddb878"
+          },
+          "catalog.search.results": {
+            "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+            "translation": "1abac8b4e8e4e9ad9d29df07aa46ef70bb9a93ef05a13c4067d89a65855f1b26"
+          },
+          "ui.drawing.type_to_search": {
+            "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+            "translation": "3a17b46b9fc6434e39b11d407983ce6e14446575e47548a73a116d4635b18b46"
+          }
+        },
+        "id": {
+          "catalog.search.confirm_catalog": {
+            "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+            "translation": "3ca025e26ec408e051a05d168027e8bb5d408b35f8c627cf0fdf3eb779bdd847"
+          },
+          "catalog.search.field": {
+            "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+            "translation": "e5ec52c68d45bdd66f8599ccbb2064925f07842da2b16adc46d5ac5651a4e68d"
+          },
+          "catalog.search.results": {
+            "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+            "translation": "e8b3132fe489ffb6a260ee55d79ce96a0d0b1fcaccfff6dc1cf03cf4f13f43f1"
+          },
+          "ui.drawing.type_to_search": {
+            "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+            "translation": "1d19bc5bb1e5d0935581dd5bafa04aa47f88f33c13e9f1bdf49af54a5fd3e388"
+          }
+        },
+        "ja": {
+          "catalog.search.confirm_catalog": {
+            "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+            "translation": "733ad2ebc066f0297e74e0a051f589ca4541666c11f20ac2c274b15ea69bdfc6"
+          },
+          "catalog.search.field": {
+            "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+            "translation": "1b6b1a6f89315f6e4297ec12101c4066eb256512652602f477fb6f2bdc7429ae"
+          },
+          "catalog.search.results": {
+            "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+            "translation": "dd66731b1c734b5662f880b23c44dee5a27140a11445a259c5feb0d830532e38"
+          },
+          "ui.drawing.type_to_search": {
+            "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+            "translation": "caa9b76830ebf736edc449632b779c6785e694b3857d3e12b543f9d1b5693b32"
+          }
+        },
+        "ko": {
+          "catalog.search.confirm_catalog": {
+            "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+            "translation": "4b5490396d4c86e9b249a9b9ce498a8522ca9a07732fc9978730cd8832488e86"
+          },
+          "catalog.search.field": {
+            "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+            "translation": "4b8d541ebe6d9003aba399fbbc7244810563833ce89058628536a099c386ef46"
+          },
+          "catalog.search.results": {
+            "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+            "translation": "0eafed73890f78da92d827fda397af491b730265f93382573817b40d07ed3d1a"
+          },
+          "ui.drawing.type_to_search": {
+            "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+            "translation": "39b8dcf4ea0108401cc168e1d0523edd07b781db8892784671cb4463bef2b953"
+          }
+        },
+        "pt-BR": {
+          "catalog.search.confirm_catalog": {
+            "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+            "translation": "c046ebba5270c754bf2982780b051a1fc963fb578416e3ae33b521f67acbb9f2"
+          },
+          "catalog.search.field": {
+            "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+            "translation": "6894441b3fa528b2b16f0047070f94ef01ce0495f6f4ee687d0e006259759d80"
+          },
+          "catalog.search.results": {
+            "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+            "translation": "0a5fb6e3d355aea2c3ea840b2a2dd768c1b801c1218fb210f9f23484104085ca"
+          },
+          "ui.drawing.type_to_search": {
+            "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+            "translation": "160174e46b9f1fd0f31c4cff9a5753fbf8679c2f323a15af8eb424409e114b3b"
+          }
+        },
+        "ru": {
+          "catalog.search.confirm_catalog": {
+            "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+            "translation": "d427134fc0fff41ddeb0461a57d8f23e37f29d5a5959d143e17ad6d23adf4fbd"
+          },
+          "catalog.search.field": {
+            "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+            "translation": "180f58ab975323f98064952d056a0fdf5ca7479de168c77b8c0799aaf011aa92"
+          },
+          "catalog.search.results": {
+            "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+            "translation": "9cb1fe8cf26ab3fc4ae4892551bfa3147679240d6e4baedb3f9cae33371c7299"
+          },
+          "ui.drawing.type_to_search": {
+            "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+            "translation": "8fa01971625325eab1ce2b387b7c0068ac90c2513c431953fc7fcdbd4372766f"
+          }
+        },
+        "zh-CN": {
+          "catalog.search.confirm_catalog": {
+            "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+            "translation": "7dc4799d7c3fc96819cc91857bec82c7cedfda5b5d3942d492b8848ce04bad04"
+          },
+          "catalog.search.field": {
+            "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+            "translation": "44ce7ae909bbb28bbbe3cbbba8d617b71217869d62741b4c104dc123a6ef603d"
+          },
+          "catalog.search.results": {
+            "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+            "translation": "5d47f0b5df64e604f21b5d258f643de66e445bc3c7da8a101e60b773253c7d9e"
+          },
+          "ui.drawing.type_to_search": {
+            "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+            "translation": "d1bd28dc1579c32c2a4f2ce45846e9ef3785b05274b86c2c8d228721d86c696c"
+          }
+        },
+        "zh-HK": {
+          "catalog.search.confirm_catalog": {
+            "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+            "translation": "c8f7edfcd35660b80a44be2dec838658c02dc0cf01f4cd73aedb4f4ff94f5c4d"
+          },
+          "catalog.search.field": {
+            "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+            "translation": "44ce7ae909bbb28bbbe3cbbba8d617b71217869d62741b4c104dc123a6ef603d"
+          },
+          "catalog.search.results": {
+            "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+            "translation": "b2bb1d62da39a55589ed275d41a5e81af5255fb01bd9731cb9c2aef687543ad0"
+          },
+          "ui.drawing.type_to_search": {
+            "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+            "translation": "61ec976adadeee22efeadfff16929060a89fa5698033bd876bf4a6d655e3f22c"
+          }
+        },
+        "zh-TW": {
+          "catalog.search.confirm_catalog": {
+            "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+            "translation": "8b1558043509656a9b4f9a08424398ae03c6ffbd159740ec672f6a4f8166c9e5"
+          },
+          "catalog.search.field": {
+            "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+            "translation": "44ce7ae909bbb28bbbe3cbbba8d617b71217869d62741b4c104dc123a6ef603d"
+          },
+          "catalog.search.results": {
+            "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+            "translation": "b2bb1d62da39a55589ed275d41a5e81af5255fb01bd9731cb9c2aef687543ad0"
+          },
+          "ui.drawing.type_to_search": {
+            "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+            "translation": "61ec976adadeee22efeadfff16929060a89fa5698033bd876bf4a6d655e3f22c"
+          }
+        }
+      },
+      "review": "Reviewed the component search labels and no-match keyboard sequence in context across the 12 registered languages. Checked localized phrasing, the existing catalog terminology, named placeholders, display widths and both shortcut spans at 32 columns using the product Unicode and clipping helpers.",
+      "validated_inputs_sha256": "b61da6c40d1221b65a6aa6dd1300627d4bc12e6793320f9ea15410a37fb58898"
     }
   }
 }

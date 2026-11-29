@@ -41,11 +41,11 @@ for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [
     expect(await sample()).toContain(columns < 40 ? '32c' : '40c');
     expect(await sample()).toContain('MAIN-4');
     await keys(ui, '/', 'zz-miss');
-    expect(await content()).toContain(t('catalog.search.confirm_catalog', language, { enter: 'Enter', key: 'M' }));
+    expect(await content()).toContain(t('catalog.search.confirm_catalog', language, { enter: 'Tab', key: 'M' }));
     expect(await sample()).not.toContain(hint);
     await keys(ui, 'm');
     expect(await content()).toContain('zz-missm');
-    await keys(ui, 'return');
+    await keys(ui, 'tab');
     expect(await content()).toContain(t('catalog.search.open_catalog', language, { key: 'M' }));
     await keys(ui, 'm');
     expect(await content()).toContain(t('composition.picker', language));

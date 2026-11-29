@@ -15284,11 +15284,11 @@
       "evidence": "v3.14.0-verified-pr"
     },
     "ui.drawing.type_to_search": {
-      "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
-      "translation": "9338922fe0642fb6009ed74806e5d4e0802f575b52ffcb6512d79fa2c2f43298",
-      "method": "baseline_accepted",
+      "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+      "translation": "b33b0ac593ba7f4ab25def55999232753be26852128ee9e0a7b85bd35e5594c2",
+      "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "v3.14.0-verified-pr"
+      "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
     },
     "ui.drawing.use_arrows_to_change_values": {
       "source": "4246b644f6720674c0eb2c37e85639f7d38a11fd520ee61df14b06d589040ca8",
@@ -19414,11 +19414,11 @@
       "evidence": "f891a24c23cbc5c68852f90cf44daf69ab8bb03c56cc67763691426d411a9af6"
     },
     "catalog.search.confirm_catalog": {
-      "source": "11adab42aacbc4e521ea2b6fca7102b3c3cbd16ada02f7f796dd00713aa7541f",
+      "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
       "translation": "58d8215744c1c17d368c82f0d7de4787094ab0aea5c49f6180f65aad6689fa3e",
       "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "ac3ad31d867c69d2f4b88f1d7fcfba09b58da482830b9c9b51ddbebc64004c01"
+      "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
     },
     "colors.background": {
       "source": "bfd1448ecaa2d726acc10ca558a611186e412839a515aca2ec61d7396b48b216",
@@ -19769,6 +19769,20 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "6e00ae6d0371dec4f4a158e05d2153ba038c9a5a07c01e51a080e92839371288"
+    },
+    "catalog.search.field": {
+      "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+      "translation": "49c266baaaa70981ea188fa714d5c40cf13830d786a861c9943ae0d26a7f3fe9",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
+    },
+    "catalog.search.results": {
+      "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+      "translation": "c099142bc3186ded72786ba27e9ea6d2da240fb9fd3fe79b479ecf8e734b2850",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
     }
   }
 }

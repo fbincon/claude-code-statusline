@@ -14,7 +14,7 @@ import { openProfiles, profilesKey } from '@fbincon/statusline-core/editor/profi
 import { openExplanation, explanationRows } from '@fbincon/statusline-core/editor/explanation';
 import { guidanceRows } from '@fbincon/statusline-core/editor/guidance';
 import { itemDetailWindow } from '@fbincon/statusline-core/editor/item-detail';
-import { usesFullEditorBody } from '@fbincon/statusline-core/editor/navigation';
+import { searchHandoff, usesFullEditorBody } from '@fbincon/statusline-core/editor/navigation';
 import { openQuick, controlQuick } from '@fbincon/statusline-core/editor/quick-setup';
 import { inputKey, inputView, textInput, type TextInput } from '@fbincon/statusline-core/editor/text-input';
 import type { EditorLine } from '@fbincon/statusline-core/editor/hints';
@@ -348,6 +348,12 @@ export class State {
             }
             return null;
         }
+        const handoff = this.input?.kind === 'search' && !cancel ? searchHandoff(e, this.scope, event) : null;
+        if (handoff) {
+            this.input = null;
+            this.notice('');
+            if (handoff === 'results') return null;
+        }
         const input = this.input;
         if (input) {
             if (cancel) {
@@ -390,8 +396,9 @@ export class State {
                     if (result.error) this.notice(text('input.' + result.error, {limit}));
                     else {
                         this.notice('');
-                        if (input.kind === 'search') this.search(result.state.value);
-                        else if (input.kind === 'numeric') this.numeric(input.field, result.state.value);
+                        if (input.kind === 'search') {
+                            if (result.state.value !== value) this.search(result.state.value);
+                        } else if (input.kind === 'numeric') this.numeric(input.field, result.state.value);
                         else input.buffer = result.state.value;
                     }
                 }
@@ -433,7 +440,7 @@ export class State {
                 this.input = { kind: 'search', original: search, selected };
                 return null;
             }
-            if (action === 'item-details' && selected) {
+            if ((action === 'item-details' || handoff === 'item-details') && selected) {
                 e.detail = { scope: this.scope, id: selected };
                 this.scroll.detail = 0;
                 const keys = this.rows().map(row => row.key);

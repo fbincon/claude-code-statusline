@@ -130,6 +130,19 @@ test('terminal catalog inherits filters and keeps them separate during continuou
     ctrl('g');
     assert.equal(e.adding, true);
     assert.equal(e.listContext('main').selected, 'fast-mode');
+
+    ctrl('f');
+    state.key({ key: 'home' });
+    state.key({ key: 'return' });
+    state.key({ key: '/' });
+    state.key({ key: 'effort', text: true });
+    const selected = e.listContext('main').selected;
+    state.key({ key: 'tab' });
+    assert.equal(state.input, null);
+    assert.equal(e.adding, true);
+    assert.equal(e.listContext('main').category, 'all');
+    assert.equal(e.listContext('main').search, 'effort');
+    assert.equal(e.listContext('main').selected, selected);
     ctrl('g');
     assert.deepEqual(e.listContext('main'), original);
     ctrl('g');
@@ -155,4 +168,43 @@ test('Enter accepts a query before it can toggle a configured component', () => 
     assert.equal(e.selected.main, '');
     assert.equal(state.key({ key: 'return' }), null);
     assert.equal(e.history.undo.length, 1);
+});
+
+test('the effective Ctrl item-format key can take the current match out of search', () => {
+    for (const [page, scope, picker, key] of [
+        ['main', 'main', false, 'e'], ['subagents', 'subagent', false, 'q'], ['main', 'main', true, 'q'],
+    ] as const) {
+        const state = fixture(), e = state.editor;
+        const input = () => state.input;
+        e.page = page;
+        if (key === 'q') e.shortcuts.snapshot.bindings = { 'item-details': 'Ctrl+Q' };
+        if (picker) state.key({ key: 'a', ctrl: true });
+        const draft = structuredClone(e.draft), history = structuredClone(e.history);
+        state.key({ key: '/' });
+        state.key({ key: 'model-with-effort', text: true });
+        const filter = { ...e.listContext(scope) };
+        assert.equal(filter.selected, 'model-with-effort');
+        assert.equal(state.key({ key: 's', ctrl: true }), null);
+        if (key !== 'e') state.key({ key: 'e', ctrl: true });
+        assert.equal(input()?.kind, 'search');
+
+        state.key({ key, ctrl: true });
+        assert.equal(input(), null);
+        assert.deepEqual(e.detail, { scope, id: filter.selected });
+        assert.equal(e.guidanceScroll, picker ? 0 : null);
+        assert.deepEqual(e.listContext(scope), filter);
+        state.key({ key: 'g', ctrl: true });
+        assert.equal(e.detail, null);
+        assert.equal(e.adding, picker);
+
+        state.key({ key: '/' });
+        state.key({ key: 'u', ctrl: true });
+        state.key({ key: 'no-catalog-row-zxq', paste: true });
+        assert.equal(e.listContext(scope).selected, '');
+        state.key({ key, ctrl: true });
+        assert.equal(e.detail, null);
+        assert.equal(input()?.kind, 'search');
+        assert.deepEqual(e.draft, draft);
+        assert.deepEqual(e.history, history);
+    }
 });

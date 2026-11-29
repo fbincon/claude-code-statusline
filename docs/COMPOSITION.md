@@ -44,13 +44,13 @@ instances of the same type; it follows their current order.
 | Search / choose category | `/` / Ctrl+F |
 | Clear the list's search and category | Ctrl+G |
 
-In **Configured components**, a category shows its count of configured instances, including disabled ones, and its count of types still to configure. Ctrl+E edits the selected instance. Clear the search and category before reordering.
+In **Configured components**, a category shows its count of configured instances, including disabled ones, and its count of types still to configure. Clear the search and category before reordering. Use the Up and Down arrows to move directly from the search field to a matching component. [Search and inspect components](EDITORS.md#find-items-and-inspect-requirements)
 
 The **Component catalog** opens with the list's category and search. Its rows show `[x]` for at least one enabled instance, `[–]` for disabled instances only and `[ ]` for a type still to configure. A suffix such as `(2)` counts instances of that type. The summary counts enabled types among the catalog matches across all pages.
 
 - Press Enter or Space to add a new type or enable its first disabled instance when all its instances are disabled. For an already enabled type, return to the configured list and use D (Native) or Ctrl+D (external) to make another instance.
 - Keep adding in the same catalog. New instances go after the previously selected instance or its group, in the order you add them. Each accepted change goes into the draft and updates the preview.
-- Ctrl+E opens the type's read-only sources and requirements. Ctrl+G returns from guidance. In the catalog, Ctrl+G returns to the original list filters, as does Esc in the terminal editor or Q in Native. The most recently added or enabled instance is selected if it matches those filters.
+- Use the active item details key (default Ctrl+E) to open the type's read-only sources and requirements. Ctrl+G returns from guidance. From the catalog list, Ctrl+G returns to the original list filters, as does Esc in the terminal editor or Q by default in Native. The most recently added or enabled instance is selected if it matches those filters.
 
 Copying retains all options and creates a new identity. Disabling keeps the row
 position. Removing a component updates its row references and removes empty rows.
@@ -60,7 +60,7 @@ existing close/cancel controls discard unsaved edits. Claude host preferences
 still have their own Apply action. Resize, language changes and save conflicts
 preserve the draft.
 
-Native uses letter keys A/D/X because the host can intercept control chords such as Ctrl+D. Letters remain literal while searching or editing text.
+Native uses letter keys A/D/X because the host can intercept control chords such as Ctrl+D. Letters enter text while the search field or another text field has focus.
 
 `status-elapsed`, `status` and `elapsed` can all be enabled in the same subagent template.
 Each renders in its configured position within the available width.

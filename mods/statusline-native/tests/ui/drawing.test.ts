@@ -510,6 +510,19 @@ test('filtered views retain their controls, selected row and real preview at the
     const key = (value: string, ctrl?: true) => handleKey(state, { key: value, ...(ctrl ? {ctrl} : {}) }, 32, 12);
     const output = () => render(draw(elements, state, 32, 12) as unknown as Node).join('\n');
     expect(output()).toContain('Ctrl+G');
+    e.shortcuts.snapshot.bindings = { category: 'J', 'item-details': 'Ctrl+F' };
+    key('/');
+    const searchHints = editorLayout(state, 32, 12).footer.flat().map(({ key }) => key);
+    expect(searchHints).toContain('↑↓');
+    expect(searchHints).toContain('Tab');
+    expect(searchHints).toContain('Ctrl+F');
+    expect(searchHints).toContain('Ctrl+G');
+    expect(searchHints).not.toContain('Ctrl+E');
+    expect(output()).toContain('› [x]');
+    expect(output()).toContain('visible sample');
+    key('down');
+    expect(state.input).toBeNull();
+    expect(e.listContext('main').selected).toBe('model-with-effort');
     key('a');
     expect(e.listContext('main').category).toBe('model');
     expect(e.listContext('main').search).toBe('model-with-effort');
@@ -579,19 +592,24 @@ test('preferences, search, input, busy and uncertain states advertise their avai
   expect(region('content-region')).toContain('/ search');
   press('/');
   expect(state.input?.kind).toBe('search');
-  expect(editorShortcuts(state).flat().map((hint) => hint.key)).toEqual(['Enter', 'Ctrl+G', 'Ctrl+U', 'Backspace/Delete', '←→ Home/End', 'Esc']);
+  const searchKeys = editorShortcuts(state).flat().map((hint) => hint.key);
+  for (const key of ['Tab', '↑↓', 'Ctrl+E', 'Enter', 'Ctrl+G', 'Ctrl+U', 'Backspace/Delete', '←→ Home/End', 'Esc']) {
+    expect(searchKeys).toContain(key);
+  }
+  expect(region('shortcut-region')).toContain('Tab ' + t('catalog.search.results', 'en'));
   for (const letter of 'zzz') press(letter);
   press('a');
   expect(e.listContext('main').search).toBe('zzza');
   expect(e.adding).toBe(false);
   const editing = region('content-region');
   expect(editing).toContain('Filter: zzza');
-  expect(editing).toContain(t('catalog.search.confirm_catalog', 'en', { enter: 'Enter', key: 'A' }));
+  expect(editing).toContain(t('catalog.search.confirm_catalog', 'en', { enter: 'Tab', key: 'A' }));
   expect(editing).not.toContain('/ search');
   expect(editing).not.toContain('Ctrl+F');
   expect(region('shortcut-region')).toContain('Enter accept');
+  expect(region('shortcut-region')).not.toContain('Ctrl+E');
   expect(region('shortcut-region')).not.toContain('/ search');
-  press('return');
+  press('tab');
   expect(state.input).toBe(null);
   expect(region('content-region')).toContain('/ search');
   expect(region('content-region')).toContain(t('catalog.search.open_catalog', 'en', { key: 'A' }));

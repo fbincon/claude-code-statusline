@@ -114,11 +114,12 @@ test('catalog search preserves its translated field and caret, then exposes the 
   const language = 'zh-CN';
   const label = t('native.ui.client.draw.filter', language);
   const search = '/ ' + t('native.ui.client.draw.search', language);
-  for (const [columns, rows] of [[80, 24], [32, 12]] as const) {
+  for (const [columns, rows, catalogKey] of [[80, 24, 'M'], [32, 12, 'Ctrl+B']] as const) {
     const state = view(), editor = state.editor!;
     state.language = language;
-    editor.shortcuts.snapshot.bindings = { 'add-item': 'M' };
+    editor.shortcuts.snapshot.bindings = catalogKey === 'M' ? { 'add-item': 'M' } : { 'add-item': 'Ctrl+B', groups: 'J' };
     const press = (event: Parameters<typeof handleKey>[1]) => handleKey(state, event, columns, rows);
+    const catalog = catalogKey === 'M' ? { key: 'm' } as const : { key: 'b', ctrl: true } as const;
     const region = (key: string) => nodes(draw(elements, state, columns, rows) as unknown as Node).find(node => node.props.key === key)!;
     const body = () => region('content-region');
     const filterRow = () => nodes(body()).find(node => node.type === 'Text' && text(node).startsWith(label))!;
@@ -130,11 +131,18 @@ test('catalog search preserves its translated field and caret, then exposes the 
     expect(text(filter)).toBe(label + '中文');
     expect(filter.children.some(child => typeof child !== 'string' && text(child) === '文' &&
       child.props.color === 'inverseText' && child.props.backgroundColor === 'text')).toBe(true);
-    expect(text(body())).toContain(t('catalog.search.confirm_catalog', language, { enter: 'Enter', key: 'M' }));
+    if (columns === 80) expect(text(body())).toContain(t('catalog.search.confirm_catalog', language, { enter: 'Tab', key: catalogKey }));
+    else {
+      expect(text(body())).toContain('Tab');
+      expect(text(body())).toContain(catalogKey);
+    }
     press({ key: 'm' });
+    if (catalogKey !== 'M') press(catalog);
     expect(editor.listContext('main').search).toBe('中m文');
     expect(editor.adding).toBe(false);
-    press({ key: 'return' });
+    press({ key: 'tab' });
+    expect(state.input).toBeNull();
+    expect(editor.page).toBe('main');
     expect(text(filterRow())).toContain(label + '中m文');
     expect(text(filterRow())).toContain('Ctrl+F');
     if (columns === 80) expect(text(filterRow())).toContain(search);
@@ -142,8 +150,8 @@ test('catalog search preserves its translated field and caret, then exposes the 
     press({ key: '/' });
     expect(state.input?.kind).toBe('search');
     press({ key: 'g', ctrl: true });
-    expect(text(body())).toContain(t('catalog.search.open_catalog', language, { key: 'M' }));
-    press({ key: 'm' });
+    expect(text(body())).toContain(t('catalog.search.open_catalog', language, { key: catalogKey }));
+    press(catalog);
     expect(editor.picker?.search).toBe('中m文');
     expect(text(body())).toContain(t('composition.picker', language));
   }

@@ -12,7 +12,9 @@
 
 `mods/statusline-native` 是唯一 Mod 源码，安装身份仍为 `statusline-native@claude-statusline-local`。`hooks/register.ts` 负责宿主 API、命令、后端请求、保存生命周期与输入批次串行处理；`lib/editor/` 负责草稿、排序及数值规则；`lib/client/` 负责消息校验、按键和设置；`lib/session.ts` 生成独立的有界可见帧。`ui/client/` 负责 Client 输入和绘制，`ui/components/` 提供共享板块，`ui/layout.ts` 计算单元格预算。测试对应 backend、client、editor、integration、UI。外部 TypeScript 界面位于 `packages/tui`，平台启动器独立维护，双编辑器共用 CLI 配置服务。
 
-`ui/client/help.ts` 根据状态选择底部快捷键并计算换行预算。绘制与键盘分页共同使用 `editorLayout`。完整提示组换行放在 `ui/components/shortcuts.ts`。大标题 **Configure Status Line** 使用宿主主题强调色。Main/Subagents 优先显示 Tab、选择方向键和当前切换键，随后显示搜索或清筛，再显示 A/D/X（添加／复制／移除）等组件操作。Settings 用 H 展开或收起偏好，展开后显示 A。逐项格式用 Ctrl+G 返回。编辑时显示接受、取消、清空和删除。普通字母快捷键在非编辑且无 Ctrl/Meta 时兼容 ASCII 大小写。Esc 仍由宿主管理。
+`ui/client/help.ts` 根据状态选择底部快捷键并计算换行预算。绘制与键盘分页共同使用 `editorLayout`。完整提示组换行放在 `ui/components/shortcuts.ts`。大标题 **Configure Status Line** 使用宿主主题强调色。Main/Subagents 优先显示 Tab、选择方向键和当前切换键，随后显示搜索或清筛，再显示 A/D/X（添加／复制／移除）等组件操作。Settings 用 H 展开或收起偏好，展开后显示 A。逐项格式用 Ctrl+G 返回。普通字母快捷键在非编辑且无 Ctrl/Meta 时兼容 ASCII 大小写。Esc 仍由宿主管理。
+
+两个编辑器共用 Core 的组件搜索按键判断。Client 先结束搜索编辑，再执行结果导航，或用当前生效的 Ctrl 组合键打开选中项详情。Page Up/Down 使用页脚变化后的结果列表分页预算。搜索提示显示当前可用操作及其绑定。[组件搜索步骤](../EDITORS.zh-CN.md#find-items-and-inspect-requirements)
 
 32×12 下先缩短说明，再省略 V/R/Esc 等次要提示；详情／计数行让出空间，保留当前操作、选中项及一行实际样例预览。缩放保留状态，绘制与导航使用同一预算重新计算。本次展示改动不改变协议或配置 schema。
 
@@ -82,7 +84,7 @@ Client 故障时保留宿主已接收的草稿。Client 外保留 Retry/Close �
 
 用户操作见[配置编辑器：终端页面区域与底部提示](../EDITORS.zh-CN.md#terminal-page-regions-and-footer)。历史对等与回归证据保留在[外部 TUI 对等记录](history/migration/external-tui-parity.zh-CN.md)和[外部 TUI 回归记录](history/migration/external-tui-regressions.zh-CN.md)；终端单元格重建不代表人工桌面验收。
 
-快捷键预设、动作分发和冲突场景由共享 core 定义。两端从独立界面偏好读取改绑，并把当前键传入提示。下方的 Linux 安装后快捷键验证在同一隔离配置中执行两端的保存、读取和恢复。
+快捷键预设、动作分发和冲突场景由共享 core 定义。两端从独立界面偏好读取改绑，并把当前键传入提示。外部编辑器优先为带标签的搜索框分配列宽，再排布操作提示，搜索输入错误显示在说明区。下方的 Linux 安装后快捷键验证在同一隔离配置中执行两端的保存、读取和恢复。
 
 ## 持久安装与恢复
 
@@ -109,9 +111,12 @@ claude-statusline doctor
 npm run test:installed -- --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --report dist/validation/native/installed.json
 npm run test:mods -- --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --report dist/validation/native/mods.json
 npm run capture:native-capacity -- --editor-shortcuts --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --output dist/validation/native/editor-shortcuts
+npm run capture:native-capacity -- --component-picker --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --output dist/validation/native/component-picker
 ```
 
-固定候选需核实实际加载、首次点击、Space/Enter、切页/排序/搜索、数值 Ctrl+G、保存/完成/取消、Esc 焦点及关闭、窄窗/CJK、偏好、冲突和继续同一 session。Windows/macOS 真人检查与 CI 分开记录。
+验证组件搜索时，检查首个导航键即可操作结果、Tab 保留当前页及选中项、当前 Ctrl 组合键可从搜索框打开详情。记录组件目录继承的查询和分类。
+
+固定候选需核实实际加载、首次点击、Space/Enter、切页和排序、数值 Ctrl+G、保存/完成/取消、Esc 焦点及关闭、窄窗/CJK、偏好、冲突和继续同一 session。Windows/macOS 真人检查与 CI 分开记录。
 
 > **适用范围：** 下方验收记录是特定版本的历史人工验收证据，不是现行安装或验证步骤；现行检查见上文。索引见[验收记录](history/acceptance-records.zh-CN.md#目录与版本索引)。
 

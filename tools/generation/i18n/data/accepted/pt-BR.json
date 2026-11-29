@@ -15284,11 +15284,11 @@
       "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
     },
     "ui.drawing.type_to_search": {
-      "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
-      "translation": "aaf3e5e8b5363c7b4ee3b709cba75907a4d51815c47f7d1df4d910bd189edb24",
+      "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+      "translation": "160174e46b9f1fd0f31c4cff9a5753fbf8679c2f323a15af8eb424409e114b3b",
       "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+      "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
     },
     "ui.drawing.use_arrows_to_change_values": {
       "source": "4246b644f6720674c0eb2c37e85639f7d38a11fd520ee61df14b06d589040ca8",
@@ -17858,6 +17858,27 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "6e00ae6d0371dec4f4a158e05d2153ba038c9a5a07c01e51a080e92839371288"
+    },
+    "catalog.search.confirm_catalog": {
+      "source": "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d",
+      "translation": "c046ebba5270c754bf2982780b051a1fc963fb578416e3ae33b521f67acbb9f2",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
+    },
+    "catalog.search.field": {
+      "source": "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780",
+      "translation": "6894441b3fa528b2b16f0047070f94ef01ce0495f6f4ee687d0e006259759d80",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
+    },
+    "catalog.search.results": {
+      "source": "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc",
+      "translation": "0a5fb6e3d355aea2c3ea840b2a2dd768c1b801c1218fb210f9f23484104085ca",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
     }
   }
 }

@@ -20,9 +20,9 @@ import type { View } from '../session.ts';
 import { settingRows, adjustSetting, shortcutContext } from './settings.ts';
 import { formRows, setFormValue } from './forms.ts';
 import { canEdit, preferenceForKey, validPreferenceValue } from '../preferences.ts';
-import { contentColumns } from '../../ui/layout.ts';
+import { contentColumns, MIN_COLUMNS, MIN_ROWS } from '../../ui/layout.ts';
 import { editorLayout } from '../../ui/client/help.ts';
-import { formSelection, pageSelection } from '../editor/navigation.ts';
+import { formSelection, pageSelection, searchHandoff } from '../editor/navigation.ts';
 import { guidanceRows } from '../editor/guidance.ts';
 import { itemDetailWindow } from '../editor/item-detail.ts';
 import { acceptImport, navigateReview, reviewShortcutContext } from '../editor/import-review.ts';
@@ -57,7 +57,8 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
   if (e) e.setSaveState(view.uncertain ? 'unknown' : view.busy ? 'pending' : 'idle');
   if (!e || view.busy) return null;
   if (event.overflow) { setMessage(view, 'message', localizedText('input.overflow')); return null; }
-  if ((columns < 32 || rows < 12) && !view.input && !e.packages && !event.ctrl && !event.meta && !event.text && shortcut === 'q') return 'close';
+  const available = columns >= MIN_COLUMNS && rows >= MIN_ROWS;
+  if (!available && !view.input && !e.packages && !event.ctrl && !event.meta && !event.text && shortcut === 'q') return 'close';
   if (e.shortcuts.panel) return e.shortcuts.key(event, view.language ?? 'en', columns, rows, event.shift);
   if (e.changeReview) return changesKey(e, event, view.language ?? 'en', contentColumns(columns, rows), editorLayout(view, columns, rows).bodyRows);
   if (e.reuse) return reuseKey(e, event, view.language ?? 'en', contentColumns(columns, rows), editorLayout(view, columns, rows).bodyRows);
@@ -151,6 +152,13 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     navigateReview(e.review, event.ctrl ? '' : key, view.language ?? 'en', Math.max(2, columns - (layout.framed ? 2 : 0)), Math.max(1, layout.bodyRows - 1), action);
     return 'reviewPreview';
   }
+  const handoff = available && view.input?.kind === 'search' ? searchHandoff(e, view.input.scope, event) : null;
+  if (handoff) {
+    view.input = null;
+    view.message = '';
+    if (view.localized) delete view.localized.message;
+    if (handoff === 'results') return null;
+  }
   const input = view.input;
   if (input?.kind === 'category') {
     view.message = '';
@@ -199,10 +207,11 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     } else {
       const value = input.kind === 'search' ? e.listContext(input.scope).search : e.buffers[input.field];
       const limit = input.kind === 'search' ? 256 : 32;
-      const result = inputKey(value, input.edit, {...event,key}, limit);
+      const result = inputKey(value, input.edit, input.kind === 'search' && event.text ? event : {...event,key}, limit);
       input.edit = result.state;
-      if (input.kind === 'search') e.filter(input.scope, result.state.value);
-      else e.setBuffer(input.field, result.state.value);
+      if (input.kind === 'search') {
+        if (result.state.value !== value) e.filter(input.scope, result.state.value);
+      } else e.setBuffer(input.field, result.state.value);
       if (result.error) setMessage(view, 'message', localizedText('input.' + result.error, {limit}));
       else { view.message = ''; if (view.localized) delete view.localized.message; }
     }
@@ -225,7 +234,7 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     if(event.ctrl&&!event.meta&&shortcut==='u'){e.filter(scope, '');return null;}
     if (e.adding && (key === 'tab' || numberedPage)) return null;
   }
-  if (action === 'item-details' && (e.page === 'main' || e.page === 'subagents')) {
+  if ((action === 'item-details' || handoff === 'item-details') && (e.page === 'main' || e.page === 'subagents')) {
     const scope = e.page === 'main' ? 'main' : 'subagent';
     const { selected } = e.listContext(scope);
     if (selected) {

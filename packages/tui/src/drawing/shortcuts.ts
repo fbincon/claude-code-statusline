@@ -7,12 +7,13 @@ import { shortcutHint, type ShortcutAction } from '@fbincon/statusline-core/edit
 import { automaticRowBoundary, itemDecorationKind, itemDecorationNotice, layoutFormNotice } from '@fbincon/statusline-core/editor/forms';
 import { colorControls } from '@fbincon/statusline-core/editor/color-manager';
 import { hintLine } from '@fbincon/statusline-core/editor/hints';
+import { searchDetailsKey } from '@fbincon/statusline-core/editor/navigation';
 import { quickAction, quickAdjusts, quickSampleHelp } from '@fbincon/statusline-core/editor/quick-setup';
 import { groupControls } from '@fbincon/statusline-core/editor/group-manager';
 import type { EditorShortcuts } from '@fbincon/statusline-core/editor/shortcut-settings';
 import type { TaskViewer } from '@fbincon/statusline-core/editor/task-viewer';
 /** State-specific hints fitted as indivisible key/action pairs. */
-import { displayWidth } from '@fbincon/statusline-core/unicode/index';
+import { clip, displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { t, renderMessage } from '@fbincon/statusline-core/i18n/messages';
 import { paint, type Paint } from '../theme.js';
 import type { State } from '../state.js';
@@ -205,6 +206,17 @@ function pageFooter(state: State): EditorFooter {
             help: [hint('↑↓', 'select'), hint('Home/End', 'select')],
         };
     }
+    if (state.input?.kind === 'search') {
+        const details = searchDetailsKey(e, state.scope);
+        return {
+            actions: [hint('↑↓', 'select'), ['Tab', t('catalog.search.results', state.language)], hint('Ctrl+G/Esc', 'cancel')],
+            help: [
+                ...(details ? [hint(details, e.adding ? 'details' : 'item_format', 'format')] : []),
+                hint('Enter', 'accept'), hint('Ctrl+U', 'clear'), hint('←→ Home/End', 'move_cursor'),
+                hint('PgUp/PgDn', 'select'), hint('Backspace/Delete', 'delete'),
+            ],
+        };
+    }
     if (state.input?.kind === 'numeric') {
         return {
             actions: [hint('Enter', 'accept'), hint('Ctrl+G/Esc', 'restore')],
@@ -222,7 +234,7 @@ function pageFooter(state: State): EditorFooter {
         const selected = e.listContext(state.scope).selected;
         return {
             actions: [...(selected ? [hint('Enter/Space', 'add_enable')] : []), hint('Ctrl+G/Esc', 'back'), saveAndExit('picker')],
-            help: [...(selected ? [hint('↑↓', 'select')] : []), hint(keys.hint('picker', 'search'), 'search'),
+            help: [...(selected ? [hint('↑↓', 'select')] : []),
                 hint(keys.hint('picker', 'category'), 'category'), hint('Ctrl+U', 'clear'),
                 ...(selected ? [hint(keys.hint('picker', 'item-details'), 'details')] : [])],
         };
@@ -252,8 +264,12 @@ function pageFooter(state: State): EditorFooter {
         return { actions, primaryActions, help };
     }
     const filtered = e.filtered(state.scope), selected = e.listContext(state.scope).selected;
-    const help = [hint('Tab', 'page'), ...(selected ? [hint('↑↓', 'select'), hint(keys.aliases(context, 'toggle-item'), 'toggle')] : []),
-        hint(keys.hint(context, 'search'), 'search')];
+    const help: Hint[] = [hint('Tab', 'page')];
+    if (selected) {
+        const select = t('ui.hints.select', state.language);
+        const toggle = t('ui.hints.toggle', state.language);
+        help.push(['↑↓', select, clip(select, 8)], [keys.aliases(context, 'toggle-item'), toggle, clip(toggle, 8)]);
+    }
     if (filtered) help.push(hint('Ctrl+G', 'clear_filters', 'clear_filters_short'));
     help.push(hint(keys.hint(context, 'category'), 'category'));
     if (selected) {
@@ -264,7 +280,59 @@ function pageFooter(state: State): EditorFooter {
     return { actions, primaryActions, help };
 }
 
-export function notice(state: State, width: number, visibleHelp: readonly Paint[]): Paint[] {
+/** Give the search field priority, then fit complete controls beside or above it. */
+export function catalogSearchRow(state: State, width: number, visibleHelp: readonly Paint[]): { spans: Paint[]; remaining: Hint[] } | null {
+    const e = state.editor;
+    if (state.form || (state.input && state.input.kind !== 'search') || (!e.inDraftView && !e.adding) ||
+        e.saveState !== 'idle' || e.packageLocked) return null;
+
+    const tr = (key: string) => t(key, state.language);
+    const label = tr('catalog.search.field');
+    const fieldWidth = width - displayWidth(label + ' []');
+    const field = (value: Paint[]) => [paint(label, true), paint(' ['), ...value, paint(']')];
+    if (state.input?.kind === 'search')
+        return { spans: field(paintLine(state.inputDisplay(fieldWidth), fieldWidth)), remaining: [] };
+
+    const { category, search, selected } = e.listContext(state.scope);
+    const context = state.shortcutContext;
+    const keys = e.shortcuts;
+    const categoryName = tr('catalog.categories.' + category);
+    const categoryKey = keys.hint(context, 'category');
+    const shortCategory = clip(categoryName, 8);
+    const edit: Hint = [keys.hint(context, 'search'), tr('ui.hints.edit')];
+    const controls: Hint[] = [[categoryKey, categoryName, shortCategory]];
+    const visible = new Set(visibleHelp.filter(span => span.bold).map(span => span.text));
+    if (e.adding) {
+        if (search && !visible.has('Ctrl+U')) controls.push(['Ctrl+U', tr('ui.hints.clear')]);
+    } else {
+        if (e.filtered(state.scope) && !visible.has('Ctrl+G'))
+            controls.push(['Ctrl+G', tr('ui.hints.clear_filters'), tr('ui.hints.clear_filters_short')]);
+        if (!visible.has(keys.hint(context, 'add-item', 'copy-item', 'remove-item')))
+            controls.push([keys.hint(context, 'add-item'), tr('ui.hints.catalog')]);
+    }
+    const details = keys.hint(context, 'item-details');
+    if (selected && !visible.has(details))
+        controls.push([details, tr(e.adding ? 'ui.hints.details' : 'ui.hints.item_format'), tr('ui.hints.format')]);
+
+    const placeholder = tr('ui.drawing.type_to_search');
+    const value = search || placeholder;
+    const separator = ' · ';
+    const sideWidth = fieldWidth - displayWidth(separator);
+    const editWidth = displayWidth(edit.join(' '));
+    const categoryWidth = displayWidth(separator + categoryKey + ' ' + shortCategory);
+    const alongsideCategory = sideWidth - editWidth - categoryWidth;
+    const preferredWidth = Math.min(displayWidth(value), Math.floor(width / 2));
+    const reserve = Math.min(preferredWidth, sideWidth - editWidth, Math.max(displayWidth(placeholder), alongsideCategory));
+    const side = shortcuts([edit, ...controls], sideWidth - reserve, 2);
+    const valueWidth = side.length ? sideWidth - displayWidth(side.map(span => span.text).join('')) : fieldWidth;
+    const sideKeys = new Set(side.filter(span => span.bold).map(span => span.text));
+    return {
+        spans: [...field([paint(clip(value, valueWidth))]), ...(side.length ? [paint(separator), ...side] : [])],
+        remaining: controls.filter(([key]) => !sideKeys.has(key)),
+    };
+}
+
+export function notice(state: State, width: number): Paint[] {
     const e = state.editor;
     const tr = (key: string) => t(key, state.language);
     const message = renderMessage(state.localized.message ?? state.message, state.language);
@@ -285,7 +353,6 @@ export function notice(state: State, width: number, visibleHelp: readonly Paint[
     if (e.review) return paintLine(importShortcutHelp(e.review, e.shortcuts, state.language), width);
     if (e.packages || e.taskViewer) return [];
     if (state.input?.kind === 'category') return [paint(tr('catalog.search.choose_category'))];
-    if (state.input?.kind === 'search') return paintLine(state.inputDisplay(width), width);
     if ((!e.inDraftView && !e.adding) || e.guidanceScroll !== null || e.explanation) return [];
     if (e.detail) {
         const prefix = tr('ui.drawing.item_format');
@@ -293,21 +360,5 @@ export function notice(state: State, width: number, visibleHelp: readonly Paint[
         const back = shortcuts([['Ctrl+G', tr('ui.hints.back')]], width - displayWidth(prefix));
         return [paint(prefix), ...back, ...(decorationNotice ? [paint(' · ' + decorationNotice)] : [])];
     }
-    if (e.page === 'layout') return paintLine(layoutFormNotice(state) ?? { text: tr('ui.drawing.explicit_rows_priority_width') }, width);
-    if (e.page === 'settings') return [];
-    const { category, search } = e.listContext(state.scope);
-    const context = e.adding ? 'picker' : 'list';
-    const keys = e.shortcuts;
-    const hints: Hint[] = [[keys.hint(context, 'category'), tr('catalog.categories.' + category)]];
-    if (e.inDraftView && !e.packageLocked && e.filtered(state.scope)) {
-        const visible = (key: string) => visibleHelp.some(span => span.bold && span.text === key);
-        if (!visible('Ctrl+G')) hints.push(['Ctrl+G', tr('ui.hints.clear_filters'), tr('ui.hints.clear_filters_short')]);
-        if (category !== 'all' && !visible(keys.hint('list', 'add-item', 'copy-item', 'remove-item')))
-            hints.push([keys.hint('list', 'add-item'), tr('ui.hints.catalog')]);
-    }
-    const status = shortcuts(hints, width);
-    const separator = ' · ';
-    const remaining = width - displayWidth(status.map(span => span.text).join('') + separator);
-    const searchHint = shortcuts([[keys.hint(context, 'search'), tr('ui.drawing.type_to_search').trimEnd(), tr('ui.hints.search')]], remaining);
-    return searchHint.length ? [...status, paint(separator), ...searchHint, paint(search ? ' ' + search : '')] : status;
+    return e.page === 'layout' ? paintLine(layoutFormNotice(state) ?? { text: tr('ui.drawing.explicit_rows_priority_width') }, width) : [];
 }

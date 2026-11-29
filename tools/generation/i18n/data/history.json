@@ -33822,6 +33822,56 @@
         "terms": []
       },
       "terms": {}
+    },
+    "10689cc704dab59623110421073b02f0bcfc2ab7442977d6019c7fff67a0432d": {
+      "key": "catalog.search.confirm_catalog",
+      "english": "No match · {enter} → {key} Catalog",
+      "placeholders": [
+        "enter",
+        "key"
+      ],
+      "context": {
+        "version": 2,
+        "description": "No configured components match. The enter placeholder displays Tab to move from the search field to its results. The key placeholder shows the current shortcut for opening the component catalog from there.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f541ef02dbb370b2ae3fe07155e145393b6161cac4168104147477dec2172780": {
+      "key": "catalog.search.field",
+      "english": "Search",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Visible label for the component search field in the external editor. The field can show a placeholder or a query.",
+        "terms": [],
+        "cell_budget": 10
+      },
+      "terms": {}
+    },
+    "0ecaf46247adec8ba2767a1207ffd22db10bcf6b2f65afeeaf12d42e3b1ea3cc": {
+      "key": "catalog.search.results",
+      "english": "results",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Short footer action beside Tab. It keeps the current search query and moves keyboard focus to the component results.",
+        "terms": [],
+        "cell_budget": 16
+      },
+      "terms": {}
+    },
+    "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69": {
+      "key": "ui.drawing.type_to_search",
+      "english": "Type keywords",
+      "placeholders": [],
+      "context": {
+        "version": 2,
+        "description": "Short placeholder in the empty component search field. The field label and shortcut are supplied separately.",
+        "terms": [],
+        "cell_budget": 22
+      },
+      "terms": {}
     }
   },
   "entries": {
@@ -34797,6 +34847,24 @@
           "validation_version": 1,
           "evidence": "b5eb045b2766e9e00c4919d534e65168e36576d8fed2948a5d9c193b4b9575c3"
         }
+      ],
+      "catalog.search.confirm_catalog": [
+        {
+          "source": "11adab42aacbc4e521ea2b6fca7102b3c3cbd16ada02f7f796dd00713aa7541f",
+          "translation": "58d8215744c1c17d368c82f0d7de4787094ab0aea5c49f6180f65aad6689fa3e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "ac3ad31d867c69d2f4b88f1d7fcfba09b58da482830b9c9b51ddbebc64004c01"
+        }
+      ],
+      "ui.drawing.type_to_search": [
+        {
+          "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
+          "translation": "9338922fe0642fb6009ed74806e5d4e0802f575b52ffcb6512d79fa2c2f43298",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
       ]
     },
     "ja": {
@@ -35565,6 +35633,15 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "ui.drawing.type_to_search": [
+        {
+          "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
+          "translation": "8f1f21fbcdee1242819f49b7ace7cc4cb82b72175a80d7fa554a03e25c69ddc3",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
       ]
     },
     "ko": {
@@ -36329,6 +36406,15 @@
         {
           "source": "788f80837e16d67ea7a7de7128921e48ea414e2892670842f1500f2a0620f88d",
           "translation": "fd01a585d748a1750c311405c89a244ed5b4049d4db51dd8c7fe2afaedb88719",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "ui.drawing.type_to_search": [
+        {
+          "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
+          "translation": "1d82ead6df9191d66ce6a2a7972585642b20567262bf757e816f0de25e31c526",
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
@@ -37306,6 +37392,24 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "b5eb045b2766e9e00c4919d534e65168e36576d8fed2948a5d9c193b4b9575c3"
+        }
+      ],
+      "catalog.search.confirm_catalog": [
+        {
+          "source": "11adab42aacbc4e521ea2b6fca7102b3c3cbd16ada02f7f796dd00713aa7541f",
+          "translation": "c8f91ab15613c873504b098ec92be3b82233edff2a2e58049099ce0b2007aa62",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "ac3ad31d867c69d2f4b88f1d7fcfba09b58da482830b9c9b51ddbebc64004c01"
+        }
+      ],
+      "ui.drawing.type_to_search": [
+        {
+          "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
+          "translation": "012cfce5c881e9cea0fca630e29be063f84740ece4374b0535d225830e77b4a3",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
         }
       ]
     },
@@ -38706,6 +38810,15 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "ui.drawing.type_to_search": [
+        {
+          "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
+          "translation": "48bec7282bc0ce9ad426de74b0c8f0299615316902ddc5c1ae84214c7a026d7a",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
       ]
     },
     "zh-TW": {
@@ -39474,6 +39587,15 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "ui.drawing.type_to_search": [
+        {
+          "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
+          "translation": "48bec7282bc0ce9ad426de74b0c8f0299615316902ddc5c1ae84214c7a026d7a",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
       ]
     },
     "es": {
@@ -40229,6 +40351,15 @@
         {
           "source": "788f80837e16d67ea7a7de7128921e48ea414e2892670842f1500f2a0620f88d",
           "translation": "b022e58f7001b4f36a4ea416ec9e58e1094a6648cf88f60c5758b14beaa116a1",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "ui.drawing.type_to_search": [
+        {
+          "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
+          "translation": "96a9fc223b498e9bb94b98c80b4b6741858a42a5cc2ab09c2c66050c80f9d6cd",
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
@@ -40992,6 +41123,15 @@
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
         }
+      ],
+      "ui.drawing.type_to_search": [
+        {
+          "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
+          "translation": "aaf3e5e8b5363c7b4ee3b709cba75907a4d51815c47f7d1df4d910bd189edb24",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
       ]
     },
     "de": {
@@ -41729,6 +41869,15 @@
         {
           "source": "788f80837e16d67ea7a7de7128921e48ea414e2892670842f1500f2a0620f88d",
           "translation": "c4b9070ff99fb209afa3e4b4fee2a659b179639ff011e490ffabfeb4994441dd",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "ui.drawing.type_to_search": [
+        {
+          "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
+          "translation": "6ddb45ea971c37f3574ff49136d83ee909498d781514f7dd4a299b9281804dde",
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
@@ -42474,6 +42623,15 @@
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
         }
+      ],
+      "ui.drawing.type_to_search": [
+        {
+          "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
+          "translation": "b9177060e53c6bbcf97d6c595dbc9a0790158bdab71111229785c599284a444d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
       ]
     },
     "id": {
@@ -43215,6 +43373,15 @@
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
         }
+      ],
+      "ui.drawing.type_to_search": [
+        {
+          "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
+          "translation": "f5375c4ba3ec505d6517558282d9d1f74636f2216e8f34fa2e4fb88739f32836",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
       ]
     },
     "ru": {
@@ -43952,6 +44119,15 @@
         {
           "source": "788f80837e16d67ea7a7de7128921e48ea414e2892670842f1500f2a0620f88d",
           "translation": "2810b7582ee81bef4b342e317be73a42d6f1306342e1ae8647f4d95b07eb1480",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "ui.drawing.type_to_search": [
+        {
+          "source": "e675c83a349fe73ca8fc100f78ac7121743d1dda0ae1c01793f55d104837ca3b",
+          "translation": "4a71dbd5295fc6f93344e8e43b3fec75ee543c44c96c77c9d659d30fcaab152a",
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"

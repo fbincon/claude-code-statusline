@@ -98,3 +98,86 @@ test('form paging counts fields in Layout and item details while list paging cou
     const { content, listHeight } = dimensions(64, 18);
     assert.ok(value.rows.slice(content.innerY + 1, content.innerY + listHeight + 1).some(row => row.some(span => span.reverse)));
 });
+
+test('direct typing and the first search arrow both lead to the configured list controls', () => {
+    for (const [page, scope] of [['main', 'main'], ['subagents', 'subagent']] as const) {
+        for (const explicit of [false, true]) {
+            const state = fixture(), e = state.editor;
+            e.page = page;
+            e.shortcuts.snapshot.bindings = { 'toggle-item': 'T' };
+            if (explicit) state.key({ key: '/' });
+            state.key({ key: 'e' });
+            assert.equal(e.listContext(scope).search, 'e');
+            assert.equal(state.input?.kind, explicit ? 'search' : undefined);
+            const matches = e.visible(scope);
+            const index = matches.findIndex(item => item.id === e.listContext(scope).selected);
+            assert.ok(index >= 0 && index + 1 < matches.length);
+            const next = matches[index + 1]!.id;
+            const enabled = e.instance(scope, next)!.enabled;
+
+            state.key({ key: 'down' }, 64, 18);
+            assert.equal(state.input, null);
+            assert.equal(e.listContext(scope).selected, next);
+            const order = [...e.order[scope]];
+            state.key({ key: 'right' }, 64, 18);
+            assert.deepEqual(e.order[scope], order);
+            assert.equal(state.localized.message?.key, 'catalog.search.order_disabled');
+            assert.equal(e.history.undo.length, 0);
+            state.key({ key: 't' }, 64, 18);
+            assert.equal(e.instance(scope, next)!.enabled, !enabled);
+            assert.equal(e.listContext(scope).search, 'e');
+            assert.equal(e.history.undo.length, 1);
+        }
+    }
+});
+
+test('remapped catalog search hands off one arrow or page move at the result-list height', () => {
+    const state = fixture(), e = state.editor;
+    const { listHeight } = dimensions(64, 18);
+    e.shortcuts.snapshot.bindings = { search: 'Y' };
+    state.key({ key: 'a', ctrl: true }, 64, 18);
+    state.key({ key: 'e' }, 64, 18);
+    const matches = e.visible('main');
+    const last = matches.length - 1;
+    assert.ok(last > listHeight);
+    const history = structuredClone(e.history);
+    for (const [start, key, index] of [
+        ['home', 'down', 1], ['end', 'up', last - 1],
+        ['home', 'pagedown', listHeight], ['end', 'pageup', last - listHeight],
+    ] as const) {
+        state.key({ key: start }, 64, 18);
+        state.key({ key: 'y' }, 64, 18);
+        assert.equal(state.input?.kind, 'search');
+        state.key({ key }, 64, 18);
+        assert.equal(state.input, null, key);
+        assert.equal(e.listContext('main').selected, matches[index]!.id, key);
+        assert.equal(e.listContext('main').search, 'e', key);
+    }
+    assert.equal(e.adding, true);
+    assert.deepEqual(e.history, history);
+});
+
+test('search Tab releases focus in place for zero or one result before normal page switching', () => {
+    for (const [query, count] of [['no-configured-component-zxq', 0], ['model-with-effort', 1]] as const) {
+        const state = fixture(), e = state.editor;
+        e.chooseCategory('main', 'model');
+        state.key({ key: '/' });
+        state.key({ key: query, text: true });
+        assert.equal(e.visible('main').length, count);
+        const filter = e.listContext('main');
+
+        state.key({ key: 'down' });
+        assert.equal(state.input, null);
+        assert.deepEqual(e.listContext('main'), filter);
+        state.key({ key: '/' });
+        state.key({ key: 'tab' });
+        assert.equal(state.input, null);
+        assert.equal(e.page, 'main');
+        assert.deepEqual(e.listContext('main'), filter);
+        state.key({ key: 'tab' });
+        assert.equal(e.page, 'subagents');
+        assert.deepEqual(e.listContext('main'), filter);
+        assert.equal(e.listContext('subagent').search, '');
+        assert.equal(e.history.undo.length, 0);
+    }
+});
