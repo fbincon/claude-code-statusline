@@ -53,13 +53,17 @@ export function decorate(text: string, item: string, scope: Scope, fmt: Formatti
     const ownsIcon = (scope === 'main' ? ['task-timer'] : ['status', 'status-elapsed']).includes(item), custom = options.label !== null;
     const prefix = custom || fmt.labels !== 'legacy' ? language.prefix(scope, item) : null;
     let plain = layout.strip(text);
-    const removesIcon = ownsIcon && (fmt.icons !== 'legacy' || options.icon !== null) && SYMBOLS.includes([...plain][0] ?? '\0'), removesLabel = prefix && plain.startsWith(prefix + ' ');
+    const symbol = [...plain][0] ?? '\0', unicodeStatus = scope === 'subagent' && ownsIcon && fmt.icons === 'unicode';
+    const ownedSymbol = SYMBOLS.includes(symbol) || unicodeStatus && ['⏸', '?'].includes(symbol);
+    const removesIcon = ownsIcon && ownedSymbol && (fmt.icons !== 'legacy' || options.icon !== null), removesLabel = prefix && plain.startsWith(prefix + ' ');
     const getIcon = () => {
         if (options.icon !== null)
             return options.icon;
+        if (unicodeStatus && ownedSymbol)
+            return symbol;
         // ASCII is a representation choice, not permission to erase task/agent state.
         if (ownsIcon && fmt.icons === 'ascii') {
-            const state = { '✓': 'ok', '⏱': 'run', '✗': 'fail', '■': 'stop', '…': 'pending', '⏳': 'wait' }[layout.strip(text)[0] ?? ''];
+            const state = { '✓': 'ok', '⏱': 'run', '✗': 'fail', '■': 'stop', '…': 'pending', '⏳': 'wait' }[symbol];
             if (state) return state;
         }
         if (fmt.icons === 'unicode' || fmt.icons === 'ascii')
@@ -91,7 +95,8 @@ export function decorate(text: string, item: string, scope: Scope, fmt: Formatti
         if (owned && plain.startsWith(owned + ' '))
             units = units.slice(layout.styledUnits(owned + ' ').length);
     }
-    return layout.renderStyledUnits([...layout.styledUnits(leadingStyle + decoration), ...units]);
+    const decorated = unicodeStatus && !units.length ? decoration.slice(0, -1) : decoration;
+    return layout.renderStyledUnits([...layout.styledUnits(leadingStyle + decorated), ...units]);
 }
 export function threshold(text: string, used: number | null, fmt: FormattingDraft, config: DisplayDraft, normal: string, trace?:RenderTrace,id?:string,scope:Scope='main'): string {
     if (!config.use_colors || !fmt.thresholds.enabled || used === null)

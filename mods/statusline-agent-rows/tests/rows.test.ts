@@ -11,6 +11,7 @@ type Mode = 'mod' | 'standby' | 'pass';
 interface Request {
   argv: readonly string[]; operation: string; data: {
     protocol: number; session_id: string; cwd: string; host_version: string; backend_version: string; installation_id: string;
+    workspace?: { project_dir: string };
     confirmation?: string; columns?: number; tasks?: { id: string; [key: string]: unknown }[];
   };
 }
@@ -31,6 +32,7 @@ function setup(on: On, engine: Engine) {
   const controls = {
     mode: 'mod' as Mode, confirmation: undefined as string | undefined, session: 'session-1',
     getSession: undefined as (() => Promise<string>) | undefined,
+    project: '/different project',
     loadedMode: undefined as Mode | undefined, readyMode: 'mod' as Mode,
     agents: [parent, child, grandchild], body: (id: string): string | undefined => id === 'b' ? '' : '中文 ' + id,
     getAgents: undefined as (() => Promise<AgentInfo[]>) | undefined,
@@ -42,6 +44,7 @@ function setup(on: On, engine: Engine) {
   on('session.end', ($, e) => ({ sessionId: e.sessionId }));
   on('session.id', async () => ({ value: await (controls.getSession?.() ?? controls.session) }));
   on('session.cwd', () => ({ value: '/project' }));
+  on('session.root', () => ({ value: controls.project }));
   on('session.version', () => ({ value: { version: '2.1.332' } }));
   on('agent.list', async () => ({ value: await (controls.getAgents?.() ?? controls.agents) }));
   on('ui.invalidate', () => { controls.invalidations++; return { value: undefined }; });
@@ -93,6 +96,7 @@ test('batches concurrent rows in host order and computes per-level budgets with 
   expect(batch.argv).toEqual(['/node with spaces/node', '/entry 中文 & $`/main.js', 'render-subagents', '--agent-row-batch', '--config-dir', '/config 中文']);
   expect([batch.data.protocol, batch.data.session_id, batch.data.cwd, batch.data.host_version, batch.data.backend_version, batch.data.installation_id])
     .toEqual([1, 'session-1', '/project', '2.1.332', 'test-version', 'test-installation']);
+  expect(batch.data.workspace).toEqual({ project_dir: '/different project' });
   const tasks = batch.data.tasks!;
   expect(tasks.map(t => [t.id, t._row_columns])).toEqual([['b', 40], ['a', 42], ['c', 38]]);
   expect(tasks.map(t => t._row_nested)).toEqual([true, undefined, true]);
@@ -108,6 +112,30 @@ test('batches concurrent rows in host order and computes per-level budgets with 
   expect(controls.calls.at(-1)?.data.columns).toBe(0);
   await paint(event(parent, ['a'], { columns: undefined }));
   expect(controls.calls.at(-1)?.data.columns).toBe(80);
+});
+
+test('unavailable session root leaves the batch cwd and rows intact', OPTIONS, async ($, on) => {
+  const { controls, parent, paint } = setup(on, $);
+  controls.project = '';
+  await $.session.start(START);
+  await paint(event(parent, ['a']));
+  expect(controls.calls.at(-1)?.data.cwd).toBe('/project');
+  expect(controls.calls.at(-1)?.data.workspace).toBeUndefined();
+  expect(controls.draws.at(-1)?.body).toBe('中文 a');
+});
+
+test('the same cwd keeps an observed project root through an unavailable read', OPTIONS, async ($, on) => {
+  const { clock, controls, parent, paint } = setup(on, $);
+  await $.session.start(START);
+  await paint(event(parent, ['a']));
+  controls.project = '';
+  await clock.advance(5000);
+  await paint(event(parent, ['a']));
+  expect(controls.calls.at(-1)?.data.workspace).toEqual({ project_dir: '/different project' });
+  controls.project = '/moved project';
+  await clock.advance(5000);
+  await paint(event(parent, ['a']));
+  expect(controls.calls.at(-1)?.data.workspace).toEqual({ project_dir: '/moved project' });
 });
 
 test('passes pre-existing bodies, hidden rows, missing bodies, disabled mode, and unsupported surfaces through', OPTIONS, async ($, on) => {

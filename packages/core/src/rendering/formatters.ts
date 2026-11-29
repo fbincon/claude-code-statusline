@@ -3,6 +3,8 @@ import { divideIntegers, fixed } from '../numbers.js';
 import { clip } from '../unicode/index.js';
 import { truncateStyled, displayWidth } from './layout.js';
 import { coercedInteger } from './coercion.js';
+import type { RenderEnvironment } from './context.js';
+import type { DirectoryStyle } from '../contracts/ui.js';
 export { coercedInteger };
 export { formatDuration } from './timer.js';
 export { displayWidth };
@@ -14,12 +16,19 @@ export function deepGet(value: unknown, path: readonly string[]): unknown { for 
 export function sanitizePayloadText(value: unknown): string | null {
     if (typeof value !== 'string')
         return null;
+    return singleLine(value).split(/[\p{White_Space}\x1c-\x1f]+/u).filter(Boolean).join(' ') || null;
+}
+function singleLine(value: string): string {
     let text = '';
     for (const char of value) {
         const code = char.codePointAt(0)!;
-        text += /[\p{Cc}\p{Cs}]/u.test(char) || /\p{Cf}/u.test(char) && code !== 0x200d && !(code >= 0xe0020 && code <= 0xe007f) ? ' ' : char;
+        text += /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(char) || /\p{Cf}/u.test(char) && code !== 0x200d && !(code >= 0xe0020 && code <= 0xe007f) ? ' ' : char;
     }
-    return text.split(/[\p{White_Space}\x1c-\x1f]+/u).filter(Boolean).join(' ') || null;
+    return text;
+}
+export function directoryLabel(value: unknown, style: DirectoryStyle, project: unknown, env: Pick<RenderEnvironment, 'directory'>): string | null {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    return singleLine(env.directory(value, style, typeof project === 'string' ? project : null)) || null;
 }
 export function humanizeTokens(value: unknown): string | null {
     const parsed = coercedInteger(value);
@@ -51,4 +60,4 @@ export function humanizeApiTokens(value: unknown): string {
         return '0';
     }
 }
-export function truncateText(text: string, width: number, ellipsis = '…'): string { return text.includes('\x1b[') ? truncateStyled(text, width, ellipsis) : clip(text, Math.trunc(width), ellipsis); }
+export function truncateText(text: string, width: number, ellipsis = '…'): string { return text.includes('\x1b[') || text.includes('\x1b]8;') ? truncateStyled(text, width, ellipsis) : clip(text, Math.trunc(width), ellipsis); }

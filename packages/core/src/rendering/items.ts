@@ -12,7 +12,7 @@ import { roundedInteger } from '../runtime/transcript.js';
 import type { RenderEnvironment, UsageObservation, TaskObservation } from './context.js';
 import type { Palette } from './palette.js';
 import { paletteFor, separators } from './palette.js';
-import { deepGet, sanitizePayloadText, formatDuration, humanizeApiTokens } from './formatters.js';
+import { deepGet, directoryLabel, sanitizePayloadText, formatDuration, humanizeApiTokens } from './formatters.js';
 import { renderTaskTimer } from './timer.js';
 import * as metrics from './metrics.js';
 import { worktreeEvidence, cacheMissText } from './host-fields.js';
@@ -144,10 +144,8 @@ export class RenderState {
         if (item === 'effort')
             return this.styled(env.language.value('effort', sanitizePayloadText(deepGet(data, ['effort', 'level']))) as string | null, p.model, 'model');
         if (item === 'current-dir') {
-            if (!this.liveDir)
-                return null;
-            const project = deepGet(data, ['workspace', 'project_dir']);
-            return { text: p.directory + env.directory(this.liveDir, this.config.directory_style, typeof project === 'string' ? project : null) + p.reset, group: 'location', prefer_slash_breaks: true };
+            const label = directoryLabel(this.liveDir, this.config.directory_style, deepGet(data, ['workspace', 'project_dir']), env);
+            return label ? { text: p.directory + label + p.reset, group: 'location', prefer_slash_breaks: true } : null;
         }
         if (item === 'project-name') {
             const value = deepGet(data, ['workspace', 'project_dir']);

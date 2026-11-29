@@ -1,7 +1,7 @@
 import { bounded, type Representation } from './fitting.js';
 import { effortIdentity, sessionEffortEnabled, subagentEffort, type SubagentEffort } from './subagent-effort.js';
 import type { RenderTrace } from './trace.js';
-import { sampleAgents, scenarioSource, SAMPLE_NOW, SAMPLE_MODEL, SAMPLE_EFFORT } from './sample-scenarios.js';
+import { sampleAgents, scenarioSource, SAMPLE_NOW, SAMPLE_MODEL, SAMPLE_EFFORT, SAMPLE_PROJECT } from './sample-scenarios.js';
 import { effortFallback } from '../editor/effort-fallback.js';
 import type { PreviewScenario } from '../editor/preview-settings.js';
 import { foregroundPaint } from './gradients.js';
@@ -117,7 +117,7 @@ function context(task: Data, remaining: boolean, env: RenderEnvironment): string
     const used = BigInt(Math.trunc(ratio + 0.5)), left = 100n - used;
     return env.language.text(remaining ? 'context.remaining' : 'context.used', { percentage: remaining ? left < 0n ? 0n : left > 100n ? 100n : left : used });
 }
-function partsFor(task: Data, config: DisplayDraft, now: number, env: RenderEnvironment, prepared: Prepared, session: string | null): Part[] {
+function partsFor(task: Data, config: DisplayDraft, now: number, env: RenderEnvironment, prepared: Prepared, session: string | null, project?: unknown): Part[] {
     const p = prepared.palette, language = env.language, text = (key: string, params: Data) => language.text(key, params);
     let agentName: string | undefined, modelName: string | null | undefined, duration: string | null | undefined;
     let configuredEffort: SubagentEffort | undefined, inheritedEffort: SubagentEffort | undefined;
@@ -133,7 +133,10 @@ function partsFor(task: Data, config: DisplayDraft, now: number, env: RenderEnvi
         return value && selected.source === 'inherited_session' ? '~' + value : value;
     };
     const taskElapsed = () => duration === undefined ? duration = elapsed(task, now) : duration;
-    const status = () => ICONS.get(caseFold(formatters.sanitizePayloadText(task.status) ?? '')) ?? '?';
+    const status = (unicode: boolean) => {
+        const state = caseFold(formatters.sanitizePayloadText(task.status) ?? '');
+        return unicode && state === 'paused' ? '⏸' : ICONS.get(state) ?? '?';
+    };
     const result: Part[] = [];
     for (const node of prepared.enabled) {
         const item = node.type_id;
@@ -153,8 +156,8 @@ function partsFor(task: Data, config: DisplayDraft, now: number, env: RenderEnvi
         let value: string | null, style: string;
         switch (item) {
             case 'external-value': value = externalPresentation(node, env.source?.(node, task, typeof task.id === 'string' ? task.id : undefined), env, fmt).text; style = p.task; break;
-            case 'status': value = status(); style = p.status; break;
-            case 'status-elapsed': { const duration = taskElapsed(); value = status() + (duration ? ' ' + duration : ''); style = p.elapsed; break; }
+            case 'status': value = status(fmt.icons === 'unicode'); style = p.status; break;
+            case 'status-elapsed': { const duration = taskElapsed(); value = status(fmt.icons === 'unicode') + (duration ? ' ' + duration : ''); style = p.elapsed; break; }
             case 'name': value = name(); style = p.name; break;
             case 'model': case 'model-with-effort': {
                 value = preferences.modelName(taskModel(), fmt);
@@ -181,7 +184,7 @@ function partsFor(task: Data, config: DisplayDraft, now: number, env: RenderEnvi
                 const tokens = fmt.number_format !== 'legacy' ? preferences.number(metrics.tokenCount(task.tokenCount), fmt) : formatters.humanizeTokens(task.tokenCount);
                 value = fmt.number_format !== 'legacy' ? tokens : tokens !== null ? text('tokens.count', { value: tokens }) : null; style = p.tokens; break;
             }
-            case 'current-dir': { const cwd = formatters.sanitizePayloadText(task.cwd); value = cwd ? env.directory(cwd, config.directory_style) : null; style = p.directory; break; }
+            case 'current-dir': value = formatters.directoryLabel(task.cwd, config.directory_style, project, env); style = p.directory; break;
             default: throw new Error('Unknown subagent component');
         }
         if (!value)
@@ -304,6 +307,7 @@ export interface AgentRowPresentation {
 interface OrderedTasks {
     tasks: readonly unknown[];
     sessionId: unknown;
+    projectDirectory?: unknown;
     columns: number | ReadonlyMap<string, number>;
     presentation?: ReadonlyMap<string, AgentRowPresentation>;
     /** Lower bound on serialized bytes for bounded transports, in UTF-16 code units. */
@@ -317,6 +321,7 @@ export function renderOrderedTasks(batch: OrderedTasks, config: DisplayDraft, en
     const candidates: [Candidate[], Candidate[], Candidate[]] = [[], [], []];
     const upstreamBodies = [0, 0, 0];
     const session = env.sessionEffort ? effortIdentity(batch.sessionId) : null;
+    const timed = config.subagents.enabled && config.subagents.instances.some(node => node.enabled && ['elapsed', 'status-elapsed'].includes(node.type_id));
     const { row_limit: limit, visibility, hide_completed: hideCompleted } = config.subagents;
     const maxUnits = batch.maxOutputUnits ?? Infinity;
     let remaining = limit ?? Infinity;
@@ -356,15 +361,20 @@ export function renderOrderedTasks(batch: OrderedTasks, config: DisplayDraft, en
     const reorderColors = config.use_colors && config.separator_style === 'powerline' &&
         config.powerline.color_mode === 'continuous' && (candidates[1].length > 0 || candidates[2].length > 0);
     const trialEnv = reorderColors && env.trace ? { ...env, trace: undefined } : env;
-    let endings: Data | null = null, prepared: Prepared | undefined, trial: Prepared | undefined, sampledAt = nowMs;
+    let endings: ReturnType<RenderEnvironment['agentEndings']> | undefined;
+    let prepared: Prepared | undefined, trial: Prepared | undefined, sampledAt = nowMs;
     const readParts = (task: Data, id: string, rendering: Prepared) => {
-        if (['completed', 'failed', 'killed', 'interrupted'].includes(task.status as string) && !Object.hasOwn(task, '_frozen_duration_ms') && typeof batch.sessionId === 'string' && batch.sessionId) {
+        const at = sampledAt ??= env.now() * 1000, start = timed ? finite(task.startTime) : null;
+        if (start !== null && start >= 0 && ['completed', 'failed', 'killed', 'interrupted'].includes(task.status as string) &&
+            !Object.hasOwn(task, '_frozen_duration_ms') && typeof batch.sessionId === 'string' && batch.sessionId) {
             endings ??= env.agentEndings(batch.sessionId);
-            const end = numeric(own(endings, id)), start = finite(task.startTime);
-            if (end !== null && start !== null && start >= 0 && start <= end)
+            const evidence = own(endings, id);
+            const end = typeof evidence === 'number' ? evidence : evidence?.endedAt;
+            const turnStart = typeof evidence === 'number' ? evidence : evidence?.startedAt;
+            if (end !== undefined && turnStart !== undefined && start <= turnStart && turnStart <= end && end <= at)
                 task = { ...task, _frozen_duration_ms: end - start };
         }
-        return partsFor(task, config, sampledAt ??= env.now() * 1000, env, rendering, session);
+        return partsFor(task, config, at, env, rendering, session, batch.projectDirectory);
     };
     const draw = (entry: Candidate, final = false) => {
         const { task, columns, row } = entry;
@@ -415,7 +425,9 @@ export function renderPayload(data: unknown, config: DisplayDraft, env: RenderEn
     if (!object(data) || !Array.isArray(data.tasks)) return [];
     const width = int(data.columns), columns = width !== null && width > 0n ? Number(width) : DEFAULT_COLUMNS;
     // The callback keeps the other NDJSON records even if a task fails to render.
-    return renderOrderedTasks({ tasks: data.tasks, sessionId: data.session_id, columns }, config, env, nowMs).rows;
+    return renderOrderedTasks({
+        tasks: data.tasks, sessionId: data.session_id, projectDirectory: formatters.deepGet(data, ['workspace', 'project_dir']), columns,
+    }, config, env, nowMs).rows;
 }
 export function previewRows(config: DisplayDraft, columns: number, env: RenderEnvironment, scenario: PreviewScenario = 'normal'): string[] {
     env={...env,source:scenarioSource(scenario),links:true};
@@ -426,5 +438,6 @@ export function previewRows(config: DisplayDraft, columns: number, env: RenderEn
             session_id: session, model_id: SAMPLE_MODEL, effort_level: SAMPLE_EFFORT, observed_at_ms: SAMPLE_NOW * 1000,
         } });
     }
-    return renderPayload({columns,tasks,session_id:session},config,env,SAMPLE_NOW*1000).map(item=>item.content).filter(Boolean);
+    return renderPayload({ columns, tasks, session_id: session, workspace: { project_dir: SAMPLE_PROJECT } }, config, env, SAMPLE_NOW * 1000)
+        .map(item => item.content).filter(Boolean);
 }

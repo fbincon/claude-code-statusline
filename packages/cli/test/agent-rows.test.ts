@@ -1,8 +1,9 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { BY_SCOPE } from '@fbincon/statusline-core/config/catalog';
 import { CONFIG_FILENAME, defaultItem } from '@fbincon/statusline-core/config/display';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
@@ -22,7 +23,8 @@ import { AgentDurations } from '../src/runtime/live/durations.js';
 import { TaskService } from '../src/runtime/tasks/service.js';
 import { contextFor } from '../src/sources/context.js';
 import { SourceService } from '../src/sources/service.js';
-import { agentConfig, env, task } from './render-support.js';
+import { agentConfig, env, task, updateDisplay } from './render-support.js';
+import { observation } from './runtime-support.js';
 
 function fixture(t: TestContext) {
     const root = mkdtempSync(join(tmpdir(), 'agent rows '));
@@ -298,6 +300,126 @@ test('a new batch observes arriving end evidence and changes or expiration of ma
     }
     now += SESSION_EFFORT_TTL_MS + 1;
     assert.equal(await row(), '✓ 0m 42s · sonnet-5');
+});
+
+test('replayed agent resumption uses the latest verified turn end in both render routes', async t => {
+    const f = fixture(t);
+    const runtime = { ...runtimeContext(f.root), runtimeRoot: join(f.root, 'runtime'), nowMs: () => Date.now() };
+    const previousRuntime = process.env.CLAUDE_STATUSLINE_RUNTIME_DIR;
+    process.env.CLAUDE_STATUSLINE_RUNTIME_DIR = runtime.runtimeRoot;
+    t.after(() => {
+        if (previousRuntime === undefined) delete process.env.CLAUDE_STATUSLINE_RUNTIME_DIR;
+        else process.env.CLAUDE_STATUSLINE_RUNTIME_DIR = previousRuntime;
+    });
+    let now = 2_000;
+    t.mock.method(Date, 'now', () => now);
+    f.save(agentConfig(['status-elapsed']));
+
+    // Relative timestamps and synthetic identities from a host session.send lifecycle.
+    const { live } = new AgentDurations(runtime);
+    const send = (kind: string, seq: number, at: number, agent: string | null, turn_id: string | null, payload?: unknown) =>
+        observation(kind, seq, at, { session: 'session', agent, turn_id, payload });
+    live.observe([
+        send('heartbeat', 0, 1000, null, null),
+        send('agent_start', 1, 1022, 'a', null),
+        send('turn_start', 2, 1022, 'a', 'original'),
+        send('turn_end', 3, 1733, 'a', 'original', { status: 'completed' }),
+        send('agent_end', 4, 1733, 'a', 'original'),
+    ]);
+    const both = async (status: string, expected: string, startTime = 1000) => {
+        const payload = f.payload([{ id: 'a', startTime, status, _row_columns: 80 }]);
+        const input = JSON.stringify(payload);
+        const evidence = live.path('session'), saved = readFileSync(evidence), mode = statSync(evidence).mode;
+        const callback = await render(() => input, { configDir: f.root, runtime }, true);
+        assert.deepEqual(JSON.parse(callback), { id: 'a', content: expected });
+        assert.deepEqual(await renderAgentRowBatch(decode(input), f.root), [{ id: 'a', body: expected }]);
+        assert.deepEqual(readFileSync(evidence), saved);
+        assert.equal(statSync(evidence).mode, mode);
+    };
+    await both('completed', '✓ 0m 00s');
+
+    now = 10_000;
+    live.observe([
+        send('turn_start', 5, 8202, 'a', 'resumed'),
+        send('turn_start', 6, 4000, 'a', 'earlier-unsettled'),
+    ]);
+    await both('running', '⏱ 0m 09s');
+    await both('completed', '✓');
+
+    now = 17_000;
+    const end = send('turn_end', 9, 16729, 'a', 'resumed', { status: 'completed' });
+    live.observe([end, end, send('agent_end', 10, 16729, 'a', 'resumed'),
+        send('turn_start', 8, 8420, 'a', 'resumed'),
+        send('turn_end', 7, 16900, 'a', 'earlier-unsettled', { status: 'completed' }),
+        send('turn_end', 11, 16950, 'a', 'original', { status: 'completed' })]);
+    await both('completed', '✓ 0m 15s');
+    await both('completed', '✓', 16700);
+
+    now = 19_000;
+    live.observe([
+        observation('heartbeat', 0, 18000, { session: 'session', epoch: 'reloaded', payload: { host_version: '2.1.332', loaded_at_ms: 18000 } }),
+        send('turn_end', 12, 18500, 'a', 'earlier-epoch', { status: 'completed' }),
+    ]);
+    await both('completed', '✓');
+});
+
+test('directory labels and original link targets agree in the main row and both subagent routes', async t => {
+    const f = fixture(t), project = f.root;
+    const child = join(project, 'src  api', '目录'), spaces = join(project, '  ');
+    const outside = join(dirname(project), 'outside  project');
+    const display = updateDisplay(agentConfig(['current-dir'], {}, { directory_style: 'project-relative' }), { items: ['current-dir'] });
+    for (const node of [...display.instances, ...display.subagents.instances])
+        if (node.type_id === 'current-dir') node.options.link = 'on';
+    f.save(display);
+    const tasks = [
+        { id: 'root', cwd: project, _row_columns: 300 },
+        { id: 'child', cwd: child, _row_columns: 300 },
+        { id: 'spaces', cwd: spaces, _row_columns: 300 },
+        { id: 'outside', cwd: outside, _row_columns: 300 },
+    ];
+    const local = f.payload(tasks, 300);
+    const input = { ...local, workspace: { project_dir: project, current_dir: child } };
+    const options = { configDir: f.root };
+    const renderAll = async (payload: typeof local, labels: string[]) => {
+        const raw = JSON.stringify(payload);
+        const legacy = (await render(() => raw, options, true)).trim().split('\n').map(line => JSON.parse(line).content as string);
+        const batch = (await renderAgentRowBatch(decode(raw), f.root)).map(row => row.body!);
+        assert.deepEqual(legacy, batch);
+        assert.deepEqual(batch.map(strip), labels);
+        for (const [index, body] of batch.entries())
+            assert(styledUnits(body).every(unit => unit.link === pathToFileURL(tasks[index]!.cwd).href));
+    };
+    await renderAll(input, ['.', 'src  api/目录', '  ', outside]);
+    await renderAll(local, [project, child, spaces, outside]);
+    const main = (await render(() => JSON.stringify(input), options, false, '302')).trimEnd();
+    assert.equal(strip(main), 'src  api/目录');
+    assert(styledUnits(main).every(unit => unit.link === pathToFileURL(child).href));
+    const noRoot = (await render(() => JSON.stringify({ cwd: child }), options, false, '302')).trimEnd();
+    assert.equal(strip(noRoot), child);
+
+    const node = display.subagents.instances.find(node => node.type_id === 'current-dir')!;
+    node.options.max_width = 8;
+    f.save(display);
+    const [row] = await renderAgentRowBatch({ ...input, tasks: [tasks[1]] }, f.root);
+    assert.equal(strip(row!.body!), 'src  ap…');
+    assert(styledUnits(row!.body!).every(unit => unit.link === pathToFileURL(child).href));
+});
+
+test('elapsed evidence is loaded once for rows that reach rendering', () => {
+    const tasks = [
+        { id: 'closed-a', status: 'completed', startTime: 1000 },
+        { id: 'active', status: 'running', startTime: 1000 },
+        { id: 'closed-b', status: 'completed', startTime: 2000 },
+    ];
+    let reads = 0;
+    const sources = { ...env, agentEndings() { reads++; return { 'closed-a': 16000, 'closed-b': 16000 }; } };
+    const batch = { tasks, sessionId: 'sample', columns: 80 };
+    renderOrderedTasks(batch, agentConfig(['name']), sources);
+    for (const limit of [0, 1]) renderOrderedTasks(batch, agentConfig(['status-elapsed'], { row_limit: limit }), sources);
+    assert.equal(reads, 0);
+    const { rows } = renderOrderedTasks(batch, agentConfig(['status-elapsed']), sources, 17000);
+    assert.deepEqual([rows[0]!.content, rows[2]!.content], ['✓ 0m 15s', '✓ 0m 14s']);
+    assert.equal(reads, 1);
 });
 
 test('session project selects the Profile and a bound external observation uses the task project and identity', async t => {
