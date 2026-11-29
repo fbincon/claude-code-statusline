@@ -1,5 +1,5 @@
 import { previewWidth } from '@fbincon/statusline-core/editor/preview-settings';
-import { editorPreviewDraft, samplePreview } from '@fbincon/statusline-core/editor/preview-view';
+import { editorPreviewDraft, previewRowHint, samplePreview } from '@fbincon/statusline-core/editor/preview-view';
 import { diagnosisOutput } from '@fbincon/statusline-core/editor/diagnosis-view';
 /** External-editor frame composition. Existing drawing exports remain stable. */
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
@@ -58,7 +58,8 @@ export function frame(state: State, columns: number, rows: number): Frame {
         return canvas.frame();
     }
 
-    const editorTitle = () => tr('ui.drawing.configure_status_line') + (state.modified ? ' *' : '') + ' · ' + targetLabel(e, state.language);
+    const editorTitle = () => e.profileDecision ? '* ' + targetLabel(e, state.language)
+        : tr('ui.drawing.configure_status_line') + (state.modified ? ' *' : '') + ' · ' + targetLabel(e, state.language);
     if (e.shortcuts.panel && shortcutPanelFits(canvas.columns, canvas.rows)) {
         const view = shortcutPanelView(e.shortcuts, state.language, canvas.columns, canvas.rows);
         canvas.put(0, 0, [heading(view.fullTitle ? editorTitle() : tr('ui.drawing.settings'))]);
@@ -100,6 +101,8 @@ export function frame(state: State, columns: number, rows: number): Frame {
 
     if (!reportPage) state.ensureVisible(state.form ? size.formHeight : size.listHeight);
     canvas.put(0, 0, [heading(editorTitle())]);
+    canvas.panel(panel, contentTitle(state));
+    const summary = drawPage(canvas, state, size, panel);
     const pickerNotice = !state.input && !e.detail && !e.changeReview ? e.picker?.notice : null;
     const description = pickerNotice ? renderMessage(pickerNotice, state.language)
         : e.detail ? tr('ui.drawing.edit_item_format') + state.detailLabel
@@ -125,8 +128,6 @@ export function frame(state: State, columns: number, rows: number): Frame {
         drawTabs(canvas, state.language, e.page, 2);
     }
     canvas.put(reportPage ? 1 : 3, 0, notice(state, canvas.columns, visibleHelp));
-    canvas.panel(panel, contentTitle(state));
-    const summary = drawPage(canvas, state, size, panel);
     const summaryLine = typeof summary === 'string' ? { text: summary } : summary;
     const summaryHints = state.form && !e.diagnosis && !e.packages && !e.taskViewer && !e.profiles && !e.sources && !e.groupManager && !e.alignmentManager && !e.explanation && !e.quick && !e.review && e.guidanceScroll === null
         ? shortcuts([['↑↓', tr('ui.hints.select')]], panel.innerWidth - displayWidth(summaryLine.text + ' · '))
@@ -148,21 +149,24 @@ export function frame(state: State, columns: number, rows: number): Frame {
     }
 
     const { display } = editorPreviewDraft(e);
-    const previewTitle = e.colors ? tr('colors.candidate_preview') : e.review
+    const previewTitle = e.groupManager ? tr('preview.group_scope', { scope: tr('composition.groups.' + e.groupManager.scope) })
+        : e.colors ? tr('colors.candidate_preview') : e.review
         ? tr('review.preview', { scope: tr('review.sections.' + e.review.previewScope) })
         : tr('ui.drawing.preview_sample_data') + (display.use_colors
             ? tr('ui.drawing.palette') + display.palette : tr('ui.drawing.colors_off'));
-    canvas.panel(size.preview, previewTitle + ' · ' + tr('preview.scenario.' + e.previewScenario) + ' · ' + previewWidth(size.preview.innerWidth, e.previewWidth) + 'c');
     const sample = samplePreview(e, display, state.preview, state.language, { error: renderMessage(state.previewError ?? '', state.language) });
-    const overflow = sample.rows.length > capacity;
-    const count = overflow && capacity > 1 ? capacity - 1 : capacity;
+    const overflow = sample.rows.length > capacity && capacity > 1;
+    const next = !state.input && sample.rows.length ? previewRowHint(e, state.preview, state.language, state.shortcutContext) : '';
+    const caption = (next && !overflow ? next + ' · ' : '') + previewTitle + ' · ' +
+        tr('preview.scenario.' + e.previewScenario) + ' · ' + previewWidth(size.preview.innerWidth, e.previewWidth) + 'c';
+    canvas.panel(size.preview, caption);
+    const count = overflow ? capacity - 1 : capacity;
     if (!sample.rows.length) canvas.content(size.preview, 0, [paint(sample.empty)]);
     sample.rows.slice(0, count).forEach((row, index) => canvas.content(size.preview, index, row));
-    if (overflow && capacity > 1) {
+    if (overflow) {
         const remaining = sample.rows.length - count;
-        canvas.content(size.preview, count, [paint(tr(
-            remaining === 1 ? 'ui.drawing.more_line' : 'ui.drawing.more_lines', { remaining },
-        ))]);
+        const more = tr(remaining === 1 ? 'ui.drawing.more_line' : 'ui.drawing.more_lines', { remaining });
+        canvas.content(size.preview, count, [paint(next ? next + ' · ' + more : more)]);
     }
     return canvas.frame();
 }

@@ -8,9 +8,9 @@ import { editorPreviewDraft } from '../lib/editor/preview-view.ts';
 import { defaultShortcuts } from '../lib/editor/shortcut-settings.ts';
 import { performSourceAction, closeSources, closeSourceDraft } from '../lib/editor/source-manager.ts';
 import { SOURCE_MAX_BACKOFF_MS, sourceObservationTarget } from '../lib/editor/source-observation.ts';
-import { taskViewer, taskViewerView, taskViewerKey, replaceTaskField, receiveTask, taskIdentityHelp, type TaskViewer } from '../lib/editor/task-viewer.ts';
+import { taskViewer, taskViewerView, taskViewerKey, replaceTaskField, receiveTask, taskReadFailure, taskIdentityHelp, type TaskViewer } from '../lib/editor/task-viewer.ts';
 import { receivePreset } from '../lib/editor/quick-setup.ts';
-import { performProfileAction } from '../lib/editor/profile-manager.ts';
+import { chooseProfileSaveTarget, performProfileAction } from '../lib/editor/profile-manager.ts';
 import type {
   Register,
   On,
@@ -308,13 +308,18 @@ async function reconcile(
       state.view.error = '';
     } else {
       state.saveOutcome = 'refused';
-      setMessage(state.view, "error", localizedText(outcome === 'target_changed' ? 'editor.target_changed'
-        : 'native.hooks.register.configuration_conflict_saved_configuration_differs_discard_the_draft'));
+      setMessage(state.view, "error", editor.saveReadbackMessage(outcome));
     }
     state.view.uncertain = false;
   } catch (failure) {
     if (state.epoch === saving) {
       const error = processFailure(failure);
+      if (editor.missingProfileReadback(error.code)) {
+        state.view.uncertain = false;
+        state.saveOutcome = 'none';
+        await chooseProfileSaveTarget(editor, { request: (operation, payload) => callBackend($, options, operation, payload) });
+        return;
+      }
       setMessage(state.view, 'error', localizedText('editor.still_unknown', { detail: error.localization ?? error.message }));
     }
   } finally {
@@ -334,6 +339,16 @@ async function save(
 ) {
   const editor = state.view.editor;
   if (!editor || state.writing || state.view.uncertain) return;
+  if (editor.profileDecision) {
+    state.writing = true;
+    try {
+      await chooseProfileSaveTarget(editor, { request: (operation, payload) => callBackend($, options, operation, payload) });
+    } finally {
+      state.writing = false;
+      $.ui.invalidate('ui.render');
+    }
+    return;
+  }
   if (!editor.acceptNumeric()) {
     setMessage(state.view, "error", localizedText("native.hooks.register.correct_the_numeric_fields_before_saving"));
     editor.page = 'settings';
@@ -353,7 +368,7 @@ async function save(
     const result = await callBackend($, options, 'apply', {
       draft: submitted.draft,
       expected_revision: submitted.revision,
-      ...(editor.baseline.configuration ? { target: editor.baseline.configuration.target } : {}),
+      ...(submitted.target ? { target: submitted.target } : {}),
     });
     if (state.epoch !== saving) return;
     editor.committed(result);
@@ -364,6 +379,8 @@ async function save(
     if (state.epoch !== saving) return;
     const error = processFailure(failure);
     editor.saveFailed(error.code);
+    if (editor.profileDecision)
+      await chooseProfileSaveTarget(editor, { request: (operation, payload) => callBackend($, options, operation, payload) });
     state.view.uncertain = editor.saveState === 'unknown';
     setMessage(state.view, 'error', state.view.uncertain
       ? localizedText('editor.still_unknown', { detail: error.localization ?? error.message })
@@ -628,7 +645,7 @@ async function refreshTaskDetails($: EngineInterface, options: PluginOptions, st
     if(state.generation!==generation)return;
     receiveTask(state,result);
   }catch(failure) {
-    if(state.generation===generation)state.error=failureMessage(failure);
+    if(state.generation===generation)state.error=taskReadFailure(state,failure,failureMessage(failure));
   }finally {
     if(state.generation===generation){state.busy=false;$.ui.invalidate('ui.render');}
   }

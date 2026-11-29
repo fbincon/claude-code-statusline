@@ -8,12 +8,14 @@ export function usesFullEditorBody(editor: Editor): boolean {
     const profilePage = editor.profiles?.page;
     return Boolean(editor.packages || editor.taskViewer || editor.sources || editor.changeReview?.input ||
         editor.changeReview?.kind === 'structure' || editor.changeReview?.confirm || editor.reuse?.page === 'path' ||
-        profilePage === 'form' || profilePage === 'confirm' || profilePage === 'dirty');
+        profilePage === 'form' || profilePage === 'confirm' || profilePage === 'dirty' || profilePage === 'target');
 }
 
-export function catalogEmptyLine(editor: Editor, language: Language): EditorLine {
-    return editor.adding ? { text: t('catalog.search.no_types', language) }
-        : hintLine('catalog.search.open_catalog', language, { key: editor.shortcuts.hint('list', 'add-item') });
+export function catalogEmptyLine(editor: Editor, language: Language, editingSearch = false): EditorLine {
+    if (editor.adding) return { text: t('catalog.search.no_types', language) };
+    const key = editor.shortcuts.hint('list', 'add-item');
+    return editingSearch ? hintLine('catalog.search.confirm_catalog', language, { enter: 'Enter', key })
+        : hintLine('catalog.search.open_catalog', language, { key });
 }
 
 export const SETTING_KEYS = [

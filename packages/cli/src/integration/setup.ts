@@ -1,5 +1,5 @@
-import { quoteArgument } from '@fbincon/statusline-platform/commands';
-import { t, renderMessage, type Language } from '@fbincon/statusline-core/i18n/messages';
+import { quoteArgument, sameLaunchEntry, which } from '@fbincon/statusline-platform/commands';
+import { t, text, renderMessage, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { SetupState } from '@fbincon/statusline-core/editor/setup';
 import { differences } from '@fbincon/statusline-core/config/import-review';
 import { formatReviewValue } from '@fbincon/statusline-core/editor/import-review';
@@ -13,13 +13,24 @@ import { applySetup, inspectSetup } from './setup-service.js';
 
 export async function setup(context: InstallContext, dryRun: boolean, language: Language,
     stdout: (value: string) => void, stderr: (value: string) => void): Promise<number> {
-    const directory = process.platform === 'win32' ? "'" + context.configDir.replaceAll("'", "''") + "'" : quoteArgument(context.configDir);
-    const executable = process.platform === 'win32' ? 'claude-statusline.cmd' : 'claude-statusline';
+    const windows = process.platform === 'win32';
+    const quote = windows ? (arg: string) => "'" + arg.replaceAll("'", "''") + "'" : quoteArgument;
+    const directory = quote(context.configDir);
+    const command = windows ? 'claude-statusline.cmd' : 'claude-statusline';
+    const entry = which(command);
+    const executable = entry && sameLaunchEntry(entry, context.launch) ? command
+        : (windows ? '& ' : '') + [context.launch.executable, ...context.launch.args].map(quote).join(' ');
     const commands = [executable + ' install --config-dir ' + directory, executable + ' configure --config-dir ' + directory + ' --user', executable + ' doctor --config-dir ' + directory];
     if (!dryRun && (!process.stdin.isTTY || !process.stdout.isTTY)) {
         stderr(t('setup.tty', language) + '\n' + commands.join('\n') + '\n'); return 2;
     }
     const inspection = inspectSetup(context);
+    const foreign = inspection.checks.find(check => typeof check.message !== 'string' &&
+        check.message.key === 'errors.install_plan.an_unrelated_statusline_is_already_configured_rerun');
+    if (foreign) {
+        commands[0] = executable + ' install --force --dry-run --config-dir ' + directory;
+        foreign.message = text('setup.foreign_statusline_preview', { command: commands[0] });
+    }
     if (dryRun) {
         stdout(t('setup.dry_run', language) + '\n');
         for (const check of inspection.checks) stdout('[' + check.level + '] ' + renderMessage(check.message, language) + '\n');
@@ -50,6 +61,7 @@ export async function setup(context: InstallContext, dryRun: boolean, language: 
             + executable + ' recover --config-dir ' + directory + '\n'
             + executable + ' setup --config-dir ' + directory + '\n'); return 2;
     }
-    stdout(t(action === 'integrate' ? 'setup.success' : 'setup.saved_only', language) + '\n' + commands.join('\n') + '\n');
+    const result = action === 'integrate' ? 'setup.success' : foreign ? 'setup.saved_only_foreign' : 'setup.saved_only';
+    stdout(t(result, language) + '\n' + commands.join('\n') + '\n');
     return 0;
 }

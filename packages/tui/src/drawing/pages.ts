@@ -190,7 +190,7 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
             ...styled(hint ? detail!.text : description, detail?.positions ?? []),
         ], selected);
     });
-    if (!values.length) drawRow(catalogEmptyLine(e, state.language), 1);
+    if (!values.length) drawRow(catalogEmptyLine(e, state.language, state.input?.kind === 'search'), 1);
     const current = values.find(({ item }) => item.id === selectedId)?.item;
     if (current) canvas.content(panel, size.listHeight + 1, [paint(itemExample(current, state.language))]);
     const range = values.length > size.listHeight ? ` · ${start + 1}–${end}/${values.length}` : '';

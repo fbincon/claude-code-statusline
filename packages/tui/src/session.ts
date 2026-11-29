@@ -6,7 +6,7 @@ import { previewWidth } from '@fbincon/statusline-core/editor/preview-settings';
 import { editorPreviewDraft } from '@fbincon/statusline-core/editor/preview-view';
 import { performSourceAction, closeSources, closeSourceDraft } from '@fbincon/statusline-core/editor/source-manager';
 import { receivePreset } from '@fbincon/statusline-core/editor/quick-setup';
-import { performProfileAction } from '@fbincon/statusline-core/editor/profile-manager';
+import { chooseProfileSaveTarget, performProfileAction } from '@fbincon/statusline-core/editor/profile-manager';
 import type { Operation, ResultFor, PackageControl } from '@fbincon/statusline-core/contracts/ui';
 import { createReview } from '@fbincon/statusline-core/editor/import-review';
 import { text, t, renderMessage, type Language } from '@fbincon/statusline-core/i18n/messages';
@@ -116,11 +116,13 @@ export class Session {
         const effect = state.key(key, columns, rows);
         const transferInput = effect === 'transfer' && state.input?.kind === 'path' ? state.input : null;
         const hasTransferInput = () => state.editor === e && state.input === transferInput;
-        if (effect === 'save')
-            return 'save';
+        if (effect === 'save' && !e.profileDecision) return 'save';
         if (effect === 'cancel' || effect === 'interrupt')
             return outcome(effect === 'cancel' ? 'cancelled' : 'interrupted', state.language, effect === 'interrupt' ? 130 : 0, e.saveState !== 'idle' ? t('editor.save_unknown', state.language, { check: 'Ctrl+K' }) : undefined);
         try {
+            if (effect === 'save') {
+                this.guard(); await chooseProfileSaveTarget(e, this.backend); return null;
+            }
             if (effect === 'reconcile') { await this.reconcile(); return null; }
             if(!e.packageLocked)this.guard();
             if (effect === 'save-shortcuts' || effect === 'read-shortcuts') {
@@ -220,8 +222,11 @@ export class Session {
             this.guard();
             e.setSaveState('pending');
             const current = await this.backend.request('read', submitted.target ? { target: submitted.target } : {});
-            this.state.notice(text('editor.' + e.reconcileSave(current)));
+            this.state.notice(e.saveReadbackMessage(e.reconcileSave(current)));
         } catch (error) {
+            if (error instanceof BackendError && e.missingProfileReadback(error.code)) {
+                await chooseProfileSaveTarget(e, this.backend); return;
+            }
             e.setSaveState('unknown');
             const detail = error instanceof BackendError && error.localization ? error.localization
                 : error instanceof Error ? error.message : String(error);
@@ -242,6 +247,7 @@ export class Session {
         } catch(error) {
             const code = error instanceof BackendError ? error.code : '';
             e.saveFailed(code);
+            if (e.profileDecision) await chooseProfileSaveTarget(e, this.backend);
             if (isSaveConflict(code)) {
                 openChanges(e);e.changeReview!.effect='read';await performChanges(e,this.backend);
             }

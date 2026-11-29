@@ -68,20 +68,24 @@ export function taskRefresh(view: TaskViewer, backend: Backend, language?: Langu
             const snapshot = await observeBackend(backend, 'task_details', { session_id: session, prompt_id: prompt }, signal);
             return () => {
                 if (signal.aborted || !current()) return false;
-                const previous = view.report, previousError = view.error;
+                const previous = view.report, previousError = view.error, previousFailures = view.failedSources;
                 const result = shareTaskSections(previous, snapshot);
                 const changed = !previous || !isDeepStrictEqual({ ...previous, captured_at: result.captured_at }, result);
                 const before = taskPanes.get(view);
                 receiveTask(view, result);
-                if (applyPreferences() || previousError || !previous) return true;
+                const preferencesChanged = applyPreferences();
+                if (view.error) return preferencesChanged || !isDeepStrictEqual(previousError, view.error) ||
+                    !isDeepStrictEqual(previousFailures, view.failedSources);
+                if (preferencesChanged || previousError || !previous) return true;
                 if (reason !== 'automatic' && previous.captured_at !== result.captured_at) return true;
                 return changed && (!before || !sameTaskRows(before.rows, externalTaskRows(view, before.width, before.height)));
             };
         },
         failed(error) {
             if (!current()) return false;
+            const hadSourceDetails = view.failedSources.length > 0;
             const message = taskReadFailure(view, error);
-            const changed = !isDeepStrictEqual(message, view.error);
+            const changed = hadSourceDetails || !isDeepStrictEqual(message, view.error);
             view.error = message;
             return applyPreferences() || changed;
         },

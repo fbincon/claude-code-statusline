@@ -107,8 +107,12 @@ export function colorControls(e: Editor): { apply: boolean; enter: string | null
 }
 
 export function colorsTitle(e: Editor, language: Language): string {
-    const title = t('colors.title', language);
-    return e.colors?.kind === 'theme' ? t('fields.global.theme.label', language) + ' · ' + title : title;
+    const color = e.colors;
+    if (!color) return t('colors.title', language);
+    const field = color.key.slice(color.key.indexOf(':') + 1);
+    if (!color.key.startsWith('item:')) return t('fields.global.' + field + '.label', language) + ' · ' + t('colors.title', language);
+    const label = color.kind === 'solid' ? t('colors.' + field, language) : t('fields.item.' + field + '.label', language);
+    return label + ' · ' + e.instanceLabel(color.scope, color.id, language) + ' (' + color.id + ')';
 }
 
 export function colorsKey(e: Editor, event: TextKey, language: Language, width = 80, height = 10): LocalizedText | null {

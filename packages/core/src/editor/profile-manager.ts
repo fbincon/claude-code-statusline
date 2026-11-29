@@ -1,6 +1,6 @@
 import { createReview, navigateReview } from './import-review.js';
 import { differences } from './import-differences.js';
-import type { ConfigTarget, DisplayDraft, Operation, ProfileProjectReview, ProfilesResult, ProjectBinding, ResultFor } from '../contracts/ui.js';
+import type { ConfigTarget, DisplayDraft, Operation, ProfileProjectReview, ProfilesResult, ResultFor } from '../contracts/ui.js';
 import { t, text, renderMessage, type Language, type LocalizedText } from '../i18n/messages.js';
 import { clip } from '../unicode/index.js';
 import type { Editor } from './draft.js';
@@ -8,17 +8,20 @@ import { inputKey, prefixedInputView, textInput, type TextInput, type TextKey } 
 import type { EditorLine } from './hints.js';
 import { BackendError, fileActionFailure, isFileExistsError } from './backend.js';
 import { confirmationFacts, itemDetailWindow, wrapItemDetailRows } from './item-detail.js';
+import { adoptProfile, matchesProfile, matchesProject, ownsEditor, targetFacts, targetOptions, type ProfileTargetDecision } from './profile-target.js';
+import { semantic } from './history.js';
+import { closeSources } from './source-manager.js';
 
 type Action = 'edit' | 'activate' | 'save' | 'save_bind' | 'rename' | 'delete' | 'bind' | 'unbind' | 'import' | 'reuse' | 'export';
-type Switch = { target: ConfigTarget; display?: DisplayDraft; from?: string; project?: ProjectBinding };
-type Mutation = { kind: 'mutation'; payload: Record<string, unknown> };
-type Effect = { kind: 'load' } | { kind: 'switch'; next: Switch; save: boolean } |
+type Switch = { target: ConfigTarget; display?: DisplayDraft; from?: string; project?: { root: string | null; profile_id: string | null }; revision?: string; reviewedName?: string | null; sharedCount?: number };
+type Mutation = { kind: 'mutation'; payload: Record<string, unknown>; reviewedRoot?: string };
+type Effect = { kind: 'load' } | { kind: 'switch'; next: Switch; save: boolean } | { kind: 'resolve'; choice: 'saved' | 'retry' } |
     Mutation | { kind: 'review-project'; path: string; action: 'bind' | 'unbind'; mutation: Mutation } |
     { kind: 'import'; path: string } | { kind: 'reuse'; path: string } |
     { kind: 'export'; path: string; name: string; display: DisplayDraft; overwrite: boolean };
 export interface ProfileManager {
     library: ProfilesResult | null;
-    page: 'list' | 'actions' | 'form' | 'confirm' | 'dirty';
+    page: 'list' | 'actions' | 'form' | 'confirm' | 'dirty' | 'target';
     selected: string | null;
     projectRoot: string | null;
     cursor: number;
@@ -35,11 +38,18 @@ export interface ProfileManager {
     effect: Effect | null;
     message: LocalizedText | null;
     uncertain: boolean;
+    saveForTarget: boolean;
 }
 export interface ProfileBackend { request<O extends Operation>(operation: O, payload?: unknown): ResultFor<O> | Promise<ResultFor<O>> }
 export function openProfiles(editor: Editor): void {
-    editor.profiles = { library: null, page: 'list', selected: null, projectRoot: null, cursor: 0, listCursor: 0, refreshList: false, detailScroll: 0, action: null, fields: [], field: 0, candidate: null,
-        confirmation: null, projectReview: null, next: null, effect: { kind: 'load' }, message: null, uncertain: false };
+    editor.profiles = { library: null, page: editor.profileDecision ? 'target' : 'list', selected: null, projectRoot: null, cursor: 0, listCursor: 0, refreshList: false, detailScroll: 0, action: null, fields: [], field: 0, candidate: null,
+        confirmation: null, projectReview: null, next: null, effect: { kind: 'load' }, message: null, uncertain: false, saveForTarget: false };
+}
+/** All Save entry points return a retained draft to the same target decision. */
+export async function chooseProfileSaveTarget(editor: Editor, backend: ProfileBackend): Promise<void> {
+    if (editor.sources) await closeSources(editor, backend);
+    openProfiles(editor);
+    await performProfileAction(editor, backend);
 }
 /** Open Save as without replacing the caller's unsaved draft. */
 export function saveProfileCopy(editor: Editor, display: DisplayDraft): void {
@@ -48,6 +58,7 @@ export function saveProfileCopy(editor: Editor, display: DisplayDraft): void {
     editor.profiles!.action = 'save';
 }
 export function targetLabel(editor: Editor, language: Language): string {
+    if (editor.profileDecision) return t('profiles.detached_target', language, { name: editor.profileDecision.name });
     const c = editor.baseline.configuration;
     if (!c) return t('profiles.user', language);
     return t('profiles.target', language, { name: c.profile_name ?? t('profiles.user', language),
@@ -76,6 +87,11 @@ function returnToList(e: Editor, restoreSelection = true): void {
     m.projectReview = null;
     m.next = null;
     m.message = null;
+    m.saveForTarget = false;
+}
+function showTarget(m: ProfileManager, message: LocalizedText | null = null): void {
+    m.page = 'target'; m.cursor = 0; m.detailScroll = 0; m.refreshList = false;
+    m.next = null; m.confirmation = null; m.saveForTarget = false; m.message = message;
 }
 function startForm(e: Editor, action: Action): void {
     const m = e.profiles!, profile = m.library?.profiles.find(p => p.id === m.selected), project = e.baseline.configuration;
@@ -87,7 +103,7 @@ function startForm(e: Editor, action: Action): void {
 function switching(e: Editor, next: Switch): void {
     const m = e.profiles!;
     if (e.modified) {
-        m.next = next; m.page = 'dirty'; m.cursor = 2; m.detailScroll = 0; m.message = null;
+        m.next = next; m.page = 'dirty'; m.cursor = e.profileDecision ? 1 : 2; m.detailScroll = 0; m.message = null;
     }
     else m.effect = { kind: 'switch', next, save: false };
 }
@@ -118,6 +134,7 @@ function submitForm(e: Editor): void {
 
 export function profilesTitle(e: Editor, language: Language): string {
     const m = e.profiles!;
+    if (m.page === 'target') return t('profiles.resolve_title', language);
     if (m.page === 'dirty') return t('profiles.switch_title', language);
     if (m.page === 'form' && m.action) return t('profiles.action.' + m.action, language);
     if (m.page === 'confirm') return t('profiles.confirm_title.' + (m.action ?? 'export'), language);
@@ -134,7 +151,9 @@ export function profileControls(e: Editor): {
     if (m.page === 'form') return { input: true,
         enter: m.field + 1 < m.fields.length ? 'next' : m.action === 'import' || m.action === 'reuse' ? 'read' : 'review',
         select: false, scroll: !!m.message, refresh: null, back: true, nextField: m.fields.length > 1 };
-    const decision = m.page === 'confirm' || m.page === 'dirty';
+    const decision = m.page === 'confirm' || m.page === 'dirty' || m.page === 'target';
+    if (m.page === 'target' && !m.library)
+        return { input: false, enter: 'select', select: false, scroll: true, refresh: 'R', back: true, nextField: false };
     return { input: false, enter: m.library ? decision ? 'confirm' : 'select' : null, select: !!m.library,
         scroll: decision, refresh: decision ? null : e.shortcuts.hint('profiles', 'reload-profiles'), back: true, nextField: false };
 }
@@ -148,7 +167,8 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
     if (event.overflow) { m.message = text('input.overflow'); return null; }
     if (cancel) {
         if (m.uncertain) { m.message = text('profiles.uncertain'); return null; }
-        if (m.page === 'list') e.profiles = null;
+        if (m.page === 'list' || m.page === 'target') e.profiles = null;
+        else if (e.profileDecision && (m.saveForTarget || m.page === 'dirty')) showTarget(m);
         else returnToList(e);
         return null;
     }
@@ -170,8 +190,8 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
         }
         return m.effect ? 'profiles' : null;
     }
-    const decision = m.page === 'dirty' || m.page === 'confirm';
-    if (m.uncertain ? plain && key.toLowerCase() === 'r' : !decision && e.shortcuts.action('profiles', event) === 'reload-profiles') {
+    const decision = m.page === 'dirty' || m.page === 'confirm' || m.page === 'target';
+    if (m.uncertain || m.page === 'target' && !m.library ? plain && key.toLowerCase() === 'r' : !decision && e.shortcuts.action('profiles', event) === 'reload-profiles') {
         m.effect = { kind: 'load' }; return 'profiles';
     }
     if (!plain) return null;
@@ -180,20 +200,45 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
         return null;
     }
     if (m.uncertain) { m.message = text('profiles.uncertain'); return null; }
-    if (m.page === 'dirty') {
-        const choices = ['save','discard','cancel'];
+    if (m.page === 'target' && e.profileDecision) {
+        if (!m.library) { if (key === 'enter') e.profiles = null; return null; }
+        const decision = e.profileDecision, options = targetOptions(decision);
         if (key === 'up') m.cursor = Math.max(0, m.cursor - 1);
-        if (key === 'down') m.cursor = Math.min(2, m.cursor + 1);
+        if (key === 'down') m.cursor = Math.min(options.length - 1, m.cursor + 1);
         if (key === 'enter') {
-            if (choices[m.cursor] === 'cancel') { returnToList(e, false); }
-            else m.effect = { kind: 'switch', next: m.next!, save: m.cursor === 0 };
+            const action = options[m.cursor]?.action;
+            if (action === 'keep') e.profiles = null;
+            else if (action === 'copy') { m.saveForTarget = true; m.candidate = null; startForm(e, 'save'); }
+            else if (action === 'choose') returnToList(e, false);
+            else if (action === 'saved' || action === 'retry') m.effect = { kind: 'resolve', choice: action };
+            else if (action === 'project' && decision.kind === 'saved' && decision.root && decision.observed) {
+                switching(e, { target: { kind: 'project', path: decision.root },
+                    project: { root: decision.observed.project_root, profile_id: decision.observed.profile_id },
+                    reviewedName: decision.observed.profile_name, sharedCount: decision.observed.shared_projects.length });
+            }
+        }
+        return m.effect ? 'profiles' : null;
+    }
+    if (m.page === 'dirty') {
+        const choices = e.profileDecision ? ['discard','cancel'] : ['save','discard','cancel'];
+        if (key === 'up') m.cursor = Math.max(0, m.cursor - 1);
+        if (key === 'down') m.cursor = Math.min(choices.length - 1, m.cursor + 1);
+        if (key === 'enter') {
+            if (choices[m.cursor] === 'cancel') {
+                if (e.profileDecision) showTarget(m);
+                else returnToList(e, false);
+            }
+            else m.effect = { kind: 'switch', next: m.next!, save: choices[m.cursor] === 'save' };
         }
         return m.effect ? 'profiles' : null;
     }
     if (m.page === 'confirm') {
         if (key === 'up' || key === 'down') m.cursor = 1 - m.cursor;
         if (key === 'enter') {
-            if (m.cursor === 1) returnToList(e, false);
+            if (m.cursor === 1) {
+                if (m.saveForTarget) showTarget(m);
+                else returnToList(e, false);
+            }
             else { m.effect = m.confirmation; return 'profiles'; }
         }
         return null;
@@ -211,7 +256,10 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
         if (m.page === 'list') {
             m.listCursor = m.cursor;
             if (row.key === 'user') switching(e, { target: { kind: 'user' } });
-            else if (row.key.startsWith('action:')) { m.candidate = null; startForm(e, row.key.slice(7) as Action); }
+            else if (row.key.startsWith('action:')) {
+                m.candidate = null; m.saveForTarget = !!e.profileDecision && row.key === 'action:save';
+                startForm(e, row.key.slice(7) as Action);
+            }
             else {
                 m.projectRoot = row.key.startsWith('binding:') ? row.key.slice(8) : null;
                 m.selected = m.projectRoot ? m.library!.bindings.find(b=>b.root===m.projectRoot)!.profile_id : row.key.slice('profile:'.length);
@@ -237,6 +285,8 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
     let writing = false;
     let savingDisplay = false;
     let saved: LocalizedText | null = null;
+    let savedTarget: Extract<ProfileTargetDecision, { kind: 'saved' }> | null = null;
+    const openingBaseline = e.baseline, openingDecision = e.profileDecision;
     const origin = e.shortcuts.surface === 'terminal' ? entries(m, 'list')[m.listCursor] : null;
     const complete = (message: LocalizedText, refresh = false) => {
         if (e.profiles !== m) return;
@@ -245,13 +295,26 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
         if (origin?.raw) m.cursor = Math.max(0, entries(m).findIndex(row => row.key === origin.key));
         m.message = message;
     };
+    const retain = (decision: ProfileTargetDecision, message: LocalizedText | null = null) => {
+        if (e.baseline !== openingBaseline || e.profileDecision !== openingDecision) {
+            if (e.profiles === m && m.page === 'confirm' && m.confirmation === effect && decision.kind === 'saved')
+                complete(text('profiles.saved_named', { name: decision.name }));
+            return;
+        }
+        e.retainProfileDraft(decision);
+        if (e.profiles === m) showTarget(m, message);
+    };
     try {
         let generation=e.mutationGeneration;
         const permitted=()=>e.profiles===m && e.canMutateDraft(generation);
         if (!['load','export'].includes(effect.kind) && !e.canMutateDraft()) { m.message=e.compositionError;return; }
         if (effect.kind === 'load') {
             const copy = m.action === 'save' && m.candidate !== null;
-            m.library = await backend.request('profiles_read'); m.page = 'list'; m.cursor = 0;
+            m.library = await backend.request('profiles_read');
+            const target = e.baseline.configuration;
+            if (m.uncertain && m.action === 'delete' && target?.target.kind === 'profile' && !m.library.profiles.some(p => p.id === target.profile_id))
+                e.retainProfileDraft({ kind: 'deleted', name: target.profile_name ?? target.target.id });
+            m.page = e.profileDecision ? 'target' : 'list'; m.cursor = 0;
             m.refreshList = false;
             if (copy) startForm(e, 'save');
             m.message = m.uncertain ? text('profiles.review_saved') : null; m.uncertain = false; return;
@@ -266,8 +329,33 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
             m.library = library;
             if (effect.action === 'unbind' && !project.bindings.length) { m.message = text('profiles.unchanged'); return; }
             m.projectReview = project;
-            confirm(m, { kind: 'mutation', payload: { ...payload, expected_revision: library.revision, project_review_revision: project.revision } });
+            confirm(m, { kind: 'mutation', reviewedRoot: project.root,
+                payload: { ...payload, expected_revision: library.revision, project_review_revision: project.revision } });
             return;
+        }
+        if (effect.kind === 'resolve') {
+            const decision = e.profileDecision;
+            if (decision?.kind !== 'saved') return;
+            const project = effect.choice === 'retry' ? decision.root : null;
+            const target: ConfigTarget = project ? { kind: 'project', path: project } : { kind: 'profile', id: decision.profile.id };
+            const current = await backend.request('read', { target });
+            if (!permitted()) return;
+            if (!ownsEditor(e, current)) { showTarget(m, text('profiles.error.owner_changed')); return; }
+            if (project) {
+                if (!matchesProject(current, project, project, decision.profile.id)) {
+                    const observed = current.configuration;
+                    retain({ ...decision, observed: observed?.target.kind === 'project' && observed.target.path === project ? observed : null });
+                    return;
+                }
+            } else if (!matchesProfile(current, decision.profile.id)) {
+                showTarget(m, text('profiles.error.conflict')); return;
+            }
+            if (semantic(current.draft.display) !== semantic(decision.profile.display)) {
+                switching(e, { target, revision: current.revision, reviewedName: current.configuration!.profile_name,
+                    sharedCount: current.configuration!.shared_projects.length, ...(project ? { project: { root: project, profile_id: decision.profile.id } } : {}) });
+                m.message = text('profiles.saved_display_changed', { name: decision.name }); return;
+            }
+            adoptProfile(e, current, true); e.profiles = null; return;
         }
         if (effect.kind === 'switch') {
             if (effect.save) {
@@ -280,12 +368,25 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
             if (effect.save) saved = text('profiles.switch_draft_saved');
             const current = await backend.request('read', { target: effect.next.target });
             if(!permitted()) {m.message=e.compositionError;return;}
-            const project = effect.next.project, configuration = current.configuration;
-            if (project && (configuration?.target.kind !== 'project' || configuration.profile_id !== project.profile_id ||
-                configuration.project_root !== project.root)) throw new BackendError('profile_conflict', text('profiles.error.conflict'));
-            e.committed(current);
-            e.replaceDraft(current.draft);
-            if (effect.next.display) e.replaceDraft({ ...current.draft, display: JSON.parse(JSON.stringify(effect.next.display)) as DisplayDraft });
+            const { project, target } = effect.next;
+            const conflict = project && (target.kind !== 'project' || !matchesProject(current, target.path, project.root, project.profile_id)) ||
+                target.kind === 'profile' && !matchesProfile(current, target.id) ||
+                effect.next.revision !== undefined && effect.next.revision !== current.revision ||
+                effect.next.reviewedName !== undefined && (current.configuration?.profile_name !== effect.next.reviewedName ||
+                    current.configuration.shared_projects.length !== effect.next.sharedCount);
+            if (conflict) {
+                const decision = e.profileDecision, observed = current.configuration;
+                if (decision?.kind === 'saved' && target.kind === 'project' && decision.root === target.path) {
+                    retain({ ...decision, observed: observed?.target.kind === 'project' && observed.target.path === target.path ? observed : null }, text('profiles.error.conflict'));
+                    return;
+                }
+                throw new BackendError('profile_conflict', text('profiles.error.conflict'));
+            }
+            if (e.profileDecision) {
+                if (!ownsEditor(e, current)) { showTarget(m, text('profiles.error.owner_changed')); return; }
+                adoptProfile(e, current, false);
+            } else e.committed(current);
+            if (effect.next.display) e.replaceDraft({ ...e.draft, display: JSON.parse(JSON.stringify(effect.next.display)) as DisplayDraft });
             e.profiles = null; return;
         }
         if (effect.kind === 'import' || effect.kind === 'reuse') {
@@ -312,18 +413,41 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
                 : m.action === 'save_bind' ? 'profiles.saved_bound'
                 : m.action === 'bind' ? 'profiles.binding_saved'
                 : m.action === 'unbind' ? 'profiles.binding_removed' : 'profiles.saved');
-            if (effect.payload.bind_path && typeof effect.payload.bind_path === 'string') {
-                const host = e.draft.host;
-                const current = await backend.request('read', { target: { kind: 'project', path: m.projectReview?.root ?? effect.payload.bind_path } });
-                if (!permitted()) { complete(saved); return; }
-                e.committed(current); e.replaceDraft({ ...current.draft, host });
+            const baseline = e.baseline.configuration;
+            if (effect.payload.action === 'delete' && baseline?.target.kind === 'profile' && effect.payload.id === baseline.profile_id &&
+                !m.library.profiles.some(profile => profile.id === baseline.profile_id)) {
+                retain({ kind: 'deleted', name: baseline.profile_name ?? baseline.target.id }); return;
+            }
+            if (effect.payload.bind_path || m.saveForTarget) {
+                const name = String(effect.payload.name).trim().normalize('NFC');
+                const profile = m.library.profiles.find(row => row.name === name);
+                if (!profile) { retain({ kind: 'unverified', name }); return; }
+                const root = effect.reviewedRoot ?? null;
+                savedTarget = { kind: 'saved', name: profile.name, profile, root, observed: null };
+                if (effect.payload.bind_path && (!root || m.library.bindings.find(binding => binding.root === root)?.profile_id !== profile.id)) {
+                    retain(savedTarget, text('profiles.error.conflict')); return;
+                }
+                const target: ConfigTarget = root ? { kind: 'project', path: root } : { kind: 'profile', id: profile.id };
+                const current = await backend.request('read', { target });
+                if (!permitted()) { retain(savedTarget); return; }
+                if (!ownsEditor(e, current)) { retain(savedTarget, text('profiles.error.owner_changed')); return; }
+                if (root && current.configuration?.target.kind === 'project' && current.configuration.target.path === root)
+                    savedTarget.observed = current.configuration;
+                if (root ? !matchesProject(current, root, root, profile.id) : !matchesProfile(current, profile.id)) {
+                    retain(savedTarget); return;
+                }
+                if (semantic(current.draft.display) !== semantic(profile.display)) {
+                    retain(savedTarget, text('profiles.saved_display_changed', { name })); return;
+                }
+                adoptProfile(e, current, false);
+                if (m.saveForTarget) { e.profiles = null; return; }
                 if (e.modified) saved = text('profiles.saved_with_pending', { saved });
             } else if (e.baseline.configuration && (e.baseline.configuration.target.kind !== 'profile' ||
                 m.library.profiles.some(p=>p.id===e.baseline.configuration!.profile_id))) {
                 const current = await backend.request('read', { target: e.baseline.configuration.target });
                 if (!permitted()) { complete(saved); return; }
                 if (current.configuration?.profile_id === e.baseline.configuration.profile_id &&
-                    JSON.stringify(current.draft) === JSON.stringify(e.baseline.draft)) e.baseline = current;
+                    semantic(current.draft) === semantic(e.baseline.draft)) e.baseline = current;
             }
             complete(saved);
         }
@@ -331,7 +455,11 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
         const code = error instanceof BackendError ? error.code : '';
         const failure = error instanceof BackendError && error.localization ? error.localization
             : text('profiles.failed', { value: error instanceof Error ? error.message : String(error) });
-        if (savingDisplay) { e.saveFailed(code); m.cursor = 2; }
+        if (savingDisplay) {
+            e.saveFailed(code); m.cursor = 2;
+            if (e.profileDecision) { showTarget(m, failure); return; }
+        }
+        if (savedTarget) { retain(savedTarget, failure); return; }
         if (saved) {
             complete(text('profiles.saved_refresh_failed', { saved, detail: failure }));
             return;
@@ -389,19 +517,21 @@ function switchDetails(e: Editor, language: Language): string[] {
     const defaultName = t('profiles.user', language);
     const id = target.kind === 'profile' ? target.id : next.project?.profile_id;
     const source = m.library?.profiles.find(profile => profile.id === next.from)?.name;
-    const name = m.library?.profiles.find(profile => profile.id === id)?.name ?? defaultName;
+    const name = next.reviewedName ?? m.library?.profiles.find(profile => profile.id === id)?.name ?? defaultName;
     const currentRoots = current?.shared_projects ?? [];
-    const nextRoots = projectRoots(m, id);
+    const count = next.sharedCount ?? projectRoots(m, id).length;
     return [
-        t('profiles.switch_from', language, { name: current?.profile_name ?? defaultName, count: currentRoots.length }),
-        t('profiles.switch_to', language, { name, count: nextRoots.length }),
+        e.profileDecision ? targetLabel(e, language) : t('profiles.switch_from', language, { name: current?.profile_name ?? defaultName, count: currentRoots.length }),
+        t('profiles.switch_to', language, { name, count }),
         ...(target.kind === 'project' ? [t('profiles.confirm_project', language, { path: target.path })] : []),
+        ...(e.profileDecision ? [t('profiles.switch_retained', language)] : []),
         ...(next.display ? [t('profiles.switch_copy_draft', language, { name: source ?? t('task.unknown', language) })] : []),
         ...(current?.project_root ? [t('profiles.switch_from_project', language, { path: current.project_root })] : []),
     ];
 }
 
-function confirmationDetails(m: ProfileManager, language: Language): { facts: string[]; roots: string[] } {
+function confirmationDetails(e: Editor, language: Language): { facts: string[]; roots: string[] } {
+    const m = e.profiles!;
     const tr = (key: string, params: Record<string, unknown> = {}) => t('profiles.' + key, language, params);
     const effect = m.confirmation;
     if (effect?.kind === 'export') return { facts: [tr('confirm_scheme', { name: effect.name }), tr('confirm_export_path', { path: effect.path }),
@@ -434,6 +564,8 @@ function confirmationDetails(m: ProfileManager, language: Language): { facts: st
         facts.push(tr('confirm_preserved_bindings', { count: roots.length }));
     } else if (m.action === 'delete') {
         facts.push(tr('confirm_delete_scope', { count: roots.length }));
+        if (e.baseline.configuration?.target.kind === 'profile' && e.baseline.configuration.profile_id === existingId)
+            facts.push(tr('confirm_delete_current'));
     } else if (m.action === 'save' || m.action === 'save_bind') {
         if (!payload.bind_path) facts.push(tr('confirm_save_scope'));
         if (existing && payload.overwrite) facts.push(tr('shared', { count: roots.length }));
@@ -444,10 +576,13 @@ function confirmationDetails(m: ProfileManager, language: Language): { facts: st
 function profileDecisionView(e: Editor, language: Language, width: number, height: number, key?: string) {
     const m = e.profiles!;
     const dirty = m.page === 'dirty';
-    const confirmation = dirty ? { facts: switchDetails(e, language), roots: [] } : confirmationDetails(m, language);
+    const decision = m.page === 'target' ? e.profileDecision : null;
+    const confirmation = decision ? { facts: targetFacts(decision, language), roots: [] }
+        : dirty ? { facts: switchDetails(e, language), roots: [] } : confirmationDetails(e, language);
     const overwrite = m.confirmation?.kind === 'mutation' && m.confirmation.payload.overwrite || m.confirmation?.kind === 'export' && m.confirmation.overwrite;
-    const choices = dirty ? ['profiles.save', 'profiles.discard', 'profiles.cancel']
-        : [overwrite ? 'profiles.confirm_replace' : 'profiles.confirm_action.' + (m.action ?? 'export'), 'profiles.cancel'];
+    const choices = decision ? (m.library ? targetOptions(decision) : targetOptions(decision).slice(0, 1)).map(option => renderMessage(option.label, language))
+        : (dirty ? e.profileDecision ? ['profiles.discard_display', 'profiles.cancel'] : ['profiles.save', 'profiles.discard', 'profiles.cancel']
+            : [overwrite ? 'profiles.confirm_replace' : 'profiles.confirm_action.' + (m.action ?? 'export'), 'profiles.cancel']).map(choice => t(choice, language));
     const message = m.message && renderMessage(m.message, language);
     const facts = confirmationFacts((message && m.message?.key !== 'profiles.overwrite'
         ? [message, ...confirmation.facts] : confirmation.facts).map(value => profileRow(value)), width);
@@ -455,7 +590,7 @@ function profileDecisionView(e: Editor, language: Language, width: number, heigh
     const space = Math.max(0, height - choices.length);
     const showPosition = space >= 4 && facts.length + more.length > space;
     const page = itemDetailWindow([...facts, ...more], m.detailScroll, space - Number(showPosition), key);
-    const actions = choices.map((choice, index) => profileRow(clip(t(choice, language), width), index === m.cursor && !m.uncertain));
+    const actions = choices.map((choice, index) => profileRow(clip(choice, width), index === m.cursor && !m.uncertain));
     const visibleActions = actions.length <= height ? actions : [actions[m.cursor]!];
     return { start: page.start, rows: [
         ...page.rows.slice(0, space), ...(showPosition ? [profileRow(page.summary)] : []), ...visibleActions,
@@ -465,7 +600,7 @@ function profileDecisionView(e: Editor, language: Language, width: number, heigh
 export function profilesView(e: Editor, language: Language, width: number, height: number): ProfileRow[] {
     const m = e.profiles!;
     if (m.page === 'form') return profileFormView(m, language, width, height).rows;
-    if (m.page === 'confirm' || m.page === 'dirty') return profileDecisionView(e, language, width, height).rows;
+    if (m.page === 'confirm' || m.page === 'dirty' || m.page === 'target') return profileDecisionView(e, language, width, height).rows;
     const tr = (key: string, params: Record<string, unknown> = {}) => t('profiles.' + key, language, params);
     const lines = m.message ? wrapItemDetailRows([{ kind: 'body', text: renderMessage(m.message, language) }], width)
         .map(row => profileRow(row.text)).slice(0, Math.max(1, height - 1)) : [];

@@ -11,15 +11,17 @@ export function isScenario(value: unknown): value is PreviewScenario { return ty
 export function previewWidth(available: number, requested: string): number { return Math.max(2, Math.min(available, requested === 'auto' ? available : Number(requested))); }
 export function cyclePreview<T>(values: readonly T[], value: T, delta: number): T { return values[(values.indexOf(value) + delta + values.length) % values.length]!; }
 
-type PreviewViewport = `${'editor' | 'quick' | 'import'}:${Scope}`;
+type PreviewViewport = `${'editor' | 'quick' | 'import' | 'groups'}:${Scope}`;
 export type PreviewOffsets = Partial<Record<PreviewViewport, number>>;
 
 export function previewScope(editor: Editor): Scope {
-    return editor.quick?.previewScope ?? editor.review?.previewScope ?? editor.detail?.scope ?? (editor.page === 'subagents' ? 'subagent' : 'main');
+    return editor.quick?.previewScope ?? editor.review?.previewScope ?? editor.groupManager?.scope ??
+        editor.detail?.scope ?? (editor.page === 'subagents' ? 'subagent' : 'main');
 }
 
 function previewViewport(editor: Editor): PreviewViewport {
-    return `${editor.quick ? 'quick' : editor.review ? 'import' : 'editor'}:${previewScope(editor)}`;
+    const page = editor.quick ? 'quick' : editor.review ? 'import' : editor.groupManager ? 'groups' : 'editor';
+    return `${page}:${previewScope(editor)}`;
 }
 
 export function setPreviewScenario(editor: Editor, scenario: PreviewScenario): void {
