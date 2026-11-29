@@ -70,10 +70,10 @@ export async function agentRowCommand(args: readonly string[], defaultDirectory?
                 confirmation = confirmAgentRowBatch(target, identity, batch.revision);
             } catch (error) {
                 if (!(error instanceof FileLockBusyError)) throw error;
-                // Publishing a ticket is optional. Verify the route, receipt and
-                // reviewed inputs again before returning this frame without it.
-                if (agentRowAccess(target, identity, verification, batch.revision) !== mode) return PASS;
             }
+            // Ticketless frames still require the authority and inputs reviewed
+            // before rendering, even if the write lock was acquired.
+            if (!confirmation && agentRowAccess(target, identity, verification, batch.revision) !== mode) return PASS;
         }
         if (!confirmation) return response + '\n';
         const confirmed = JSON.stringify({ ...result, confirmation }) + '\n';

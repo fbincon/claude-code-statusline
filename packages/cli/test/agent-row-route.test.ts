@@ -199,8 +199,8 @@ async function proofBatch(f: ReturnType<typeof fixture>, afterReview?: readonly 
     ] };
     const env: NodeJS.ProcessEnv = { ...process.env, HOME: f.dir, USERPROFILE: f.dir, CLAUDE_CONFIG_DIR: f.dir };
     if (afterReview) {
-        const [target, bytes] = afterReview, pending = join(f.dir, 'replacement');
-        f.io.write(pending, bytes);
+        const [target, bytes] = afterReview, replacement = join(f.dir, 'replacement');
+        f.io.write(replacement, bytes);
         // The first lookup of admin.lock happens after the batch's final
         // read-only access check. Replace one file at that exact boundary.
         const hook = `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
@@ -208,7 +208,7 @@ async function proofBatch(f: ReturnType<typeof fixture>, afterReview?: readonly 
             fs.lstatSync = (path, ...args) => {
                 if (path === ${JSON.stringify(adminLock(f.dir))}) {
                     fs.lstatSync = lstat; syncBuiltinESMExports();
-                    fs.renameSync(${JSON.stringify(pending)}, ${JSON.stringify(target)});
+                    fs.renameSync(${JSON.stringify(replacement)}, ${JSON.stringify(target)});
                 }
                 return lstat(path, ...args);
             };
@@ -250,29 +250,42 @@ for (const mode of ['mod', 'standby'] as const)
             assert.equal(f.settings().subagentStatusLine, undefined);
         });
 
-test('confirmation contention never reuses an invalidated AgentRow review', async t => {
+for (const held of [true, false])
+    test(`ticketless AgentRow batches never reuse an invalidated review (${held ? 'held' : 'available'} lock)`, async t => {
+        const f = fixture(t, false), evidence = join(f.dir, AGENT_ROW_EVIDENCE_FILE);
+        const display = proofDisplay(), settings = f.settings();
+        f.io.write(f.displayPath, jsonBytes(display));
+        assert.equal(agentRowLoaded(f.dir, f.identity), 'mod');
+        const original = readFileSync(evidence);
+        const invalidations = [
+            [f.displayPath, jsonBytes({ ...display, subagents: { ...display.subagents, enabled: false } })],
+            [f.settingsPath, jsonBytes({ ...settings, enabledPlugins: { [AGENT_ROWS.plugin]: false } })],
+            [f.settingsPath, jsonBytes({ ...settings, subagentStatusLine: { type: 'command', command: 'third-party' } })],
+            [evidence, Buffer.from('{corrupt')],
+            [evidence, jsonBytes({ ...JSON.parse(original.toString()), sessions: [] })],
+        ] as const;
+        const release = held ? lock(adminLock(f.dir)) : undefined;
+        try {
+            for (const [target, bytes] of invalidations) {
+                const before = readFileSync(target);
+                assert.deepEqual(await proofBatch(f, [target, bytes]), { protocol: 1, mode: 'pass', rows: [] });
+                assert.deepEqual(readFileSync(target), bytes);
+                f.io.write(target, before);
+            }
+            assert.deepEqual(readFileSync(evidence), original);
+        } finally { release?.(); }
+    });
+
+test('an AgentRow batch still draws if the same session is verified during confirmation', async t => {
     const f = fixture(t, false), evidence = join(f.dir, AGENT_ROW_EVIDENCE_FILE);
-    const display = proofDisplay(), settings = f.settings();
-    f.io.write(f.displayPath, jsonBytes(display));
+    f.io.write(f.displayPath, jsonBytes(proofDisplay()));
     assert.equal(agentRowLoaded(f.dir, f.identity), 'mod');
-    const original = readFileSync(evidence);
-    const invalidations = [
-        [f.displayPath, jsonBytes({ ...display, subagents: { ...display.subagents, enabled: false } })],
-        [f.settingsPath, jsonBytes({ ...settings, enabledPlugins: { [AGENT_ROWS.plugin]: false } })],
-        [f.settingsPath, jsonBytes({ ...settings, subagentStatusLine: { type: 'command', command: 'third-party' } })],
-        [evidence, Buffer.from('{corrupt')],
-        [evidence, jsonBytes({ ...JSON.parse(original.toString()), sessions: [] })],
-    ] as const;
-    const release = lock(adminLock(f.dir));
-    try {
-        for (const [target, bytes] of invalidations) {
-            const before = readFileSync(target);
-            assert.deepEqual(await proofBatch(f, [target, bytes]), { protocol: 1, mode: 'pass', rows: [] });
-            assert.deepEqual(readFileSync(target), bytes);
-            f.io.write(target, before);
-        }
-        assert.deepEqual(readFileSync(evidence), original);
-    } finally { release(); }
+    const current = JSON.parse(readFileSync(evidence, 'utf8'));
+    const row = current.sessions[0];
+    row.verifiedAt = row.loadedAt;
+    const verified = jsonBytes(current);
+    assert.deepEqual(await proofBatch(f, [evidence, verified]), { protocol: 1, mode: 'mod', rows: proofRows });
+    assert.deepEqual(readFileSync(evidence), verified);
 });
 
 test('expired tickets cannot promote a row, and a resumed session rechecks the staged resources', t => {
