@@ -89761,6 +89761,37 @@
       },
       "review": "Reviewed the frozen English and Simplified Chinese sources against the current UI in each locale. Checked the display draft and instance actions, profile targets and bindings, source observations and authorization, package recovery and literal CLI tokens, named placeholders and compact hints.",
       "validated_inputs_sha256": "5c0cab626aa7fa5ed6bcb88d1c99ed3ae2d3e89cb0667d99b4512835db76f50a"
+    },
+    "4cfd24da03e61dc4e561eae92ebaf0153cdd6d3d58ccdaa96111fffd7250ea2b": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "ja": {
+          "catalog.search.no_types": {
+            "source": "31a6fe36584d8e3d8dcba6a4e5797e70238d9a81855d3d6e3c22b8abaf99be71",
+            "translation": "8d96861870acd5845b6dc76d7adeb2afa5270005d40a8a54e4f984c7e369c8ce"
+          },
+          "composition.picker_instances": {
+            "source": "f99aae9cb95f8dd417366f508f83b91f3ecfa648a45329889e1c4f7914a975e8",
+            "translation": "581f3f2f2b83f5c6d9e925492c2369b13fd76af0b3765e4205400b8e3ad207c5"
+          }
+        }
+      },
+      "review": "Checked the Japanese instance heading and empty-result status in the official Native 32-column pane. The status now starts with the absence of results and keeps the existing category term.",
+      "validated_inputs_sha256": "3d549160aeb7b9979db79adad3bb5e1ddbb21db7fea79b18380660217ffdf7a0"
     }
   }
 }

@@ -35844,6 +35844,24 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "catalog.search.no_types": [
+        {
+          "source": "31a6fe36584d8e3d8dcba6a4e5797e70238d9a81855d3d6e3c22b8abaf99be71",
+          "translation": "e9e8fb34ceb5d03c6c780ccd66909d8ce51ec85630cbf7522fc44572f9738e6e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "composition.picker_instances": [
+        {
+          "source": "f99aae9cb95f8dd417366f508f83b91f3ecfa648a45329889e1c4f7914a975e8",
+          "translation": "6fbb7cdaf452ec0bfec44d7c81c7b698701fc17ce1750fefe28d9e67ff48badc",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
       ]
     },
     "ko": {
