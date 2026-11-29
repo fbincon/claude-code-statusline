@@ -650,6 +650,8 @@ claude-statusline source diagnose ID [--offset N] [--project PATH] [--session ID
 
 创建与编辑均保存为停用状态；启用需要所审查的精确修订。刷新默认等待，失败或取消返回退出码 2。导入不能授权或自动绑定本机数据源。
 
+`source bind` 允许 `external-value` 绑定 JSON 或命令来源，允许 `github-pr` 和 `github-ci` 绑定 GitHub 来源。修复已有不兼容引用时，可在显示编辑器中解除组件绑定，或改绑兼容来源。[配置与修复来源](../EXTENSIONS.zh-CN.md#使用两个编辑器配置)
+
 GitHub 定义中的 `settings.branch: null` 表示跟随指定工作树的当前检出分支。`source add` 省略 `branch` 时采用该默认值。`source edit` 要求显式填写 `branch`。字符串表示固定的 PR 源分支，按 `settings.pr` 编号选择 PR 时必填。分支不匹配时，`source diagnose --json` 的 `view.reason` 为 `branch_mismatch`，分支名称见 `view.fields.configured_branch` 和 `view.fields.current_branch`。
 
 ### 来源绑定维护

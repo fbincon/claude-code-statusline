@@ -243,6 +243,10 @@ export function parseObservation(raw: unknown, source: SourceDefinition, context
 export function observationAt(entry: SourceObservation | null, at: number): SourceObservation | null {
     return entry?.observed_at !== null && entry?.observed_at !== undefined && Date.parse(entry.observed_at) <= at ? entry : null;
 }
+export function incompatibleSourceView(source: SourceDefinition): SourceView {
+    return { source_id: source.id, name: source.name, state: 'unsupported', reason: 'binding',
+        observed_at: null, freshness: 'unknown', value: null, unit: null };
+}
 export function sourceView(source: SourceDefinition | undefined, context: SourceContext, current: SourceObservation | null, good: SourceObservation | null, now: number, historicalAt?: number): SourceView {
     const result: SourceView = { source_id: source?.id ?? null, name: source?.name ?? '', state: 'unbound', reason: 'unbound', observed_at: null, freshness: 'unknown', value: null, unit: null };
     if (!source)

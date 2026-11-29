@@ -32,9 +32,15 @@ evidence is in the [delivery record](history/deliveries/extensions.md#extension-
   jobs, revision checks, observation cache and GitHub provider. Jobs have one
   exclusive execution claim, a deadline, cancellation state and a source revision.
   No renderer launches a provider refresh. Local JSON rendering can maintain its
-  private last-known-value cache; diagnosis reads without publishing that cache.
+  private last-known-value cache. Concurrent JSON producers recheck the
+  publication under a local lock before merging a result. A competing
+  publication can trigger a fresh sample. Provider-supplied observation time
+  still controls freshness. Diagnosis reads without publishing the cache.
 - The shared source manager drives both editors. Frontends adapt rendering and
   transport only. Source persistence is separate from display Save and host Apply.
+  Binding checks share the component/source type matrix. Saved incompatible
+  references remain editable and resolve to an unsupported binding during
+  rendering and display diagnosis.
 - Link targets remain attached to styled grapheme units and preview spans.
   Clipping/wrapping reconstructs closed OSC 8 ranges; separators and decorations
   do not inherit the preceding target. External input never supplies raw controls.

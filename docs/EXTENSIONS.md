@@ -73,6 +73,12 @@ the terminal editor, or S to save and continue in the Client. A disabled source
 still needs enablement to supply a value. Source registration and permissions
 are saved independently of the display draft.
 
+Both editors and `source bind` accept JSON and command sources for
+`external-value`, and GitHub sources for the main-line `github-pr` and
+`github-ci` components. A saved reference with an unsupported pairing stays
+available for repair. Open its display target in an editor, clear the component
+binding or choose a compatible source, then save.
+
 **Refresh now** starts or joins one bounded job for an enabled source. Both
 editors follow its progress while its actions, observation details, or saved
 checks are open. They check the same job ID and read the published observation
@@ -138,9 +144,9 @@ must match the registered source and current context.
 
 Only selected, enabled JSON sources are read during rendering. Duplicate
 instances share an observation within the frame. Missing observation time means
-unknown freshness; file modification time is not substituted. Successful values
-are cached locally so a later read failure can retain the value with an explicit
-error marker. Disabling a source stops subsequent external reads.
+unknown freshness. A read failure can show the most recently published valid
+value with an explicit error marker. Concurrent readers preserve that cache
+publication order. Disabling a source stops subsequent external reads.
 
 <a id="github-pr-and-ci"></a>
 
