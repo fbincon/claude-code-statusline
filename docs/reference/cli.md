@@ -654,6 +654,8 @@ Interrupting a waiting refresh releases only that CLI consumer; other consumers/
 
 Add/edit save a disabled source; enable requires the exact reviewed revision. Refresh waits by default; failed or cancelled jobs return exit code 2. Imports cannot authorize or automatically bind local sources.
 
+`source bind` accepts JSON or command sources for `external-value` and GitHub sources for `github-pr` or `github-ci`. Use the display editor to clear an incompatible saved component reference, or bind it to a compatible source. [Source setup and repair](../EXTENSIONS.md#configure-with-either-editor)
+
 For GitHub definitions, `settings.branch: null` follows the checked-out branch of the configured worktree. Omitting `branch` on `source add` uses this default. `source edit` requires an explicit `branch`. A string selects a fixed PR head branch, which is required when `settings.pr` specifies a number. For a fixed-branch mismatch, `source diagnose --json` reports `view.reason` as `branch_mismatch` and the names in `view.fields.configured_branch` and `view.fields.current_branch`.
 
 ### Source binding maintenance
