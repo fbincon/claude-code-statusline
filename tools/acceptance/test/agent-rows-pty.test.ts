@@ -38,6 +38,27 @@ test('the PTY oracle distinguishes a candidate body and its configured colour fr
     assert(matchRows(visibleRows(screen.buffer).slice(2), { appearance: 'foreign', count: 1 }));
 });
 
+test('the PTY oracle accepts a cursor-positioned space and still checks every visible name letter', () => {
+    const colour = '\x1b[1;38;2;20;175;210m', reset = '\x1b[0m';
+    const compressed = '\x1b[3G◯\x1b[5G' + colour + 'General\x1b[13GPurpose' + reset + ' · 核验甲\r\n';
+    const scan = (second: string) => {
+        const screen = new Capture(100, 10);
+        screen.feed(compressed + second);
+        return visibleRows(screen.buffer);
+    };
+    const custom = scan(compressed.replace('甲', '乙'));
+    assert.deepEqual(custom.map(row => row.body), ['General Purpose · 核验甲', 'General Purpose · 核验乙']);
+    assert(matchRows(custom, { appearance: 'custom', count: 2 }));
+    const mixed = scan('◯ general-purpose  核验乙');
+    assert(!matchRows(mixed, { appearance: 'custom', count: 2 }));
+    assert(matchRows(mixed.slice(1), { appearance: 'default', count: 1 }));
+    const foreign = scan('◯ FOREIGN-ROW 核验乙');
+    assert(!matchRows(foreign, { appearance: 'custom', count: 2 }));
+    assert(matchRows(foreign.slice(1), { appearance: 'foreign', count: 1 }));
+    const wrongColour = scan('◯ ' + colour + 'General ' + reset + 'P' + colour + 'urpose' + reset + ' · 核验乙');
+    assert(!matchRows(wrongColour, { appearance: 'custom', count: 2 }));
+});
+
 test('the visual comparison measures background, bold and separate colours on wide graphemes', () => {
     const screen = new Capture(80, 4);
     screen.feed('◯ \x1b[1;38;2;20;175;210;48;2;49;42;112mGeneral Purpose\x1b[0m · ' +
