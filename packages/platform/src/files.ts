@@ -8,7 +8,7 @@ export class FileChangedError extends Error {
 }
 
 export class FileLockBusyError extends Error {
-  constructor() { super('File lock is busy'); this.name = 'FileLockBusyError'; }
+  constructor(message = 'File lock is busy') { super(message); this.name = 'FileLockBusyError'; }
 }
 
 type FileIdentity = Pick<fs.BigIntStats, 'dev' | 'ino'>;
@@ -109,7 +109,9 @@ function acquire(path: string, nonBlocking: boolean, readOnly?: FileIdentity): (
       const flags = (readOnly ? 0 : 2) | (nonBlocking ? 1 : 0);
       if (!k.func('bool LockFileEx(void *handle, uint32_t flags, uint32_t reserved, uint32_t low, uint32_t high, _Inout_ void *overlapped)')(h, flags, 0, 1, 0, Buffer.alloc(32))) {
         const error = winError('LockFileEx');
-        if (readOnly && (error as { winerror?: number }).winerror === 33) throw new FileLockBusyError();
+        const winerror = (error as { winerror?: number }).winerror;
+        if (nonBlocking && winerror === 33)
+          throw readOnly ? new FileLockBusyError() : Object.assign(new FileLockBusyError(error.message), { winerror });
         throw error;
       }
       return close;
@@ -125,7 +127,8 @@ function acquire(path: string, nonBlocking: boolean, readOnly?: FileIdentity): (
     const flock = nativeFunction(process.platform === 'darwin' ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6', 'int flock(int fd, int op)');
     if (flock(fd, (readOnly ? 1 : 2) | (nonBlocking ? 4 : 0))) {
       const api = nativeApi();
-      if (readOnly && api.errno() === api.os.errno.EWOULDBLOCK) throw new FileLockBusyError();
+      if (nonBlocking && api.errno() === api.os.errno.EWOULDBLOCK)
+        throw new FileLockBusyError(readOnly ? undefined : 'flock failed');
       throw new Error('flock failed');
     }
     return () => fs.closeSync(fd);

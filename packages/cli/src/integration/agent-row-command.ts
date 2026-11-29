@@ -3,7 +3,7 @@ import { isSchema } from '@fbincon/statusline-core/config/validation';
 import { decode } from '@fbincon/statusline-core/json';
 import { object } from '@fbincon/statusline-core/runtime/values';
 import { expandUser, resolvedPath } from '@fbincon/statusline-platform/commands';
-import { isLinkOrReparse } from '@fbincon/statusline-platform/files';
+import { FileLockBusyError, isLinkOrReparse } from '@fbincon/statusline-platform/files';
 import { readLimitedInput } from '@fbincon/statusline-platform/input';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { AGENT_ROW_PROTOCOL_BYTES, retainedAgentRowInputs } from './agent-row-inputs.js';
@@ -64,8 +64,17 @@ export async function agentRowCommand(args: readonly string[], defaultDirectory?
         const result = { protocol: 1, mode, rows, reuse };
         const response = JSON.stringify(result);
         if (Buffer.byteLength(response) + 1 > AGENT_ROW_PROTOCOL_BYTES) return unavailable();
-        const confirmation = batch.revision && applicable
-            ? confirmAgentRowBatch(target, identity, batch.revision) : undefined;
+        let confirmation: string | undefined;
+        if (batch.revision && applicable) {
+            try {
+                confirmation = confirmAgentRowBatch(target, identity, batch.revision);
+            } catch (error) {
+                if (!(error instanceof FileLockBusyError)) throw error;
+                // Publishing a ticket is optional. Verify the route, receipt and
+                // reviewed inputs again before returning this frame without it.
+                if (agentRowAccess(target, identity, verification, batch.revision) !== mode) return PASS;
+            }
+        }
         if (!confirmation) return response + '\n';
         const confirmed = JSON.stringify({ ...result, confirmation }) + '\n';
         return Buffer.byteLength(confirmed) <= AGENT_ROW_PROTOCOL_BYTES ? confirmed : response + '\n';

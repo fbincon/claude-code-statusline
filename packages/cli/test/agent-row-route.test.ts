@@ -6,6 +6,7 @@ import { chmodSync, existsSync, readdirSync, readFileSync, statSync } from 'node
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
+import { lock } from '@fbincon/statusline-platform/files';
 import { revision } from '@fbincon/statusline-platform/hash';
 import { run } from '@fbincon/statusline-platform/launch';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
@@ -185,6 +186,93 @@ test('two live sessions racing to confirm produce just one settings transaction'
     assert.equal(readAgentRowRoute(f.dir)?.mode,'mod');
     assert.deepEqual(pending(f.dir),[]);
     assert.equal(readdirSync(join(f.dir,'backups/statusline')).filter(name => name.startsWith('cli-agent-row-handoff-')).length,1);
+});
+
+const proofRows = [{ id: 'a', body: 'Alpha' }, { id: 'b', body: '' }];
+const proofDisplay = () => agentConfig(['name'], { row_limit: 1 });
+const adminLock = (directory: string) => join(directory, 'statusline_runtime', 'admin.lock');
+
+async function proofBatch(f: ReturnType<typeof fixture>, afterReview?: readonly [string, Buffer]) {
+    const data = { ...f.identity, protocol: 1, columns: 80, tasks: [
+        { id: 'a', name: 'Alpha', status: 'running', _row_columns: 80 },
+        { id: 'b', name: 'Bravo', status: 'running', _row_columns: 80 },
+    ] };
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: f.dir, USERPROFILE: f.dir, CLAUDE_CONFIG_DIR: f.dir };
+    if (afterReview) {
+        const [target, bytes] = afterReview, pending = join(f.dir, 'replacement');
+        f.io.write(pending, bytes);
+        // The first lookup of admin.lock happens after the batch's final
+        // read-only access check. Replace one file at that exact boundary.
+        const hook = `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
+            const lstat = fs.lstatSync;
+            fs.lstatSync = (path, ...args) => {
+                if (path === ${JSON.stringify(adminLock(f.dir))}) {
+                    fs.lstatSync = lstat; syncBuiltinESMExports();
+                    fs.renameSync(${JSON.stringify(pending)}, ${JSON.stringify(target)});
+                }
+                return lstat(path, ...args);
+            };
+            syncBuiltinESMExports();`;
+        env.NODE_OPTIONS = `--import=data:text/javascript;base64,${Buffer.from(hook).toString('base64')}`;
+    }
+    const response = await run(f.launch, ['render-subagents', '--agent-row-batch', '--config-dir', f.dir], JSON.stringify(data), 15_000, env, f.dir);
+    assert.equal(response.timedOut, false);
+    assert.equal(response.code, 0, response.stderr);
+    assert.equal(response.stderr, '');
+    return JSON.parse(response.stdout);
+}
+
+for (const mode of ['mod', 'standby'] as const)
+    for (const hasTicket of [false, true])
+        test(`optional AgentRow confirmation contention preserves valid bodies and hidden rows (${mode}, ${hasTicket ? 'existing' : 'first'} ticket)`, async t => {
+            const f = fixture(t, mode === 'standby'), evidence = join(f.dir, AGENT_ROW_EVIDENCE_FILE);
+            f.io.write(f.displayPath, jsonBytes(proofDisplay()));
+            assert.equal(agentRowLoaded(f.dir, f.identity), mode);
+            if (hasTicket) {
+                const drawn = await proofBatch(f);
+                assert.equal(drawn.mode, mode);
+                assert.deepEqual(drawn.rows, proofRows);
+                assert.match(drawn.confirmation, /^[0-9a-f-]{36}$/u);
+            }
+            const original = { bytes: readFileSync(evidence), mode: statSync(evidence).mode };
+            const settings = f.settings(), route = readAgentRowRoute(f.dir);
+            const release = lock(adminLock(f.dir));
+            try {
+                const reply = await proofBatch(f);
+                assert.deepEqual(reply, { protocol: 1, mode, rows: proofRows });
+                assert.deepEqual({ bytes: readFileSync(evidence), mode: statSync(evidence).mode }, original);
+                assert.deepEqual(f.settings(), settings);
+                assert.deepEqual(readAgentRowRoute(f.dir), route);
+            } finally { release(); }
+            const retry = await proofBatch(f);
+            assert.equal(retry.mode, mode);
+            assert.equal(agentRowReady(f.dir, f.identity, retry.confirmation), 'mod');
+            assert.equal(f.settings().subagentStatusLine, undefined);
+        });
+
+test('confirmation contention never reuses an invalidated AgentRow review', async t => {
+    const f = fixture(t, false), evidence = join(f.dir, AGENT_ROW_EVIDENCE_FILE);
+    const display = proofDisplay(), settings = f.settings();
+    f.io.write(f.displayPath, jsonBytes(display));
+    assert.equal(agentRowLoaded(f.dir, f.identity), 'mod');
+    const original = readFileSync(evidence);
+    const invalidations = [
+        [f.displayPath, jsonBytes({ ...display, subagents: { ...display.subagents, enabled: false } })],
+        [f.settingsPath, jsonBytes({ ...settings, enabledPlugins: { [AGENT_ROWS.plugin]: false } })],
+        [f.settingsPath, jsonBytes({ ...settings, subagentStatusLine: { type: 'command', command: 'third-party' } })],
+        [evidence, Buffer.from('{corrupt')],
+        [evidence, jsonBytes({ ...JSON.parse(original.toString()), sessions: [] })],
+    ] as const;
+    const release = lock(adminLock(f.dir));
+    try {
+        for (const [target, bytes] of invalidations) {
+            const before = readFileSync(target);
+            assert.deepEqual(await proofBatch(f, [target, bytes]), { protocol: 1, mode: 'pass', rows: [] });
+            assert.deepEqual(readFileSync(target), bytes);
+            f.io.write(target, before);
+        }
+        assert.deepEqual(readFileSync(evidence), original);
+    } finally { release(); }
 });
 
 test('expired tickets cannot promote a row, and a resumed session rechecks the staged resources', t => {
