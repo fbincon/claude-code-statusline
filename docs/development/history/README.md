@@ -22,6 +22,7 @@ Current guides live under [`docs/development`](../). This directory owns frozen 
 | --- | --- |
 | Editor usability | [Editor save targets and feedback](deliveries/editor-save-targets.md) · [Native and external editor usability](deliveries/editor-usability.md) |
 | v3.17.0 AgentRow and editors | [AgentRow and editor delivery](deliveries/v3-17-0.md#final-release) |
+| v3.18.0 languages | [Language readiness](deliveries/v3-18-0-language-readiness.md) |
 | Subagent row compatibility | [AgentRow and legacy subagent rows](deliveries/agent-row-compatibility.md) · [Stable subagent rows](deliveries/subagent-row-stability.md) · [Session confirmation contention](deliveries/subagent-row-confirmation.md) |
 | Editor shortcuts | [Shortcut toolbar and fixed details](deliveries/editor-shortcut-toolbar.md) · [Version and shortcut panels](deliveries/editor-panel-layout.md) · [Item format and shortcut hints](deliveries/editor-hint-clarity.md) · [Custom shortcuts in both editors](deliveries/editor-shortcuts.md) · [Shortcut reliability](deliveries/editor-shortcut-reliability.md) · [Component list shortcuts](deliveries/editor-list-shortcuts.md) · [Terminal Settings shortcuts](deliveries/terminal-settings-shortcuts.md) · [Shortcut correctness and committed saves](deliveries/editor-shortcut-correctness.md) |
 | Editor text input | [In-place input caret in both editors](deliveries/editor-input-caret.md) · [Search navigation in both editors](deliveries/editor-search-navigation.md) |
