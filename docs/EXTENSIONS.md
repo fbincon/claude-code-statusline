@@ -54,7 +54,8 @@ use the default `/value` pointer. Tab or Enter advances between fields. Use the
 source form's save shortcut (Ctrl+S by default) to save the source as disabled.
 Command arguments use a JSON array and input mappings use a JSON object.
 
-The source's action page shows its name, type and enablement. Select **Review and
+Use the source ID in the list and on the action page to distinguish sources with
+the same name, type and enablement. Select **Review and
 enable** for a disabled source. Review the resolved file or program path, GitHub
 repository or command arguments and input mappings, and who can use the source.
 Scroll for the complete details. Enter saves permission for that exact revision.
@@ -63,10 +64,14 @@ command or GitHub request. Automatic policies have a [separate review](#automati
 
 Add an `external-value`, `github-pr` or `github-ci` component through the existing
 Main/Subagents picker. **Bind to a component** selects an existing compatible
-instance. **Unbind component** removes a reference from the display draft.
-Both changes need the usual display **Save**. A binding to a disabled source also
-needs source enablement before it can provide a value. Separately saved source
-definitions and permissions persist if you discard the display draft.
+instance in the source's project, session or agent scope. If a compatible
+component already exists, check the scope shown before adding another.
+Binding creates or reuses a local registry mapping. **Unbind component** removes
+the reference from the display draft. On the success page, press the displayed
+**Save** key to write the component change. The default is Ctrl+S to save and exit
+the terminal editor, or S to save and continue in the Client. A disabled source
+still needs enablement to supply a value. Source registration and permissions
+are saved independently of the display draft.
 
 **Refresh now** starts or joins one bounded job for an enabled source. Both
 editors follow its progress while its actions, observation details, or saved
@@ -304,7 +309,7 @@ Manual refresh is always explicit. Automatic refresh is reviewed separately for 
 
 ### Automatic GitHub refresh
 
-After **Review and enable**, select **Review automatic refresh** in either editor. Review the source identity and interval; ←/→ adjusts it by 60 seconds and Enter saves the local policy. Escape discards the pending choices. The default follows source expiration, clamped to 60–86400 seconds. CLI accepts any integer in that range:
+After **Review and enable**, select **Review automatic refresh** in either editor. Compare the saved switch and interval with the proposed values, which remain visible while you page through the review. A source with no saved policy shows a proposed default interval. Use ←/→ to change it by 60 seconds. Enter saves the local policy and Ctrl+G cancels the edit. The default follows source expiration, clamped to 60–86400 seconds. The CLI accepts any integer in that range.
 
 ```bash
 claude-statusline source review forge --json
@@ -392,12 +397,12 @@ also depends on Claude Code and the terminal, as explained in the
 
 ### Readable operations and saved check details
 
-**Inspect observations** opens the value, freshness and latest refresh outcome
-for the selected context before the details. A recent successful value can stay
-visible within its TTL after a failed attempt. The latest failure is shown
-alongside it. A JSON value without an observation timestamp has unknown
-freshness. **Advanced JSON details** and `source diagnose ID --json` expose
-the structured report.
+**Inspect observations** shows the outcome of the latest refresh for the
+selected context. If an attempt cannot read a new value, check its reason and
+finish time. A retained value is labeled with the previous successful
+observation's time and freshness. A JSON value without an observation timestamp
+has unknown freshness. **Advanced JSON details** and
+`source diagnose ID --json` expose the structured report.
 
 GitHub check details retain observed names, state and validated HTTP(S) links, repository, branch, HEAD and capture time. Arrow keys paginate saved observations in groups of sixteen. Opening a page never queries GitHub. Unknown, missing, cancelled, skipped and expired checks keep their meanings; retained details from an earlier success retain their original time.
 

@@ -20,7 +20,9 @@ import { DEVELOPMENT_CONTENT_PATHS, DOCUMENT_CONTENT_PATHS } from './impact-docu
 import { developmentFacts, sourceReader, type SourceReader } from './docs-source-facts.js';
 import { checkInterfaceVersions, checkNpmScripts, documentationProse, NUMBER, numericClaims } from './docs-markdown.js';
 import { OPTIONS } from '@fbincon/statusline-cli/config/operations';
+import { parseAdministration } from '@fbincon/statusline-cli/integration/arguments';
 import { AGENT_ROWS, NATIVE } from '@fbincon/statusline-cli/integration/model';
+import { splitCommand } from '@fbincon/statusline-platform/commands';
 import { DEADLINE_SECONDS, HOOK_TIMEOUT_SECONDS } from '@fbincon/statusline-platform/terminal/bridge';
 import { ACTIVE_REFRESH_MS, IDLE_REFRESH_MS, MAX_REFRESH_BACKOFF_MS } from '@fbincon/statusline-tui/foreground-refresh';
 import { MIN_COLUMNS, MIN_ROWS } from '@fbincon/statusline-tui/layout';
@@ -40,6 +42,14 @@ export function example(markdown: string, id: string, language: string): string 
     const match = tail.match(/^\n(?:[ \t]*\n)*```([^\n]+)\n([\s\S]*?)\n```(?:\n|$)/u);
     assert(match && match[1] === language, `Missing ${language} fence for ${id}`);
     return match[2]!;
+}
+export function setupReplacementPreview(markdown: string): string[] {
+    const tokens = splitCommand(example(markdown, 'setup-replacement-preview', 'sh'));
+    assert(tokens && tokens[0] === 'claude-statusline', 'Expected a CLI replacement preview');
+    const [, command, ...flags] = tokens;
+    assert.equal(command, 'install', 'Replacement preview must use the install command');
+    assert.deepEqual(parseAdministration(command, flags), { force: true, dryRun: true, directory: '/path with spaces/claude' });
+    return tokens.slice(1);
 }
 export function sourceExample(markdown: string, id: 'local' | 'github' | 'command') {
     const value = exampleJson(markdown, id + '-source');
@@ -233,7 +243,10 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             example(body, 'source-powershell', 'powershell');
         });
         for (const base of ['docs/COMPOSITION', 'docs/DRAFT_HISTORY']) check(base + suffix + '.md', body => { example(body, 'alignment-review', 'text'); });
-        check(`docs/SETUP${suffix}.md`, body => { example(body, 'setup-powershell', 'powershell'); });
+        check(`docs/SETUP${suffix}.md`, body => {
+            example(body, 'setup-powershell', 'powershell');
+            setupReplacementPreview(body);
+        });
         check(`docs/reference/cli${suffix}.md`, body => {
             displayExample(body);
             const shortcuts = body.split(/\r?\n/u).find(line => line.startsWith(suffix ? '| 编辑器快捷键偏好 |' : '| Editor shortcut preferences |'));

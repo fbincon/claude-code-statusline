@@ -53,6 +53,15 @@ Permission checks are read-only and cannot guarantee that a later disk write wil
 
 The final review lists the available actions first. It offers **Save display and integrate** when the integration checks pass. If integration is blocked and the display can still be saved, **Save display only** is selected and the review shows the check that blocked integration. Use PgUp/PgDn to browse the display changes and resources for the selected action. Backspace returns to the previous step and Esc cancels.
 
+If a third-party status line is active, **Save display only** keeps it in place. To see what replacing it would change, run the preview command shown in the wizard. It uses the current installation and your selected Claude configuration directory. This example uses the CLI on your PATH and a directory with spaces.
+
+<!-- docs-example: setup-replacement-preview -->
+```sh
+claude-statusline install --force --dry-run --config-dir '/path with spaces/claude'
+```
+
+Review the listed changes. To apply them, run the same installation command with `--dry-run` removed.
+
 Display save and integration are separate durable commits with backups. Display-only save works before installation and does not apply Claude host preferences. Integration reuses the existing installer and plugin recovery journal. Selecting a scheme never enables native timing or live metrics; saved opt-outs survive.
 
 Cancellation before Apply leaves display and integration unchanged. An explicitly saved UI language remains saved. If a later stage fails, the result states whether display save already completed, prints available backup locations and directs you to `doctor`/`recover`. It does not promise whole-flow rollback. Inspect pending transactions before repeating setup; concurrent changes require a fresh review.

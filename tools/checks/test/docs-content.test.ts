@@ -142,6 +142,18 @@ test('documentation examples require unique markers and strict production-compat
         assert.throws(() => example(original.replace('```text', '```sh'), 'github-workflow', 'text'));
     }
 });
+test('the setup replacement preview must target install, use dry-run and preserve its quoted directory', () => {
+    for (const suffix of ['', '.zh-CN']) {
+        const path = `docs/SETUP${suffix}.md`, original = pages.get(path)!;
+        const valid = "install --force --dry-run --config-dir '/path with spaces/claude'";
+        assert(original.includes(valid));
+        for (const invalid of [valid.replace('install', 'setup'), valid.replace(' --dry-run', ''), valid.replaceAll("'", '')]) {
+            const changed = new Map(pages);
+            changed.set(path, original.replace(valid, invalid));
+            assert(contentErrors(changed).some(error => error.startsWith(path + ':')), invalid);
+        }
+    }
+});
 test('CLI option tables reject missing, unknown and duplicate options in either language', () => {
     for (const suffix of ['', '.zh-CN']) {
         const path = `docs/reference/cli${suffix}.md`, original = pages.get(path)!.replaceAll('\r\n', '\n');

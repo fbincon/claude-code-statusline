@@ -23,7 +23,11 @@ claude-statusline configure --profile "Daily development"
 claude-statusline configure --project "/work/project"
 ```
 
-Editing a named scheme updates every project bound to it when you save. Choose **Save current display as and bind** for an independent copy. Binding confirmations identify the scheme and project path. Page Up/Down shows longer details. Confirming immediately saves the scheme and binding. Save any remaining user-level draft settings with the editor's normal Save action. Renaming retains the scheme's stable identity. Delete requires removing its project bindings first.
+Saving a named scheme updates the display used by every project bound to it. For an independent copy, choose **Save current display as and bind**. Check the scheme name and resolved project root on the confirmation page. Page Up/Down reveals long paths. Confirmation saves the display copy and its binding together. Any pending user-level host settings still need the editor's normal Save action.
+
+If another editor changes the binding before this editor reads it back, the result identifies the saved copy and the project's current target. You can keep your draft for this session, continue editing the saved copy by its stable ID, or explicitly open the project's current target. Opening the other target asks you to confirm replacing the retained display draft. Pending host settings carry over.
+
+Renaming preserves the scheme ID. Remove a scheme's project bindings before deleting it. When you delete the scheme you are editing, the confirmation opens on Cancel. Confirming deletes the saved scheme and keeps your current display in the editor with its original name and no save target. You can continue editing and save it under a new name, or choose another target and confirm discarding the retained display. Save a copy before ending the session if you want to keep it.
 
 **Use as default draft** loads a copy for review; ordinary Save activates it. The user default is an independent snapshot: subsequent edits to the named scheme do not change that default. Existing `config set`, `config preset`, `config import` and `config reset` commands continue to operate on the user default. Reset does not remove the personal collection.
 

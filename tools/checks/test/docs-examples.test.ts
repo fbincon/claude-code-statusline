@@ -21,7 +21,7 @@ import { changesKey } from '@fbincon/statusline-core/editor/change-review';
 import { editGroup } from '@fbincon/statusline-core/editor/groups';
 import { configuredRows } from '@fbincon/statusline-core/rendering/items';
 import { SOURCE_REGISTRY_VERSION, type DescribeResult, type ReadResult } from '@fbincon/statusline-core/contracts/ui';
-import { contentDocuments, example, sourceExample } from '../docs-content.js';
+import { contentDocuments, example, setupReplacementPreview, sourceExample } from '../docs-content.js';
 
 const pages = contentDocuments(process.cwd());
 type Reply = { code: number; out: string; err: string };
@@ -218,6 +218,18 @@ for (const suffix of ['', '.zh-CN']) {
         assert.deepEqual(snapshot(f.root), before, 'Setup dry-run preserves bytes and modes');
         const nonTty = await f.call(f.line(lines[1]!)); assert.equal(nonTty.code, 2);
         assert.deepEqual(snapshot(f.root), before, 'Non-TTY setup preserves bytes and modes');
+    });
+    test(`documented third-party replacement preview reports the settings path and preserves the installation (${suffix || 'en'})`, async t => {
+        const f = fixture(t);
+        const settings = join(f.configDir, 'settings.json');
+        writeFileSync(settings, jsonBytes({ statusLine: { type: 'command', command: 'third-party-status-line' } }));
+        const before = snapshot(f.root);
+        const argv = setupReplacementPreview(pages.get(`docs/SETUP${suffix}.md`)!)
+            .map(token => token === '/path with spaces/claude' ? f.configDir : token);
+        const reply = await f.call(argv);
+        assert.equal(reply.code, 0, reply.err);
+        assert(reply.out.includes(settings), reply.out);
+        assert.deepEqual(snapshot(f.root), before, 'A replacement preview may only read the fixture');
     });
     for (const base of ['COMPOSITION', 'DRAFT_HISTORY']) test(`documented ${base} review requires exact approval and retains state on conflict (${suffix || 'en'})`, async t => {
         const f = fixture(t), draft = f.configuration.read();
