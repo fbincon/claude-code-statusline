@@ -24,7 +24,7 @@
 - 计时与外观修复的受审 head 为 `998be00763b80e483d413b358228f08dfc037b12`，合并提交为 `dea935f686cb3ead698f6a2a6a901f3e7c4f117a`。工程包 SHA-256 为 `0ffbc01380318f2d7a25ea9993f6c1558f012fa97d61dacfbd10a7c6da8eded1`，源码归档 SHA-256 为 `12e4d06a90b89bc293c0fa593f920b5f4f6b943797404d62ffb295431a125709`。[PR #324](https://github.com/fbincon/claude-code-statusline/pull/324)
 - 外部来源一致性修复的受审 head 为 `da8df5fc5451cb3a87acce5fc16f879e45abba64`，合并提交为 `76a8d9574615da76ff3a728dac1f3cb7215066b8`。工程包 SHA-256 为 `2624504f9bb486200fb85f1d3c3acda585c703fb1273f894fc2789a0627d0ec6`，源码归档 SHA-256 为 `cf87021c57ef7a19d99ca478a3eb93cf2b5836c781e2baa2718170910edb88cd`。[PR #325](https://github.com/fbincon/claude-code-statusline/pull/325)
 - 实施候选 `60caa02bcbd9eae0fe1952ef8082b14f9aa1ddb7` 两次独立构建字节一致。包 SHA-256 为 `b9d337789e7697da69258fe84b8d4932258c7813c0ff51aadffa1f44e54bcc6b`，源码归档 SHA-256 为 `f366d776291e7a8e4c1a63b95a47aab564aafeaf08535f3e6ac4ae7bc980d8a7`。
-- 加入本记录前的实施提交为 `3b35b9da6f28b4acc19872faffbbc4d1f1e4656f`。最终受审 head 与制品身份、完整实装与托管验收、候选包性能复测与付费终端账本，以及 GitHub 主线和 Gitee 同步提交的核验结果，见关闭 issue 的 PR。[PR #326](https://github.com/fbincon/claude-code-statusline/pull/326)
+- 本记录加入前的渲染实施提交为 `3b35b9da6f28b4acc19872faffbbc4d1f1e4656f`。后续恢复修复为 `6ecfa53cca2b50ce2c08d97905df2a4ce38085d6`。最终受审 head、制品核验、实装结果、付费账本及 GitHub 主线和 Gitee 读回见关闭 issue 的 PR。[PR #326](https://github.com/fbincon/claude-code-statusline/pull/326)
 
 ## 验证与限制
 
@@ -42,13 +42,23 @@
 | 来源发布与绑定 | #325 工程包通过五项实装检查。三个真实进程交错场景分别使用有序、相同或缺省观测时间。下一次读取失败后，三者均保留 `42` 作为最近有效值。CLI 拒绝新的不兼容绑定并返回退出码 2，原文件字节和权限得以保留。已有错误引用在渲染与诊断中均显示不支持，来源作业及 provider 调用次数均为零。实装汇总 SHA-256 为 `f0da0ee3ba22c8ab5ff4117a6e5483c5a508f06aab5652bf7ed07c9e0c5c578f`。 |
 | 本地产品、文档与影响检查 | #321–#325 的受审源码均通过 `npm run check`、生成检查、文档与空白检查及全部 40 项源码支撑的文档测试。受审包均通过双构建、包校验和七项隔离 Linux 安装检查。#321、#322、#324 和 #325 通过 Linux 影响检查。#323 的 Linux 产品计划估计需 412 分钟，超过执行器的 360 分钟上限。选中的 11 项 Linux 组件检查在同一受审 head 上独立运行并全部通过。 |
 | 托管检查 | #321–#325 的受审源码各自通过 Windows、macOS 与 Linux 的六项官方宿主检查，宿主版本为 2.1.326 和 2.1.332。下表列出 #321 的原始作业和收据摘要。#322、#323、#324 和 #325 的托管包 SHA-256 依次为 `10f66ebca1f4793a8440cf7ef20243d5d228be9460fc76a6fa86b6cdc514d22f`、`841a8017bfac80641564a6aa8cb6022b88204e4b0e53d739964359f36421a8e0`、`900060aa05018d9ba0660a8cea154e29df8fc40604eb6ca39383a998dcd1cc48` 和 `4fadf90ed25750d443a544be6f7fd09f6b672571f30697cf913de48aa0733d82`。#325 还通过四项额外的 Windows 源码诊断。[#322 Actions 运行](https://github.com/fbincon/claude-code-statusline/actions/runs/46264466373) · [#323 Actions 运行](https://github.com/fbincon/claude-code-statusline/actions/runs/46266225060) · [#324 Actions 运行](https://github.com/fbincon/claude-code-statusline/actions/runs/46269863646) · [#325 Actions 运行](https://github.com/fbincon/claude-code-statusline/actions/runs/46272529071) |
-| 付费模型终端 | 工程包的 PTY 场景使用本地回环服务，计费模型调用为零。基线账本有 28 次上游尝试，其中 19 次得到完整用量，9 次费用不确定。估算用量为 USD 0.0257628，另保留 USD 4.50，预算占用上界为 USD 4.5257628。实际账单未核对。新一轮付费验收见最终评审。 |
+| 基线付费终端 | 基线账本有 28 次上游尝试，其中 19 次得到完整用量，9 次费用不确定。估算用量为 USD 0.0257628，另保留 USD 4.50，预算占用上界为 USD 4.5257628。实际账单未核对。 |
 
 Claude Code 的行列表可包含折叠子项和已完成的任务。行回调没有展开状态或实际绘制名单。旧式回调提供任务状态，受测载荷缺少树形及上游正文信息。正整数上限约束本渲染器可以分配的名额。宿主决定实际绘制，保留可见的第三方正文可能独立增加可见行数。
 
 #324 首个 head `8e8d2e59` 的四项托管宿主检查通过，两项 Windows 检查在链接断言处失败。渲染器保留 Windows 8.3 目录名中的 `~`，Node 的参考 URL 编码为 `%7E`。两者解码后均指向同一目录。修正后的回归用例核对每个可见字素的解码文件路径，并拒绝查询参数与片段。修正后的 head 通过全部六项宿主检查。[首次运行](https://github.com/fbincon/claude-code-statusline/actions/runs/46268816959) · [修正后运行](https://github.com/fbincon/claude-code-statusline/actions/runs/46269863646)
 
 #325 在 `61de3286` 的首次 Windows 源码诊断发现 Node 24.0.0 上的测试夹具生命周期错误，以及把 Windows 8.3 路径别名当作项目根的断言。修正后的限额用例直接等待两条渲染路径，项目用例仍提交别名，读回时核对本机规范路径。`da8df5fc` 的四项原始 Windows 诊断全部通过，每项覆盖七条来源断言、20 次清理和十次 Git 复跑。同一提交的首次工程包构建在第二轮遇到 registry TLS 超时，两次重新构建的产物彼此一致，并与保留的首轮包逐字节相同。[首次 Windows 运行](https://github.com/fbincon/claude-code-statusline/actions/runs/46271821599) · [修正后 Windows 运行](https://github.com/fbincon/claude-code-statusline/actions/runs/46272520715)
+
+### 集成候选与后续恢复修复
+
+首个集成受审提交 `0ce38e6da78f1fd819fb9666264f5790fb21f767` 的六项官方 AgentRow 作业首次均通过，覆盖 Windows、macOS、Linux 的 2.1.326 和 2.1.332。托管包 SHA-256 为 `1a96a12062ce3169ddd8027fb341c807e2ccddae4ff92dc3c6a6ba91b4cae84b`。恢复修复前的工程包 SHA-256 为 `0afa3a1815a8867eb6018c7544561b461878f8348d0601096ebc523eb37be256`，接受 25 场回环 PTY、64 项实装检查和 960 个交错性能样本。[AgentRow 诊断](https://github.com/fbincon/claude-code-statusline/actions/runs/46274933992)
+
+同一工程包的 2.1.332 付费 Mod 会话启动五个真实后台代理，首个完整自定义画面后持续观察 25 秒。五批刷新推进了耗时和 token，49 个 ANSI 重放画面均与记录的终端结果一致。热态原生闪回、混排和缺行均为零。账本有 29 次上游尝试，其中 28 次完整用量估算上界为 USD 0.0285645，一次连接重置保留 USD 0.50。预算占用上界为 USD 0.5285645，在执行 Agent 的 USD 10 内。实际账单未核对。付费收据 SHA-256 为 `a8b2d0b18bc97b00ac04548a76e29e79806dae8127504fbcdd9d6f226e99c4cf`。[PR #326](https://github.com/fbincon/claude-code-statusline/pull/326)
+
+按维护者确认的顺序，首轮完整诊断继续在后台运行，交付检查并行推进。北京时间 11 月 29 日 23:26 的作业快照记录九项通过、六项失败、20 项运行、32 项排队和一项跳过。2.1.332 的 Native 容量 TS5097 夹具留待后续。macOS 15 和 macOS 26 Arm 的日志错误来自虚构的非规范 npm 前缀。另行以普通 CLI 访问真实恢复状态时，也独立复现了经上级目录别名进入所触发的错误。[原始完整诊断](https://github.com/fbincon/claude-code-statusline/actions/runs/46274941123)
+
+恢复修复允许通过所选目录的别名识别归属明确的软件包交接，并保留对事务、启动绑定、npm 前缀及 legacy 原记录路径的精确核验。真实 CLI 三项由修前通过一项变为修后三项全过。其余 67 项恢复和软件包管理检查均通过。[PR #326](https://github.com/fbincon/claude-code-statusline/pull/326)
 
 ### #321 官方宿主收据
 
