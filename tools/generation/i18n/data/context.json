@@ -24,6 +24,31 @@
       "description": "No configured components match. The enter placeholder displays Tab to move from the search field to its results. The key placeholder shows the current shortcut for opening the component catalog from there.",
       "terms": []
     },
+    "composition.picker_instances": {
+      "version": 1,
+      "description": "Title of the instance list for one component type in the component catalog. Every configured copy of that type is shown separately.",
+      "terms": []
+    },
+    "composition.picker_disabled": {
+      "version": 1,
+      "description": "Confirmation after switching off a component instance in the display draft. Its configuration remains available for re-enabling.",
+      "terms": []
+    },
+    "ui.hints.enable_component": {
+      "version": 1,
+      "description": "Short keyboard hint to switch on the selected component instance in the display draft.",
+      "terms": []
+    },
+    "ui.hints.disable_component": {
+      "version": 1,
+      "description": "Short keyboard hint to switch off the selected component instance in the display draft.",
+      "terms": []
+    },
+    "ui.hints.choose_instance": {
+      "version": 1,
+      "description": "Short keyboard hint to open the list of copies of the selected component type, where the user selects a specific instance.",
+      "terms": []
+    },
     "settings.ui-language": {
       "version": 1,
       "description": "Editor interface language is persisted immediately and independently of the display draft; cancelling the draft keeps this preference.",

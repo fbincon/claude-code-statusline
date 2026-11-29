@@ -33,12 +33,12 @@ Open `/statusline-configure-native` inside Claude Code, or run
 you have configured, including disabled ones. A suffix such as `(2)` distinguishes
 instances of the same type; it follows their current order.
 
-| Action in Main or Subagents | Native / external |
+| Action in the configured list | Native / external |
 | --- | --- |
 | Open the component catalog | A / Ctrl+A |
 | Copy the selected instance | D / Ctrl+D |
 | Remove the selected instance from the draft | X / Ctrl+X |
-| Enable or disable | Enter / Space |
+| Enable or disable the selected instance | Enter / Space |
 | Edit the selected instance | Ctrl+E |
 | Reorder the selected component or its group | Left / Right |
 | Search / choose category | `/` / Ctrl+F |
@@ -46,11 +46,13 @@ instances of the same type; it follows their current order.
 
 In **Configured components**, a category shows its count of configured instances, including disabled ones, and its count of types still to configure. Clear the search and category before reordering. Use the Up and Down arrows to move directly from the search field to a matching component. [Search and inspect components](EDITORS.md#find-items-and-inspect-requirements)
 
-The **Component catalog** opens with the list's category and search. Its rows show `[x]` for at least one enabled instance, `[–]` for disabled instances only and `[ ]` for a type still to configure. A suffix such as `(2)` counts instances of that type. The summary counts enabled types among the catalog matches across all pages.
+The **Component catalog** opens with the list's category and search. Each row represents one component type in the current scope. `[x]` marks a type with at least one enabled instance, `[–]` marks a type with only disabled instances, and `[ ]` marks an unconfigured type. When a type has multiple instances, `(1/2)` means one of two instances is enabled. The summary counts enabled types among the catalog matches across all pages.
 
-- Press Enter or Space to add a new type or enable its first disabled instance when all its instances are disabled. For an already enabled type, return to the configured list and use D (Native) or Ctrl+D (external) to make another instance.
-- Keep adding in the same catalog. New instances go after the previously selected instance or its group, in the order you add them. Each accepted change goes into the draft and updates the preview.
-- Use the active item details key (default Ctrl+E) to open the type's read-only sources and requirements. Ctrl+G returns from guidance. From the catalog list, Ctrl+G returns to the original list filters, as does Esc in the terminal editor or Q by default in Native. The most recently added or enabled instance is selected if it matches those filters.
+- Press Enter or Space on an unconfigured type to add an enabled instance. When the type has one instance, the same keys enable or disable it in place. For example, you can add an instance and press again to disable it. The instance stays in the draft and the catalog row shows `[–]`.
+- When the type has several instances, Enter or Space opens **Component instances**. The list shows each instance's label, order and enabled state and opens with no selection. Use the arrow keys to select an instance, then press Enter or Space to enable or disable it. Selection stays on that instance so you can switch it back or move to another one.
+- You can keep editing and adding in the catalog. New instances go after the previously selected instance or its group, in the order you add them. Each accepted change goes into the draft and updates the preview. To make another instance of an existing type, use D (Native) or Ctrl+D (external) in the configured list.
+- In the catalog's type list, use the active item details key (default Ctrl+E) to read the type's **Sources and requirements**. Press Ctrl+G to return from that page. In the instance and catalog lists, press Ctrl+G or the displayed Back key to go back one level. The terminal uses Esc and Native defaults to Q. The configured list restores its original filters and selects the last changed instance if it matches them. Otherwise, it restores the previous selection if visible, or selects the first match.
+- To undo an edit, return to the configured list and use the [draft history shortcut](DRAFT_HISTORY.md). Undoing a new addition returns its type to `[ ]`.
 
 Copying retains all options and creates a new identity. Disabling keeps the row
 position. Removing a component updates its row references and removes empty rows.

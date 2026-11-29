@@ -12,12 +12,13 @@ import { repairStructure, type StructureProposal } from './structure.js';
 import { configurationIdentity, openChanges, targetIdentity, type ChangeReview } from './change-review.js';
 import { EditorShortcuts } from './shortcut-settings.js';
 import type { EditorSurface } from './shortcut-map.js';
-import { componentTypes, instanceUnit, nodes, newInstance, reconcileRows, swapAdjacentUnits } from './instances.js';
+import { componentTypes, instanceName, instanceUnit, nodes, newInstance, reconcileRows, swapAdjacentUnits } from './instances.js';
 import { BackendError, isDraft } from './backend.js';
 import type {
   CatalogItem,
   DescribeResult,
   Draft,
+  InstanceDraft,
   ReadResult,
   Scope,
   ConfigTarget,
@@ -64,7 +65,13 @@ interface Picker extends ItemListContext {
   anchor: string;
   changed: string;
   notice: LocalizedText | null;
+  instances: { typeId: string; selectedId: string } | null;
 }
+
+type PickerActivation =
+  | { action: 'add' }
+  | { action: 'choose-instance' }
+  | { action: 'enable' | 'disable'; instanceId: string };
 
 /** Pure tool draft. Persistence and host configuration calls live in the hook. */
 export class Editor {
@@ -206,6 +213,12 @@ export class Editor {
       this.order[scope] = nodes(this.draft,scope).map(i=>i.id);
       if (!this.order[scope].includes(this.selected[scope])) this.selected[scope] = this.order[scope][0] || '';
     }
+    const picker = this.picker;
+    if (picker?.instances) {
+      const instances = this.pickerInstances(picker.scope);
+      if (instances.length < 2) picker.instances = null;
+      else this.selectPickerInstance(picker.scope, picker.instances.selectedId);
+    }
     this.buffers = { padding: String(draft.host.padding), refresh_interval: String(draft.host.refresh_interval) };
     this.fieldErrors = {};
     this.fieldErrorMessages = {};
@@ -324,11 +337,12 @@ export class Editor {
     return this.catalog(scope).find(i=>i.id===(this.instance(scope,id)?.type_id ?? id));
   }
 
-  instanceLabel(scope:Scope,id:string,language:Language='en'):string {
-    const node=this.instance(scope,id),type=node?.type_id??id;
-    const peers=nodes(this.draft,scope).filter(i=>i.type_id===type);
-    return (node?.options.label || (type==='text'?node?.text:null) || t(`items.${scope}.${type}.label`,language))+
-      (node&&peers.length>1?` (${peers.indexOf(node)+1})`:'');
+  instanceLabel(scope: Scope, id: string, language: Language = 'en'): string {
+    const node = this.instance(scope, id);
+    if (!node) return t(`items.${scope}.${id}.label`, language);
+    const peers = nodes(this.draft, scope).filter(instance => instance.type_id === node.type_id);
+    const name = instanceName(scope, node, language);
+    return peers.length > 1 ? `${name} (${peers.indexOf(node) + 1})` : name;
   }
 
   visible(scope: Scope): CatalogItem[] { return this.matches(scope).map(result => result.item); }
@@ -341,7 +355,10 @@ export class Editor {
   selectItem(scope: Scope, id: string): void {
     const picker = this.picker;
     if (picker?.scope === scope) {
-      if (picker.selected !== id) picker.notice = null;
+      if (picker.selected !== id) {
+        picker.notice = null;
+        picker.instances = null;
+      }
       picker.selected = id;
     } else {
       this.selected[scope] = id;
@@ -372,37 +389,75 @@ export class Editor {
     if (this.picker) return;
     const { search, category, selected: anchor } = this.listContext(scope);
     const typeId = this.instance(scope, anchor)?.type_id;
-    this.picker = { scope, search, category, selected: '', anchor, changed: '', notice: null };
+    this.picker = { scope, search, category, selected: '', anchor, changed: '', notice: null, instances: null };
     const visible = this.visible(scope);
     this.picker.selected = visible.find(item => item.id === typeId)?.id ?? visible[0]?.id ?? '';
   }
 
   closePicker(): void {
     if (!this.picker) return;
+    if (this.picker.instances) {
+      this.picker.instances = null;
+      this.picker.notice = null;
+      return;
+    }
     const { scope, changed } = this.picker;
     this.picker = null;
     const visible = this.visible(scope).map(item => item.id as string);
     this.selected[scope] = [changed, this.selected[scope]].find(id => visible.includes(id)) ?? visible[0] ?? '';
   }
 
-  activatePicker(scope: Scope, copyKey: string): void {
+  pickerInstances(scope: Scope): InstanceDraft[] {
     const picker = this.picker;
-    if (picker?.scope !== scope || !picker.selected) return;
+    if (picker?.scope !== scope || !picker.instances) return [];
+    const { typeId } = picker.instances;
+    return nodes(this.draft, scope).filter(instance => instance.type_id === typeId);
+  }
+
+  selectPickerInstance(scope: Scope, id: string): void {
+    const picker = this.picker;
+    if (picker?.scope !== scope || !picker.instances) return;
+    const selectedId = this.instance(scope, id)?.type_id === picker.instances.typeId ? id : '';
+    if (picker.instances.selectedId !== selectedId) picker.notice = null;
+    picker.instances.selectedId = selectedId;
+  }
+
+  pickerAction(scope: Scope): PickerActivation['action'] | null {
+    return this.pickerActivation(scope)?.action ?? null;
+  }
+
+  private pickerActivation(scope: Scope): PickerActivation | null {
+    const picker = this.picker;
+    if (picker?.scope !== scope || !picker.selected) return null;
+    if (picker.instances) {
+      const { typeId, selectedId } = picker.instances;
+      const instance = this.instance(scope, selectedId);
+      return instance?.type_id === typeId ? { action: instance.enabled ? 'disable' : 'enable', instanceId: selectedId } : null;
+    }
+    const state = this.typeStates(scope).get(picker.selected);
+    if (!state) return { action: 'add' };
+    if (state.count > 1) return { action: 'choose-instance' };
+    return { action: state.enabled ? 'disable' : 'enable', instanceId: state.firstId };
+  }
+
+  activatePicker(scope: Scope): void {
+    const picker = this.picker;
+    if (!picker || this.changeReview) return;
+    const activation = this.pickerActivation(scope);
+    if (!activation) return;
     if (!this.canMutateDraft()) { picker.notice = this.compositionError; return; }
 
-    const state = this.typeStates(scope).get(picker.selected);
-    if (state?.enabled) {
-      picker.notice = text('composition.picker_already_enabled', { key: copyKey });
-    } else if (state) {
-      if (this.toggle(scope, state.firstId)) {
-        picker.changed = state.firstId;
-        picker.notice = text('composition.picker_enabled');
-      } else {
-        picker.notice = this.compositionError;
-      }
-    } else {
+    if (activation.action === 'add') {
       picker.notice = null;
       if (!this.instanceAction(scope, 'add', picker.selected)) picker.notice = this.compositionError;
+    } else if (activation.action === 'choose-instance') {
+      picker.instances = { typeId: picker.selected, selectedId: '' };
+      picker.notice = null;
+    } else if (this.toggle(scope, activation.instanceId)) {
+      picker.changed = activation.instanceId;
+      picker.notice = text(activation.action === 'enable' ? 'composition.picker_enabled' : 'composition.picker_disabled');
+    } else {
+      picker.notice = this.compositionError;
     }
   }
 
@@ -562,6 +617,8 @@ export class Editor {
   }
 
   committed(current: ReadResult): void {
+    if (this.picker && configurationIdentity(this.baseline.configuration) !== configurationIdentity(current.configuration))
+      this.picker.instances = null;
     this.profileDecision = null;
     this.pendingSave=null;this.setSaveState('idle');
     this.numericBefore = null; this.history = emptyHistory(); this.structureProposal = null; this.changeReview = null;

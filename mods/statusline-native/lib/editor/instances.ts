@@ -2,10 +2,15 @@
 /** Pure instance identity, ordering and explicit-row helpers. */
 import { ITEM_DEFAULTS } from '../generated-contracts.ts';
 import type { Draft, GroupDraft, InstanceDraft, LayoutDraft, Scope } from '../generated-contracts.ts';
+import { t, type Language } from '../i18n/index.ts';
 
 let serial = 0;
 export function nodes(draft: Draft, scope: Scope): InstanceDraft[] {
   return scope === 'main' ? draft.display.instances : draft.display.subagents.instances;
+}
+
+export function instanceName(scope: Scope, node: InstanceDraft, language: Language): string {
+  return node.options.label || (node.type_id === 'text' ? node.text : null) || t(`items.${scope}.${node.type_id}.label`, language);
 }
 
 interface InstanceRange { start: number; end: number }
@@ -37,6 +42,7 @@ export function swapAdjacentUnits(instances: InstanceDraft[], left: InstanceRang
 export interface ComponentTypeState {
   count: number;
   enabled: boolean;
+  enabledCount: number;
   firstId: string;
 }
 
@@ -48,8 +54,9 @@ export function componentTypes(instances: readonly InstanceDraft[]): Map<string,
     if (state) {
       state.count++;
       state.enabled ||= instance.enabled;
+      state.enabledCount += Number(instance.enabled);
     } else {
-      types.set(instance.type_id, { count: 1, enabled: instance.enabled, firstId: instance.id });
+      types.set(instance.type_id, { count: 1, enabled: instance.enabled, enabledCount: Number(instance.enabled), firstId: instance.id });
     }
   }
   return types;

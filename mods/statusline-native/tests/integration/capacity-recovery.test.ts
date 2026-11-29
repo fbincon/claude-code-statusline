@@ -4,7 +4,7 @@ import type { ClientProps } from '../../lib/session.ts';
 import { withinBudget } from '../../ui/frame.ts';
 import { CAPACITY_DESCRIPTION, CAPACITY_VALUES, CAPACITY_CASES } from '../generated-capacity-fixtures.ts';
 import { PROTOCOL_VERSION, type Draft } from '../../lib/generated-contracts.ts';
-import { setup, START, RUN, PANE, keys, reply, output, presentation } from '../fixtures.ts';
+import { setup, START, RUN, PANE, keys, reply, output, presentation, nodeText } from '../fixtures.ts';
 import { HOST_VERSION } from '../../.claude-plugin/types/host-version.ts';
 
 for (const failure of ['preflight', 'host'] as const) test(`capacity ${failure} recovery preserves a successful 24-instance save`, {timeoutMs: 30000}, async ($, on) => {
@@ -88,9 +88,13 @@ test('presentation recovery checks an unknown save by reading without resubmitti
 
 test('bounded colored presentation uses the same page capacity for keys and survives resize', {timeoutMs: 20000}, async ($, on) => {
   const fixture = setup(on);
-  fixture.store.draft.display.instances = Array.from({length: 40}, (_, i) => ({
-    ...JSON.parse(JSON.stringify(fixture.store.draft.display.instances[0]!)), id: 'row-' + i,
-  }));
+  const original = fixture.store.draft.display.instances[0]!;
+  fixture.store.draft.display.instances = Array.from({length: 40}, (_, i) => {
+    const instance = structuredClone(original);
+    instance.id = 'row-' + i;
+    instance.options.label = '目录 👩🏽‍💻 é 同名实例'.repeat(3);
+    return instance;
+  });
   fixture.behavior.process = (request, next) => request.operation === 'preview' ? {value: reply({sample: true,
     main: Array.from({length: 3}, () => Array.from({length: request.payload.width}, (_, i) => ({text: 'x', bold: false, background: null, foreground: {kind: 'rgb', value: '#' + i.toString(16).padStart(6, '0')}}))), subagents: []})} : next();
   await $.session.start(START); await $.command.run(RUN);
@@ -103,10 +107,23 @@ test('bounded colored presentation uses the same page capacity for keys and surv
   expect(page.frame.some(node => String(node[1].key).startsWith('item-main:row-'))).toBe(true);
   expect(page.frame.some(node => node[2].some(child => typeof child === 'string' && child.startsWith('›')))).toBe(true);
   expect(withinBudget(page)).toBe(true);
-  await ui.redraw({...PANE.props, bodyColumns: 60}); await ui.resize({columns: 60, rows: 24});
+  await keys(ui, 'a', 'return', 'end');
+  const selected = async () => {
+    const { frame } = await presentation(ui);
+    const index = frame.findIndex(node => node[1].key === 'picker-instance-main:row-39');
+    return index < 0 ? '' : nodeText(frame, index);
+  };
+  expect(await selected()).toContain('› [x] (40)');
+  await ui.redraw({...PANE.props, bodyColumns: 32, scroll: {offset: 0, bodyRows: 12}});
+  await ui.resize({columns: 32, rows: 12});
+  expect(await selected()).toContain('› [x] (40)');
   expect(withinBudget(await presentation(ui))).toBe(true);
+  await keys(ui, 'space');
+  expect(await selected()).toContain('› [ ] (40)');
+  expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(0);
   await keys(ui, 's');
   expect(fixture.store.draft.display.instances.length).toBe(40);
+  expect(fixture.store.draft.display.instances.filter(instance => !instance.enabled).map(instance => instance.id)).toEqual(['row-39']);
   expect(fixture.calls.filter(call => call.operation === 'apply').length).toBe(1);
   await ui.unmount();
 });

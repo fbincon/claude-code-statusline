@@ -33872,6 +33872,61 @@
         "cell_budget": 22
       },
       "terms": {}
+    },
+    "a42643970c8b7bf14c22fdb497953e1bcc4d05e2b1be180bab35d5da465e6df3": {
+      "key": "composition.picker_disabled",
+      "english": "Disabled in draft",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Confirmation after switching off a component instance in the display draft. Its configuration remains available for re-enabling.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f99aae9cb95f8dd417366f508f83b91f3ecfa648a45329889e1c4f7914a975e8": {
+      "key": "composition.picker_instances",
+      "english": "Component instances",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Title of the instance list for one component type in the component catalog. Every configured copy of that type is shown separately.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b7bf6504f02320a47774d176baa0256afe32af1cd90bb6dfaad4ffc8d1dfdb5e": {
+      "key": "ui.hints.choose_instance",
+      "english": "choose instance",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Short keyboard hint to open the list of copies of the selected component type, where the user selects a specific instance.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "08891ec0d52066c451aeeedf81230f1dbc110bd3aece643840722d765bb9e159": {
+      "key": "ui.hints.disable_component",
+      "english": "disable",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Short keyboard hint to switch off the selected component instance in the display draft.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9f39af46846276af03f44f56643059707690aa40aeb0cf182271495d2af615df": {
+      "key": "ui.hints.enable_component",
+      "english": "enable",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Short keyboard hint to switch on the selected component instance in the display draft.",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {

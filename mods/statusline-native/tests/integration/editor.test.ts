@@ -621,6 +621,48 @@ test('ordered cumulative batches preserve fast edits, deduplicate writes and rej
   await ui.unmount();
 });
 
+test('the Native catalog requires an instance selection before confirming cumulative keys', {timeoutMs: 20000}, async ($, on) => {
+  const fixture = setup(on);
+  fixture.store.draft.display.instances.push({ ...component('model-with-effort', false), id: 'model-copy' });
+  await $.session.start(START);
+  await $.command.run(RUN);
+  const ui = await $.ui.mount(PANE);
+  const { epoch } = await presentation(ui);
+  const post = async (events: {seq: number; event: {key: string}}[]) =>
+    ui.post({ epoch, columns: 60, rows: 24, events });
+  const instanceRow = async (id: string) => {
+    const { frame } = await presentation(ui);
+    const index = frame.findIndex(node => node[1].key === 'picker-instance-main:' + id);
+    return index < 0 ? '' : nodeText(frame, index);
+  };
+  const opening = [
+    { seq: 1, event: { key: 'a' } },
+    { seq: 2, event: { key: 'return' } },
+    { seq: 3, event: { key: 'return' } },
+  ];
+  await post(opening);
+  await post([...opening, { seq: 4, event: { key: 'space' } }]);
+  expect((await presentation(ui)).ack).toBe(4);
+  expect(await instanceRow('model-with-effort')).toBe('  [x] (1) ' + t('items.main.model-with-effort.label', 'en'));
+  expect(await instanceRow('model-copy')).toBe('  [ ] (2) ' + t('items.main.model-with-effort.label', 'en'));
+
+  const confirmation = [
+    { seq: 5, event: { key: 'end' } },
+    { seq: 6, event: { key: 'space' } },
+  ];
+  await post(confirmation);
+  await post(confirmation);
+  expect((await presentation(ui)).ack).toBe(6);
+  expect(await instanceRow('model-copy')).toContain('› [x] (2)');
+  expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(0);
+  expect(fixture.store.draft.display.instances[1]?.enabled).toBe(false);
+  await keys(ui, 's');
+  expect(fixture.store.draft.display.instances.map(instance => [instance.id, instance.enabled]))
+    .toEqual([['model-with-effort', true], ['model-copy', true]]);
+  expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(1);
+  await ui.unmount();
+});
+
 test('opening errors can retry and preview failures do not mutate drafts', {timeoutMs: 20000}, async ($, on) => {
   const fixture = setup(on);
   let fail = true;

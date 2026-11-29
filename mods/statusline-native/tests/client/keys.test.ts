@@ -151,6 +151,27 @@ test('Native search Tab keeps the current result and Enter keeps its existing ac
   }
 });
 
+test('Native catalog search and an undersized pane do not activate a component', () => {
+  const state = view(), e = state.editor!;
+  const press = (key: string, columns = 32) => handleKey(state, { key }, columns, 12);
+  press('a');
+  press('/');
+  handleKey(state, { key: 'model-with-effort', text: true }, 32, 12);
+  press('space');
+  expect(e.picker?.search).toBe('model-with-effort ');
+  expect(state.input?.kind).toBe('search');
+  press('return');
+  expect(state.input).toBeNull();
+  expect(e.picker?.selected).toBe('model-with-effort');
+  press('return', 31);
+  press('space', 31);
+  expect(e.instance('main', 'model-with-effort')?.enabled).toBe(true);
+  expect(e.history.undo).toHaveLength(0);
+  press('return');
+  expect(e.instance('main', 'model-with-effort')?.enabled).toBe(false);
+  expect(e.history.undo).toHaveLength(1);
+});
+
 test('Native search cancellation restores both the query and the prior selected instance', () => {
   const state = view({
     ...BASE, display: { ...BASE.display, instances: [...BASE.display.instances, component('model')] },

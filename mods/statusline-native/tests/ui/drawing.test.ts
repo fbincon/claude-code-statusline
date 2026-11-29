@@ -453,7 +453,7 @@ test('picker details use catalog guidance even for missing or colliding instance
   }
 });
 
-test('catalog stays open and renders scoped activation, copy counts and disabled instances', () => {
+test('catalog renders the next action and enabled counts while changing only the selected instance', () => {
   for (const scope of ['main', 'subagent'] as const) {
     const state = view(), e = state.editor!;
     e.page = scope === 'main' ? 'main' : 'subagents';
@@ -464,34 +464,61 @@ test('catalog stays open and renders scoped activation, copy counts and disabled
     key('a');
     e.filter(scope, type);
     selectedMarker(' ');
+    expect(rendered()).toContain('Enter/Space ' + t('ui.hints.add', 'en'));
     key('return');
     selectedMarker('x');
+    expect(rendered()).toContain('Enter/Space ' + t('ui.hints.disable_component', 'en'));
     const original = e.typeStates(scope).get(type)!.firstId;
     expect(original.startsWith('i-')).toBe(true);
     expect(e.listContext(scope).selected).toBe(type);
     key('space');
-    expect(rendered()).toContain('Already enabled · D');
-    expect(e.history.undo.length).toBe(1);
+    selectedMarker('–');
+    expect(rendered()).toContain(t('composition.picker_disabled', 'en'));
+    expect(rendered()).toContain('Enter/Space ' + t('ui.hints.enable_component', 'en'));
+    expect(e.history.undo.length).toBe(2);
+    expect(e.instance(scope, original)?.enabled).toBe(false);
+    key('return');
+    selectedMarker('x');
 
     key('q');
     expect(e.selected[scope]).toBe(original);
     key('d');
     const copy = e.selected[scope];
     key('a');
-    expect(rendered().split('\n').some(line => line.includes('› [x]') && line.includes('(2)'))).toBe(true);
+    e.shortcuts.snapshot.bindings = { 'close-picker': 'Z' };
+    e.filter(scope, type);
+    e.chooseCategory(scope, 'test');
+    expect(rendered().split('\n').some(line => line.includes('› [x]') && line.includes('(2/2)'))).toBe(true);
+    expect(rendered()).toContain('Enter/Space ' + t('ui.hints.choose_instance', 'en'));
+    const edits = e.history.undo.length;
+    key('return');
+    expect(rendered()).toContain(t('composition.picker_instances', 'en'));
+    expect(rendered()).not.toContain('Enter/Space ');
+    key('space');
+    expect(e.history.undo.length).toBe(edits);
+    key('end');
+    expect(rendered()).toContain('› [x] (2)');
+    key('space');
+    expect(rendered()).toContain('› [ ] (2)');
+    expect(e.history.undo.length).toBe(edits + 1);
+    expect(e.instance(scope, original)?.enabled).toBe(true);
+    expect(e.instance(scope, copy)?.enabled).toBe(false);
+    key('return');
+    expect(rendered()).toContain('› [x] (2)');
+    key('space');
+    expect(rendered()).toContain('› [ ] (2)');
+    key('z');
+    expect(e.listContext(scope)).toMatchObject({ search: type, category: 'test', selected: type });
+    expect(rendered().split('\n').some(line => line.includes('› [x]') && line.includes('(1/2)'))).toBe(true);
     key('g', true);
+    expect(e.selected[scope]).toBe(copy);
     e.selectItem(scope, original);
     key('x');
-    key('a');
-    selectedMarker('x');
-    key('g', true);
-    e.selectItem(scope, copy);
-    key('return');
     key('a');
     selectedMarker('–');
     key('space');
     selectedMarker('x');
-    expect(e.typeStates(scope).get(type)).toEqual({ count: 1, enabled: true, firstId: copy });
+    expect(e.typeStates(scope).get(type)).toEqual({ count: 1, enabled: true, enabledCount: 1, firstId: copy });
 
     e.filter(scope, 'text');
     key('return');
@@ -542,6 +569,17 @@ test('filtered views retain their controls, selected row and real preview at the
     key('g', true);
     expect(e.search.main).toBe('');
     expect(e.category.main).toBe('all');
+
+    key('d');
+    key('a');
+    key('return');
+    expect(output()).toContain('↑↓');
+    expect(output()).not.toContain('Enter/Space');
+    key('end');
+    expect(output()).toContain('› [x] (2)');
+    expect(output()).toContain('Enter/Space');
+    expect(output()).toContain('Q/Ctrl+G');
+    expect(output()).toContain('visible sample');
   }
 });
 

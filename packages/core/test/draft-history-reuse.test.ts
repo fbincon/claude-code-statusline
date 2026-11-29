@@ -15,6 +15,7 @@ import { changesView, openChanges, performChanges, changesKey } from '../src/edi
 import { defaultDisplay, defaultItem } from '../src/config/display.js';
 import { DEFAULT_HOST, validateDraft } from '../src/config/draft.js';
 import { nodes } from '../src/editor/instances.js';
+import { pickerInstanceSelection } from '../src/editor/navigation.js';
 import { ITEMS } from '../src/config/catalog.js';
 import { text } from '../src/i18n/messages.js';
 import type { ConfigTarget, DescribeResult, Draft, ReadResult, ResolvedConfiguration, Operation, ResultFor, SourceDefinition } from '../src/contracts/ui.js';
@@ -57,7 +58,7 @@ test('lost catalog-save receipt compares the complete normalized draft and insta
   e.baseline.installation = { main: { command: 'owned', installed: true }, subagent: { installed: false } };
   e.openPicker('main');
   e.picker!.selected = 'session-cost-rate';
-  e.activatePicker('main', 'D');
+  e.activatePicker('main');
   e.closePicker();
   assert(e.modified);
   const submitted = e.beginSave();
@@ -171,10 +172,19 @@ test('catalog adds after a group in activation order and restores the configured
 
   e.chooseCategory('main', 'all');
   e.filter('main', 'session-duration');
-  e.activatePicker('main', 'D');
+  e.activatePicker('main');
   const duration = e.typeStates('main').get('session-duration')!.firstId;
+  e.filter('main', 'model');
+  e.selectItem('main', 'model');
+  assert.equal(e.pickerAction('main'), 'choose-instance');
+  e.activatePicker('main');
+  e.selectPickerInstance('main', 'd');
+  e.activatePicker('main');
+  assert.equal(e.instance('main', 'd')!.enabled, false);
+  assert.equal(e.picker?.anchor, duration);
+  e.closePicker();
   e.filter('main', 'text');
-  e.activatePicker('main', 'D');
+  e.activatePicker('main');
   const literal = e.typeStates('main').get('text')!.firstId;
   assert.match(duration, /^i-/u);
   assert.deepEqual(e.order.main, ['a', 'b', duration, literal, 'c', 'd']);
@@ -183,7 +193,7 @@ test('catalog adds after a group in activation order and restores the configured
   assert.equal(e.listContext('main').selected, 'text');
   assert.equal(e.listContext('main').search, 'text');
   assert.equal(e.selected.main, 'a');
-  assert.equal(e.history.undo.length, 2);
+  assert.equal(e.history.undo.length, 3);
 
   e.closePicker();
   assert.deepEqual(e.listContext('main'), { category: 'model', search: 'model', selected: 'a' });
@@ -195,29 +205,158 @@ test('catalog adds after a group in activation order and restores the configured
   assert.deepEqual(e.order.main, ['a', 'b', duration, literal, 'c', 'd']);
 });
 
-test('catalog reuses the first disabled instance in each scope and records only actual edits', () => {
+test('catalog adds an unconfigured type and toggles the same instance without duplicating it', () => {
   for (const scope of ['main', 'subagent'] as const) {
+    const opening = draft(), e = editor(opening);
+    e.openPicker(scope);
+    e.filter(scope, 'effort');
+    assert.equal(e.pickerAction(scope), 'add');
+    e.activatePicker(scope);
+    const added = e.typeStates(scope).get('effort')!.firstId;
+    const afterAdd = copyDraft(e.draft);
+    assert.equal(e.picker?.notice?.key, 'composition.picker_added');
+    assert.equal(e.pickerAction(scope), 'disable');
+    assert.equal(e.history.undo.length, 1);
+
+    e.activatePicker(scope);
+    const disabled = copyDraft(afterAdd);
+    nodes(disabled, scope).find(instance => instance.id === added)!.enabled = false;
+    assert.deepEqual(e.draft, disabled);
+    assert.equal(e.picker?.notice?.key, 'composition.picker_disabled');
+    assert.equal(e.pickerAction(scope), 'enable');
+    assert.equal(e.history.undo.length, 2);
+    e.activatePicker(scope);
+    assert.deepEqual(e.draft, afterAdd);
+    assert.equal(e.picker?.notice?.key, 'composition.picker_enabled');
+    assert.equal(e.history.undo.length, 3);
+    assert.equal(e.listContext(scope).selected, 'effort');
+    assert.equal(e.listContext(scope).search, 'effort');
+
+    e.closePicker();
+    assert.equal(e.selected[scope], added);
+    assert(e.undo());
+    assert.deepEqual(e.draft, disabled);
+    assert(e.undo());
+    assert.deepEqual(e.draft, afterAdd);
+    assert(e.undo());
+    assert.deepEqual(e.draft, opening);
+  }
+});
+
+test('catalog toggles an existing single instance while preserving structure, source references and its save target', () => {
+  const opening = grouped(), original = opening.display.instances[0]!;
+  original.type_id = 'external-value';
+  original.enabled = false;
+  original.options.label = 'Local metric';
+  original.source = { binding: 'local-binding', hint: 'Local data' };
+  const e = editor(opening);
+  const target: ConfigTarget = { kind: 'profile', id: 'named' };
+  e.baseline.configuration = { target, profile_id: target.id, profile_name: 'Named', project_root: null, reason: 'profile', shared_projects: [] };
+  e.openPicker('main');
+  e.filter('main', original.type_id);
+  assert.equal(e.pickerAction('main'), 'enable');
+  e.activatePicker('main');
+  const expected = copyDraft(opening);
+  expected.display.instances[0]!.enabled = true;
+  assert.deepEqual(e.draft, expected);
+  assert.deepEqual(draftBindings(e), ['local-binding']);
+  assert.equal(e.changeReview, null);
+  assert.equal(e.history.undo.length, 1);
+
+  const submitted = e.beginSave();
+  assert.deepEqual(submitted.target, target);
+  assert.deepEqual(submitted.draft, expected);
+  e.activatePicker('main');
+  assert.equal(e.picker?.notice?.key, 'editor.save_locked');
+  assert.deepEqual(e.draft, expected);
+  assert.equal(e.history.undo.length, 1);
+  e.saveFailed('configuration_conflict');
+  e.activatePicker('main');
+  assert.deepEqual(e.draft, opening);
+  assert.equal(e.modified, false);
+  assert.equal(e.history.undo.length, 2);
+});
+
+test('catalog requires explicit instance selection when a type has multiple copies', () => {
+  for (const scope of ['main', 'subagent'] as const) {
+    const other = scope === 'main' ? 'subagent' : 'main';
     const opening = draft(), instances = nodes(opening, scope);
     instances.push(
       { id: 'saved-label', type_id: 'effort', enabled: false, text: null, options: { ...defaultItem(), label: 'Keep this label' } },
       { id: 'saved-second', type_id: 'effort', enabled: false, text: null, options: defaultItem() },
     );
+    nodes(opening, other).push({ ...instances.at(-1)!, enabled: true });
     const e = editor(opening);
-    e.openPicker(scope);
+    e.chooseCategory(scope, 'model');
     e.filter(scope, 'effort');
-    assert.deepEqual(e.typeStates(scope).get('effort'), { count: 2, enabled: false, firstId: 'saved-label' });
-    e.activatePicker(scope, 'D');
+    const configured = e.listContext(scope);
+    const instanceSelection = () => e.picker?.instances;
+    e.openPicker(scope);
+    assert.equal(e.pickerAction(scope), 'choose-instance');
+    assert.deepEqual(e.typeStates(scope).get('effort'), { count: 2, enabled: false, enabledCount: 0, firstId: 'saved-label' });
+    e.activatePicker(other);
+    assert.equal(instanceSelection(), null);
+    e.activatePicker(scope);
+    assert.deepEqual(instanceSelection(), { typeId: 'effort', selectedId: '' });
+    assert.deepEqual(e.pickerInstances(scope).map(instance => instance.id), ['saved-label', 'saved-second']);
+    assert.deepEqual(e.pickerInstances(other), []);
+    assert.equal(e.pickerAction(scope), null);
+    e.activatePicker(scope);
+    e.selectPickerInstance(other, 'saved-second');
+    e.selectPickerInstance(scope, instances[0]!.id);
+    e.activatePicker(scope);
+    assert.deepEqual(e.draft, opening);
+    assert.equal(e.history.undo.length, 0);
+
+    e.closePicker();
+    assert.equal(instanceSelection(), null);
+    assert.equal(e.listContext(scope).selected, 'effort');
+    assert.equal(e.listContext(scope).search, configured.search);
+    assert.equal(e.listContext(scope).category, configured.category);
+    assert.equal(e.pickerAction(scope), 'choose-instance');
+    e.activatePicker(scope);
+    e.selectPickerInstance(scope, 'saved-second');
+    assert.equal(e.pickerAction(scope), 'enable');
+    e.activatePicker(scope);
+
     const expected = copyDraft(opening);
-    nodes(expected, scope).find(item => item.id === 'saved-label')!.enabled = true;
+    nodes(expected, scope).find(instance => instance.id === 'saved-second')!.enabled = true;
     assert.deepEqual(e.draft, expected);
     assert.equal(e.picker?.notice?.key, 'composition.picker_enabled');
-    e.activatePicker(scope, 'D');
-    assert.equal(e.picker?.notice?.key, 'composition.picker_already_enabled');
-    assert.deepEqual(e.draft, expected);
     assert.equal(e.history.undo.length, 1);
+    assert.equal(instanceSelection()?.selectedId, 'saved-second');
+    assert.deepEqual(e.typeStates(scope).get('effort'), { count: 2, enabled: true, enabledCount: 1, firstId: 'saved-label' });
+    assert.equal(e.pickerAction(scope), 'disable');
+    e.activatePicker(scope);
+    assert.deepEqual(e.draft, opening);
+    assert.equal(e.picker?.notice?.key, 'composition.picker_disabled');
+    assert.equal(e.history.undo.length, 2);
+
+    e.selectPickerInstance(scope, 'saved-label');
+    e.activatePicker(scope);
+    e.selectPickerInstance(scope, 'saved-second');
+    e.activatePicker(scope);
+    assert.equal(e.typeStates(scope).get('effort')!.enabledCount, 2);
+    assert.equal(e.history.undo.length, 4);
     e.closePicker();
-    assert.equal(e.selected[scope], 'saved-label');
+    assert.equal(e.pickerAction(scope), 'choose-instance');
+    e.closePicker();
+    assert.equal(e.picker, null);
+    assert.deepEqual(e.listContext(scope), { ...configured, selected: 'saved-second' });
   }
+});
+
+test('catalog instance navigation selects a row explicitly and pages by the visible capacity', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e'];
+  for (const key of ['up', 'down', 'home', 'pageup', 'pagedown'])
+    assert.equal(pickerInstanceSelection(ids, '', 2, key), 'a');
+  assert.equal(pickerInstanceSelection(ids, '', 2, 'end'), 'e');
+  assert.equal(pickerInstanceSelection(ids, '', 2, 'return'), '');
+  assert.equal(pickerInstanceSelection(ids, 'b', 2, 'pagedown'), 'd');
+  assert.equal(pickerInstanceSelection(ids, 'd', 2, 'pageup'), 'b');
+  assert.equal(pickerInstanceSelection(ids, 'd', 2, 'down'), 'e');
+  assert.equal(pickerInstanceSelection(ids, 'e', 2, 'down'), 'e');
+  assert.equal(pickerInstanceSelection([], '', 2, 'pagedown'), '');
 });
 
 test('a catalog spacer refusal or cancelled repair preserves the draft and the insertion anchor', () => {
@@ -227,7 +366,7 @@ test('a catalog spacer refusal or cancelled repair preserves the draft and the i
   const auto = editor(opening);
   auto.openPicker('main');
   auto.filter('main', 'spacer');
-  auto.activatePicker('main', 'D');
+  auto.activatePicker('main');
   assert.equal(auto.picker?.notice?.key, 'composition.invalid');
   assert.deepEqual(auto.draft, opening);
   assert.equal(auto.history.undo.length, 0);
@@ -240,8 +379,11 @@ test('a catalog spacer refusal or cancelled repair preserves the draft and the i
   const e = editor(opening);
   e.openPicker('main');
   e.filter('main', 'spacer');
-  e.activatePicker('main', 'D');
+  e.activatePicker('main');
   assert.equal(e.changeReview?.kind, 'structure');
+  const pending = e.structureProposal;
+  e.activatePicker('main');
+  assert.equal(e.structureProposal, pending);
   assert.deepEqual(e.draft, opening);
   changesKey(e, { key: 'g', ctrl: true }, 'en', 80, 18);
   assert.equal(e.changeReview, null);
@@ -249,14 +391,14 @@ test('a catalog spacer refusal or cancelled repair preserves the draft and the i
   assert.equal(e.history.undo.length, 0);
   assert.equal(e.picker?.anchor, 'a');
 
-  e.activatePicker('main', 'D');
+  e.activatePicker('main');
   assert(e.acceptProposal());
   const spacer = e.picker!.anchor;
   assert.deepEqual(e.draft.display.layout.rows, [['a', spacer, 'b'], ['c', 'd']]);
   assert.deepEqual(e.draft.display.layout.alignments, []);
   assert.equal(e.picker?.notice?.key, 'composition.picker_added');
   e.filter('main', 'text');
-  e.activatePicker('main', 'D');
+  e.activatePicker('main');
   assert.deepEqual(e.order.main, ['a', spacer, e.picker!.anchor, 'b', 'c', 'd']);
   assert.equal(e.history.undo.length, 2);
 });

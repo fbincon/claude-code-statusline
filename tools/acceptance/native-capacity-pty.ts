@@ -182,6 +182,9 @@ function assertShortcutHelp(screen: Capture): void {
 
 const detailLabel = 'Probe 样例';
 const detailPreview = detailLabel + ' Opus high';
+const pickerCopyType = 'context-remaining';
+const pickerCopyId = 'catalog-context-second';
+const pickerCopyLabels = ['Context first', 'Context second'] as const;
 
 function reportRange(text: string) {
     const match = /\b(\d+)–(\d+)\/(\d+)\b/u.exec(text);
@@ -209,6 +212,21 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     else fs.cpSync(template, config, { recursive: true });
     const cli = (argv: string[], stdin?: string) => command(installed.node, [publicBin, ...argv], { ...env, CLAUDE_CONFIG_DIR: config }, 30000, stdin);
     const data = caseData(fixtureName), draft = (fixtureName === 'import-four-gradients' ? data.review.result.draft : data.draft) as Draft;
+    const pickerSave = action === 'picker-save';
+    const pickerDiscard = action === 'picker-discard';
+    if (pickerSave || pickerDiscard) {
+        for (const instances of [draft.display.instances, draft.display.subagents.instances]) {
+            const index = instances.findIndex(item => item.id === pickerCopyType);
+            const first = instances[index];
+            assert(first?.enabled, 'The picker fixture needs an enabled context instance');
+            first.options.label = pickerCopyLabels[0];
+            const second = structuredClone(first);
+            second.id = pickerCopyId;
+            second.enabled = false;
+            second.options.label = pickerCopyLabels[1];
+            instances.splice(index + 1, 0, second);
+        }
+    }
     const itemDetails = action === 'item-details';
     const sourceJourney = action === 'usability-source-new' || action === 'usability-source-disabled';
     const workflow = action === 'usability-workflow';
@@ -268,8 +286,6 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         const path = join(config, file);
         return { path, bytes: fs.readFileSync(path), mode: fs.statSync(path).mode };
     }) : [];
-    const pickerSave = action === 'picker-save';
-    const pickerDiscard = action === 'picker-discard';
     fs.writeFileSync(join(config, 'backend.jsonl'), '');
     const hostLog = join(directory, 'host.log'), environment = { ...env, CLAUDE_CONFIG_DIR: config, COLORTERM: 'truecolor',
         ...(audit ? { STATUSLINE_EDITOR_USABILITY: '1' } : {}),
@@ -447,8 +463,32 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await until(text => !text.includes(title) && !text.includes(retry) && !text.includes(close), 'Close dismissed the pane');
             assert(!records().some(row => row.operation === 'apply'), 'Closing applied the draft');
         } else if (pickerSave || pickerDiscard) {
-            const marker = (text: string, value: string, label = '') =>
-                text.split('\n').some(line => /›\s+\[/u.test(line) && line.includes('[' + value + ']') && line.includes(label));
+            const marker = (text: string, value: string, label: string) =>
+                text.split('\n').some(line => /›\s+\[([x –])\]/u.exec(line)?.[1] === value && line.includes(label));
+            const instanceRow = (text: string, value: string, index: 0 | 1, selected: boolean) => {
+                const label = `(${index + 1}) ${pickerCopyLabels[index]}`;
+                const marker = `[${value}]`;
+                return text.split('\n').some(line => {
+                    const offset = line.indexOf(label);
+                    const prefix = line.slice(0, offset).trimEnd();
+                    return offset >= 0 && prefix.endsWith(marker) && prefix.endsWith('› ' + marker) === selected;
+                });
+            };
+            const modelPreview = (text: string, scope: 'main' | 'subagent', enabled: boolean) => {
+                const lines = text.split('\n');
+                const heading = lines.findIndex(line => /[┌╭]─.*\bPreview\b/u.test(line));
+                if (heading < 0) return false;
+                const end = lines.findIndex((line, index) => index > heading && /[└╰]──/u.test(line));
+                if (end < 0) return false;
+                const rows = lines.slice(heading + 1, end);
+                const [label, value] = scope === 'main' ? ['Main/Session', 'claude-opus high'] : ['Explore', 'sonnet-5/high'];
+                return rows.some(line => line.includes(label)) && rows.some(line => line.includes(value)) === enabled;
+            };
+            const pickerTitle = t('composition.picker', language);
+            const instancesTitle = t('composition.picker_instances', language);
+            const enabledInDraft = t('composition.picker_enabled', language);
+            const disabledInDraft = t('composition.picker_disabled', language);
+            const openCatalogKey = external ? '\x01' : 'a';
             const format = t(external ? 'ui.drawing.item_format_2' : 'native.ui.client.draw.item_format', language).trim();
             const filter = external ? t('catalog.search.field', language) + ' [' : t('native.ui.client.draw.filter', language);
             const modelCategory = 'Ctrl+F ' + t('catalog.categories.model', language);
@@ -488,37 +528,80 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                     await key('\r', 'toggle the configured model instance with Enter');
                 }
                 await until(text => text.includes(filter + modelWithEffort) && marker(text, ' ', modelLabel), 'configured instance disabled in the draft');
-                await key(external ? '\x01' : 'a', 'open component catalog');
-                await until(text => text.includes('Component catalog') && text.includes(filter + modelWithEffort) &&
+                await key(openCatalogKey, 'open component catalog');
+                await until(text => text.includes(pickerTitle) && text.includes(filter + modelWithEffort) &&
                     text.includes(modelCategory) && marker(text, '–', modelLabel), 'inherited search, category and disabled type');
                 await key('\r', 'enable the existing instance');
-                await until(text => text.includes('Enabled in draft') && marker(text, 'x'), 'enabled instance reused');
+                await until(text => text.includes(enabledInDraft) && marker(text, 'x', modelLabel) && modelPreview(text, scope, true),
+                    'the same enabled type and its model sample are visible');
+                await key(' ', 'disable the same instance from the catalog');
+                await until(text => text.includes(disabledInDraft) && marker(text, '–', modelLabel) && modelPreview(text, scope, false),
+                    'the disabled type stays selected and the model leaves the sample');
+                await key('\r', 'enable the same instance again');
+                await until(text => text.includes(enabledInDraft) && marker(text, 'x', modelLabel) && modelPreview(text, scope, true),
+                    'the enabled type stays selected and the model returns to the sample');
                 await editQuery('model');
                 await until(text => text.includes(filter + 'model') && marker(text, 'x', modelLabel), 'the enabled type stays selected while typing');
                 await key('\x1b[B', 'select the next catalog result directly from search');
                 await until(text => marker(text, ' ', modelOnlyLabel), 'first Down selects the unconfigured model');
                 await key('\x1b[A', 'return to the original catalog result');
                 await until(text => marker(text, 'x', modelLabel), 'Up selects the enabled type again');
-                await key(' ', 'activate the selected catalog result with Space');
-                await until(text => text.includes('Already enabled') && marker(text, 'x', modelLabel), 'catalog Space works after Down without adding a duplicate');
                 await key('\x15', 'clear the catalog search');
                 const modelTypes = catalog.filter(item => item.group === 'model');
                 for (const id of ['effort', 'model']) {
+                    const label = t(`items.${scope}.${id}.label`, language);
                     await key('\x1b[H', 'first catalog type');
                     const index = modelTypes.findIndex(item => item.id === id);
                     assert.ok(index >= 0, id + ' is missing from the model category');
                     for (let i = 0; i < index; i++) await key('\x1b[B', 'next catalog type');
-                    await until(text => marker(text, ' '), 'unconfigured ' + id);
+                    await until(text => marker(text, ' ', label), 'unconfigured ' + id);
                     await key(id === 'effort' ? '\r' : ' ', 'add ' + id + ' to draft');
-                    await until(text => text.includes('Component catalog') && text.includes('Added to draft') && marker(text, 'x'), 'selected type updated in place');
+                    await until(text => text.includes(pickerTitle) && text.includes('Added to draft') && marker(text, 'x', label),
+                        'selected type updated in place');
                 }
-                await key('\r', 'activate the enabled type again');
-                await until(text => text.includes('Already enabled') && marker(text, 'x'), 'duplicate prevented');
+                await key('\r', 'disable the newly added model');
+                await until(text => text.includes(disabledInDraft) && marker(text, '–', modelOnlyLabel), 'the new instance remains configured when disabled');
+                await key(' ', 'enable the newly added model again');
+                await until(text => text.includes(enabledInDraft) && marker(text, 'x', modelOnlyLabel), 'the new instance can be enabled again');
                 await key('\x07', 'return to the configured list');
                 await until(text => text.includes('Configured components') && text.includes(filter + modelWithEffort) &&
-                    text.includes(modelCategory) && !text.includes('Component catalog'), 'configured filters restored');
+                    text.includes(modelCategory) && !text.includes(pickerTitle), 'configured filters restored');
                 await key('\x07', 'clear the configured list filters');
                 await until(text => text.includes('All categories') && !text.includes(filter + modelWithEffort), 'all configured instances visible');
+
+                await editQuery(pickerCopyType);
+                await key('\r', 'accept the configured query');
+                await key(openCatalogKey, 'open the catalog at the type with two instances');
+                await until(text => text.includes(pickerTitle) && text.includes(filter + pickerCopyType) && marker(text, 'x', '(1/2)'),
+                    'the selected type has one enabled instance out of two');
+                await key('\r', 'open the instance list without a selected target');
+                const untouched = (text: string) => text.includes(instancesTitle) &&
+                    instanceRow(text, 'x', 0, false) && instanceRow(text, ' ', 1, false);
+                await until(untouched, 'both instances are visible with no selection');
+                await key('\r ', 'repeat both activation keys before selecting an instance');
+                await until(untouched, 'repeated activation leaves the unselected instances unchanged');
+                await key('\x1b[H', 'select the first instance');
+                await until(text => instanceRow(text, 'x', 0, true), 'the first instance is selected and still enabled');
+                await key('\x1b[B', 'select the second instance');
+                await until(text => instanceRow(text, ' ', 1, true), 'the second instance is selected and still disabled');
+                await key('\r', 'enable the second instance');
+                await until(text => text.includes(instancesTitle) && text.includes(enabledInDraft) &&
+                    instanceRow(text, 'x', 0, false) && instanceRow(text, 'x', 1, true),
+                    'only the second instance changed and kept its selection');
+                await key(' ', 'disable the selected second instance again');
+                await until(text => text.includes(instancesTitle) && text.includes(disabledInDraft) &&
+                    instanceRow(text, 'x', 0, false) && instanceRow(text, ' ', 1, true),
+                    'only the selected second instance was disabled');
+                await key(' ', 'enable the selected second instance for readback');
+                await until(text => text.includes(enabledInDraft) && instanceRow(text, 'x', 1, true),
+                    'the same instance remains selected after enabling');
+                await key('\x07', 'return one layer to the catalog');
+                await until(text => text.includes(pickerTitle) && !text.includes(instancesTitle) &&
+                    text.includes(filter + pickerCopyType) && marker(text, 'x', '(2/2)'), 'catalog selection and query restored with both instances enabled');
+                await key('\x07', 'return to the configured instances');
+                await until(text => text.includes('Configured components') && !text.includes(pickerTitle) &&
+                    text.includes(filter + pickerCopyType) && marker(text, 'x', pickerCopyLabels[1]),
+                    'the last toggled instance is selected in the configured list');
             }
             assert.deepEqual(fs.readFileSync(displayPath), before);
             assert.equal(fs.statSync(displayPath).mode, beforeMode);
@@ -537,6 +620,11 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 const saved = JSON.parse(fs.readFileSync(displayPath, 'utf8')) as Draft['display'];
                 for (const scope of ['main', 'subagent'] as const) {
                     const instances = scope === 'main' ? saved.instances : saved.subagents.instances;
+                    const baseline = scope === 'main' ? draft.display.instances : draft.display.subagents.instances;
+                    const expectedCopies = baseline.filter(item => item.type_id === pickerCopyType)
+                        .map(item => item.id === pickerCopyId ? { ...item, enabled: true } : item);
+                    assert.deepEqual(instances.filter(item => item.type_id === pickerCopyType), expectedCopies,
+                        'Saving must preserve both instance identities, order and options');
                     const anchor = instances.findIndex(item => item.id === 'model-with-effort');
                     assert.ok(anchor >= 0);
                     assert.deepEqual(instances.slice(anchor, anchor + 3).map(item => item.type_id), ['model-with-effort', 'effort', 'model']);
@@ -547,6 +635,9 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                         assert.equal(row?.enabled, true);
                         assert.equal(row?.instance_ids.length, 1);
                     }
+                    const copies = listing.find((item: { id: string }) => item.id === pickerCopyType);
+                    assert.deepEqual(copies?.instance_ids, [pickerCopyType, pickerCopyId]);
+                    assert.deepEqual(copies?.enabled_instance_ids, [pickerCopyType, pickerCopyId]);
                 }
             }
         } else if(action==='draft-history') {
@@ -1253,6 +1344,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await until(text => !text.includes(title), 'pane closed');
         }
         if (action === 'shortcut-preset') assert.equal(applyRequests(), 0, 'Discarding the native preset requested a configuration save');
+        if (pickerDiscard) assert.equal(applyRequests(), 0, 'Discarding the catalog draft requested a configuration save');
         if (action !== 'save' && action !== 'editor-shortcuts' && !pickerSave && !sourceJourney && !workflow && !readback && !profileTargets && !sourceFeedback && !itemIdentities) {
             assert.deepEqual(fs.readFileSync(displayPath), before, 'Cancelled journey changed display configuration');
             if (pickerDiscard || header || action === 'shortcut-preset' || itemDetails) assert.equal(fs.statSync(displayPath).mode, beforeMode, 'Cancelled journey changed display file mode');
