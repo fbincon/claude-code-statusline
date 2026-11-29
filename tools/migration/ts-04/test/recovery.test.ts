@@ -13,7 +13,7 @@ import { main } from '@fbincon/statusline-cli/main';
 import { AGENT_ROWS } from '@fbincon/statusline-cli/integration/model';
 import { AGENT_ROW_ROUTE_FILE, AGENT_ROW_EVIDENCE_FILE } from '@fbincon/statusline-cli/integration/agent-row-paths';
 import { BINDING_FILE } from '@fbincon/statusline-cli/integration/ownership';
-import { startOperation, saveOperation } from '@fbincon/statusline-cli/management/store';
+import { pendingPath, startOperation, saveOperation } from '@fbincon/statusline-cli/management/store';
 import { globalPackageRoot } from '@fbincon/statusline-platform/npm';
 const helper = fileURLToPath(new URL('./recovery-child.js', import.meta.url));
 
@@ -49,8 +49,10 @@ test('uncertain AgentRow operations reconcile against the owned row plugin witho
 });
 
 test('ordinary recovery leaves a package handoff to its verified target while the original CLI is missing', t => {
-    const f = fresh(t, [2, 1, 332]), prefix = join(f.temporary, 'installed');
-    fs.mkdirSync(prefix);
+    const f = fresh(t, [2, 1, 332]), requestedPrefix = join(f.temporary, 'installed');
+    fs.mkdirSync(requestedPrefix);
+    // The package manager stores the canonical npm prefix, even under an aliased temp directory.
+    const prefix = fs.realpathSync.native(requestedPrefix);
     const root = globalPackageRoot(prefix), entry = join(root, 'node_modules/@fbincon/statusline-cli/dist/src/entry.js');
     const alias = join(f.temporary, 'selected-prefix');
     fs.symlinkSync(prefix, alias, process.platform === 'win32' ? 'junction' : 'dir');
@@ -62,11 +64,14 @@ test('ordinary recovery leaves a package handoff to its verified target while th
     operation.integrated = true;
     operation.stage = 'integrating';
     saveOperation(operation);
+    const marker = pendingPath(prefix), originalMarker = fs.readFileSync(marker), originalMode = fs.lstatSync(marker).mode;
     const before = snapshot(f.root);
     for (const dryRun of [true, false]) {
         assert.deepEqual(recover(f.context, dryRun), { changed: false,
             transactions: [{ id: AGENT_ROWS.name, kind: 'plugin-refresh', outcome: 'recover --package' }] });
         assert.deepEqual(snapshot(f.root), before);
+        assert.deepEqual(fs.readFileSync(marker), originalMarker);
+        assert.equal(fs.lstatSync(marker).mode, originalMode);
     }
     assert.deepEqual(refreshIntents(f.root), [AGENT_ROWS.name]);
     assert.equal(fs.existsSync(entry), false);
