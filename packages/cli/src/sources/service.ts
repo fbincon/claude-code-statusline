@@ -12,7 +12,7 @@ import { readJson } from '@fbincon/statusline-core/json-read';
 import { revision } from '@fbincon/statusline-platform/hash';
 import { readSourceFile } from '@fbincon/statusline-platform/source-files';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
-import { privateDirectory, atomicWrite } from '@fbincon/statusline-platform/files';
+import { privateDirectory, atomicWrite, withLock } from '@fbincon/statusline-platform/files';
 import { expandUser, which } from '@fbincon/statusline-platform/commands';
 import { projectPaths } from '@fbincon/statusline-platform/project-paths';
 import type { ConfigurationService } from '../config/service.js';
@@ -24,8 +24,15 @@ import { automaticJobActive, manualJobActive, settlementTime, automaticStatus, r
 import { readLocal, refreshCommand, refreshGithub, failure } from './providers.js';
 interface Stored {
     version: 1;
+    /** Internal publication identity. Older v1 caches omit it. */
+    publication_id?: string;
     current: SourceObservation;
     good: SourceObservation | null;
+}
+interface PublicationOptions {
+    sampled?: Stored | null;
+    deadline?: number;
+    clearGood?: boolean;
 }
 export class SourceService {
     readonly root: string;
@@ -302,11 +309,14 @@ export class SourceService {
         return job;
     }
     private observationPath(source: SourceDefinition, context: SourceContext): string { return join(this.root, 'observations', source.id + '-' + revision(context) + '.json'); }
-    private stored(source: SourceDefinition, context: SourceContext): Stored | null {
+    private rawObservation(source: SourceDefinition, context: SourceContext): unknown {
         if (source.kind === 'github' && 'reason' in githubBranch(source, context))
             return null;
+        try { return this.readValue(this.observationPath(source, context)); }
+        catch { return null; }
+    }
+    private stored(source: SourceDefinition, context: SourceContext, raw = this.rawObservation(source, context)): Stored | null {
         try {
-            const raw = this.readValue(this.observationPath(source, context));
             if (!object(raw) || raw.version !== 1)
                 return null;
             const parse = (value: unknown): SourceObservation | null => {
@@ -323,18 +333,41 @@ export class SourceService {
                 return value as unknown as SourceObservation;
             };
             const current = parse(raw.current);
-            return current ? { version: 1, current, good: parse(raw.good) } : null;
+            const publication_id = typeof raw.publication_id === 'string' ? raw.publication_id : undefined;
+            return current ? { version: 1, current, good: parse(raw.good), publication_id } : null;
         }
         catch {
             return null;
         }
     }
-    private publish(source: SourceDefinition, context: SourceContext, observation: SourceObservation): void {
-        const previous = this.stored(source, context);
-        if (previous && JSON.stringify(previous.current) === JSON.stringify(observation))
-            return;
-        this.write(this.observationPath(source, context), { version: 1, current: observation, good: observation.value !== null && ['valid', 'partial'].includes(observation.state) ? observation : previous?.good ?? null });
-        this.prune();
+    private publish(source: SourceDefinition, context: SourceContext, observation: SourceObservation, options: PublicationOptions = {}): Stored {
+        const lockPath = join(this.root, 'observations.lock');
+        safeTarget(this.configuration.context.configDir, lockPath);
+        // A worker can already hold the configuration lock. Taking the cache
+        // lock never requires acquiring the configuration lock in return.
+        return withLock(lockPath, () => {
+            const raw = this.rawObservation(source, context);
+            if (object(raw) && raw.version === 1 && object(raw.current) &&
+                raw.current.source_id === source.id && raw.current.source_revision !== source.revision) {
+                const latest = this.source(source.id);
+                if (!latest.enabled || latest.revision !== source.revision) return { version: 1, current: observation, good: null };
+            }
+            const previous = this.stored(source, context, raw);
+            // A publisher committed after this JSON read began. Sample the
+            // source again before merging, including when its time is missing.
+            if (!options.clearGood && options.sampled !== undefined && options.sampled?.publication_id !== previous?.publication_id) {
+                observation = options.deadline !== undefined && this.now() >= options.deadline
+                    ? emptyObservation(source, context, 'timeout') : readLocal(source, context);
+            }
+            const good = options.clearGood ? null : observation.value !== null && ['valid', 'partial'].includes(observation.state)
+                ? observation : previous?.good ?? null;
+            if (previous && JSON.stringify(previous.current) === JSON.stringify(observation) && JSON.stringify(previous.good) === JSON.stringify(good))
+                return previous;
+            const result: Stored = { version: 1, publication_id: randomUUID(), current: observation, good };
+            this.write(this.observationPath(source, context), result);
+            this.prune('observations');
+            return result;
+        });
     }
     sourceForBinding(ref: SourceReference | undefined, registry = this.read()): SourceDefinition | undefined {
         const binding = registry.bindings.find(b => b.id === ref?.binding);
@@ -348,10 +381,16 @@ export class SourceService {
             return sourceView(source, context, null, null, this.now());
         context = observationContext(source, context);
         if (source.kind === 'json') {
+            const sampled = publishLocal && historicalAt === undefined ? this.stored(source, context) : undefined;
             const observed = readLocal(source, context);
             try {
-                if (publishLocal && historicalAt === undefined)
-                    this.publish(source, context, observed);
+                if (sampled !== undefined) {
+                    // An unchanged successful sample requires no cache write.
+                    const unchanged = sampled && observed.value !== null && ['valid', 'partial'].includes(observed.state) &&
+                        JSON.stringify(sampled.current) === JSON.stringify(observed);
+                    const published = unchanged ? sampled : this.publish(source, context, observed, { sampled });
+                    return sourceView(source, context, published.current, published.good, this.now());
+                }
             }
             catch { /* Local cache is optional; report the actual read below. */ }
             const prior = this.stored(source, context);
@@ -448,6 +487,7 @@ export class SourceService {
             const source = this.source(job.source_id), current = this.persistedJob(id);
             if (current.state !== 'running' || !source.enabled || source.revision !== job.source_revision || refreshIdentity(source,job.context)!==job.identity || !this.interestedInResult(current)) return;
             let observation: SourceObservation;
+            let sampled: Stored | null | undefined;
             let contextChanged = false;
             if (this.now() >= Date.parse(job.deadline_at))
                 observation = emptyObservation(source, job.context, 'timeout');
@@ -457,8 +497,11 @@ export class SourceService {
             }
             else if (this.now() >= Date.parse(job.deadline_at)) // Synchronous project discovery also consumes the remaining budget.
                 observation = emptyObservation(source, job.context, 'timeout');
-            else
-                observation = source.kind === 'json' ? readLocal(source, job.context) : source.kind === 'command' ? await refreshCommand(source, job.context, abort.signal) : await this.githubRefresh(source, job.context, abort.signal);
+            else if (source.kind === 'json') {
+                sampled = this.stored(source, job.context);
+                observation = readLocal(source, job.context);
+            } else
+                observation = source.kind === 'command' ? await refreshCommand(source, job.context, abort.signal) : await this.githubRefresh(source, job.context, abort.signal);
             if (observation.reason === 'cancelled' && stopped === 'timeout')
                 observation = { ...observation, state: 'error', reason: 'timeout', ...(observation.execution ? { execution: { ...observation.execution, reason: 'timeout' } } : {}) };
             this.configuration.io.lock(this.configuration.context.configDir, () => {
@@ -478,12 +521,10 @@ export class SourceService {
                     observation = emptyObservation(source, job.context, 'identity');
                 }
                 const superseded = this.superseded(state);
-                if (!superseded) {
-                    if (observation.reason !== 'identity' && observation.reason !== 'account')
-                        this.publish(source, job.context, observation);
-                    else
-                        this.write(this.observationPath(source, job.context), { version: 1, current: observation, good: null });
-                }
+                if (!superseded)
+                    observation = this.publish(source, job.context, observation, {
+                        sampled, deadline: Date.parse(job.deadline_at), clearGood: observation.reason === 'identity' || observation.reason === 'account',
+                    }).current;
                 state.state = observation.state === 'error' ? 'failed' : 'completed';
                 state.reason = observation.reason;
                 state.result = observation.execution ?? (source.kind === 'command' ? null : { finished_at: new Date(this.now()).toISOString(), duration_ms: Math.max(0,this.now()-Date.parse(job.started_at)), exit_code: null, reason: observation.reason, summary: String(observation.value ?? '') });
@@ -509,18 +550,16 @@ export class SourceService {
                 rmdirSync(claim);
             }
             catch { /* A crashed job is not resumed. */ }
-            this.prune();
+            this.prune('jobs');
         }
     }
-    private prune(): void {
-        for (const name of ['jobs', 'observations']) {
-            try {
-                const root = join(this.root, name), paths = readdirSync(root).filter(file => /^[A-Za-z0-9_-]+\.json$/u.test(file)).map(file => ({ path: join(root, file), age: statSync(join(root, file)).mtimeMs })).sort((a, b) => b.age - a.age);
-                for (const entry of paths.slice(512))
-                    if (entry.age < this.now() - 60000)
-                        unlinkSync(entry.path);
-            }
-            catch { /* Cleanup cannot alter a completed observation. */ }
+    private prune(name: 'jobs' | 'observations'): void {
+        try {
+            const root = join(this.root, name), paths = readdirSync(root).filter(file => /^[A-Za-z0-9_-]+\.json$/u.test(file)).map(file => ({ path: join(root, file), age: statSync(join(root, file)).mtimeMs })).sort((a, b) => b.age - a.age);
+            for (const entry of paths.slice(512))
+                if (entry.age < this.now() - 60000)
+                    unlinkSync(entry.path);
         }
+        catch { /* Best-effort cleanup. */ }
     }
 }
