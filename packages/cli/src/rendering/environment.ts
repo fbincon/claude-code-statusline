@@ -1,5 +1,6 @@
 import { supportsLinks } from '@fbincon/statusline-core/terminal/links';
-import { matchesScope, observationContext } from '@fbincon/statusline-core/extensions/model';
+import { incompatibleSourceView, matchesScope, observationContext } from '@fbincon/statusline-core/extensions/model';
+import { compatibleSourceType } from '@fbincon/statusline-core/editor/source-compatibility';
 import { homedir, release } from 'node:os';
 import type { DisplayDraft } from '@fbincon/statusline-core/contracts/ui';
 import type { RenderEnvironment, UsageObservation } from '@fbincon/statusline-core/rendering/context';
@@ -50,7 +51,8 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
         env.source = (node, input, agent) => {
             const broken = (): import('@fbincon/statusline-core/contracts/ui').SourceView => ({source_id:null,name:node.source?.hint??'',state:'error',reason:'invalid',observed_at:null,freshness:'unknown',value:null,unit:null});
             if (!registry) return broken();
-            const binding = registry.bindings.find(binding => binding.id === node.source?.binding), source = registry.sources.find(source => source.id === binding?.source_id);
+            const source = sourceService.sourceForBinding(node.source, registry);
+            if (source && !compatibleSourceType(node, source)) return incompatibleSourceView(source);
             const cwd = liveDirectory(input) ?? liveDirectory(payload), session = typeof payload.session_id === 'string' ? payload.session_id : null;
             const contextKey = JSON.stringify([cwd, session]);
             let context = contexts.get(contextKey);
@@ -62,10 +64,9 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
             const key = (source?.id ?? node.source?.binding ?? '') + ':' + JSON.stringify(source && matchesScope(source.scope, context) ? observationContext(source, context) : context);
             let view = views.get(key);
             if (!view) {
-                try { view = sourceService.view(node.source, context); } catch { view = broken(); }
+                try { view = sourceService.viewSource(source, context); } catch { view = broken(); }
                 views.set(key, view);
             }
-            if (node.type_id.startsWith('github-') && source && source.kind !== 'github') return {...broken(),state:'unsupported',reason:'binding'};
             return view;
         };
     }

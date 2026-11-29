@@ -336,8 +336,14 @@ export class SourceService {
         this.write(this.observationPath(source, context), { version: 1, current: observation, good: observation.value !== null && ['valid', 'partial'].includes(observation.state) ? observation : previous?.good ?? null });
         this.prune();
     }
+    sourceForBinding(ref: SourceReference | undefined, registry = this.read()): SourceDefinition | undefined {
+        const binding = registry.bindings.find(b => b.id === ref?.binding);
+        return registry.sources.find(s => s.id === binding?.source_id);
+    }
     view(ref: SourceReference | undefined, context: SourceContext, publishLocal = true, historicalAt?: number): SourceView {
-        const registry = this.read(), binding = registry.bindings.find(b => b.id === ref?.binding), source = registry.sources.find(s => s.id === binding?.source_id);
+        return this.viewSource(this.sourceForBinding(ref), context, publishLocal, historicalAt);
+    }
+    viewSource(source: SourceDefinition | undefined, context: SourceContext, publishLocal = true, historicalAt?: number): SourceView {
         if (!source || !source.enabled || !matchesScope(source.scope, context))
             return sourceView(source, context, null, null, this.now());
         context = observationContext(source, context);

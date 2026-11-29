@@ -2,6 +2,8 @@ import type { Draft, Scope, DiagnoseResult } from '@fbincon/statusline-core/cont
 import { requestObject, validateDraft } from '@fbincon/statusline-core/config/draft';
 import { ConfigError, object } from '@fbincon/statusline-core/config/validation';
 import { safeInteger } from '@fbincon/statusline-core/json';
+import { compatibleSourceType } from '@fbincon/statusline-core/editor/source-compatibility';
+import { incompatibleSourceView } from '@fbincon/statusline-core/extensions/model';
 import { diagnose, identity } from '@fbincon/statusline-core/rendering/diagnose';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { diagnosticFiles, type DiagnosticFiles } from '@fbincon/statusline-platform/diagnostic-files';
@@ -68,14 +70,17 @@ export async function diagnosisAdapter(service: ConfigurationService, options: {
             const recorded = new Set<string>();
             const supplied = payload.input;
             env.source = (node, input, agent) => {
-                const key = JSON.stringify([node.source?.binding ?? null, liveDirectory(input) ?? liveDirectory(supplied), supplied.session_id, agent]);
+                const key = JSON.stringify([node.type_id, node.source?.binding ?? null, liveDirectory(input) ?? liveDirectory(supplied), supplied.session_id, agent]);
                 let view = cache.get(key);
                 if (!view) {
                     try {
                         const directory = liveDirectory(input) ?? liveDirectory(supplied);
                         // A current Git query cannot establish the repository identity of a supplied snapshot.
                         const sourceContext = {project:directory ? projectPaths.canonical(directory) : null, session:typeof supplied.session_id === 'string' ? supplied.session_id : null,agent:agent ?? null,branch:null,head:null};
-                        view = serviceSources ? serviceSources.view(node.source, sourceContext, false, observedAt === null ? undefined : Date.parse(observedAt)) : {source_id:null,name:'',state:'missing',reason:'input_only',observed_at:null,freshness:'unknown',value:null,unit:null};
+                        const bound = serviceSources?.sourceForBinding(node.source);
+                        view = bound && !compatibleSourceType(node, bound) ? incompatibleSourceView(bound)
+                            : serviceSources?.viewSource(bound, sourceContext, false, observedAt === null ? undefined : Date.parse(observedAt))
+                            ?? {source_id:null,name:'',state:'missing',reason:'input_only',observed_at:null,freshness:'unknown',value:null,unit:null};
                     }
                     catch { view = {source_id:null,name:node.source?.hint??'',state:'error',reason:'invalid',observed_at:null,freshness:'unknown',value:null,unit:null}; }
                     cache.set(key,view);

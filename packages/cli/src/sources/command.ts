@@ -1,4 +1,5 @@
 import { sourceSummary } from '@fbincon/statusline-core/editor/source-summary';
+import { compatibleSourceType } from '@fbincon/statusline-core/editor/source-compatibility';
 import { randomUUID } from 'node:crypto';
 import type { Language } from '@fbincon/statusline-core/i18n/messages';
 import type { SourceJob } from '@fbincon/statusline-core/contracts/ui';
@@ -115,7 +116,8 @@ export async function sourceCommand(args: readonly string[], configuration: Conf
         if (scope !== 'main' && scope !== 'subagent')
             sourceError('invalid');
         const node = (scope === 'main' ? display.display.instances : display.display.subagents.instances).find(node => node.id === flags['--instance']);
-        if (!node || !SOURCE_TYPES.includes(node.type_id) || node.type_id.startsWith('github-') && service.source(id).kind !== 'github')
+        const selected = current.sources.find(source => source.id === id);
+        if (!node || !SOURCE_TYPES.includes(node.type_id) || selected && !compatibleSourceType(node, selected))
             sourceError('binding');
         payload.binding=node.source?.binding;
         const result = service.mutate(payload);
