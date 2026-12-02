@@ -278,34 +278,45 @@ export function taskIdentityHelp(language: Language, width: number): string[] {
 /** Header identity and error remain visible while the evidence body pages. */
 export function taskViewerView(view: TaskViewer, width: number, height: number): TaskRow[] {
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, view.language, params);
+    const resolved = view.report?.prompt_id ?? null;
+    const selection = view.prompt === null
+        ? tr('task.viewer.following', { value: resolved ?? tr('task.unknown') })
+        : tr('task.viewer.fixed', { value: view.prompt });
     const identity = (field: 'session' | 'prompt', input: TextInput, value: string): TaskRow => {
         const key = 'task.' + field;
         return { key: 'identity-' + field, ...(view.input === field ? taskIdentityLine(key, view.language, input, width) : { text: tr(key, { value }) }) };
     };
     const header: TaskRow[] = [
         identity('session', view.sessionInput, view.session || tr('task.unknown')),
-        identity('prompt', view.promptInput, view.report?.prompt_id ?? view.prompt ?? tr('task.viewer.current')),
+        view.input === 'session' || view.input === 'prompt'
+            ? identity('prompt', view.promptInput, view.prompt ?? tr('task.viewer.current'))
+            : { key: 'identity-prompt', text: selection },
     ];
+    const alias: TaskRow[] = !view.input && view.prompt !== null && resolved !== null && resolved !== view.prompt
+        ? [{ key: 'resolved-prompt', text: tr('task.viewer.resolved_id', { value: resolved }) }]
+        : [];
     const detail = view.input === 'session' || view.input === 'prompt'
         ? hintLine('task.viewer.identity_help', view.language, { tab: 'Tab', enter: 'Enter', back: 'Esc/Ctrl+G' })
         : view.input === 'search' ? prefixedInputView('/ ', view.searchInput, width)
         : { text: tr('task.viewer.filter', { status: view.status ? t('task.value.' + view.status, view.language, {}, view.status) : tr('task.viewer.all'), query: view.query || '—' }) };
-    header.push({ key: 'controls', ...detail });
+    const controls = { key: 'controls', ...detail };
+    header.push(...alias, controls);
     if (view.input === 'session' || view.input === 'prompt')
         taskIdentityHelp(view.language, width).slice(0, Math.max(0, height - 4)).forEach((text, index) =>
             header.push({ key: 'identity-help-' + index, text }));
+    const notices: TaskRow[] = [];
     if (view.error) {
-        header.push({ key: 'error', text: renderMessage(view.error, view.language) });
-        if (view.report && !view.input) header.push({ key: 'retained', text: tr('task.viewer.retained', { time: view.report.captured_at }) });
+        notices.push({ key: 'error', text: renderMessage(view.error, view.language) });
+        if (view.report && !view.input) notices.push({ key: 'retained', text: tr('task.viewer.retained', { time: view.report.captured_at }) });
     }
     if (view.warning)
-        header.push({ key: 'warning', text: renderMessage(view.warning, view.language) });
+        notices.push({ key: 'warning', text: renderMessage(view.warning, view.language) });
+    header.push(...notices);
     // Small inline panes still need a visible selected report row. The identity
     // editor exposes both full identifiers when the single-line header is clipped.
     if (!view.input && height <= header.length) {
-        const identity = { key: 'identity', text: header[0]!.text + ' · ' + (view.report?.prompt_id ?? view.prompt ?? tr('task.viewer.current')) };
-        const notices = header.slice(3);
-        const compact = [...notices, identity, header[2]!].slice(0, Math.max(0, height - 1));
+        const compact = [...notices.slice(0, 1), header[1]!, header[0]!, ...alias, ...notices.slice(1), controls]
+            .slice(0, Math.max(0, height - 1));
         header.splice(0, header.length, ...compact);
     }
     const rows = taskViewerRows(view, width);

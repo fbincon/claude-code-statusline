@@ -8,6 +8,7 @@ import { BackendError, parseResponse, requestText } from '@fbincon/statusline-co
 import { copyDraft } from '@fbincon/statusline-core/editor/draft';
 import { packageManager, performPackage } from '@fbincon/statusline-core/editor/package-manager';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
+import { performProfileAction, profilesKey, profilesView, saveProfileCopy } from '@fbincon/statusline-core/editor/profile-manager';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import type { ConfigTarget, Operation } from '@fbincon/statusline-core/contracts/ui';
 import { ProfileService } from '../src/config/profiles.js';
@@ -113,6 +114,214 @@ test('post-bind readback keeps the reviewed draft until an explicit scheme or pr
         assert.equal(a.f.display().instances.length, count);
         assert.equal(a.calls.filter(call => call.operation === 'apply').length, 1);
     }
+});
+
+test('an ordinary binding transaction detaches the project draft even when the other scheme has identical values', async t => {
+    for (const choice of ['original', 'original-changed', 'default', 'changed-again', 'read-failed'] as const) {
+        const a = await fixture(t, ['A', 'B', 'C']);
+        a.rebind('A');
+        const target = { kind: 'project', path: a.project } as const;
+        a.e.committed(await a.session.backend.request('read', { target }));
+        const dirty = copyDraft(a.e.draft);
+        dirty.display.theme = 'light'; dirty.host.padding = 4;
+        a.e.replaceDraft(dirty);
+        await a.open();
+        assert.match(a.screen(), /› Current.*Project 中文 → A/u);
+        if (choice === 'default') {
+            await a.keys('end', 'up', 'enter', 'enter', 'up', 'enter');
+        } else {
+            await a.keys('home', 'down', 'down', 'enter', 'end', 'up', 'enter', 'enter');
+            const beforeCancel = allFiles(a.f.root);
+            await a.key('enter');
+            assert.deepEqual(allFiles(a.f.root), beforeCancel);
+            await a.keys('home', 'down', 'down', 'enter', 'end', 'up', 'enter', 'enter', 'up', 'enter');
+            if (choice === 'read-failed') a.control.beforeRead = read => {
+                if (read.kind === 'project') { a.control.beforeRead = () => {}; throw new BackendError('backend_process', 'Lost read result'); }
+            };
+            await a.keys('up', 'enter');
+        }
+        const binding = a.profiles.read().bindings.find(row => row.root === a.project);
+        assert.equal(binding?.profile_id ?? null, choice === 'default' ? null : a.profile('B').id);
+        assert.deepEqual(a.profile('A').display, a.profile('B').display);
+        assert.equal(a.e.profileDecision?.kind, 'project-changed');
+        assert.equal(a.e.profiles?.cursor, 0);
+        assert.deepEqual(a.e.draft, dirty);
+        if (choice === 'original-changed') a.profiles.mutate({ action: 'save', name: 'A', overwrite: true,
+            display: { ...a.profile('A').display, theme: 'ember' }, expected_revision: a.profiles.read().revision });
+        const persisted = allFiles(a.f.root);
+        assert.equal(a.calls.filter(call => call.operation === 'apply').length, 0);
+        if (choice === 'original' || choice === 'original-changed') {
+            await a.key('enter');
+            const manager = () => a.e.profiles;
+            assert.equal(manager(), null);
+            assert.equal(await a.key('s', { ctrl: true }), null);
+            await a.keys('down', 'enter');
+            if (choice === 'original-changed') {
+                assert.equal(manager()?.page, 'dirty');
+                assert(manager()?.next?.comparison?.result.changes.some(change => change.before === 'ember' && change.after === 'light'));
+                await a.key('enter');
+                assert.equal(manager()?.page, 'target');
+                await a.keys('down', 'enter', 'up', 'enter');
+            }
+            assert.deepEqual(a.e.baseline.configuration?.target, { kind: 'profile', id: a.profile('A').id });
+            assert.deepEqual(a.e.draft, dirty);
+        } else if (choice === 'read-failed') {
+            const observed = () => a.e.profileDecision?.kind === 'project-changed' ? a.e.profileDecision.observed : undefined;
+            assert.equal(observed(), null);
+            const start = a.calls.length;
+            await a.keys('down', 'down', 'enter');
+            assert.equal(observed()?.configuration.profile_id, a.profile('B').id);
+            assert.deepEqual(a.calls.slice(start), [{ operation: 'read', payload: { target } }]);
+        } else {
+            await a.keys('down', 'down', 'enter');
+            assert.equal(a.e.profiles?.page, 'dirty');
+            assert.equal(a.e.profiles?.cursor, 1);
+            await a.key('enter');
+            assert.equal(a.e.profiles?.page, 'target');
+            await a.keys('down', 'down', 'enter');
+            if (choice === 'changed-again') a.rebind('C');
+            await a.keys('up', 'enter');
+            if (choice === 'default') {
+                assert.equal(a.e.profileDecision, null);
+                assert.equal(a.e.baseline.configuration?.reason, 'unbound');
+                assert.deepEqual(a.e.draft, { ...dirty, display: a.e.baseline.draft.display });
+            } else {
+                assert.equal(a.e.profileDecision?.observed?.configuration.profile_id, a.profile('C').id);
+                assert.deepEqual(a.e.draft, dirty);
+            }
+        }
+        assert.equal(a.calls.filter(call => call.operation === 'apply').length, 0);
+        if (choice !== 'changed-again') assert.deepEqual(allFiles(a.f.root), persisted);
+        if (choice === 'original' || choice === 'original-changed') {
+            await a.session.save();
+            assert.equal(a.profile('A').display.theme, 'light');
+            assert.notEqual(a.profile('B').display.theme, 'light');
+            const writes = a.calls.filter(call => call.operation === 'apply');
+            assert.equal(writes.length, 1);
+            assert.deepEqual((writes[0]!.payload as { target: ConfigTarget }).target, { kind: 'profile', id: a.profile('A').id });
+        }
+    }
+});
+
+test('unlinking a child root detects an inherited target even when it still resolves to the same scheme ID', async t => {
+    const a = await fixture(t, ['A']);
+    a.rebind('A');
+    const child = join(a.project, 'child'), folder = join(child, 'opened-folder');
+    mkdirSync(folder, { recursive: true });
+    a.profiles.mutate({ action: 'bind', id: a.profile('A').id, path: child, expected_revision: a.profiles.read().revision });
+    a.e.committed(await a.session.backend.request('read', { target: { kind: 'project', path: folder } }));
+    const dirty = copyDraft(a.e.draft);
+    dirty.display.theme = 'light'; a.e.commitDraft(dirty);
+    await a.open(); await a.keys('end', 'up', 'enter');
+    await a.key('u', { ctrl: true }); await a.key(child, { paste: true });
+    await a.keys('enter', 'up', 'enter');
+    assert.equal(a.e.profileDecision?.kind, 'project-changed');
+    assert.equal(a.e.profileDecision?.observed?.configuration.project_root, a.project);
+    assert.equal(a.e.profileDecision?.observed?.configuration.profile_id, a.profile('A').id);
+    assert.deepEqual(a.e.draft, dirty);
+    assert.equal(a.calls.filter(call => call.operation === 'apply').length, 0);
+});
+
+test('same-name overwrite verifies the written display and preserves the independent pending draft', async t => {
+    for (const usingCandidate of [false, true]) {
+        const a = await fixture(t, ['A', 'B']);
+        a.rebind('A');
+        const target = { kind: 'profile', id: a.profile('A').id } as const;
+        a.e.committed(await a.session.backend.request('read', { target }));
+        const original = a.e.baseline;
+        const draft = copyDraft(a.e.draft);
+        draft.display.theme = 'light'; draft.host.padding = 5;
+        a.e.replaceDraft(draft);
+        if (usingCandidate) {
+            saveProfileCopy(a.e, { ...draft.display, theme: 'ember' }, 'minimal');
+            await performProfileAction(a.e, a.session.backend);
+        } else {
+            await a.open();
+            await a.keys('end', 'up', 'up', 'up', 'up', 'enter');
+        }
+        assert.equal(a.e.profiles?.page, 'form');
+        await a.key('A', { paste: true }); await a.keys('enter', 'up', 'enter');
+        assert.equal(a.e.profiles?.message?.key, 'profiles.overwrite');
+        await a.keys('up', 'enter');
+        assert.equal(a.profile('A').display.theme, usingCandidate ? 'ember' : 'light');
+        assert.equal(a.profile('B').display.theme, original.draft.display.theme);
+        assert.deepEqual(a.e.baseline.configuration?.target, target);
+        assert.notEqual(a.e.baseline.revision, original.revision);
+        assert.equal(a.e.baseline.draft.host.padding, original.draft.host.padding);
+        assert.equal(a.e.draft.host.padding, 5);
+        assert.equal(a.e.profiles?.pendingSave, usingCandidate ? 'both' : 'host');
+        assert.equal(a.calls.filter(call => call.operation === 'apply').length, 0);
+        await a.key('escape');
+        await a.session.save();
+        assert.equal(a.profile('A').display.theme, 'light');
+        assert.equal(a.calls.filter(call => call.operation === 'apply').length, 1);
+    }
+});
+
+test('project list identifies the current binding, distinguishes long paths and opens a read-only full path', async t => {
+    const a = await fixture(t, ['A', 'B']);
+    const parent = join(a.f.root, 'same project prefix 中文'.repeat(4));
+    const roots = ['team-甲', 'team-乙'].map(name => join(parent, name));
+    for (const path of roots) {
+        mkdirSync(path, { recursive: true });
+        a.profiles.mutate({ action: 'bind', id: a.profile('A').id, path, overwrite: true, expected_revision: a.profiles.read().revision });
+    }
+    a.e.committed(await a.session.backend.request('read', { target: { kind: 'project', path: roots[0]! } }));
+    await a.open();
+    const compact = () => profilesView(a.e, 'en', 32, 8);
+    const manager = () => a.e.profiles;
+    assert.match(compact().find(row => row.selected)!.text, /› Current.*team-甲/u);
+    await a.keys('enter', 'enter');
+    assert.equal(manager(), null);
+    assert.deepEqual(a.e.baseline.configuration?.target, { kind: 'project', path: roots[0] });
+    await a.open();
+    await a.key('down');
+    assert.match(compact().find(row => row.selected)!.text, /› #2 ….*team-乙/u);
+    assert(compact().some(row => row.text.includes('Current') && row.text.includes('team-甲')));
+    await a.keys('enter', 'end', 'enter');
+    assert.equal(a.e.profiles?.page, 'path');
+    const chunks = new Map<number, string>();
+    for (let i = 0; i < 12; i++) {
+        const offset = a.e.profiles!.detailScroll;
+        profilesView(a.e, 'en', 32, 5).forEach((row, index) => {
+            if (!/^\d+–\d+\/\d+$/u.test(row.text)) chunks.set(offset + index, row.text);
+        });
+        profilesKey(a.e, { key: 'pagedown' }, 'en', 32, 5);
+    }
+    assert([...chunks.values()].join('').includes(roots[1]!));
+    await a.key('g', { ctrl: true });
+    assert.equal(a.e.profiles?.page, 'actions');
+    assert.equal(a.e.profiles?.projectRoot, roots[1]);
+    assert.equal(a.calls.filter(call => call.operation === 'apply' || call.operation === 'profiles_apply').length, 0);
+    await a.keys('escape', 'escape');
+    a.e.committed(await a.session.backend.request('read', { target: { kind: 'project', path: a.project } }));
+    assert.match(a.screen().split('\n')[0]!, /Project · User default/u);
+    await a.open();
+    assert.match(compact().find(row => row.selected)!.text, /› Current.*User default/u);
+    await a.key('tab');
+    assert.equal(a.e.profiles?.page, 'path');
+    assert.equal(a.e.profiles?.pathDetails?.root, a.project);
+    await a.keys('escape', 'enter');
+    assert.equal(a.e.profiles, null);
+    assert.deepEqual(a.e.baseline.configuration?.target, { kind: 'project', path: a.project });
+    a.e.committed(await a.session.backend.request('read', { target: { kind: 'user' } }));
+    assert.match(a.screen().split('\n')[0]!, /Editing User default/u);
+});
+
+test('rename reports an occupied name on its editable field instead of offering overwrite', async t => {
+    const a = await fixture(t, ['A', 'B']);
+    await a.open();
+    await a.keys('home', 'down', 'enter', 'down', 'down', 'enter');
+    await a.key('u', { ctrl: true }); await a.key('B', { paste: true });
+    await a.keys('enter', 'up', 'enter');
+    assert.equal(a.e.profiles?.page, 'form');
+    assert.equal(a.e.profiles?.fields[0]?.input.value, 'B');
+    assert.equal(a.e.profiles?.message?.key, 'profiles.rename_duplicate');
+    assert.equal(a.e.profiles?.confirmation, null);
+    await a.key('u', { ctrl: true }); await a.key('C', { paste: true });
+    await a.keys('enter', 'up', 'enter');
+    assert(a.profile('C'));
+    assert(a.profile('B'));
 });
 
 test('a missing directory only permits another project read or an explicitly chosen scheme', async t => {

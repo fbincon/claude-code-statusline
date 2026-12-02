@@ -55,6 +55,50 @@ for (const language of LANGUAGES)
         await ui.unmount();
     });
 
+test('native review shows its submitted identity before the worker acknowledges and after failure', { timeoutMs: 20000 }, async ($, on) => {
+    const f = setup(on);
+    const prefix = '/my-audit-install';
+    let ready!: () => void, finish!: (value: ReturnType<typeof reply>) => void;
+    const began = new Promise<void>(resolve => { ready = resolve; });
+    const pending = new Promise<ReturnType<typeof reply>>(resolve => { finish = resolve; });
+    let job: PackageReviewJob | null = null;
+    f.behavior.process = async (request, next) => {
+        if (request.operation === 'package_status') return { value: reply({ ...status, prefix }) };
+        if (request.operation === 'package_review_start') {
+            job = { version: 1, id: 'review-00000000-0000-4000-8000-000000000003', owner: request.payload.owner,
+                started_at: status.captured_at, finished_at: status.captured_at, state: 'failed', error: 'registry',
+                request: request.payload.request, review: null };
+            ready();
+            return { value: await pending };
+        }
+        if (request.operation === 'package_review_cancel') return { value: reply({ ...job!, state: 'cancelled' }) };
+        return next();
+    };
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount(PANE);
+    await keys(ui, '4');
+    await selectSetting(ui, 'package-management');
+    await keys(ui, 'return', 'down', 'down');
+    const review = keys(ui, 'return');
+    await began;
+    try {
+        const screen = (await visibleText(ui)).replace(/\s+/gu, ' ');
+        expect(screen).toContain(t('package.ui.state_starting', 'en'));
+        expect(screen).toContain(t('package.ui.request_action.check', 'en'));
+        expect(screen).toContain(prefix);
+    } finally { finish(reply(job!)); }
+    await review;
+    const failed = (await visibleText(ui)).replace(/\s+/gu, ' ');
+    expect(failed).toContain(t('package.ui.state_failed', 'en'));
+    expect(failed).toContain(prefix);
+    await keys(ui, 'c');
+    expect(await visibleText(ui)).toContain(t('package.ui.request_action.check', 'en'));
+    expect(await visibleText(ui)).toContain(t('package.ui.state_cancelled', 'en'));
+    expect(f.calls.some(call => call.operation === 'package_execute_start' || call.operation === 'package_cleanup_apply')).toBe(false);
+    await ui.unmount();
+});
+
 test('native channel selection exposes its Enter action and restores the row at 32×12', { timeoutMs: 20000 }, async ($, on) => {
     const f = setup(on);
     f.store.uiLanguage = 'zh-CN';

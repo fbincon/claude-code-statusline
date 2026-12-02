@@ -15,6 +15,7 @@ export interface DiagnosisView {
     includeLocal: boolean;
     cursor: number;
     input: TextInput | null;
+    inputError: LocalizedText | null;
     result: DiagnoseResult | null;
     visibleOutput: DiagnoseResult['output'];
     error: LocalizedText | string | null;
@@ -28,7 +29,7 @@ export interface DiagnosisView {
 
 export function openDiagnosis(e: Editor): void {
     e.diagnosis = { path: '', scope: e.detail?.scope ?? (e.page === 'subagents' ? 'subagent' : 'main'),
-        observedAt: '', includeLocal: false, cursor: 0, input: null, result: null, visibleOutput: [], error: null, scroll: 0,
+        observedAt: '', includeLocal: false, cursor: 0, input: null, inputError: null, result: null, visibleOutput: [], error: null, scroll: 0,
         outputScroll: 0, reportFocus: 'details', busy: false, report: false, generation: 0 };
 }
 
@@ -81,6 +82,7 @@ export function diagnosisKey(e: Editor, event: TextKey, language: Language = 'en
     if (v.input) {
         if (cancel) {
             v.input = null;
+            v.inputError = null;
             return null;
         }
         if (key === 'return' && !event.text && !event.paste && !event.ctrl && !event.meta) {
@@ -90,13 +92,22 @@ export function diagnosisKey(e: Editor, event: TextKey, language: Language = 'en
             else
                 v.observedAt = v.input.value;
             v.input = null;
+            v.inputError = null;
             v.error = null;
         }
-        else
-            v.input = inputKey(v.input.value, v.input, event, v.cursor === 0 ? 4096 : 128).state;
+        else if (event.overflow) {
+            v.inputError = text('input.overflow');
+        }
+        else {
+            const limit = v.cursor === 0 ? 4096 : 128;
+            const edited = inputKey(v.input.value, v.input, event, limit);
+            if (edited.error) v.inputError = text('input.' + edited.error, { limit });
+            else if (edited.state.value !== v.input.value) v.inputError = null;
+            v.input = edited.state;
+        }
         return null;
     }
-    if (event.text || event.paste || event.meta)
+    if (event.text || event.paste || event.meta || event.overflow)
         return null;
     if (cancel) {
         if (v.report) {
@@ -240,10 +251,19 @@ export function diagnosisPage(e: Editor, language: Language, width: number, capa
             lines.push({ text: clip((index === v.cursor ? '› ' : '  ') + content, width) });
         }
     }
-    const error = v.error ? wrapItemDetailRows([{ kind: 'error', text: renderMessage(v.error, language) }], width) : [];
+    const fieldError = v.input && v.inputError
+        ? wrapItemDetailRows([{ kind: 'error', text: renderMessage(v.inputError, language) }], width)
+        : [];
+    const error = v.error && !fieldError.length
+        ? wrapItemDetailRows([{ kind: 'error', text: renderMessage(v.error, language) }], width)
+        : [];
+    const visibleFieldError = fieldError.slice(0, count - 1);
     const visibleError = error.slice(0, count - 1);
-    const available = count - visibleError.length;
+    const available = count - visibleError.length - visibleFieldError.length;
     const start = Math.max(0, selected + 1 - available);
-    return { lines: [...visibleError, ...lines.slice(start, start + available)],
-        summary: { text: !visibleError.length && error.length ? error[0]!.text : t('diagnosis.read_only', language) } };
+    const visibleFields = lines.slice(start, start + available);
+    visibleFields.splice(selected + 1 - start, 0, ...visibleFieldError);
+    const hiddenError = !visibleError.length && !visibleFieldError.length ? fieldError[0] ?? error[0] : undefined;
+    return { lines: [...visibleError, ...visibleFields],
+        summary: { text: hiddenError?.text ?? t('diagnosis.read_only', language) } };
 }

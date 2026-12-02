@@ -5,12 +5,14 @@ import { defaultDisplay } from '../src/config/display.js';
 import { DEFAULT_HOST } from '../src/config/draft.js';
 import type { DescribeResult, ExplainInstance, ReadResult } from '../src/contracts/ui.js';
 import { Editor } from '../src/editor/draft.js';
+import { compactLayoutField, componentDetailPage, inspectItemKey, openItemInspection } from '../src/editor/component-detail.js';
 import { explanationRows, openExplanation } from '../src/editor/explanation.js';
 import { guidanceRows } from '../src/editor/guidance.js';
 import { itemDetailBullet, itemDetailWindow, wrapItemDetailRows } from '../src/editor/item-detail.js';
 import type { PreviewScenario } from '../src/editor/preview-settings.js';
 import { t } from '../src/i18n/messages.js';
 import { displayWidth } from '../src/unicode/index.js';
+import { compactInstanceName } from '../src/editor/instances.js';
 
 test('detail bullets hang at grapheme boundaries and a viewport clamps to real rows', () => {
   const text = '中文 \u0301abc';
@@ -81,4 +83,76 @@ test('explanation distinguishes an unavailable response and each empty sample st
   assert.ok(!rows().some(row => row.text === t('explain.no_sample_result')));
   assert.deepEqual(editor.draft, current.draft);
   assert.deepEqual(editor.history.undo, []);
+});
+
+test('component details keep their source, draft identity and enablement through scrolling and sample failures', () => {
+  const display = defaultDisplay(), seed = display.instances[0]!;
+  const name = '共享前缀 👩🏽‍💻 '.repeat(12) + 'Beta';
+  display.instances = [
+    { ...seed, id: 'thinking', type_id: 'model-with-effort' },
+    { ...seed, id: 'i-left', type_id: 'thinking', enabled: true },
+    { ...seed, id: 'i-right', type_id: 'thinking', enabled: false, options: { ...seed.options, label: name } },
+  ];
+  const editor = new Editor({ catalog: [...ITEMS] } as DescribeResult, { draft: { display, host: { ...DEFAULT_HOST } },
+    revision: '0'.repeat(64), installed: true, installation: {}, backend_version: 'test' } as ReadResult);
+  const before = structuredClone(editor.draft);
+  for (const language of ['en', 'zh-CN'] as const) {
+    const body = (key?: string) => componentDetailPage(editor, language, 32, 4, key).rows.map(row => row.text);
+    editor.detail = { scope: 'main', id: 'i-right' };
+    editor.guidanceScroll = 0;
+    const guide = body();
+    const off = t('values.off', language);
+    assert.ok(guide[0]!.includes(t('items.main.thinking.label', language)));
+    assert.ok(guide[1]!.includes('#2') && guide[1]!.includes(off));
+    assert.deepEqual(body('end').slice(0, 2), guide.slice(0, 2));
+    assert.ok(body('end').some(row => row.includes('main:thinking')));
+    let namePages = [] as string[];
+    while (true) {
+      const page = componentDetailPage(editor, language, 32, 4, 'down');
+      namePages.push(...page.rows.slice(2).map(row => row.text));
+      if (page.start === editor.guidanceScroll) break;
+      editor.guidanceScroll = page.start;
+    }
+    assert.ok(namePages.some(row => row.includes('Beta')));
+
+    editor.guidanceScroll = null;
+    editor.explanation = openExplanation('main', 'i-right');
+    assert.ok(body()[0]!.includes('#2') && body()[0]!.includes(off));
+    assert.ok(body().slice(2).some(row => row.includes(t('explain.loading', language))));
+    editor.explanation.error = 'Fixture sample failed';
+    assert.ok(body().slice(2).includes('Fixture sample failed'));
+    assert.deepEqual(body('end').slice(0, 2), body().slice(0, 2));
+    editor.explanation = null;
+
+    editor.openPicker('main');
+    editor.detail = { scope: 'main', id: 'thinking' };
+    editor.guidanceScroll = 0;
+    assert.ok(body()[0]!.includes(t('items.main.thinking.label', language)));
+    assert.equal(body()[1], t('component_detail.catalog_status', language, { enabled: 1, count: 2 }));
+    editor.detail.id = 'vim-mode';
+    assert.equal(body()[1], t('component_detail.not_added', language));
+    editor.closePicker();
+    editor.detail = null;
+    editor.guidanceScroll = null;
+  }
+  assert.deepEqual(editor.draft, before);
+  assert.equal(editor.history.undo.length, 0);
+
+  editor.page = 'layout';
+  editor.setting = 'fit:i-right:max_width';
+  assert.equal(compactLayoutField(editor, editor.setting, 'en', 16), '#2 Maximum width');
+  assert.equal(inspectItemKey(editor), 'Ctrl+E');
+  assert.equal(openItemInspection(editor, { key: 'e', ctrl: true }), true);
+  assert.equal(editor.itemInspection?.id, 'i-right');
+  assert.equal(editor.inDraftView, false);
+  assert.equal(displayWidth(compactInstanceName(name, 2, 16)) <= 16, true);
+  assert.ok(compactInstanceName(name, 2, 16).endsWith(' (2)'));
+  editor.itemInspection = null;
+  editor.colors = { kind: 'solid', key: 'item:foreground', scope: 'main', id: 'i-right', cursor: 0,
+    candidate: null, generation: editor.mutationGeneration, input: null, editing: null, error: false };
+  editor.shortcuts.snapshot.bindings = { 'apply-color': 'Ctrl+E', 'preview-row': '?' };
+  assert.equal(inspectItemKey(editor), 'I');
+  assert.equal(openItemInspection(editor, { key: 'e', ctrl: true }), false);
+  assert.equal(openItemInspection(editor, { key: '?' }), false);
+  assert.equal(openItemInspection(editor, { key: 'i' }), true);
 });

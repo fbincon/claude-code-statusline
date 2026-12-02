@@ -82,6 +82,7 @@ function matchingActions(editor: EditorShortcuts, language: Language): typeof ac
         actionAliases[key]?.some(alias => matchText(t(alias, language), query))) return true;
     return surfaces.some(surface => [
       action.presets[surface], currentKeys(action, surface, editor.snapshot.bindings), currentKeys(action, surface, panel.draft),
+      colorPagingKey(action, surface, editor.snapshot.bindings), colorPagingKey(action, surface, panel.draft),
     ].some(keys => keys.split(' / ').some(binding => matchText(binding, keyQuery)?.rank === 0)));
   });
 }
@@ -287,13 +288,35 @@ interface PanelRow extends EditorLine { kind?: 'columns' | 'group' | 'detail'; s
 interface ToolbarSpan { text: string; kind: 'button' | 'focused' | 'key' | 'hint' }
 
 function currentKeys(action: PanelAction, surface: EditorSurface, bindings: ShortcutBindings): string {
+  if (action.key === 'preview-row') return shortcutHint(surface, 'list', bindings, action.key);
   return bindings[action.key] ? listedShortcut(surface, action.key, bindings) : action.presets[surface];
+}
+
+function colorPagingKey(action: PanelAction, surface: EditorSurface, bindings: ShortcutBindings): string {
+  return action.key === 'preview-row' ? shortcutHint(surface, 'colors', bindings, action.key) : '';
+}
+
+function shortcutChanged(action: PanelAction, editor: EditorShortcuts): boolean {
+  const active = editor.snapshot.bindings, draft = editor.panel!.draft;
+  return active[action.key] !== draft[action.key] ||
+    colorPagingKey(action, editor.surface, active) !== colorPagingKey(action, editor.surface, draft);
 }
 
 function actionDetails(action: PanelAction, editor: EditorShortcuts, language: Language, width: number): PanelRow[] {
   const compact = width < 48;
   const keyText = (key: string) => compact ? key.replaceAll(' / ', '/') : key;
   const active = editor.snapshot.bindings, draft = editor.panel!.draft;
+  if (action.key === 'preview-row') {
+    const contextKeys = (bindings: ShortcutBindings) => ({ general: currentKeys(action, editor.surface, bindings),
+      colors: colorPagingKey(action, editor.surface, bindings) });
+    const now = contextKeys(active), pending = contextKeys(draft);
+    if (now.general !== now.colors || pending.general !== pending.colors) {
+      const shown = shortcutChanged(action, editor)
+        ? [t('shortcuts.preview-row-context-active', language, now), t('shortcuts.preview-row-context-pending', language, pending)]
+        : [t('shortcuts.preview-row-context', language, now)];
+      return wrapText(shown, width).map(text => ({ text, kind: 'detail' }));
+    }
+  }
   if (active[action.key] !== draft[action.key]) {
     const primary = action.presets[editor.surface] ? editor.surface : editor.surface === 'terminal' ? 'native' : 'terminal';
     const binding = (key: string, bindings: ShortcutBindings) => {
@@ -388,7 +411,7 @@ function shortcutTable(editor: EditorShortcuts, language: Language, width: numbe
       const surface = action.presets[editor.surface] ? editor.surface : alternate;
       const active = editor.snapshot.bindings;
       const value = currentKeys(action, surface, active) + (surface === alternate ? ' ' + otherLabel : '');
-      const staged = active[action.key] !== editor.panel!.draft[action.key];
+      const staged = shortcutChanged(action, editor);
       return { selected, text: line(selected ? '› ' : '  ', renderMessage(actionMessage(action.key), language), value, action.presets[surface], staged) };
     },
   };
@@ -465,7 +488,8 @@ function shortcutPanelLayout(editor: EditorShortcuts, language: Language, column
 
   const remaining = Math.max(0, height - before.length - minimumList - toolbar.length - footer.length);
   // Reserve the same space for details as selection moves between actions.
-  const detailHeight = details.length ? (editor.modified || width < 90 ? 2 : 1) : 0;
+  const detailHeight = details.length ? Math.max(editor.modified || width < 90 ? 2 : 1,
+    selected?.key === 'preview-row' ? details.length : 0) : 0;
   const messageRows = instruction ? remaining : Math.max(0, Math.min(4, remaining - Number(detailHeight > 0)));
   const shownMessages = messages.slice(0, messageRows);
   const detailRows = Math.min(detailHeight, remaining - shownMessages.length);

@@ -6,6 +6,7 @@ import { differences } from './import-differences.ts';
 import { nodes } from './instances.ts';
 import type { Language } from '../i18n/index.ts';
 import { LANGUAGE_NAMES, renderMessage, t, text, type LocalizedText } from '../i18n/index.ts';
+import { displayWidth } from '../unicode.ts';
 import { wrapText } from '../../ui/text.ts';
 import { resolveShortcut, type ShortcutAction, type ShortcutContext } from './shortcut-map.ts';
 import type { EditorShortcuts } from './shortcut-settings.ts';
@@ -18,6 +19,7 @@ export interface ReviewState {
   expanded: string[];
   scroll: number;
   previewScope: Scope;
+  origin?: string;
   base?: Draft;
   incoming?: ImportReviewResult;
   choosing?: boolean;
@@ -29,9 +31,10 @@ export interface ReviewRow { text: string; section: string; heading: boolean }
 export function sections(review: ReviewState): string[] {
   return REVIEW_SECTIONS.filter(section => review.result.changes.some(change => change.section === section));
 }
-export function createReview(result: ImportReviewResult, base?: Draft): ReviewState {
+export function createReview(result: ImportReviewResult, base?: Draft, origin?: string): ReviewState {
   const review: ReviewState = {result, selected:'', expanded:[], scroll:0, previewScope:'main'};
   if (base) Object.assign(review, { base: JSON.parse(JSON.stringify(base)), incoming: result, selection: [], cursor: 0 });
+  if (origin) review.origin = origin;
   review.selected = sections(review)[0] ?? '';
   return review;
 }
@@ -39,6 +42,31 @@ export function createReview(result: ImportReviewResult, base?: Draft): ReviewSt
 const choiceFields = new Set(['mode', 'palette', 'directory_style', 'separator_style', 'scope_labels', 'refresh_interval',
   ...[...EDITOR_FIELDS.global, ...EDITOR_FIELDS.item].filter(field => field.kind === 'choice').map(field => field.key.split('.').at(-1)!)]);
 const safeValue = (value: string) => value.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/gu, ' ');
+
+export function fileDisplayName(path: string): string {
+  return safeValue(path.split(/[\\/]/u).at(-1) || path);
+}
+
+function importMode(review: ReviewState) {
+  return review.selective ? text('review.mode.selective', { count: review.selection?.length ?? 0 }) : text('review.mode.full');
+}
+
+export function importReviewHeading(review: ReviewState, language: Language, width = 0): string {
+  if (!review.origin) return '';
+  const file = fileDisplayName(review.origin);
+  let heading = t('review.file_heading', language, { mode: importMode(review), file });
+  if (width && displayWidth(heading) > width) {
+    const mode = t(review.selective ? 'review.mode.selective.short' : 'review.mode.full.short', language, { count: review.selection?.length ?? 0 });
+    heading = t('review.file_heading', language, { mode, file });
+  }
+  if (!review.selective || !review.selection?.length || !width) return heading;
+  const selected = heading + ' · ' + review.selection.map(field => selectionLabel(field, language)).join(' · ');
+  return displayWidth(selected) <= width ? selected : heading;
+}
+
+export function importReviewCapacity(review: ReviewState, height: number): number {
+  return Math.max(1, height - Number(!!review.origin && height > 1));
+}
 
 /** Describe editor values without exposing their storage representation. */
 export function formatReviewValue(change: ImportChange, value: unknown, language: Language, draft: Draft): string {
@@ -97,10 +125,14 @@ export function canAcceptImport(review: ReviewState): boolean {
   return !review.choosing && review.result.changes.length > 0;
 }
 
-export function acceptImport(e: Editor): LocalizedText | null {
+export function acceptImport(e: Editor, save?: () => string): LocalizedText | null {
   const review = e.review!;
   if (!canAcceptImport(review)) return null;
-  return e.replaceDraft(review.result.draft) ? text('review.accepted') : e.compositionError;
+  if (!e.replaceDraft(review.result.draft)) return e.compositionError;
+  if (!review.origin || !save) return text('review.accepted');
+  const params = { file: fileDisplayName(review.origin), mode: importMode(review) };
+  if (e.profileDecision) return text('review.accepted_choose_target', { ...params, save: save() });
+  return e.modified ? text('review.accepted_file', { ...params, save: save() }) : text('review.accepted_file_clean', params);
 }
 
 export function reviewRows(review: ReviewState, language: Language, width: number): ReviewRow[] {
@@ -126,7 +158,15 @@ export function reviewRows(review: ReviewState, language: Language, width: numbe
     }
   }
   const empty = review.selective && !review.selection?.length ? 'review.empty_selection' : 'review.empty';
-  return rows.length ? rows : wrapText([t(empty, language)], width).map(text => ({ text, section: '', heading: false }));
+  if (!rows.length) rows.push(...wrapText([t(empty, language)], width).map(text => ({ text, section: '', heading: false })));
+  if (review.origin) {
+    const details = [t('review.file_path', language, { path: safeValue(review.origin) })];
+    if (review.selective && review.selection?.length) details.push(t('review.fields_selected', language, {
+      fields: review.selection.map(field => selectionLabel(field, language)).join(' · '),
+    }));
+    rows.push(...wrapText(details, width).map(text => ({ text, section: '', heading: false })));
+  }
+  return rows;
 }
 export const reviewShortcutContext = (review: ReviewState): ShortcutContext => review.choosing ? 'import-selection' : 'import-review';
 

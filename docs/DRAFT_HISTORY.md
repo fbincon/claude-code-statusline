@@ -16,11 +16,11 @@ One accepted component, form, color, layout, group, preset or import action is o
 
 History belongs to the current editor session and target. It retains at most 100 steps and 16 MiB of serialized snapshots, then drops the oldest records with a notice. A confirmed save or explicit discard/reload establishes a new boundary. Reopening the editor starts with no history. UI language, source authorization, command execution and Claude's independent Apply are separate effects; undo cannot reverse them.
 
-The review compares the saved baseline with the unsaved draft. Enter expands a section and Page Up/Down scrolls details. Preview uses the production renderer with sample observations. Review alone never saves configuration.
+The review starts at the saved baseline → draft comparison. The direction stays visible while you read. Enter expands a section and Page Up/Down scrolls details. Preview uses the production renderer with sample observations. A comparison reads the selected configuration, and Export writes only the file you choose.
 
 ## Concurrent edits and unknown saves
 
-A save conflict keeps the draft and history. **C** reads the current configuration for the same target; **Tab** switches baseline → draft, baseline → current file, and current file → draft. **E** exports the draft to a new portable file, stripping machine authorization bindings.
+A save conflict keeps the draft and history. **C** reads the configuration for the current target again. **Tab** switches between baseline → draft, baseline → current file, and current file → draft after a successful read. To see what a retry would overwrite, open **Current file → draft** and expand the relevant sections. **E** exports the draft to a new portable file, stripping machine authorization bindings. C and E are the default keys. Follow the history page for the bindings and actions available there.
 
 In the export form, Enter writes a new file. If the destination exists or cannot be written, the form shows the reason beside the path. Edit the path and press Enter again. A successful export leaves the display draft's save state unchanged.
 
@@ -30,7 +30,7 @@ the local draft and the other editor's saved configuration remain intact. Failur
 to read the current target during review does not turn that refusal into an
 unknown save outcome.
 
-**L** requests discard/reload and requires explicit Enter confirmation. **K** retains the draft and adopts the reviewed revision; use the normal Save action to retry. A later concurrent change rejects that save again. Changed target identity, profile resolution or installation ownership blocks this retry. Export or explicitly reload instead.
+**L** requests discard/reload and requires explicit Enter confirmation. When the read verifies the same target and installation, **K** adopts the reviewed revision and returns to the originating editor page. The result identifies the target and shows whether the draft has pending changes. If there are pending changes, the page shows the active Save key for an explicit retry and how to reopen the overwrite differences. Another writer can still invalidate that revision before the retry. If the target changed, select a target before saving. [Project target choices](PROFILES.md#choose-an-editing-target)
 
 An unknown save outcome freezes draft/history changes until the existing saved-state check resolves it. Comparison and export remain available. Neither retry nor reload bypasses ownership, revision, transaction or recovery checks.
 
@@ -50,11 +50,11 @@ Replace `INSTANCE_ID` with the selected instance, and use the returned `expected
 
 ## Copy visual styles
 
-Open a destination component's details and choose **Copy / paste visual style**. Select the current draft, a portable file, a profile export or a saved profile as the source, then select a source component and the visual fields to copy. Incompatible fields are visible and cannot be selected.
+Open a destination component's details and choose **Copy / paste visual style**. Select the current draft, a portable file, a profile export or a saved profile as the source, then select a source component and the visual fields to copy. Check the source and destination names, scopes and instance positions in the review. Incompatible fields are visible and unavailable for selection.
 
 When reusing a file, Enter reads the entered path. If reading fails, the form keeps the path available for correction and shows the reason. Use Page Up/Down to read a longer error.
 
-The whitelist includes foreground/background colors, both gradients, label, icon and supported formatting overrides. Inherited values restore inheritance. Metric type, source binding, literal text, order, priority, width and visibility stay with the destination. Review the selected differences and accept with **A**, then save separately.
+The whitelist includes foreground/background colors, both gradients, label, icon and supported formatting overrides. Inherited values restore inheritance. Metric type, source binding, literal text, order, priority, width and visibility stay with the destination. Review the differences and accept with **A**. A zero-difference copy adds no history step. If the result shows pending display edits, follow its return key and use Save from the editing page.
 
 ```bash
 claude-statusline config import source.json \
@@ -67,6 +67,8 @@ To apply the same selection, repeat it with `--expected-revision TARGET_REV --so
 ## Reuse complete groups
 
 Settings → **Reuse complete groups** adds selected groups with new component, group and alignment IDs. It retains primary members, linked visibility, shared Powerline backgrounds and necessary rows/spacers. Existing explicit rows are retained and imported fragments are appended.
+
+The review carries the selected source, target and scope. If the saved profile list is empty, return and choose a different source. If the source has no groups in this scope, switch scopes or choose a source with groups.
 
 Outside references require a decision: **X** cycles review, expand dependencies and exclude outside alignments. **L** separately allows conversion from automatic to explicit layout when needed. Without those decisions, an incomplete candidate cannot be accepted. **Tab** switches between IDs/dependencies and semantic differences; both lists are paged. **A** accepts one draft action; **Backspace** returns to selection.
 

@@ -54,8 +54,17 @@ use the default `/value` pointer. Tab or Enter advances between fields. Use the
 source form's save shortcut (Ctrl+S by default) to save the source as disabled.
 Command arguments use a JSON array and input mappings use a JSON object.
 
-Use the source ID in the list and on the action page to distinguish sources with
-the same name, type and enablement. Select **Review and
+If another writer changes the source library before you save, the conflict
+review keeps your form entries. Press the displayed reload key (default R)
+to read the latest library. If the source also changed, compare its saved fields
+with your edits. Continuing keeps the fields you changed and takes the latest
+saved values for the other fields. Use the form's Save key to write the reviewed
+revision. If you try to leave the review, confirmation starts on keeping the
+entries. A removed source leaves the entries visible for reference. Enter a
+different ID if your new ID is now in use.
+
+Use the source name and ID to distinguish matching names in the list, actions,
+observations and binding controls. Select **Review and
 enable** for a disabled source. Review the resolved file or program path, GitHub
 repository or command arguments and input mappings, and who can use the source.
 Scroll for the complete details. Enter saves permission for that exact revision.
@@ -64,8 +73,11 @@ command or GitHub request. Automatic policies have a [separate review](#automati
 
 Add an `external-value`, `github-pr` or `github-ci` component through the existing
 Main/Subagents picker. **Bind to a component** selects an existing compatible
-instance in the source's project, session or agent scope. If a compatible
-component already exists, check the scope shown before adding another.
+instance in the source's project, session or agent scope. Compare the selected
+instance's enabled state, current source and proposed source before accepting.
+Use Tab to read the selected instance and its sources in full, then use Ctrl+G
+to return to the same choice. Enter accepts the binding on the list. If a
+compatible component already exists, check the scope shown before adding another.
 Binding creates or reuses a local registry mapping. **Unbind component** removes
 the reference from the display draft. On the success page, press the displayed
 **Save** key to write the component change. The default is Ctrl+S to save and exit
@@ -434,7 +446,7 @@ releases automatic interest while keeping applicable manual consumers.
 
 ### Binding inventory and cleanup
 
-Binding prefers the component's current compatible binding, then reuses a compatible record for the same source. The source library's **Binding inventory** lists unused and duplicate records, with explicit cleanup review. Defaults, all named schemes/project associations, registered editor drafts and retained recovery transactions protect their references. A changed review or unreadable reference prevents deletion. Cleanup never changes source definitions or execution permission.
+Binding prefers the component's current compatible binding, then reuses a compatible record for the same source. The source library's **Binding inventory** lists unused and duplicate records. The cleanup review names the source and the mapping selected for removal. Defaults, all named schemes/project associations, registered editor drafts and retained recovery transactions protect their references. A changed review or unreadable reference prevents deletion. Cleanup never changes source definitions or execution permission.
 
 ```bash
 claude-statusline source bindings --json

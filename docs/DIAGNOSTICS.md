@@ -38,7 +38,7 @@ The JSON result identifies the actual file, scope, input/diagnosis times and evi
 
 The report opens with the result, the evidence scope and the first visible output row. Its count includes only rows with visible output. For example, with completed subagents hidden, two completed tasks yield zero visible rows. One completed task and one visible running task yield one row. The JSON output still includes an entry for each task ID, including hidden tasks. Tab switches between the report details and multi-line output. The active section shows its position. Use the arrow keys, Page Up/Down and Home/End to move through that section.
 
-Use Ctrl+G to return to the form, then to the editor. A failed diagnosis preserves the path and displays the cause on the form. Choose **View previous successful report** to revisit an earlier result and its original file and diagnosis time. [Implementation](development/appearance-preview-diagnosis.md)
+Use Ctrl+G to return to the form, then to the editor. A path input containing a line break or another control character, or exceeding 4,096 Unicode code points, is rejected at the field. The original value and focus are retained. Correct the input and submit the form when ready. A file-read failure also preserves the path and displays the cause. Choose **View previous successful report** to revisit an earlier result and its original file and diagnosis time. [Implementation](development/appearance-preview-diagnosis.md)
 
 ## Read the report
 

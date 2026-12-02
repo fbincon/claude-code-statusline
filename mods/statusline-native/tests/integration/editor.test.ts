@@ -45,6 +45,8 @@ test('localized recovery buttons stay available after narrowing and retry keeps 
   expect((await presentation(ui)).epoch).toBe(epoch + 1);
   expect(previewDraft(fixture)).toEqual(modified);
   await ui.press({key: 'close'});
+  expect(fixture.closes.length).toBe(0);
+  await ui.press({key: 'discard-and-close'});
   expect(fixture.closes.length).toBe(1);
   expect(fixture.calls.some(call => call.operation === 'apply')).toBe(false);
   await ui.unmount();
@@ -217,7 +219,7 @@ test('Client owns only native command, edits three pages and saves a full revisi
     await ui.find({
       in: await clientKey(ui),
       type: 'Text',
-      text: 'Tool configuration saved.',
+      text: /Saved settings shared by all schemes/u,
     }),
   ).toBeDefined();
   expect(fixture.closes).toHaveLength(0);
@@ -230,7 +232,7 @@ test('Client owns only native command, edits three pages and saves a full revisi
   await ui.unmount();
 });
 
-test('reopening focuses the same draft; q discards and the next opening reads persisted state', {timeoutMs: 20000}, async ($, on) => {
+test('reopening focuses the same draft; explicit discard makes the next opening read persisted state', {timeoutMs: 20000}, async ($, on) => {
   const fixture = setup(on);
   await $.session.start(START);
   await $.command.run(RUN);
@@ -246,6 +248,7 @@ test('reopening focuses the same draft; q discards and the next opening reads pe
     await ui.find({ in: await clientKey(ui), type: 'Text', text: /Colors:\s+off/ }),
   ).toBeDefined();
   await keys(ui, 'q');
+  await ui.press({ key: 'discard-and-close' });
   expect(fixture.calls.some((c) => c.operation === 'apply')).toBe(false);
   await ui.unmount();
   await $.command.run(RUN);
@@ -468,7 +471,7 @@ test(`a scoped native profile conflict permits ordinary close when inspection ${
     if(request.operation==='read') {
       expect(request.payload.target).toEqual(target);
       if(conflict&&readFails)return {value:output(JSON.stringify({protocol_version:PROTOCOL_VERSION,error:{code:'io_error',message:'Conflict details unavailable'}}),2)};
-      return {value:reply({...readResult(fixture.store.draft,fixture.store.revision),configuration:{target,profile_id:null,profile_name:null,project_root:null,reason:'user',shared_projects:[]}})};
+      return {value:reply({...readResult(fixture.store.draft,fixture.store.revision),configuration:{target,profile_id:null,profile_name:null,project_root:null,reason:'unbound',shared_projects:[]}})};
     }
     if(request.operation==='apply') {applies++;expect(request.payload.target).toEqual(target);return {value:error('profile_conflict')};}
     return next();
@@ -483,7 +486,8 @@ test(`a scoped native profile conflict permits ordinary close when inspection ${
   await keys(ui,'q');expect(JSON.stringify(previewDraft(fixture))).toBe(retained);
   await keys(ui,{key:'_',ctrl:true});expect(previewDraft(fixture).display.use_colors).toBe(true);
   await keys(ui,{key:'r',ctrl:true});expect(JSON.stringify(previewDraft(fixture))).toBe(retained);
-  await keys(ui,'q');expect(fixture.closes).toHaveLength(1);expect(applies).toBe(1);expect(JSON.stringify(fixture.store)).toBe(winner);
+  await keys(ui,'q');expect(fixture.closes).toHaveLength(0);
+  await ui.press({key:'discard-and-close'});expect(fixture.closes).toHaveLength(1);expect(applies).toBe(1);expect(JSON.stringify(fixture.store)).toBe(winner);
   await ui.unmount();
 });
 
@@ -505,6 +509,8 @@ test('Claude preferences are separate, checked per row and retain partial applic
   expect(fixture.store.rows[0]!.value).toBe('light');
   expect(fixture.store.rows[1]!.value).toBe(false);
   await keys(ui, 'q');
+  expect(fixture.closes).toHaveLength(0);
+  await ui.press({ key: 'discard-and-close' });
   expect(fixture.closes).toHaveLength(1);
   await ui.unmount();
 });

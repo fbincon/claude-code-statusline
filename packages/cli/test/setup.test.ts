@@ -8,13 +8,14 @@ import { fileURLToPath } from 'node:url';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
 import { applyPreset, COMPLETE_SCHEMES } from '@fbincon/statusline-core/config/presets';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
+import { t as translated } from '@fbincon/statusline-core/i18n/messages';
 import { samplePreviewData, SampleRenderState, SAMPLE_NOW } from '@fbincon/statusline-core/rendering/preview';
 import { configuredRows } from '@fbincon/statusline-core/rendering/items';
 import { renderPayload } from '@fbincon/statusline-core/rendering/subagents';
 import { displayWidth, strip } from '@fbincon/statusline-core/rendering/layout';
 import { baseEnvironment, presentation } from '../src/rendering/environment.js';
 import { installContext } from '../src/integration/install.js';
-import { inspectSetup, applySetup } from '../src/integration/setup-service.js';
+import { inspectSetup, applySetup, setupConnection } from '../src/integration/setup-service.js';
 import { createStorage, jsonBytes } from '../src/config/storage.js';
 import { recover } from '../src/recovery/service.js';
 import { observeTransactions } from '../src/recovery/journal.js';
@@ -38,11 +39,34 @@ test('setup dry-run and non-TTY mode leave an absent configuration tree absent',
     const environment={configDir:f.config,launch:f.context.launch,hostVersion:()=>[2,1,258],stdout:(v:string)=>output+=v,stderr:(v:string)=>output+=v};
     assert.equal(await main(['setup','--config-dir',f.config,'--dry-run'],environment),0);
     assert.match(output,/Read-only/); assert(!fs.existsSync(f.config));
+    assert(output.includes(translated('setup.display_defaults', 'en')));
+    assert(output.includes(translated('setup.connection.absent', 'en')));
     assert.equal(await main(['setup','--config-dir',f.config],environment),2);
     assert(!fs.existsSync(f.config));
     for(const version of [null,[2,1,1]]) {
         const inspected=inspectSetup({...f.context,version}); assert(inspected.canSave);assert(!inspected.canIntegrate);assert(!fs.existsSync(f.config));
     }
+});
+test('display-only setup distinguishes materializing defaults from an already-current disconnected display', t => {
+    const f = fixture(t), initial = inspectSetup(f.context);
+    assert.equal(initial.hasDisplay, false);
+    assert.equal(initial.connection, 'absent');
+    const target = join(f.config, 'claude-statusline.json');
+    const stages: [string, boolean][] = [];
+    const report = (stage: string, changed: boolean) => { stages.push([stage, changed]); };
+    const applied = applySetup(f.context, initial, initial.draft!, false, report);
+    assert.equal(applied.error, null);
+    assert.equal(setupConnection(applied.saved!.effective), 'absent');
+    const existing = inspectSetup(f.context);
+    assert.equal(existing.hasDisplay, true);
+    assert.equal(existing.connection, 'absent');
+    const bytes = fs.readFileSync(target), mode = fs.statSync(target).mode;
+    const repeated = applySetup(f.context, existing, existing.draft!, false, report);
+    assert.equal(repeated.error, null);
+    assert.deepEqual(stages, [['display', true], ['display', false]]);
+    assert.deepEqual(fs.readFileSync(target), bytes);
+    assert.equal(fs.statSync(target).mode, mode);
+    assert(!fs.existsSync(join(f.config, 'settings.json')));
 });
 test('a blocked setup prints an executable replacement preview for this installation and configuration', async t => {
     const f = fixture(t);
@@ -77,6 +101,11 @@ test('setup saves before integration, verifies resources, and can be repeated wi
     assert.equal(first.error,null,JSON.stringify(first));assert.equal(first.stage,'verified');
     const settings=fs.readFileSync(join(f.config,'settings.json'));
     const next=inspectSetup(f.context), repeat=applySetup(f.context,next,next.draft!,true);
+    assert.equal(next.hasDisplay, true);
+    assert.equal(next.connection, 'owned');
+    const displayOnly = applySetup(f.context, inspectSetup(f.context), next.draft!, false);
+    assert.equal(setupConnection(displayOnly.saved!.effective), 'owned');
+    assert.equal(displayOnly.saved?.changed, false);
     assert.equal(repeat.error,null);assert.equal(repeat.saved!.changed,false);assert.deepEqual(fs.readFileSync(join(f.config,'settings.json')),settings);
     assert.equal(JSON.parse(fs.readFileSync(join(f.config,'claude-statusline-native.json'),'utf8')).native_editor,false);
     assert(!fs.existsSync(join(f.config,'claude-statusline-runtime.json')));
@@ -87,9 +116,11 @@ test('foreign integration allows display-only save and protects profile bindings
     const profiles=jsonBytes({version:1,profiles:[{id:'shared',name:'Shared',display:defaultDisplay()}],bindings:[{root:f.root,profile_id:'shared'}]});
     fs.writeFileSync(join(f.config,'claude-statusline-profiles.json'),profiles);
     const inspected=inspectSetup(f.context,f.root); assert(inspected.canSave);assert(!inspected.canIntegrate);
+    assert.equal(inspected.connection, 'foreign');
     assert.equal(applySetup(f.context,inspected,inspected.draft!,true).stage,'review');
     const saved=applySetup(f.context,inspected,{...inspected.draft!,display:applyPreset(inspected.draft!.display,'quota-watch',()=> 'new')},false);
     assert.equal(saved.error,null);assert.equal(saved.stage,'display');
+    assert.equal(setupConnection(saved.saved!.effective), 'foreign');
     assert.deepEqual(fs.readFileSync(join(f.config,'settings.json')),settings);
     assert.deepEqual(fs.readFileSync(join(f.config,'claude-statusline-profiles.json')),profiles);
 });

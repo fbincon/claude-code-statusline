@@ -224,7 +224,12 @@ export async function saveReadbackJourney(j: EditorJourney, scenario: SaveReadba
         await j.until(screen => screen.includes(tr('ui.exit.unsaved')) && j.selected(tr('ui.exit.keep')), 'continue editing is the default');
         await j.key(down, 'select explicit discard');
         await j.key(enter, 'close without writing the retained draft');
-    } else await j.key('q', 'discard the retained draft and close');
+    } else {
+        await j.key('q', 'review closing the retained draft');
+        await captureWhen(j, 'retained-draft-close-review', tr('native.close.title'), tr('native.close.loss.display'), tr('native.close.discard'));
+        await j.key('d', 'discard the retained draft and close');
+        await j.until(screen => !screen.includes(tr('native.close.title')), 'close confirmation has left the screen');
+    }
     assert.equal(j.requestCount('apply'), 1);
     assert.deepEqual(files(j.config), beforeCheck);
 }

@@ -1,4 +1,4 @@
-import { copyDraft } from '../editor/draft.ts';
+import { copyDraft, SHARED_HOST_SETTINGS_GROUP } from '../editor/draft.ts';
 import { SCENARIO_IDS, PREVIEW_WIDTHS, cyclePreview, setPreviewScenario } from '../editor/preview-settings.ts';
 import { setMessage } from '../i18n/messages.ts';
 import type { View } from '../session.ts';
@@ -92,21 +92,21 @@ export function settingRows(view: View): SettingRow[] {
     {
       key: 'padding',
       label: 'Padding',
-      group: 'Refresh / behavior',
+      group: SHARED_HOST_SETTINGS_GROUP,
       value: e.buffers.padding,
       editable: true,
     },
     {
       key: 'refresh_interval',
       label: 'Refresh',
-      group: 'Refresh / behavior',
+      group: SHARED_HOST_SETTINGS_GROUP,
       value: e.buffers.refresh_interval,
       editable: true,
     },
     {
       key: 'vim-indicator',
       label: 'Vim indicator',
-      group: 'Refresh / behavior',
+      group: SHARED_HOST_SETTINGS_GROUP,
       value: h.hide_vim_mode_indicator ? 'hidden' : 'shown',
       editable: true,
     },
@@ -126,7 +126,7 @@ export function settingRows(view: View): SettingRow[] {
     {key:'preview-scenario',label:'Sample scenario',group:'Preview',value:e.previewScenario,editable:true},
     { key:'preview-width', label:'Preview width', group:'Preview', value:e.previewWidth, editable:true },
     enterRow('diagnose-file', 'Diagnose input file', 'Presets / portable files'),
-    { key: 'ui-language', label: 'Interface language (saved immediately)', group: 'Interface', value: LANGUAGE_NAMES[view.language ?? 'en'], editable: true },
+    { key: 'ui-language', label: 'UI language', group: 'Interface', value: LANGUAGE_NAMES[view.language ?? 'en'], editable: true },
     enterRow('keyboard-shortcuts', 'Keyboard shortcuts', 'Interface'),
     enterRow('component-groups', 'Component groups', 'Presets / portable files'),
     enterRow('sources', 'Data sources', 'Presets / portable files'),

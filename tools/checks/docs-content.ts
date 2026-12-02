@@ -169,15 +169,18 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
         check(`docs/EDITORS${suffix}.md`, body => {
             const rows = body.split(/\r?\n/u);
             const language = suffix ? 'zh-CN' : 'en';
-            for (const [id, keys] of [
-                ['find-items-and-inspect-requirements', ['guidance.title', 'guidance.overview', 'guidance.requirements']],
-                ['sample-preview-and-colors', ['explain.title', 'explain.examples', 'explain.requirements']],
+            for (const [id, keys, object] of [
+                ['find-items-and-inspect-requirements', ['guidance.title', 'guidance.overview', 'guidance.requirements'],
+                    t('component_detail.type', language, { scope: t('component_detail.main', language), name: t('items.main.thinking.label', language) })],
+                ['sample-preview-and-colors', ['explain.title', 'explain.examples', 'explain.requirements', 'preview.subject.whole-draft'],
+                    t('component_detail.instance', language, { ordinal: ' #2', state: t('values.off', language) })],
             ] as const) {
                 const section = body.split(`<a id="${id}"></a>`)[1]?.split('<a id=')[0];
                 for (const key of keys) {
                     const label = t(key, language);
                     assert(section?.includes(`**${label}**`), 'Missing editor item detail label ' + label);
                 }
+                assert(section?.includes(`**${object}**`), 'Missing current editor detail example ' + object);
             }
             const terminal = rows.find(row => row.startsWith('| `claude-statusline configure` |'));
             const dimensions = terminal?.match(/(\d+)×(\d+)/u);
@@ -206,8 +209,38 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             const customization = body.split('<a id="customize-keyboard-shortcuts"></a>')[1]?.split('<a id="text-input"></a>')[0];
             for (const key of reservedNativeKeys('save'))
                 assert(customization?.includes(key), 'Missing Claude host restriction ' + key);
+            const apply = t('shortcuts.action.apply-color', language);
+            const colorExample = customization?.split(/\r?\n/u).find(line => line.includes(`**${apply}**`));
+            for (const surface of ['terminal', 'native'] as const) {
+                const nextRow = shortcutAliases(surface, 'colors', {}, 'preview-row');
+                const fallback = shortcutAliases(surface, 'colors', { 'apply-color': nextRow }, 'preview-row');
+                assert(nextRow !== fallback && colorExample?.includes(`**${nextRow}**`) && colorExample.includes(`**${fallback}**`),
+                    'Color picker fallback example differs from active shortcuts');
+            }
+            const close = t('native.close.keep', language);
+            const saveSection = body.split('<a id="save-cancel-and-recover"></a>')[1]?.split('<a id=')[0];
+            assert(saveSection?.includes(`**${close}**`), 'Missing the Client close confirmation default ' + close);
+            const presets = body.split('<a id="presets-import-review-and-export"></a>')[1]?.split('<a id=')[0];
+            for (const key of ['settings.preset-select', 'native.settings.preset-select', 'settings.preset-apply', 'native.settings.preset-apply']) {
+                const label = t(key, language);
+                assert(presets?.includes(`**${label}**`), 'Missing editor preset action ' + label);
+            }
+        });
+        check(`docs/DRAFT_HISTORY${suffix}.md`, body => {
+            const language = suffix ? 'zh-CN' : 'en';
+            const directions = t('history.comparison.2', language);
+            assert(body.includes(`**${directions}**`), 'Missing current file to draft comparison ' + directions);
+            for (const surface of ['terminal', 'native'] as const) {
+                for (const action of ['compare-saved', 'export-draft', 'discard-to-saved'] as const) {
+                    const binding = shortcutAliases(surface, 'history', {}, action);
+                    assert(body.includes(`**${binding}**`), 'Missing history action ' + `${action} (${binding})`);
+                }
+            }
         });
         check(schemes, body => {
+            const copy = t('quick.copy', suffix ? 'zh-CN' : 'en');
+            const quick = body.split('<a id="editor-quick-setup"></a>')[1]?.split('<a id=')[0];
+            assert(quick?.includes(`**${copy}**`), 'Missing Quick setup candidate copy action ' + copy);
             const counts = body.match(suffix ? /下方([^\s]+?)套完整方案/u : /The (\w+) complete schemes below/u);
             assert.equal(count(counts?.[1] ?? ''), COMPLETE_SCHEMES.length, 'Scheme count differs from registry');
             const ids = [...body.matchAll(/^\| \[`([^`]+)`\]\(\.\.\/examples\/schemes\/[^)]+\)/gmu)].map(match => match[1]);

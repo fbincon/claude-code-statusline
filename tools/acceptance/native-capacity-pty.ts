@@ -21,7 +21,7 @@ import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { diagnosisJourney, prepareDiagnosisJourney } from './editor-usability/diagnosis.js';
 import { prepareSourceJourney, sourcesJourney } from './editor-usability/sources.js';
-import { open as openChoice, type EditorJourney } from './editor-usability/terminal.js';
+import { open as openChoice, snapshot, type EditorJourney } from './editor-usability/terminal.js';
 import { dropApplyReplyFile, verifyInitialFocus, workflowJourney } from './editor-usability/workflow.js';
 import { prepareProfileTargets, profileTargetsJourney } from './editor-usability/profile-targets.js';
 import { prepareSaveReadback, saveReadbackJourney, saveReadbackScenarios } from './editor-usability/save-readback.js';
@@ -1148,7 +1148,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 tty.send('\x1b[A\x1b[C');
                 await wait('←→/Enter switch preset');
                 tty.send('\x1b[B\r\x15' + customLabel + '\r');
-                await wait('custom label in sample preview', text => text.slice(text.lastIndexOf('Preview (sample data)')).includes(customLabel));
+                await wait('custom label in sample preview', text => text.slice(text.lastIndexOf(t('preview.subject.draft', 'en'))).includes(customLabel));
                 assert.deepEqual(fs.readFileSync(displayPath), committedDisplay);
                 tty.send('\x13');
             });
@@ -1173,8 +1173,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             for (let i = 0; i < 16 && !selected(read()); i++) await key('\x1b[A', 'find the preset action');
             await until(selected, 'native preset action selected');
             await key('\r', 'expand the selected preset into the draft');
-            const notice = t('shortcuts.native-preset-applied', 'en', { save: 'Q', close: 'Z' });
-            await until(text => text.includes(notice) && text.includes('Configure Status Line *') && completed('preset'), 'dirty preset shows Q to save and Z to discard');
+            const notice = t('preset.staged', 'en', { save: 'Q', preset: t('presets.minimal', 'en') });
+            await until(text => text.includes(notice) && text.includes('Configure Status Line *') && completed('preset'), 'dirty preset shows the current Q save key');
             assert.equal(applyRequests(), 0);
             capture('remapped-preset');
         } else if (action === 'quick') {
@@ -1231,12 +1231,20 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             const configuration = t('explain.configuration', language);
             const overview = t('guidance.overview', language);
             const currentSample = t('explain.sample_result', language, { scenario, width: 40 });
+            const scope = t('component_detail.main', language);
+            const state = t('values.on', language);
+            const ordinal = ' #1';
+            const instanceHeading = t('component_detail.instance', language, { ordinal, state });
+            const instanceName = t('component_detail.scope_name', language, { scope, name: detailLabel });
+            const typeHeading = t('component_detail.type', language, { scope, name: t('items.main.model-with-effort.label', language) });
+            const openedFrom = t('component_detail.from_instance', language, { ordinal, state, name: detailLabel });
+            const wholeDraft = t('preview.subject.whole-draft', language);
             const format = t(external ? 'ui.drawing.item_format_2' : 'native.ui.client.draw.item_format', language).trim();
             const selected = (text: string, label: string) => text.split('\n').some(line => line.includes('›') && line.includes(label));
             const selectedFormat = (text: string, actionLabel: string) =>
                 text.includes(format) && text.includes(detailLabel) && selected(text, actionLabel);
 
-            const inspectReport = async (label: string, title: string, evidence: readonly (readonly [string, boolean])[]) => {
+            const inspectReport = async (label: string, title: string, retained: readonly string[], evidence: readonly (readonly [string, boolean])[]) => {
                 const first = reportRange(read());
                 assert(first && first.start === 1 && first.end < first.total, title + ' must start in a scrollable report');
                 const capacity = first.end, lastStart = first.total - capacity + 1;
@@ -1247,6 +1255,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 }, step);
                 const remaining = new Set(evidence);
                 for (let start = 1; ; start = Math.min(lastStart, start + capacity)) {
+                    assert(retained.every(label => read().includes(label)), title + ' lost its object identity while scrolling');
                     for (const expected of remaining)
                         if (showsText(screen, ...expected)) remaining.delete(expected);
                     capture(label + '-' + start);
@@ -1275,7 +1284,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await key('\r', 'open configuration and sample explanation');
             await until(text => text.includes(explanation) && completed('explain') && showsText(screen, configuration, true),
                 'read-only explanation result visible');
-            assert.ok(read().includes(detailPreview), 'The configured sample preview must remain visible beside the reference example');
+            assert.ok(read().includes(detailPreview) && read().includes(wholeDraft) && read().includes('40c'),
+                'The 40-column whole-draft sample must remain visible beside the selected instance');
             const referenceRow = screen.buffer.findIndex(row => cellColumn(row, reference) >= 0);
             const configurationRow = screen.buffer.findIndex(row => cellColumn(row, configuration) >= 0);
             assert(referenceRow >= 0 && configurationRow >= 0, 'The reference and draft configuration must both be on the first report page');
@@ -1287,7 +1297,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             assert(screen.buffer[referenceRow + 1]!.slice(firstContentColumn, endContentColumn).every(cell => !cell.data.trim()),
                 'The report separator must be empty across the adjacent content, inside the pane');
             steps.push({ name: 'empty separator visible below the reference example', elapsed_ms: Date.now() - start });
-            await inspectReport('explanation', explanation, [
+            await inspectReport('explanation', explanation, [instanceHeading, instanceName], [
                 [t('explain.examples', language), true], [reference, false],
                 [configuration, true], [t('explain.reason.configured_on', language), false],
                 [currentSample, true], [t('explain.row.main', language), true], [t('explain.reason.sample_visible', language), false],
@@ -1300,7 +1310,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await until(text => selectedFormat(text, guidance), 'sources selected in the item format');
             await key('\r', 'open sources and requirements');
             await until(text => text.includes(guidance) && showsText(screen, overview, true), 'sources and the source overview visible');
-            await inspectReport('guidance', guidance, [
+            await inspectReport('guidance', guidance, [typeHeading, openedFrom], [
                 [overview, true], [t('guidance.sources.official_input', language), false],
                 [t('guidance.requirements', language), true], [t('guidance.details', language), true],
                 ['model.id', false], ['effort.level', false], ['claude-statusline doctor', false],
@@ -1317,8 +1327,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                     'compact source report kept its reading position');
                 capture('guidance-compact');
                 await key('\x1b[H', 'go to the start in the compact report');
-                await until(text => reportRange(text)?.start === 1 && showsText(screen, overview, true),
-                    'source overview visible again at 64×18');
+                await until(text => reportRange(text)?.start === 1 && text.includes(typeHeading) && text.includes(openedFrom),
+                    'source type and draft instance visible at 64×18');
             }
             await key('\x07', 'return from sources');
             await until(text => selectedFormat(text, guidance), 'the sources action regained selection');
@@ -1340,8 +1350,30 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await p.exited(); assert.equal(p.child.exitCode, 0); assert.deepEqual(p.attributes(), p.before);
         }
         else if (!nativeTask && !header && (!probeInstalled || read().includes(title))) {
-            await key(action === 'shortcut-preset' ? 'z' : 'q', 'close without another save');
-            await until(text => !text.includes(title), 'pane closed');
+            const review = t('native.close.title', language);
+            const closeKey = action === 'shortcut-preset' ? 'z' : 'q';
+            const mustReview = workflow || pickerDiscard || action === 'shortcut-preset' || action === 'tall';
+            const beforeClose = snapshot(displayPath), beforeApplies = applyRequests();
+            await key(closeKey, 'close without another save');
+            if (mustReview) {
+                const described = (text: string) => text.includes(review) && text.includes(t('native.close.loss.display', language)) &&
+                    text.includes(t('native.close.discard', language)) && text.includes(t('native.close.keep', language));
+                await until(described, 'close review lists the pending display draft and both choices');
+                capture('close-review');
+                if (workflow) {
+                    await key('c', 'keep editing without saving or discarding');
+                    await until(text => text.includes(title + ' *') && !text.includes(review), 'close cancellation retained the dirty draft');
+                    assert.equal(applyRequests(), beforeApplies);
+                    assert.deepEqual(snapshot(displayPath), beforeClose);
+                    await focusBody();
+                    await key(closeKey, 'reopen the close review');
+                    await until(described, 'explicitly choose what happens to the same draft');
+                }
+            } else await until(text => text.includes(review) || !text.includes(title), 'pane closed or edits shown for review');
+            if (read().includes(review)) await key('d', 'discard the listed pending edits');
+            await until(text => !text.includes(title) && !text.includes(review), 'pane closed');
+            assert.equal(applyRequests(), beforeApplies);
+            assert.deepEqual(snapshot(displayPath), beforeClose);
         }
         if (action === 'shortcut-preset') assert.equal(applyRequests(), 0, 'Discarding the native preset requested a configuration save');
         if (pickerDiscard) assert.equal(applyRequests(), 0, 'Discarding the catalog draft requested a configuration save');

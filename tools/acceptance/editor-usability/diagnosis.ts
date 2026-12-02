@@ -41,14 +41,25 @@ export async function diagnosisJourney(j: EditorJourney): Promise<void> {
     await j.key('\x0c', 'open explicit file diagnosis');
 
     const run = () => open(j, tr('diagnosis.run'));
-    const path = async (value: string) => {
+    const path = async (value: string, checkRejectedInput = false) => {
         await open(j, tr('diagnosis.path'));
         await j.key(clear, 'clear the prior file path');
         await j.key(value, 'enter ' + value);
+        if (checkRejectedInput && j.external) {
+            const reads = j.requestCount('diagnose_file');
+            for (const [name, input, message] of [
+                ['multiline', 'second\nline', tr('input.invalid')],
+                ['oversize', 'x'.repeat(4097), tr('input.limit', { limit: 4096 })],
+            ] as const) {
+                await j.key('\x1b[200~' + input + '\x1b[201~', 'paste ' + name + ' path input');
+                await captureWhen(j, 'diagnosis-rejected-' + name, value, message.slice(0, 22));
+                assert.equal(j.requestCount('diagnose_file'), reads);
+            }
+        }
         await j.key(enter, 'accept file path');
     };
     const missing = 'missing-audit.json', failure = tr('diagnose.error.file', { value: '' }).trim();
-    await path(missing);
+    await path(missing, true);
     await run();
     await captureWhen(j, 'diagnosis-file-error', missing, failure);
     assert(!j.read().includes(tr('diagnosis.previous')), 'A first failure showed a previous successful report');

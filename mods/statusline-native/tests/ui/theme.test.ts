@@ -22,6 +22,32 @@ function nodes(node: Node): Node[] {
 function text(node: Node): string {
   return node.children.map((child) => typeof child === 'string' ? child : text(child)).join('');
 }
+function region(tree: Node, key: string): Node {
+  const result = nodes(tree).find(node => node.props.key === key);
+  expect(result).toBeDefined();
+  return result!;
+}
+
+test('themes show colors-off status without colored chips and still apply only to the draft', () => {
+  for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [[32, 12], [72, 26]] as const) {
+    const state = view(), current = readResult();
+    state.language = language;
+    current.draft.display.use_colors = false;
+    const e = state.editor = new Editor(description(), current);
+    e.page = 'settings'; e.setting = 'field:theme';
+    const key = (key: string, ctrl?: true) => handleKey(state, { key, ctrl }, columns, rows);
+    key('return');
+    const screen = text(draw(elements, state, columns, rows) as unknown as Node);
+    expect(screen).toContain(t('ui.drawing.colors_off', language));
+    expect(screen.includes('██')).toBe(false);
+    key('down'); key('return'); key('s', true);
+    expect(e.colors).toBe(null);
+    expect(e.draft.display.use_colors).toBe(false);
+    expect(e.draft.display.theme === current.draft.display.theme).toBe(false);
+    expect(e.baseline.draft.display.theme).toBe(current.draft.display.theme);
+    expect(e.history.undo.length).toBe(1);
+  }
+});
 
 test('all pages explicitly pair selected colors and keep chrome on host tokens', () => {
   for (const [columns, rows] of [[32, 12], [80, 24], [120, 30]]) {
@@ -31,12 +57,12 @@ test('all pages explicitly pair selected colors and keep chrome on host tokens',
       else e.page = page as typeof e.page;
       if (e.page === 'settings' || e.page === 'layout' || e.detail) e.setting = settingRows(state)[0]!.key;
       const tree = draw(elements, state, columns!, rows!) as unknown as Node;
-      const content = tree.children[3] as Node;
+      const content = region(tree, 'content-region');
       const selected = nodes(content).find((n) => n.type === 'Text' && text(n).startsWith('›'))!;
       expect(selected.props.color).toBe('inverseText');
       expect(selected.props.backgroundColor).toBe('text');
       expect(selected.props.dimColor).toBe(false);
-      const chrome = [tree.children[0], tree.children[1], tree.children[2], content, tree.children[5]] as Node[];
+      const chrome = tree.children.filter((child): child is Node => typeof child !== 'string' && child.props.key !== 'preview-region');
       const colors = chrome.flatMap(nodes).flatMap((n) => [n.props.color, n.props.backgroundColor].filter(Boolean));
       expect(colors.every((c) => ['text', 'inverseText', 'inactive', 'suggestion', 'error'].includes(c))).toBe(true);
       expect(chrome.flatMap(nodes).some((n) => n.props.dimColor === true)).toBe(false);
@@ -78,7 +104,7 @@ test('editing highlights complete original graphemes and keeps the selected fiel
   const expectCaret = (value: string, caret: string) => {
     for (const [columns, rows] of [[80, 24], [32, 12]]) {
       const tree = draw(elements, state, columns!, rows!) as unknown as Node;
-      const field = nodes(tree.children[3] as Node).find(node => node.props.key === 'setting-item:label')!;
+      const field = region(region(tree, 'content-region'), 'setting-item:label');
       const row = field.children[0] as Node;
       const [label, ...runs] = row.children as Node[];
       expect(text(label!).startsWith('› ')).toBe(true);
@@ -169,7 +195,7 @@ test('sample rows use the chosen preview background independently of themed ance
   for (const background of ['dark', 'light'] as const) for (const width of [32, 64, 80, 120]) {
     state.previewBackground = background;
     const tree = draw(elements, state, width, 30) as unknown as Node;
-    const preview = tree.children[4] as Node;
+    const preview = region(tree, 'preview-region');
     expect(tree.props.backgroundColor).toBe(undefined);
     expect(preview.props.backgroundColor).toBe(undefined);
     const framed = width >= 64;
@@ -189,7 +215,7 @@ test('sample rows use the chosen preview background independently of themed ance
   expect(JSON.stringify(state.preview)).toBe(before);
   state.preview = { sample: true, main: [], subagents: [] };
   const empty = draw(elements, state, 80, 24) as unknown as Node;
-  const placeholder = nodes(empty.children[4] as Node).find((n) => n.type === 'Text' && text(n) === t('preview.empty_no_values', 'en'))!;
+  const placeholder = nodes(region(empty, 'preview-region')).find((n) => n.type === 'Text' && text(n) === t('preview.empty_no_values', 'en'))!;
   expect(placeholder.props.color).toBe(undefined);
   expect(placeholder.props.backgroundColor).toBe(undefined);
 });
@@ -200,7 +226,7 @@ test('error, search and loading styles preserve the draft and never require term
   state.input = { kind: 'search', scope: 'main', original: '', selected: e.selected.main };
   const input = state.input, before = JSON.stringify(e.draft);
   const tree = draw(elements, state, 80, 24) as unknown as Node;
-  expect(((tree.children[2] as Node).children[0] as Node).props.color).toBe('error');
+  expect(nodes(tree).find(node => node.type === 'Text' && text(node) === 'Save refused')?.props.color).toBe('error');
   expect(state.input).toBe(input);
   expect(JSON.stringify(e.draft)).toBe(before);
   for (const size of [[20, 8], [80, 24]]) {

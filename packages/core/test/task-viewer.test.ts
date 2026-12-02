@@ -33,6 +33,37 @@ test('collapse keeps descendants hidden and search exposes matching descendants'
     view.query = 'child';
     assert(taskViewerRows(view, 100).some(row => row.agent === 'child'));
 });
+test('a current-task read follows the pointer while a fixed task preserves its requested identity', async () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const following = taskViewer('session', null, language), fixed = taskViewer('session', 'task-A', language);
+        const aliased = taskViewer('session', 'alias-A', language);
+        let pointer = 'task-A';
+        const requests: (string | null)[] = [];
+        const backend = { request(operation: string, payload?: unknown) {
+            if (operation === 'read_ui_preferences') return { ui_language: language, warning: null };
+            const selected = (payload as { prompt_id: string | null }).prompt_id;
+            requests.push(selected);
+            return { ...report(), prompt_id: selected === 'alias-A' ? 'task-A' : selected ?? pointer };
+        } };
+        const shows = (view: typeof following, key: string, value: string) => {
+            for (const [width, height] of [[32, 9], [80, 20]] as const)
+                assert(taskViewerView(view, width, height).some(row => row.text === t(key, language, { value })));
+        };
+        await readTask(following, backend);
+        await readTask(fixed, backend);
+        shows(following, 'task.viewer.following', 'task-A');
+        shows(fixed, 'task.viewer.fixed', 'task-A');
+        pointer = 'task-B';
+        await readTask(following, backend);
+        await readTask(fixed, backend);
+        await readTask(aliased, backend);
+        shows(following, 'task.viewer.following', 'task-B');
+        shows(fixed, 'task.viewer.fixed', 'task-A');
+        shows(aliased, 'task.viewer.fixed', 'alias-A');
+        shows(aliased, 'task.viewer.resolved_id', 'task-A');
+        assert.deepEqual(requests, [null, 'task-A', null, 'task-A', 'alias-A']);
+    }
+});
 test('compact reading always shows the selected report row and pages by its visible capacity', () => {
     const view = taskViewer('session');
     receiveTask(view, report());

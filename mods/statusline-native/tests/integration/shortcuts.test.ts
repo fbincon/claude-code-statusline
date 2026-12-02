@@ -85,3 +85,36 @@ test('the native color panel shows its current apply key and Ctrl+G for cancelli
   expect(fixture.calls.filter(c => c.operation === 'apply')).toHaveLength(0);
   await ui.unmount();
 });
+
+test('native color paging and draft application use the contextual keys shown in the shortcuts list', { timeoutMs: 20000 }, async ($, on) => {
+  const fixture = setup(on);
+  fixture.store.shortcuts = { schema_version: 1, bindings: { save: 'Z', 'apply-color': 'Ctrl+N' },
+    revision: '3'.repeat(64), warning: null };
+  await $.session.start(START);
+  await $.command.run(RUN);
+  const ui = await $.ui.mount({ ...PANE, viewport: { columns: 160, rows: 50 },
+    props: { ...PANE.props, bodyColumns: 72, scroll: { offset: 0, bodyRows: 26 } } });
+  const back = { key: 'g', ctrl: true } as const, apply = { key: 'n', ctrl: true } as const;
+  const saves = () => fixture.calls.filter(row => row.operation === 'apply').length;
+  await keys(ui, '4');
+  await selectSetting(ui, 'keyboard-shortcuts');
+  await keys(ui, 'return', '/', 'preview-row', 'return');
+  expect(await visibleText(ui)).toContain(t('shortcuts.preview-row-context', 'en', { general: 'Ctrl+N', colors: 'Ctrl+P' }));
+  await keys(ui, back);
+  await selectSetting(ui, 'field:theme');
+  await keys(ui, 'return', 'down', 'return', { key: 'p', ctrl: true });
+  expect(await visibleText(ui)).toContain(t('colors.candidate', 'en', { value: t('values.dark', 'en') }));
+  await keys(ui, apply);
+  const staged = t('colors.staged', 'en', { save: 'Z' });
+  const screen = async () => (await visibleText(ui)).replace(/ +/gu, ' ');
+  expect(await screen()).toContain(staged);
+  expect(saves()).toBe(0);
+  await keys(ui, 'return', 'z');
+  expect(await screen()).not.toContain(staged);
+  expect(await visibleText(ui)).toContain(t('colors.candidate', 'en', { value: t('values.dark', 'en') }));
+  expect(saves()).toBe(0);
+  await keys(ui, apply, 'z');
+  expect(fixture.store.draft.display.theme).toBe('dark');
+  expect(saves()).toBe(1);
+  await ui.unmount();
+});

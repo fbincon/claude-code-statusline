@@ -112,7 +112,7 @@ test('ANSI sequence colors cannot conceal warning and critical text on an equal 
     }
 });
 test('setup cancels drafts, defaults existing users to keep, and blocks unavailable integration', () => {
-    const facts: SetupFacts = { checks: [], resources: [], notes: [], draft: { display: defaultDisplay(), host: DEFAULT_HOST }, hasDisplay: true, canSave: true, canIntegrate: false };
+    const facts: SetupFacts = { checks: [], resources: [], notes: [], draft: { display: defaultDisplay(), host: DEFAULT_HOST }, hasDisplay: true, connection: 'absent', canSave: true, canIntegrate: false };
     const original = JSON.stringify(facts.draft), state = new SetupState(facts, 'en');
     state.key('return'); assert.equal(state.phase,'choice'); assert.equal(state.selected,0);
     state.key('return'); assert.equal(state.phase,'review');

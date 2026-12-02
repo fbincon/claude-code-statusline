@@ -30,6 +30,9 @@ const titleKeys: Record<PackagePage, string> = {
 export function packageTitle(view: PackageManager, language: Language): string {
     const action = view.job?.review?.action;
     if (view.mode === 'execute-confirm' && action && action !== 'check') return t('package.ui.confirm_title.' + action, language);
+    const request = view.job?.request ?? view.reviewAttempt?.request;
+    if (view.mode === 'review' && request)
+        return t('package.ui.request_action', language, { action: t('package.ui.request_action.' + request.action, language) });
     return t('package.ui.' + titleKeys[view.mode], language);
 }
 
@@ -134,7 +137,12 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
         case 'history':
             pending(true);
             if (!status?.pending) add('no-pending', tr('no_recovery_available'));
-            else if (status.pending.running !== false) add('recovery-wait', tr(status.pending.running ? 'recovery_running' : 'recovery_unknown'));
+            else {
+                add('pending-target', tr('target', { value: status.pending.version ?? unknown }));
+                add('pending-prefix', tr('request_prefix', { value: status.prefix ?? unknown }));
+                if (status.pending.running !== false)
+                    add('recovery-wait', tr(status.pending.running ? 'recovery_running' : 'recovery_unknown'));
+            }
             if (packageCanRecover(view)) review('recover-package');
             if (packageCanReview(view)) {
                 add('cleanup-review', commandLine(tr('cleanup_review')), { kind: 'effect', effect: 'cleanup-review' });
@@ -154,25 +162,34 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
             break;
         case 'review': {
             const job = view.job;
-            if (!job) break;
-            const result = job.review;
-            const action = job.request.action;
+            const attempt = view.reviewAttempt;
+            const request = job?.request ?? attempt?.request;
+            if (!request) break;
+            const result = job?.review;
+            const { action } = request;
             add('review-state', result?.compatible === false ? tr('review_blocked')
                 : packageUpdateIsCurrent(view) ? t('management.current', language, { version: result!.target })
                 : result?.action === 'restore-config' ? tr('restore_review')
                 : result?.artifact_verified ? tr('verified')
-                : result ? tr('unverified') : jobState('state_', job.state));
-            if (job.error) add('job-error', t('package.reason_' + job.error, language, {}, job.error));
+                : result ? tr('unverified') : job ? jobState('state_', job.state) : tr('state_' + attempt!.state));
+            if (job?.error) add('job-error', t('package.reason_' + job.error, language, {}, job.error));
+            for (const reason of result?.reasons ?? []) add('review-reason:' + reason, t('package.reason_' + reason, language, {}, reason));
+            if (request.backup_id) add('requested-backup', tr('restore_backup', { value: request.backup_id }));
+            else if (request.target || action === 'recover-package')
+                add('requested-version', tr('target', { value: request.target ?? unknown }));
+            else if (action === 'rollback') add('requested-version', tr('previous_successful_version'));
+            else add('requested-channel', tr('channel', { value: request.channel ?? tr('inherit') }));
             if (result) {
-                for (const reason of result.reasons) add('review-reason:' + reason, t('package.reason_' + reason, language, {}, reason));
                 if (action === 'restore-config') {
                     add('review-target', tr('restore_source_version', { value: result.target ?? unknown }));
-                    if (result.backup_id) add('review-backup', tr('restore_backup', { value: result.backup_id }));
                 } else add('review-target', tr('review_versions', { current: result.current ?? unknown, target: result.target ?? unknown }));
                 if (packageCanExecute(view)) add('execute', commandLine(tr('confirm_title.' + action)), { kind: 'effect', effect: 'execute' });
                 if (action === 'check' && result.compatible && result.target) {
                     add('check-next', tr(result.target === result.current ? 'check_current' : 'check_upgrade_next'));
                 }
+            }
+            add('review-prefix', tr('request_prefix', { value: request.prefix }));
+            if (result) {
                 add('review-config', tr('config', { value: result.config_dir }));
                 for (const file of result.configuration_conflicts) add('conflict:' + file, file);
                 for (const file of result.files) add('restore:' + file, file);
@@ -180,7 +197,7 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
                 if (result.integrity) add('integrity', result.integrity);
                 if (result.node_engine) add('engine', 'Node ' + result.node_engine);
             }
-            add('job', tr('review_job', { id: job.id }));
+            if (job) add('job', tr('review_job', { id: job.id }));
             break;
         }
         case 'execution': {

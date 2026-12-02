@@ -5,7 +5,7 @@ import { colorCapability, type ColorCapability } from './capabilities.js';
 export interface TerminalClient<T> {
     ready?(capability: ColorCapability): void;
     draw(columns: number, rows: number): string;
-    key(key: Key, columns: number, rows: number): T | null | Promise<T | null>;
+    key(key: Key, columns: number, rows: number, redraw: () => Promise<void>): T | null | Promise<T | null>;
     interrupted(signal: NodeJS.Signals): T;
     timeout(): T;
     guard?(): void;
@@ -131,7 +131,7 @@ export async function terminal<T>(client: TerminalClient<T>, options: TerminalOp
                     if (!active())
                         return;
                     handlingKey = true;
-                    const value = await client.key(key, ...size());
+                    const value = await client.key(key, ...size(), () => draw(true));
                     handlingKey = false;
                     if (closed)
                         return;

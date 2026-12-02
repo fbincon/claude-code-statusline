@@ -33927,6 +33927,3702 @@
         "terms": []
       },
       "terms": {}
+    },
+    "90abdbd64d7cb12ff06f2c927dbd4558f3a6c4f3c962d97607c6642147ad99b0": {
+      "key": "component_detail.catalog_status",
+      "english": "Draft · {enabled}/{count} enabled",
+      "placeholders": [
+        "count",
+        "enabled"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.catalog_status",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "54047ffbbe387dd0a9048c468c92ac1d8e04e801c311d3ad28bf3e8e77ee2e1b": {
+      "key": "component_detail.display_name",
+      "english": "Name · {name}",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.display_name",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b8bf71d41944515074dbb9ca8d0f9079678b211d1c0390db48afeb2edf7c0d46": {
+      "key": "component_detail.draft_value",
+      "english": "Draft value · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.draft_value",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2b1bb49b3fb3656528f4a6115b4d97b0b67a3b2b8e9d5e37eae8e2f4484dd198": {
+      "key": "component_detail.fitting_field",
+      "english": "{field} · {item}",
+      "placeholders": [
+        "field",
+        "item"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.fitting_field",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e599b8a04e44e8f9eb077d41202ca1b726d203af89d89890feca4587fcc78808": {
+      "key": "component_detail.from_instance",
+      "english": "Draft instance{ordinal} · {state} · {name}",
+      "placeholders": [
+        "name",
+        "ordinal",
+        "state"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.from_instance",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a6ec25dbeb09fb024d3ff0286871a97e881affe716cf636d6e5e8c8e5c9f1fda": {
+      "key": "component_detail.inspect",
+      "english": "Full instance details",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "component_detail.inspect",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "57b3aac8ab69c7f97147c69c4fec385a2f2d118c41ecf3070d4013b858d684b4": {
+      "key": "component_detail.inspect_shortcut",
+      "english": "Full target",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "component_detail.inspect_shortcut",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "87d573f32db789ce2936d3c15aa1bb1e47c4ea0984d84f89de59117dbb6af403": {
+      "key": "component_detail.instance",
+      "english": "{scope} instance{ordinal} · {state}",
+      "placeholders": [
+        "ordinal",
+        "scope",
+        "state"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.instance",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "25b24742d26c836c6db94cee34bd2eb88213c38c3e7ee11ab4515d3d62321a36": {
+      "key": "component_detail.instance_id",
+      "english": "Instance ID · {id}",
+      "placeholders": [
+        "id"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.instance_id",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "76c4dd928474b43370c77496b72d9c53e52337607f3868dbb8791e0040e14620": {
+      "key": "component_detail.layout_break",
+      "english": "New row before",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "component_detail.layout_break",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0ea5756bcee1fe5166adae951d2a7d07da64b0c360ef988b9d27f9fd8505fc58": {
+      "key": "component_detail.layout_field",
+      "english": "Field · {field}",
+      "placeholders": [
+        "field"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.layout_field",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "40e4c1e0491f69537600de7044fdd1d8009f9a06abf44bf957dd99d94492bc35": {
+      "key": "component_detail.main",
+      "english": "Main",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "component_detail.main",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3c1da075d30262df6be5924595c322798b768157c275f4356cfc648ec9aef686": {
+      "key": "component_detail.not_added",
+      "english": "Not added to this draft",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "component_detail.not_added",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "129c5076e9b2cd787dad54d42abb84939fe7fdea990e361f9c1ebe4ab79e0238": {
+      "key": "component_detail.subagent",
+      "english": "Subagent",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "component_detail.subagent",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fd4f2a67fbab401d05e0c982e48b6d1bd5298ea962e13c3e68c1971f477c0034": {
+      "key": "component_detail.type",
+      "english": "{scope} type · {name}",
+      "placeholders": [
+        "name",
+        "scope"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.type",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ef496c236c1302ec5c53c81f9688298a6b74453b52fd8b255e239deef5265c7d": {
+      "key": "component_detail.type_id",
+      "english": "Type ID · {id}",
+      "placeholders": [
+        "id"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.type_id",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e50252dfe21e81b36fe3d98e4c4cff037f30d694fd56a9984fad8f7a19bb0609": {
+      "key": "component_detail.from_instance",
+      "english": "Draft{ordinal} · {state} · {name}",
+      "placeholders": [
+        "name",
+        "ordinal",
+        "state"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.from_instance",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cf15936802539d6818c8bdb4bfe80a57269e2406e84b88cec1a0fa7db3eb47e9": {
+      "key": "component_detail.instance",
+      "english": "Draft instance{ordinal} · {state}",
+      "placeholders": [
+        "ordinal",
+        "state"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.instance",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a546bfdb6cbbdd2ab746aaefdf10e78561d1851acb44cc58cb24fb322ef45ba8": {
+      "key": "component_detail.scope_name",
+      "english": "{scope} · {name}",
+      "placeholders": [
+        "name",
+        "scope"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.scope_name",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0f5d1da5e4ad043d6fa0dd8a415de1a59ce899ede1fe9da1ce0f435a709e4be3": {
+      "key": "composition.match_counts",
+      "english": "Matches {count} · {enabled} enabled matches",
+      "placeholders": [
+        "count",
+        "enabled"
+      ],
+      "context": {
+        "version": 1,
+        "description": "composition.match_counts",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8621719a9925847373e2fbaa7ec8373f20be46972ba932b0e879416ff193a392": {
+      "key": "native.settings.ui-language",
+      "english": "UI language",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Native interface language is persisted immediately; the host retains the display draft and selection.",
+        "terms": [
+          "interface-language"
+        ]
+      },
+      "terms": {
+        "interface-language": {
+          "version": 1,
+          "description": "Language of CLI and editor controls, independent of statusline output.",
+          "en": "Interface language",
+          "zh-CN": "界面语言",
+          "zh-TW": "介面語言",
+          "zh-HK": "介面語言",
+          "ja": "インターフェース言語",
+          "ko": "인터페이스 언어"
+        }
+      }
+    },
+    "aadb115edbe8d404d48204a6ab38f09b88346de2ab1d726091a9c8c9eefffc62": {
+      "key": "package.ui.previous_successful_version",
+      "english": "Target: previous successful version",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.previous_successful_version",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "214f3cef7bf729fe1829fd3596e8d694f2efa790a2cc1b4005ad05ab123850e4": {
+      "key": "package.ui.request_action",
+      "english": "Review request: {action}",
+      "placeholders": [
+        "action"
+      ],
+      "context": {
+        "version": 1,
+        "description": "package.ui.request_action",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "72606e5b6cd983d611fe2757bd58343432defe1b5f5311d3fe71565a406b37e1": {
+      "key": "package.ui.request_action.check",
+      "english": "Check version",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.request_action.check",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2482aad810cacd6254bd122b7976374ba8cee89fb3346e85ba39faeda564b83b": {
+      "key": "package.ui.request_action.recover-package",
+      "english": "Recover package",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.request_action.recover-package",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "48623a93a059ad94f671ec2b5aae54850226a98bf48de7b21f1c34d77b8cc92a": {
+      "key": "package.ui.request_action.restore-config",
+      "english": "Restore configuration",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.request_action.restore-config",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c57e0874652c8d92e9130a64d7bfd9d592cf9eb3ac456c68b5f725bc6ab53a29": {
+      "key": "package.ui.request_action.rollback",
+      "english": "Roll back",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.request_action.rollback",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6306b43090bf828aaf2e3017da509414fd8e3f57cd801c85e1611bd6556fa323": {
+      "key": "package.ui.request_action.update",
+      "english": "Upgrade",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.request_action.update",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "78c7ec6fdf4ceb189b94cc0b728ff8d61a49f7c2afd4cce0b5920d54aac2b696": {
+      "key": "package.ui.request_prefix",
+      "english": "Installation directory: {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "package.ui.request_prefix",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d17e540d0bf3b699679cc4cfe2c4148b6de39ffc4921568ad66f00029dc31b1d": {
+      "key": "package.ui.state_starting",
+      "english": "Starting review…",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.state_starting",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "89f8e99ead449282f32ac570d9fa41a7e1998760fdd90503d2942a83835ad2c3": {
+      "key": "settings.language_saves_now",
+      "english": "UI language saves now",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.language_saves_now",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "eaa9a83c4458c9c4380d4954a7913455a6ce1f5cbf685b8fcc5abd13cd53f04a": {
+      "key": "settings.ui-language",
+      "english": "UI language",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Editor interface language is persisted immediately and independently of the display draft; cancelling the draft keeps this preference.",
+        "terms": [
+          "interface-language"
+        ]
+      },
+      "terms": {
+        "interface-language": {
+          "version": 1,
+          "description": "Language of CLI and editor controls, independent of statusline output.",
+          "en": "Interface language",
+          "zh-CN": "界面语言",
+          "zh-TW": "介面語言",
+          "zh-HK": "介面語言",
+          "ja": "インターフェース言語",
+          "ko": "인터페이스 언어"
+        }
+      }
+    },
+    "1fc2ee36ef1d8ec30637faaa5dd747da06f176e47366dfc2dbb39893d32cecbb": {
+      "key": "task.viewer.fixed",
+      "english": "Fixed task ID: {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.fixed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "55bc310b719897d72e3f3366e639f02015c215a77edd87ab0003f994da0e5e75": {
+      "key": "task.viewer.following",
+      "english": "Following current task: {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.following",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c86de0845fe8dcb00bcb3d91417c26874c5da9651a6fe573c82f048e30d8c72d": {
+      "key": "task.viewer.resolved_id",
+      "english": "Resolved task: {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.resolved_id",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ce9e17f370eecef942a116200c17d6a30ce3d9e39a269cdb92eb9d5e393e2aea": {
+      "key": "task.viewer.session_help",
+      "english": "Use the required session_id from your status-line input or session metadata. Leave Task ID blank to follow the current task, or enter an ID to keep it fixed.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.session_help",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "718fb8f2967e10ac3c4d85349f414749ca4dbbc5238b9d58a394a1dd46be844c": {
+      "key": "colors.staged_choose_target",
+      "english": "Draft updated · {save} to choose save target",
+      "placeholders": [
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "colors.staged_choose_target",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c951c47de9834ec01cd402c6137220a82f3e6966e1d0a810ca9c5c7b3132f2d5": {
+      "key": "groups.shared-across-schemes",
+      "english": "All schemes · settings.json",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "groups.shared-across-schemes",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "71c8449fb54adb678275f75d61c44b79b40dcd6b76eb2b56f71aa8182623eeca": {
+      "key": "native.close.discard",
+      "english": "Discard and close",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.close.discard",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "277c07b5a81d8f6042ee041579924d934f250dd3d25c0038db2486388f6c57ce": {
+      "key": "native.close.enlarge",
+      "english": "Resize to review pending edits",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.close.enlarge",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b761f01e848d329c9f547074671836da32dbe7f7d3b2020f5e0c7ccb78bb327d": {
+      "key": "native.close.keep",
+      "english": "Keep editing",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.close.keep",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8091b6481d0d552db7effd4ad9165b1b05a6ee4c021a8ef589dc3084c3264b8f": {
+      "key": "native.close.loss.display",
+      "english": "• Statusline draft",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.close.loss.display",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "069a96eb0d31fd0b7d0840d64b1d784968219c33168cbd8613934538609019fc": {
+      "key": "native.close.loss.field",
+      "english": "• Unaccepted field input",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.close.loss.field",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8ce99b2cc6f3afe376450d42fbf67d45c1a7505c24a9ba9428f7c114e76278d5": {
+      "key": "native.close.loss.preferences",
+      "english": "• Pending Claude preferences",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.close.loss.preferences",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "dc253a9627041055d2c979c583e4a4dddd55e9b1703b36dd05dae92732b66fa4": {
+      "key": "native.close.loss.shortcuts",
+      "english": "• Staged keyboard shortcuts",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.close.loss.shortcuts",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ccdb36880a028b9ec7cc0b0acd1fd11456c26703686b2d1ef6a111508cb2615e": {
+      "key": "native.close.loss.target",
+      "english": "• Draft awaiting a save target",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.close.loss.target",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2cd65bbc6502f5468e9a5c8adda175784a2e16b0d31987db43787c84058db0a5": {
+      "key": "native.close.losses",
+      "english": "Closing discards these edits:",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.close.losses",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f607d5da17a9b1324f71215e43d218a7579ec489f2780cbb4ca63b47c91b512d": {
+      "key": "native.close.title",
+      "english": "Close the editor?",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.close.title",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a95b909260d908ad03b845ec298cf5cf15c002dd55e734c7d8adc967c28bc465": {
+      "key": "native.draft.check_save",
+      "english": "Check save",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.draft.check_save",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2837275c1c74a42d73aa915763fa3086b52cf507f9d1a0c54dadf3fff790e51a": {
+      "key": "native.draft.target",
+      "english": "Target · {name}",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "native.draft.target",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2cd8938b90e6c0841ccf9349c7354827755f5d59b9316c706007b64d9e014359": {
+      "key": "native.draft.unsaved",
+      "english": "Unsaved",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.draft.unsaved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0a7665caa620892fded7e2802a195c97ca49cf41dc197cc3d0781542894d1450": {
+      "key": "native.hooks.register.changed_elsewhere_discard_and_reload_before_applying",
+      "english": "Changed elsewhere. Reload this preference to review its current value.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.hooks.register.changed_elsewhere_discard_and_reload_before_applying",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "64c93df86e5be9f7db91839240747b1338e79d6e07df1165191c31fd52329145": {
+      "key": "native.hooks.register.could_not_confirm_application_discard_and_reload_to",
+      "english": "Could not confirm Apply. Reload this preference to check the current value. {value0}",
+      "placeholders": [
+        "value0"
+      ],
+      "context": {
+        "version": 1,
+        "description": "native.hooks.register.could_not_confirm_application_discard_and_reload_to",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "77b1515df669e70cd450d6d55702eb6ab7684021fbfc8686b0d16bd5c8366043": {
+      "key": "native.hooks.register.value_no_longer_fits_this_row_discard_and",
+      "english": "Value no longer fits this preference. Reload it to review the current choices.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.hooks.register.value_no_longer_fits_this_row_discard_and",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4469b992ea6b801858d2605c7a621fc31e1ab3c9fe90e2deb62f9233f92e8b9b": {
+      "key": "native.path.type_here",
+      "english": "Type the path here.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.path.type_here",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b797e03514315f7246e22518f201010cb839a59012d6d21e320245d0847993e5": {
+      "key": "native.path.type_here_and_paste",
+      "english": "Type the path here. Paste in the external editor.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.path.type_here_and_paste",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "27c592cb2fb4d6c63324eb1454a01348d3b99b0ce2d77e5b3fdf1538778b5d13": {
+      "key": "native.preference_reload.already_current",
+      "english": "Claude already uses this value.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.preference_reload.already_current",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "03b5659300f6105de7bd27edd9475f13f62c81c9ec232a9a15e2a19d6afded78": {
+      "key": "native.preference_reload.confirm",
+      "english": "Discard this pending value and reread the Claude preference?",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.preference_reload.confirm",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a12be95d8bf1803460ec7171ae41bd9483626e7daf74dc0212f6b1130c738b33": {
+      "key": "native.preference_reload.display_reloaded",
+      "english": "Tool configuration reloaded.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.preference_reload.display_reloaded",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9156c63b628dc44e6660ad1699fb5e87ae60476f4ff133f8cb9ed13ecdc5ab38": {
+      "key": "native.preference_reload.done",
+      "english": "Claude preference reloaded.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.preference_reload.done",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "600af4445d5c8c8594b20b14a005d829352da36c7c26c7b12f4258465f47616e": {
+      "key": "native.preference_reload.failed",
+      "english": "Could not read Claude preference. Pending value kept. {detail}",
+      "placeholders": [
+        "detail"
+      ],
+      "context": {
+        "version": 1,
+        "description": "native.preference_reload.failed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "43742ec9c5e158471d7e4fd4e08c706ee11b7ad84a3e363b3747bb3e5de0c167": {
+      "key": "native.preference_reload.reading",
+      "english": "Reading Claude preference…",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.preference_reload.reading",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9966896c84d5b6788c2d49c6198d489a813de229497e0e79a75c49ca5fd9f72a": {
+      "key": "native.preference_reload.scope",
+      "english": "The tool draft and other pending preferences are kept.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.preference_reload.scope",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "08b1fb9abbe1f441351dcbecc2ba9cc58771c1e4d5d4079688fef686b37374fa": {
+      "key": "native.preference_reload.title",
+      "english": "Reload Claude preference",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.preference_reload.title",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "279ca018bacda3b21daa26fc99c165a653c86c592a225294298d466c40ada6e4": {
+      "key": "profiles.action.path",
+      "english": "View full project path",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.action.path",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "74f86bb6ec890b12d0b5b8e076b33720459b88e39bcec9878de35090965518a3": {
+      "key": "profiles.binding_current_for",
+      "english": "{path} is already bound to {name}.",
+      "placeholders": [
+        "name",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "profiles.binding_current_for",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "454fb7a18edc849c4415d2ecedcd41fb2a38baeb8c22e51a08f4713358c3de2a": {
+      "key": "profiles.binding_removed_for",
+      "english": "Removed the binding for {path}.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "profiles.binding_removed_for",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8b03254ff50ca33e615c0a1a4a827e35dc5ec418acf03322fef085d3caab563f": {
+      "key": "profiles.binding_saved_for",
+      "english": "Saved binding to {name} for {path}.",
+      "placeholders": [
+        "name",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "profiles.binding_saved_for",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ee5b43e8001fcba8fb20cb1fece0d018942b2c455e9b70762347cef05ddf2180": {
+      "key": "profiles.continue_original",
+      "english": "Continue editing {name}",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "profiles.continue_original",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b96654a7a9ac4ad1376f615b8a996aab7da7c33332659ad8a78485d647386f65": {
+      "key": "profiles.controls_actions",
+      "english": "actions",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.controls_actions",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1a74542ea9777282ba3a0eb5b1772f232f0125c8f79b51b4a10f80f3fc9d4984": {
+      "key": "profiles.controls_open_default",
+      "english": "open user default",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.controls_open_default",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c000e92d56980d8389cf8a28ef5d6b48da0ff12309d7ee95eef4b518c0670d41": {
+      "key": "profiles.controls_return",
+      "english": "return to editor",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.controls_return",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d2dcdd101c361ba4e84bf0984c9c15251c342fbbeebbde401d05436253365368": {
+      "key": "profiles.current_row",
+      "english": "Current",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.current_row",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a47a571a34aa5e7fc18564ae2921545d83b2fd277b53c5c708e4d7ae55ea5c11": {
+      "key": "profiles.display_saved_pending.both",
+      "english": "Earlier display edits and shared settings still need saving.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.display_saved_pending.both",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ca6511ea30b24dd0d9b9034cc422d1ad6bd508366cad06f942570777ef898b0d": {
+      "key": "profiles.display_saved_pending.display",
+      "english": "Earlier display edits still need saving.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.display_saved_pending.display",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "01bed229af079de479ad26e890139ccf8067775d9dfd565cfafd346561ccfe99": {
+      "key": "profiles.display_saved_pending.host",
+      "english": "Shared settings still need saving.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.display_saved_pending.host",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "bfa6e53181648e2d9eb274bad47e724d2383c96c9a921d58374e72e59f271043": {
+      "key": "profiles.project_draft_origin",
+      "english": "Draft stays with {name}.",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "profiles.project_draft_origin",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6973987f936ed144fa46484517058f3d1f5f05d809d9258686959497114faaca": {
+      "key": "profiles.rename_duplicate",
+      "english": "{name} is in use. Enter a different name.",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "profiles.rename_duplicate",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9cb966c9903fd240b298239c413ff5c786ce67fbed34155fbe8872d05ce67b56": {
+      "key": "profiles.return_to_save",
+      "english": "Ctrl+G back · {key} save",
+      "placeholders": [
+        "key"
+      ],
+      "context": {
+        "version": 1,
+        "description": "profiles.return_to_save",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9bc349ea87b1661ec19a65d3e974d4ab08fb3c7a4ed4d9bf898de91eddf86fe5": {
+      "key": "profiles.switch_keep_display",
+      "english": "Keep the draft and pending host settings.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.switch_keep_display",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "378d519c3188c97af6a00f1cc9b51d08aa7c152469dfa7ff2a153abcd1b2abf5": {
+      "key": "profiles.switch_replacement",
+      "english": "The next save would apply these changes to the current file.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.switch_replacement",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6e8dcabc329574c2f443535188e464d3fc5de9dae5b3d58377290e4f4f803263": {
+      "key": "profiles.use_revision",
+      "english": "Use this revision and keep the draft",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.use_revision",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "88f8ade58a23ef9a6fd54769ec783f8f2f7cf7c55311328ea2cd30aa1d5b4a90": {
+      "key": "settings.display_and_shared_host_saved",
+      "english": "Saved settings shared by all schemes. Display saved to {name}.",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "settings.display_and_shared_host_saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "54cb2bf7c745308e01d7036903705aa1668d9916fc644a56956da11c5d2daa34": {
+      "key": "settings.keyboard-shortcuts",
+      "english": "Shortcuts (save in panel)",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.keyboard-shortcuts",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "107b32ab53019a4d00c734538a9efb070f4462065127d2ea1f720696337a1049": {
+      "key": "settings.shared_host_saved",
+      "english": "Shared settings saved for all schemes in this Claude configuration.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.shared_host_saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6e25fa6ccc3ea60fef9759a42703ba7f9d14dfa504326093cebed3c8ac172ce3": {
+      "key": "setup.connection.absent",
+      "english": "Claude has no status line",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.connection.absent",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "169d6ab0dd32cf5ccbc83bdaf3fcc87700e6628659b96b84aa68caea1f7af089": {
+      "key": "setup.connection.foreign",
+      "english": "Third-party status line",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.connection.foreign",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9b9002aa731d9b95383ba265985d3980f0662c6184787fbb7db217ee14b8950d": {
+      "key": "setup.connection.owned",
+      "english": "Claude uses this installation",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.connection.owned",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b218a4c0ac472925490f4517c24c3dfc3e5b8d2bd807c5f614dc6afbbad63759": {
+      "key": "setup.connection.unknown",
+      "english": "Claude connection unknown",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.connection.unknown",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "72b47af7ac34a418a03fe0423b255cfc30dc2f39049805802a1eefbe0571aee9": {
+      "key": "setup.display_already_current",
+      "english": "The saved display file is already current.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.display_already_current",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "de4ac380fe4de63510ebd7a3d77e78ff969857e0571de03d6d48c26fae9c13fe": {
+      "key": "setup.display_defaults",
+      "english": "No display file yet. Built-in defaults are ready.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.display_defaults",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fed20a67d4d888e70862538d60eeeafc17c2d8f98f36dc21f3e09ccf9913f22d": {
+      "key": "setup.display_state.default",
+      "english": "Built-in defaults",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.display_state.default",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9d0c67da760aae541a3c7a4d450acbd1ef49eb251543a4466f4335d5751da005": {
+      "key": "setup.display_state.existing",
+      "english": "Existing display file",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.display_state.existing",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ed2ae7444091bf65a6788299ebee2bcee6de6db5be4fca7d8aafcac637103f41": {
+      "key": "setup.display_state.unknown",
+      "english": "Display status unavailable",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.display_state.unknown",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c1c1465f22e16795a3abd09723f8109a777144b9e347e092d54704ed1fe2d4b3": {
+      "key": "setup.display_valid",
+      "english": "The existing display file is valid",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.display_valid",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "bfa77b8b54690262754e69a0c4107c51534d67516e47cc89a6428450586c67ee": {
+      "key": "setup.keep",
+      "english": "Keep the saved display",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.keep",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8cfa4c514b28dd84a4839d66b5ae14aeeb168999ddb51d5eba3ca0e5a40e5577": {
+      "key": "setup.keep_defaults",
+      "english": "Use built-in defaults",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.keep_defaults",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "56472b81477ce9a06c07935c9a191c6cd76e9bb1ee3655fb26002e276a112d73": {
+      "key": "setup.saved_only.absent",
+      "english": "Claude has no status line. Run setup when ready to connect it.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.saved_only.absent",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f6cb531c9e259097ab4fdb206cbfc4264d1a167651050ca4d498ac4be260211e": {
+      "key": "setup.saved_only.foreign",
+      "english": "The third-party status line is still configured. Preview replacement with the command below.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.saved_only.foreign",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9fe061d9c6a88e057182babb2b83d9d2884f57d2fd270536d239a6121dbd1b1d": {
+      "key": "setup.saved_only.owned",
+      "english": "Claude already uses this installation. Continue editing or check the installation below.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.saved_only.owned",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "35c2c946f6594332f6420e9610767af439fbf099405975d237a6eb59ae058a77": {
+      "key": "setup.saved_only.unknown",
+      "english": "Claude connection could not be verified. Use doctor to check the installation.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "setup.saved_only.unknown",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "06b6560ae60fb1c03cba1c34f811538a0760c0902b3163e7078cbf8f78750535": {
+      "key": "shortcuts.preview-row-context",
+      "english": "General {general} · Colors {colors}",
+      "placeholders": [
+        "colors",
+        "general"
+      ],
+      "context": {
+        "version": 1,
+        "description": "shortcuts.preview-row-context",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d26f13222713ccffa9bd9b02d03fad8af3ba8319354d3f21ae7e01c264b4f90b": {
+      "key": "shortcuts.preview-row-context-active",
+      "english": "Now {general} · Colors {colors}",
+      "placeholders": [
+        "colors",
+        "general"
+      ],
+      "context": {
+        "version": 1,
+        "description": "shortcuts.preview-row-context-active",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "728b0d926eb528a9a05ba19d8a0867bba0b1576bcfb7eaca87855bd74ccf9bc2": {
+      "key": "shortcuts.preview-row-context-pending",
+      "english": "Pending {general} · Colors {colors}",
+      "placeholders": [
+        "colors",
+        "general"
+      ],
+      "context": {
+        "version": 1,
+        "description": "shortcuts.preview-row-context-pending",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "236e2fc916a0876bd9f877d09a99770fc7eeac26f82d7650936f96557e0218df": {
+      "key": "sources.binding_details",
+      "english": "Binding details",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.binding_details",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f45eb59787d4bc9b79c2325c98d4e2377efb567e1449c81178df7f1141ade550": {
+      "key": "sources.binding_from",
+      "english": "From {source}",
+      "placeholders": [
+        "source"
+      ],
+      "context": {
+        "version": 1,
+        "description": "sources.binding_from",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a6f6aedad7659563d7f4bbfc592e37c8193c8383ede4ca36bfab5269bda545bd": {
+      "key": "sources.binding_id",
+      "english": "Binding ID {id}",
+      "placeholders": [
+        "id"
+      ],
+      "context": {
+        "version": 1,
+        "description": "sources.binding_id",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0e9be21f08b45a672db7bc64699db4ade336bcfa2eef57c805114a62639c645b": {
+      "key": "sources.binding_none",
+      "english": "No source",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.binding_none",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4112e25f7e45a7974085ef25f67bb58e226abeef2178884b0d5ec0c356da2125": {
+      "key": "sources.binding_review_changed",
+      "english": "Binding information changed. Reload the registry and review again.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.binding_review_changed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "50105ed22dd0623f4d58f5555deb3ffeb4377cf7ca98d45be6dc5ae9b4c821a1": {
+      "key": "sources.binding_to",
+      "english": "To {source}",
+      "placeholders": [
+        "source"
+      ],
+      "context": {
+        "version": 1,
+        "description": "sources.binding_to",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4b725850f7a3e32992402fbfc55f8cbe23c28e9256c92267aac6bfe5a2b28dc5": {
+      "key": "sources.binding_unresolved",
+      "english": "Missing source [{id}]",
+      "placeholders": [
+        "id"
+      ],
+      "context": {
+        "version": 1,
+        "description": "sources.binding_unresolved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b554a8b75ec9604dc0da35b48ded3f5a5b8001e5980c71df0d94e56816f707cd": {
+      "key": "sources.bound_reused",
+      "english": "Bound {component} in draft. Registry link reused. {save} saves the display.",
+      "placeholders": [
+        "component",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "sources.bound_reused",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "620d60f972691dfd5a9946ef26ec2445f32a3d7777cd852c25ff2b195243b906": {
+      "key": "sources.bound_reused_disabled",
+      "english": "Bound {component} in draft. Registry link reused. {save} saves the display. Enable this source to use it.",
+      "placeholders": [
+        "component",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "sources.bound_reused_disabled",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a9f97db07d3f446f3501aa6a47ce5ef5b1441149a77f76c97b1e7152fa8137d2": {
+      "key": "sources.form_conflict_changed",
+      "english": "Saved source changed. Review the saved values and your inputs before continuing.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_conflict_changed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cd42119de9d0965941bd957f2c23d05a032cc678f5cd36ecabb2dfdd05deece2": {
+      "key": "sources.form_conflict_duplicate",
+      "english": "That ID is now in use. Continue to choose another ID.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_conflict_duplicate",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ea5c7ec6bd4ad3183742a6f19ee8eb957394da1766232e6c4e059cc236e1748d": {
+      "key": "sources.form_conflict_missing",
+      "english": "Source removed or replaced. Leave this form to choose a source.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_conflict_missing",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2df6a49369b3376e28bce497ae4e1c31ac6c4851d71537e138dcbdd4eee8d82f": {
+      "key": "sources.form_conflict_ready",
+      "english": "Latest registry read. Continue with your entered values.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_conflict_ready",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "05170f27821a5c5429ece240e2e3f97c220c03abffdff128a7830e428981a65e": {
+      "key": "sources.form_conflict_title",
+      "english": "Review source conflict",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_conflict_title",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "051395d87ed7a45a70dff0e3b24317f6b844738b80c2d108de8cc28d62180cfb": {
+      "key": "sources.form_conflict_waiting",
+      "english": "The registry changed. Read it again to keep your input.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_conflict_waiting",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4ea731610aa51bdef004fed47341781692416fcdcfcc561327580dcdf8a59a90": {
+      "key": "sources.form_continue",
+      "english": "Continue editing",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_continue",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b8ca5f856c42c8779387a7c8791bc9595b57b16fa1dc6f7a643531a44c84cb90": {
+      "key": "sources.form_discard",
+      "english": "Discard input",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_discard",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "226b6fd547380ee592c3b804925d539cb5572dc231ff48e87f461bdd8dcf519d": {
+      "key": "sources.form_discard_confirm",
+      "english": "Discard the entered source fields? Back returns to the review.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_discard_confirm",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5f338d579054051978641e6d8c7efc7e2cac6ca0195676abd331afdd66754bbf": {
+      "key": "sources.form_entered",
+      "english": "Entered {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "sources.form_entered",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3cb4cbec21e639e28397e109d40db0b0b591a741d4333856c5e9a4fb24324da4": {
+      "key": "sources.form_leave",
+      "english": "Leave form",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_leave",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "470829d5bdb28fc7df429cb06e8c60e43fec3112bf2d9fa79556fa678cf2c8e7": {
+      "key": "sources.form_read",
+      "english": "Read latest registry",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_read",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "91dcdfa082368f2aa7b382bd7f6b3b16f8ca0e2f5e26eb3009f8b56d0002e056": {
+      "key": "sources.form_recovered",
+      "english": "Latest registry loaded. Review your input before saving.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_recovered",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "09173ee14c2908af12cb284425cfbc681cac4e8c85528edbb3b0ad0d5a62d48e": {
+      "key": "sources.form_save_disables",
+      "english": "Saving disables this source.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_save_disables",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "99d1a78af0aefd96de3e6c46743420bf4a311bff5a296d6bdb95451acba90be2": {
+      "key": "sources.form_save_removes_policy",
+      "english": "Saving removes its automatic policy.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_save_removes_policy",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0575dc58f5f1a3c50f4a6e7e940f9ee6581e0c95cb3ec8b7e9e5105785118d60": {
+      "key": "sources.form_saved",
+      "english": "Saved {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "sources.form_saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3833c1d92dfc2e3505edc9dfce679432331f09018fd6a5fad5cbc8ac7edb6f45": {
+      "key": "ui.hints.reload_display",
+      "english": "reload display",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "ui.hints.reload_display",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5d6634fad17a90ba04b0d4158e1b06b3cb7a9cf53049bed144f07fb109090afc": {
+      "key": "ui.hints.reload_pref",
+      "english": "reload pref",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "ui.hints.reload_pref",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "05c14ad27bf659ee05d67a1ec404b39697ed18cc83d352ead60c14c9e0253268": {
+      "key": "ui.hints.reload_preference",
+      "english": "reload preference",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "ui.hints.reload_preference",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f7aa7414b0ab15ce48efed3d370c5acd8b928a807de4f0d97a88b4bb090896a9": {
+      "key": "alignment.choose_column",
+      "english": "Choose column",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "alignment.choose_column",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "23648038a203128a7c25e5f7a571cbd12b3073bb9f0f5c186adcf649d099ec0c": {
+      "key": "alignment.choose_unit",
+      "english": "Choose row member",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "alignment.choose_unit",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0d72b08378a75fed3856e334956d9e6b0907c962c462df359f1c4ef7457e180e": {
+      "key": "alignment.column_number",
+      "english": "Column {number}",
+      "placeholders": [
+        "number"
+      ],
+      "context": {
+        "version": 1,
+        "description": "alignment.column_number",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a4433142ab5609a6e038c67ccfb3e061b6ad9592f40471c7c631490e49164b45": {
+      "key": "alignment.confirm_remove",
+      "english": "Remove this alignment from the draft? Its components stay in place.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "alignment.confirm_remove",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c9b0d640cfd933b01c05658d238c076787f888ae32e60a022f3bbb6aa4479945": {
+      "key": "alignment.explicit",
+      "english": "In Layout, switch to explicit and add a row break first.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "alignment.explicit",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "90846132f9f61376bb47ae681bc2d443995f26704dd9473fed5e108c18dea218": {
+      "key": "alignment.form_needed",
+      "english": "Choose two compatible rows per column.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "alignment.form_needed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e68004b9376dcc7a5304607bce715cf7cf7cf4292af3d1b3d3c5119251fef48a": {
+      "key": "alignment.need_rows",
+      "english": "Select a component in Layout and start a new row before it. Two explicit rows are required.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "alignment.need_rows",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a70aaacbb225fad703e034be1f1e33ed01b8f1e289d5eacaf2b546ac882bd276": {
+      "key": "alignment.need_units",
+      "english": "Needs free units on the same side of two rows. Edit an existing alignment or change the rows in Layout.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "alignment.need_units",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "40e8f5a97dbf5e1cccaca5773b6980e451eed325caadf8d2ed85ce895be0f354": {
+      "key": "alignment.open",
+      "english": "Open alignment",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "alignment.open",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "75eef02516d4f1d843796766a9d36abd65a0f55a10ae7addf737d1a1a04a9ae6": {
+      "key": "alignment.relation",
+      "english": "Alignment {number} · {id}",
+      "placeholders": [
+        "id",
+        "number"
+      ],
+      "context": {
+        "version": 1,
+        "description": "alignment.relation",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d1aace277601610f57ccfd1fdcffb6aaa6b6ea1c263fcc96f4ed898bd767e585": {
+      "key": "alignment.rows_columns",
+      "english": "Rows {rows} · {columns} col.",
+      "placeholders": [
+        "columns",
+        "rows"
+      ],
+      "context": {
+        "version": 1,
+        "description": "alignment.rows_columns",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "67f73b94c7c192fc2c98120777d6513101e6229da0dba0b2ceb356ab4134a77f": {
+      "key": "alignment.scope",
+      "english": "Main layout · {mode}",
+      "placeholders": [
+        "mode"
+      ],
+      "context": {
+        "version": 1,
+        "description": "alignment.scope",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0975099973c5d7ab1bb479456e387caa7db91962f3d831129f88bba54c721053": {
+      "key": "alignment.side.left",
+      "english": "left",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "alignment.side.left",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "83cd64c3926fa3100e88887f0c6ad8100cdfd0067b0d6e0bdaef09961257753b": {
+      "key": "alignment.side.right",
+      "english": "right",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "alignment.side.right",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "670bb0bd583dca36ac3758a7eb38a29677b79321bb7c632d73c60cb310b9ff8e": {
+      "key": "alignment.unit_members",
+      "english": "Row {row} · {side} · {names}",
+      "placeholders": [
+        "names",
+        "row",
+        "side"
+      ],
+      "context": {
+        "version": 1,
+        "description": "alignment.unit_members",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5a688fb7ac4bd17e25f466b6f3ce1b8e9273e28658900d7ebecf0959ada2ffa9": {
+      "key": "composition.groups.confirm_remove",
+      "english": "Ungroup these members in the draft? Each component stays in place.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "composition.groups.confirm_remove",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0fc97ea83ff443dd0dab7759a6637f7a454ab8893eeb268978f6fae2ea61905b": {
+      "key": "composition.groups.identity",
+      "english": "Group {number} · {id}",
+      "placeholders": [
+        "id",
+        "number"
+      ],
+      "context": {
+        "version": 1,
+        "description": "composition.groups.identity",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c625fd241876fe09912541744444b91a7a970f1119eefb5733523f3795fc3ba0": {
+      "key": "composition.groups.members_count",
+      "english": "Members · {count}",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "composition.groups.members_count",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9f749d6b7d9a7a8ad0efe17decbca7afe9c9ce6407acbf646b2519eed6944ec1": {
+      "key": "composition.groups.need_available",
+      "english": "Choose two adjacent, ungrouped items on one row, including a metric. Edit them on {scope}, then return with {groups}.",
+      "placeholders": [
+        "groups",
+        "scope"
+      ],
+      "context": {
+        "version": 1,
+        "description": "composition.groups.need_available",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5dec00febe55d08e204e6699b0045e482c554e3e93c8b749968b90db75915a23": {
+      "key": "composition.groups.need_items",
+      "english": "In {scope}, use {add} to add two neighboring items, including a metric. Return with {groups}.",
+      "placeholders": [
+        "add",
+        "groups",
+        "scope"
+      ],
+      "context": {
+        "version": 1,
+        "description": "composition.groups.need_items",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5d6e1d167569c5e47aa68822fa95a1dd0cc76b476eaed955f9e0d72ddb9ed79f": {
+      "key": "composition.groups.row",
+      "english": "Row {number}",
+      "placeholders": [
+        "number"
+      ],
+      "context": {
+        "version": 1,
+        "description": "composition.groups.row",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "82bd3323a26da8713452d40a1ca67096bd5b658dad0bef89d2fce3e5b497cad2": {
+      "key": "composition.structure.keep",
+      "english": "Keep editing",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "composition.structure.keep",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b6218664c52cf5d3dbbdea25816507f8deb07a79569f5df6d2c654a393ad87b6": {
+      "key": "composition.structure.staged",
+      "english": "Draft updated · {back} back, then {save} {label}",
+      "placeholders": [
+        "back",
+        "label",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "composition.structure.staged",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4a6f39c2620bdc4f932bacb2c9d95f9387e7cf4a228ef3b517e0cc16103818a0": {
+      "key": "layout.auto_remove_spacers",
+      "english": "Remove main-line spacers before switching to automatic layout.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "layout.auto_remove_spacers",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "46dbbaa5bb68b11c780263cf8d3894234c8ac4662a52cfc02bdc14849c87dcfd": {
+      "key": "layout.automatic_pending",
+      "english": "Automatic layout in draft · {save} {label}",
+      "placeholders": [
+        "label",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "layout.automatic_pending",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1dd126de9306483c679e2670f193b2793c6a2157d8984cf59219527c0f2904c5": {
+      "key": "layout.confirm_automatic",
+      "english": "Automatic layout removes the breaks for {rows} explicit rows. Switching back later starts with one row.",
+      "placeholders": [
+        "rows"
+      ],
+      "context": {
+        "version": 1,
+        "description": "layout.confirm_automatic",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "41de890443c681d452758cf41ede05cc676071b354480da55d8ce9148584e80b": {
+      "key": "layout.confirm_automatic_alignments",
+      "english": "Automatic layout removes the breaks for {rows} explicit rows and {alignments} alignment relationships. Switching back later starts with one row.",
+      "placeholders": [
+        "alignments",
+        "rows"
+      ],
+      "context": {
+        "version": 1,
+        "description": "layout.confirm_automatic_alignments",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8e9a12e8e49efef80989c4bc1d91ef9f29f80c7041c434d3e2954be641ff4a88": {
+      "key": "layout.review_automatic",
+      "english": "Switching to automatic opens a review of the row changes.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "layout.review_automatic",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a81aa9a8c57f57bc7c9e04131cd34137ebcf11f9c41a9921ea9d567774d143d7": {
+      "key": "native.draft.detached",
+      "english": "{name} · No target",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "native.draft.detached",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "532cfe715e440b54712ff6843c24f7beaa051706c8ac780d1be9776122c5e7aa": {
+      "key": "native.draft.project",
+      "english": "Project · {name}",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "native.draft.project",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7b5807f118a2e5f3e273a0e638adceaf59eca174165f35a69d7efd675eb518f0": {
+      "key": "native.preference_reload.failed",
+      "english": "Could not read Claude preference. {detail}",
+      "placeholders": [
+        "detail"
+      ],
+      "context": {
+        "version": 1,
+        "description": "native.preference_reload.failed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3a57b4f36b5bf2361c7c0446ac12eb48cb064bcf11f73636c18c9718f27c0486": {
+      "key": "profiles.bound_root",
+      "english": "Matching project root",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.bound_root",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "68f7dfa353279a2d9b1b80ccf9f6130f69eea90fb6b64cbc38b8e50ebe6c46b5": {
+      "key": "profiles.controls_path",
+      "english": "full project path",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.controls_path",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7a5e5126087cbbf272a177bf9eb554f27b510d1516ea6a7e549877603c7305e7": {
+      "key": "profiles.project_path",
+      "english": "Project path",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.project_path",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0caa6f611a31e968840118d9d6d9679715be032c152851c2c1ef5e41529a0c57": {
+      "key": "profiles.requested_path",
+      "english": "Opened project path",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.requested_path",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d32968e48d8d514651c3c4183f014228736eed9401452cdf9e3ee4a4656e059e": {
+      "key": "shortcuts.host-preferences-pending",
+      "english": "Host changes pending. {apply} applies them. Then {finish} finishes. {close} opens close review.",
+      "placeholders": [
+        "apply",
+        "close",
+        "finish"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The display is saved. The host preference edits still need a separate Apply. The user can then finish or close to discard the remaining host edits.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "aac3e62201b1d83dac46aefefe0726940b6a03c8c072479d58b7cfb370212cdb": {
+      "key": "shortcuts.native-preset-applied",
+      "english": "Preset applied to draft. {save} saves it. {close} opens close review.",
+      "placeholders": [
+        "close",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The Native editor loaded a preset into the display draft. Save writes the draft and stays open. Close discards it.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "75cf400267677fdd5510e97b8907a0db0917064fb008fe226d26d4b7765e9a3e": {
+      "key": "alignment.form_needed",
+      "english": "Choose at least two compatible rows per column.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "alignment.form_needed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2840171dc7d290dbbde3404a22917d521fc926a4ff7587a7112b17f36f84491a": {
+      "key": "composition.groups.need_available",
+      "english": "On {scope}, arrange two ungrouped components next to each other, with a metric and no spacer. Return with {groups}.",
+      "placeholders": [
+        "groups",
+        "scope"
+      ],
+      "context": {
+        "version": 1,
+        "description": "composition.groups.need_available",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2e3202c16bf971857fa4db27790e76fd9cedbc870a13511c3da7fdbb964df162": {
+      "key": "composition.groups.need_available_explicit",
+      "english": "On {scope}, arrange two ungrouped components on the same row, with a metric and no spacer. Return with {groups}.",
+      "placeholders": [
+        "groups",
+        "scope"
+      ],
+      "context": {
+        "version": 1,
+        "description": "composition.groups.need_available_explicit",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "43c86133d60efcd64c059d4b8a14e374b92f3ca8cde8b21a6e276ef04f5ffba0": {
+      "key": "composition.groups.need_items",
+      "english": "On {scope}, use {add} to make a pair of adjacent components with a metric. Return with {groups}.",
+      "placeholders": [
+        "add",
+        "groups",
+        "scope"
+      ],
+      "context": {
+        "version": 1,
+        "description": "composition.groups.need_items",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "366d166568698614699c6f9512dcc6eb63499a7be72ab528a8668843b2e036f3": {
+      "key": "history.action",
+      "english": "{key} {label}",
+      "placeholders": [
+        "key",
+        "label"
+      ],
+      "context": {
+        "version": 1,
+        "description": "history.action",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "00ec5402a959c32574d647e8dc3c05fd9b2411927e75c0cab9a1d0ecb31e32ce": {
+      "key": "history.adopt",
+      "english": "adopt revision",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "history.adopt",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b7240e0f77a0ad82985c86430acefbb7e6b17161e63b953d27e02a1f73a6ca8c": {
+      "key": "history.adopted_equal",
+      "english": "Revision adopted · up to date",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "history.adopted_equal",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "10edff56412fc8059610526f6433e5d1ace99b700719bc93f2c59ed2b0f93ea4": {
+      "key": "history.adopted_pending",
+      "english": "Revision adopted · draft unsaved",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "history.adopted_pending",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9d2e4b0a8d211feb878e1e380a283b461617c5844aa4fa91bf45aa9047a3c126": {
+      "key": "history.compare",
+      "english": "compare",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "history.compare",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d89b29ff14869ba36d75d0805f290f0be9068c21cc94a4df917938106f6049a9": {
+      "key": "history.current_target",
+      "english": "Current target · {name}",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "history.current_target",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "958d99d14e5e43e578c4eeaee452ab2f81828318ab243ac5cb5b658b1fd06e63": {
+      "key": "history.direction",
+      "english": "direction",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "history.direction",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1bda1090450c2a9d895e6b07895ea9bb535570cf96e197c865d1622194f7cd26": {
+      "key": "history.discard_reload",
+      "english": "discard/reload",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "history.discard_reload",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "34111f5051c250c11f25cb9517a9d0505cbb8cd3e172185e38e4946c8f5f3cf9": {
+      "key": "history.draft_target",
+      "english": "Draft target · {name}",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "history.draft_target",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "161a7bedae992b23e6af3a0ef9617d3f8554cc15c25cade5e29a39bd8b5e85b9": {
+      "key": "history.export",
+      "english": "export",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "history.export",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "04784bc6a78106a43d14c7851c90c3419ef5c051489dbe146f11503c51f1e420": {
+      "key": "history.overwrite_details",
+      "english": "overwrite details",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "history.overwrite_details",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "40afda6bf833459ba5685fb11aeec230479300ead01a08b24e2c08ae4c10b070": {
+      "key": "history.retry_save",
+      "english": "retry save",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "history.retry_save",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1f0f84149c6c9353e3c9cba6a768e7ade83f857694b10a63c4dbd835ed02a03c": {
+      "key": "history.review_target",
+      "english": "Save target · {name}",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "history.review_target",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ede0848a26df62e67da630bc9ca078133d4cf56657493feb3ba811c0f941fe4b": {
+      "key": "history.review_target_changed",
+      "english": "Target changed · return to choose",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "history.review_target_changed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4b9da7fbcba3376fbf5c2af819dde499170f039b988f949b7908b8d9a702179b": {
+      "key": "history.save_refused",
+      "english": "Save refused · draft kept",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "history.save_refused",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d7d8fe4fc50307585b2170335ad6c2d189adc099d6593b08a670b0391da9b4ed": {
+      "key": "shortcuts.host-preferences-pending",
+      "english": "Claude preferences pending. {apply} applies them. Then {finish} finishes. Press {close} to review before closing.",
+      "placeholders": [
+        "apply",
+        "close",
+        "finish"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The display is saved. The host preference edits still need a separate Apply. The user can then finish or close to discard the remaining host edits.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "69d66517afa2c6121cd02109f9ed3c8e047d0c4762351a380822fb36c7907b32": {
+      "key": "shortcuts.native-preset-applied",
+      "english": "Preset applied to draft. {save} saves it. Press {close} to review before closing.",
+      "placeholders": [
+        "close",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The Native editor loaded a preset into the display draft. Save writes the draft and stays open. Close discards it.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ef5c5a42fa55a2d467bc67db575dfb4eb618c8011877b10bad533321f839736b": {
+      "key": "errors.transfer.export_exists",
+      "english": "Export target already exists: {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "errors.transfer.export_exists",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "52767b562dc1750382a2316cf94f087cf6ce2d0dfda613708540d24d7c70b87b": {
+      "key": "errors.transfer.export_io",
+      "english": "Could not write the export target {path} ({code})",
+      "placeholders": [
+        "code",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "errors.transfer.export_io",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "780a581ac2eabdde3e670ccac8d7d04e29a5df80cb52e16c63f7a0428fcf13c7": {
+      "key": "errors.transfer.export_missing_directory",
+      "english": "Export directory is missing for {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "errors.transfer.export_missing_directory",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "33a0d182f8778b558567fd323151729168ed3a590b9e0fa2b170600c707e6000": {
+      "key": "errors.transfer.export_permission",
+      "english": "Cannot write the export target {path} because of permissions",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "errors.transfer.export_permission",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "eb03481123e440d7bad6220d5047236ae38d45f1c1960ad21c0c68c7802bfc74": {
+      "key": "errors.transfer.export_protected_target",
+      "english": "The export target {path} is live configuration or an owned resource",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "errors.transfer.export_protected_target",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3a88fbe2d58b08ba837df78d5e06d8a3d97712efca9d658e3a481950aeec856c": {
+      "key": "errors.transfer.export_target_too_large",
+      "english": "The export for {path} exceeds 1 MiB",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "errors.transfer.export_target_too_large",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f3a3afb451d5495cd53d4e8ea333b087feb9cd918124dd42b8dc5660014942f5": {
+      "key": "native.settings.preset-select",
+      "english": "Preset to expand",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.settings.preset-select",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7fefffb48ce7b95e13830a154bf6f6cda446fc40aa1f71d5d82503ca8957bb57": {
+      "key": "preset.matches_saved",
+      "english": "{preset} now matches the saved display.",
+      "placeholders": [
+        "preset"
+      ],
+      "context": {
+        "version": 1,
+        "description": "preset.matches_saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d6f89f78f8e5a639279f9d0088ba1071aeaa2cfa0bc531b26f18224742a91c7a": {
+      "key": "preset.same",
+      "english": "{preset} made no changes. Nothing to save.",
+      "placeholders": [
+        "preset"
+      ],
+      "context": {
+        "version": 1,
+        "description": "preset.same",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fdb17c8708b563bd2a0a4efeac627eeb376510db7d85f11ff9748675ac3d2569": {
+      "key": "preset.same_choose_target",
+      "english": "{preset} made no changes. {save} opens the save target choice.",
+      "placeholders": [
+        "preset",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "preset.same_choose_target",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "63914709b93bbe3b1b5e3cb70e40fe7fddc029d8b3fb5d39569872d042fc4099": {
+      "key": "preset.same_pending",
+      "english": "{preset} made no changes. {save} saves the existing draft.",
+      "placeholders": [
+        "preset",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "preset.same_pending",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "06228f56e5df642a27f3fa642c014056a3c2b59670255ea77547da0fe0b5e598": {
+      "key": "preset.staged",
+      "english": "Staged {preset}. {save} saves the draft.",
+      "placeholders": [
+        "preset",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "preset.staged",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "455b8f751629020c92c5e8c270d2e5c1033485baa960192628c7d0842f841c50": {
+      "key": "preset.staged_choose_target",
+      "english": "Staged {preset}. {save} opens the save target choice.",
+      "placeholders": [
+        "preset",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "preset.staged_choose_target",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fbe57d69464f19b9731a794f00f94556e36f778c3b76c5aae2d6515ccf1937f1": {
+      "key": "preview.appearance.background",
+      "english": "{background} bg",
+      "placeholders": [
+        "background"
+      ],
+      "context": {
+        "version": 1,
+        "description": "preview.appearance.background",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9de2324ef645ae226caf9822030585796c6961be0bf7554cec14f471da24b964": {
+      "key": "preview.scenario_short.critical",
+      "english": "Critical",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.critical",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d5b967d929487dd016bcc020b25348c461f53dd9f22a67d6cc1213d6e2983bff": {
+      "key": "preview.scenario_short.few-agents",
+      "english": "2 agents",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.few-agents",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8c8a7c1ec110de3ff1f1fa5d6f9dccac47f5814e7e7f910cf59c6861f4f863ed": {
+      "key": "preview.scenario_short.git-clean",
+      "english": "Git clean",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.git-clean",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "13ac004e3d9328fbe04e186fead08a7856b8269c0dc2add3773cc2527b0f6212": {
+      "key": "preview.scenario_short.git-conflicted",
+      "english": "Conflict",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.git-conflicted",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "165d2d48c10e9c0b7978f32c8fd72127d3be3bdc1eb3612daa9702b8ea73dc3c": {
+      "key": "preview.scenario_short.git-modified",
+      "english": "Git edit",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.git-modified",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9d740cec62b1629a143c244bf0ed3758870ce60fcf353e0c788f83715b812912": {
+      "key": "preview.scenario_short.long-content",
+      "english": "Long",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.long-content",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "196cc5104e5c0ea1eedce6783829ba2ae68eb80743db638b94b185afbf969e98": {
+      "key": "preview.scenario_short.many-agents",
+      "english": "24 agents",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.many-agents",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0bdb9c713e843b3b7d1b8cece390943e84dd9daad3e9cb52ecf5fb8a0d0805f8": {
+      "key": "preview.scenario_short.missing",
+      "english": "Missing",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.missing",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "faf2238cd3b1785c7eba0ff6e387d26dc85cb0b3d8f8018051db7aeb88e6b86b": {
+      "key": "preview.scenario_short.no-agents",
+      "english": "No agents",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.no-agents",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0cf7d4c8592f3119fa2cb5121a33d85eea9eabaf5da5480747a7b636b33fbc17": {
+      "key": "preview.scenario_short.normal",
+      "english": "Normal",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.normal",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6a5add14c7e50de413b86eb7c056cf9e4579dacb29be4a6b4f862ec74f230af4": {
+      "key": "preview.scenario_short.source-failed",
+      "english": "Src fail",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.source-failed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "af36844290c6023ee709866125664bd2ec835432744af2bf63f27f0e5af08c61": {
+      "key": "preview.scenario_short.source-stale",
+      "english": "Stale src",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.source-stale",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e85351fe4fe1f500b4b593b89a84fc337c145a106f7d2a6a4a38aaffbfb9887c": {
+      "key": "preview.scenario_short.warning",
+      "english": "Warning",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.warning",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f6739fca23a995b041c9d4d9907a109569cda50d94c8271701080936e52fbae7": {
+      "key": "preview.scenario_short.zero",
+      "english": "Zero",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.zero",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b7745e7b2259547da62e100438c54277cf36c395cdac37cbf7fa0647cdfbcb0e": {
+      "key": "preview.scope.both",
+      "english": "Main and subagents",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scope.both",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8cfea3e20c0d838e98eaa26f87aeb503181ac61a42261bca947a10383f3112b0": {
+      "key": "preview.scope.both.short",
+      "english": "Both",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scope.both.short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5663cbc3a393641e98154467257d121281bc8d9d041ab1ad2e1f09233b6a8d3d": {
+      "key": "preview.scope.main",
+      "english": "Main",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scope.main",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e7033fd3ca76d15de1dce9977cd28a97135d417a6b9722d1600e1b6d576fa668": {
+      "key": "preview.scope.main.short",
+      "english": "Main",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scope.main.short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d7aa672c4512f021d4ba5fe64026579a7cb3be3cb9661f3806409f83af0b23c5": {
+      "key": "preview.scope.subagent",
+      "english": "Subagents",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scope.subagent",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5d5767eabdfa630f84828022476d7be0c1b9b88dd2e194c3b058ec9bafb17063": {
+      "key": "preview.scope.subagent.short",
+      "english": "Subs",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scope.subagent.short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "026e46587f0fc7a0d439b799e3ff1a0fa25c983c0ac2022a7ad4577e25a033e0": {
+      "key": "preview.subject.candidate",
+      "english": "Candidate sample",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.candidate",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fa5d84a0f26d863125a384cfdc70bfc825e19028880c68c23f7129cee53fad32": {
+      "key": "preview.subject.candidate.short",
+      "english": "Candidate",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.candidate.short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5b00342b00cdeb4a4416a75bb5ddd53b9ac5c313c7ccd7d60a41e2f3c8cdd043": {
+      "key": "preview.subject.draft",
+      "english": "Draft sample",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.draft",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "dc20480c084975747ec0b4805163725a48b11204978bb5ffc3ded244fc2e134f": {
+      "key": "preview.subject.draft.short",
+      "english": "Draft",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.draft.short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "86f532f8c6b2b582f4dc325b38f537e14c6645a1cba271f44e24cbd726f130a4": {
+      "key": "preview.subject.import",
+      "english": "Import sample",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.import",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cf82411238f31f80665a004a268cb5346b7a17a0b2cfa426a94110e7767df1db": {
+      "key": "preview.subject.import.short",
+      "english": "Import",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.import.short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c28343c1f4e28de3821083fcc1285a8917a2bfa50f91807bc779bb4245d1be5f": {
+      "key": "preview.subject.opening-draft",
+      "english": "Opening draft sample",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.opening-draft",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cbfd6d6d5770ff1bf829d120e697325a75b2aaf16e8a6382a22986bc5943b96e": {
+      "key": "preview.subject.opening-draft.short",
+      "english": "Opening",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.opening-draft.short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "337475d9ffabe2175786a0b1784b1cdbed87e3c4e7a2ce768f7b0e2de7eb5b8d": {
+      "key": "preview.subject.preset",
+      "english": "Preset sample",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.preset",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "37566c36abedded3fc8822ab28fbc874f5388c4dcc401c696a7468cc7fcce469": {
+      "key": "preview.subject.preset.short",
+      "english": "Preset",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.preset.short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7351306c62645c8e48f19724733a6870db5f06f085dd1b81d00dc0db2dc566ff": {
+      "key": "preview.subject.saved",
+      "english": "Saved display sample",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7bdba4757da5f8bc30b948227eba5672633892113dfe7ba37df72e28129345f4": {
+      "key": "preview.subject.saved.short",
+      "english": "Saved",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.saved.short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d261fd6db9434a973cd81988692cc579ebdf39dc7f4b0ac493e983be337c7476": {
+      "key": "preview.subject.whole-draft",
+      "english": "Whole draft sample",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.whole-draft",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d9d9845aa41830c603bcf36a4a4eeb5f6bf80bf5ae46cc701ab1c9d8b8c63ce8": {
+      "key": "preview.subject.whole-draft.short",
+      "english": "All draft",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.whole-draft.short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "baa95ffcf109dfc1e0bfc77c711a392f0169a007b3e99c76687ffdfb33725185": {
+      "key": "quick.candidate_heading",
+      "english": "Preset candidate · {preset}",
+      "placeholders": [
+        "preset"
+      ],
+      "context": {
+        "version": 1,
+        "description": "quick.candidate_heading",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7f90a02e505ab09cf9db0f51830b9522f0833259c0d0a73f095160692865114f": {
+      "key": "quick.copy_already_saved",
+      "english": "Named copy {name} already matches {preset}.",
+      "placeholders": [
+        "name",
+        "preset"
+      ],
+      "context": {
+        "version": 1,
+        "description": "quick.copy_already_saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a379f9ab03b2d35a4ef4ba27f28e9d3a0a956e2ae8503a393d71b93e0a7ff220": {
+      "key": "quick.copy_clean",
+      "english": "{result} The current draft has no pending changes.",
+      "placeholders": [
+        "result"
+      ],
+      "context": {
+        "version": 1,
+        "description": "quick.copy_clean",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "75be37cba0bfa1cb2b046126fe84b649f5e4938b2045370a9c7b394c74ce559f": {
+      "key": "quick.copy_review",
+      "english": "Review named copy",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "quick.copy_review",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1bd4ee53b996a4a97f18098a503eafd6acbd1b0018fa19bf5982d8220e7b7437": {
+      "key": "quick.copy_saved",
+      "english": "Saved named copy {name} from {preset}.",
+      "placeholders": [
+        "name",
+        "preset"
+      ],
+      "context": {
+        "version": 1,
+        "description": "quick.copy_saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8a9a1eacfd76b0429a13fdddce360e136ba7ec679ea67701a45a6e1b41fc14f6": {
+      "key": "quick.copy_scope",
+      "english": "Save the preset candidate into the named display scheme.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "quick.copy_scope",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2e2f9d40a6265aaab5b6bae6ee422b5d693bbc991d1b0595f527b70c103ba75a": {
+      "key": "reuse.back_to_sources",
+      "english": "{back} sources · {close} return",
+      "placeholders": [
+        "back",
+        "close"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.back_to_sources",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0bfbb97f48e7c5651af8430e74865d022563f3c652f6ee66e357d3e5e684cc7c": {
+      "key": "reuse.browse_help",
+      "english": "{enter} select · {back} back",
+      "placeholders": [
+        "back",
+        "enter"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.browse_help",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fe27060a03208b8045cd4280608e77a7a601c6d7f08175f8509f5db70fdb40bd": {
+      "key": "reuse.browse_toggle",
+      "english": "{enter} select · {space} toggle · {back} back",
+      "placeholders": [
+        "back",
+        "enter",
+        "space"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.browse_toggle",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9dcd0af5245292ffeac4717d57c2fd5e04149ff5d0f215b9efffa33164e78a9e": {
+      "key": "reuse.choose_source",
+      "english": "{enter} select source · {close} return",
+      "placeholders": [
+        "close",
+        "enter"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.choose_source",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c8206c2faea30086a69f328fa05b3a8068209435d087caf85b80019d0824e8a4": {
+      "key": "reuse.empty_groups",
+      "english": "No groups in this scope.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "reuse.empty_groups",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6d8f5d9e8974b74f11f759e57774601f9daad3e1dbbcb074bc68e657e2c1cf68": {
+      "key": "reuse.empty_instances",
+      "english": "No components in this scope.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "reuse.empty_instances",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2a7e4663de95fc3dce0cff8f91609c163534e2ee20ad6ace5ea9f9c89f233c66": {
+      "key": "reuse.empty_library",
+      "english": "No saved schemes.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "reuse.empty_library",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "66b00ddbfea096f112cfa5d536843c855050a1f10ff8d15e2f4b8192f62fb495": {
+      "key": "reuse.file_source",
+      "english": "File {file}",
+      "placeholders": [
+        "file"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.file_source",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "788e18346e9feddbf79ea0fdbacdadb26fef95c5134b65c8ce4d22e6704648b5": {
+      "key": "reuse.group_name",
+      "english": "{name} group ({count})",
+      "placeholders": [
+        "count",
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.group_name",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "383ae135aa0b2d219d180b2a082dc1dad05f9c2d1f17193528bdf0bca3793dc4": {
+      "key": "reuse.instance_ids",
+      "english": "Source instance ID {source} · target instance ID {target}",
+      "placeholders": [
+        "source",
+        "target"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.instance_ids",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "86725b93318e561ff60b06a20b85548569fdc50e8123f05dfb0e2aba70f33c58": {
+      "key": "reuse.matches_saved",
+      "english": "Draft matches the saved display.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "reuse.matches_saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5c83e78dbef5bd02efc57a125a2e433bb8ac5d9924f8b1c2eeccaaedb75315cf": {
+      "key": "reuse.profile_from_file",
+      "english": "Scheme {name} · {file}",
+      "placeholders": [
+        "file",
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.profile_from_file",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "23a07232a562addfa0528e76a7d593adc0bdc5177a5cbf1bf63aa9c0ad69b78c": {
+      "key": "reuse.return_choose",
+      "english": "{close} return · {save} choose save target",
+      "placeholders": [
+        "close",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.return_choose",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "70aaeb7cfd6e3fe29a5aa3822297acdbfb5028ab1e52160ff200e78c5a789982": {
+      "key": "reuse.return_only",
+      "english": "{close} return",
+      "placeholders": [
+        "close"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.return_only",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b61c18988c6dc08ebff85d0130375eb90b9552dd308a2edc4d7562e08c210daf": {
+      "key": "reuse.return_save",
+      "english": "{close} return · {save} save there",
+      "placeholders": [
+        "close",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.return_save",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6c2dad6737f96d02e8fe698e408344e4aa5fe105539cd249ae55290b8990b61c": {
+      "key": "reuse.review_group_blocked",
+      "english": "{references} references · {layout} layout · {tab} details · {edit} edit · {close} back",
+      "placeholders": [
+        "close",
+        "edit",
+        "layout",
+        "references",
+        "tab"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.review_group_blocked",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "28b3f85210a7edf88e6988944782e855353d7a98a92d1fb33ca6c2386652814a": {
+      "key": "reuse.review_no_changes",
+      "english": "{accept} finish · {edit} choose fields · {close} back",
+      "placeholders": [
+        "accept",
+        "close",
+        "edit"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.review_no_changes",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f61ab147381ed8dc4e8862ea73f3e9437d55232d5952d1fd50c27a681f79e2d5": {
+      "key": "reuse.review_style_blocked",
+      "english": "{edit} choose fields · {close} back",
+      "placeholders": [
+        "close",
+        "edit"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.review_style_blocked",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e5c0f73dbaf79f5477894ae98ba1691d797b25fc883602e7cac393afe324bbe2": {
+      "key": "reuse.same",
+      "english": "No reuse changes. Nothing to save.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "reuse.same",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9c08f213347870f1a874026de9fd6d832f2ad304f3a98f99056f19e5a372b1e5": {
+      "key": "reuse.same_pending",
+      "english": "No reuse changes. Existing draft edits are pending.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "reuse.same_pending",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f6461c60995c8f43d153938dbcd77157fb1aa68e454268cb871dc5358f1c45ee": {
+      "key": "reuse.scheme",
+      "english": "Scheme {name}",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.scheme",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e094b785611fffee183c0be9057440c210c30c806299adfed1cd979036dc635e": {
+      "key": "reuse.scope_help",
+      "english": "{enter} switch scope · {back} sources",
+      "placeholders": [
+        "back",
+        "enter"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.scope_help",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "11ee3477147000b0fc1eda9f0b82e4ad75995ad0170daf0c8d7cef8b2779ac0a": {
+      "key": "reuse.source_label",
+      "english": "Source · {scope} · {name}",
+      "placeholders": [
+        "name",
+        "scope"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.source_label",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5ee3f16b0d984b80df6b6986a86601b04adea14d1c09ab7f1417fec27755950c": {
+      "key": "reuse.staged",
+      "english": "Applied to draft.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "reuse.staged",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "58dc89f50f4858dc5a09de060a13dfab2d5caecf9939b38f9f344da367a81ddf": {
+      "key": "reuse.switch_scope",
+      "english": "Scope · {scope}",
+      "placeholders": [
+        "scope"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.switch_scope",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d96333639b725da6289e83c86349b792324ebdb34a95facfdc7b7605f1353ba5": {
+      "key": "reuse.target_label",
+      "english": "Target · {scope} · {name}",
+      "placeholders": [
+        "name",
+        "scope"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.target_label",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f23df112e368617fe152ca156c430ea0134011bb88345b9a1d746f0ddef6a24b": {
+      "key": "review.accepted_choose_target",
+      "english": "{file} · {mode} staged. {save} opens the save target choice.",
+      "placeholders": [
+        "file",
+        "mode",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "review.accepted_choose_target",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0ba6c3ae0844f5e88ebe826a878d30dae6530f4baf31e3925d3a19220f7dc51f": {
+      "key": "review.accepted_file",
+      "english": "{file} · {mode} staged. {save} saves the draft.",
+      "placeholders": [
+        "file",
+        "mode",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "review.accepted_file",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1ef289072b536c8289cc57aaf07c28ea4625d1ffaebeaa3f9b9f86b4ebad937f": {
+      "key": "review.accepted_file_clean",
+      "english": "{file} · {mode} accepted. The draft matches the saved display.",
+      "placeholders": [
+        "file",
+        "mode"
+      ],
+      "context": {
+        "version": 1,
+        "description": "review.accepted_file_clean",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7e333e66c4ea25d1918e8cc228beb940cf7bfe7d0d492abcd728d68f71a8cca8": {
+      "key": "review.fields_selected",
+      "english": "Selected fields · {fields}",
+      "placeholders": [
+        "fields"
+      ],
+      "context": {
+        "version": 1,
+        "description": "review.fields_selected",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "acbe81cfb80608dea2dbfb61b577f076eee27b1034c12bc2d4b593fc5cf61886": {
+      "key": "review.file_heading",
+      "english": "{mode} · {file}",
+      "placeholders": [
+        "file",
+        "mode"
+      ],
+      "context": {
+        "version": 1,
+        "description": "review.file_heading",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5f9d6247489bb67caf1f0934849985aaff03cd7a6caeaeac08570d762dd36402": {
+      "key": "review.file_path",
+      "english": "File path · {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "review.file_path",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1e98a15cdde54670fe8c2333007630f7cd2b002e4c62d4b4e2c29a8ed2c0092b": {
+      "key": "review.mode.full",
+      "english": "Full",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "review.mode.full",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3eab8c1c3a6c8778fe82cd8a9c745aa5c461c8ed348a14914086bbb918e3de05": {
+      "key": "review.mode.selective",
+      "english": "Selected ({count})",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "review.mode.selective",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f186806c4289140efd30e8bbde4a16a284acf668c04b99f097b251a0e0d322d2": {
+      "key": "settings.preset-select",
+      "english": "Preset to expand",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.preset-select",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c5939474e8329f6349733f16dd8fec61430f5ee5cc3dc70c4b0ff10ef03b901f": {
+      "key": "shortcuts.host-preferences-pending",
+      "english": "Tool configuration is current. Claude preferences pending. {apply} apply · {finish} finish · {close} close",
+      "placeholders": [
+        "apply",
+        "close",
+        "finish"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The display is saved. The host preference edits still need a separate Apply. The user can then finish or close to discard the remaining host edits.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "00224cdea4e5f6aa805c3f50b8d72cfd8bc5c61f56f56584d269932251fcfc83": {
+      "key": "component_detail.return_save",
+      "english": "Unsaved · Back then {save} saves",
+      "placeholders": [
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.return_save",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8ebe1d6b5de7c72dfdf272d42c668bedf7f412d89c882dc64116af02a75cdbb9": {
+      "key": "component_detail.return_target",
+      "english": "Back then {save} chooses target",
+      "placeholders": [
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "component_detail.return_target",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "aaef0369b64fe564e04300d0231b2745aaeddeb65fcd624d16574dfbac0e4280": {
+      "key": "preview.scenario_short.critical",
+      "english": "Crit.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.critical",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "39fbb988e401c6f34ff4e25000a8c4a51bbd382234137bcf86d9ac2b7a3e8c67": {
+      "key": "preview.scenario_short.few-agents",
+      "english": "2 ag.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.few-agents",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fbcbcc52422c8db20136c8680273307a84fed102471348c6cd338cd76a88e9bc": {
+      "key": "preview.scenario_short.git-clean",
+      "english": "Git OK",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.git-clean",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d9423d5f6caef7ad8e3b2f713fbd38244fce57aec1926852b4c8cee49989a64e": {
+      "key": "preview.scenario_short.git-conflicted",
+      "english": "Git err",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.git-conflicted",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4adc1edef53e47eb8bcbdeee4e2ab6ae9489d45b83f3f0a3f10c2b484989b022": {
+      "key": "preview.scenario_short.git-modified",
+      "english": "Git mod",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.git-modified",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "878d05e12a7f49f34af15eb87802334e22f71cf1b07dba6a6320f2e4fd2f66d9": {
+      "key": "preview.scenario_short.many-agents",
+      "english": "24 ag.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.many-agents",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8f6cae07dc8c17105706b53f2b4932f25b386f1c6053c2b58379fcf3a3813454": {
+      "key": "preview.scenario_short.no-agents",
+      "english": "No ag.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.no-agents",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6b4ae10f4a2076b021e33d2a46788ce980e85ce92768f91fee38bda69432f069": {
+      "key": "preview.scenario_short.source-failed",
+      "english": "Src err",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.source-failed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f50f3421d6733e830dd50c77fd66be59279875bcedf0ad50e6efa84c0a4de4c5": {
+      "key": "preview.scenario_short.source-stale",
+      "english": "Src old",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.scenario_short.source-stale",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "80960ff16dbf1517cea0ce79c7af4ea74f95aaa3bf905263c0e005b65ca981c3": {
+      "key": "preview.subject.whole-draft.short",
+      "english": "Full draft",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.subject.whole-draft.short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f708de79ab99df18ee309cae5980d32be79d97050e8be667bd16096d750de0a7": {
+      "key": "profiles.already_saved_named",
+      "english": "Display scheme {name} already matches.",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "profiles.already_saved_named",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cfa051359eaa216f4b0ace6a979636d8f7a76ec272d32ef62f6e803b16d5545c": {
+      "key": "profiles.saved_shared_changed",
+      "english": "Saved {name}. Review the shared settings that changed elsewhere.",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "profiles.saved_shared_changed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9ec777fbf861da8c3feb6ef96d2166ebc9ce6c484075995e380327c2b65d6cb3": {
+      "key": "reuse.return_choose",
+      "english": "{close} {page} · {save} choose target",
+      "placeholders": [
+        "close",
+        "page",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.return_choose",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "784751a4c2b02b76cb23b7bf9f6b93921a19a066a6592c3990600863efa0ad1d": {
+      "key": "reuse.return_save",
+      "english": "{close} {page} · {save} save",
+      "placeholders": [
+        "close",
+        "page",
+        "save"
+      ],
+      "context": {
+        "version": 1,
+        "description": "reuse.return_save",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2d7d5df7781604f836b6f5665a2b96d5a8317951ae626eaa1c20acab0c1db71e": {
+      "key": "review.mode.full.short",
+      "english": "Full",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "review.mode.full.short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a5cb15d698a4ca84a756bc9e8ff350834018dd0c9e58fc31a4ee1ee7af84ca46": {
+      "key": "review.mode.selective.short",
+      "english": "Pick {count}",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "review.mode.selective.short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fd3a3988237d2efbdc10099ac56b586ce0d7d8c40d53e97aab6f5e77ef17c553": {
+      "key": "native.preference_reload.confirm",
+      "english": "Discard this value and reload",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.preference_reload.confirm",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0568daacc5fb1f7138d17d389bdcc7cd2bd235e2b8e320b6a20aa3ba0e56b841": {
+      "key": "profiles.target_project_default",
+      "english": "Project · {name} · {path}",
+      "placeholders": [
+        "name",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "profiles.target_project_default",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "65f9f5a2b5ef274446182623df4325ef44c9e2b1380a6435a5aac83c7f23cdb4": {
+      "key": "sources.form_conflict_changed",
+      "english": "Source changed. Continuing keeps your input.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_conflict_changed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c99fe3c5b6b073fb8ef692f2e41be2b8d198379126b2e41edad74f0da1356440": {
+      "key": "sources.form_merge_saved",
+      "english": "Other fields use the saved values.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_merge_saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6d7db74bdd901aca8af3028502f1485d028b7c35eed3934595937c284564e47e": {
+      "key": "sources.form_discard_confirm",
+      "english": "Discard these source edits?",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_discard_confirm",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ce1ae3b9c21e3f54e51114fdf4305a822b0215dd55b093da96a9dd7ef0792226": {
+      "key": "sources.form_keep",
+      "english": "Keep input",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.form_keep",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {
@@ -33947,6 +37643,13 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        },
+        {
+          "source": "527e6d66576bfcc05bc4310c47b919989238c83dcd000a745637a98802cad08f",
+          "translation": "7cc8f549ca9205ae36058cc940554d7384190a9ab7ef037a79c07743493d612e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "66b938db77ab608331cca7b11f0625cc16d6ea1c48de481facf2bbd3e74b3022"
         }
       ],
       "settings.ui-language": [
@@ -33956,6 +37659,13 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        },
+        {
+          "source": "34baaac0d8cfcfa547e63b469ea1135ba1a9c8283af52cdbb75d17f2d7364506",
+          "translation": "7cc8f549ca9205ae36058cc940554d7384190a9ab7ef037a79c07743493d612e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "66b938db77ab608331cca7b11f0625cc16d6ea1c48de481facf2bbd3e74b3022"
         }
       ],
       "diagnosis.help": [
@@ -34919,6 +38629,315 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "component_detail.from_instance": [
+        {
+          "source": "e599b8a04e44e8f9eb077d41202ca1b726d203af89d89890feca4587fcc78808",
+          "translation": "ca10babffdeabac1dfa6ecf51741806b2474e5d6bfe6991b7a6b59c85e06f961",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "74db35dc099cdc7f21ac4296aeff3903437ce4c7b05acb3f92aedc3dde843da3"
+        }
+      ],
+      "component_detail.instance": [
+        {
+          "source": "87d573f32db789ce2936d3c15aa1bb1e47c4ea0984d84f89de59117dbb6af403",
+          "translation": "5522f662f638d63cafa9298b4428213915d5b34f6fef9add35b1632ecbc8c6fa",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "74db35dc099cdc7f21ac4296aeff3903437ce4c7b05acb3f92aedc3dde843da3"
+        }
+      ],
+      "task.viewer.session_help": [
+        {
+          "source": "5f835a7b3ae70088beed3b89445b90ecb10600f62db693d9d3083137adad317f",
+          "translation": "7f596a899f2ea6f68946d2d9a557f83f1b36505682ecbf4759619263fd6c1c40",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "b5eb045b2766e9e00c4919d534e65168e36576d8fed2948a5d9c193b4b9575c3"
+        }
+      ],
+      "native.hooks.register.changed_elsewhere_discard_and_reload_before_applying": [
+        {
+          "source": "afcfdbce70c503a8ac7e09ffabbcc7d1cb9ea86ee14a71ec27a460c6cb6c7ba3",
+          "translation": "1c042866f88c7fd73a69006e40dd0f9d022bcbc49fab877c79f86ea77bc88cc6",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "native.hooks.register.could_not_confirm_application_discard_and_reload_to": [
+        {
+          "source": "5b2f3200ef4f84ad5b7bce0e0ad974b63c8bbd21a85223cfd0cbff0260c585c7",
+          "translation": "59c647cfbbeff2dbd82b4ee1a5308d00d2dce984d80f394ad424d210aef2ab52",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "native.hooks.register.value_no_longer_fits_this_row_discard_and": [
+        {
+          "source": "88fb32b198592d3ea95d71b282edf54528ddde2a8ee561bbf3a552ac9c4226cb",
+          "translation": "58f8408faea3f1dd4efbfb859ac1f0506818a2192b8153bd11814ae2748009fd",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "setup.display_valid": [
+        {
+          "source": "bd7fa45f89f8c7984e6bece7b5780e0900e28b20378f05ea2350e6593377b6cf",
+          "translation": "a8a5c59bc867d67a5804d2732612c3d0d9163272f7704957d834aa5ac8151499",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "setup.keep": [
+        {
+          "source": "98136c5105c46bd8e4f697c71b53a3e31ab6a8f318977f03fa966d6e52443088",
+          "translation": "ab7b16fe353d1f2c1259e24d323d0782fbd097843b32beb23c09cf57adb07e1f",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "alignment.explicit": [
+        {
+          "source": "83721c4c75284352173e0ee966d3021e8a79c738427f32320b9607e0544ce087",
+          "translation": "ad4a78d85c43e38c20d5ee03fd53ce683988adf80bde2493cf403bb1c9083c95",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "native.preference_reload.failed": [
+        {
+          "source": "600af4445d5c8c8594b20b14a005d829352da36c7c26c7b12f4258465f47616e",
+          "translation": "65e400d11843c846fb265248d9eff0ae4a98bf1a65aaf0502533f7b043e01e1c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0d99e7bc723f586a9327edf8925076bb2d3b5591518439bcadc0e92a12be8583"
+        }
+      ],
+      "shortcuts.host-preferences-pending": [
+        {
+          "source": "97a6a7c091a1c9b10f693ff5e1930361e40c6ff39fbe4b2bd84842d0295bf71c",
+          "translation": "193fd7b3fcfd8d28bd97ebe6bc9c14939fc6cba629fad3923a2ace2fa0a8c421",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "fe3a5e614826df0c0ab693358bcce0a9576e2b7449f9367dc100e61e5f9ed650"
+        },
+        {
+          "source": "d32968e48d8d514651c3c4183f014228736eed9401452cdf9e3ee4a4656e059e",
+          "translation": "6b51a2e5700a17a5a923d4198b2234f0570f8cd1d8ec9a0c46139935e6e6ddf4",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
+        },
+        {
+          "source": "d7d8fe4fc50307585b2170335ad6c2d189adc099d6593b08a670b0391da9b4ed",
+          "translation": "cbe0b8b9b83cacc5ddc82d9283014d280374472feb39762f8602c65e7549c04a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "8c87ffada14f6481c398da688f8eaf1f580a5e96ecde10e6080c44e2eb9d3750"
+        }
+      ],
+      "shortcuts.native-preset-applied": [
+        {
+          "source": "b252afcfb22c0f9bf7ec4956dbce383c64885511e65244073096d361ed4c32fd",
+          "translation": "1a4e112dd56e59b795696122bcaee31c1df2a9845c9fefb531b94db2c5067f40",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "fe3a5e614826df0c0ab693358bcce0a9576e2b7449f9367dc100e61e5f9ed650"
+        },
+        {
+          "source": "aac3e62201b1d83dac46aefefe0726940b6a03c8c072479d58b7cfb370212cdb",
+          "translation": "10c6e2b86f6016d68c2ff45c74d2142301a16c83a56fef3f02de5c6f747df307",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
+        }
+      ],
+      "alignment.form_needed": [
+        {
+          "source": "90846132f9f61376bb47ae681bc2d443995f26704dd9473fed5e108c18dea218",
+          "translation": "73964b543afab08a2d11876a31a4c2db62bebd37b3549de84cb0a159b70bd4b7",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
+        }
+      ],
+      "composition.groups.need_available": [
+        {
+          "source": "9f749d6b7d9a7a8ad0efe17decbca7afe9c9ce6407acbf646b2519eed6944ec1",
+          "translation": "90abc072dbd560c43b63bebbd548462024b0ed9297a82094a609da77874a666d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
+        }
+      ],
+      "composition.groups.need_items": [
+        {
+          "source": "5dec00febe55d08e204e6699b0045e482c554e3e93c8b749968b90db75915a23",
+          "translation": "e1c40707e2d18229d1c91918912955968103c0b44fd58633a2a65c68e1906a53",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
+        }
+      ],
+      "native.settings.preset-select": [
+        {
+          "source": "686759d304e8bbf205354dc1bd85b3754ace9ba13769f0cebc2591cc1a9d8133",
+          "translation": "7252e7ce008587e1180459d95c2536df954971d6c51e6ac753518a6fe15da563",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "settings.preset-select": [
+        {
+          "source": "8c56e83b526e7663ec052bda21a72eaacdf0d8e5945394a74e1f03032c89ab8a",
+          "translation": "7252e7ce008587e1180459d95c2536df954971d6c51e6ac753518a6fe15da563",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "preview.scenario_short.critical": [
+        {
+          "source": "9de2324ef645ae226caf9822030585796c6961be0bf7554cec14f471da24b964",
+          "translation": "427dd2969bd140bec3c1bcc7983da982f4815938cd4510ad0b2bad48ac5b55f9",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.few-agents": [
+        {
+          "source": "d5b967d929487dd016bcc020b25348c461f53dd9f22a67d6cc1213d6e2983bff",
+          "translation": "08a01e15efaf7ff4b98848464b2c0b419fc070c93aa76d2db8142fdfbe5893bc",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.git-clean": [
+        {
+          "source": "8c8a7c1ec110de3ff1f1fa5d6f9dccac47f5814e7e7f910cf59c6861f4f863ed",
+          "translation": "3119a02fe5c7baa437c62686edaaa276e30ad80ef3623aed609ea3b860c603c7",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.git-conflicted": [
+        {
+          "source": "13ac004e3d9328fbe04e186fead08a7856b8269c0dc2add3773cc2527b0f6212",
+          "translation": "014659ab9d98c8fea5fed2a5a3bc3c41d6478904a9184c65a57769c439940d14",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.git-modified": [
+        {
+          "source": "165d2d48c10e9c0b7978f32c8fd72127d3be3bdc1eb3612daa9702b8ea73dc3c",
+          "translation": "3ae2643b34deb62f4a09e1e2fcb147d8151fc2261c5fc6c4d4988d50bcb92b2e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.many-agents": [
+        {
+          "source": "196cc5104e5c0ea1eedce6783829ba2ae68eb80743db638b94b185afbf969e98",
+          "translation": "4087f8f07ec1ce2def55fbeebb2095123660bcf8a1de1c14de4ca4b08a14ac50",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.no-agents": [
+        {
+          "source": "faf2238cd3b1785c7eba0ff6e387d26dc85cb0b3d8f8018051db7aeb88e6b86b",
+          "translation": "4c47f095edec7512afafcb774924c4cae2148f41547073dd1669ece70d2790f7",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.source-failed": [
+        {
+          "source": "6a5add14c7e50de413b86eb7c056cf9e4579dacb29be4a6b4f862ec74f230af4",
+          "translation": "5795c859f766fac2b6876eb2ec046d6269ea60e76914f34eb324586b4aa02060",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.source-stale": [
+        {
+          "source": "af36844290c6023ee709866125664bd2ec835432744af2bf63f27f0e5af08c61",
+          "translation": "57446861d72a60447b0f344784480cc1a2f9adc0dee7bfd2784764e48c06d54b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.subject.whole-draft.short": [
+        {
+          "source": "d9d9845aa41830c603bcf36a4a4eeb5f6bf80bf5ae46cc701ab1c9d8b8c63ce8",
+          "translation": "a8cc834c99f9d77a712a9f4269b311e5e8c2b1bd5804241525a622fdaf9bb73a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "reuse.return_choose": [
+        {
+          "source": "23a07232a562addfa0528e76a7d593adc0bdc5177a5cbf1bf63aa9c0ad69b78c",
+          "translation": "3e6dcaeee148c9e72fcc6b67cae6c0ae38f27a02bc9efd98589cf52367ae4f16",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "reuse.return_save": [
+        {
+          "source": "b61c18988c6dc08ebff85d0130375eb90b9552dd308a2edc4d7562e08c210daf",
+          "translation": "ae55b61998505a934a914f46e021794826220d3153fa357dfbe2c01f94b04554",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "native.preference_reload.confirm": [
+        {
+          "source": "03b5659300f6105de7bd27edd9475f13f62c81c9ec232a9a15e2a19d6afded78",
+          "translation": "ae1daba515dd1b71beec7c0354d52dd1d5a1ecdc7adad58203bbfd6210d4a3d8",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0d99e7bc723f586a9327edf8925076bb2d3b5591518439bcadc0e92a12be8583"
+        }
+      ],
+      "sources.form_conflict_changed": [
+        {
+          "source": "a9f97db07d3f446f3501aa6a47ce5ef5b1441149a77f76c97b1e7152fa8137d2",
+          "translation": "5bcc0b492b01032323d8bf3b373002d139bf82d7d9375b618a169e4b2ba7c426",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0d99e7bc723f586a9327edf8925076bb2d3b5591518439bcadc0e92a12be8583"
+        }
+      ],
+      "sources.form_discard_confirm": [
+        {
+          "source": "226b6fd547380ee592c3b804925d539cb5572dc231ff48e87f461bdd8dcf519d",
+          "translation": "6b40e5839b3ca0d0c594dc6abb5835a774e770314619d55b9f1abc5b82c9edad",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0d99e7bc723f586a9327edf8925076bb2d3b5591518439bcadc0e92a12be8583"
         }
       ]
     },
@@ -36805,6 +40824,13 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        },
+        {
+          "source": "527e6d66576bfcc05bc4310c47b919989238c83dcd000a745637a98802cad08f",
+          "translation": "09838da1772fda7af5132386a0d3c0b60b20196d9479a0f186aa0097b95a6196",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "66b938db77ab608331cca7b11f0625cc16d6ea1c48de481facf2bbd3e74b3022"
         }
       ],
       "settings.ui-language": [
@@ -36814,6 +40840,13 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        },
+        {
+          "source": "34baaac0d8cfcfa547e63b469ea1135ba1a9c8283af52cdbb75d17f2d7364506",
+          "translation": "09838da1772fda7af5132386a0d3c0b60b20196d9479a0f186aa0097b95a6196",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "66b938db77ab608331cca7b11f0625cc16d6ea1c48de481facf2bbd3e74b3022"
         }
       ],
       "diagnosis.help": [
@@ -37777,6 +41810,315 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "component_detail.from_instance": [
+        {
+          "source": "e599b8a04e44e8f9eb077d41202ca1b726d203af89d89890feca4587fcc78808",
+          "translation": "ce52253a9d68c01591d925955625d5d832d75e2bbf1d66ba95a604d7db6f91cc",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "74db35dc099cdc7f21ac4296aeff3903437ce4c7b05acb3f92aedc3dde843da3"
+        }
+      ],
+      "component_detail.instance": [
+        {
+          "source": "87d573f32db789ce2936d3c15aa1bb1e47c4ea0984d84f89de59117dbb6af403",
+          "translation": "1a4b0bb3647870552361199d487dea2e5af5dc0c331ab9629097b417da76dd7f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "74db35dc099cdc7f21ac4296aeff3903437ce4c7b05acb3f92aedc3dde843da3"
+        }
+      ],
+      "task.viewer.session_help": [
+        {
+          "source": "5f835a7b3ae70088beed3b89445b90ecb10600f62db693d9d3083137adad317f",
+          "translation": "86567aa3e54d974e77c2823f8f20a7035949592fbdffcc85769b20cc4220ec3c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "b5eb045b2766e9e00c4919d534e65168e36576d8fed2948a5d9c193b4b9575c3"
+        }
+      ],
+      "native.hooks.register.changed_elsewhere_discard_and_reload_before_applying": [
+        {
+          "source": "afcfdbce70c503a8ac7e09ffabbcc7d1cb9ea86ee14a71ec27a460c6cb6c7ba3",
+          "translation": "23e2fb95f60de0efebe50d497e69dc72e8c29e6950dd0e73065c69e96216cd1f",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "native.hooks.register.could_not_confirm_application_discard_and_reload_to": [
+        {
+          "source": "5b2f3200ef4f84ad5b7bce0e0ad974b63c8bbd21a85223cfd0cbff0260c585c7",
+          "translation": "4d57fc8851a7b49cd547511a9a6b569f06ca5e8239493eb7cdfb687e11d00844",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "native.hooks.register.value_no_longer_fits_this_row_discard_and": [
+        {
+          "source": "88fb32b198592d3ea95d71b282edf54528ddde2a8ee561bbf3a552ac9c4226cb",
+          "translation": "89c368a91d73bcc98a9293da35b20b971de0853476f12f7c7002bb9c7641102f",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "setup.display_valid": [
+        {
+          "source": "bd7fa45f89f8c7984e6bece7b5780e0900e28b20378f05ea2350e6593377b6cf",
+          "translation": "928e251e9fe7d2b27ebd52d45fbaea60402e26504168b67b8373a475b718fd69",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "setup.keep": [
+        {
+          "source": "98136c5105c46bd8e4f697c71b53a3e31ab6a8f318977f03fa966d6e52443088",
+          "translation": "389ddd2f5e618392b97fe9d129ae352fa2daed7d1f513e69effbe170322f2e55",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "alignment.explicit": [
+        {
+          "source": "83721c4c75284352173e0ee966d3021e8a79c738427f32320b9607e0544ce087",
+          "translation": "3478aac1694121a024653ddb0a2c2c9efcfd536492564dc20963123913638417",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "native.preference_reload.failed": [
+        {
+          "source": "600af4445d5c8c8594b20b14a005d829352da36c7c26c7b12f4258465f47616e",
+          "translation": "d0865781cb378468b70b5eb6771e70a5751b1db56100688f605ceff300f2cd4c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0d99e7bc723f586a9327edf8925076bb2d3b5591518439bcadc0e92a12be8583"
+        }
+      ],
+      "shortcuts.host-preferences-pending": [
+        {
+          "source": "97a6a7c091a1c9b10f693ff5e1930361e40c6ff39fbe4b2bd84842d0295bf71c",
+          "translation": "4537bac82041c259bd93d3235a88909a258e0692dd4b4046333d3229ce46784d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "fe3a5e614826df0c0ab693358bcce0a9576e2b7449f9367dc100e61e5f9ed650"
+        },
+        {
+          "source": "d32968e48d8d514651c3c4183f014228736eed9401452cdf9e3ee4a4656e059e",
+          "translation": "16bc69e5f78ac2e4559c5ed3f4b660ae67e927dd2bac43c57959c05dd9e7b64c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
+        },
+        {
+          "source": "d7d8fe4fc50307585b2170335ad6c2d189adc099d6593b08a670b0391da9b4ed",
+          "translation": "d82822930267a905729317ac2549fb9821865f311eb0f313ed91fc4da168dfcd",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "8c87ffada14f6481c398da688f8eaf1f580a5e96ecde10e6080c44e2eb9d3750"
+        }
+      ],
+      "shortcuts.native-preset-applied": [
+        {
+          "source": "b252afcfb22c0f9bf7ec4956dbce383c64885511e65244073096d361ed4c32fd",
+          "translation": "04bb0eb7c58e97c821f65bf1045e23ab1ac99319db4c17219f1b8c752f36fb72",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "fe3a5e614826df0c0ab693358bcce0a9576e2b7449f9367dc100e61e5f9ed650"
+        },
+        {
+          "source": "aac3e62201b1d83dac46aefefe0726940b6a03c8c072479d58b7cfb370212cdb",
+          "translation": "39087eb284fed4ec960878a5a6a87497225f6a1ca71ee950ab64e2ebc692cf2a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
+        }
+      ],
+      "alignment.form_needed": [
+        {
+          "source": "90846132f9f61376bb47ae681bc2d443995f26704dd9473fed5e108c18dea218",
+          "translation": "eb35756536f62f6b659c57063fe1998ed8b1a7ede82483cd53807b8a54d2c992",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
+        }
+      ],
+      "composition.groups.need_available": [
+        {
+          "source": "9f749d6b7d9a7a8ad0efe17decbca7afe9c9ce6407acbf646b2519eed6944ec1",
+          "translation": "add56e0708368cf4bf70282ecc9651f89d95be1003e38740d53eaed45fb021fa",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
+        }
+      ],
+      "composition.groups.need_items": [
+        {
+          "source": "5dec00febe55d08e204e6699b0045e482c554e3e93c8b749968b90db75915a23",
+          "translation": "c0be030f55ad98364b19cd0c860e7af2cda2df99c32db01ee54317923059b459",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
+        }
+      ],
+      "native.settings.preset-select": [
+        {
+          "source": "686759d304e8bbf205354dc1bd85b3754ace9ba13769f0cebc2591cc1a9d8133",
+          "translation": "f1de1e2621deb2e14e32a992e8e0cd6d5e88b2f2352d52c4daf06826a274b5e0",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "settings.preset-select": [
+        {
+          "source": "8c56e83b526e7663ec052bda21a72eaacdf0d8e5945394a74e1f03032c89ab8a",
+          "translation": "f1de1e2621deb2e14e32a992e8e0cd6d5e88b2f2352d52c4daf06826a274b5e0",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "preview.scenario_short.critical": [
+        {
+          "source": "9de2324ef645ae226caf9822030585796c6961be0bf7554cec14f471da24b964",
+          "translation": "73eb0e14e307cd6ee79b9c496e8ee0f2b2efa8adfa22520417f7df4f55f6d4e6",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.few-agents": [
+        {
+          "source": "d5b967d929487dd016bcc020b25348c461f53dd9f22a67d6cc1213d6e2983bff",
+          "translation": "3d70f3ea33066f180dae3174bfc2d85f8dd7b119798f798c1e9dafffc604beb5",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.git-clean": [
+        {
+          "source": "8c8a7c1ec110de3ff1f1fa5d6f9dccac47f5814e7e7f910cf59c6861f4f863ed",
+          "translation": "0facaf54713c50013670e3d1b1961565464bf780878fa9578a84cbdfaf28590b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.git-conflicted": [
+        {
+          "source": "13ac004e3d9328fbe04e186fead08a7856b8269c0dc2add3773cc2527b0f6212",
+          "translation": "b9af3ff210197fd3c0455484845988120fe4565c27bcfebd69e29802a9f67cdb",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.git-modified": [
+        {
+          "source": "165d2d48c10e9c0b7978f32c8fd72127d3be3bdc1eb3612daa9702b8ea73dc3c",
+          "translation": "49bce436a085429138c713c30ebbd1708f7402362058f0d559f112989900cde1",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.many-agents": [
+        {
+          "source": "196cc5104e5c0ea1eedce6783829ba2ae68eb80743db638b94b185afbf969e98",
+          "translation": "ab84d6ece3678e1272e2d52c93c407d5a7caad3184b1ee7aec9ab4bb64cad54a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.no-agents": [
+        {
+          "source": "faf2238cd3b1785c7eba0ff6e387d26dc85cb0b3d8f8018051db7aeb88e6b86b",
+          "translation": "ee73fceb1e779c36f874d1036566933602ff35d136ccac7cd5a4ee37be086548",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.source-failed": [
+        {
+          "source": "6a5add14c7e50de413b86eb7c056cf9e4579dacb29be4a6b4f862ec74f230af4",
+          "translation": "1d867cb29c1e2b0625e52f6efc642c38366ae01ae88c091e65cd3484d4836a9b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.scenario_short.source-stale": [
+        {
+          "source": "af36844290c6023ee709866125664bd2ec835432744af2bf63f27f0e5af08c61",
+          "translation": "8807bfcc04ff401df3be13772193b6d78c90166bb701ef4c5c6b9fce1b75bfc0",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "preview.subject.whole-draft.short": [
+        {
+          "source": "d9d9845aa41830c603bcf36a4a4eeb5f6bf80bf5ae46cc701ab1c9d8b8c63ce8",
+          "translation": "2543f1bf86b237367fe08efacee93dcf431c6377ce294acf5bd2e760959d5427",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "reuse.return_choose": [
+        {
+          "source": "23a07232a562addfa0528e76a7d593adc0bdc5177a5cbf1bf63aa9c0ad69b78c",
+          "translation": "4613b927d9fdb7c6d630ae61f4dd8af2c8faf65172e97ce672a5fdd418b10e15",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "reuse.return_save": [
+        {
+          "source": "b61c18988c6dc08ebff85d0130375eb90b9552dd308a2edc4d7562e08c210daf",
+          "translation": "9f79774eaeca33961a980b83ec3a3b2db9e873ec1aa9f80855d92f71d4b8d0e8",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "9cf3bf789b6bf5ac92c7c683e4df78214be88963d260b761cf3ec2cd4f477e22"
+        }
+      ],
+      "native.preference_reload.confirm": [
+        {
+          "source": "03b5659300f6105de7bd27edd9475f13f62c81c9ec232a9a15e2a19d6afded78",
+          "translation": "551cb2840f73e1b80462a1eb9c388a4e8a540b9f8d6c268866e82543f911da58",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0d99e7bc723f586a9327edf8925076bb2d3b5591518439bcadc0e92a12be8583"
+        }
+      ],
+      "sources.form_conflict_changed": [
+        {
+          "source": "a9f97db07d3f446f3501aa6a47ce5ef5b1441149a77f76c97b1e7152fa8137d2",
+          "translation": "4f13878cc4394d7007702a517f788e3c08c5602b8d0c2cad0324bc0403376865",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0d99e7bc723f586a9327edf8925076bb2d3b5591518439bcadc0e92a12be8583"
+        }
+      ],
+      "sources.form_discard_confirm": [
+        {
+          "source": "226b6fd547380ee592c3b804925d539cb5572dc231ff48e87f461bdd8dcf519d",
+          "translation": "4db1c95ebcff3c3a916cdea6c6ebec7dfb08bfa5ef90cd6d0668c49dacb94947",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0d99e7bc723f586a9327edf8925076bb2d3b5591518439bcadc0e92a12be8583"
         }
       ]
     },

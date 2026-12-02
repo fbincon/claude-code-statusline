@@ -1,15 +1,18 @@
 import { canAcceptImport, importShortcutHelp, reviewShortcutContext } from '@fbincon/statusline-core/editor/import-review';
+import { reviewedSaveNotice } from '@fbincon/statusline-core/editor/change-review';
 import { packageControls } from '@fbincon/statusline-core/editor/package-manager';
 import { diagnosisControls } from '@fbincon/statusline-core/editor/diagnosis-view';
 import { sourcesControls } from '@fbincon/statusline-core/editor/source-manager';
 import { profileControls } from '@fbincon/statusline-core/editor/profile-manager';
 import { shortcutHint, type ShortcutAction } from '@fbincon/statusline-core/editor/shortcut-map';
 import { automaticRowBoundary, itemDecorationKind, itemDecorationNotice, layoutFormNotice } from '@fbincon/statusline-core/editor/forms';
-import { colorControls } from '@fbincon/statusline-core/editor/color-manager';
+import { inspectItemKey } from '@fbincon/statusline-core/editor/component-detail';
+import { colorControls, colorResultNotice, isColorResult } from '@fbincon/statusline-core/editor/color-manager';
 import { hintLine } from '@fbincon/statusline-core/editor/hints';
 import { searchDetailsKey } from '@fbincon/statusline-core/editor/navigation';
 import { quickAction, quickAdjusts, quickSampleHelp } from '@fbincon/statusline-core/editor/quick-setup';
 import { groupControls } from '@fbincon/statusline-core/editor/group-manager';
+import { alignmentControls } from '@fbincon/statusline-core/editor/alignment-manager';
 import type { EditorShortcuts } from '@fbincon/statusline-core/editor/shortcut-settings';
 import type { TaskViewer } from '@fbincon/statusline-core/editor/task-viewer';
 /** State-specific hints fitted as indivisible key/action pairs. */
@@ -84,9 +87,13 @@ function pageFooter(state: State): EditorFooter {
         short ? t('ui.hints.' + short, state.language) : undefined,
     ];
     const keys = e.shortcuts;
+    const inspectKey = !state.input ? inspectItemKey(e) : null;
+    const inspect: Hint[] = inspectKey ? [[inspectKey, t('component_detail.inspect_shortcut', state.language)]] : [];
+    const retry = e.reviewedSave && e.modified;
     const saveAndExit = (context: State['shortcutContext']): Hint => e.profileDecision
         ? [keys.aliases(context, 'save'), t('profiles.choose_save_target', state.language)]
-        : hint(keys.aliases(context, 'save'), 'save_and_exit', 'save');
+        : retry ? [keys.aliases(context, 'save'), t('history.retry_save', state.language)]
+            : hint(keys.aliases(context, 'save'), 'save_and_exit', 'save');
     if (e.changeReview?.input || e.reuse?.page === 'path') return {
         actions: [hint('Enter', e.changeReview ? 'export_new_file' : 'read_file'), hint('Esc/Ctrl+G', 'back')],
         help: [hint('←→ Home/End', 'move_cursor'), hint('Ctrl+U', 'clear'),
@@ -96,7 +103,14 @@ function pageFooter(state: State): EditorFooter {
         actions: [hint(keys.hint('repair', 'accept-repair'), 'accept_draft'), hint('Esc/Ctrl+G', 'back')],
         help: [hint('Enter', 'details'), hint('↑↓ PgUp/PgDn', 'scroll')],
     };
-    if (e.changeReview || e.reuse) return { actions: [hint('Ctrl+G', 'back')], help: [hint('↑↓ PgUp/PgDn', 'scroll')] };
+    if (e.changeReview?.confirm) return {
+        actions: [hint('Enter', 'confirm'), hint('Esc/Ctrl+G', 'cancel')], help: [hint('↑↓ PgUp/PgDn', 'scroll')],
+    };
+    if (e.changeReview) return {
+        actions: [hint(keys.hint('history', 'close-history') + '/Ctrl+G', 'back')],
+        help: [hint('↑↓', 'section'), hint('PgUp/PgDn', 'scroll')],
+    };
+    if (e.reuse) return { actions: [hint('Ctrl+G', 'back')], help: [hint('↑↓ PgUp/PgDn', 'scroll')] };
     if (e.packages) {
         if (e.packages.input) return {
             actions: [hint('Enter', e.packages.editing === 'export_path' ? 'export_new_file' : 'accept'), hint('Esc/Ctrl+G', 'back')],
@@ -115,13 +129,14 @@ function pageFooter(state: State): EditorFooter {
         return { actions, help };
     }
     if (e.taskViewer) return taskFooter(e.taskViewer, keys);
+    if (e.itemInspection) return { actions: [hint('Esc/Ctrl+G', 'back')], help: [hint('↑↓ PgUp/PgDn', 'scroll')] };
     if (e.colors) {
         const { apply, enter } = colorControls(e);
         return {
             actions: [...(apply ? [[keys.hint('colors', 'apply-color'), t('colors.apply', state.language)] as Hint] : []),
                 ...(e.colors.input && enter ? [hint('Enter', enter)] : []), hint('Esc/Ctrl+G', 'back')],
             help: e.colors.input ? [hint('←→ Home/End', 'move_cursor'), hint('Ctrl+U', 'clear')]
-                : [...(enter ? [hint('Enter', enter, enter === 'choose_candidate' ? 'choose' : undefined)] : []), hint('↑↓ PgUp/PgDn', 'browse')],
+                : [...inspect, ...(enter ? [hint('Enter', enter, enter === 'choose_candidate' ? 'choose' : undefined)] : []), hint('↑↓ PgUp/PgDn', 'browse')],
         };
     }
     if (e.diagnosis) {
@@ -133,43 +148,52 @@ function pageFooter(state: State): EditorFooter {
         return { actions: [...(enter ? [hint('Enter', enter.replaceAll(' ', '_'))] : []), hint('Esc/Ctrl+G', 'back')],
             help: e.diagnosis.input ? [hint('←→ Home/End', 'edit'), hint('Ctrl+U', 'clear')] : [hint('↑↓', 'select')] };
     }
-    if (e.groupManager) {
-        const controls = groupControls(e), groupAction = controls.enter;
+    if (e.groupManager || e.alignmentManager) {
+        const controls = e.groupManager ? groupControls(e) : alignmentControls(e);
         return {
-            actions: [...(groupAction ? [['Enter', t(groupAction, state.language), t('ui.hints.accept', state.language)] as Hint] : []),
-                hint('Esc/Ctrl+G', 'back')],
-            help: [hint('↑↓', 'select'), ...(controls.adjust ? [hint('←→', 'adjust')] : [])],
+            actions: [...(controls.enter ? [['Enter', t(controls.enter, state.language), t('ui.hints.accept', state.language)] as Hint] : []),
+                hint('Esc/Ctrl+G', 'back'), ...(controls.details ? [hint(controls.details, 'details')] : [])],
+            help: [...(controls.scroll ? [hint('↑↓ PgUp/PgDn', 'scroll')] : []), ...(controls.select ? [hint('↑↓', 'select')] : []),
+                ...(controls.adjust ? [hint('←→', 'adjust')] : [])],
         };
     }
-    if (e.alignmentManager) return { actions: [hint('Enter','accept'),hint('Esc/Ctrl+G','back')], help: [hint('↑↓','select'),hint('←→','adjust')] };
     if (e.sources) {
         const control = sourcesControls(e);
-        const actions: Hint[] = [hint('Esc/Ctrl+G', control.back)];
+        const actions: Hint[] = [control.backLabel ? ['Esc/Ctrl+G', t(control.backLabel, state.language)] : hint('Esc/Ctrl+G', control.back)];
         if (control.saveDisplay) actions.unshift([control.saveDisplay, t(e.profileDecision ? 'profiles.choose_save_target' : 'sources.save_display', state.language)]);
-        if (control.enter) actions.push(['Enter', t(control.enter, state.language), t('ui.hints.select', state.language)]);
+        if (control.enter) actions.push(['Enter', t(control.enter, state.language), t(control.enter === 'sources.form_discard' ? 'ui.hints.discard'
+            : control.enter === 'sources.form_keep' ? 'sources.form_keep'
+            : control.enter === 'sources.form_continue' ? 'ui.hints.edit' : 'ui.hints.select', state.language)]);
+        if (control.reload === 'form') actions.unshift([keys.hint('sources', 'reload-sources'), t('sources.form_read', state.language), t('ui.hints.reload', state.language)]);
         if (control.movement === 'fields') actions.push([keys.hint('source-form', 'save-source'), t('sources.save', state.language)]);
         const help: Hint[] = [];
         if (control.movement === 'select') help.push(hint('↑↓', 'select'));
+        if (control.details) help.push(hint('Tab', 'details'));
         if (control.movement === 'scroll') help.push(hint('↑↓ PgUp/PgDn', 'scroll'));
         if (control.movement === 'fields') help.push(hint('Tab/↑↓', 'next_field'), hint('←→', 'move_cursor'));
         if (control.page) help.push(hint('←→', 'page'));
         if (control.adjust) help.push(hint('←→', 'adjust'));
-        if (control.reload) help.push([keys.hint('sources', 'reload-sources'),
+        if (control.reload && control.reload !== 'form') help.push([keys.hint('sources', 'reload-sources'),
             t(control.reload === 'registry' ? 'sources.reload' : 'ui.refresh.read_now', state.language)]);
         return { actions, help };
     }
     if (e.profiles) {
         const control = profileControls(e);
         const labels = { next: 'next_field', review: 'review', read: 'read_file', select: 'select', confirm: 'confirm' } as const;
+        const operation = control.enter;
+        const names = { actions: 'profiles.controls_actions', 'open-default': 'profiles.controls_open_default', return: 'profiles.controls_return' } as const;
+        const enter: Hint[] = operation ? [operation in names ? ['Enter', t(names[operation as keyof typeof names], state.language)]
+            : hint('Enter', labels[operation as keyof typeof labels])] : [];
         return { actions: [
-            ...(control.enter ? [hint('Enter', labels[control.enter])] : []),
+            ...enter,
             ...(control.back ? [hint('Esc/Ctrl+G', 'back')] : []),
             ...(control.refresh ? [[control.refresh, t('profiles.refresh', state.language)] as Hint] : []),
         ], help: [
             ...(control.select ? [hint('↑↓', 'select')] : []),
             ...(control.nextField ? [hint('Tab', 'next_field')] : []),
+            ...(control.path ? [['Tab', t('profiles.controls_path', state.language)] as Hint] : []),
             ...(control.input ? [hint('←→', 'move_cursor')] : []),
-            ...(control.scroll ? [hint('PgUp/PgDn', 'scroll')] : []),
+            ...(control.scroll ? [hint(e.profiles.page === 'path' ? '↑↓ PgUp/PgDn' : 'PgUp/PgDn', 'scroll')] : []),
         ] };
     }
     if (e.quick) return {
@@ -180,7 +204,7 @@ function pageFooter(state: State): EditorFooter {
     };
     if (e.review) {
         const review = e.review, context = reviewShortcutContext(review);
-        const setup: Hint[] = review.choosing ? [hint('Space', 'toggle'), hint('Enter', 'details')]
+        const setup: Hint[] = review.choosing ? [hint('Space', 'toggle'), hint('Enter', 'review')]
             : canAcceptImport(review) ? [hint(keys.hint(context, 'accept-import'), 'accept_draft')]
                 : review.base ? [[keys.hint(context, 'select-import'), t('review.select_scope', state.language)]] : [];
         return {
@@ -248,9 +272,12 @@ function pageFooter(state: State): EditorFooter {
         };
     }
     const context = state.shortcutContext;
-    const actions: Hint[] = [saveAndExit(context), hint(keys.aliases(context, 'close'), 'close'), hint('Ctrl+C', 'interrupt')];
+    const actions: Hint[] = [saveAndExit(context)];
+    if (retry) actions.push([keys.hint(context, 'history'), t('history.overwrite_details', state.language)]);
+    actions.push(hint(keys.aliases(context, 'close'), 'close'), hint('Ctrl+C', 'interrupt'));
     const primaryActions = actions.length;
-    actions.push([keys.hint(context, 'undo', 'redo'),t('history.undo_redo',state.language)], [keys.hint(context, 'history'),t('history.title',state.language)]);
+    actions.push([keys.hint(context, 'undo', 'redo'), t('history.undo_redo', state.language)]);
+    if (!retry) actions.push([keys.hint(context, 'history'), t('history.title', state.language)]);
     if(!e.detail) actions.push([keys.hint(context, 'quick-setup'),t('quick.title',state.language)]);
     actions.push([keys.hint(context, 'preview-scenario', 'preview-width', 'preview-row'),t('preview.controls',state.language)]);
     if (e.detail) {
@@ -262,9 +289,9 @@ function pageFooter(state: State): EditorFooter {
         const row = state.selectedRow();
         const activate = row.kind === 'boolean' ? 'toggle' : row.kind === 'choice' && !row.form ? 'adjust' : 'edit';
         if (automaticRowBoundary(state)) return { actions, primaryActions, help: [
-            ['Enter', t('ui.hints.review_layout', state.language)], hint('↑↓', 'select'), hint('Tab', 'page'),
+            ['Enter', t('ui.hints.review_layout', state.language)], ...inspect, hint('↑↓', 'select'), hint('Tab', 'page'),
         ] };
-        const help = [hint('Tab', 'page'), hint('↑↓', 'select'), hint('Enter', activate)];
+        const help = [...inspect, hint('Tab', 'page'), hint('↑↓', 'select'), hint('Enter', activate)];
         if (context === 'refresh-settings') help.push([
             keys.hint(context, 'event-refresh'), t('shortcuts.action.event-refresh', state.language), t('values.event', state.language),
         ]);
@@ -348,15 +375,19 @@ export function notice(state: State, width: number): Paint[] {
     if (messageKey === 'editor.still_unknown' || messageKey === 'editor.saved' ||
         messageKey === 'editor.not_committed' || messageKey === 'editor.conflict') return [paint(message, true)];
     if (e.saveState === 'unknown') return [paint(tr('editor.save_unconfirmed'), true)];
+    const reviewed = !state.input && (e.inDraftView || e.adding || e.sources?.page === 'actions' && !e.changeReview)
+        ? reviewedSaveNotice(e, state.language) : '';
+    if (reviewed) return [paint(reviewed, true)];
     if (e.sources || e.profiles || e.reuse || e.changeReview) return [];
     if (e.quick) return message ? paintLine({ text: message }, width)
         : e.quick.step === 'appearance' ? [paint(tr('quick.preset-ready'))] : paintLine(quickSampleHelp(state.language), width);
     const localized = state.localized.message;
     if (localized?.key === 'shortcuts.preset-expanded' && typeof localized.params.key === 'string')
         return paintLine(hintLine(localized.key, state.language, { key: localized.params.key }), width);
-    if (localized?.key === 'colors.staged' && typeof localized.params.save === 'string')
-        return paintLine(hintLine(localized.key, state.language, { save: localized.params.save }), width);
-    if (message) return [paint(message, true)];
+    if (isColorResult(messageKey)) {
+        const result = state.input ? null : colorResultNotice(e, messageKey, state.shortcutContext, state.language);
+        if (result) return paintLine(result, width);
+    } else if (message) return [paint(message, true)];
     const decorationNotice = itemDecorationNotice(state);
     if (e.review) return paintLine(importShortcutHelp(e.review, e.shortcuts, state.language), width);
     if (e.packages || e.taskViewer) return [];

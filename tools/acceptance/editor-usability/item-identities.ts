@@ -93,7 +93,7 @@ export async function itemIdentitiesJourney(j: EditorJourney): Promise<void> {
     await captureWhen(j, 'main-before-group', tr('composition.configured_title'), mainMarker);
 
     await j.key('\x02', 'open component groups on Main');
-    const scopeTitle = (scope: string) => tr('preview.group_scope', { scope: tr('composition.groups.' + scope) });
+    const scopeTitle = (scope: string) => tr('preview.subject.draft') + ' · ' + tr('preview.scope.' + scope);
     await captureWhen(j, 'main-group-preview', scopeTitle('main'), mainMarker);
     await advanceSample(scopeTitle('main'), mainMarker, nextMarker);
     j.frame('main-group-next-row');
@@ -122,7 +122,7 @@ export async function itemIdentitiesJourney(j: EditorJourney): Promise<void> {
         await open(j, prefix);
         await captureWhen(j, 'color-' + field, tr('colors.' + field), labels[0], tr('colors.inherit'));
         if (field === 'foreground') {
-            await advanceSample(tr('colors.candidate_preview'), mainMarker, nextMarker);
+            await advanceSample(tr('preview.subject.candidate'), mainMarker, nextMarker);
             j.frame('color-candidate-next-row');
         }
         await j.key(down, 'focus the terminal default color');

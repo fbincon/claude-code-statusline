@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, type Draft, type SourceJob, type SourceRegistry } from '@fbincon/statusline-core/contracts/ui';
+import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, type Draft, type SourceJob, type SourceRegistry, type SourcesResult } from '@fbincon/statusline-core/contracts/ui';
 import { SOURCE_FILENAME } from '@fbincon/statusline-core/extensions/model';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { prepareSourceJourney } from './sources.js';
@@ -15,6 +15,12 @@ const feedbackCommand = 'review-command', sameTitle = 'Shared title', sameIds = 
 export function prepareSourceFeedback(draft: Draft, project: string, existing: boolean, cli: (args: string[]) => string, config: string): void {
     prepareSourceJourney(draft, project, existing, cli);
     if (!existing) return;
+    const main = draft.display.instances.find(row => row.id === instance)!;
+    const standby = structuredClone(main);
+    standby.id = 'audit-value-standby';
+    standby.enabled = false;
+    standby.options.label = 'Audit standby';
+    draft.display.instances.push(standby);
     writeFileSync(join(config, EDITOR_SHORTCUTS_FILENAME), JSON.stringify({
         schema_version: EDITOR_SHORTCUTS_SCHEMA_VERSION, bindings: { save: 'Z' },
     }), { mode: 0o600 });
@@ -71,8 +77,19 @@ function completedReads(j: EditorJourney, operation: 'source_inspect' | 'sources
 }
 
 async function openSourceActions(j: EditorJourney, name: string, enabled: boolean): Promise<void> {
+    const entries = sourceRegistry(j).sources;
+    const target = entries.findIndex(row => row.name === name);
+    assert(target >= 0, 'The requested source is absent: ' + name);
+    await j.key(home, 'start at the first source in the registry');
+    for (let index = 0; index <= target; index++) {
+        const entry = entries[index]!;
+        const duplicate = entries.some(other => other.id !== entry.id && other.name === entry.name);
+        const identity = duplicate ? t('sources.field.id', j.language) + ': ' + entry.id : entry.name;
+        await j.until(() => j.selected(identity), 'the registry selection is ' + entry.id);
+        if (index < target) await j.key(down, 'move to the next source');
+    }
     const before = completedReads(j, 'source_inspect');
-    await open(j, name);
+    await j.key(enter, 'open the confirmed source ' + entries[target]!.id);
     const action = t(enabled ? 'sources.refresh' : 'sources.review', j.language);
     await j.until(screen => completedReads(j, 'source_inspect') > before && panelContains(j, screen, name) && j.selected(action),
         'source inspection and default action are ready for ' + name);
@@ -186,7 +203,21 @@ export async function sourceFeedbackJourney(j: EditorJourney, existing: boolean)
     assert.deepEqual(snapshot(displayFile), displayBefore);
     if (existing) await checkRetainedObservation(j);
     const beforeBind = j.requestCount('sources_apply'), beforeDisplay = j.requestCount('apply');
-    await open(j, tr('bind')); await open(j, label);
+    const beforeSource = tr('binding_from', { source: tr('binding_none') });
+    const afterSource = tr('binding_to', { source });
+    await open(j, tr('bind'));
+    await expectText(j, 'binding-candidate', label, beforeSource, afterSource, t('values.on', j.language));
+    if (existing) {
+        await j.key(down, 'select the disabled compatible instance');
+        await expectText(j, 'binding-disabled-candidate', 'Audit standby', beforeSource, afterSource, t('values.off', j.language));
+        await j.key(home, 'return to the enabled instance');
+    }
+    await j.key('\t', 'open full details for the selected component');
+    await expectText(j, 'binding-details', tr('binding_details'), label, beforeSource, afterSource);
+    await j.key(back, 'return to the same selection without accepting a binding');
+    assert.equal(j.requestCount('sources_apply'), beforeBind);
+    assert.equal(j.requestCount('apply'), beforeDisplay);
+    await open(j, label);
     await expectText(j, 'bind-local-save-key', source, tr('bound', { component, save: save.hint }));
     assert.equal(j.requestCount('sources_apply'), beforeBind + 1);
     const mappings = sourceRegistry(j).bindings.filter(row => row.source_id === source);
@@ -218,7 +249,7 @@ export async function sourceFeedbackJourney(j: EditorJourney, existing: boolean)
     await verifyClosedOwner(j, bindOwner);
     await openRegistry(); await openSourceActions(j, source, true);
     await open(j, tr('unbind'));
-    await expectText(j, 'reopened-bound-instance', label, source);
+    await expectText(j, 'reopened-bound-instance', label, tr('binding_from', { source }), tr('binding_to', { source: tr('binding_none') }));
     await open(j, label);
     await expectText(j, 'unbind-local-save-key', source, tr('unbound', { component, save: save.hint }));
     assert.equal(j.requestCount('apply'), beforeDisplay + 1);
@@ -245,7 +276,10 @@ export async function sourceFeedbackJourney(j: EditorJourney, existing: boolean)
     await expectText(j, 'reopened-no-binding', tr('no_unbind'));
     await j.key(back, 'return from empty unbind to the source actions');
     await returnToSourceList(j, source);
-    if (existing) await checkAutomaticAndScope(j);
+    if (existing) {
+        await checkAutomaticAndScope(j);
+        await checkSourceFormConflict(j);
+    }
     await j.key(back, 'return to the main editor');
     await j.until(screen => screen.includes(t('composition.configured_title', j.language)), 'source work closed at the main editor');
     assert.equal(j.requestCount('apply'), beforeDisplay + 2);
@@ -260,6 +294,80 @@ function sourceJobs(j: EditorJourney, id: string): SourceJob[] {
     const dir = join(j.config, 'statusline_runtime', 'sources', 'jobs');
     return existsSync(dir) ? readdirSync(dir).filter(name => name.endsWith('.json'))
         .map(name => JSON.parse(readFileSync(join(dir, name), 'utf8')) as SourceJob).filter(job => job.source_id === id) : [];
+}
+
+async function checkSourceFormConflict(j: EditorJourney): Promise<void> {
+    const tr = (key: string) => t('sources.' + key, j.language);
+    const id = 'conflict-meter', name = 'Concurrent meter';
+    const path = (name: string) => join(j.project, name);
+    const original = path('audit-value.json'), entered = path('entered-source-value.json'), concurrent = path('second-cli-source-value.json');
+    for (const file of [entered, concurrent]) writeFileSync(file, '{"value":7}', { mode: 0o600 });
+    const definition = path('concurrent-source.json');
+    const spec = (file: string, unit: string) => writeFileSync(definition, JSON.stringify({ kind: 'json', name,
+        scope: { project: null, session: null, agent: null }, ttl_seconds: 300,
+        settings: { path: file, pointer: '/value', observed_at_pointer: '/observed_at', unit } }), { mode: 0o600 });
+    const registryFile = join(j.config, SOURCE_FILENAME), displayFile = join(j.config, 'claude-statusline.json');
+    const settingsFile = join(j.config, 'settings.json');
+    const receipts = () => ({ registry: fileReceipt(registryFile), display: fileReceipt(displayFile), settings: fileReceipt(settingsFile) });
+    const operations = (operation: string) => j.requestCount(operation);
+    const savedSource = () => JSON.parse(j.cli(['source', 'list', '--json'])) as SourcesResult;
+    spec(original, '');
+    j.cli(['source', 'add', id, '--file', definition]);
+    await j.key('r', 'read the registry after the second CLI adds the source');
+    await expectText(j, 'conflict-source-added', name);
+    await openSourceActions(j, name, false);
+    await open(j, tr('edit_disabled'));
+    await j.key('\x15', 'clear the existing JSON path');
+    await j.key(entered, 'type a different source path into the current form');
+    await expectText(j, 'conflict-source-typed', 'entered-source-value.json');
+
+    const before = receipts(), old = savedSource(), beforeEdits = operations('sources_apply'), beforeDisplay = operations('apply');
+    spec(concurrent, 'ms');
+    j.cli(['source', 'edit', id, '--file', definition]);
+    const afterSecond = receipts(), latest = savedSource();
+    assert.notEqual(latest.revision, old.revision);
+    await j.key('\x13', 'submit against the older registry revision');
+    await expectText(j, 'conflict-refused', tr('form_conflict_title'), tr('form_read'), name, id);
+    const first = j.requests().filter(row => row.operation === 'sources_apply' && row.phase === 'request').at(-1);
+    const refused = j.requests().filter(row => row.operation === 'sources_apply' && row.phase === 'complete').at(-1);
+    assert.equal(first?.payload?.expected_revision, old.revision);
+    assert.equal(first?.payload?.id, id);
+    assert.equal(refused?.status, 2);
+    await j.key('\x13', 'the conflict view prevents another stale submit');
+    assert.equal(operations('sources_apply'), beforeEdits + 1);
+    assert.deepEqual(receipts(), afterSecond);
+    const beforeRead = completedReads(j, 'sources_read');
+    await j.key('r', 'read the new revision without dropping the entered path');
+    await expectText(j, 'conflict-reread', tr('form_conflict_changed'), tr('form_continue'));
+    assert.equal(completedReads(j, 'sources_read'), beforeRead + 1);
+    await j.key('\x1b[F', 'read both path values in the conflict comparison');
+    await expectText(j, 'conflict-typed-and-saved', 'entered-source-value.json', 'second-cli-source-value.json');
+    await j.key(back, 'ask to leave the source form without saving');
+    await expectText(j, 'conflict-discard-confirmation', tr('form_discard'), tr('form_keep'));
+    assert(j.selected(tr('form_keep')), 'Re-entering the review is the default confirmation');
+    await j.key(enter, 'keep the form and return to the review');
+    assert.deepEqual(receipts(), afterSecond);
+    await j.key(enter, 'continue editing at the latest revision');
+    await expectText(j, 'conflict-form-retained', 'entered-source-value.json');
+    assert.equal(operations('sources_apply'), beforeEdits + 1);
+    assert.deepEqual(receipts(), afterSecond);
+    await j.key('\x13', 'explicitly save the reviewed fields');
+    await expectText(j, 'conflict-source-saved', tr('saved'), name);
+    assert.equal(operations('sources_apply'), beforeEdits + 2);
+    assert.equal(operations('apply'), beforeDisplay);
+    const last = j.requests().filter(row => row.operation === 'sources_apply' && row.phase === 'request').at(-1);
+    assert.equal(last?.payload?.expected_revision, latest.revision);
+    const saved = savedSource().sources.find(source => source.id === id);
+    assert(saved);
+    assert.equal(saved.settings.path, entered);
+    assert.equal(saved.settings.unit, 'ms');
+    const after = receipts();
+    assert.deepEqual(after.display, before.display);
+    assert.deepEqual(after.settings, before.settings);
+    assert.equal(after.registry?.mode, before.registry?.mode);
+    j.evidence('source-conflict', { id, original_revision: old.revision, latest_revision: latest.revision,
+        save_requests: [first?.payload, last?.payload], before, after_second_cli: afterSecond, after, saved });
+    await returnToSourceList(j, name);
 }
 
 async function checkRetainedObservation(j: EditorJourney): Promise<void> {
@@ -335,7 +443,13 @@ async function checkAutomaticAndScope(j: EditorJourney): Promise<void> {
         await j.key(enter, 'open the source with the inspected ID ' + id);
         await j.until(() => completedReads(j, 'source_inspect') > before && j.selected(tr('review')), 'the ID-specific source actions finished loading');
         await expectText(j, id + '-actions', sameTitle, id, tr('disabled'), tr('review'));
-        await j.key(enter, 'review the selected disabled source');
+        await open(j, tr('diagnose'));
+        await expectText(j, id + '-observe', sameTitle, id, tr('diagnose'));
+        await j.key(back, 'return from the read-only observation');
+        await open(j, tr('bind'));
+        await expectText(j, id + '-binding-identity', sameTitle, id, label);
+        await j.key(back, 'return from binding choices without a write');
+        await open(j, tr('review'));
         await j.until(screen => j.requests().some(event => event.operation === 'source_review' && event.phase === 'complete' &&
             event.status === 0 && event.result?.source?.id === id) && panelContains(j, screen, tr('review_title')) &&
             panelContains(j, screen, 'audit-value.json'), 'the actual review for ' + id + ' has opened');

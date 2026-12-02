@@ -1,4 +1,4 @@
-import { openChanges, changesKey, stepDraftHistory } from '../editor/change-review.ts';
+import { openChanges, changesKey, isDraftHistoryNotice, stepDraftHistory } from '../editor/change-review.ts';
 import { openReuse, reuseKey } from '../editor/reuse-manager.ts';
 import { packageManager, packageKey } from '../editor/package-manager.ts';
 import { packageView } from '../editor/package-view.ts';
@@ -8,8 +8,9 @@ import { applyPreviewShortcut } from '../editor/preview-settings.ts';
 import { openAlignments, alignmentsKey } from '../editor/alignment-manager.ts';
 import { openGroups, groupsKey } from '../editor/group-manager.ts';
 import { openSources, sourcesKey } from '../editor/source-manager.ts';
-import { openExplanation, explanationRows } from '../editor/explanation.ts';
-import { openQuick, controlQuick } from '../editor/quick-setup.ts';
+import { openExplanation } from '../editor/explanation.ts';
+import { componentDetailPage, openItemInspection } from '../editor/component-detail.ts';
+import { openQuick, controlQuick, presetDraftResult } from '../editor/quick-setup.ts';
 import { openProfiles, profilesKey } from '../editor/profile-manager.ts';
 import { inputKey } from '../editor/text-input.ts';
 import { cycleEditorPage, EDITOR_PAGES } from '../editor/draft.ts';
@@ -19,16 +20,14 @@ import { text as localizedText } from '../i18n/index.ts';
 import type { View } from '../session.ts';
 import { settingRows, adjustSetting, shortcutContext } from './settings.ts';
 import { formRows, setFormValue } from './forms.ts';
-import { canEdit, preferenceForKey, validPreferenceValue } from '../preferences.ts';
+import { canEdit, preferenceChanged, preferenceForKey, specForSetting, validPreferenceValue } from '../preferences.ts';
 import { contentColumns, MIN_COLUMNS, MIN_ROWS } from '../../ui/layout.ts';
 import { editorLayout } from '../../ui/client/help.ts';
-import { formSelection, pageSelection, pickerInstanceSelection, searchHandoff } from '../editor/navigation.ts';
-import { guidanceRows } from '../editor/guidance.ts';
-import { itemDetailWindow } from '../editor/item-detail.ts';
-import { acceptImport, navigateReview, reviewShortcutContext } from '../editor/import-review.ts';
+import { formSelection, initialItemSetting, pageSelection, pickerInstanceSelection, searchHandoff } from '../editor/navigation.ts';
+import { acceptImport, importReviewCapacity, navigateReview, reviewShortcutContext } from '../editor/import-review.ts';
 import type { ShortcutEffect } from '../editor/shortcut-settings.ts';
 
-export type Effect = 'changes' | 'reuse' | 'packages' | 'diagnoseFile' | 'save' | 'finish' | 'close' | 'reload' | 'reconcile' | 'retry' | 'applyPreferences' | 'transfer' | 'previewBackground' | 'uiLanguage' | 'reviewPreview' | 'explain' | 'profiles' | 'sources' | ShortcutEffect | null;
+export type Effect = 'changes' | 'reuse' | 'packages' | 'diagnoseFile' | 'save' | 'finish' | 'close' | 'reload' | 'reloadPreference' | 'reconcile' | 'retry' | 'applyPreferences' | 'transfer' | 'previewBackground' | 'uiLanguage' | 'reviewPreview' | 'explain' | 'profiles' | 'sources' | ShortcutEffect | null;
 
 export function cancelInput(view: View): void {
   const input = view.input, e = view.editor;
@@ -56,11 +55,30 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
   const shortcut = /^[A-Z]$/.test(key) ? key.toLowerCase() : key;
   if (e) e.setSaveState(view.uncertain ? 'unknown' : view.busy ? 'pending' : 'idle');
   if (!e || view.busy) return null;
-  if (event.overflow) { setMessage(view, 'message', localizedText('input.overflow')); return null; }
+  if (isDraftHistoryNotice(view.localized?.message) && view.localized?.message?.fallback === view.message) view.message = '';
+  if (event.overflow && !e.diagnosis?.input) { setMessage(view, 'message', localizedText('input.overflow')); return null; }
   const available = columns >= MIN_COLUMNS && rows >= MIN_ROWS;
   if (!available && !view.input && !e.packages && !event.ctrl && !event.meta && !event.text && shortcut === 'q') return 'close';
+  const preferenceReload = view.preferenceReload;
+  if (preferenceReload) {
+    if (event.meta || event.text) return null;
+    if (event.ctrl) {
+      if (shortcut === 'g') delete view.preferenceReload;
+      return null;
+    }
+    if (!available) return null;
+    if (key === 'up' || key === 'down') preferenceReload.discard = key === 'down';
+    if (key !== 'return') return null;
+    if (preferenceReload.discard) return 'reloadPreference';
+    delete view.preferenceReload;
+    return null;
+  }
   if (e.shortcuts.panel) return e.shortcuts.key(event, view.language ?? 'en', columns, rows, event.shift);
-  if (e.changeReview) return changesKey(e, event, view.language ?? 'en', contentColumns(columns, rows), editorLayout(view, columns, rows).bodyRows);
+  if (e.changeReview) {
+    const result = changesKey(e, event, view.language ?? 'en', contentColumns(columns, rows), editorLayout(view, columns, rows).bodyRows);
+    if (result === 'adopted' || result === 'target-changed') { view.error = ''; view.message = ''; return null; }
+    return result;
+  }
   if (e.reuse) return reuseKey(e, event, view.language ?? 'en', contentColumns(columns, rows), editorLayout(view, columns, rows).bodyRows);
   if (e.packages) {
     packageView(e.packages, view.language ?? 'en', contentColumns(columns, rows), editorLayout(view, columns, rows).bodyRows, e.shortcuts);
@@ -74,13 +92,24 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     const layout = editorLayout(view, columns, rows);
     return diagnosisKey(e, event, view.language ?? 'en', contentColumns(columns, rows), layout.bodyRows - 1, layout.previewRows);
   }
+  if (e.itemInspection) {
+    if (event.ctrl && shortcut === 'g' && !event.meta && !event.text) e.itemInspection = null;
+    else if (!event.ctrl && !event.meta && !event.text) {
+      e.itemInspection.scroll = componentDetailPage(e, view.language ?? 'en', contentColumns(columns, rows),
+        editorLayout(view, columns, rows).bodyRows - 1, key).start;
+    }
+    return null;
+  }
+  if (!view.input && available && openItemInspection(e, event)) return null;
   if (e.colors) {
     const message = colorsKey(e, event, view.language ?? 'en', contentColumns(columns, rows), editorLayout(view, columns, rows).bodyRows, view.preview);
     if (message) setMessage(view, 'message', message);
     return null;
   }
-  if (e.alignmentManager) return alignmentsKey(e, event);
-  if (e.groupManager) return groupsKey(e, event, view.preview);
+  if (e.alignmentManager || e.groupManager) {
+    const language = view.language ?? 'en', width = contentColumns(columns, rows), height = editorLayout(view, columns, rows).bodyRows;
+    return e.alignmentManager ? alignmentsKey(e, event, language, width, height) : groupsKey(e, event, view.preview, language, width, height);
+  }
   if (e.sources || e.profiles) {
     const language = view.language ?? 'en';
     const width = contentColumns(columns, rows), height = editorLayout(view, columns, rows).bodyRows;
@@ -96,9 +125,7 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     if (event.ctrl || event.meta || !['up', 'down', 'pageup', 'pagedown', 'home', 'end'].includes(key)) return null;
     const language = view.language ?? 'en';
     const width = contentColumns(columns, rows);
-    const item = e.detailItem;
-    const detailRows = e.explanation ? explanationRows(e, language, width) : item ? guidanceRows(item, language, width) : [];
-    const page = itemDetailWindow(detailRows, e.explanation?.scroll ?? e.guidanceScroll ?? 0, editorLayout(view, columns, rows).bodyRows - 1, key);
+    const page = componentDetailPage(e, language, width, editorLayout(view, columns, rows).bodyRows - 1, key);
     if (e.explanation) e.explanation.scroll = page.start;
     else e.guidanceScroll = page.start;
     return null;
@@ -109,7 +136,7 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
   if (e.inDraftView) {
     if (action === 'history') { openChanges(e); return null; }
     if (action === 'undo' || action === 'redo') {
-      setMessage(view, 'message', stepDraftHistory(e, action === 'redo'));
+      if (e.saveState === 'idle') setMessage(view, 'message', stepDraftHistory(e, action === 'redo'));
       return null;
     }
     if (action === 'diagnose') { openDiagnosis(e); return null; }
@@ -121,13 +148,15 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     }
   }
   if (e.quick) {
+    const quick = e.quick;
+    const generation = e.mutationGeneration;
     const effect = controlQuick(e, event.ctrl && shortcut === 'g' ? 'cancel' : event.ctrl || event.meta ? '' : key, {
       language: view.language ?? 'en', width: contentColumns(columns, rows), height: editorLayout(view, columns, rows).bodyRows,
       sharedProjects: e.baseline.configuration?.shared_projects,
     });
     if (effect === 'accepted') {
-      setMessage(view, 'message', e.modified ? localizedText('quick.applied', { save: e.shortcuts.hint(shortcutContext(view), 'save') })
-        : localizedText('review.empty'));
+      setMessage(view, 'message', presetDraftResult(e, localizedText('quick.purpose.' + quick.preset), e.mutationGeneration !== generation,
+        e.shortcuts.hint(shortcutContext(view), 'save')));
       return null;
     }
     if (!e.quick || effect === 'transfer') view.message = '';
@@ -141,7 +170,7 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
   if (view.uncertain) return event.ctrl || event.meta ? null : shortcut === 'k' ? 'reconcile' : shortcut === 'q' ? 'close' : null;
   if (e.review) {
     if (action === 'accept-import') {
-      const result = acceptImport(e);
+      const result = acceptImport(e, () => e.shortcuts.hint(shortcutContext(view), 'save'));
       if (result) setMessage(view, 'message', result);
       return e.review ? null : 'reviewPreview';
     }
@@ -149,7 +178,8 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     if (event.meta || event.ctrl && !action) return null;
     view.message = '';
     const layout = editorLayout(view, columns, rows);
-    navigateReview(e.review, event.ctrl ? '' : key, view.language ?? 'en', Math.max(2, columns - (layout.framed ? 2 : 0)), Math.max(1, layout.bodyRows - 1), action);
+    navigateReview(e.review, event.ctrl ? '' : key, view.language ?? 'en', contentColumns(columns, rows),
+      importReviewCapacity(e.review, layout.bodyRows - 1), action);
     return 'reviewPreview';
   }
   const handoff = available && view.input?.kind === 'search' ? searchHandoff(e, view.input.scope, event) : null;
@@ -175,7 +205,8 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     if (!event.text && key === 'return') {
       if (input.kind === 'path') {
         if (!input.buffer.trim()) { setMessage(view, "message", localizedText("native.lib.client.keys.enter_a_file_path")); return null; }
-        e.path = input.buffer; e.pendingTransfer = input.action; return 'transfer';
+        e.transferPaths[input.action] = input.buffer;
+        e.pendingTransfer = input.action; return 'transfer';
       }
       const field = formRows(view).find((row) => row.key === input.key);
       if (field && !setFormValue(view, field, input.buffer)) return null;
@@ -217,6 +248,15 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     }
     return null;
   }
+  if (action === 'reload' && context === 'host-settings') {
+    const spec = specForSetting(e.setting);
+    if (spec) {
+      const preference = preferenceForKey(view.preferences, e.setting);
+      const pending = !!preference && preferenceChanged(preference);
+      view.preferenceReload = { id: spec.id, discard: !pending };
+      return pending ? null : 'reloadPreference';
+    }
+  }
   if (action === 'close' || action === 'save' || action === 'finish' || action === 'reload') return action;
   if (action === 'retry-preview') return 'retry';
   const picker = e.picker;
@@ -253,7 +293,7 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     if (selected) {
       e.detail = { scope, id: selected };
       if (e.adding) e.guidanceScroll = 0;
-      else e.setting = 'item:label';
+      else e.setting = initialItemSetting(settingRows(view));
     }
     return null;
   }
@@ -329,7 +369,8 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     else if (e.setting === 'item-guidance') e.guidanceScroll = 0;
     else if (e.setting === 'preset-apply') { e.pendingTransfer = 'preset'; return 'transfer'; }
     else if (e.setting === 'import-file' || e.setting === 'export-file') {
-      view.input = {kind:'path',action:e.setting === 'import-file' ? 'import' : 'export',buffer:e.path};
+      const action = e.setting === 'import-file' ? 'import' : 'export';
+      view.input = { kind: 'path', action, buffer: e.transferPaths[action] };
     } else if (e.setting === 'padding' || e.setting === 'refresh_interval') {
       view.input = {kind:'numeric',field:e.setting}; e.activeNumeric = e.setting;
     } else {

@@ -10,6 +10,8 @@ import { t, text, type Language, type LocalizedText } from '../i18n/index.ts';
 import { displayWidth } from '../unicode.ts';
 import { editorLineSpans, hintLine, type EditorLine } from './hints.ts';
 import { applyPreviewShortcut } from './preview-settings.ts';
+import { compactInstanceName } from './instances.ts';
+import type { ShortcutContext } from './shortcut-map.ts';
 type ColorValue = string | string[] | null;
 export interface ColorManager {
     kind: 'theme' | 'solid' | 'gradient';
@@ -58,8 +60,15 @@ export function openColors(e: Editor, key: string): boolean {
 function choices(e: Editor, language: Language): Choice[] {
     const m = e.colors!, tr = (key: string) => t('colors.' + key, language);
     let rows: Choice[];
-    if (m.kind === 'theme')
-        rows = THEME_IDS.map(id => ({ id, label: t('values.' + id, language), value: id, colors: id === 'terminal' ? (e.draft.display.separator_style === 'powerline' ? ANSI_BLOCKS : ANSI_ROLES).map(value => 'ansi:' + value) : e.draft.display.separator_style === 'powerline' ? themeDefinition(id).backgrounds : themeDefinition(id).foreground, surface: themeDefinition(id).surface }));
+    if (m.kind === 'theme') {
+        const { use_colors, separator_style } = e.draft.display, powerline = separator_style === 'powerline';
+        rows = THEME_IDS.map(id => {
+            const definition = themeDefinition(id);
+            const colors = id === 'terminal' ? (powerline ? ANSI_BLOCKS : ANSI_ROLES).map(value => 'ansi:' + value)
+                : powerline ? definition.backgrounds : definition.foreground;
+            return { id, label: t('values.' + id, language), value: id, ...(use_colors && { colors }), surface: definition.surface };
+        });
+    }
     else if (m.kind === 'solid') {
         const definition = themeDefinition(e.draft.display.theme);
         const values = [...new Set([...definition.foreground, ...definition.backgrounds])];
@@ -107,13 +116,33 @@ export function colorControls(e: Editor): { apply: boolean; enter: string | null
     return { apply, enter: row.id === 'custom' || row.id.startsWith('stop:') ? 'edit' : 'adjust' };
 }
 
+export function isColorResult(key: string | undefined): key is 'colors.staged' | 'colors.no_changes' {
+    return key === 'colors.staged' || key === 'colors.no_changes';
+}
+
+export function colorResultNotice(e: Editor, result: 'colors.staged' | 'colors.no_changes', context: ShortcutContext, language: Language): EditorLine | null {
+    if (!e.inDraftView || e.saveState !== 'idle' || e.packageLocked) return null;
+    if (result === 'colors.no_changes') return { text: t(result, language) };
+    const save = e.shortcuts.hint(context, 'save');
+    if (!e.modified || !save) return null;
+    return hintLine(e.profileDecision ? 'colors.staged_choose_target' : 'colors.staged', language, { save });
+}
+
 export function colorsTitle(e: Editor, language: Language): string {
     const color = e.colors;
     if (!color) return t('colors.title', language);
     const field = color.key.slice(color.key.indexOf(':') + 1);
     if (!color.key.startsWith('item:')) return t('fields.global.' + field + '.label', language) + ' · ' + t('colors.title', language);
     const label = color.kind === 'solid' ? t('colors.' + field, language) : t('fields.item.' + field + '.label', language);
-    return label + ' · ' + e.instanceLabel(color.scope, color.id, language) + ' (' + color.id + ')';
+    return label + ' · ' + e.instanceLabel(color.scope, color.id, language);
+}
+
+function colorTarget(e: Editor, language: Language, width: number): string | null {
+    const { key, scope, id } = e.colors!;
+    const instance = key.startsWith('item:') ? e.instanceIdentity(scope, id, language) : undefined;
+    if (!instance) return null;
+    const prefix = t('component_detail.' + scope, language) + (instance.enabled ? ' [x] ' : ' [ ] ');
+    return prefix + compactInstanceName(instance.name, instance.count > 1 ? instance.ordinal : undefined, width - displayWidth(prefix));
 }
 
 export function colorsKey(e: Editor, event: TextKey, language: Language, width = 80, height = 10,
@@ -232,13 +261,21 @@ function colorPage(e: Editor, language: Language, width: number, height: number)
     const savedText = tr('saved', { value: format(saved) });
     const draftText = tr('draft', { value: format(draft) });
     const candidateText = tr('candidate', { value: format(m.candidate) });
+    const disabled = m.kind === 'theme' && !e.draft.display.use_colors ? t('ui.drawing.colors_off', language) : '';
     const together = [savedText, draftText, candidateText].join(' · ');
     const pair = savedText + ' · ' + draftText;
-    const header = displayWidth(together) <= width ? [together]
+    const header = !disabled && displayWidth(together) <= width ? [together]
         : displayWidth(pair) <= width ? [pair, candidateText]
             : [savedText, draftText, candidateText];
-    // Keep the candidate and the focused choice visible even when the host reduces the pane.
-    const fixed: EditorLine[] = header.slice(-Math.max(1, height - 1)).map(text => ({ text }));
+    if (disabled) {
+        const candidateState = `${candidateText} · ${disabled}`;
+        if (displayWidth(candidateState) <= width) header[header.length - 1] = candidateState;
+        else header.splice(header.length - 1, 0, disabled);
+    }
+    // Keep the target and focused choice visible as the pane shrinks.
+    const target = colorTarget(e, language, width);
+    const visibleValues = Math.max(0, height - Number(!!target) - 1);
+    const fixed: EditorLine[] = (target ? [target] : []).concat(visibleValues ? header.slice(-visibleValues) : []).map(text => ({ text }));
     const back = e.shortcuts.surface === 'native' ? 'Ctrl+G' : 'Esc/Ctrl+G';
     const help = hintLine('shortcuts.color-help', language, { enter: 'Enter', apply: e.shortcuts.hint('colors', 'apply-color'), back });
     if (colorControls(e).apply && height > fixed.length + 1 && displayWidth(help.text) <= width) fixed.push(help);
@@ -250,8 +287,9 @@ export function colorsView(e: Editor, language: Language, width: number, height:
     const back = e.shortcuts.surface === 'native' ? 'Ctrl+G' : 'Esc/Ctrl+G';
     if (m.input) {
         const help = m.error ? { text: tr('invalid') } : hintLine('shortcuts.color-input-help', language, { enter: 'Enter', back, clear: 'Ctrl+U' });
+        const target = colorTarget(e, language, width);
         return [
-            { spans: [plain(tr('input'))], selected: false },
+            { spans: [plain(target ?? tr('input'))], selected: false },
             { ...inputView(m.input, width), selected: true },
             { spans: editorLineSpans(help, width).map(span => ({ ...plain(span.text), ...span })), selected: false },
         ];

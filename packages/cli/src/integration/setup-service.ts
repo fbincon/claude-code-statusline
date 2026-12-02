@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Draft } from '@fbincon/statusline-core/contracts/ui';
-import type { SetupFacts } from '@fbincon/statusline-core/editor/setup';
+import type { SetupConnection, SetupFacts } from '@fbincon/statusline-core/editor/setup';
 import { text, type LocalizedText } from '@fbincon/statusline-core/i18n/messages';
 import { supportedNode, NODE_RUNTIME_RANGE } from '@fbincon/statusline-core/node-runtime';
 import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
@@ -10,7 +10,7 @@ import { FEATURE_FILENAME, NATIVE_FILENAME, RUNTIME_FILENAME } from '@fbincon/st
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { readDisplay, readSettings, jsonBytes } from '../config/storage.js';
 import { loadFeature, loadNative, loadRuntime } from '../config/backend-preferences.js';
-import { ConfigurationService, atLeast, draft, type MutationResult } from '../config/service.js';
+import { ConfigurationService, atLeast, draft, type EffectiveConfig, type MutationResult } from '../config/service.js';
 import { readProfiles, resolveProfile } from '../rendering/configuration.js';
 import { localizedError } from '../errors.js';
 import { assertClear, hash } from '../recovery/journal.js';
@@ -30,6 +30,10 @@ const message = (error: unknown): string | LocalizedText => error instanceof Con
 export function configurationService(context: InstallContext): ConfigurationService {
     return new ConfigurationService({ configDir: context.configDir, launch: context.launch, hostVersion: () => context.version }, context.io);
 }
+export function setupConnection(effective: EffectiveConfig): SetupConnection {
+    const state = effective.installation.statusLine?.state;
+    return state === 'owned' || state === 'absent' || state === 'foreign' ? state : 'unknown';
+}
 function fingerprint(context: InstallContext, path: string): string {
     safeTarget(context.configDir, path);
     let mode: string;
@@ -43,7 +47,7 @@ function fingerprint(context: InstallContext, path: string): string {
 }
 /** No locks, mkdir, write probes, plugin commands or recovery writes before review. */
 export function inspectSetup(context: InstallContext, project = process.cwd()): SetupInspection {
-    const facts: SetupInspection = { checks: [], resources: [], notes: [], draft: null, hasDisplay: false, canSave: true,
+    const facts: SetupInspection = { checks: [], resources: [], notes: [], draft: null, hasDisplay: false, connection: 'unknown', canSave: true,
         canIntegrate: true, revision: null, fingerprints: {} };
     const ownedArtifacts: string[] = [];
     const check = (action: () => void, display = false) => {
@@ -73,10 +77,11 @@ export function inspectSetup(context: InstallContext, project = process.cwd()): 
         const [profiles] = readProfiles(context.configDir, context.io), service = configurationService(context);
         const effective = service.snapshot(display, settings);
         facts.draft = draft(effective); facts.revision = effective.revision; facts.hasDisplay = raw !== null;
+        facts.connection = setupConnection(effective);
         const selected = resolveProfile(display, profiles, { kind: 'project', path: project });
         facts.notes.push(text('setup.target', { path: context.configDir, profiles: profiles.profiles.length, bindings: profiles.bindings.length }));
         if (selected.configuration.profile_id) facts.notes.push(text('setup.bound_project', { name: selected.configuration.profile_name, path: selected.configuration.project_root }));
-        facts.checks.push({ level: 'OK', message: text('setup.display_valid') });
+        facts.checks.push({ level: 'OK', message: text(facts.hasDisplay ? 'setup.display_valid' : 'setup.display_defaults') });
     }, true);
     check(() => {
         const modes = loadRuntime(context.configDir, context.io);
@@ -122,20 +127,20 @@ export interface SetupApplied {
 }
 /** Display and integration have separate durable commits; partial success is never called rollback. */
 export function applySetup(context: InstallContext, inspection: SetupInspection, candidate: Draft, integrate: boolean,
-    report: (stage: 'display' | 'integration') => void = () => {}): SetupApplied {
+    report: (stage: 'display' | 'integration', changed: boolean) => void = () => {}): SetupApplied {
     const result: SetupApplied = { stage: 'review', saved: null, installed: null, error: null, checks: [] };
     try {
         if (!inspection.canSave || integrate && !inspection.canIntegrate || !inspection.revision) throw new ConfigError('setup.blocked', {}, 'setup_blocked');
         assertSetupUnchanged(context, inspection);
         result.saved = configurationService(context).saveDisplay(candidate.display, inspection.revision, () => assertSetupUnchanged(context, inspection));
-        result.stage = 'display'; report('display');
+        result.stage = 'display'; report('display', result.saved.changed);
         if (!integrate) return result;
         result.installed = install(context, { beforeCommit: () => {
             assertSetupUnchanged(context, inspection, true);
             if (hash(context.io.read(join(context.configDir, CONFIG_FILENAME))) !== hash(jsonBytes(result.saved!.effective.display)))
                 throw new ConfigError('setup.conflict', {}, 'configuration_conflict');
         } });
-        result.stage = 'integration'; report('integration');
+        result.stage = 'integration'; report('integration', result.installed.changed);
         if (result.installed.failed) throw new ConfigError('setup.integration_failed', {}, 'setup_integration_failed');
         result.checks = doctor(context);
         if (result.checks.some(row => row.level === 'ERROR')) throw new ConfigError('setup.verification_failed', {}, 'setup_verification_failed');

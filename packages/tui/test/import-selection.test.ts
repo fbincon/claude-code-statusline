@@ -82,6 +82,37 @@ test('external review selects, previews, cancels and accepts without invoking Sa
   }
 });
 
+test('import mode, selected fields and file stay visible while Enter reviews the selection', () => {
+  for (const language of ['en', 'zh-CN'] as const) {
+    const state = fixture(language), e = state.editor;
+    e.page = 'settings'; e.setting = 'import-file';
+    e.shortcuts.snapshot.bindings = { save: 'Z' };
+    const base = structuredClone(e.draft), incoming = structuredClone(base);
+    incoming.display.use_colors = !base.display.use_colors;
+    incoming.host.padding = 7;
+    const origin = '/long-directory-with-a-common-prefix/another-project/selection.json';
+    e.review = createReview({ draft: incoming, changes: differences(base, incoming) }, base, origin);
+    const key = (key: string) => state.key({ key }, 64, 18);
+    const screen = () => plain(state, 64, 18).join('\n');
+    assert(screen().includes(t('review.mode.full', language)) && screen().includes('selection.json'));
+    key('s'); key('down'); key('down'); key('space');
+    assert(screen().includes('Enter ' + t('ui.hints.review', language)));
+    assert(!screen().includes('Enter ' + t('ui.hints.details', language)));
+    assert(screen().includes('selection.json') && screen().includes(t('review.mode.selective', language, { count: 1 })));
+    key('return');
+    assert(screen().includes(t('review.fields.use_colors', language)));
+    key('end');
+    assert(screen().replace(/\s+/gu, '').includes(origin));
+    key('a');
+    assert.equal(e.draft.display.use_colors, incoming.display.use_colors);
+    assert.equal(e.draft.host.padding, base.host.padding);
+    assert.deepEqual(e.baseline.draft, base);
+    assert.equal(state.localized.message?.key, 'review.accepted_file');
+    assert.equal(state.localized.message?.params.save, 'Z');
+    assert.equal(e.history.undo.length, 1);
+  }
+});
+
 test('expanded import describes added components and an empty selection cannot change the draft', () => {
   for (const language of ['en', 'zh-CN'] as const) {
     const state = fixture(language), e = state.editor;

@@ -21,12 +21,12 @@ function sampleRowLabel(id: string, language: Language): string {
   return Number.isSafeInteger(number) ? t('explain.row.preview-agent', language, { number }) : t('explain.row.other', language, { id });
 }
 
-export function explanationRows(editor: Editor, language: Language, width: number): ItemDetailRow[] {
+export function explanationRows(editor: Editor, language: Language, width: number, includeName = true): ItemDetailRow[] {
   const view = editor.explanation;
   if (!view) return [];
   const tr = (key: string, params: Record<string, unknown> = {}) => t('explain.' + key, language, params);
   const def = editor.definition(view.scope, view.id);
-  const rows: ItemDetailBlock[] = [{ kind: 'heading', text: editor.instanceLabel(view.scope, view.id, language) }];
+  const rows: ItemDetailBlock[] = includeName ? [{ kind: 'heading', text: editor.instanceLabel(view.scope, view.id, language) }] : [];
   if (def?.examples.length) {
     rows.push({ kind: 'heading', text: tr('examples') });
     for (const example of def.examples) rows.push({ kind: 'example', text: example, prefix: 'indent' });
@@ -34,19 +34,24 @@ export function explanationRows(editor: Editor, language: Language, width: numbe
 
   const result = view.result;
   const item = result?.instances.find(instance => instance.id === view.id);
-  if (view.error || !result || !item) {
-    const status = view.error || (result ? tr('unavailable') : tr('loading'));
-    rows.push({ kind: 'body', text: '' }, { kind: view.error || result ? 'error' : 'note', text: status });
-    return wrapItemDetailRows(rows, width);
-  }
-
-  const configuration = [itemDetailBullet(tr(item.enabled ? 'reason.configured_on' : 'reason.configured_off'))];
-  for (const { code, origin } of item.reasons) {
-    if (origin === 'configuration' && code !== 'configured_on' && code !== 'configured_off') {
+  const draft = editor.instance(view.scope, view.id);
+  const configuration = draft ? [itemDetailBullet(tr(draft.enabled ? 'reason.configured_on' : 'reason.configured_off'))] : [];
+  if (draft && view.scope === 'subagent' && !editor.draft.display.subagents.enabled)
+    configuration.push(itemDetailBullet(tr('reason.scope_disabled')));
+  for (const { code, origin } of item?.reasons ?? []) {
+    if (origin === 'configuration' && !['configured_on', 'configured_off', 'scope_disabled'].includes(code))
       configuration.push(itemDetailBullet(tr('reason.' + code)));
-    }
   }
   rows.push(...itemDetailSection(tr('configuration'), configuration));
+  const identity: ItemDetailBlock = { kind: 'note', text: t('component_detail.instance_id', language, { id: `${view.scope}:${view.id}` }) };
+  if (view.error || !result || !item) {
+    const status = view.error || (result ? tr('unavailable') : tr('loading'));
+    const feedback: ItemDetailBlock = { kind: view.error || result ? 'error' : 'note', text: status };
+    if (includeName) rows.push({ kind: 'body', text: '' }, feedback);
+    else rows.unshift(feedback);
+    rows.push(identity);
+    return wrapItemDetailRows(rows, width);
+  }
 
   const scenario = result.preview.scenario ?? editor.previewScenario;
   const outcomes: ItemDetailBlock[] = [];
@@ -69,6 +74,6 @@ export function explanationRows(editor: Editor, language: Language, width: numbe
 
   const evidence = item.reasons.filter(({ origin }) => origin !== 'configuration').map(({ code }) => itemDetailBullet(tr('reason.' + code)));
   rows.push(...itemDetailSection(tr('requirements'), evidence));
-  rows.push({ kind: 'body', text: '' }, { kind: 'note', text: tr('panel_note') }, { kind: 'note', text: `${view.scope}:${view.id}` });
+  rows.push({ kind: 'body', text: '' }, { kind: 'note', text: tr('panel_note') }, identity);
   return wrapItemDetailRows(rows, width);
 }

@@ -213,6 +213,7 @@ interface Behavior {
     request: any,
     next: () => ProcessReply,
   ) => ProcessReply | Promise<ProcessReply>;
+  configList?: () => ConfigRow[];
   configSet?: (key: string, value: ConfigValue) => ConfigSetResult;
 }
 
@@ -280,7 +281,7 @@ export function setup(on: On, executableOverride: string | undefined = '/tmp/bin
   on('ui.message', () => ({}));
   on('config.list', () => {
     fixture.configReads++;
-    return { value: store.rows };
+    return { value: behavior.configList?.() ?? store.rows };
   });
   on('config.set', ($, e) => {
     configCalls.push({ key: e.key, value: e.value });

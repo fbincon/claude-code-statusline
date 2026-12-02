@@ -3,6 +3,8 @@ import type { CatalogItem } from '@fbincon/statusline-core/contracts/ui';
 import { fieldMessage, itemDecorationValue } from '@fbincon/statusline-core/editor/forms';
 import { packageTitle } from '@fbincon/statusline-core/editor/package-view';
 import { colorsTitle } from '@fbincon/statusline-core/editor/color-manager';
+import { compactInstanceName } from '@fbincon/statusline-core/editor/instances';
+import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { groupsTitle } from '@fbincon/statusline-core/editor/group-manager';
 import { sourcesTitle } from '@fbincon/statusline-core/editor/source-manager';
 import { profilesTitle } from '@fbincon/statusline-core/editor/profile-manager';
@@ -70,7 +72,7 @@ export function fieldValue(row: Row, state: State): string {
     return t('values.' + row.value, language, {}, row.value);
 }
 
-export function contentTitle(state: State): string {
+export function contentTitle(state: State, width: number): string {
     const e = state.editor;
     const tr = (key: string) => t(key, state.language);
     if (e.changeReview) return tr(e.structureProposal?.confirmation ? 'layout.review_title' : 'history.title');
@@ -78,6 +80,7 @@ export function contentTitle(state: State): string {
     if (e.packages) return packageTitle(e.packages, state.language);
     if(e.taskViewer)return t('task.title',e.taskViewer.language);
     if(e.diagnosis)return tr('diagnosis.title');
+    if (e.itemInspection) return tr('component_detail.inspect');
     if (e.colors) return colorsTitle(e, state.language);
     if (e.alignmentManager) return tr('alignment.title');
     if (e.groupManager) return groupsTitle(e, state.language);
@@ -92,8 +95,10 @@ export function contentTitle(state: State): string {
     if (e.adding) return tr('composition.picker');
     if (e.detail) {
         const scope = tr(e.detail.scope === 'main' ? 'ui.drawing.main_items' : 'ui.drawing.subagent_items');
-        return tr('ui.drawing.item_format_2') + scope + ': ' +
-            state.detailLabel;
+        const prefix = tr('ui.drawing.item_format_2') + scope + ': ';
+        const item = e.instanceIdentity(e.detail.scope, e.detail.id, state.language);
+        return prefix + (item ? compactInstanceName(item.name, item.count > 1 ? item.ordinal : undefined, width - displayWidth(prefix))
+            : state.detailLabel);
     }
     if (e.page === 'layout') return tr('ui.drawing.layout_rows_and_fitting');
     if (e.page === 'settings') return tr('ui.drawing.settings_global_options');

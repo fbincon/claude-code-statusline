@@ -9,8 +9,8 @@ import { copyDraft } from '@fbincon/statusline-core/editor/draft';
 import { formRows, setFormValue } from '@fbincon/statusline-core/editor/forms';
 import { newInstance } from '@fbincon/statusline-core/editor/instances';
 import { openSources, sourcesKey, performSourceAction, type SourceBackend } from '@fbincon/statusline-core/editor/source-manager';
-import type { SourceMutationResult } from '@fbincon/statusline-core/contracts/ui';
-import { t } from '@fbincon/statusline-core/i18n/messages';
+import type { Draft, SourceMutationResult } from '@fbincon/statusline-core/contracts/ui';
+import { t, text } from '@fbincon/statusline-core/i18n/messages';
 
 for (const code of ['configuration_conflict','profile_conflict']) for (const readFails of [false,true])
 test(`an external ${code} retains the draft and allows cancellation when conflict inspection ${readFails?'fails':'succeeds'}`, {timeout:5000}, async t=>{
@@ -40,6 +40,79 @@ test(`an external ${code} retains the draft and allows cancellation when conflic
   assert.equal(reads,1);assert.equal(e.saveState,'idle');assert.equal(e.pendingSave,null);
   assert.equal(JSON.stringify(e.draft),before);assert.equal(JSON.stringify(e.baseline),baseline);assert.equal(JSON.stringify(e.history),history);
   assert.equal(JSON.stringify(winner),winning);assert.equal(input.isRaw,false);
+});
+
+test('external known conflict adopts a revision and advertises the remapped explicit retry', async () => {
+  for (const language of ['en', 'zh-CN'] as const) {
+    const state = fixture(language), e = state.editor, target = { kind: 'user' } as const;
+    e.baseline.configuration = { target, profile_id: null, profile_name: null, project_root: null, reason: 'user_default', shared_projects: [] };
+    e.shortcuts.snapshot.bindings = { save: 'Z', history: 'J' };
+    const origin = e.baseline;
+    const winner = { ...origin, revision: '2'.repeat(64), draft: copyDraft(origin.draft) };
+    winner.draft.host.padding = 7;
+    e.toggle('main', e.selected.main);
+    const draft = copyDraft(e.draft);
+    let reads = 0, commits = 0;
+    const attempts: { target: typeof target; expected_revision: string; draft: Draft }[] = [];
+    const session = new Session(state, { request(operation: string, payload: unknown) {
+      if (operation === 'preview') return state.preview;
+      if (operation === 'read') { assert.deepEqual(payload, { target }); reads++; return winner; }
+      assert.equal(operation, 'apply');
+      const request = payload as typeof attempts[number];
+      attempts.push(request);
+      if (request.expected_revision !== winner.revision) throw new BackendError('configuration_conflict', 'Old conflict banner');
+      commits++;
+      return { ...winner, draft: request.draft, revision: '3'.repeat(64), changed: true, backup_dir: null };
+    } } as Backend);
+    const screen = () => plain(state, 64, 18).join('\n');
+    const localized = (key: string) => t(key, language);
+    const press = (key: string, ctrl = false) => session.key({ key, ctrl }, 64, 18);
+    assert.equal(await press('z'), 'save');
+    await assert.rejects(session.save(), error => { session.failure(error); return true; });
+    assert(screen().includes(localized('history.save_refused')));
+    await press('l');
+    assert(e.changeReview!.confirm);
+    await press('g', true);
+    await press('c');
+    assert.equal(reads, 2);
+    await press('k');
+    assert.equal(reads, 2);
+    assert.equal(commits, 0);
+    assert.equal(attempts.length, 1);
+    assert.doesNotMatch(screen(), /Old conflict banner/u);
+    assert(screen().includes(localized('history.adopted_pending')));
+    assert(screen().includes('Z ' + localized('history.retry_save')));
+    assert(screen().includes('J ' + localized('history.overwrite_details')));
+    await press('j');
+    assert(screen().includes(localized('history.comparison.2')));
+    await press('q');
+    assert.equal(await press('s', true), null);
+    assert.equal(await press('z'), 'save');
+    assert.equal((await session.save()).outcome, 'updated');
+    assert.equal(commits, 1);
+    assert.equal(reads, 2);
+    assert.deepEqual(attempts, [origin.revision, winner.revision].map(expected_revision => ({ target, expected_revision, draft })));
+    assert.equal(e.draft.host.padding, 0);
+    assert(!e.modified && !e.reviewedSave);
+  }
+});
+
+test('short undo feedback clears when another key arrives and an unknown receipt stays visible', () => {
+  const state = fixture('zh-CN'), e = state.editor;
+  state.key({ key: 'z', ctrl: true });
+  assert.equal(state.localized.message?.key, 'history.no_undo');
+  state.key({ key: 'return' });
+  assert(!state.localized.message);
+  assert(e.modified);
+  e.beginSave();
+  e.saveFailed('io_error');
+  const failure = text('editor.still_unknown', { detail: 'Unavailable' });
+  state.notice(failure);
+  state.key({ key: 'down' });
+  state.key({ key: 'z', ctrl: true });
+  state.key({ key: 'r', ctrl: true });
+  assert.deepEqual(state.localized.message, failure);
+  assert.equal(e.saveState, 'unknown');
 });
 
 test('external uncertain saves freeze mutations and reconcile four outcomes without another apply in six languages', async () => {

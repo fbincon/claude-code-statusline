@@ -11,7 +11,7 @@ claude-statusline setup --dry-run
 claude-statusline setup
 ```
 
-The wizard checks the environment, lets you keep the current display or select one of the fourteen starting points (eight [complete schemes](SCHEMES.md) and six original presets), previews the candidate, and reviews changes before saving. Existing installations initially select **Keep**. New installations recommend **Daily development**. Arrow keys select, Enter continues, Backspace returns, Page Up/Down scroll details, Tab switches Quick setup's main/subagent preview, and Esc cancels. The external terminal must be at least 64 columns by 18 rows; resizing retains the draft.
+The wizard checks the environment, previews a candidate and reviews changes before saving. With a display file, it initially offers **Keep the saved display**. Without a display file, you can use the built-in defaults or choose **Daily development** or another starting point from the eight [complete schemes](SCHEMES.md) and six original presets. Arrow keys select, Enter continues, Backspace returns, Page Up/Down scroll details, Tab switches Quick setup's main and subagent preview, and Esc cancels. Resizing retains the draft. The minimum terminal size is 64 columns by 18 rows.
 
 Use `claude-statusline --language zh-CN setup` for an invocation language override. Pressing L inside the wizard explicitly changes and immediately saves the UI language. Statusline output language remains part of the display draft. All twelve supported languages are available; see [language choices](USER_GUIDE.md#interface-language).
 
@@ -63,6 +63,8 @@ claude-statusline install --force --dry-run --config-dir '/path with spaces/clau
 Review the listed changes. To apply them, run the same installation command with `--dry-run` removed.
 
 Display save and integration are separate durable commits with backups. Display-only save works before installation and does not apply Claude host preferences. Integration reuses the existing installer and plugin recovery journal. Selecting a scheme never enables native timing or live metrics; saved opt-outs survive.
+
+After **Save display only**, the result confirms whether a display file was written or was already current. If Claude already uses this installation, the result points to continued editing and `doctor`. When no status line is configured, use `setup` when ready to connect it. A third-party status line keeps its configuration and the result shows the replacement preview command.
 
 Cancellation before Apply leaves display and integration unchanged. An explicitly saved UI language remains saved. If a later stage fails, the result states whether display save already completed, prints available backup locations and directs you to `doctor`/`recover`. It does not promise whole-flow rollback. Inspect pending transactions before repeating setup; concurrent changes require a fresh review.
 

@@ -1,7 +1,8 @@
 import { previewWidth, type PreviewScenario } from '@fbincon/statusline-core/editor/preview-settings';
 import type { Draft, PreviewResult } from '@fbincon/statusline-core/contracts/ui';
 import { SetupState, type SetupEffect, type SetupViewport } from '@fbincon/statusline-core/editor/setup';
-import { quickAction, quickAdjusts, quickView } from '@fbincon/statusline-core/editor/quick-setup';
+import { quickAction, quickAdjusts, quickPreviewDraft, quickView } from '@fbincon/statusline-core/editor/quick-setup';
+import { previewCaption } from '@fbincon/statusline-core/editor/preview-view';
 import { wrapText } from '@fbincon/statusline-core/editor/text';
 import { t, renderMessage, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { terminal, type TerminalOptions } from '@fbincon/statusline-platform/terminal/session';
@@ -19,11 +20,12 @@ export interface SetupAdapter {
 }
 function setupPage(state: SetupState, adapter: SetupAdapter, columns: number, rows: number) {
     const tr = (key: string) => t('setup.' + key, state.language);
-    const draft = state.quick?.candidate ?? state.candidate;
+    const draft = state.phase === 'quick' && state.quick ? quickPreviewDraft(state.quick) : state.candidate;
     const previewRows = draft && state.phase !== 'checks' ? Math.max(2, Math.min(6, Math.floor((rows - 10) / 4))) : 0;
     const bottom = rows - 3 - previewRows - Number(previewRows > 0);
     const width = columns - 2, height = bottom - 3;
-    const menu = state.choices.map(tr), action = state.choices[state.selected];
+    const menu = state.choices.map(choice => tr(choice === 'keep' && !state.facts.hasDisplay ? 'keep_defaults' : choice));
+    const action = state.choices[state.selected];
     const checks = (select?: 'ok' | 'issues') => state.facts.checks.filter(check => !select || (check.level === 'OK') === (select === 'ok'))
         .map(check => '[' + check.level + '] ' + renderMessage(check.message, state.language));
     const notes = state.facts.notes.map(note => renderMessage(note, state.language));
@@ -52,6 +54,8 @@ export function setupFrame(state: SetupState, adapter: SetupAdapter, terminalCol
     }
     const quick = state.phase === 'quick' ? state.quick : null;
     canvas.line(1, tr(state.phase) + (quick ? ' · ' + t('quick.' + quick.step, state.language) : ''), true);
+    const { connection, draft: initial, hasDisplay } = state.facts;
+    canvas.line(2, tr('display_state.' + (!initial ? 'unknown' : hasDisplay ? 'existing' : 'default')) + ' · ' + tr('connection.' + connection));
     const { draft, previewRows, bottom, viewport, menu, lines } = setupPage(state, adapter, columns, rows);
     const { width, height, detailCapacity } = viewport;
     if (quick) {
@@ -66,18 +70,21 @@ export function setupFrame(state: SetupState, adapter: SetupAdapter, terminalCol
         const preview = adapter.preview(draft, columns, state.previewScenario);
         const allRows = quick ? preview[quick.previewScope === 'subagent' ? 'subagents' : 'main'] : [...preview.main, ...preview.subagents];
         const sample = allRows.slice(state.previewOffset % Math.max(1, allRows.length), state.previewOffset % Math.max(1, allRows.length) + previewRows);
-        canvas.line(bottom, tr('sample') + ' · ' + t('preview.scenario.' + state.previewScenario, state.language) + ' · ' + columns + 'c', true);
+        const subject = quick ? quick.step === 'scenario' ? 'opening-draft' : 'preset'
+            : state.phase === 'review' ? 'candidate' : 'draft';
+        canvas.line(bottom, previewCaption({ draft, subject, scope: quick?.previewScope ?? 'both', scenario: state.previewScenario, width: columns },
+            state.language, width), true);
         sample.forEach((row, index) => canvas.put(bottom + 1 + index, 1, row.map(span => ({ ...paint(span.text), ...span })), width));
     }
     if (state.message) canvas.line(rows - 3, renderMessage(state.message, state.language));
     const hint = (key: string, label: string): Hint => [key, t(label, state.language)];
     const action = quick ? t(quickAction(quick), state.language) : menu[state.selected]!;
     const controls: Hint[] = [
+        hint('L', 'setup.change_language'),
         ...(quick || menu.length > 1 ? [hint('↑↓', 'ui.hints.select')] : []),
         ...(quick && quickAdjusts(quick) ? [hint('←→', 'ui.hints.adjust')] : []),
         ...(quick ? [hint('Tab', 'ui.hints.preview')] : []),
         ...(quick || lines.length > detailCapacity ? [hint('PgUp/PgDn', 'ui.hints.scroll')] : []),
-        hint('L', 'setup.change_language'),
         ...(previewRows ? [hint('Ctrl+V/W/N', 'preview.controls')] : []),
     ];
     canvas.put(rows - 2, 0, shortcuts([

@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { text } from '@fbincon/statusline-core/i18n/messages';
+import { t, text } from '@fbincon/statusline-core/i18n/messages';
+import type { Draft } from '@fbincon/statusline-core/contracts/ui';
 import { colorCapacity } from '../src/session.js';
 import { ansiFrame, frame } from '../src/drawing.js';
 import { fixture, plain } from './fixtures.js';
 import { PassThrough } from 'node:stream';
-import { Session } from '../src/session.js';
+import { Session, type Backend } from '../src/session.js';
 import { runSetup } from '../src/setup.js';
 import { SetupState } from '@fbincon/statusline-core/editor/setup';
 
@@ -34,14 +35,14 @@ test('setup and configure select one capability for the session and restore afte
         const environment: NodeJS.ProcessEnv={TERM:'xterm-256color',NO_COLOR:''};
         output.on('data',(chunk:Buffer)=>{
             captured+=chunk.toString();
-            if (!resized && captured.includes(kind==='setup'?'Environment and configuration checks':'Preview (sample data)')) {
+            if (!resized && captured.includes(kind === 'setup' ? 'Environment and configuration checks' : 'Draft sample')) {
                 resized=true; delete environment.NO_COLOR;
                 setImmediate(()=>{output.columns=100;output.emit('resize');input.write('\x1b');});
             }
         });
         const options={input:input as never,output:output as never,environment};
         if(kind==='setup') {
-            const setup=new SetupState({checks:[],resources:[],notes:[],draft:state.editor.draft,hasDisplay:true,canSave:true,canIntegrate:true},'en');
+            const setup=new SetupState({checks:[],resources:[],notes:[],draft:state.editor.draft,hasDisplay:true,connection:'owned',canSave:true,canIntegrate:true},'en');
             assert.equal(await runSetup(setup,{preset:d=>d,preview:()=>state.preview!,review:()=>[],language:()=>{}},options),'cancel');
         } else {
             const backend={request:async()=>state.preview} as never;
@@ -69,6 +70,42 @@ test('accepted form adjustments clear the previous validation message and locali
     state.language = 'zh-CN';
     assert.equal(frame(state, 80, 24).rows[3]!.some(span => span.text.includes('Invalid value')), false);
     assert.equal(state.localized.message, undefined);
+});
+
+test('project settings label shared fields before Save and report the fields that were saved', async () => {
+    for (const [language, display] of [['en', false], ['zh-CN', true]] as const) {
+        const state = fixture(language), editor = state.editor;
+        const target = { kind: 'project', path: '/work' } as const;
+        editor.baseline.configuration = { target, profile_id: 'profile-a', profile_name: 'Scheme A', project_root: '/work',
+            reason: 'profile', shared_projects: ['/work'] };
+        editor.shortcuts.snapshot.bindings = { save: 'B' };
+        editor.page = 'settings';
+        for (const field of ['padding', 'refresh_interval', 'vim-indicator']) {
+            editor.setting = field;
+            state.ensureVisible(4);
+            const screen = plain(state, 64, 18).join('\n');
+            assert(screen.includes(t('groups.shared-across-schemes', language)));
+        }
+        editor.setting = 'padding';
+        const revision = editor.baseline.revision;
+        state.key({ key: 'right' }, 64, 18);
+        if (display) editor.toggle('main', editor.selected.main);
+        assert.equal(state.key({ key: 'b' }, 64, 18), 'save');
+        let applies = 0;
+        const backend = { request(operation: string, payload: { draft: Draft; target: unknown; expected_revision: string }) {
+            assert.equal(operation, 'apply');
+            assert.deepEqual(payload.target, target);
+            assert.equal(payload.expected_revision, revision);
+            assert.equal(payload.draft.host.padding, editor.baseline.draft.host.padding + 1);
+            applies++;
+            return { ...editor.baseline, revision: '1'.repeat(64), draft: payload.draft, changed: true, backup_dir: null };
+        } } as Backend;
+        const result = await new Session(state, backend).save();
+        const key = display ? 'settings.display_and_shared_host_saved' : 'settings.shared_host_saved';
+        assert.equal(result.message, t(key, language, { name: 'Scheme A' }));
+        assert.equal(applies, 1);
+        assert.equal(editor.modified, false);
+    }
 });
 
 test('redraw and non-adjustable fields do not dismiss backend or review notices', () => {

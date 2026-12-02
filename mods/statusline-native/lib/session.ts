@@ -26,6 +26,7 @@ export interface View {
   input: InputMode;
   preview: PreviewResult | null;
   preferences: Preference[];
+  preferenceReload?: { id: string; discard: boolean };
   preferencesError: string;
   error: string;
   previewError: string;

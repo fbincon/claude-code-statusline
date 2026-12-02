@@ -41,9 +41,7 @@ export function previewText(ui: ClientElements, text: string, width: number, bac
   return previewLine(ui, [{ text, bold: false, foreground: null, background: null }], width, background);
 }
 
-export function previewTitle(display: Draft['display'], columns: number, busy: boolean, background: PreviewBackground = 'dark', language: Language = 'en'): string {
-  const choice = display.use_colors ? display.palette : 'off';
-  const title = columns < 64 ? t('native.preview.short', language, {choice: t('values.' + choice, language), background: t('values.' + background, language)})
-    : t('native.preview.full', language, {choice: display.use_colors ? t('native.preview.palette', language, {palette: choice}) : t('ui.drawing.colors_off', language), background: t('values.' + background, language)});
-  return title + (busy ? ' …' : '');
+export function previewAppearance(display: Draft['display'], background: PreviewBackground, language: Language): string[] {
+  return [display.use_colors ? t('native.preview.palette', language, { palette: display.palette }) : t('ui.drawing.colors_off', language),
+    t('preview.appearance.background', language, { background: t('values.' + background, language) })];
 }

@@ -14,7 +14,7 @@ type PreviewViewport = `${'editor' | 'quick' | 'import' | 'groups' | 'colors'}:$
 export type PreviewOffsets = Partial<Record<PreviewViewport, number>>;
 
 export function previewScope(editor: Editor): Scope {
-    return editor.quick?.previewScope ?? editor.review?.previewScope ?? editor.groupManager?.scope ??
+    return editor.quick?.previewScope ?? editor.review?.previewScope ?? editor.groupManager?.scope ?? editor.reuse?.scope ??
         editor.detail?.scope ?? (editor.page === 'subagents' ? 'subagent' : 'main');
 }
 

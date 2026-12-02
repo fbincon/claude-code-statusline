@@ -13,7 +13,7 @@ import { repairStructure, type StructureProposal } from './structure.ts';
 import { configurationIdentity, openChanges, targetIdentity, type ChangeReview } from './change-review.ts';
 import { EditorShortcuts } from './shortcut-settings.ts';
 import type { EditorSurface } from './shortcut-map.ts';
-import { componentTypes, instanceName, instanceUnit, nodes, newInstance, reconcileRows, swapAdjacentUnits } from './instances.ts';
+import { componentTypes, instanceName, instanceUnit, nodes, newInstance, reconcileRows, swapAdjacentUnits, type InstanceIdentity } from './instances.ts';
 import { BackendError, isDraft } from '../backend.ts';
 import type {
   CatalogItem,
@@ -48,6 +48,15 @@ export function copyDraft(draft: Draft): Draft {
 export function sameDraft(left: Draft, right: Draft): boolean {
   return semantic(left) === semantic(right);
 }
+
+export const SHARED_HOST_SETTINGS_GROUP = 'Shared across schemes';
+
+export function sharedHostSaved(before: Draft, saved: ReadResult): LocalizedText | null {
+  if (semantic(before.host) === semantic(saved.draft.host)) return null;
+  if (semantic(before.display) === semantic(saved.draft.display)) return text('settings.shared_host_saved');
+  return text('settings.display_and_shared_host_saved', { name: saved.configuration?.profile_name ?? text('profiles.user') });
+}
+
 export const isSaveConflict = (code: string): boolean => code === 'configuration_conflict' || code === 'profile_conflict';
 export const definitiveSaveRefusal = (code: string): boolean => isSaveConflict(code) || ['invalid_request','invalid_configuration','not_installed','ownership_mismatch','unsupported_protocol','unsupported_operation'].includes(code);
 export interface PendingSave {
@@ -92,6 +101,7 @@ export class Editor {
   picker: Picker | null = null;
   detail: { scope: Scope; id: string } | null = null;
   guidanceScroll: number | null = null;
+  itemInspection: import('./component-detail.js').ItemInspection | null = null;
   review: ReviewState | null = null;
   quick: QuickSetup | null = null;
   diagnosis: import('./diagnosis-view.js').DiagnosisView | null = null;
@@ -108,7 +118,7 @@ export class Editor {
   alignmentManager: AlignmentManager | null = null;
   compositionError: LocalizedText = text('composition.invalid');
   preset = 'minimal';
-  path = 'statusline.json';
+  transferPaths = { import: 'statusline.json', export: 'statusline-draft.json' };
   pendingTransfer: 'import' | 'export' | 'preset' | null = null;
   setting = 'colors';
   activeNumeric: NumericField | null = null;
@@ -123,6 +133,11 @@ export class Editor {
   saveState: 'idle' | 'pending' | 'unknown' = 'idle';
   pendingSave: PendingSave | null = null;
   mutationGeneration = 0;
+  private reviewedSaveRevision: string | null = null;
+
+  get reviewedSave(): boolean {
+    return this.reviewedSaveRevision === this.baseline.revision;
+  }
 
   canMutateDraft(generation = this.mutationGeneration): boolean {
     if (this.packageLocked) { this.compositionError=text('package.ui.editor_locked');return false; }
@@ -137,6 +152,7 @@ export class Editor {
   beginSave(): PendingSave {
     if (this.profileDecision) throw new BackendError('profile_target_required', text('profiles.resolve_before_save'));
     if (!this.canMutateDraft()) throw new Error('A display save is already unresolved');
+    this.reviewedSaveRevision = null;
     const { revision, configuration, installation } = this.baseline;
     this.pendingSave = {
       draft: copyDraft(this.draft), revision, installation: clone(installation),
@@ -226,6 +242,7 @@ export class Editor {
     this.activeNumeric = null;
     this.detail = null;
     this.guidanceScroll = null;
+    this.itemInspection = null;
     this.explanation = null;
     this.review = null; this.alignmentManager = null;
   }
@@ -281,9 +298,18 @@ export class Editor {
     if (this.picker && addition?.scope === this.picker.scope) this.recordPickerAddition(this.picker, addition.id);
     this.structureProposal = null; this.changeReview = null; this.groupManager = null; this.alignmentManager = null; return true;
   }
+  canAdoptRevision(current: ReadResult, generation: number, target: string): boolean {
+    return !this.packageLocked && !this.profileDecision && this.saveState === 'idle' &&
+      generation === this.mutationGeneration && current.installed &&
+      targetIdentity(current) === target && targetIdentity(this.baseline) === target;
+  }
+
   adoptRevision(current: ReadResult, generation: number, target: string): boolean {
-    if (!this.canMutateDraft(generation) || targetIdentity(current) !== target || targetIdentity(this.baseline) !== target || !current.installed) return false;
-    this.baseline = { ...current, draft: copyDraft(current.draft) }; this.mutationGeneration++; return true;
+    if (!this.canAdoptRevision(current, generation, target)) return false;
+    this.baseline = { ...current, draft: copyDraft(current.draft) };
+    this.reviewedSaveRevision = current.revision;
+    this.mutationGeneration++;
+    return true;
   }
 
   get adding(): boolean { return this.picker !== null; }
@@ -293,7 +319,7 @@ export class Editor {
     return !this.adding && this.guidanceScroll === null && !this.shortcuts.panel &&
       !(this.changeReview || this.reuse || this.packages || this.taskViewer || this.diagnosis ||
         this.colors || this.alignmentManager || this.groupManager || this.sources || this.profiles ||
-        this.explanation || this.quick || this.review);
+        this.explanation || this.itemInspection || this.quick || this.review);
   }
 
   get detailItem(): CatalogItem | undefined {
@@ -303,12 +329,16 @@ export class Editor {
     return this.picker?.scope === scope ? this.catalog(scope).find(item => item.id === id) : this.definition(scope, id);
   }
 
-  get modified(): boolean {
+  get draftModified(): boolean {
     return (
-      this.profileDecision !== null || !sameDraft(this.draft, this.baseline.draft) ||
+      !sameDraft(this.draft, this.baseline.draft) ||
       this.buffers.padding !== String(this.draft.host.padding) ||
       this.buffers.refresh_interval !== String(this.draft.host.refresh_interval)
     );
+  }
+
+  get modified(): boolean {
+    return this.profileDecision !== null || this.draftModified;
   }
 
   catalog(scope: Scope): CatalogItem[] {
@@ -338,12 +368,18 @@ export class Editor {
     return this.catalog(scope).find(i=>i.id===(this.instance(scope,id)?.type_id ?? id));
   }
 
-  instanceLabel(scope: Scope, id: string, language: Language = 'en'): string {
+  instanceIdentity(scope: Scope, id: string, language: Language = 'en'): InstanceIdentity | undefined {
     const node = this.instance(scope, id);
-    if (!node) return t(`items.${scope}.${id}.label`, language);
+    if (!node) return undefined;
     const peers = nodes(this.draft, scope).filter(instance => instance.type_id === node.type_id);
-    const name = instanceName(scope, node, language);
-    return peers.length > 1 ? `${name} (${peers.indexOf(node) + 1})` : name;
+    return { id, typeId: node.type_id, scope, name: instanceName(scope, node, language),
+      ordinal: peers.indexOf(node) + 1, count: peers.length, enabled: node.enabled };
+  }
+
+  instanceLabel(scope: Scope, id: string, language: Language = 'en'): string {
+    const instance = this.instanceIdentity(scope, id, language);
+    if (!instance) return t(`items.${scope}.${id}.label`, language);
+    return instance.count > 1 ? `${instance.name} (${instance.ordinal})` : instance.name;
   }
 
   visible(scope: Scope): CatalogItem[] { return this.matches(scope).map(result => result.item); }
@@ -612,6 +648,7 @@ export class Editor {
 
   retainProfileDraft(decision: ProfileTargetDecision): void {
     this.profileDecision = decision;
+    this.reviewedSaveRevision = null;
     this.structureProposal = null;
     this.changeReview = null;
     this.mutationGeneration++;
@@ -621,6 +658,7 @@ export class Editor {
     if (this.picker && configurationIdentity(this.baseline.configuration) !== configurationIdentity(current.configuration))
       this.picker.instances = null;
     this.profileDecision = null;
+    this.reviewedSaveRevision = null;
     this.pendingSave=null;this.setSaveState('idle');
     this.numericBefore = null; this.history = emptyHistory(); this.structureProposal = null; this.changeReview = null;
     this.baseline = { ...current, draft: copyDraft(current.draft) };
