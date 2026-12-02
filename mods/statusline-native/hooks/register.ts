@@ -367,7 +367,10 @@ async function reconcile(
       state.view.error = '';
     } else {
       state.saveOutcome = 'refused';
-      setMessage(state.view, "error", editor.saveReadbackMessage(outcome));
+      if (outcome === 'target_changed' && editor.profileDecision) {
+        state.view.error = '';
+        setMessage(state.view, 'message', editor.saveReadbackMessage(outcome));
+      } else setMessage(state.view, 'error', editor.saveReadbackMessage(outcome));
     }
     state.view.uncertain = false;
   } catch (failure) {

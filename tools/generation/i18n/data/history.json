@@ -37692,6 +37692,41 @@
         "terms": []
       },
       "terms": {}
+    },
+    "ffb787566e98bfc5986c13986c9d338d4564fedf292a24a592318503b7df1986": {
+      "key": "editor.readback_project_changed",
+      "english": "Target changed · draft kept",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "editor.readback_project_changed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "41460bda7e3fc7398e0480baa02180ec6b3251f0112e83b2bc4aec035765ae53": {
+      "key": "profiles.original_save_unverified",
+      "english": "This check could not confirm the earlier save to {name}.",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "profiles.original_save_unverified",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "516bdcb352947d2f5ae1a78f69143e7172315ea668df0e1a92ea25e97dbd6be2": {
+      "key": "profiles.shared_settings_changed",
+      "english": "Shared settings changed elsewhere.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.shared_settings_changed",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {

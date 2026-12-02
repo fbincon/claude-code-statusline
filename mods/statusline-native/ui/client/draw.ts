@@ -140,7 +140,8 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
     ? hintLine(message.key, language, Object.fromEntries(messageBindings.map(key => [key, String(message.params[key])])))
     : message && message.fallback === view.message && isColorResult(message.key)
       ? (!view.input && colorResultNotice(e, message.key, shortcutContext(view), language)) || ''
-      : viewMessage(view, 'message');
+      : message?.key === 'editor.readback_project_changed' && message.fallback === view.message && !e.profileDecision
+        ? '' : viewMessage(view, 'message');
   const backSteps = view.uncertain ? saveCheckBackSteps(e) : 0;
   const checkRoute = backSteps ? hintLine('editor.save_check_from_editor', language, {
     back: backSteps === 1 ? 'Ctrl+G' : 'Ctrl+G ×' + backSteps, check: 'K',

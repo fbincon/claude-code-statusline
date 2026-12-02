@@ -21715,6 +21715,27 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "b00c548479888c22be61cacdfa6dfa076aebb8e67c2ea5e9c258d3c1c1ddb8dd"
+    },
+    "editor.readback_project_changed": {
+      "source": "ffb787566e98bfc5986c13986c9d338d4564fedf292a24a592318503b7df1986",
+      "translation": "aef23067022c2ae4868e8c9dfac6c003afc141ae574845ddacad3216b7fadf02",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1b1f53dfdca3e9d2dc81be576cb7d86abb46431668305142cd5e2892fcf824c0"
+    },
+    "profiles.original_save_unverified": {
+      "source": "41460bda7e3fc7398e0480baa02180ec6b3251f0112e83b2bc4aec035765ae53",
+      "translation": "258a9dc1d12cc8beb45f002cf76d45c792bc092918fcddb27b74790243f8789f",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1b1f53dfdca3e9d2dc81be576cb7d86abb46431668305142cd5e2892fcf824c0"
+    },
+    "profiles.shared_settings_changed": {
+      "source": "516bdcb352947d2f5ae1a78f69143e7172315ea668df0e1a92ea25e97dbd6be2",
+      "translation": "c3558400e97e616d661727b23c90a8cd3651fe7c7df8bde665392a17a7caa3d3",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1b1f53dfdca3e9d2dc81be576cb7d86abb46431668305142cd5e2892fcf824c0"
     }
   }
 }

@@ -21,7 +21,7 @@ export type ProfileTargetDecision =
     | { kind: 'deleted'; name: string; unverifiedSave?: true }
     | { kind: 'unverified'; name: string }
     | ProjectTargetChange
-    | { kind: 'saved'; name: string; profile: DisplayProfile; root: string | null; observed: ResolvedConfiguration | null };
+    | { kind: 'saved'; name: string; profile: DisplayProfile; root: string | null; observed: ResolvedConfiguration | null; sharedChanged?: true };
 
 export function matchesProject(current: ReadResult, path: string, root: string | null, id: string | null): boolean {
     const configuration = current.configuration;
@@ -130,6 +130,7 @@ export function targetFacts(decision: ProfileTargetDecision, language: Language)
         ];
     }
     const facts = [t('profiles.saved_named', language, { name: decision.name })];
+    if (decision.sharedChanged) facts.push(t('profiles.shared_settings_changed', language));
     if (decision.root) {
         const observed = decision.observed;
         if (observed && usableProject(observed)) facts.push(observed.profile_name

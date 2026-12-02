@@ -370,8 +370,9 @@ export function catalogSearchRow(state: State, width: number, visibleHelp: reado
 export function notice(state: State, width: number): Paint[] {
     const e = state.editor;
     const tr = (key: string) => t(key, state.language);
-    const message = renderMessage(state.localized.message ?? state.message, state.language);
     const messageKey = state.localized.message?.key;
+    const message = messageKey === 'editor.readback_project_changed' && !e.profileDecision
+        ? '' : renderMessage(state.localized.message ?? state.message, state.language);
     if (messageKey === 'editor.still_unknown' || messageKey === 'editor.saved' ||
         messageKey === 'editor.not_committed' || messageKey === 'editor.conflict') return [paint(message, true)];
     if (e.saveState === 'unknown') return [paint(tr('editor.save_unconfirmed'), true)];

@@ -412,7 +412,15 @@ test('Native save readback reports the changed project binding and keeps the sub
       submitted = request.payload.draft;
       return { value: output('{') };
     }
+    if (request.operation === 'profiles_read') return { value: reply({ version: 1, revision: '2'.repeat(64),
+      profiles: [{ id: 'a', name: 'Scheme A', display: stored.draft.display }, { id: 'b', name: 'Scheme B', display: submitted!.display }],
+      bindings: [{ root: START.cwd, profile_id: 'b' }],
+    }) };
     if (request.operation !== 'read') return next();
+    if (request.payload?.target?.kind === 'profile') {
+      expect(request.payload.target).toEqual({ kind: 'profile', id: 'a' });
+      return { value: reply({ ...stored, configuration: { ...configuration, target: request.payload.target, project_root: null } }) };
+    }
     expect(request.payload).toEqual({ target });
     if (!submitted) return { value: reply({ ...stored, configuration }) };
     return { value: reply({ ...stored, draft: submitted, revision: '1'.repeat(64),
@@ -427,10 +435,27 @@ test('Native save readback reports the changed project binding and keeps the sub
   const before = reads();
   await keys(ui, 's', 'k');
   const body = await visibleText(ui);
-  expect(body).toContain('The save target changed.');
-  expect(body).toContain('Configure Status Line *');
+  expect(body).toContain(t('editor.readback_project_changed', 'en'));
+  expect(body).toContain(t('profiles.detached_target', 'en', { name: 'Scheme A' }));
+  expect(body.replace(/\s+/gu, ' ')).toContain('S/F ' + t('profiles.choose_save_target', 'en'));
   expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(1);
   expect(reads()).toBe(before + 1);
+  expect(previewDraft(fixture)).toEqual(attempted);
+  await keys(ui, 's');
+  const chooser = await visibleText(ui);
+  expect(chooser).toContain(t('profiles.resolve_title', 'en'));
+  expect(chooser).toContain(t('profiles.original_save_unverified', 'en', { name: 'Scheme A' }));
+  expect(chooser).toContain(t('profiles.continue_original', 'en', { name: 'Scheme A' }));
+  expect(chooser).toContain(t('profiles.open_project', 'en', { name: 'Scheme B' }));
+  expect(reads()).toBe(before + 1);
+  await keys(ui, 'return');
+  expect(await visibleText(ui)).toContain(t('profiles.detached_target', 'en', { name: 'Scheme A' }));
+  await keys(ui, 's', 'down', 'return');
+  const returned = await visibleText(ui);
+  expect(returned).toContain('Scheme A');
+  expect(returned).not.toContain(t('editor.readback_project_changed', 'en'));
+  expect(reads()).toBe(before + 2);
+  expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(1);
   expect(previewDraft(fixture)).toEqual(attempted);
   expect(fixture.store.draft).toEqual(stored.draft);
   await ui.unmount();

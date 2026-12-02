@@ -4,7 +4,7 @@ import { groupScope, reconcileGroups, insertionAfter } from './groups.js';
 import type { ExplanationView } from './explanation.js';
 import type { SourceManager } from './source-manager.js';
 import type { ProfileManager } from './profile-manager.js';
-import type { ProfileTargetDecision } from './profile-target.js';
+import { projectTargetDecision, type ProfileTargetDecision } from './profile-target.js';
 import type { QuickSetup } from './quick-setup.js';
 import { t, text, type Language } from '../i18n/messages.js';
 import { emptyHistory, remember, snapshot, boundHistory, clone, semantic, type DraftHistory } from './history.js';
@@ -193,10 +193,18 @@ export class Editor {
     }
     this.pendingSave = null;
     this.setSaveState('idle');
-    if (!sameTarget) return 'target_changed';
+    if (!sameTarget) {
+      const decision = projectTargetDecision(this, current);
+      if (decision) this.retainProfileDraft({ ...decision,
+        receipt: text('profiles.original_save_unverified', { name: decision.name }),
+      });
+      return 'target_changed';
+    }
     return current.revision === submitted.revision ? 'not_committed' : 'conflict';
   }
   saveReadbackMessage(outcome: ReturnType<Editor['reconcileSave']>): LocalizedText {
+    if (outcome === 'target_changed' && this.profileDecision?.kind === 'project-changed')
+      return text('editor.readback_project_changed');
     return outcome === 'conflict'
       ? text('editor.readback_conflict', { history: this.shortcuts.hint('list', 'history') })
       : text('editor.' + outcome);

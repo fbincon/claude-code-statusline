@@ -253,7 +253,7 @@ export function groupsView(e: Editor, language: Language, width: number, height:
   const status = m.error ? renderMessage(m.error, language) : m.page === 'confirm' ? tr('confirm_remove')
     : m.page === 'list' && !canCreate ? tr(blocked, {
       scope: tr(m.scope), add: e.shortcuts.hint('list', 'add-item'), groups: e.shortcuts.hint('list', 'groups'),
-    }) : m.page === 'list' && !target.groups.length ? tr('empty')
+    }) : canCreate && !target.groups.length && height > values.length ? tr('empty')
       : m.page === 'actions' && !groupControls(e).enter ? tr('move_unavailable') : '';
   return structureRows(values, m.cursor, facts, m.staged && e.modified ? structureStaged(e, language) : status ? { text: status } : null,
     width, height, m.page === 'confirm' ? values.length : 1);

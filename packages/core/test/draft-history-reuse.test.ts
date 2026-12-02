@@ -105,7 +105,8 @@ test('lost receipt retains the editable draft when a write is absent, reordered,
   }
 });
 test('save readback keeps a project draft when the matching content came from another target', () => {
-  const configuration: ResolvedConfiguration = { target: { kind: 'project', path: '/project/sub' }, profile_id: 'current',
+  const projectPath = '/project/sub';
+  const configuration: ResolvedConfiguration = { target: { kind: 'project', path: projectPath }, profile_id: 'current',
     profile_name: 'Current scheme', project_root: '/project', reason: 'profile', shared_projects: ['/project'] };
   const cases: Partial<ResolvedConfiguration>[] = [
     { profile_id: 'other', profile_name: 'Other scheme' },
@@ -121,12 +122,22 @@ test('save readback keeps a project draft when the matching content came from an
     const before = JSON.stringify(e.baseline), history = JSON.stringify(e.history);
     const submitted = e.beginSave();
     e.saveFailed('io_error');
-    assert.equal(e.reconcileSave({ ...read(submitted.draft, '1'.repeat(64)), configuration: { ...configuration, ...changed } }), 'target_changed');
+    const current = { ...read(submitted.draft, '1'.repeat(64)), configuration: { ...configuration, ...changed } };
+    assert.equal(e.reconcileSave(current), 'target_changed');
     assert.equal(e.saveState, 'idle');
     assert.equal(e.pendingSave, null);
     assert.equal(JSON.stringify(e.baseline), before);
     assert.equal(JSON.stringify(e.history), history);
     assert.deepEqual(e.draft, next);
+    const decision = e.profileDecision;
+    assert(decision?.kind === 'project-changed');
+    assert.equal(decision.name, configuration.profile_name);
+    assert.equal(decision.profileId, configuration.profile_id);
+    assert.equal(decision.path, projectPath);
+    assert.deepEqual(decision.observed, changed.target ? null : current);
+    assert.deepEqual(decision.receipt, text('profiles.original_save_unverified', { name: configuration.profile_name }));
+    assert.deepEqual(e.saveReadbackMessage('target_changed'), text('editor.readback_project_changed'));
+    assert.throws(() => e.beginSave(), error => error instanceof BackendError && error.code === 'profile_target_required');
   }
   const e = editor();
   e.baseline.configuration = configuration;

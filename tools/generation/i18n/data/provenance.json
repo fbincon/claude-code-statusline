@@ -92572,6 +92572,55 @@
       },
       "review": "Reviewed the history message for equal values in the displayed comparison direction and the saved-target chooser explanation while the draft stays in the session. Reviewed the actual direction of switching to automatic layout and the English alignment relationship count in the same confirmation.",
       "validated_inputs_sha256": "1be8e207e5018963ffe1e498b67afab35ea4cf37063fee9f4cba32ed7a940183"
+    },
+    "1b1f53dfdca3e9d2dc81be576cb7d86abb46431668305142cd5e2892fcf824c0": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "en": {
+          "editor.readback_project_changed": {
+            "source": "ffb787566e98bfc5986c13986c9d338d4564fedf292a24a592318503b7df1986",
+            "translation": "aef23067022c2ae4868e8c9dfac6c003afc141ae574845ddacad3216b7fadf02"
+          },
+          "profiles.original_save_unverified": {
+            "source": "41460bda7e3fc7398e0480baa02180ec6b3251f0112e83b2bc4aec035765ae53",
+            "translation": "258a9dc1d12cc8beb45f002cf76d45c792bc092918fcddb27b74790243f8789f"
+          },
+          "profiles.shared_settings_changed": {
+            "source": "516bdcb352947d2f5ae1a78f69143e7172315ea668df0e1a92ea25e97dbd6be2",
+            "translation": "c3558400e97e616d661727b23c90a8cd3651fe7c7df8bde665392a17a7caa3d3"
+          }
+        },
+        "zh-CN": {
+          "editor.readback_project_changed": {
+            "source": "ffb787566e98bfc5986c13986c9d338d4564fedf292a24a592318503b7df1986",
+            "translation": "cbca2d043482a1b0efdab93d6dd444375c1c43552076e9ab3e1973d1ed018d53"
+          },
+          "profiles.original_save_unverified": {
+            "source": "41460bda7e3fc7398e0480baa02180ec6b3251f0112e83b2bc4aec035765ae53",
+            "translation": "b81b7a1a08cd790dece4fc2da39f6df5fae2dcd33ec171f33d2cbd5d39ebd4cf"
+          },
+          "profiles.shared_settings_changed": {
+            "source": "516bdcb352947d2f5ae1a78f69143e7172315ea668df0e1a92ea25e97dbd6be2",
+            "translation": "c4f92f374b08371cf7d3ce161f4ceedca95aa1e435e2739dbd727dc46398fc70"
+          }
+        }
+      },
+      "review": "Issue #333 C4 bilingual context review: preserve the draft after a cross-target save readback, distinguish the unverified earlier write from the observed project, and flag a concurrent shared-settings edit after naming and binding the scheme.",
+      "validated_inputs_sha256": "17b21c6738ffae28b36d253060e6538ca3916a4ee4ba384a027f68fd3c07b1c1"
     }
   }
 }

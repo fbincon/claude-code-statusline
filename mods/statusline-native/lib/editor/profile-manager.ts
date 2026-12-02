@@ -18,7 +18,7 @@ type Action = 'edit' | 'activate' | 'save' | 'save_bind' | 'rename' | 'delete' |
 type Switch = { target: ConfigTarget; display?: DisplayDraft; from?: string; project?: { root: string | null; profile_id: string | null };
     revision?: string; reviewedName?: string | null; sharedCount?: number; keepDisplay?: boolean; comparison?: ReviewState };
 type Mutation = { kind: 'mutation'; payload: Record<string, unknown>; reviewedRoot?: string };
-type Effect = { kind: 'load' } | { kind: 'switch'; next: Switch; save: boolean } | { kind: 'resolve'; choice: 'saved' | 'retry' | 'continue' | 'recheck' } |
+type Effect = { kind: 'load' } | { kind: 'switch'; next: Switch; save: boolean } | { kind: 'resolve'; choice: 'saved' | 'retry' | 'project' | 'continue' | 'recheck' } |
     { kind: 'destination'; choice: 'copy' | 'choose' } |
     Mutation | { kind: 'review-project'; path: string; action: 'bind' | 'unbind'; mutation: Mutation } |
     { kind: 'import'; path: string } | { kind: 'reuse'; path: string } |
@@ -267,11 +267,9 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
             if (action === 'keep') e.profiles = null;
             else if (action === 'copy' || action === 'choose') m.effect = { kind: 'destination', choice: action };
             else if (action === 'saved' || action === 'retry' || action === 'continue' || action === 'recheck') m.effect = { kind: 'resolve', choice: action };
-            else if (action === 'project' && decision.kind === 'saved' && decision.root && decision.observed) {
-                switching(e, { target: { kind: 'project', path: decision.root },
-                    project: { root: decision.observed.project_root, profile_id: decision.observed.profile_id },
-                    reviewedName: decision.observed.profile_name, sharedCount: decision.observed.shared_projects.length });
-            } else if (action === 'project' && decision.kind === 'project-changed') {
+            else if (action === 'project' && decision.kind === 'saved' && decision.root && decision.observed)
+                m.effect = { kind: 'resolve', choice: 'project' };
+            else if (action === 'project' && decision.kind === 'project-changed') {
                 const current = observedProject(decision);
                 if (current) {
                     const c = current.configuration;
@@ -364,6 +362,8 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
     let saved: LocalizedText | null = null;
     let savedTarget: ProfileTargetDecision | null = null;
     const openingBaseline = e.baseline, openingDecision = e.profileDecision;
+    const verifyBinding = effect.kind === 'load' && m.uncertain && (m.action === 'bind' || m.action === 'unbind') &&
+        openingBaseline.configuration?.target.kind === 'project' ? openingBaseline.configuration.target : null;
     const origin = e.shortcuts.surface === 'terminal' ? entries(m, 'list')[m.listCursor] : null;
     const complete = (message: LocalizedText, refresh = false, pendingSave?: ProfileManager['pendingSave']) => {
         if (e.profiles !== m) return;
@@ -398,6 +398,18 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
             const library = await backend.request('profiles_read');
             receiveProfileList(m, library);
             const target = e.baseline.configuration;
+            if (verifyBinding) {
+                const current = await backend.request('read', { target: verifyBinding });
+                if (!permitted()) { m.message = e.compositionError; return; }
+                if (!ownsEditor(e, current)) throw new BackendError('ownership_mismatch', text('profiles.error.owner_changed'));
+                const moved = changedProjectDecision(e, current);
+                if (moved) {
+                    m.uncertain = false;
+                    retain(moved, text('profiles.review_saved'));
+                    return;
+                }
+                if (semantic(current.draft) === semantic(e.baseline.draft)) e.baseline = current;
+            }
             if (m.uncertain && m.action === 'delete' && target?.target.kind === 'profile' && !library.profiles.some(p => p.id === target.profile_id))
                 e.retainProfileDraft({ kind: 'deleted', name: target.profile_name ?? target.target.id });
             const wasList = m.page === 'list';
@@ -456,28 +468,34 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
                 adoptProfile(e, current, true); e.profiles = null; return;
             }
             if (decision?.kind !== 'saved') return;
-            const project = effect.choice === 'retry' ? decision.root : null;
+            const openProject = effect.choice === 'project';
+            const project = openProject || effect.choice === 'retry' ? decision.root : null;
             const target: ConfigTarget = project ? { kind: 'project', path: project } : { kind: 'profile', id: decision.profile.id };
             const current = await backend.request('read', { target });
             if (!permitted()) return;
             if (!ownsEditor(e, current)) { showTarget(m, text('profiles.error.owner_changed')); return; }
             if (project) {
-                if (!matchesProject(current, project, project, decision.profile.id)) {
+                const expected = openProject && decision.observed ? decision.observed : { project_root: project, profile_id: decision.profile.id };
+                if (!matchesProject(current, project, expected.project_root, expected.profile_id)) {
                     const observed = current.configuration;
-                    retain({ ...decision, observed: observed?.target.kind === 'project' && observed.target.path === project ? observed : null });
+                    retain({ ...decision, observed: observed?.target.kind === 'project' && observed.target.path === project ? observed : null },
+                        openProject ? text('profiles.error.conflict') : null);
                     return;
                 }
             } else if (!matchesProfile(current, decision.profile.id)) {
                 showTarget(m, text('profiles.error.conflict')); return;
             }
-            if (semantic(current.draft.display) !== semantic(decision.profile.display)) {
-                switching(e, { target, revision: current.revision, reviewedName: current.configuration!.profile_name,
-                    sharedCount: current.configuration!.shared_projects.length, ...(project ? { project: { root: project, profile_id: decision.profile.id } } : {}) });
-                m.message = text('profiles.saved_display_changed', { name: decision.name }); return;
-            }
-            if (hasOverlappingHostChanges(e, current)) {
-                switching(e, { target, revision: current.revision, keepDisplay: true, comparison: retainedComparison(e, current, true),
-                    ...(project ? { project: { root: project, profile_id: decision.profile.id } } : {}) });
+            const configuration = current.configuration!;
+            const display = semantic(current.draft.display);
+            const displayChanged = configuration.profile_id === decision.profile.id && display !== semantic(decision.profile.display);
+            const overlap = hasOverlappingHostChanges(e, current);
+            if (openProject || displayChanged || overlap) {
+                const keepDisplay = !displayChanged && (!openProject || display === semantic(e.draft.display));
+                switching(e, { target, revision: current.revision, keepDisplay, reviewedName: configuration.profile_name,
+                    sharedCount: configuration.shared_projects.length,
+                    ...(project && { project: { root: configuration.project_root, profile_id: configuration.profile_id } }),
+                    ...(overlap && { comparison: retainedComparison(e, current, keepDisplay) }) });
+                if (displayChanged) m.message = text('profiles.saved_display_changed', { name: decision.name });
                 return;
             }
             adoptProfile(e, current, true); e.profiles = null; return;
@@ -501,8 +519,11 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
                     current.configuration.shared_projects.length !== effect.next.sharedCount);
             if (conflict) {
                 const decision = e.profileDecision, observed = current.configuration;
-                if (decision?.kind === 'saved' && target.kind === 'project' && decision.root === target.path) {
-                    retain({ ...decision, observed: observed?.target.kind === 'project' && observed.target.path === target.path ? observed : null }, text('profiles.error.conflict'));
+                if (decision?.kind === 'saved') {
+                    const failure = text('profiles.error.conflict');
+                    if (target.kind === 'project' && decision.root === target.path)
+                        retain({ ...decision, observed: observed?.target.kind === 'project' && observed.target.path === target.path ? observed : null }, failure);
+                    else showTarget(m, failure);
                     return;
                 }
                 if (decision?.kind === 'project-changed') {
@@ -515,7 +536,12 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
             }
             if (e.profileDecision) {
                 if (!ownsEditor(e, current)) { showTarget(m, text('profiles.error.owner_changed')); return; }
-                adoptProfile(e, current, effect.next.keepDisplay ?? false);
+                const keepDisplay = effect.next.keepDisplay ?? false;
+                if (!effect.next.comparison && hasOverlappingHostChanges(e, current)) {
+                    switching(e, { ...effect.next, revision: current.revision, comparison: retainedComparison(e, current, keepDisplay) });
+                    return;
+                }
+                adoptProfile(e, current, keepDisplay);
             } else e.committed(current);
             if (effect.next.display) e.replaceDraft({ ...e.draft, display: JSON.parse(JSON.stringify(effect.next.display)) as DisplayDraft });
             e.profiles = null; return;
@@ -572,6 +598,9 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
                 }
                 if (semantic(current.draft.display) !== semantic(profile.display)) {
                     retain(savedTarget, text('profiles.saved_display_changed', { name })); return;
+                }
+                if (hasOverlappingHostChanges(e, current)) {
+                    retain({ ...savedTarget, sharedChanged: true }); return;
                 }
                 adoptProfile(e, current, false);
                 if (m.saveForTarget) { e.profiles = null; return; }
@@ -633,6 +662,7 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
         const code = error instanceof BackendError ? error.code : '';
         const failure = error instanceof BackendError && error.localization ? error.localization
             : text('profiles.failed', { value: error instanceof Error ? error.message : String(error) });
+        if (verifyBinding) { m.message = failure; m.detailScroll = 0; return; }
         if (e.profileDecision?.kind === 'project-changed' && e.profiles === m &&
             (effect.kind === 'resolve' || effect.kind === 'switch')) {
             if (effect.kind === 'resolve' && effect.choice === 'continue' && code === 'profile_missing')

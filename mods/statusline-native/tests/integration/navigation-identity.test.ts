@@ -131,6 +131,8 @@ for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [
     const fixture = setup(on);
     fixture.store.uiLanguage = language;
     fixture.store.draft.display.instances.push(component('current-dir'));
+    const remap = language === 'en';
+    if (remap) fixture.store.shortcuts = { ...fixture.store.shortcuts, bindings: { 'preview-row': 'J' }, revision: '3'.repeat(64) };
     fixture.behavior.process = (request, next) => request.operation === 'preview'
       ? { value: reply({ sample: true, main: previewRows(['MAIN-1', 'MAIN-2']), subagents: [] }) } : next();
     await $.session.start(START);
@@ -138,12 +140,17 @@ for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [
     const ui = await $.ui.mount(pane);
     await keys(ui, { key: 'b', ctrl: true });
     const main = await presentation(ui);
-    expect(nodeText(main.frame, main.frame.findIndex(node => node[1].key === 'content-region'))).toContain(t('composition.groups.create', language));
+    const content = (projected: typeof main) => nodeText(projected.frame, projected.frame.findIndex(node => node[1].key === 'content-region'));
+    expect(content(main)).toContain(t('composition.groups.scope', language, { scope: t('composition.groups.main', language) }));
+    expect(content(main)).toContain(t('composition.groups.create', language));
     expect(nodeText(main.frame, previewIndex(main))).toContain('MAIN-1');
-    expect((await visibleText(ui)).replace(/\s+/gu, ' ')).toContain(t('preview.next_row_hint', language, { key: 'Ctrl+N' }));
-    await keys(ui, { key: 'n', ctrl: true });
+    expect((await visibleText(ui)).replace(/\s+/gu, ' ')).toContain(t('preview.next_row_hint', language, { key: remap ? 'J' : 'Ctrl+N' }));
+    await keys(ui, remap ? { key: 'j' } : { key: 'n', ctrl: true });
     const next = await presentation(ui);
     expect(nodeText(next.frame, previewIndex(next))).toContain('MAIN-2');
+    expect(nodeText(next.frame, previewIndex(next))).not.toContain('MAIN-1');
+    await keys(ui, 'down', 'return');
+    expect(content(await presentation(ui))).toContain(t('composition.groups.first', language));
     expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(0);
     await ui.unmount();
   });

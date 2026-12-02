@@ -12,6 +12,7 @@ import { performProfileAction, profilesKey, profilesView, saveProfileCopy } from
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import type { ConfigTarget, Operation } from '@fbincon/statusline-core/contracts/ui';
 import { ProfileService } from '../src/config/profiles.js';
+import { subprocess } from './final-cli-support.js';
 import { setup } from './final-support.js';
 import { allFiles } from './runtime-support.js';
 
@@ -24,12 +25,13 @@ async function fixture(t: TestContext, names: string[]) {
     for (const name of names)
         profiles.mutate({ action: 'save', name, display: defaultDisplay(), expected_revision: profiles.read().revision });
     const calls: { operation: Operation; payload: unknown }[] = [];
-    const control = { beforeRead: (_: ConfigTarget) => {} };
+    const control = { beforeRead: (_: ConfigTarget) => {}, afterProfileWrite: () => {} };
     const backend: Backend = { request(operation, payload = {}) {
         if (operation === 'read' && !Object.keys(payload as object).length) payload = { target: { kind: 'user' } };
         calls.push({ operation, payload });
         if (operation === 'read') control.beforeRead((payload as { target: ConfigTarget }).target);
         const result = f.protocol.handle(requestText(operation, payload));
+        if (operation === 'profiles_apply' && result.status === 0) control.afterProfileWrite();
         return parseResponse(operation, { exitCode: result.status, stdout: JSON.stringify(result.response), stderr: '' });
     } };
     const session = await Session.open(backend, 'en'), e = session.state.editor;
@@ -113,6 +115,147 @@ test('post-bind readback keeps the reviewed draft until an explicit scheme or pr
         assert.equal(a.profile('Concurrent-B').display.instances.length, count + Number(choice === 'project'));
         assert.equal(a.f.display().instances.length, count);
         assert.equal(a.calls.filter(call => call.operation === 'apply').length, 1);
+    }
+});
+
+test('save and bind reviews an overlapping shared edit made by a second CLI after the display write', async t => {
+    for (const choice of ['saved', 'project'] as const) {
+        const a = await fixture(t, []);
+        const project = { kind: 'project', path: a.project } as const;
+        const cli = <O extends Operation>(operation: O, payload: unknown) => {
+            const result = subprocess(a.f.root, ['ui', '--config-dir', a.f.root], requestText(operation, payload));
+            assert(typeof result.status === 'number');
+            return parseResponse(operation, { ...result, exitCode: result.status });
+        };
+        const modifyFromAnotherCli = (padding: number) => {
+            const current = cli('read', { target: project });
+            const draft = copyDraft(current.draft);
+            draft.host.padding = padding;
+            const result = cli('apply', { target: project, expected_revision: current.revision, draft });
+            assert(result.changed);
+            assert.equal(result.draft.host.padding, padding);
+        };
+        const prior = a.e.baseline;
+        const original = copyDraft(a.e.draft);
+        original.display.theme = 'light'; original.host.padding = 3;
+        assert(a.e.replaceDraft(original));
+        a.control.beforeRead = target => {
+            if (target.kind !== 'project') return;
+            a.control.beforeRead = () => {};
+            assert.equal(a.e.draft.host.padding, 3);
+            modifyFromAnotherCli(7);
+        };
+        await a.saveBind();
+        const profile = a.profile('Reviewed-A');
+        const target = choice === 'saved' ? { kind: 'profile', id: profile.id } as const : project;
+        const manager = () => a.e.profiles;
+        const applyCalls = () => a.calls.filter(call => call.operation === 'apply');
+        const published = allFiles(a.f.root);
+        const confirmedPadding = cli('read', { target: project });
+        assert.deepEqual(confirmedPadding.draft, { display: original.display, host: { ...original.host, padding: 7 } });
+        assert.equal(a.e.baseline, prior);
+        assert.deepEqual(a.e.draft, original);
+        assert.equal(a.e.profileDecision?.kind, 'saved');
+        assert.equal(manager()?.page, 'target');
+        assert.match(a.screen(), /Shared settings changed elsewhere/u);
+        await a.key('enter');
+        assert.equal(manager(), null);
+        await a.key('s', { ctrl: true });
+        assert.equal(manager()?.page, 'target');
+        assert.match(a.screen(), /Shared settings changed elsewhere/u);
+        const openComparison = async (before: number) => {
+            await a.key('down');
+            if (choice === 'project') await a.key('down');
+            await a.key('enter');
+            assert.equal(manager()?.page, 'dirty');
+            assert.equal(manager()?.cursor, 1);
+            const comparison = manager()?.next?.comparison;
+            assert.deepEqual(comparison?.result.changes.map(change => [change.path, change.before, change.after]), [
+                [['host', 'padding'], before, 3],
+            ]);
+            assert.deepEqual(manager()?.next?.target, target);
+        };
+        await openComparison(7);
+        await a.key('enter'); // Default cancellation keeps the original draft and its decision.
+        assert.equal(manager()?.page, 'target');
+        assert.equal(a.e.baseline, prior);
+        assert.deepEqual(a.e.draft, original);
+        assert.deepEqual(allFiles(a.f.root), published);
+        assert.equal(applyCalls().length, 0);
+
+        await openComparison(7);
+        modifyFromAnotherCli(8);
+        const second = allFiles(a.f.root);
+        await a.keys('up', 'enter');
+        assert.equal(manager()?.page, 'target');
+        assert.equal(a.e.baseline, prior);
+        assert.deepEqual(allFiles(a.f.root), second);
+        await openComparison(8);
+        const revision = manager()!.next!.revision;
+        await a.keys('up', 'enter');
+        assert.equal(manager(), null);
+        assert.equal(a.e.profileDecision, null);
+        assert.equal(a.e.baseline.revision, revision);
+        assert.equal(a.e.baseline.draft.host.padding, 8);
+        assert.deepEqual(a.e.draft, original);
+        assert.deepEqual(allFiles(a.f.root), second);
+        assert.equal(applyCalls().length, 0);
+
+        assert.equal(await a.key('s', { ctrl: true }), 'save');
+        await a.session.save();
+        assert.equal(applyCalls().length, 1);
+        assert.deepEqual(applyCalls()[0]?.payload, { draft: original, expected_revision: revision, target });
+        assert.deepEqual(cli('read', { target: project }).draft, original);
+        assert.equal(a.profile('Reviewed-A').display.theme, 'light');
+        assert.deepEqual(a.profiles.read().bindings, [{ root: a.project, profile_id: profile.id }]);
+    }
+});
+
+test('read-only verification of a lost ordinary binding receipt resolves the current project without replaying the write', async t => {
+    for (const action of ['bind', 'unbind'] as const) {
+        const a = await fixture(t, ['A', 'B']);
+        a.rebind('A');
+        const target = { kind: 'project', path: a.project } as const;
+        a.e.committed(await a.session.backend.request('read', { target }));
+        const original = copyDraft(a.e.draft);
+        original.display.theme = 'light';
+        a.e.commitDraft(original);
+        a.control.afterProfileWrite = () => {
+            a.control.afterProfileWrite = () => {};
+            throw new BackendError('backend_process', 'Lost successful profile receipt');
+        };
+        await a.open();
+        if (action === 'bind')
+            await a.keys('home', 'down', 'down', 'enter', 'end', 'up', 'enter', 'enter', 'up', 'enter', 'up', 'enter');
+        else await a.keys('end', 'up', 'enter', 'enter', 'up', 'enter');
+        const manager = () => a.e.profiles;
+        const observed = () => a.e.profileDecision?.kind === 'project-changed' ? a.e.profileDecision.observed : undefined;
+        assert.equal(manager()?.uncertain, true);
+        assert.equal(a.profiles.readTarget(target).configuration.profile_id, action === 'bind' ? a.profile('B').id : null);
+        const published = allFiles(a.f.root);
+        a.control.beforeRead = () => { throw new BackendError('backend_process', 'Review readback failed'); };
+        const beforeFailure = a.calls.length;
+        await a.key('r');
+        assert.deepEqual(a.calls.slice(beforeFailure).map(call => call.operation), ['profiles_read', 'read']);
+        assert.equal(manager()?.uncertain, true);
+        assert.deepEqual(allFiles(a.f.root), published);
+
+        a.control.beforeRead = () => {};
+        const beforeReview = a.calls.length;
+        await a.key('r');
+        assert.deepEqual(a.calls.slice(beforeReview), [{ operation: 'profiles_read', payload: {} }, { operation: 'read', payload: { target } }]);
+        assert.equal(manager()?.uncertain, false);
+        assert.equal(manager()?.page, 'target');
+        assert.equal(manager()?.cursor, 0);
+        assert.equal(observed()?.configuration.profile_id, action === 'bind' ? a.profile('B').id : null);
+        assert.deepEqual(a.e.draft, original);
+        assert.deepEqual(allFiles(a.f.root), published);
+        await a.key('enter');
+        await a.key('s', { ctrl: true });
+        assert.equal(manager()?.page, 'target');
+        assert.equal(a.calls.filter(call => call.operation === 'profiles_apply').length, action === 'bind' ? 2 : 1);
+        assert.equal(a.calls.filter(call => call.operation === 'apply').length, 0);
+        assert.deepEqual(allFiles(a.f.root), published);
     }
 });
 
