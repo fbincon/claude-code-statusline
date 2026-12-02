@@ -116,6 +116,8 @@ function failureText(failure: unknown): string {
   );
 }
 
+interface ClosePrompt { focus: Promise<void> | null; keyboardReady: boolean }
+
 interface Session {
   uiLanguage: Language;
   previewBackground: PreviewBackground;
@@ -134,7 +136,7 @@ interface Session {
   inputChain: Promise<void>;
   opening: Promise<{ text?: string }> | null;
   closing: { epoch: number; decided: Promise<void>; finish: () => void } | null;
-  closePrompt: object | null;
+  closePrompt: ClosePrompt | null;
   unreleased: Set<Editor>;
   epoch: number;
   previewKey: string;
@@ -652,7 +654,18 @@ async function performToolChanges($: EngineInterface, state: Session, options: P
   }
 }
 
-function allowClose($: EngineInterface, state: Session, confirmation?: object): boolean {
+function editorPane($: EngineInterface, state: Session) {
+  return $.ui.open({
+    id: PANE,
+    title: t('native.hooks.register.statusline_configuration', state.view.language),
+    focus: true,
+    closeOnEscape: true,
+    rows: 24,
+    columns: 72,
+  });
+}
+
+function allowClose($: EngineInterface, state: Session, confirmation?: ClosePrompt): boolean {
   if (confirmation && state.closePrompt !== confirmation) return false;
   if (state.writing || state.view.uncertain) {
     setMessage(state.view, "error", (state.writing ? localizedText("native.hooks.register.wait_for_the_apply_result_before_closing") : localizedText("native.hooks.register.check_the_saved_state_before_closing_the_save")));
@@ -660,17 +673,42 @@ function allowClose($: EngineInterface, state: Session, confirmation?: object): 
     return false;
   }
   if (confirmation || !pendingCloseParts(state.view).length) return true;
-  state.closePrompt ??= {};
+  if (!state.closePrompt) {
+    const prompt: ClosePrompt = { focus: null, keyboardReady: false };
+    state.closePrompt = prompt;
+    // Removing the Client can hand keyboard focus back to Claude. Take it
+    // after the new host buttons have replaced the previous frame.
+    $.clock.after(0, async () => {
+      if (state.closePrompt !== prompt || !state.placed) return;
+      prompt.focus = (async () => {
+        try {
+          const pane = await editorPane($, state);
+          if (pane.isPlaced && state.closePrompt === prompt && !state.closing) {
+            const focused = await $.ui.focus({ requestId: PANE, key: 'keep-editing' });
+            if (!focused.deny && state.closePrompt === prompt) {
+              prompt.keyboardReady = true;
+              $.ui.invalidate('ui.render');
+            }
+          }
+        } catch (failure) {
+          $.ui.log(failureText(failure), { to: 'debug' });
+        }
+      })();
+      await prompt.focus;
+    });
+  }
   $.ui.invalidate('ui.render');
   return false;
 }
 
-async function close($: EngineInterface, state: Session, options: PluginOptions, confirmation?: object) {
+async function close($: EngineInterface, state: Session, options: PluginOptions, confirmation?: ClosePrompt) {
   // The plugin's own close skips its hooks, so both entry points use the same guard.
   if (state.closing || !allowClose($, state, confirmation)) return;
-  state.closePrompt = null;
   const decision = beginClose(state);
   try {
+    if (confirmation?.focus) await confirmation.focus;
+    if (state.epoch !== decision.epoch) return;
+    state.closePrompt = null;
     if (state.view.editor?.packages) await closePackage(state.view.editor.packages,{request:(operation,payload)=>callBackend($,options,operation,payload),control:(control,operation,payload)=>callBackend($,options,operation,payload,control)});
     await $.ui.close({ id: PANE });
     await confirmPaneClosed($, state, options, decision);
@@ -707,14 +745,7 @@ async function placeEditor($: EngineInterface, state: Session, options: PluginOp
     if (state.epoch !== opening) return {};
   }
   const epoch = state.epoch;
-  const opened = await $.ui.open({
-    id: PANE,
-    title: tr("native.hooks.register.statusline_configuration"),
-    focus: true,
-    closeOnEscape: true,
-    rows: 24,
-    columns: 72,
-  });
+  const opened = await editorPane($, state);
   if (state.epoch !== epoch) return {};
   state.placed = opened.isPlaced;
   if (!opened.isPlaced) return { text: opened.reason };
@@ -1259,11 +1290,15 @@ export const register: Register = (on, options) => {
     state.columns = width;
     state.rows = height;
     const closePrompt = state.closePrompt;
-    if (closePrompt) return drawClosePrompt({ Box, Text, Button }, state.view, width, height, () => {
-      if (state.closePrompt !== closePrompt) return;
-      state.closePrompt = null;
-      $.ui.invalidate('ui.render');
-    }, () => close($, state, options, closePrompt));
+    if (closePrompt) return drawClosePrompt(
+      { Box, Text, Button }, state.view, width, height, closePrompt.keyboardReady && e.props.isFocused,
+      () => {
+        if (state.closePrompt !== closePrompt || state.closing) return;
+        state.closePrompt = null;
+        $.ui.invalidate('ui.render');
+      },
+      () => close($, state, options, closePrompt),
+    );
     followSource($, state, options);
     const editor = state.view.editor;
     const previewRequest = editor ? editorPreview(editor, contentColumns(width, height)) : null;

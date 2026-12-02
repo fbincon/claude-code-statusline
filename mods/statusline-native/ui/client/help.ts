@@ -34,7 +34,7 @@ export function editorShortcuts(view: View, packageWidth?: number): Shortcut[][]
   const narrowNextRow = (context: ShortcutContext): Shortcut[] => {
     if (!packageWidth || packageWidth >= 48 || view.input || view.busy || view.previewBusy || view.previewError) return [];
     const key = previewRowBinding(e, view.preview, context);
-    return key ? [{ key, label: t('preview.next_row_hint', view.language, { key: '' }).trim() }] : [];
+    return key ? [{ key, label: t('preview.next_row_hint', view.language, { key: '' }).trim(), retainLabel: true }] : [];
   };
   const inspectKey = !view.input ? inspectItemKey(e) : null;
   const inspect: Shortcut[] = inspectKey ? [{ key: inspectKey, label: 'full target', labelKey: 'component_detail.inspect_shortcut' }] : [];
@@ -274,10 +274,10 @@ export function editorShortcuts(view: View, packageWidth?: number): Shortcut[][]
   }
   if (view.error && e.page !== 'settings') actions.splice(actions.length - 1, 0, { key: keys.hint(context, 'reload'), label: 'reload', optional: 5 });
   const next = narrowNextRow(context);
+  contextual.push(...next);
   const tools: Shortcut[] = [
     {key: keys.hint(context,'undo'),label:'undo',optional:1},
     {key: keys.hint(context,'redo'),label:'redo',optional:2}, ...(!retry ? [{key: keys.hint(context,'history'),label:'changes',optional:3}] : []),
-    ...next,
     { key: keys.hint(context, 'preview-scenario', 'preview-width', ...(next.length ? [] : ['preview-row'] as const)), label: 'preview', optional: 0 },
   ];
   if (!e.detail) tools.push({ key: keys.hint(context, 'quick-setup'), label: 'quick setup', optional: 0 });
@@ -330,7 +330,7 @@ export function editorLayout(view: View, columns: number, rows: number) {
   // shortening only labels, so content and a real preview row retain their space.
   for (let cells = 8; footer.length > limit && cells >= 1; cells--) {
     const bounded = groups.map(group => group.map(hint => ({
-      key: hint.key, label: clip(hint.short ?? hint.label, cells),
+      key: hint.key, label: hint.retainLabel ? hint.short ?? hint.label : clip(hint.short ?? hint.label, cells),
     })));
     footer = shortcutRows(bounded, columns);
   }

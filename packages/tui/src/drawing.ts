@@ -106,7 +106,9 @@ export function frame(state: State, columns: number, rows: number): Frame {
     const summary = drawPage(canvas, state, size, panel);
     const pickerNotice = !state.input && !e.detail && !e.changeReview ? e.picker?.notice : null;
     const description = pickerNotice ? renderMessage(pickerNotice, state.language)
-        : e.detail ? componentDetailPending(e, state.language) || tr('ui.drawing.edit_item_format') + state.detailLabel
+        : e.explanation || e.guidanceScroll !== null
+            ? componentDetailPending(e, state.language) || tr('ui.refresh.read_only')
+        : e.detail ? tr('ui.drawing.edit_item_format') + state.detailLabel
         : e.adding ? ''
         : tr('ui.drawing.' + (e.page === 'layout' ? 'set_explicit_rows_priorities_and_widths'
             : e.page === 'main' ? 'choose_main_status_line_items_and_their'

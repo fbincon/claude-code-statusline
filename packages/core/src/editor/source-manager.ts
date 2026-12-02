@@ -84,6 +84,13 @@ function source(editor: Editor): SourceDefinition | undefined {
     return editor.sources?.library?.sources.find(s => s.id === editor.sources?.selected);
 }
 
+export function sourceFormModified(editor: Editor): boolean {
+    const m = editor.sources;
+    if (!m || (m.page !== 'form' && m.page !== 'form-conflict')) return false;
+    const baseline = sourceFormFields(m.kind, m.context, m.editing ? source(editor) : undefined);
+    return m.fields.some((field, index) => field.key !== baseline[index]?.key || field.input.value !== baseline[index]?.input.value);
+}
+
 export function receiveSources(view: SourceManager, next: SourcesResult): void {
     const old = view.library?.sources ?? [];
     const id = old[view.cursor]?.id;

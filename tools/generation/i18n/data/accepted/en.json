@@ -21687,6 +21687,20 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "0466b92865744a017f2209db445bde24cb176a487650c1cbcd1b0ee210933705"
+    },
+    "native.close.loss.color": {
+      "source": "8fc19414bfd2c8c38ecdece71d87d3ca38bfc7e6430ac67dfb145d848fa5b334",
+      "translation": "6879107e3d6dc34c804590195ab81b8d26af92ec6605e97f9e81228c44f82c9c",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a75788d7f465081ca29fc3c0333f5d7d163999ed0f84f3d1eb2ebd6caa2bbe70"
+    },
+    "native.close.loss.source": {
+      "source": "ff78679116e4e780ddf7864329a18e6e2df60015f6b904cdbedf6117101fd759",
+      "translation": "b6147d17afc36e38fcbd0f5a66d9653efe4e13bf096070b4f82127383ce2feff",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a75788d7f465081ca29fc3c0333f5d7d163999ed0f84f3d1eb2ebd6caa2bbe70"
     }
   }
 }

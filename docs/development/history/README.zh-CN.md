@@ -20,7 +20,7 @@
 
 | 领域 | 交付记录 |
 | --- | --- |
-| 编辑器可用性 | [编辑器的保存目标与操作反馈](deliveries/editor-save-targets.zh-CN.md) · [内置与外部编辑器可用性](deliveries/editor-usability.zh-CN.md) |
+| 编辑器可用性 | [编辑器对象、保存范围与恢复](deliveries/editor-context-and-save-targets.zh-CN.md) · [编辑器的保存目标与操作反馈](deliveries/editor-save-targets.zh-CN.md) · [内置与外部编辑器可用性](deliveries/editor-usability.zh-CN.md) |
 | v3.17.0 AgentRow 与编辑器 | [AgentRow 与编辑器交付](deliveries/v3-17-0.zh-CN.md#final-release) |
 | v3.18.0 语言 | [发布语言就绪](deliveries/v3-18-0-language-readiness.zh-CN.md) |
 | v3.18.0 编辑器与子代理 | [稳定版交付](deliveries/v3-18-0.zh-CN.md#final-release) |

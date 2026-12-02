@@ -31,7 +31,7 @@ export async function diagnosisJourney(j: EditorJourney): Promise<void> {
     const saved = snapshot(display), inputs = [input, ...agentFiles];
     const files = inputs.map(name => snapshot(join(j.project, name)));
     const writes = j.requestCount('apply');
-    const sampleTitle = j.external ? tr('ui.drawing.preview_sample_data').trim() : tr('native.preview.full').split('{choice}')[0]!.trim();
+    const sampleTitle = tr('preview.subject.draft') + ' · ' + tr('preview.scope.main');
     const sample = (text: string) => sectionOutput(text, sampleTitle);
     const output = (text: string) => sectionOutput(text, tr('diagnosis.output'));
     if (j.external) j.resize(64, 18);

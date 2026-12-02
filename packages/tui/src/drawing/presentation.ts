@@ -3,6 +3,7 @@ import type { CatalogItem } from '@fbincon/statusline-core/contracts/ui';
 import { fieldMessage, itemDecorationValue } from '@fbincon/statusline-core/editor/forms';
 import { packageTitle } from '@fbincon/statusline-core/editor/package-view';
 import { colorsTitle } from '@fbincon/statusline-core/editor/color-manager';
+import { layoutTargetCaption } from '@fbincon/statusline-core/editor/component-detail';
 import { compactInstanceName } from '@fbincon/statusline-core/editor/instances';
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { groupsTitle } from '@fbincon/statusline-core/editor/group-manager';
@@ -100,7 +101,7 @@ export function contentTitle(state: State, width: number): string {
         return prefix + (item ? compactInstanceName(item.name, item.count > 1 ? item.ordinal : undefined, width - displayWidth(prefix))
             : state.detailLabel);
     }
-    if (e.page === 'layout') return tr('ui.drawing.layout_rows_and_fitting');
+    if (e.page === 'layout') return layoutTargetCaption(e, state.language, width) ?? tr('ui.drawing.layout_rows_and_fitting');
     if (e.page === 'settings') return tr('ui.drawing.settings_global_options');
     return tr('composition.configured_title');
 }

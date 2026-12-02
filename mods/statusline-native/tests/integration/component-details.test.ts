@@ -66,6 +66,16 @@ for (const language of ['en', 'zh-CN'] as const) for (const [width, height] of [
     await keys(ui, 's', back, back);
     expect(await content()).toContain('› [ ]');
     expect(await content()).toContain('(2)');
+    await keys(ui, '3');
+    await selectSetting(ui, 'fit:i-second:max_width');
+    const layout = await content();
+    expect(layout).toContain('Long shared');
+    expect(layout).toContain('(2)');
+    expect(layout).toContain(t('fields.item.max_width.label', language));
+    await keys(ui, details);
+    expect(await content()).toContain(t('component_detail.inspect', language));
+    expect(await content()).toContain(identity);
+    await keys(ui, back);
     expect(f.calls.filter(call => call.operation === 'apply')).toHaveLength(0);
     expect(JSON.stringify(f.store.draft)).toBe(before);
     await ui.unmount();

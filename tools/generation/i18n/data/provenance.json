@@ -92474,6 +92474,47 @@
       },
       "review": "Reviewed the default source form action that keeps entered values and the separate confirmation before discarding them.",
       "validated_inputs_sha256": "5e50561f275c32c9713089431f7da92ccc3c7a9f08d8956943cf82c8a56e5a71"
+    },
+    "a75788d7f465081ca29fc3c0333f5d7d163999ed0f84f3d1eb2ebd6caa2bbe70": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "en": {
+          "native.close.loss.color": {
+            "source": "8fc19414bfd2c8c38ecdece71d87d3ca38bfc7e6430ac67dfb145d848fa5b334",
+            "translation": "6879107e3d6dc34c804590195ab81b8d26af92ec6605e97f9e81228c44f82c9c"
+          },
+          "native.close.loss.source": {
+            "source": "ff78679116e4e780ddf7864329a18e6e2df60015f6b904cdbedf6117101fd759",
+            "translation": "b6147d17afc36e38fcbd0f5a66d9653efe4e13bf096070b4f82127383ce2feff"
+          }
+        },
+        "zh-CN": {
+          "native.close.loss.color": {
+            "source": "8fc19414bfd2c8c38ecdece71d87d3ca38bfc7e6430ac67dfb145d848fa5b334",
+            "translation": "bee733d92e98d0f19f099d018c22257d5f1a957c689f45c0e78abec4d0a103b4"
+          },
+          "native.close.loss.source": {
+            "source": "ff78679116e4e780ddf7864329a18e6e2df60015f6b904cdbedf6117101fd759",
+            "translation": "6d756b13b75ced96a2bc44cc3a76a067e8a3cf265c81cc3b5a9805872838742c"
+          }
+        }
+      },
+      "review": "Reviewed the English and Simplified Chinese labels for unsubmitted source form edits and unapplied color candidates in the Native close confirmation.",
+      "validated_inputs_sha256": "257c0dc3bec7fb6bd58438c5f46d6e5dc6bdb48320a52ff04a5f85389d55865e"
     }
   }
 }

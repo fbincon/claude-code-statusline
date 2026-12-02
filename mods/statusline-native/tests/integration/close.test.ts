@@ -130,3 +130,61 @@ test('a compact Native target distinguishes a project using the default from edi
   expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(0);
   await ui.unmount();
 });
+
+test('Native Close protects actually entered source fields and closes a blank source form directly', { timeoutMs: 20000 }, async ($, on) => {
+  const fixture = setup(on);
+  fixture.behavior.process = (request, next) => {
+    if (request.operation === 'sources_read') return { value: reply({ version: 2, automatic: [], revision: '1'.repeat(64), bindings: [], sources: [] }) };
+    if (request.operation === 'source_context') return { value: reply({ project: null, session: null, agent: null, branch: null, head: null }) };
+    if (request.operation === 'source_draft') return { value: reply({ revision: 'pins' }) };
+    return next();
+  };
+  await $.session.start(START);
+  for (const edited of [false, true]) {
+    await $.command.run(RUN);
+    const ui = await $.ui.mount(PANE);
+    await keys(ui, { key: 'y', ctrl: true }, 'return', 'return');
+    expect(await visibleText(ui)).toContain(t('sources.field.id', 'en'));
+    if (edited) await keys(ui, 'pending-source');
+    await ui.press({ key: 'close' });
+    if (edited) {
+      expect(fixture.closes).toHaveLength(1);
+      expect(await ui.find({ type: 'Text', text: t('native.close.loss.source', 'en') })).toBeDefined();
+      await ui.press({ key: 'keep-editing' });
+      expect(await visibleText(ui)).toContain('pending-source');
+      await ui.press({ key: 'close' });
+      await ui.press({ key: 'discard-and-close' });
+    }
+    expect(fixture.closes).toHaveLength(edited ? 2 : 1);
+    await ui.unmount();
+  }
+  expect(fixture.calls.filter(call => call.operation === 'sources_apply' || call.operation === 'apply')).toHaveLength(0);
+});
+
+test('Native Close protects an unapplied color selection and lets browsing close directly', { timeoutMs: 20000 }, async ($, on) => {
+  const fixture = setup(on);
+  await $.session.start(START);
+  for (const action of ['browse', 'select', 'type'] as const) {
+    await $.command.run(RUN);
+    const ui = await $.ui.mount(PANE);
+    await keys(ui, { key: 'e', ctrl: true });
+    await selectSetting(ui, 'item:foreground');
+    await keys(ui, 'return', 'down');
+    if (action === 'select') await keys(ui, 'return');
+    if (action === 'type') await keys(ui, 'end', 'up', 'up', 'return', { key: 'u', ctrl: true }, '#ABCDEF');
+    await ui.press({ key: 'close' });
+    if (action !== 'browse') {
+      expect(fixture.closes).toHaveLength(action === 'select' ? 1 : 2);
+      expect(await ui.find({ type: 'Text', text: t('native.close.loss.color', 'en') })).toBeDefined();
+      await ui.press({ key: 'keep-editing' });
+      if (action === 'select') expect(previewDraft(fixture).display.instances[0]!.options.foreground).toBe('default');
+      else expect(await visibleText(ui)).toContain('#ABCDEF');
+      await ui.press({ key: 'close' });
+      await ui.press({ key: 'discard-and-close' });
+    }
+    await ui.unmount();
+  }
+  expect(fixture.closes).toHaveLength(3);
+  expect(fixture.store.draft.display.instances[0]!.options.foreground).toBe(null);
+  expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(0);
+});

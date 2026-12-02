@@ -10,6 +10,7 @@ export interface Shortcut {
   labelKey?: string;
   short?: string;
   optional?: number;
+  retainLabel?: boolean;
 }
 
 export interface TextSpan {

@@ -161,7 +161,7 @@ export async function sourceFeedbackJourney(j: EditorJourney, existing: boolean)
     const display = () => JSON.parse(readFileSync(displayFile, 'utf8')) as Draft['display'];
     const reference = () => display().instances.find(item => item.id === instance)!.source!;
     const save = existing ? { key: 'z', hint: 'Z' } : j.external ? { key: '\x13', hint: 'Ctrl+S' } : { key: 's', hint: 'S' };
-    const component = tr('component', { scope: tr('scope_main'), name: label });
+    const component = tr('component', { scope: tr('scope_main'), name: existing ? label + ' (1)' : label });
     const stages: Record<string, unknown>[] = [];
     const record = (stage: string) => {
         stages.push({ stage, display_requests: j.requestCount('apply'), registry_requests: j.requestCount('sources_apply'),

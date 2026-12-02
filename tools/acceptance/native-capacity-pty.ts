@@ -334,6 +334,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const key = async (bytes: string, label: string) => { p.send(bytes); await delay(180); read(); steps.push({ name: label, elapsed_ms: Date.now() - start }); };
     const capture = (label: string, refresh = true) => { if (refresh) read(); record(join(directory, label + '.cells.json'), { columns, rows, cells: screen.buffer, terminal_foreground: '#dedee7', terminal_background: '#17191e' }); fs.writeFileSync(join(directory, label + '.txt'), screen.buffer.map(row => row.map(cell => cell.data).join('')).join('\n')); };
     const title = t('native.ui.client.draw.configure_status_line', language);
+    const draftSample = t('preview.subject.draft', language);
     let reopened = 0;
     const journey: EditorJourney = { external, language, project, config, read, key, until, frame: capture, cli, requests: records,
         evidence: (name, value) => record(join(directory, name + '.json'), value),
@@ -476,7 +477,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             };
             const modelPreview = (text: string, scope: 'main' | 'subagent', enabled: boolean) => {
                 const lines = text.split('\n');
-                const heading = lines.findIndex(line => /[┌╭]─.*\bPreview\b/u.test(line));
+                const heading = lines.findIndex(line => /[┌╭]─/u.test(line) && line.includes(draftSample) &&
+                    line.includes(t('preview.scope.' + scope, language)));
                 if (heading < 0) return false;
                 const end = lines.findIndex((line, index) => index > heading && /[└╰]──/u.test(line));
                 if (end < 0) return false;
@@ -606,7 +608,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             assert.deepEqual(fs.readFileSync(displayPath), before);
             assert.equal(fs.statSync(displayPath).mode, beforeMode);
             assert.equal(applyRequests(), 0, 'Activating configured or catalog rows applied the draft');
-            await until(text => text.includes('Preview'), 'sample preview visible before save');
+            await until(text => text.includes(draftSample), 'draft sample identified before save');
             capture('after');
             if (pickerSave) {
                 if (external) {
@@ -1339,7 +1341,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         } else if (action === 'tall') {
             await key('d', 'unsaved copy before resize'); capture('after');
             rows = 50; offset = p.captured().length; screen = new Capture(columns, rows); p.resize(columns, rows);
-            await until(text => text.includes('Configure Status Line *') && text.includes('Preview'), 'draft retained after safe resize'); capture('resized');
+            await until(text => text.includes('Configure Status Line *') && text.includes(draftSample), 'draft and sample retained after safe resize'); capture('resized');
         } else { await key('2', 'subagent page'); await key('1', 'main page'); capture('after'); }
         if (external) {
             if (!pickerSave && !sourceJourney && p.child.exitCode === null && (!probeInstalled || read().includes(title))) p.send('\x1b');
@@ -1361,7 +1363,9 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 await until(described, 'close review lists the pending display draft and both choices');
                 capture('close-review');
                 if (workflow) {
-                    await key('c', 'keep editing without saving or discarding');
+                    const keep = t('native.close.keep', language);
+                    await until(text => text.includes('c: ' + keep), 'the focused close review offers Keep editing');
+                    await key('c', 'use the displayed key to keep editing without saving or discarding');
                     await until(text => text.includes(title + ' *') && !text.includes(review), 'close cancellation retained the dirty draft');
                     assert.equal(applyRequests(), beforeApplies);
                     assert.deepEqual(snapshot(displayPath), beforeClose);
@@ -1370,7 +1374,10 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                     await until(described, 'explicitly choose what happens to the same draft');
                 }
             } else await until(text => text.includes(review) || !text.includes(title), 'pane closed or edits shown for review');
-            if (read().includes(review)) await key('d', 'discard the listed pending edits');
+            if (read().includes(review)) {
+                await until(text => text.includes('d: ' + t('native.close.discard', language)), 'the focused close review offers explicit discard');
+                await key('d', 'discard the listed pending edits');
+            }
             await until(text => !text.includes(title) && !text.includes(review), 'pane closed');
             assert.equal(applyRequests(), beforeApplies);
             assert.deepEqual(snapshot(displayPath), beforeClose);

@@ -55,7 +55,9 @@ test('every picker type opens read-only guidance without requiring an instance',
             assert.doesNotThrow(() => frame(state, 80, 24), `${scope}/${item.id}`);
             assert.deepEqual(state.rows().map(row => row.key), ['item-guidance']);
             assert.equal(e.detailItem?.id, item.id);
-            assert.ok(plain(state).join('\n').includes(t('guidance.overview', 'en')));
+            const output = plain(state, 64, 18);
+            assert.ok(output[1]?.includes(t('ui.refresh.read_only', 'en')));
+            assert.ok(output.join('\n').includes(t('guidance.overview', 'en')));
             state.key({ key: 'escape' });
             assert.equal(e.detail, null);
             assert.equal(e.adding, true);
@@ -310,9 +312,11 @@ test('external layout keeps the selected field and occurrence visible and opens 
         assert.ok(plain(state, columns, rows).some(line => line.includes('(2)')));
         editor.page = 'layout';
         editor.setting = `fit:${second}:max_width`;
-        const field = plain(state, columns, rows).find(line => line.includes('› #2 Maximum width'));
+        const layout = plain(state, columns, rows);
+        assert.ok(layout.some(line => line.includes('Layout · Same long name') && line.includes('(2)')));
+        const field = layout.find(line => line.includes('› #2 Maximum width'));
         assert.ok(field?.includes(t('values.inherit', 'en')));
-        assert.ok(plain(state, columns, rows).some(line => line.includes('Ctrl+E Full target')));
+        assert.ok(layout.some(line => line.includes('Ctrl+E Full target')));
         const before = structuredClone([editor.draft, editor.history]);
         state.key({ key: 'e', ctrl: true }, columns, rows);
         assert.equal(editor.itemInspection?.id, second);

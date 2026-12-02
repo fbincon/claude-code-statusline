@@ -1,10 +1,12 @@
 import { renderMessage, t } from '../i18n/index.ts';
+import { colorCandidateModified } from '../editor/color-manager.ts';
+import { sourceFormModified } from '../editor/source-manager.ts';
 import { preferenceChanged } from '../preferences.ts';
 import type { View } from '../session.ts';
 import { clip as clipGraphemes, graphemes } from '../unicode.ts';
 import { clip, displayWidth } from '../../ui/layout.ts';
 
-type PendingPart = 'display' | 'preferences' | 'shortcuts' | 'field' | 'target';
+type PendingPart = 'display' | 'preferences' | 'shortcuts' | 'field' | 'source' | 'color' | 'target';
 
 export function pendingCloseParts(view: View): PendingPart[] {
   const { editor, input, preferences } = view;
@@ -13,6 +15,8 @@ export function pendingCloseParts(view: View): PendingPart[] {
   if (preferences.some(preferenceChanged)) pending.push('preferences');
   if (editor?.shortcuts.modified) pending.push('shortcuts');
   if (input?.kind === 'field' && input.original !== undefined && input.buffer !== input.original) pending.push('field');
+  if (editor && sourceFormModified(editor)) pending.push('source');
+  if (editor && colorCandidateModified(editor)) pending.push('color');
   if (editor?.profileDecision) pending.push('target');
   return pending;
 }

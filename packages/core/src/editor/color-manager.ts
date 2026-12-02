@@ -44,6 +44,19 @@ function sameColor(left: ColorValue | undefined, right: ColorValue | undefined):
     return left === right;
 }
 
+function colorInputValue(manager: ColorManager): string {
+    if (manager.editing !== null) return (manager.candidate as string[])[manager.editing]!;
+    if (manager.kind === 'gradient') return gradientName(manager.candidate);
+    return manager.candidate === null ? 'inherit' : String(manager.candidate);
+}
+
+export function colorCandidateModified(e: Editor): boolean {
+    const manager = e.colors;
+    if (!manager) return false;
+    const value = draftColor(e.draft, manager.key, manager.scope, manager.id) ?? null;
+    return !sameColor(manager.candidate, value) || !!manager.input && manager.input.value !== colorInputValue(manager);
+}
+
 export function openColors(e: Editor, key: string): boolean {
     if (!['field:powerline.row_background_gradient', 'field:theme', 'item:foreground', 'item:background', 'item:foreground_gradient', 'item:background_gradient'].includes(key))
         return false;
@@ -227,7 +240,7 @@ export function colorsKey(e: Editor, event: TextKey, language: Language, width =
             m.candidate = Array.isArray(selected.value) ? [...selected.value] : selected.value!;
         else if (selected.id === 'custom' || selected.id.startsWith('stop:')) {
             m.editing = selected.id.startsWith('stop:') ? Number(selected.id.slice(5)) : null;
-            m.input = textInput(m.editing === null ? (m.kind === 'gradient' ? gradientName(m.candidate) : m.candidate === null ? 'inherit' : String(m.candidate)) : (m.candidate as string[])[m.editing]!);
+            m.input = textInput(colorInputValue(m));
         }
         else if (selected.id === 'reverse' && Array.isArray(m.candidate))
             m.candidate.reverse();

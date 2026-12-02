@@ -5,6 +5,7 @@ import { clip, displayWidth } from '../unicode.ts';
 import type { Editor } from './draft.ts';
 import { explanationRows } from './explanation.ts';
 import { guidanceRows } from './guidance.ts';
+import { compactInstanceName } from './instances.ts';
 import { itemDetailWindow, wrapItemDetailRows, type ItemDetailBlock, type ItemDetailRow } from './item-detail.ts';
 import { keyToken } from './shortcut-map.ts';
 import type { TextKey } from './text-input.ts';
@@ -34,6 +35,14 @@ export function compactLayoutField(editor: Editor, key: string, language: Langua
   return displayWidth(label) <= width ? label : (displayWidth(field) + 5 <= width ? clip(label, width) : clip(field, width));
 }
 
+export function layoutTargetCaption(editor: Editor, language: Language, width: number): string | null {
+  const target = layoutTarget(editor, editor.setting);
+  const item = target && editor.instanceIdentity(target.scope, target.id, language);
+  if (!item) return null;
+  const prefix = t('native.tabs.layout', language) + ' · ';
+  return prefix + compactInstanceName(item.name, item.count > 1 ? item.ordinal : undefined, width - displayWidth(prefix));
+}
+
 function inspectionTarget(editor: Editor): ItemTarget | null {
   const color = editor.colors;
   if (color?.key.startsWith('item:') && !color.input) {
@@ -42,13 +51,13 @@ function inspectionTarget(editor: Editor): ItemTarget | null {
   return editor.inDraftView ? layoutTarget(editor, editor.setting) : null;
 }
 
-// The usual details key and its two alternatives never shadow active bindings.
+// Ctrl+U remains available when all three assignable keys are used. Active inputs handle it first.
 const inspectBindings = [{ key: 'e', ctrl: true }, { key: '?' }, { key: 'i' }];
 
 export function inspectItemKey(editor: Editor): string | null {
   if (!inspectionTarget(editor)) return null;
   const binding = inspectBindings.find(event => !editor.shortcuts.action(editor.colors ? 'colors' : 'layout', event));
-  return binding ? keyToken(binding) : null;
+  return keyToken(binding ?? { key: 'u', ctrl: true });
 }
 
 export function openItemInspection(editor: Editor, event: TextKey): boolean {
@@ -101,12 +110,13 @@ export function componentDetailPage(editor: Editor, language: Language, width: n
   let rows: ItemDetailRow[];
   if (inspect) {
     const node = editor.instance(inspect.scope, inspect.id);
-    const value = node?.options[inspect.field as keyof InstanceDraft['options']];
-    const draft = value === undefined ? [] : [{ kind: 'body' as const, text: tr('draft_value', {
-      value: Array.isArray(value) ? value.join(', ') : value ?? t('values.inherit', language),
-    }) }];
+    const value = inspect.field === 'break' ? editor.draft.display.layout.rows.slice(1).some(row => row[0] === inspect.id)
+      : node?.options[inspect.field as keyof InstanceDraft['options']];
+    const current = Array.isArray(value) ? value.join(', ') : typeof value === 'boolean' ? t(value ? 'values.on' : 'values.off', language)
+      : value === 'default' ? t('colors.default', language) : value ?? t(inspect.field.endsWith('_gradient') ? 'values.off' : 'values.inherit', language);
     rows = wrapItemDetailRows([...extra, { kind: 'body', text: type },
-      { kind: 'body', text: tr('layout_field', { field: targetField(inspect.field, language) }) }, ...draft, ...identifiers], width);
+      { kind: 'body', text: tr('layout_field', { field: targetField(inspect.field, language) }) },
+      { kind: 'body', text: tr('draft_value', { value: current }) }, ...identifiers], width);
   } else if (explanation) {
     rows = [...explanationRows(editor, language, width, false), ...wrapItemDetailRows(extra, width)];
   } else {

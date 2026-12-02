@@ -226,7 +226,7 @@ export async function saveReadbackJourney(j: EditorJourney, scenario: SaveReadba
         await j.key(enter, 'close without writing the retained draft');
     } else {
         await j.key('q', 'review closing the retained draft');
-        await captureWhen(j, 'retained-draft-close-review', tr('native.close.title'), tr('native.close.loss.display'), tr('native.close.discard'));
+        await captureWhen(j, 'retained-draft-close-review', tr('native.close.title'), tr('native.close.loss.display'), 'd: ' + tr('native.close.discard'));
         await j.key('d', 'discard the retained draft and close');
         await j.until(screen => !screen.includes(tr('native.close.title')), 'close confirmation has left the screen');
     }

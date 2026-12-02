@@ -10,6 +10,7 @@ import { explanationRows, openExplanation } from '../src/editor/explanation.js';
 import { guidanceRows } from '../src/editor/guidance.js';
 import { itemDetailBullet, itemDetailWindow, wrapItemDetailRows } from '../src/editor/item-detail.js';
 import type { PreviewScenario } from '../src/editor/preview-settings.js';
+import { shortcutConflict } from '../src/editor/shortcut-map.js';
 import { t } from '../src/i18n/messages.js';
 import { displayWidth } from '../src/unicode/index.js';
 import { compactInstanceName } from '../src/editor/instances.js';
@@ -144,6 +145,8 @@ test('component details keep their source, draft identity and enablement through
   assert.equal(inspectItemKey(editor), 'Ctrl+E');
   assert.equal(openItemInspection(editor, { key: 'e', ctrl: true }), true);
   assert.equal(editor.itemInspection?.id, 'i-right');
+  assert.ok(componentDetailPage(editor, 'en', 160, 12).rows.some(row => row.text ===
+    t('component_detail.draft_value', 'en', { value: t('values.inherit') })));
   assert.equal(editor.inDraftView, false);
   assert.equal(displayWidth(compactInstanceName(name, 2, 16)) <= 16, true);
   assert.ok(compactInstanceName(name, 2, 16).endsWith(' (2)'));
@@ -155,4 +158,23 @@ test('component details keep their source, draft identity and enablement through
   assert.equal(openItemInspection(editor, { key: 'e', ctrl: true }), false);
   assert.equal(openItemInspection(editor, { key: '?' }), false);
   assert.equal(openItemInspection(editor, { key: 'i' }), true);
+  editor.itemInspection = null;
+  editor.colors.key = 'item:foreground_gradient';
+  editor.colors.kind = 'gradient';
+  assert.equal(openItemInspection(editor, { key: 'i' }), true);
+  assert.ok(componentDetailPage(editor, 'en', 160, 12).rows.some(row => row.text ===
+    t('component_detail.draft_value', 'en', { value: t('values.off') })));
+
+  const bindings = { history: 'Ctrl+E', undo: '?', redo: 'I', 'item-details': 'B' } as const;
+  assert.equal(shortcutConflict(bindings), null);
+  for (const surface of ['terminal', 'native'] as const) {
+    const layout = new Editor(editor.description, editor.baseline, surface);
+    layout.page = 'layout';
+    layout.setting = editor.setting;
+    layout.shortcuts.snapshot.bindings = bindings;
+    assert.equal(inspectItemKey(layout), 'Ctrl+U');
+    for (const event of [{ key: 'e', ctrl: true }, { key: '?' }, { key: 'i' }])
+      assert.equal(openItemInspection(layout, event), false);
+    assert.equal(openItemInspection(layout, { key: 'u', ctrl: true }), true);
+  }
 });

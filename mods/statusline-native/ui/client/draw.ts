@@ -8,7 +8,7 @@ import { EDITOR_PAGES } from '../../lib/editor/draft.ts';
 import { alignmentsView } from '../../lib/editor/alignment-manager.ts';
 import { groupsTitle, groupsView } from '../../lib/editor/group-manager.ts';
 import { sourcesTitle, sourcesView } from '../../lib/editor/source-manager.ts';
-import { compactLayoutField, componentDetailPage, componentDetailPending } from '../../lib/editor/component-detail.ts';
+import { compactLayoutField, componentDetailPage, componentDetailPending, layoutTargetCaption } from '../../lib/editor/component-detail.ts';
 import { quickHeading, quickNextHelp, quickView } from '../../lib/editor/quick-setup.ts';
 import { inputView, textInput } from '../../lib/editor/text-input.ts';
 import type { ClientElements, RenderElement, TextProps } from 'claude-code';
@@ -92,7 +92,7 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
         shortcuts(ui, [{ key: 'Q', label: tr("native.ui.client.draw.close") }], columns, ''),
       ],
     });
-  const pending = pendingCloseParts(view).length > 0;
+  const pending = pendingCloseParts(view).some(part => part !== 'source' && part !== 'color');
   const header = (title: string) => chromeRow(ui, line(title, { ...styles.accent, bold: true },
     headerColumns(columns, rows, language, paneColumns)), columns);
   const editorTitle = e.profileDecision ? '* ' + targetLabel(e, language) : tr("native.ui.client.draw.configure_status_line") + (pending ? ' *' : '') +
@@ -251,7 +251,8 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
       content.push(line(`${input.selected === category ? '› ' : '  '}${tr('catalog.categories.' + category)}`, rowStyle(input.selected === category)));
     content.push(line(`${categories.indexOf(input.selected) + 1}/${categories.length}`, styles.muted));
   } else if (e.page === 'settings' || e.page === 'layout' || e.detail) {
-    title = tr(e.page === 'layout' ? 'native.ui.client.draw.layout_fitting' : 'native.ui.client.draw.tool_settings');
+    title = e.page === 'layout' ? layoutTargetCaption(e, language, inner - 5) ?? tr('native.ui.client.draw.layout_fitting')
+      : tr('native.ui.client.draw.tool_settings');
     if (e.detail) {
       const prefix = tr('native.ui.client.draw.item_format');
       const item = e.instanceIdentity(e.detail.scope, e.detail.id, language);

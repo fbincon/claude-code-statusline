@@ -37623,6 +37623,28 @@
         "terms": []
       },
       "terms": {}
+    },
+    "8fc19414bfd2c8c38ecdece71d87d3ca38bfc7e6430ac67dfb145d848fa5b334": {
+      "key": "native.close.loss.color",
+      "english": "• Unapplied color candidate",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.close.loss.color",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ff78679116e4e780ddf7864329a18e6e2df60015f6b904cdbedf6117101fd759": {
+      "key": "native.close.loss.source",
+      "english": "• Unsubmitted source fields",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.close.loss.source",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {

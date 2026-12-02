@@ -243,7 +243,7 @@ Client controls follow Claude's applied theme. **Preview background (UI only)** 
 | Close and discard pending edits | Top-level Esc opens confirmation when modified. | Q, Close or a close request forwarded by the host opens confirmation when there are pending edits. |
 | Unknown save outcome | Ctrl+K checks the submitted snapshot | K checks the submitted snapshot |
 
-The Client's close confirmation starts on **Keep editing** (`C`). Review the listed edits, such as the statusline draft, Claude preferences and staged shortcuts. Choose **Discard and close** (`D`) to leave. Enlarge the body if prompted to review all pending changes. The host can remove the pane when it unloads the extension.
+Review the edits listed in the Client's close confirmation. It identifies the statusline draft, Claude preferences, staged shortcuts, unsubmitted source fields and unapplied color candidates. Choose **Keep editing** to return or **Discard and close** to leave. When the pane has keyboard focus, it shows `C` and `D` and starts on **Keep editing**. Enlarge the body if prompted to review all pending changes. The host can remove the pane when it unloads the extension.
 
 Enter inside a field and A in import review accept edits into the draft. The active Save key writes the selected target after checking its revision and installation ownership. Actual changes are backed up and committed atomically. UI language changes, shortcut preferences, source operations and Claude Apply have their own save actions and persist independently of display undo.
 
