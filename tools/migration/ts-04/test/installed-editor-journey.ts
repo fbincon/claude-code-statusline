@@ -11,11 +11,11 @@ interface Step {
 }
 
 /** Drive identical key sequences and check on-disk state on POSIX PTYs and Windows consoles. */
-export function installedEditorJourney(config: string, choice: Journey) {
+export function installedEditorJourney(config: string, choice: Journey, draftSample: string) {
     const openShortcuts = '\t\t\t\x1b[F\r'; // Settings, last row, open Keyboard shortcuts.
     const journeys: Record<Journey, Step[]> = {
         save: [
-            { visible: 'Preview (sample data)', keys: '\r', preference: 'preset' },
+            { visible: draftSample, keys: '\r', preference: 'preset' },
             { visible: 'Configure Status Line *', keys: openShortcuts + '\r' },
             { visible: 'New key for Save display', keys: 'z\x1b[B\x1b[B\r' },
             { visible: 'New key for Exit editor', keys: '\x03' },
@@ -33,7 +33,7 @@ export function installedEditorJourney(config: string, choice: Journey) {
             { visible: 'Set explicit rows', keys: '\x13' },
         ],
         cancel: [
-            { visible: 'Preview (sample data)', keys: ' \x1b', preference: 'preset' },
+            { visible: draftSample, keys: ' \x1b', preference: 'preset' },
             { visible: 'Discard changes and close', keys: '\x1b[B\r' },
         ],
     };

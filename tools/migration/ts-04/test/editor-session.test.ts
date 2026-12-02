@@ -268,6 +268,8 @@ test('tests.ui.test_advanced_forms.AdvancedFormsTests.test_transfer_input_is_def
         f.keys(key);
     await f.session.key({ key: 'return' });
     assert.ok(fs.existsSync(path));
+    const exported = fs.readFileSync(path);
+    const draft = JSON.parse(exported.toString('utf8')).draft;
     assert.equal(fs.existsSync(f.displayPath), false);
     f.e.setting = 'preset-select';
     f.keys('right');
@@ -278,8 +280,22 @@ test('tests.ui.test_advanced_forms.AdvancedFormsTests.test_transfer_input_is_def
     assert.equal(fs.existsSync(f.displayPath), false);
     f.e.setting = 'import-file';
     f.keys('return');
+    const input = f.state.input;
+    assert(input?.kind === 'path');
+    assert.equal(input.key, 'import-file');
+    assert.notEqual(input.buffer, path);
+    f.keys({ key: 'u', ctrl: true }, ...path);
+    assert.equal(f.calls.some(c => c.operation === 'review_import'), false);
+    const beforeReview = structuredClone(f.e.draft);
     await f.session.key({ key: 'return' });
     assert.ok(f.e.review);
+    assert.deepEqual(f.e.draft, beforeReview);
+    await f.session.key({ key: 'a' });
+    assert.deepEqual(f.e.draft, draft);
+    assert.equal(f.e.baseline.revision, revision);
+    assert.equal(fs.existsSync(f.displayPath), false);
+    assert.deepEqual(fs.readFileSync(path), exported);
+    assert.equal(f.calls.some(c => c.operation === 'apply'), false);
 });
 test('tests.ui.test_advanced_forms.AdvancedFormsTests.test_field_parser_refuses_coercions_and_fractional_numbers', async (t) => {
     const f = await fixture(t);

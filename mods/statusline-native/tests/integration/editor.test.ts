@@ -45,6 +45,8 @@ test('localized recovery buttons stay available after narrowing and retry keeps 
   expect((await presentation(ui)).epoch).toBe(epoch + 1);
   expect(previewDraft(fixture)).toEqual(modified);
   await ui.press({key: 'close'});
+  expect(fixture.closes.length).toBe(0);
+  await ui.press({key: 'discard-and-close'});
   expect(fixture.closes.length).toBe(1);
   expect(fixture.calls.some(call => call.operation === 'apply')).toBe(false);
   await ui.unmount();
@@ -217,7 +219,7 @@ test('Client owns only native command, edits three pages and saves a full revisi
     await ui.find({
       in: await clientKey(ui),
       type: 'Text',
-      text: 'Tool configuration saved.',
+      text: /Saved settings shared by all schemes/u,
     }),
   ).toBeDefined();
   expect(fixture.closes).toHaveLength(0);
@@ -230,7 +232,7 @@ test('Client owns only native command, edits three pages and saves a full revisi
   await ui.unmount();
 });
 
-test('reopening focuses the same draft; q discards and the next opening reads persisted state', {timeoutMs: 20000}, async ($, on) => {
+test('reopening focuses the same draft; explicit discard makes the next opening read persisted state', {timeoutMs: 20000}, async ($, on) => {
   const fixture = setup(on);
   await $.session.start(START);
   await $.command.run(RUN);
@@ -246,6 +248,7 @@ test('reopening focuses the same draft; q discards and the next opening reads pe
     await ui.find({ in: await clientKey(ui), type: 'Text', text: /Colors:\s+off/ }),
   ).toBeDefined();
   await keys(ui, 'q');
+  await ui.press({ key: 'discard-and-close' });
   expect(fixture.calls.some((c) => c.operation === 'apply')).toBe(false);
   await ui.unmount();
   await $.command.run(RUN);
@@ -409,7 +412,15 @@ test('Native save readback reports the changed project binding and keeps the sub
       submitted = request.payload.draft;
       return { value: output('{') };
     }
+    if (request.operation === 'profiles_read') return { value: reply({ version: 1, revision: '2'.repeat(64),
+      profiles: [{ id: 'a', name: 'Scheme A', display: stored.draft.display }, { id: 'b', name: 'Scheme B', display: submitted!.display }],
+      bindings: [{ root: START.cwd, profile_id: 'b' }],
+    }) };
     if (request.operation !== 'read') return next();
+    if (request.payload?.target?.kind === 'profile') {
+      expect(request.payload.target).toEqual({ kind: 'profile', id: 'a' });
+      return { value: reply({ ...stored, configuration: { ...configuration, target: request.payload.target, project_root: null } }) };
+    }
     expect(request.payload).toEqual({ target });
     if (!submitted) return { value: reply({ ...stored, configuration }) };
     return { value: reply({ ...stored, draft: submitted, revision: '1'.repeat(64),
@@ -424,10 +435,27 @@ test('Native save readback reports the changed project binding and keeps the sub
   const before = reads();
   await keys(ui, 's', 'k');
   const body = await visibleText(ui);
-  expect(body).toContain('The save target changed.');
-  expect(body).toContain('Configure Status Line *');
+  expect(body).toContain(t('editor.readback_project_changed', 'en'));
+  expect(body).toContain(t('profiles.detached_target', 'en', { name: 'Scheme A' }));
+  expect(body.replace(/\s+/gu, ' ')).toContain('S/F ' + t('profiles.choose_save_target', 'en'));
   expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(1);
   expect(reads()).toBe(before + 1);
+  expect(previewDraft(fixture)).toEqual(attempted);
+  await keys(ui, 's');
+  const chooser = await visibleText(ui);
+  expect(chooser).toContain(t('profiles.resolve_title', 'en'));
+  expect(chooser).toContain(t('profiles.original_save_unverified', 'en', { name: 'Scheme A' }));
+  expect(chooser).toContain(t('profiles.continue_original', 'en', { name: 'Scheme A' }));
+  expect(chooser).toContain(t('profiles.open_project', 'en', { name: 'Scheme B' }));
+  expect(reads()).toBe(before + 1);
+  await keys(ui, 'return');
+  expect(await visibleText(ui)).toContain(t('profiles.detached_target', 'en', { name: 'Scheme A' }));
+  await keys(ui, 's', 'down', 'return');
+  const returned = await visibleText(ui);
+  expect(returned).toContain('Scheme A');
+  expect(returned).not.toContain(t('editor.readback_project_changed', 'en'));
+  expect(reads()).toBe(before + 2);
+  expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(1);
   expect(previewDraft(fixture)).toEqual(attempted);
   expect(fixture.store.draft).toEqual(stored.draft);
   await ui.unmount();
@@ -468,7 +496,7 @@ test(`a scoped native profile conflict permits ordinary close when inspection ${
     if(request.operation==='read') {
       expect(request.payload.target).toEqual(target);
       if(conflict&&readFails)return {value:output(JSON.stringify({protocol_version:PROTOCOL_VERSION,error:{code:'io_error',message:'Conflict details unavailable'}}),2)};
-      return {value:reply({...readResult(fixture.store.draft,fixture.store.revision),configuration:{target,profile_id:null,profile_name:null,project_root:null,reason:'user',shared_projects:[]}})};
+      return {value:reply({...readResult(fixture.store.draft,fixture.store.revision),configuration:{target,profile_id:null,profile_name:null,project_root:null,reason:'unbound',shared_projects:[]}})};
     }
     if(request.operation==='apply') {applies++;expect(request.payload.target).toEqual(target);return {value:error('profile_conflict')};}
     return next();
@@ -483,7 +511,8 @@ test(`a scoped native profile conflict permits ordinary close when inspection ${
   await keys(ui,'q');expect(JSON.stringify(previewDraft(fixture))).toBe(retained);
   await keys(ui,{key:'_',ctrl:true});expect(previewDraft(fixture).display.use_colors).toBe(true);
   await keys(ui,{key:'r',ctrl:true});expect(JSON.stringify(previewDraft(fixture))).toBe(retained);
-  await keys(ui,'q');expect(fixture.closes).toHaveLength(1);expect(applies).toBe(1);expect(JSON.stringify(fixture.store)).toBe(winner);
+  await keys(ui,'q');expect(fixture.closes).toHaveLength(0);
+  await ui.press({key:'discard-and-close'});expect(fixture.closes).toHaveLength(1);expect(applies).toBe(1);expect(JSON.stringify(fixture.store)).toBe(winner);
   await ui.unmount();
 });
 
@@ -505,6 +534,8 @@ test('Claude preferences are separate, checked per row and retain partial applic
   expect(fixture.store.rows[0]!.value).toBe('light');
   expect(fixture.store.rows[1]!.value).toBe(false);
   await keys(ui, 'q');
+  expect(fixture.closes).toHaveLength(0);
+  await ui.press({ key: 'discard-and-close' });
   expect(fixture.closes).toHaveLength(1);
   await ui.unmount();
 });

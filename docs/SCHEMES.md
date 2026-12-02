@@ -22,13 +22,13 @@ Selecting a scheme or preset produces a candidate. Accept it in the editor, then
 
 ## Quick setup in either editor
 
-In `/statusline-configure-native` or `claude-statusline configure`, press **Ctrl+P** or choose **Settings → Quick setup**. Use Up/Down and Enter to choose a use case. On the appearance page, use Left/Right to adjust a field. Press End and then Enter to activate **Continue to sample**. Tab switches between the main and subagent samples, and PgUp/PgDn scrolls the source requirements. Use the separate [first-use setup](SETUP.md) wizard to review and install Claude integration.
+In `/statusline-configure-native` or `claude-statusline configure`, press **Ctrl+P** or choose **Settings → Quick setup**. Up/Down highlights a use case while the preview shows the draft you brought in. Press Enter to generate the candidate for that use case. On the appearance page, use Left/Right to adjust a field. Press End and then Enter to activate **Continue to sample**. Tab switches between the main and subagent samples, and PgUp/PgDn scrolls the source requirements. Use the separate [first-use setup](SETUP.md) wizard to review and install Claude integration.
 
 On the review page, choose an action.
 
 - **Continue editing this draft** accepts the candidate as the current draft.
 - **Save this draft** saves to the current target with the revision check, backup and transaction. Review of a shared profile shows the count and paths of bound projects.
-- **Save as a named copy** keeps the original unsaved draft and saves a separate profile.
+- **Save as a named copy** writes the reviewed candidate to a separate profile and keeps the original draft in the editor. The result identifies the written copy and any earlier display changes you still have to save.
 
 Backspace returns one step. Ctrl+G cancels and keeps the draft from before Quick setup. Esc also cancels in the external editor. Choosing a preset or scheme preserves existing collector preferences and the subagent enablement switch; subagent row contents are rebuilt from the selected preset or scheme. An explicit interface language change saves immediately, output language saves with the display draft, and Claude preferences use their separate Apply action.
 

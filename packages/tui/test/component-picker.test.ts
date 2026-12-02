@@ -132,7 +132,9 @@ test('terminal catalog requires explicit selection and toggles only the focused 
         assert.match(screen(), /Component instances/u);
         assert.match(screen(), /\[x\]  \(1\) 同名👩🏽‍💻/u);
         assert.match(screen(), /\[ \]  \(2\) 同名👩🏽‍💻/u);
-        assert.match(screen(), /Preview \(sample data\)/u);
+        const sample = [t('preview.subject.draft', 'en'), t('preview.scope.' + scope, 'en'),
+            t('preview.scenario.normal', 'en'), `${dimensions(64, 18).preview.innerWidth}c`].join(' · ');
+        assert.ok(screen().includes(sample));
         assert.match(screen(), /↑↓ select/u);
         assert.match(screen(), /Ctrl\+G\/Esc back/u);
         assert.doesNotMatch(screen(), /Enter\/Space|Search \[/u);
@@ -164,6 +166,11 @@ test('terminal catalog requires explicit selection and toggles only the focused 
         key('g', true);
         assert.deepEqual(e.listContext(scope), { category: 'model', search: type, selected: copy });
         assert.equal(e.history.undo.length, history + 2);
+        key('v', true);
+        assert.equal(e.previewScenario, 'warning');
+        assert.ok(screen().includes(t('preview.scenario.warning', 'en')));
+        assert.equal(e.selected[scope], copy);
+        assert.deepEqual(copies(), before);
     }
 });
 
@@ -224,15 +231,20 @@ test('terminal catalog inherits filters and keeps them separate during continuou
     state.key({ key: 'home' });
     for (let index = 0; index < e.categories('main').indexOf('model'); index++) state.key({ key: 'down' });
     state.key({ key: 'return' });
+    const categoryCounts = t('composition.category_counts', 'en', { configured: 1, unconfigured: 4 });
+    const matchCounts = (count: number, enabled: number) => t('composition.match_counts', 'en', { count, enabled });
+    assert.ok(plain(state).join('\n').includes(categoryCounts));
     state.search('model-with-effort');
     const original = e.listContext('main');
     let output = plain(state).join('\n');
-    assert.match(output, /Configured 1 · Unconfigured 4/u);
+    assert.ok(output.includes(matchCounts(1, 1)));
+    assert.ok(!output.includes(categoryCounts));
     assert.match(output, /Ctrl\+A\/D\/X add\/copy\/rm/u);
     assert.match(output, /Ctrl\+G clear/u);
 
     ctrl('a');
     assert.deepEqual([e.listContext('main').category, e.listContext('main').search], ['model', 'model-with-effort']);
+    assert.ok(plain(state).join('\n').includes(matchCounts(1, 1)));
     ctrl('u');
     assert.equal(e.listContext('main').search, '');
     assert.match(plain(state).join('\n'), /Enabled types 1\/5/u);
@@ -249,6 +261,7 @@ test('terminal catalog inherits filters and keeps them separate during continuou
     state.key({ key: '/' });
     state.key({ key: 'no-catalog-row-zxq', text: true });
     assert.equal(e.listContext('main').selected, '');
+    assert.ok(plain(state).join('\n').includes(matchCounts(0, 0)));
     ctrl('g');
     assert.equal(e.adding, true);
     assert.equal(e.listContext('main').selected, 'fast-mode');

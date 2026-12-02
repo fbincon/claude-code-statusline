@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing';
-import { START, RUN, PANE, setup, keys, reply, sample, selectedSetting, selectSetting, visibleText } from '../fixtures.ts';
+import { START, RUN, PANE, setup, keys, reply, sample, selectedSetting, selectSetting, visibleText, presentation } from '../fixtures.ts';
 import { copyDraft } from '../../lib/editor/draft.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { PRESETS } from '../../lib/generated-contracts.ts';
@@ -32,6 +32,48 @@ test('quick setup preserves a dirty draft on cancel, previews its candidate and 
   expect(f.store.draft.display.theme).toBe('dark');
   expect(f.calls.filter(c=>c.operation==='apply').at(-1)!.payload.expected_revision).toBe('1'.repeat(64));
   expect(f.configCalls).toEqual([]);await ui.unmount();
+});
+
+test('quick setup shows the chosen preset at 32×12 and exposes a long name through the visible scroll keys', { timeoutMs: 20000 }, async ($, on) => {
+  const f = setup(on);
+  const before = JSON.stringify(f.store.draft);
+  f.behavior.process = (request, next) => {
+    if (request.operation === 'preset') {
+      const draft = copyDraft(request.payload.draft);
+      draft.display.theme = 'dark';
+      return { value: reply({ draft }) };
+    }
+    if (request.operation === 'preview') {
+      const value = request.payload.draft.display.theme === 'dark' ? 'CANDIDATE' : 'OPENING';
+      return { value: reply({ ...sample(value), scenario: request.payload.scenario }) };
+    }
+    return next();
+  };
+  const pane = { ...PANE, viewport: { columns: 160, rows: 50 }, props: { ...PANE.props, bodyColumns: 32, scroll: { offset: 0, bodyRows: 12 } } };
+  await $.session.start(START);
+  await $.command.run(RUN);
+  const ui = await $.ui.mount(pane);
+  const projected = await presentation(ui);
+  expect([projected.displayColumns, projected.displayRows]).toEqual([32, 12]);
+  await keys(ui, { key: 'v', ctrl: true }, { key: 'p', ctrl: true }, 'down');
+  expect(await visibleText(ui)).toContain('Opening Main Warning 32c');
+  expect(await visibleText(ui)).toContain('OPENING');
+  await keys(ui, 'return');
+  expect(await visibleText(ui)).toContain(t('quick.purpose.minimal', 'en'));
+  expect(await visibleText(ui)).toContain('Preset Main Warning 32c');
+  expect(await visibleText(ui)).toContain('CANDIDATE');
+  await keys(ui, 'backspace', 'home');
+  const daily = PRESETS.findIndex(preset => preset.id === 'daily-development');
+  await keys(ui, ...Array<string>(daily).fill('down'), 'return');
+  const tail = 'compact scheme';
+  expect(await visibleText(ui)).toContain('PgUp/PgDn');
+  for (let page = 0; page < 16 && !(await visibleText(ui)).includes(tail); page++) await keys(ui, 'pagedown');
+  expect(await visibleText(ui)).toContain(tail);
+  await keys(ui, { key: 'g', ctrl: true });
+  expect(await visibleText(ui)).toContain('OPENING');
+  expect(f.calls.some(call => call.operation === 'apply' || call.operation === 'profiles_apply')).toBe(false);
+  expect(JSON.stringify(f.store.draft)).toBe(before);
+  await ui.unmount();
 });
 
 test('native text editing preserves graphemes and suffixes and bulk text cannot execute commands', {timeoutMs:20000}, async ($,on)=>{

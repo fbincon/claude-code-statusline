@@ -72,6 +72,26 @@ test('group and color paging preserve existing color apply bindings even when bo
     }
 });
 
+test('shortcut settings expose the active and pending color paging keys on both surfaces', () => {
+    for (const surface of ['terminal', 'native'] as const) for (const language of ['en', 'zh-CN'] as const) {
+        const keys = new EditorShortcuts(surface);
+        keys.snapshot.bindings = { 'apply-color': 'Ctrl+N' };
+        keys.open();
+        keys.key({ key: '/' }, language, 32, 12);
+        keys.key({ key: 'Ctrl+P', paste: true }, language, 32, 12);
+        keys.key({ key: 'return' }, language, 32, 12);
+        keys.key({ key: 'end' }, language, 32, 12);
+        assert.equal(keys.panel!.selected, 'preview-row');
+        const active = { general: 'Ctrl+N', colors: 'Ctrl+P' };
+        assert(panelText(keys, language).includes(t('shortcuts.preview-row-context', language, active)));
+        keys.panel!.draft['apply-color'] = 'J';
+        assert(panelText(keys, language).includes(t('shortcuts.preview-row-context-active', language, active)));
+        assert(panelText(keys, language).includes(t('shortcuts.preview-row-context-pending', language, { ...active, colors: 'Ctrl+N' })));
+        assert.equal(keys.action('colors', { key: 'p', ctrl: true }), 'preview-row');
+        assert.equal(keys.action('colors', { key: 'n', ctrl: true }), 'apply-color');
+    }
+});
+
 test('terminal Settings reserve Enter and use the active save binding', () => {
     const remapped = { save: 'Z' };
     for (const context of ['settings', 'numeric-settings', 'refresh-settings'] as const) {

@@ -1,8 +1,9 @@
 import { expect, test } from 'claude-code/testing';
 import { setup, START, RUN, PANE, reply, keys, output, presentation, visibleText } from '../fixtures.ts';
+import { PROTOCOL_VERSION } from '../../lib/generated-contracts.ts';
 import type { SourceDefinition, SourceInspection, SourceJob, SourcesResult } from '../../lib/generated-contracts.ts';
 import { wrapEditorLine } from '../../lib/editor/hints.ts';
-import { t } from '../../lib/i18n/index.ts';
+import { t, text } from '../../lib/i18n/index.ts';
 import { contentColumns } from '../../ui/layout.ts';
 
 const context = { project: null, session: null, agent: null, branch: null, head: null };
@@ -16,6 +17,70 @@ const library: SourcesResult = {
 };
 const back = { key: 'g', ctrl: true } as const;
 const open = { key: 'y', ctrl: true } as const;
+
+for (const [language, columns, rows] of [['en', 32, 12], ['zh-CN', 72, 26]] as const) {
+  test(`source conflict keeps typing and offers a read-only recovery at ${columns}x${rows} ${language}`, { timeoutMs: 20000 }, async ($, on) => {
+    const f = setup(on);
+    f.store.uiLanguage = language;
+    f.store.shortcuts = { schema_version: 1, bindings: { 'reload-sources': 'J', 'save-source': 'Ctrl+B' },
+      revision: '2'.repeat(64), warning: null };
+    const changed: SourceDefinition = { ...local, revision: 'r2', settings: { ...local.settings, path: '/disk.json', unit: 'ms' } };
+    const latest = { ...library, sources: [changed], revision: '3'.repeat(64) };
+    let current = library;
+    const localization = text('sources.error.conflict');
+    f.behavior.process = (request, next) => {
+      if (request.operation === 'sources_read') return { value: reply(current) };
+      if (request.operation === 'source_context') return { value: reply(context) };
+      if (request.operation === 'source_inspect') return { value: reply(report(null)) };
+      if (request.operation === 'source_draft') return { value: reply({ revision: 'pins' }) };
+      if (request.operation === 'sources_apply') {
+        if (request.payload.expected_revision !== current.revision)
+          return { value: output(JSON.stringify({ protocol_version: PROTOCOL_VERSION,
+            error: { code: 'conflict', message: localization.fallback, localization } }), 2) };
+        expect(request.payload.id).toBe(local.id);
+        expect(request.payload.source.settings.path).toBe('/typed.json');
+        expect(request.payload.source.settings.unit).toBe('ms');
+        current = { ...current, revision: '4'.repeat(64) };
+        return { value: reply({ ...current, backup_dir: null }) };
+      }
+      return next();
+    };
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount({ ...PANE, viewport: { columns: 160, rows: 50 },
+      props: { ...PANE.props, bodyColumns: columns, scroll: { offset: 0, bodyRows: rows } } });
+    const save = { key: 'b', ctrl: true } as const;
+    const reads = () => f.calls.filter(call => call.operation === 'sources_read').length;
+    const writes = () => f.calls.filter(call => call.operation === 'sources_apply').length;
+    const condensed = (value: string) => value.replace(/\s+/gu, '');
+    const screen = async () => condensed(await visibleText(ui));
+    const label = (key: string) => condensed(t(key, language));
+    await keys(ui, open, 'return', 'end', 'up', 'up', 'return', { key: 'u', ctrl: true }, '/typed.json');
+    expect(await screen()).toContain('/typed.json');
+    current = latest;
+    await keys(ui, save, save);
+    expect(writes()).toBe(1);
+    expect(await screen()).toContain(label('sources.form_conflict_title'));
+    expect(await screen()).toContain(label('sources.form_conflict_waiting'));
+    expect(await screen()).toMatch(new RegExp('J(?:' + label('sources.form_read') + '|' + label('ui.hints.reload') + ')', 'i'));
+    const before = reads();
+    await keys(ui, 'r');
+    expect(reads()).toBe(before);
+    await keys(ui, 'j');
+    expect(reads()).toBe(before + 1);
+    expect(await screen()).toContain(label('sources.form_conflict_changed'));
+    await keys(ui, back);
+    expect(await screen()).toContain('Enter' + label('sources.form_keep'));
+    await keys(ui, 'return', 'return');
+    expect(writes()).toBe(1);
+    expect(await screen()).toContain('/typed.json');
+    await keys(ui, save);
+    expect(writes()).toBe(2);
+    expect(current.revision).toBe('4'.repeat(64));
+    expect(f.calls.filter(call => call.operation === 'apply')).toHaveLength(0);
+    await ui.unmount();
+  });
+}
 
 function report(job: SourceJob | null): SourceInspection {
   const completed = job?.state === 'completed';

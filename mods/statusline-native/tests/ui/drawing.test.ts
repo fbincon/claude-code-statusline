@@ -15,8 +15,8 @@ import { editorLayout, editorShortcuts } from '../../ui/client/help.ts';
 import { shortcutRows, shortcutSpans } from '../../ui/components/shortcuts.ts';
 import { description, readResult, sample } from '../fixtures.ts';
 import { createReview } from '../../lib/editor/import-review.ts';
-import { explanationRows } from '../../lib/editor/explanation.ts';
 import { guidanceRows } from '../../lib/editor/guidance.ts';
+import { componentDetailPage } from '../../lib/editor/component-detail.ts';
 import { openQuick, receivePreset } from '../../lib/editor/quick-setup.ts';
 import type { CatalogItem } from '../../lib/generated-contracts.ts';
 import { SEARCH_CATALOG } from '../generated-search-fixtures.ts';
@@ -29,8 +29,13 @@ function view(): View {
     message: '', busy: '', uncertain: false };
 }
 function text(node: Node | string): string { return typeof node === 'string' ? node : node.children.map(text).join(''); }
+function keyedRegion(tree: Node, key: string): Node {
+  const region = tree.children.find((child): child is Node => typeof child !== 'string' && child.props.key === key);
+  expect(region).toBeDefined();
+  return region!;
+}
 function detailNodes(tree: Node, framed: boolean): Node[] {
-  const section = tree.children[3] as Node;
+  const section = tree.children.find(child => typeof child !== 'string' && child.props.key === 'content-region') as Node;
   const body = section.children[1] as Node;
   return (body.children[Number(framed)] as Node).children as Node[];
 }
@@ -95,6 +100,11 @@ test('Native compact Quick setup, groups and layout show the action for the sele
     expect(e.draft.display.layout.mode).toBe('explicit');
     expect(e.baseline.draft.display.layout.mode).toBe('auto');
     expect(e.history.undo.length).toBe(1);
+    e.setting = 'layout.mode';
+    key('right');
+    expect(screen()).toContain(t('layout.review_auto_title', language));
+    key('g', true);
+    expect(e.draft.display.layout.mode).toBe('explicit');
   }
 });
 
@@ -109,9 +119,10 @@ test('all editor pages fit the viewport and frame titles stay on its top edge', 
       const lines = render(tree);
       expect(lines).toHaveLength(rows!);
       const geometry = editorLayout(state, columns!, rows!);
-      expect(lines[3]!.includes(geometry.framed ? '╭─' : '─')).toBe(true);
-      expect(lines[3 + geometry.bodyHeight]!.includes('Preview')).toBe(true);
-      if (geometry.framed) expect(lines[4]!.includes(page === 'main' || page === 'subagents' ? 'Filter:' : 'OPTION')).toBe(true);
+      const start = 2 + Number(geometry.showTabs) + Number(!!geometry.retainedTarget);
+      expect(lines[start]!.startsWith(geometry.framed ? '╭─' : '─')).toBe(true);
+      expect(lines[start + geometry.bodyHeight]).toBe(render(keyedRegion(tree, 'preview-region'))[0]);
+      if (geometry.framed) expect(lines[start + 1]!.includes(page === 'main' || page === 'subagents' ? 'Filter:' : 'OPTION')).toBe(true);
     }
   }
 });
@@ -149,8 +160,8 @@ test('capacity notice survives a long page title and another notice at minimum s
   state.error = 'Retained save result';
   state.preview = {sample: true, main: [[{text: 'Visible sample', foreground: null, background: null, bold: false}]], subagents: []};
   const lines = render(draw(elements, state, 32, 12, t('native.capacity.reduced', 'en', {columns: 32, rows: 12})) as unknown as Node);
-  expect(lines[3]).toContain('View limited to 32×12');
-  expect(lines[2]).toContain('Retained save result');
+  expect(lines.some(line => line.includes('View limited to 32×12'))).toBe(true);
+  expect(lines.some(line => line.includes('Retained save result'))).toBe(true);
   expect(lines.join('\n')).toContain('Visible sample');
   expect(lines[lines.length - 1]!.trim().length > 0).toBe(true);
   expect(JSON.stringify(state.editor!.draft)).toBe(before);
@@ -220,7 +231,7 @@ test('static guidance scrolls and returns to the item form without applying chan
       expect(heading.props.backgroundColor).toBe(scope.props.backgroundColor);
     }
     handleKey(state, {key:'end'}, columns, rows);
-    const end = Math.max(0, detailRows.length - capacity);
+    const end = componentDetailPage(e, language, contentColumns(columns, rows), capacity, 'end').start;
     expect(e.guidanceScroll).toBe(end);
     const lastPage = draw(elements, state, columns, rows) as unknown as Node;
     render(lastPage);
@@ -281,8 +292,7 @@ test('configuration explanation styles its rows and pages by the current pane si
   const compact = render(draw(elements, state, ...small) as unknown as Node);
   expect(compact.some(row => row.includes(label))).toBe(true);
   const end = (columns: number, rows: number) => {
-    const total = explanationRows(e, language, contentColumns(columns, rows)).length;
-    return Math.max(0, total - Math.max(1, editorLayout(state, columns, rows).bodyRows - 1));
+    return componentDetailPage(e, language, contentColumns(columns, rows), editorLayout(state, columns, rows).bodyRows - 1, 'end').start;
   };
   handleKey(state, {key:'end'}, ...small);
   const smallEnd = end(...small);
@@ -298,7 +308,7 @@ test('configuration explanation styles its rows and pages by the current pane si
   expect(explanation.scroll).toBe(Math.max(0, Math.min(smallEnd, end(...large)) - 1));
   handleKey(state, {key:'home'}, ...small);
   handleKey(state, {key:'pagedown'}, ...small);
-  expect(explanation.scroll).toBe(Math.min(smallEnd, Math.max(1, editorLayout(state, ...small).bodyRows - 1)));
+  expect(explanation.scroll).toBe(Math.min(smallEnd, Math.max(1, editorLayout(state, ...small).bodyRows - 3)));
   handleKey(state, {key:'pageup'}, ...small);
   expect(explanation.scroll).toBe(0);
   handleKey(state, {key:'g', ctrl:true}, ...small);
@@ -583,7 +593,7 @@ test('filtered views retain their controls, selected row and real preview at the
   }
 });
 
-test('32×12 keeps save, finish, discard and separate apply legible when a preset or host notice is clipped', () => {
+test('32×12 keeps save, finish, close and separate apply legible when a preset or host notice is clipped', () => {
   for (const language of LANGUAGES) {
     const state = view(), e = state.editor!;
     state.language = language;
@@ -599,7 +609,7 @@ test('32×12 keeps save, finish, discard and separate apply legible when a prese
       const screen = render(draw(elements, state, 32, 12) as unknown as Node).join('\n');
       expect(screen).toContain('Q ' + t('ui.hints.save', language));
       expect(screen).toContain('Ctrl+Q ' + t('ui.hints.finish', language));
-      expect(screen).toContain('Ctrl+S ' + t('ui.hints.discard', language));
+      expect(screen).toContain('Ctrl+S ' + t('ui.hints.close', language));
       if (advanced) expect(screen).toContain('Ctrl+A ' + t('ui.hints.apply', language));
     }
   }
@@ -682,7 +692,7 @@ test('complete shortcut groups wrap without losing order, styles or Unicode', ()
   expect(shortcutRows(groups, 1)).toEqual([]);
 });
 
-test('footer wrapping retains selection, input and a real sample row at the minimum size', () => {
+test('footer wrapping retains selection, input and the visible sample when the page uses a preview', () => {
   for (const [columns, rows] of [[32, 12], [32, 13], [48, 12], [64, 18], [64, 20], [80, 24], [120, 30], [80, 48]]) {
     for (const mode of ['main', 'subagents', 'settings', 'layout', 'detail', 'search', 'field', 'path', 'numeric', 'busy', 'uncertain']) {
       const state = view(), e = state.editor!;
@@ -702,13 +712,15 @@ test('footer wrapping retains selection, input and a real sample row at the mini
       const tree = draw(elements, state, columns!, rows!) as unknown as Node;
       const lines = render(tree);
       expect(lines).toHaveLength(rows!);
-      expect(3 + geometry.bodyHeight + geometry.previewHeight + geometry.footerRows).toBe(rows);
+      const chrome = 2 + Number(geometry.showTabs) + Number(!!geometry.retainedTarget);
+      expect(chrome + geometry.bodyHeight + geometry.previewHeight + geometry.footerRows).toBe(rows);
       expect(geometry.bodyRows >= 2).toBe(true);
       expect(state.input).toBe(input);
-      const content = text(tree.children[3]!);
+      const content = text(keyedRegion(tree, 'content-region'));
       expect(content).toContain('›');
       if (!e.detail && (e.page === 'main' || e.page === 'subagents')) expect(content).toContain('Filter:');
-      expect(text(tree.children[4]!)).toContain(e.page === 'subagents' ? 'sample agent' : 'sample one');
+      if (geometry.previewHeight) expect(text(keyedRegion(tree, 'preview-region'))).toContain(e.page === 'subagents' ? 'sample agent' : 'sample one');
+      else expect(mode).toBe('settings');
       const hints = geometry.footer.flat();
       if (state.input) expect(hints.some((hint) => hint.key === 'Ctrl+G')).toBe(true);
       else if (!state.busy && !state.uncertain) {

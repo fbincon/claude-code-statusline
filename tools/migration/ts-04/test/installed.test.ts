@@ -2,6 +2,7 @@ import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { VERSION } from '@fbincon/statusline-core/release';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
+import { t } from '@fbincon/statusline-core/i18n/messages';
 import { strip } from '@fbincon/statusline-core/rendering/layout';
 import { before, after } from 'node:test';
 import { admitInstalledCommand } from '../../../acceptance/installed-admission.js';
@@ -731,7 +732,7 @@ test('installed external editor saves and cancels in a real native terminal', { 
         else {
             const p = openPty(config, 100, 30, pathEnv, 'en', { executable: installed.node, args: [installed.entry, '--language', 'en', 'configure', '--config-dir', config] });
             try {
-                const journey = installedEditorJourney(config, choice);
+                const journey = installedEditorJourney(config, choice, t('preview.subject.draft', 'en'));
                 while (!journey.complete) {
                     let keys: string | null = null;
                     await p.wait(value => { keys = journey.next(value); return keys !== null; });
@@ -746,12 +747,12 @@ test('installed external editor saves and cancels in a real native terminal', { 
                 await p.close();
             }
         }
-        assert.ok(output.includes('Preview (sample data)'));
+        assert.ok(strip(output).includes(t('preview.subject.draft', 'en')));
         assert.ok(output.includes('\x1b[?1049l'));
         const capture = new Capture(columns, rows);
         capture.feed(output);
         const lastFrame = (capture.lastAlternate ?? capture.buffer).map(row => row.map(cell => cell.data).join('')).join('\n');
-        assert.ok(lastFrame.includes(choice === 'cancel' ? 'Discard unsaved configuration changes?' : 'Preview (sample data)'));
+        assert.ok(lastFrame.includes(choice === 'cancel' ? 'Discard unsaved configuration changes?' : t('preview.subject.draft', 'en')));
         if (choice !== 'cancel') {
             const expected = defaultDisplay();
             expected.instances.find(item => item.id === 'model-with-effort')!.enabled = choice === 'restore';

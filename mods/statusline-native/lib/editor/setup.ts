@@ -5,12 +5,15 @@ import { LANGUAGES, type Language, type LocalizedText } from '../i18n/index.ts';
 import { copyDraft } from './draft.ts';
 import { openQuick, quickKey, receivePreset, type QuickSetup, type QuickViewport } from './quick-setup.ts';
 
+export type SetupConnection = 'absent' | 'owned' | 'foreign' | 'unknown';
+
 export interface SetupFacts {
     checks: { level: 'OK' | 'WARN' | 'ERROR'; message: string | LocalizedText }[];
     resources: string[];
     notes: LocalizedText[];
     draft: Draft | null;
     hasDisplay: boolean;
+    connection: SetupConnection;
     canSave: boolean;
     canIntegrate: boolean;
 }

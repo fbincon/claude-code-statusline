@@ -108,9 +108,9 @@ copying a component does not duplicate transcript scans, Git calls or usage tota
 
 ## Component groups
 
-Open **Component groups** in Settings or press **Ctrl+B** in either editor. On the Scope row, Enter or Left/Right switches between the main line and the subagent template. Choose **Create group** and set the first and last members and the primary metric. Enter on **Apply to draft** accepts the group edit into the display draft. Return to the main editor and use the display Save to keep it. Cancel the form to return to the previous draft.
+Open **Component groups** in Settings or press **Ctrl+B** in either editor. On the Scope row, Enter or Left/Right switches between the main line and the subagent template. **Create group** becomes available when the scope has consecutive eligible members and a primary metric. If it is unavailable, use the indicated component list to add or arrange members. In the form, set the first and last members and the primary metric. Enter on **Apply to draft** accepts the group edit. Return to the main editor and use the display Save to keep it. Cancel the form to retain the previous draft.
 
-Groups contain at least two consecutive instances in one scope; explicit layouts must place the whole group on one explicit row. They cannot overlap, nest or contain a spacer. Decorations follow the primary's final visibility by default, including layout omission; other metrics retain their own conditions. If linked visibility is turned off, decoration remains independent. Auto layout keeps the group on one row and trims decoration/secondary metrics before its primary. A group's omission priority is its primary's priority.
+Groups contain at least two consecutive ungrouped instances in one scope, excluding flexible spaces. In an explicit main layout, all members share one row. At least one eligible member is a metric that can be primary. In group actions, open the members view to see their complete names before editing or removing a group. Decorations follow the primary's final visibility by default, including layout omission. Other metrics retain their own conditions. If linked visibility is turned off, decoration remains independent. Auto layout keeps the group on one row and trims decoration/secondary metrics before its primary. A group's omission priority is its primary's priority.
 
 In the Main and Subagents lists, Left and Right swap the selected component with its neighbor. Selecting any group member moves the whole group. A neighboring group also moves as a whole, preserving its member order. Across an explicit row boundary, the two components or groups trade rows and the number of rows stays the same. For example, moving `A` right in `X A │ [B C] D` gives `X [B C] │ A D`, where `[B C]` is a group.
 
@@ -131,12 +131,13 @@ Replace uppercase placeholders with IDs from `config instance main list`. `subag
 
 ## Align corresponding columns across main rows
 
-In **Layout → Align explicit main rows**, create a relationship, then select one
-component or whole group per participating row for each column. Use Left/Right
-to choose, **Add column** for another column and **Apply to draft** to accept the
-relationship. The usual Save persists it. Cancel leaves the previous draft
-unchanged. The selectors show stable IDs so repeated component types remain
-independent.
+Open **Layout → Align explicit main rows**. To create a relationship, first
+set explicit layout and add at least two main rows with eligible units on the
+same side. Select one component or whole group per participating row for each
+column. Use Left/Right to choose, **Add column** for another column and
+**Apply to draft** to accept the relationship. The usual Save persists it.
+Select an existing relationship to see its rows and members before editing or
+removing it. Open the details to read full names and IDs.
 
 Each column requires at least two distinct explicit main rows. A row contributes
 at most one unit to a column, and columns follow the same physical order in each

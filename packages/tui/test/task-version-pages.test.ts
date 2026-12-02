@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import type { ReadStream, WriteStream } from 'node:tty';
 import { LANGUAGES, t } from '@fbincon/statusline-core/i18n/messages';
-import type { PackageReviewJob, PackageStatus, SourceContext, SourceJob, TaskDetails } from '@fbincon/statusline-core/contracts/ui';
+import type { PackageReviewJob, PackageReviewRequest, PackageStatus, SourceContext, SourceJob, TaskDetails } from '@fbincon/statusline-core/contracts/ui';
 import { packageManager } from '@fbincon/statusline-core/editor/package-manager';
 import { packageView } from '@fbincon/statusline-core/editor/package-view';
 import { openSources } from '@fbincon/statusline-core/editor/source-manager';
@@ -76,7 +76,7 @@ test('embedded reports use the preview space and return to the same settings row
         assert.equal(layout.report.y, 2);
         assert.equal(layout.report.innerHeight, layout.content.innerHeight + layout.preview.height + 2);
         assert.equal(layout.report.y + layout.report.height, layout.actionsY);
-        assert(!screen.some(line => line.includes(t('ui.drawing.preview_sample_data', 'en'))));
+        assert(!screen.some(line => line.includes(t('preview.subject.draft', 'en'))));
         assert(!screen.some(line => line.includes('👩🏽‍💻')));
         assert.equal(view.capacity, layout.report.innerHeight - 1 - 3);
         assert.equal(start, state.scroll.settings);
@@ -223,6 +223,55 @@ test('external version navigation shows the current controls and returns to the 
     assert.equal(editor.setting, 'package-management');
     assert.equal(JSON.stringify(editor.draft), originalDraft);
     assert.deepEqual(calls, ['package_status']);
+});
+
+test('external terminal draws the software review identity while the start request is pending', { timeout: 5000 }, async () => {
+    const state = fixture(), view = state.editor.packages = packageManager();
+    const prefix = '/fixture/install';
+    view.status = { version: 1, backend_version: 'test', captured_at: report.captured_at, revision: 'a'.repeat(64),
+        prefix, entry: prefix + '/entry.js', config_dir: '/fixture/config', current: '3.17.0', previous: '3.16.0',
+        channel: 'latest', node_version: '24.21.0', host: '2.1.334', compatible: true, reasons: [],
+        pending: null, history: [], offset: 0, total: 0 };
+    view.target = '3.18.0';
+    view.selected = 'check';
+    view.effect = null;
+    const input = Object.assign(new PassThrough(), {
+        isTTY: true, isRaw: false, setRawMode(raw: boolean) { this.isRaw = raw; return this; },
+    });
+    const output = Object.assign(new PassThrough(), { isTTY: true, columns: 64, rows: 18 });
+    let screen = '';
+    output.on('data', bytes => { screen += String(bytes).replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu, ''); });
+    let submitted: PackageReviewRequest | undefined;
+    let accept!: () => void, ready!: () => void;
+    const acknowledged = new Promise<void>(resolve => { accept = resolve; });
+    const started = new Promise<void>(resolve => { ready = resolve; });
+    const backend = { async request(operation: string, payload: { request?: PackageReviewRequest }) {
+        if (operation === 'package_review_cancel') return { ...reviewing, state: 'cancelled' };
+        assert.equal(operation, 'package_review_start');
+        submitted = payload.request;
+        ready();
+        await acknowledged;
+        return { ...reviewing, request: submitted!, state: 'failed', error: 'registry' };
+    } } as Backend;
+    const run = new Session(state, backend).run({
+        term: 'xterm', input: input as unknown as ReadStream, output: output as unknown as WriteStream,
+    }, 0);
+    try {
+        await new Promise(resolve => setImmediate(resolve));
+        input.write('\r');
+        await started;
+        assert.equal(submitted?.prefix, prefix);
+        assert.equal(submitted?.target, '3.18.0');
+        assert(screen.includes(t('package.ui.state_starting', 'en')));
+        assert(screen.includes(t('package.ui.request_action.check', 'en')));
+        assert(screen.includes(t('package.ui.target', 'en', { value: '3.18.0' })));
+        assert(screen.includes(t('package.ui.request_prefix', 'en', { value: prefix })));
+    } finally {
+        accept();
+        input.end();
+        await run;
+        output.destroy();
+    }
 });
 
 test('standalone paging uses the current terminal size for every key in a decoded chunk', async () => {

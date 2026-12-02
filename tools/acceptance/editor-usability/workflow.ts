@@ -33,17 +33,21 @@ export async function workflowJourney(j: EditorJourney): Promise<void> {
     const displayPath = join(j.config, 'claude-statusline.json');
     const profilePath = join(j.config, 'claude-statusline-profiles.json');
     const displayBefore = snapshot(displayPath);
+    const reportText = (screen: string) => (j.external ? screen
+        : screen.split('\n').map(row => /│([^│]*)│\s*$/u.exec(row)?.[1] ?? '').join('\n')).replace(/[│\s]/gu, '');
     if (j.external) j.resize(64, 18);
 
     const catalogKey = j.external ? 'Ctrl+A' : 'A';
     const query = 'zz-audit-miss';
     await j.key('/', 'start a component filter');
     await j.key(query, 'type a filter with no configured matches');
-    await captureWhen(j, 'search-while-typing', tr('catalog.search.confirm_catalog', { enter: 'Enter', key: catalogKey }));
+    await captureWhen(j, 'search-while-typing', tr('catalog.search.confirm_catalog', { enter: 'Tab', key: catalogKey }),
+        tr('composition.match_counts', { count: 0, enabled: 0 }));
     await j.key('a', 'keep ordinary letters in the search field');
     await j.until(screen => screen.includes(query + 'a'), 'the ordinary A remained filter text');
-    await j.key(enter, 'confirm the filter');
-    await captureWhen(j, 'search-confirmed', tr('catalog.search.open_catalog', { key: catalogKey }));
+    await j.key('\t', 'use the displayed key to reach the filtered results');
+    await captureWhen(j, 'search-confirmed', tr('catalog.search.open_catalog', { key: catalogKey }),
+        tr('composition.match_counts', { count: 0, enabled: 0 }));
     await j.key(j.external ? '\x01' : 'a', 'follow the catalog shortcut on screen');
     await captureWhen(j, 'filtered-catalog', tr('catalog.search.no_types'));
     await j.key(back, 'leave catalog');
@@ -74,7 +78,10 @@ export async function workflowJourney(j: EditorJourney): Promise<void> {
     await j.key(clear, 'clear the export path');
     await j.key(occupied, 'enter the existing isolated file');
     await j.key(enter, 'try exporting without overwriting');
-    await captureWhen(j, 'export-path-error', destination, tr('history.file_exists'));
+    const exportFailure = tr('errors.transfer.export_exists', { path: occupied }).replace(/\s/gu, '');
+    await j.until(screen => reportText(screen).includes(exportFailure), 'export rejects and identifies the full chosen destination');
+    assert(!reportText(j.read()).includes('.statusline-export-'), 'The temporary file is not the export target');
+    j.frame('export-path-error');
     assert.deepEqual(snapshot(occupied), original, 'An existing export target changed');
     await j.key(back, 'return from export path to history');
     await j.key(back, 'return from history to editor');
@@ -91,10 +98,7 @@ export async function workflowJourney(j: EditorJourney): Promise<void> {
     await j.key('audit-binding', 'enter the intended project as a relative path');
     await j.key(enter, 'review save and bind');
     await captureWhen(j, 'profile-confirmation-first-page', tr('profiles.confirm_title.save_bind'), profile);
-    const resolved = (text: string) => {
-        const editor = j.external ? text : text.split('\n').map(row => /│([^│]*)│\s*$/u.exec(row)?.[1] ?? '').join('\n');
-        return editor.replace(/[│\s]/gu, '').includes('/project中文&/audit-binding');
-    };
+    const resolved = (text: string) => reportText(text).includes('/project中文&/audit-binding');
     for (let i = 0; i < 4 && !resolved(j.read()); i++)
         await j.key(pageDown, 'read the reviewed project path');
     await j.until(resolved, 'confirmation shows the resolved project path');

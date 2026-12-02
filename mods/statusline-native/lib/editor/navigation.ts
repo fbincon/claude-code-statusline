@@ -4,13 +4,21 @@ import type { Editor } from './draft.ts';
 import { t, type Language } from '../i18n/index.ts';
 import { hintLine, type EditorLine } from './hints.ts';
 import type { TextKey } from './text-input.ts';
+import { groupMemberRuns } from './groups.ts';
 
 /** File, confirmation and observation pages give the sample space to the current task. */
-export function usesFullEditorBody(editor: Editor): boolean {
+export function usesFullEditorBody(editor: Editor, rows: number): boolean {
     const profilePage = editor.profiles?.page;
-    return Boolean(editor.packages || editor.taskViewer || editor.sources || editor.changeReview?.input ||
-        editor.changeReview?.kind === 'structure' || editor.changeReview?.confirm || editor.reuse?.page === 'path' ||
+    const group = editor.groupManager;
+    const groupGuidance = rows < 20 && group?.page === 'list' && !groupMemberRuns(editor.draft.display, group.scope, null).length;
+    return Boolean(editor.packages || editor.taskViewer || editor.sources || editor.itemInspection || editor.alignmentManager ||
+        groupGuidance || (group && (group.page === 'confirm' || group.detailScroll !== null)) || editor.changeReview?.input ||
+        editor.changeReview?.kind === 'structure' || editor.changeReview?.confirm || (editor.changeReview && rows < 20) || editor.reuse?.page === 'path' ||
         profilePage === 'form' || profilePage === 'confirm' || profilePage === 'dirty' || profilePage === 'target');
+}
+
+export function initialItemSetting(rows: readonly { key: string }[]): string {
+    return ['item:text', 'item:label'].find(key => rows.some(row => row.key === key)) ?? rows[0]?.key ?? '';
 }
 
 export function catalogEmptyLine(editor: Editor, language: Language, editingSearch = false): EditorLine {
@@ -18,6 +26,13 @@ export function catalogEmptyLine(editor: Editor, language: Language, editingSear
     const key = editor.shortcuts.hint('list', 'add-item');
     return editingSearch ? hintLine('catalog.search.confirm_catalog', language, { enter: 'Tab', key })
         : hintLine('catalog.search.open_catalog', language, { key });
+}
+
+export function searchMatchSummary(editor: Editor, scope: Scope, matching: readonly { id: string }[], language: Language): string {
+    const enabled = editor.adding
+        ? new Set([...editor.typeStates(scope)].filter(([, state]) => state.enabled).map(([id]) => id))
+        : new Set(editor.items(scope));
+    return t('composition.match_counts', language, { count: matching.length, enabled: matching.filter(item => enabled.has(item.id)).length });
 }
 
 export function searchDetailsKey(editor: Editor, scope: Scope): string | null {

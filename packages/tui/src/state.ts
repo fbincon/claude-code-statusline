@@ -1,4 +1,4 @@
-import { openChanges, changesKey, stepDraftHistory } from '@fbincon/statusline-core/editor/change-review';
+import { openChanges, changesKey, isDraftHistoryNotice, stepDraftHistory } from '@fbincon/statusline-core/editor/change-review';
 import { openReuse, reuseKey } from '@fbincon/statusline-core/editor/reuse-manager';
 import { packageManager, packageKey } from '@fbincon/statusline-core/editor/package-manager';
 import { packageView } from '@fbincon/statusline-core/editor/package-view';
@@ -11,16 +11,15 @@ import { openGroups, groupsKey } from '@fbincon/statusline-core/editor/group-man
 import { openSources, sourcesKey } from '@fbincon/statusline-core/editor/source-manager';
 import { graphemes } from '@fbincon/statusline-core/unicode/index';
 import { openProfiles, profilesKey } from '@fbincon/statusline-core/editor/profile-manager';
-import { openExplanation, explanationRows } from '@fbincon/statusline-core/editor/explanation';
-import { guidanceRows } from '@fbincon/statusline-core/editor/guidance';
-import { itemDetailWindow } from '@fbincon/statusline-core/editor/item-detail';
-import { pickerInstanceSelection, searchHandoff, usesFullEditorBody } from '@fbincon/statusline-core/editor/navigation';
-import { openQuick, controlQuick } from '@fbincon/statusline-core/editor/quick-setup';
+import { openExplanation } from '@fbincon/statusline-core/editor/explanation';
+import { componentDetailPage, openItemInspection } from '@fbincon/statusline-core/editor/component-detail';
+import { initialItemSetting, pickerInstanceSelection, searchHandoff, usesFullEditorBody } from '@fbincon/statusline-core/editor/navigation';
+import { openQuick, controlQuick, presetDraftResult } from '@fbincon/statusline-core/editor/quick-setup';
 import { inputKey, inputView, textInput, type TextInput } from '@fbincon/statusline-core/editor/text-input';
 import type { EditorLine } from '@fbincon/statusline-core/editor/hints';
-import { Editor, copyDraft, cycleEditorPage, type NumericField, type Page } from '@fbincon/statusline-core/editor/draft';
+import { Editor, copyDraft, cycleEditorPage, SHARED_HOST_SETTINGS_GROUP, type NumericField, type Page } from '@fbincon/statusline-core/editor/draft';
 import { formRows, setFormValue, adjustForm, type FormRow, type SettingRow } from '@fbincon/statusline-core/editor/forms';
-import { acceptImport, navigateReview, reviewShortcutContext } from '@fbincon/statusline-core/editor/import-review';
+import { acceptImport, importReviewCapacity, navigateReview, reviewShortcutContext } from '@fbincon/statusline-core/editor/import-review';
 import { LANGUAGES, LANGUAGE_NAMES, text, t, type Language, type LocalizedText } from '@fbincon/statusline-core/i18n/messages';
 import type { DescribeResult, ReadResult, PreviewResult, Scope } from '@fbincon/statusline-core/contracts/ui';
 import type { Key } from '@fbincon/statusline-core/terminal/key';
@@ -53,7 +52,7 @@ export interface Row extends SettingRow {
 }
 const backspace = (value: string) => graphemes(value).slice(0, -1).join('');
 const printable = (key: Key) => !key.ctrl && !key.meta && [...key.key].length === 1 && !/[\p{Cc}\p{Cs}]/u.test(key.key);
-const groups = ['Appearance', 'Refresh / behavior', 'Git metrics', 'Formatting', 'Risk colors', 'Subagent visibility', 'Presets / portable files', 'Inspection', 'Preview', 'Interface'];
+const groups = ['Appearance', SHARED_HOST_SETTINGS_GROUP, 'Refresh / behavior', 'Git metrics', 'Formatting', 'Risk colors', 'Subagent visibility', 'Presets / portable files', 'Inspection', 'Preview', 'Interface'];
 const listNavigationKeys = new Set(['up', 'down', 'pageup', 'pagedown', 'home', 'end']);
 /** External-editor navigation and drafts. All persistence is supplied by Session. */
 export class State {
@@ -91,10 +90,7 @@ export class State {
         return e.adding ? t(`items.${detail.scope}.${detail.id}.label`, this.language) : e.instanceLabel(detail.scope, detail.id, this.language);
     }
     itemDetailPage(width: number, capacity: number, key?: string) {
-        const { explanation, guidanceScroll, detailItem } = this.editor;
-        const rows = explanation ? explanationRows(this.editor, this.language, width)
-            : detailItem ? guidanceRows(detailItem, this.language, width) : [];
-        return itemDetailWindow(rows, explanation?.scroll ?? guidanceScroll ?? 0, capacity, key);
+        return componentDetailPage(this.editor, this.language, width, capacity, key);
     }
     get modified(): boolean {
         const input = this.input;
@@ -119,9 +115,9 @@ export class State {
             row('palette', 'Palette', d.palette, 'Appearance', 'choice'),
             row('directory-style', 'Directory style', d.directory_style, 'Appearance', 'choice'),
             row('separator-style', 'Separator style', d.separator_style, 'Appearance', 'choice'),
-            row('padding', 'Padding', e.buffers.padding, 'Refresh / behavior', 'integer'),
-            row('refresh_interval', 'Refresh interval', e.buffers.refresh_interval, 'Refresh / behavior', 'integer'),
-            row('vim-indicator', 'Built-in Vim indicator', h.hide_vim_mode_indicator ? 'hide' : 'show', 'Refresh / behavior', 'boolean'),
+            row('padding', 'Padding', e.buffers.padding, SHARED_HOST_SETTINGS_GROUP, 'integer'),
+            row('refresh_interval', 'Refresh interval', e.buffers.refresh_interval, SHARED_HOST_SETTINGS_GROUP, 'integer'),
+            row('vim-indicator', 'Built-in Vim indicator', h.hide_vim_mode_indicator ? 'hide' : 'show', SHARED_HOST_SETTINGS_GROUP, 'boolean'),
             row('scope-labels', 'Scope labels', d.scope_labels, 'Appearance', 'choice'),
             row('custom-subagent-rows', 'Custom subagent rows', d.subagents.enabled ? 'on' : 'off', 'Refresh / behavior', 'boolean'),
             ...fields,
@@ -129,7 +125,7 @@ export class State {
             row('preset-select', 'Preset', e.preset, 'Presets / portable files', 'choice'),
             ...['change-history','reuse-groups','diagnose-file','component-groups', 'sources', 'profiles', 'quick-setup', 'preset-apply', 'import-file', 'export-file'].map(key => row(key, key, '', 'Presets / portable files', 'action')),
             ...['task-details','package-management'].map(key=>row(key,key,'','Inspection','action')),
-            row('ui-language', 'Interface language (saved immediately)', LANGUAGE_NAMES[this.language], 'Interface', 'choice'),
+            row('ui-language', 'UI language', LANGUAGE_NAMES[this.language], 'Interface', 'choice'),
             row('keyboard-shortcuts', t('shortcuts.title', this.language), '', 'Interface', 'action'),
         ];
         return result.sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group));
@@ -236,6 +232,7 @@ export class State {
     key(event: Key, columns = 80, rows = 24): Effect {
         const e = this.editor, k = event.key, ctrl = event.ctrl === true, cancel = !event.paste && !event.text && !event.meta && (k === 'escape' || (ctrl && k === 'g'));
         const size = dimensions(columns, rows), height = this.form ? size.formHeight : size.listHeight;
+        if (isDraftHistoryNotice(this.localized.message)) this.notice('');
         if (ctrl && k === 'c' && !event.paste && !event.text && !event.meta && !e.shortcuts.panel?.capture)
             return 'interrupt';
         if (this.exitChoice !== null) {
@@ -254,13 +251,26 @@ export class State {
             !event.text && !event.paste && !event.meta && !event.overflow) return 'reconcile';
         if (e.saveState === 'pending') return null;
         if (!size.available && !cancel && !(e.shortcuts.panel && shortcutPanelFits(columns, rows))) return null;
-        if (event.overflow) { this.notice(text('input.overflow')); return null; }
+        if (event.overflow && !e.diagnosis?.input) { this.notice(text('input.overflow')); return null; }
         if (e.shortcuts.panel) {
             const viewport = canvasSize(columns, rows);
             return e.shortcuts.key(event, this.language, viewport.columns, viewport.rows, event.shift);
         }
-        const body = usesFullEditorBody(e) ? size.report : size.content;
-        if (e.changeReview) return changesKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
+        const fullBody = usesFullEditorBody(e, rows);
+        const body = fullBody ? size.report : size.content;
+        if (e.itemInspection) {
+            if (cancel) e.itemInspection = null;
+            else if (!ctrl && !event.meta && !event.text && !event.paste && listNavigationKeys.has(k)) {
+                e.itemInspection.scroll = this.itemDetailPage(body.innerWidth, body.innerHeight - 1, k).start;
+            }
+            return null;
+        }
+        if (!this.input && openItemInspection(e, event)) return null;
+        if (e.changeReview) {
+            const result = changesKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
+            if (result === 'adopted' || result === 'target-changed') { this.notice(''); return null; }
+            return result;
+        }
         if (e.reuse) return reuseKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
         // Several decoded keys can arrive before the next terminal draw.
         if (e.packages) {
@@ -282,8 +292,8 @@ export class State {
             if (message) this.notice(message);
             return null;
         }
-        if (e.alignmentManager) return alignmentsKey(e, event);
-        if (e.groupManager) return groupsKey(e, event, this.preview);
+        if (e.alignmentManager) return alignmentsKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
+        if (e.groupManager) return groupsKey(e, event, fullBody ? null : this.preview, this.language, body.innerWidth, body.innerHeight - 1);
         if (e.sources) return sourcesKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
         if (e.profiles) return profilesKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
         if ((event.paste || event.text) && (!this.input || this.input.kind === 'category')) return null;
@@ -293,7 +303,7 @@ export class State {
         if (e.inDraftView) {
             if (action === 'history') { openChanges(e); return null; }
             if (action === 'undo' || action === 'redo') {
-                this.notice(stepDraftHistory(e, action === 'redo'));
+                if (e.saveState === 'idle') this.notice(stepDraftHistory(e, action === 'redo'));
                 return null;
             }
             if (action === 'diagnose') { openDiagnosis(e); return null; }
@@ -311,12 +321,15 @@ export class State {
             return null;
         }
         if (e.quick) {
+            const quick = e.quick;
+            const generation = e.mutationGeneration;
             const effect = controlQuick(e, cancel ? 'cancel' : ctrl || event.meta ? '' : k, {
                 language: this.language, width: size.content.innerWidth, height: size.content.innerHeight - 1,
                 sharedProjects: e.baseline.configuration?.shared_projects,
             });
             if (effect === 'accepted') {
-                this.notice(e.modified ? text('quick.applied', { save: e.shortcuts.hint(this.shortcutContext, 'save') }) : text('review.empty'));
+                this.notice(presetDraftResult(e, text('quick.purpose.' + quick.preset), e.mutationGeneration !== generation,
+                    e.shortcuts.hint(this.shortcutContext, 'save')));
                 return null;
             }
             if (!e.quick || effect === 'transfer') this.notice('');
@@ -332,11 +345,12 @@ export class State {
                 e.review = null;
                 this.notice(text('review.cancelled'));
             } else if (action === 'accept-import') {
-                const result = acceptImport(e);
+                const result = acceptImport(e, () => e.shortcuts.hint(this.shortcutContext, 'save'));
                 if (result) this.notice(result);
             } else if (!event.meta) {
                 this.notice('');
-                navigateReview(e.review, ctrl ? '' : k, this.language, size.content.innerWidth, size.content.innerHeight - 1, action);
+                navigateReview(e.review, ctrl ? '' : k, this.language, size.content.innerWidth,
+                    importReviewCapacity(e.review, size.content.innerHeight - 1), action);
             }
             return null;
         }
@@ -384,7 +398,9 @@ export class State {
                         if (e.acceptNumeric(input.field)) { this.input = null; this.notice(''); }
                     } else if (input.kind === 'path') {
                         if (!input.buffer.trim()) { this.notice(text('native.lib.client.keys.enter_a_file_path')); return null; }
-                        e.path = input.buffer; e.pendingTransfer = input.key === 'import-file' ? 'import' : 'export';
+                        const action = input.key === 'import-file' ? 'import' : 'export';
+                        e.transferPaths[action] = input.buffer;
+                        e.pendingTransfer = action;
                         return 'transfer';
                     } else {
                         const field = this.rows().find(row => row.key === input.key)?.form;
@@ -458,8 +474,7 @@ export class State {
             if ((action === 'item-details' || handoff === 'item-details') && selected) {
                 e.detail = { scope: this.scope, id: selected };
                 this.scroll.detail = 0;
-                const keys = this.rows().map(row => row.key);
-                e.setting = ['item:text', 'item:label'].find(key => keys.includes(key)) ?? keys[0] ?? '';
+                e.setting = initialItemSetting(this.rows());
                 if (e.adding)
                     e.guidanceScroll = 0;
                 return null;
@@ -499,7 +514,7 @@ export class State {
                 return 'transfer';
             }
             else if (row.key === 'import-file' || row.key === 'export-file')
-                this.input = { kind: 'path', key: row.key, buffer: e.path };
+                this.input = { kind: 'path', key: row.key, buffer: e.transferPaths[row.key === 'import-file' ? 'import' : 'export'] };
             else if (row.kind === 'integer' || row.kind === 'text')
                 this.input = { kind: 'field', key: row.key, buffer: row.value, original: row.value };
             else

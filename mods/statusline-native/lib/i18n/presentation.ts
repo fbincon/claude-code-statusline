@@ -37,7 +37,7 @@ function valueLabel(value: string, language: Language) {
 export function settingPresentation(view: View, rows: SettingRow[]): SettingRow[] {
   const language = view.language ?? 'en';
   return rows.map(row => {
-    let label = row.key === 'keyboard-shortcuts' ? text('shortcuts.title') : fieldMessage(row, view);
+    let label = row.key === 'keyboard-shortcuts' ? text('settings.keyboard-shortcuts') : fieldMessage(row, view);
     let group = t(groupKey(row.group), language, {}, row.group);
     let value = ('valueRaw' in row ? itemDecorationValue(row.key, row.valueRaw, language) : undefined) ?? row.value;
     let valueHint = row.valueHint;

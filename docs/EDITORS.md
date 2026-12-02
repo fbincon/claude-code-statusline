@@ -53,7 +53,7 @@ Tab / Shift+Tab changes pages outside input editing. Page changes and resizing r
 
 Display-editing pages show the draft and `Preview (sample data)` in separate regions, using frames at 64×20 and above and compact separators at 64×18–19. Main, Subagents and the component catalog show `ON`, `ITEM` and `DESCRIPTION`, with a single line below the list for the selected component’s catalog example. Settings and forms show `OPTION` and `VALUE`. Data sources, task details, version management and file or configuration confirmations use the full content area where applicable. A file diagnosis shows rendered output in its own area. Tab switches between the report and output when there are rows to read.
 
-Main, Subagents and the component catalog show a labeled **Search** field above the list. Brackets mark the query area. Press the displayed shortcut to edit the query. A reverse-video caret marks focus.
+Main, Subagents and the component catalog show a labeled **Search** field above the list. Brackets mark the query area. Press the displayed shortcut to edit the query. A reverse-video caret marks focus. The filtered counts describe the same matches, including how many of them are enabled.
 
 In both editors, horizontal dividers mark the groups in **Version and installation**. Enter opens the marked actions and the channel chooser. Going back from details, a review or a confirmation restores the originating row. [Package management](PACKAGE_MANAGEMENT.md#review-from-either-editor)
 
@@ -108,7 +108,7 @@ On the **Refresh interval** row, Enter opens the editor with its current value. 
 | Ctrl+F | Choose a category |
 | Ctrl+E / Ctrl+G | Open item details / return from the form or clear list filters |
 | A / D / X | Open the catalog / copy / remove an instance on an item page |
-| S / F / Q | Save and continue / save and finish / discard unsaved display edits and close |
+| S / F / Q | Save and continue / save and finish / close or review unsaved edits before closing |
 | H / A | Expand Claude preferences in Settings / Apply those preferences separately |
 | R / K / V | Discard/reload / check an unknown save outcome / retry sample preview |
 | Esc | Return focus to Claude; use Ctrl+G to cancel Client input |
@@ -148,6 +148,8 @@ Invalid preferences trigger a warning and load the presets. The editors retain u
 
 Rebinding Save replaces its preset keys, and Enter continues to confirm menu choices. Rebinding terminal Close adds the chosen key alongside Esc. See [component search](#find-items-and-inspect-requirements) for using the active Search and item details keys.
 
+The shortcut list shows the effective binding for the color picker when it differs from the general binding. Assigning **Apply color candidate** to **Ctrl+N** makes **Ctrl+P** the next-row key in that picker. The preview footer shows the effective key for the current page.
+
 The tables on this page show presets. After a change, look at the footer or shortcut panel for active bindings. Your terminal and host must deliver the key to the editor for recording and dispatch. The Client cannot distinguish paste that the host delivers as an ordinary single-character key event.
 
 <a id="text-input"></a>
@@ -160,7 +162,9 @@ Deletion preserves complete grapheme clusters. Ctrl+U clears input, Enter accept
 
 Text/search allow 256 Unicode code points and paths 4096. The padding/refresh numeric buffers allow 32; other fields also enforce their own value rules. Oversized or control-containing insertions are rejected with a message, leaving the original value intact. Field input consumes ordinary characters instead of executing letter shortcuts.
 
-Terminal bracketed paste and recognizable Client multi-character text do not execute shortcuts. Client's single-key API has no paste-origin flag: host-split single-character paste cannot reliably be distinguished from typing. Enter a field before pasting. [Unicode and terminal widths](COMPOSITION.md#unicode-text-and-terminal-widths).
+In the terminal editor, focus the field before pasting. Terminal bracketed paste and recognizable Client multi-character text are handled as text. Claude's Client key events have no paste-origin flag for text the host delivers one character at a time. [Unicode and terminal widths](COMPOSITION.md#unicode-text-and-terminal-widths)
+
+In the Client, type the path after focusing its field. On Linux Claude Code 2.1.332 and 2.1.334, bracketed paste can appear in the Claude prompt while the path field is active. Clear any text that arrived in the prompt, then click the editor body to continue. To paste a path, use `claude-statusline configure` and open the corresponding field in the terminal editor.
 
 <a id="find-items-and-inspect-requirements"></a>
 
@@ -177,9 +181,11 @@ If the configured list has no matches while the search field has focus, press Ta
 
 Search matches IDs, names and descriptions in all twelve languages, custom labels and categories in any interface language. Exact matches rank before prefixes, English initials (for example `mwe`), substrings and ordered subsequences. Equal ranks preserve the existing order. Highlighting identifies the match, including an alternate-language snippet when needed.
 
-In the format form, select **Sources and requirements** and press Enter. Start with **Data source and scope** and **When it appears**. Further down, look for possible reasons the value is missing, source field names, verified version requirements and setup or diagnostic commands. The page describes general conditions for the selected component.
+In the format form, select **Sources and requirements** and press Enter. The first screen identifies the component type and its scope. When you open it from a configured instance, it also identifies that instance by its draft name, same-type position and enabled state. From the catalog, check how many instances of that type are configured in the draft. Start with **Data source and scope** and **When it appears**. Scroll for missing-value reasons, source field names, verified version requirements and setup or diagnostic commands.
 
-Scroll with the arrow keys or Page Up/Down. Home and End jump to the beginning and end. Ctrl+G returns to the format form or catalog. Esc also returns in the terminal editor.
+For a Thinking component in the main list, the source heading reads **Main type · Thinking**.
+
+Scroll with the arrow keys or Page Up/Down. Home and End jump to the beginning and end. Scroll to read a long name or the labeled type and instance IDs in full. Ctrl+G returns to the format form or catalog and preserves the selection and draft. Esc also returns in the terminal editor. To keep existing draft changes, return to the editor and use the active Save key there.
 
 <a id="formats-and-layouts"></a>
 
@@ -187,31 +193,33 @@ Scroll with the arrow keys or Page Up/Down. Home and End jump to the beginning a
 
 On Main/Subagents, select a component and press **Ctrl+E** to open its format. On **Label preset** or **Icon preset**, press **←/→** or **Enter** to cycle the built-in options. On **Custom label** or **Custom icon**, press **Enter** to edit and again to accept. A custom value takes priority over its preset. Enter `inherit` to follow the preset, or clear the field and confirm to hide the label or icon. Unicode and ASCII icon presets use built-in characters.
 
-Use **Ctrl+G** to return. **Enter** also opens or accepts integer input for fields such as maximum width. Enter `none` to clear an optional width or limit.
+Use **Ctrl+G** to return. **Enter** also opens or accepts integer input for fields such as maximum width. Enter `none` to clear an optional width or limit. When a name or value is clipped, follow the details key on that page to read it in full. Check the instance position and enabled state when similar names share a prefix.
 
-Layout chooses auto/explicit and sets **New row before** boundaries for all configured main instances, including disabled instances. Starting a row in automatic layout opens a review of the switch to explicit layout. Accept to update the display draft, then Save to apply it. Higher priorities are retained first (default 50) and maximum width counts terminal columns. Reordering keeps row boundaries valid. When explicit rows are too narrow, scope decoration yields to real items, widths shrink and lower-priority items can be hidden. Explicit layout removes empty rows without adding continuation lines. Automatic layout wraps. [Components, groups and alignment](COMPOSITION.md).
+Layout chooses auto/explicit and sets **New row before** boundaries for all configured main instances, including disabled instances. Starting a row in automatic layout opens a review of the switch to explicit layout. Switching explicit multi-row layout to automatic opens a review of the row assignments and any affected alignment. The current draft is retained until you accept the review. Higher priorities are retained first (default 50) and maximum width counts terminal columns. Reordering keeps row boundaries valid. When explicit rows are too narrow, scope decoration yields to real items, widths shrink and lower-priority items can be hidden. Explicit layout removes empty rows without adding continuation lines. Automatic layout wraps. [Components, groups and alignment](COMPOSITION.md).
 
 <a id="presets-import-review-and-export"></a>
 
 ## Presets, import review and export
 
-In Settings, choose a Preset, then activate **Expand selected preset**. It replaces the display draft and remains editable before Save. Ctrl+P opens the guided [Quick setup](SCHEMES.md#editor-quick-setup), which preserves the original draft when cancelled and does not enable collectors.
+In Settings, choose **Preset to expand**, then activate **Expand selected preset**. If it differs, the preset replaces the display draft and remains editable before Save. If it matches the draft, only earlier draft edits may still need saving. Ctrl+P opens [Quick setup](SCHEMES.md#editor-quick-setup), where you choose a use case, generate a candidate and review it before accepting it or writing a named copy.
 
-Import accepts a path and compares the file with the **current unsaved draft**. Sections cover item selection, retained-item order, formatting/overrides, layout, statusline language and host statusline settings. Arrows select sections, Enter expands details, Page Up/Down scrolls and Tab switches Main/Subagents candidate previews. For changes to individual items, check the instance label and ID to distinguish components of the same type. **A accepts only into the draft; saving is separate.** Ctrl+G or Q cancels Client review; Esc or Ctrl+G cancels terminal review.
+Import identifies the file and compares it with the **current unsaved draft**. Check the full or selective mode and the selected settings before accepting. In the field selection list, Space toggles a field and Enter returns to the review. On the review page, Enter expands differences and Tab switches the candidate sample between Main and Subagents. Check the instance label and ID for individual item changes. **A accepts the reviewed candidate into the draft.** Return to the editor and use its Save key to write the display. Ctrl+G or Q cancels the Client review. Esc or Ctrl+G cancels the terminal review.
 
 Invalid input or cancellation retains the previous draft. Acceptance uses the already-read candidate even if the source file changes, and retains the original save revision. Complete import replaces the complete draft. Selective import starts with nothing selected and supports explicit global options, the complete main section and/or the complete subagent section; unselected settings and their local bindings remain unchanged. [Selection and target rules](PROFILES.md#selective-import).
 
-Export writes the current draft, including unsaved edits, to a new portable file without saving settings. Relative paths use the host/terminal working directory; `~` expands to the home directory. Errors retain the draft. Both editors refuse to overwrite an existing export; choose a new path or use the CLI's explicit `--overwrite` option. Portable files exclude interface language, collector switches and independent Claude preferences. [CLI import/export and installation ownership](USER_GUIDE.md#presets-and-portable-configuration).
+Export writes the current draft, including unsaved edits, to a new portable file. It has its own destination field. Relative paths use the host or terminal working directory, and `~` expands to the home directory. If writing fails, the form keeps the destination and shows the error for that path. Choose a new path when the file exists, or use the CLI's explicit `--overwrite` option. Portable files exclude interface language, collector switches and independent Claude preferences. [CLI import/export and installation ownership](USER_GUIDE.md#presets-and-portable-configuration).
 
 <a id="sample-preview-and-colors"></a>
 
 ## Sample preview and colors
 
-Preview uses the production renderer with fixed observations. It does not collect live Git, transcripts or account metrics. Ctrl+V changes scenario and Ctrl+W changes preview width. When there are more sample rows than fit, use the **Next preview row** key shown with the preview (default Ctrl+N). In Component groups, changing the scope switches the preview between Main and Subagents. Each scope keeps its own reading position. Settings also exposes the preview controls. These choices belong to the editor session. A sample cannot establish real field availability or successful integration.
+Preview uses the production renderer with fixed observations. The header identifies the draft or candidate, Main or Subagents, the sample scenario and the effective column width. Ctrl+V changes scenario and Ctrl+W changes preview width. When more sample rows are available, use the **Next preview row** key shown with the preview (default Ctrl+N). Each scope keeps its own reading position. The Settings page also exposes these session controls. For actual field availability or installation checks, use input diagnosis or `doctor`.
 
-Select a configured component, press Ctrl+E and open **Configuration and sample explanation**. **Reference examples** show typical output for the component type. The preview below renders the whole statusline for the current draft.
+Select a configured component, press Ctrl+E and open **Configuration and sample explanation**. For a disabled second Thinking component, the instance heading reads **Draft instance #2 · off**. The selected draft instance, scope and enabled state stay visible while the sample loads and if it fails. **Reference examples** show typical output for the component type. The **Whole draft sample** below renders the current scope, where other instances of the same type may appear.
 
 Read the draft state and the current sample's scenario and column width to see why the selected instance appears, is hidden, or is shortened. Agent sample rows report their outcomes individually. **Local setup** shows what the editor can establish from the installation, host version and collector settings. The explanation is read-only. For actual captured input, use [input diagnosis](DIAGNOSTICS.md).
+
+The color picker shows the candidate and its current apply key. Applying it returns to the form with the color in the display draft. Use the displayed Save key from the form or editor to write it. If a target choice is pending, the same key opens the target chooser. The theme chooser shows the current color setting, including when display colors are off.
 
 <a id="terminal-colors"></a>
 
@@ -232,14 +240,18 @@ Client controls follow Claude's applied theme. **Preview background (UI only)** 
 | Operation | Terminal editor | Client |
 | --- | --- | --- |
 | Save display to the selected target | Ctrl+S saves and exits outside input editing. | S saves and continues. F saves successfully before closing. If Claude preferences have pending changes, the panel remains for a separate Apply. |
-| Cancel display edits | Top-level Esc; confirm **Discard changes and close** if modified | Q discards unsaved display edits and closes |
+| Close and discard pending edits | Top-level Esc opens confirmation when modified. | Q, Close or a close request forwarded by the host opens confirmation when there are pending edits. |
 | Unknown save outcome | Ctrl+K checks the submitted snapshot | K checks the submitted snapshot |
 
-Enter inside a field accepts the field, and A inside import review accepts the candidate into the draft; neither is the final display save. Real saves check the target revision and installation ownership, back up actual changes and commit atomically. Unchanged configuration creates no backup. UI language changes, source operations and Claude Apply are independent effects outside display cancellation and undo.
+Review the edits listed in the Client's close confirmation. It identifies the statusline draft, Claude preferences, staged shortcuts, unsubmitted source fields and unapplied color candidates. Choose **Keep editing** to return or **Discard and close** to leave. When the pane has keyboard focus, it shows `C` and `D` and starts on **Keep editing**. Enlarge the body if prompted to review all pending changes. The host can remove the pane when it unloads the extension.
 
-Two editors can stay open. The first save succeeds; a stale revision is refused without overwriting newer settings. Conflict review retains the draft and supports comparison, export and explicitly reviewed retry or discard/reload. Use the [concurrent-edit workflow](DRAFT_HISTORY.md#concurrent-edits-and-unknown-saves); ordinary reload discards the draft rather than merging it.
+Enter inside a field and A in import review accept edits into the draft. The active Save key writes the selected target after checking its revision and installation ownership. Actual changes are backed up and committed atomically. UI language changes, shortcut preferences, source operations and Claude Apply have their own save actions and persist independently of display undo.
 
-While a save is pending or unknown, display/history mutations and ordinary closure are blocked, including already-open source/profile managers. Saved-state checks read the submitted target without saving again. A definitive result unlocks editing, and a conflict retains the draft. Read-only source inspection remains available. In the Client's history, diagnosis or source pages, follow the Ctrl+G prompts back to the editor, then press K to check. In the external editor, press Ctrl+K directly. On Client failure, Retry/Close buttons outside the pane recover while retaining drafts already received by the host. At narrow widths the header ellipsizes the editing target before those controls. [Troubleshooting](USER_GUIDE.md#troubleshooting).
+In Settings, **All schemes · settings.json** identifies padding, refresh interval and the built-in Vim indicator. Saving these edits changes the shared settings in this Claude configuration directory. Display edits save to the selected scheme or user default. The interface language saves immediately. Use the save control inside the keyboard shortcuts panel to save its bindings.
+
+If another writer changes your target, a stale save is refused and the draft is kept. Compare the current file with the draft before adopting a reviewed revision. After adoption, use the displayed key to retry any pending save. A changed project binding prompts you to choose where to continue editing. [Concurrent edits and recovery](DRAFT_HISTORY.md#concurrent-edits-and-unknown-saves) · [Project target choices](PROFILES.md#choose-an-editing-target)
+
+While a save is pending or unknown, display/history mutations and ordinary closure are blocked, including already-open source and profile managers. Saved-state checks read the submitted target. A definitive result unlocks editing, and a conflict retains the draft. Read-only source inspection remains available. In the Client's history, diagnosis or source pages, follow the Ctrl+G prompts back to the editor, then press K to check. In the terminal editor, press Ctrl+K directly. If Client drawing fails, use Retry to redraw the draft held by the host. In compact Client panes, check the target and pending status before acting. [Troubleshooting](USER_GUIDE.md#troubleshooting).
 
 <a id="claude-preferences-apply-separately"></a>
 
@@ -247,7 +259,9 @@ While a save is pending or unknown, display/history mutations and ordinary closu
 
 In Client Settings, press H to expand **Claude preferences**. Appearance, time/title and behavior rows use the types/options the current host actually supplies. Model, effort, thinking and fast mode are independent of their statusline display switches. Unavailable rows show the applicable official entry such as `/config`, `/model`, `/effort` or `/fast`.
 
-Edit the supplied values, then press A to Apply separately. Per-row results cover refusal, locks, external changes and partial success. Save/Finish and portable files do not apply these preferences; display undo cannot reverse Apply. Reload explicitly discards pending edits. After recovery, click Client again before keyboard use. The terminal editor manages tool configuration and cannot call Claude's host preference API.
+Edit the supplied values, then use Apply (default A). Each row shows its current value, pending value and result. Use Save or Finish for the tool configuration and Apply for Claude preferences. You can save the tool configuration first and return to the preference.
+
+When a Claude preference changes elsewhere, select that row and use the displayed reload key (default R). Enter initially keeps the pending value. To reread the preference, select **Discard this value and reload** and press Enter. Ctrl+G returns to editing. The tool draft, its history and other pending preferences stay available. Display reload is available from tool settings and the Changes and history page. To edit Claude preferences outside the Client, use the relevant Claude command.
 
 ## Related guides
 

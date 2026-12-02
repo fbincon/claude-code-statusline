@@ -1,11 +1,12 @@
-import { performChanges, openChanges } from '@fbincon/statusline-core/editor/change-review';
+import { performChanges, openSaveConflict } from '@fbincon/statusline-core/editor/change-review';
 import { performReuse } from '@fbincon/statusline-core/editor/reuse-manager';
 import { performPackage, closePackage } from '@fbincon/statusline-core/editor/package-manager';
 import { diagnosisRequest, receiveDiagnosis, receiveDiagnosisFailure } from '@fbincon/statusline-core/editor/diagnosis-view';
 import { previewWidth } from '@fbincon/statusline-core/editor/preview-settings';
-import { editorPreviewDraft } from '@fbincon/statusline-core/editor/preview-view';
+import { editorPreview } from '@fbincon/statusline-core/editor/preview-view';
+import type { ExplanationView } from '@fbincon/statusline-core/editor/explanation';
 import { performSourceAction, closeSources, closeSourceDraft } from '@fbincon/statusline-core/editor/source-manager';
-import { receivePreset } from '@fbincon/statusline-core/editor/quick-setup';
+import { expandPresetDraft, receivePreset } from '@fbincon/statusline-core/editor/quick-setup';
 import { chooseProfileSaveTarget, performProfileAction } from '@fbincon/statusline-core/editor/profile-manager';
 import type { Operation, ResultFor, PackageControl } from '@fbincon/statusline-core/contracts/ui';
 import { createReview } from '@fbincon/statusline-core/editor/import-review';
@@ -13,7 +14,7 @@ import { text, t, renderMessage, type Language } from '@fbincon/statusline-core/
 import type { Key } from '@fbincon/statusline-core/terminal/key';
 import { terminal, type TerminalOptions } from '@fbincon/statusline-platform/terminal/session';
 import { BackendError } from '@fbincon/statusline-core/editor/backend';
-import { copyDraft, isSaveConflict } from '@fbincon/statusline-core/editor/draft';
+import { copyDraft, isSaveConflict, sharedHostSaved } from '@fbincon/statusline-core/editor/draft';
 import { defaultShortcuts } from '@fbincon/statusline-core/editor/shortcut-settings';
 import { EditorRevoked } from '@fbincon/statusline-platform/terminal/bridge';
 import { State } from './state.js';
@@ -47,6 +48,7 @@ const localFailure = (error: unknown) => error instanceof BackendError && error.
 export class Session {
     private previewKey = '';
     private explanationKey = '';
+    private observedExplanation: { view: ExplanationView; key: string } | null = null;
     constructor(public readonly state: State, public readonly backend: Backend, public readonly guard: () => void = () => { }, public languageOverride?: Language) { }
     static async open(backend: Backend, language?: Language, guard?: () => void, languageOverride?: Language): Promise<Session> {
         const description = await backend.request('describe'), current = await backend.request('read'), preference = await backend.request('read_ui_preferences');
@@ -64,15 +66,15 @@ export class Session {
     async preview(columns: number, rows: number): Promise<void> {
         const state = this.state, e = state.editor;
         if (e.diagnosis || e.taskViewer || e.packages || e.shortcuts.panel) return;
-        const width = previewWidth(dimensions(columns, rows).preview.innerWidth, e.previewWidth);
-        const draft = editorPreviewDraft(e), view = e.explanation, scenario = e.previewScenario;
+        const { draft, scenario, width } = editorPreview(e, dimensions(columns, rows).preview.innerWidth);
+        const view = e.explanation;
         const key = JSON.stringify([draft, width, scenario]);
         try {
             if (view) {
                 const identity = JSON.stringify([key, view.scope, view.id]);
                 if (identity !== this.explanationKey || !view.result) {
-                    const result = await this.backend.request('explain', { draft, scope: view.scope, width, scenario });
-                    if (result.scope !== view.scope || result.width !== width) throw new Error('Explanation response does not match the request');
+                    const result = await this.readExplanation(view, { draft, width, scenario });
+                    if (state.editor !== e || e.explanation !== view) return;
                     view.result = result;
                     view.error = '';
                     this.explanationKey = identity;
@@ -84,11 +86,47 @@ export class Session {
             state.previewError = null;
             this.previewKey = key;
         } catch (error) {
+            if (view && (state.editor !== e || e.explanation !== view)) return;
             state.preview = null;
             state.previewError = localFailure(error);
             this.previewKey = '';
-            if (view) view.error = renderMessage(state.previewError, state.language);
+            if (view) { view.error = renderMessage(state.previewError, state.language); view.scroll = 0; }
         }
+    }
+    private async readExplanation(view: ExplanationView, request: Pick<ReturnType<typeof editorPreview>, 'draft' | 'width' | 'scenario'>) {
+        const result = await this.backend.request('explain', { ...request, scope: view.scope });
+        if (result.scope !== view.scope || result.width !== request.width ||
+            result.preview.scenario && result.preview.scenario !== request.scenario) throw new Error('Explanation response does not match the request');
+        return result;
+    }
+    private observeExplanation(submit: (apply: () => boolean) => void, columns: number, rows: number): void {
+        const state = this.state, editor = state.editor, view = editor.explanation;
+        const size = dimensions(columns, rows);
+        if (!view || !size.available) { this.observedExplanation = null; return; }
+        const { draft, width, scenario } = editorPreview(editor, size.preview.innerWidth);
+        const key = JSON.stringify([editor.mutationGeneration, width, scenario]);
+        if (view === this.observedExplanation?.view && key === this.observedExplanation.key) return;
+        const previewKey = JSON.stringify([draft, width, scenario]);
+        const pending = this.observedExplanation = { view, key };
+        view.result = null;
+        view.error = '';
+        state.preview = null;
+        state.previewError = null;
+        this.previewKey = '';
+        const publish = (apply: () => void) => submit(() => {
+            if (this.observedExplanation !== pending || state.editor !== editor || editor.explanation !== view) return false;
+            apply();
+            return true;
+        });
+        void this.readExplanation(view, { draft: copyDraft(draft), width, scenario }).then(result => publish(() => {
+            view.result = result;
+            state.preview = result.preview;
+            this.previewKey = previewKey;
+        }), error => publish(() => {
+            state.previewError = localFailure(error);
+            view.error = renderMessage(state.previewError, state.language);
+            view.scroll = 0;
+        }));
     }
     private refreshTarget(columns: number, rows: number): RefreshTarget | null {
         const state = this.state, e = state.editor;
@@ -111,7 +149,7 @@ export class Session {
             apply();
         } catch (error) { target.failed(error); }
     }
-    async key(key: Key, columns = 80, rows = 24, refresh?: ForegroundRefresh): Promise<'save' | Outcome | null> {
+    async key(key: Key, columns = 80, rows = 24, refresh?: ForegroundRefresh, redraw?: () => Promise<void>): Promise<'save' | Outcome | null> {
         const state = this.state, e = state.editor;
         const effect = state.key(key, columns, rows);
         const transferInput = effect === 'transfer' && state.input?.kind === 'path' ? state.input : null;
@@ -140,7 +178,7 @@ export class Session {
                     await this.readNow(columns, rows, refresh);
                 } else {
                     refresh?.invalidate();
-                    await performPackage(view, this.backend, e);
+                    await performPackage(view, this.backend, e, redraw);
                     if (view.closed) e.packages = null;
                 }
                 return null;
@@ -163,7 +201,10 @@ export class Session {
                 }
                 return null;
             }
-            if (effect === 'changes') {await performChanges(e,this.backend);return null;}
+            if (effect === 'changes') {
+                if (await performChanges(e, this.backend) === 'target-changed') state.notice('');
+                return null;
+            }
             if (effect === 'reuse') {await performReuse(e,this.backend);return null;}
             if (effect === 'sources' || effect === 'profiles') refresh?.invalidate();
             if (effect === 'sources') await performSourceAction(e,this.backend);
@@ -179,31 +220,33 @@ export class Session {
                 const action = e.pendingTransfer;
                 e.pendingTransfer = null;
                 if (action === 'preset') {
-                    const result = await this.backend.request('preset', { draft: e.quick?.base ?? e.draft, preset: e.preset });
-                    if (e.quick) {
-                        receivePreset(e.quick, result.draft);
+                    const quick = e.quick;
+                    const result = await this.backend.request('preset', { draft: copyDraft(quick?.base ?? e.draft), preset: quick?.preset ?? e.preset });
+                    if (e.quick !== quick) return null;
+                    if (quick) {
+                        receivePreset(quick, result.draft);
                         state.notice('');
                     } else {
-                        e.replaceDraft(result.draft);
-                        state.notice(text('shortcuts.preset-expanded', { key: e.shortcuts.hint(state.shortcutContext, 'save') }));
+                        state.notice(expandPresetDraft(e, result.draft, () => e.shortcuts.hint(state.shortcutContext, 'save')));
                     }
                 }
                 else if (action === 'import') {
                     const draft = copyDraft(e.draft);
-                    const result = await this.backend.request('review_import', { draft, path: e.path });
+                    const path = e.transferPaths.import;
+                    const result = await this.backend.request('review_import', { draft, path });
                     if (!hasTransferInput()) return null;
-                    e.review = createReview(result, draft);
+                    e.review = createReview(result, draft, path);
                     state.input = null;
                     state.notice('');
                 }
                 else if (action === 'export') {
-                    const result = await this.backend.request('export', { draft: copyDraft(e.draft), path: e.path, overwrite: false });
+                    const result = await this.backend.request('export', { draft: copyDraft(e.draft), path: e.transferPaths.export, overwrite: false });
                     if (!hasTransferInput()) return null;
                     state.input = null;
                     state.notice(text('ui.session.exported_current_draft_may_be_unsaved', { value0: result.path }));
                 }
             }
-            await this.preview(columns, rows);
+            if (!refresh || !e.explanation) await this.preview(columns, rows);
         }
         catch (error) {
             if (transferInput && !hasTransferInput()) return null;
@@ -238,6 +281,7 @@ export class Session {
         this.guard();
         if (!e.acceptNumeric())
             throw new BackendError('invalid_draft', Object.values(e.fieldErrors).join('; '));
+        const before = e.baseline.draft;
         const submitted=e.beginSave();
         let result: ResultFor<'apply'>;
         try {
@@ -249,11 +293,14 @@ export class Session {
             e.saveFailed(code);
             if (e.profileDecision) await chooseProfileSaveTarget(e, this.backend);
             if (isSaveConflict(code)) {
-                openChanges(e);e.changeReview!.effect='read';await performChanges(e,this.backend);
+                openSaveConflict(e);
+                await performChanges(e, this.backend);
             }
             throw error;
         }
-        const value = outcome(result.changed ? 'updated' : 'already-current', this.state.language);
+        const saved = result.changed && sharedHostSaved(before, result);
+        const value = outcome(result.changed ? 'updated' : 'already-current', this.state.language, 0,
+            saved ? renderMessage(saved, this.state.language) : undefined);
         if (result.backup_dir)
             value.message += t('ui.session.backup', this.state.language, { backup_dir: result.backup_dir });
         return value;
@@ -270,10 +317,14 @@ export class Session {
             result = await terminal<'save' | Outcome>({
                 ready: capability => { selectedColors = colors ?? capability.colors; },
                 draw: (columns, rows) => ansiFrame(frame(this.state, columns, rows), selectedColors),
-                observe: submit => { refresh.bind(submit); refresh.tick(); },
-                closing: () => refresh.close(),
-                key: async (key, columns, rows) => {
-                    const action=await this.key(key,columns,rows,refresh);
+                observe: (submit, columns, rows) => {
+                    this.observeExplanation(submit, columns, rows);
+                    refresh.bind(submit);
+                    refresh.tick();
+                },
+                closing: () => { this.observedExplanation = null; refresh.close(); },
+                key: async (key, columns, rows, redraw) => {
+                    const action=await this.key(key,columns,rows,refresh,redraw);
                     if(action!=='save') return action;
                     try { return await this.save(); }
                     catch(error) {

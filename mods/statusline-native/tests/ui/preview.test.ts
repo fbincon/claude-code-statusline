@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing';
 import type { ClientElements } from 'claude-code';
-import { previewLine, previewText, previewTitle } from '../../ui/components/preview.ts';
+import { previewAppearance, previewLine, previewText } from '../../ui/components/preview.ts';
 import { displayWidth } from '../../ui/layout.ts';
 import { Editor } from '../../lib/editor/draft.ts';
 import { description, readResult } from '../fixtures.ts';
@@ -39,13 +39,11 @@ test('preview captions follow the palette draft and colors off without changing 
     display.palette = palette;
     display.use_colors = true;
     const before = JSON.stringify(display);
-    expect(previewTitle(display, 80, false)).toBe('Preview · sample data · Palette: ' + palette + ' · dark bg');
-    expect(previewTitle(display, 32, true)).toBe('Preview · ' + palette + ' · dark …');
+    expect(previewAppearance(display, 'dark', 'en')).toEqual(['Palette: ' + palette, 'dark bg']);
     expect(JSON.stringify(display)).toBe(before);
   }
   display.use_colors = false;
-  expect(previewTitle(display, 80, true)).toBe('Preview · sample data · Colors: off · dark bg …');
-  expect(previewTitle(display, 32, false)).toBe('Preview · off · dark');
+  expect(previewAppearance(display, 'light', 'en')).toEqual(['Colors: off', 'light bg']);
 });
 
 test('all ANSI sample slots remain indexed terminal colors instead of named RGB mappings', () => {

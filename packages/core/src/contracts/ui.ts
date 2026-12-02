@@ -4,6 +4,7 @@ import { LANGUAGES } from "../i18n/registry.js";
 import type { Language } from "../i18n/registry.js";
 import { MAIN_ITEM_IDS as generatedMAIN_ITEM_IDS, SUBAGENT_ITEM_IDS as generatedSUBAGENT_ITEM_IDS, PRESETS as generatedPRESETS } from "./generated-catalog.js";
 export const PROTOCOL_VERSION = 33 as const;
+export const DIAGNOSTIC_PATH_MAX_CODE_POINTS = 4096;
 export const EDITOR_SHORTCUTS_SCHEMA_VERSION = 1 as const;
 export const EDITOR_SHORTCUTS_FILENAME = 'statusline-shortcuts.json';
 export const ITEM_DEFAULTS = {"label": null, "icon": null, "priority": 50, "max_width": null, "formatting": {}, "foreground": null, "background": null, "visibility": "always", "visibility_threshold": 70};

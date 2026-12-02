@@ -14,6 +14,8 @@ Press Enter on **Target version** to enter an exact version. With the target bla
 
 Select **Check version metadata** to contact the configured npm registry. Reviews show the result and available next step above the technical details. Upgrade, package rollback and unfinished-package recovery reviews use the dry-run service and temporary staging with scripts disabled. Open **Recovery and history** to inspect retained records and review verified backups for configuration restoration. Package recovery appears when an unfinished transaction has no running executor. An unknown executor status blocks recovery.
 
+The review keeps the requested action, version or channel and installation directory visible while it runs and if it fails or is cancelled. A completed review also identifies the exact result. In **Recovery and history**, check the unfinished transaction and its target version, where known, before proceeding.
+
 When a completed, compatible upgrade review finds that the installed version already matches the target, you can return to editing without replacing the package. For a version change, select the action row to open its confirmation. On review and cleanup pages, the Enter hint follows the selected row. Use the arrows to reach an action from an information row.
 
 Check the action, target version and installation prefix, or the backup, configuration directory and reviewed files for a restore. History cleanup names the selected record and its retained materials. Confirmation starts on Cancel. Use the arrow keys to choose the action and Page Up/Down to read long details.

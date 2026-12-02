@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing';
 import { component, description, readResult, nodeText } from '../fixtures.ts';
 import { Editor } from '../../lib/editor/draft.ts';
-import { openAlignments, alignmentsKey, alignmentsView } from '../../lib/editor/alignment-manager.ts';
+import { openAlignments, alignmentControls, alignmentsKey, alignmentsView } from '../../lib/editor/alignment-manager.ts';
+import { t } from '../../lib/i18n/index.ts';
 import { isDraft } from '../../lib/backend.ts';
 import { LANGUAGES } from '../../lib/i18n/index.ts';
 import { clientProps, type View } from '../../lib/session.ts';
@@ -28,5 +29,43 @@ test('native alignment manager survives the frozen Client port and keeps pending
     expect(e.structureProposal!.repairs[0]!.id).toBe(e.draft.display.layout.alignments![0]!.id);
     expect(e.draft.display.instances.length).toBe(2);
     expect(e.acceptProposal()).toBe(true);expect(e.draft.display.layout.alignments).toEqual([]);expect(e.undo()).toBe(true);expect(e.draft.display.instances.length).toBe(2);
+  }
+});
+
+test('compact alignment reports unavailable rows and reviews the named relationship before removal', () => {
+  for (const language of ['en', 'zh-CN'] as const) {
+    const current = readResult();
+    const nodes = ['member-one', 'member-two', 'member-three'].map(id => ({ ...component('text'), id, text: id }));
+    current.draft.display.instances = nodes;
+    const unavailable = new Editor(description(), current);
+    openAlignments(unavailable);
+    expect(alignmentControls(unavailable).enter).toBe(null);
+    alignmentsKey(unavailable, { key: 'enter' });
+    expect(unavailable.alignmentManager!.page).toBe('list');
+    expect(unavailable.history.undo.length).toBe(0);
+
+    current.draft.display.layout = { mode: 'explicit', rows: nodes.map(node => [node.id]), alignments: [
+      { id: 'reviewed-relation', columns: [[{ kind: 'instance', id: nodes[0]!.id }, { kind: 'instance', id: nodes[1]!.id }]] },
+    ] };
+    const e = new Editor(description(), current);
+    openAlignments(e);
+    const key = (key: string) => alignmentsKey(e, { key }, language, 32, 7);
+    const screen = () => alignmentsView(e, language, 32, 7).map(row => row.text).join('\n');
+    key('end'); key('enter'); // With only one unused row the existing alignment is the last entry.
+    expect(e.alignmentManager!.page).toBe('actions');
+    expect(screen()).toContain('reviewed-relation');
+    key('v'); key('end');
+    expect(screen()).toContain('member-two');
+    key('escape'); key('down'); key('enter');
+    expect(e.alignmentManager!.page).toBe('confirm');
+    expect(screen()).toContain(t('composition.structure.keep', language));
+    expect(screen()).toContain(t('alignment.remove', language));
+    key('enter');
+    expect(e.history.undo.length).toBe(0);
+    expect(e.draft.display.layout.alignments).toEqual(current.draft.display.layout.alignments);
+    key('enter'); key('down'); key('enter');
+    expect(e.history.undo.length).toBe(1);
+    expect(e.draft.display.layout.alignments).toEqual([]);
+    expect(e.baseline.draft.display.layout.alignments).toEqual(current.draft.display.layout.alignments);
   }
 });

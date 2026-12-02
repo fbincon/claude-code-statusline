@@ -73,7 +73,7 @@ export async function taskDetailsJourney(j: EditorJourney): Promise<void> {
     assert.equal(partial.wire.status, 'completed');
     assert.equal(partial.wire.evidence.find(source => source.source === 'live_store')?.status, 'source_unavailable');
     writeFileSync(live, healthyLive);
-    const healthy = await inspect('task-readable', refresh, screen => screen.includes('captured-task') &&
+    const healthy = await inspect('task-readable', refresh, screen => screen.includes(tr('task.viewer.following', { value: 'captured-task' })) &&
         !screen.includes(tr('task.viewer.unavailable_sources', { sources: 'live_store' })));
     const captured = healthy.screen.match(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/u)?.[0];
     assert(captured, 'The successful read needs its capture time');
@@ -84,6 +84,11 @@ export async function taskDetailsJourney(j: EditorJourney): Promise<void> {
 
     writeFileSync(turns.path, turns.bytes);
     writeFileSync(live, healthyLive);
+    turns.advance();
+    const followingB = await inspect('task-following-after-pointer', refresh,
+        screen => screen.includes(tr('task.viewer.following', { value: 'next-task' })));
+    assert.equal(followingB.wire.prompt_id, 'next-task');
+    writeFileSync(turns.path, turns.bytes);
     const notFound = tr('task.limit.explicit_task_not_found').split(/[.。]/u)[0]!;
     const checked = await inspect('task-explicit-not-found', async () => {
         await j.key('s', 'edit task identity');
@@ -94,6 +99,23 @@ export async function taskDetailsJourney(j: EditorJourney): Promise<void> {
     }, screen => screen.includes(missing) && screen.includes(notFound) && !screen.includes(retained), missing);
     assert(checked.wire.limitations.includes('explicit_task_not_found'));
     assert.equal(checked.wire.prompt_id, missing);
+
+    const changeSelection = (previous: string, requested?: string) => async () => {
+        await j.key('s', 'edit task selection');
+        await sessionField();
+        await j.key('\t', 'focus the task ID');
+        await j.key(j.external ? clear : '\x05' + '\x7f'.repeat(previous.length), 'clear the fixed ID');
+        if (requested) await j.key(requested, 'enter the fixed ID');
+        await j.key(enter, 'read using the selected mode');
+    };
+    const fixedA = tr('task.viewer.fixed', { value: 'captured-task' });
+    await inspect('task-fixed-a', changeSelection(missing, 'captured-task'), screen => screen.includes(fixedA), 'captured-task');
+    turns.advance();
+    const pinned = await inspect('task-fixed-after-pointer', refresh, screen => screen.includes(fixedA), 'captured-task');
+    assert.equal(pinned.wire.prompt_id, 'captured-task');
+    const followed = await inspect('task-follow-after-pointer', changeSelection('captured-task'),
+        screen => screen.includes(tr('task.viewer.following', { value: 'next-task' })));
+    assert.equal(followed.wire.prompt_id, 'next-task');
     await j.key('q', 'close task details');
     assert.equal(j.requestCount('apply'), writes);
     j.evidence('task-reads', { stages, display_writes: 0 });

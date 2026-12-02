@@ -54,7 +54,8 @@ function fileErrno(error: unknown): number | undefined {
 }
 
 export function isFileExistsError(error: unknown): boolean {
-  return fileErrno(error) === 17;
+  return fileErrno(error) === 17 || error instanceof BackendError && error.code === 'io_error' &&
+    error.localization?.key === 'errors.transfer.export_exists';
 }
 
 export function fileActionFailure(error: unknown): LocalizedText {

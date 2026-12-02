@@ -2,10 +2,11 @@
 import type { Editor } from './draft.ts';
 import type { Draft, Scope } from '../generated-contracts.ts';
 import { THEME_VALUES, PALETTE_VALUES, SEPARATORSTYLE_VALUES, PRESETS } from '../generated-contracts.ts';
-import { copyDraft } from './draft.ts';
-import { t, type Language } from '../i18n/index.ts';
+import { copyDraft, sameDraft } from './draft.ts';
+import { t, text, type Language, type LocalizedText } from '../i18n/index.ts';
 import { saveProfileCopy } from './profile-manager.ts';
 import { hintLine, prependLine, wrapEditorLine, type EditorLine } from './hints.ts';
+import { displayWidth } from '../unicode.ts';
 
 const nextIndex = 4;
 const reviewActions = ['quick.fine_tune', 'quick.save', 'quick.copy', 'quick.back'] as const;
@@ -32,6 +33,32 @@ export function openQuick(draft: Draft, preset = 'developer'): QuickSetup {
 export function receivePreset(quick: QuickSetup, draft: Draft): void {
   quick.candidate = copyDraft(draft); quick.step = 'appearance'; quick.selected = 0; quick.detailScroll = 0;
 }
+
+export function quickPreviewDraft(quick: QuickSetup): Draft {
+  return quick.step === 'scenario' ? quick.base : quick.candidate;
+}
+
+export function quickHeading(quick: QuickSetup, language: Language, width?: number): string {
+  if (quick.step === 'scenario') return '';
+  const preset = t('quick.purpose.' + quick.preset, language);
+  const heading = t('quick.candidate_heading', language, { preset });
+  return width !== undefined && displayWidth(heading) > width
+    ? t('preview.subject.preset.short', language) + ' · ' + preset
+    : heading;
+}
+
+export function presetDraftResult(editor: Editor, preset: LocalizedText, changed: boolean, save: string): LocalizedText {
+  if (editor.profileDecision) return text(changed ? 'preset.staged_choose_target' : 'preset.same_choose_target', { preset, save });
+  if (editor.modified) return text(changed ? 'preset.staged' : 'preset.same_pending', { preset, save });
+  return text(changed ? 'preset.matches_saved' : 'preset.same', { preset });
+}
+
+export function expandPresetDraft(editor: Editor, candidate: Draft, save: () => string): LocalizedText {
+  const changed = !sameDraft(editor.draft, candidate);
+  if (changed && !editor.replaceDraft(candidate)) return editor.compositionError;
+  return presetDraftResult(editor, text('presets.' + editor.preset), changed, save());
+}
+
 export function quickAdjusts(quick: QuickSetup): boolean {
   return quick.step === 'appearance' && quick.selected < nextIndex;
 }
@@ -87,7 +114,7 @@ export function quickNextHelp(language: Language): EditorLine {
 function quickLayout(quick: QuickSetup, { language, width, height, sharedProjects = [] }: QuickViewport) {
   const tr = (key:string,params:Record<string,unknown>={}) => t(key,language,params);
   const preset = PRESETS.find(p=>p.id === (quick.step === 'scenario' ? PRESETS[quick.selected]!.id : quick.preset))!;
-  const d=quick.candidate.display;
+  const d=quickPreviewDraft(quick).display;
   const rows = quick.step === 'scenario' ? PRESETS.map(p=>(p.example ? tr('quick.example')+': ' : '')+tr('quick.purpose.'+p.id))
     : quick.step === 'appearance' ? [
       tr('fields.global.theme.label')+': '+tr('values.'+d.theme),
@@ -97,13 +124,20 @@ function quickLayout(quick: QuickSetup, { language, width, height, sharedProject
     ] : reviewActions.map(key => tr(key));
   const projects = quick.step === 'review' && quick.selected === 1 && sharedProjects.length
     ? [tr('profiles.shared', { count: sharedProjects.length }), ...sharedProjects] : [];
+  const heading = quickHeading(quick, language, width);
+  const pinHeading = !!heading && height >= 3;
+  const bodyHeight = height - Number(pinHeading);
   const paragraphs: EditorLine[] = [...projects.map(text => ({ text })), { text: tr(preset.requirements_key) }, quickSampleHelp(language)];
   if (!d.subagents.enabled && ['multi-agent', 'agent-focus', 'agent-workbench'].includes(preset.id)) paragraphs.push({ text: tr('quick.subagents_off') });
   if (quick.step === 'review') paragraphs.push({ text: tr('quick.replace') });
+  const headingRows = pinHeading ? wrapEditorLine({ text: heading }, width) : [];
+  // Keep the first line visible and allow long names to be read in full.
+  if (headingRows.length > 1) paragraphs.unshift(...headingRows.slice(1));
+  if (heading && !pinHeading) paragraphs.push({ text: tr(preset.purpose_key) });
   const detail = paragraphs.flatMap(line => wrapEditorLine(line, width));
-  const pinNext = quick.step === 'appearance' && height >= 3;
+  const pinNext = quick.step === 'appearance' && bodyHeight >= 3;
   const menuRows = pinNext ? rows.slice(0, nextIndex) : rows;
-  const menuHeight = Math.max(1, Math.min(menuRows.length, Math.floor(height / 2), height - 1 - Number(pinNext)));
+  const menuHeight = Math.max(1, Math.min(menuRows.length, Math.floor(bodyHeight / 2), bodyHeight - 1 - Number(pinNext)));
   const current = Math.min(quick.selected, menuRows.length - 1);
   const start = Math.max(0, Math.min(current, menuRows.length - menuHeight, current - menuHeight + 1));
   const menu: QuickRow[] = menuRows.slice(start, start + menuHeight).map((text, index) => {
@@ -114,6 +148,7 @@ function quickLayout(quick: QuickSetup, { language, width, height, sharedProject
     const selected = quick.selected === nextIndex;
     menu.push(selected ? { text: '› ' + rows[nextIndex], selected } : { ...prependLine('  ', quickNextHelp(language)), selected });
   }
+  if (pinHeading) menu.unshift({ ...headingRows[0]!, selected: false });
   const capacity = Math.max(0, height - menu.length);
   const last = Math.max(0, detail.length - capacity);
   const offset = Math.min(quick.detailScroll, last);
@@ -131,9 +166,9 @@ export function controlQuick(editor: Editor, key: string, viewport?: QuickViewpo
   if (!editor.canMutateDraft() && !['cancel','escape','tab','up','down','home','end','pageup','pagedown'].includes(key)) return null;
   const effect = quickKey(quick,key,viewport);
   if (effect === 'cancel') editor.quick = null;
-  if (effect === 'preset') { editor.preset=quick.preset; editor.pendingTransfer='preset'; return 'transfer'; }
-  if (effect === 'copy') { saveProfileCopy(editor, quick.candidate.display); editor.quick=null; return 'profiles'; }
-  if ((effect === 'accept' || effect === 'save') && editor.replaceDraft(quick.candidate)) {
+  if (effect === 'preset') { editor.pendingTransfer='preset'; return 'transfer'; }
+  if (effect === 'copy') { saveProfileCopy(editor, quick.candidate.display, quick.preset); editor.quick=null; return 'profiles'; }
+  if ((effect === 'accept' || effect === 'save') && (sameDraft(editor.draft, quick.candidate) || editor.replaceDraft(quick.candidate))) {
     editor.quick = null;
     return effect === 'save' ? 'save' : 'accepted';
   }

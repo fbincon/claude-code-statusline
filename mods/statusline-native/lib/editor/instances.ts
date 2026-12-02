@@ -3,6 +3,7 @@
 import { ITEM_DEFAULTS } from '../generated-contracts.ts';
 import type { Draft, GroupDraft, InstanceDraft, LayoutDraft, Scope } from '../generated-contracts.ts';
 import { t, type Language } from '../i18n/index.ts';
+import { clip, displayWidth } from '../unicode.ts';
 
 let serial = 0;
 export function nodes(draft: Draft, scope: Scope): InstanceDraft[] {
@@ -11,6 +12,23 @@ export function nodes(draft: Draft, scope: Scope): InstanceDraft[] {
 
 export function instanceName(scope: Scope, node: InstanceDraft, language: Language): string {
   return node.options.label || (node.type_id === 'text' ? node.text : null) || t(`items.${scope}.${node.type_id}.label`, language);
+}
+
+export interface InstanceIdentity {
+  id: string;
+  typeId: string;
+  scope: Scope;
+  name: string;
+  ordinal: number;
+  count: number;
+  enabled: boolean;
+}
+
+/** Keep the occurrence number visible even when the name fills the column. */
+export function compactInstanceName(name: string, ordinal: number | undefined, width: number): string {
+  const suffix = ordinal ? ` (${ordinal})` : '';
+  const budget = Math.max(0, width - displayWidth(suffix));
+  return clip(clip(name, budget) + suffix, width);
 }
 
 interface InstanceRange { start: number; end: number }

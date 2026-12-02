@@ -43,11 +43,11 @@ export function headerColumns(columns: number, rows: number, language: Language 
 }
 
 /** Budget a paged body between the header, preview and action rows. */
-export function dimensions(columns: number, rows: number, footerRows = 2, fullBody = false) {
+export function dimensions(columns: number, rows: number, footerRows = 2, fullBody = false, showTabs = !fullBody) {
   const framed = columns >= 64 && rows >= 20;
   const previewRows = fullBody ? 0 : Math.min(3, Math.max(1, Math.floor((rows - 8 - footerRows) / 4)));
   const previewHeight = fullBody ? 0 : previewRows + (framed ? 2 : 1);
-  const bodyHeight = Math.max(1, rows - (fullBody ? 2 : 3) - footerRows - previewHeight);
+  const bodyHeight = Math.max(1, rows - (showTabs ? 3 : 2) - footerRows - previewHeight);
   const bodyRows = Math.max(1, bodyHeight - (framed ? 2 : 1));
   const tableHeading = columns >= 64 && bodyRows >= 4;
   const showSummary = bodyRows >= (tableHeading ? 4 : 3);
@@ -58,6 +58,7 @@ export function dimensions(columns: number, rows: number, footerRows = 2, fullBo
     framed,
     previewRows,
     previewHeight,
+    showTabs,
     bodyHeight,
     bodyRows,
     tableHeading,

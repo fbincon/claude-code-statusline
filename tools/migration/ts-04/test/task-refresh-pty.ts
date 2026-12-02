@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
+import { t } from '@fbincon/statusline-core/i18n/messages';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { mirrorState, newRecord, type TaskStore } from '@fbincon/statusline-core/runtime/tasks/model';
 import { applyPrompt, finishRecord, reopenForContinuation } from '@fbincon/statusline-core/runtime/tasks/transitions';
@@ -19,6 +20,7 @@ export function installedTaskEvidence(languages: number, foreground: Awaited<Ret
 
 const mark = (pty: Pty) => pty.captured().toString('utf8').length;
 const snapshot = (path: string) => existsSync(path) ? { bytes: readFileSync(path), mode: statSync(path).mode } : null;
+const draftSample = t('preview.subject.draft', 'en');
 
 // A status that appeared in an earlier frame must never satisfy a later transition.
 async function waitForFrame(pty: Pty, start: number, expected: string[], limit = 20_000): Promise<void> {
@@ -31,7 +33,7 @@ async function waitForFrame(pty: Pty, start: number, expected: string[], limit =
 }
 
 async function openEmbeddedTask(pty: Pty, session: string): Promise<void> {
-    await waitForFrame(pty, 0, ['Preview (sample data)']);
+    await waitForFrame(pty, 0, [draftSample]);
     const start = mark(pty);
     pty.send(' \t\t\t\x1b[F');
     await waitForFrame(pty, start, ['Configure Status Line *', 'Settings / global options', '› ']);
@@ -81,7 +83,7 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
         const running = 'Observed state: Running', completed = 'Observed state: Completed';
         await Promise.all(ptys.map(pty => waitForFrame(pty, 0, [first, running, '\x1b[18;1H'])));
         const report = embedded.captured().toString('utf8');
-        assert(!report.slice(report.lastIndexOf('\x1b[H')).includes('Preview (sample data)'));
+        assert(!stripVTControlCharacters(report.slice(report.lastIndexOf('\x1b[H'))).includes(draftSample));
         await Promise.all(ptys.map(pty => {
             const before = mark(pty);
             pty.resize(100, 30);
@@ -117,7 +119,7 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
         const beforeReturn = mark(embedded);
         standalone.send('q');
         embedded.send('q');
-        await waitForFrame(embedded, beforeReturn, ['Configure Status Line *', '› Task details:', 'Preview (sample data)']);
+        await waitForFrame(embedded, beforeReturn, ['Configure Status Line *', '› Task details:', draftSample]);
         const beforeUndo = mark(embedded);
         embedded.send('\x1a');
         await waitForFrame(embedded, beforeUndo, ['Configure Status Line ·', '› Task details:']);

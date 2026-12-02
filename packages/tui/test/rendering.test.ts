@@ -221,7 +221,7 @@ test('external shortcuts show a top toolbar, pinned details and a compact footer
         assert.ok(group > title + 1 && group < footer);
         assert.ok(screen.slice(title + 2, group).some(row => row.includes('选项') && row.includes('已生效键') &&
             (width < 80 || row.includes('默认键'))));
-        assert.equal(screen.some(row => row.includes(t('ui.drawing.preview_sample_data', 'zh-CN'))), false);
+        assert.equal(screen.some(row => row.includes(t('preview.subject.draft', 'zh-CN'))), false);
         if (height >= 20) assert.equal(bottom, footer - 1);
         else assert.equal(bottom, -1);
         assert.ok(screen[(bottom < 0 ? footer : bottom) - 1]?.includes('内置 S [S]'));
@@ -268,7 +268,7 @@ test('actions contain one bold Enter and item format identifies its scope and re
         for (const key of ['preset-apply', 'import-file', 'export-file', 'keyboard-shortcuts']) {
             state.editor.setting = key;
             const value = frame(state, 120, 30);
-            const label = key === 'keyboard-shortcuts' ? t('shortcuts.title', language) : t('settings.' + key, language);
+            const label = t('settings.' + key, language);
             const row = value.rows.find(row => row.some(span => span.reverse && span.text.includes(label)))!;
             assert.equal(row.map(span => span.text).join('').match(/Enter/gu)?.length, 1);
             assert.ok(row.some(span => span.text === 'Enter' && span.bold && span.reverse));
@@ -511,7 +511,8 @@ test('pending configuration input marks modifications without marking open or pa
         !span.reverse && span.text === 'n' && row[index - 1]?.text.endsWith('输入 A.jso'))));
     assert.equal(state.modified, false);
     assert.equal(state.key({ key: 'return' }, 64, 18), 'transfer');
-    assert.equal(state.editor.path, path);
+    assert.equal(state.editor.transferPaths.import, path);
+    assert.equal(state.editor.transferPaths.export, 'statusline-draft.json');
 });
 
 test('small terminals retain title, current dimensions and complete exit bindings', () => {

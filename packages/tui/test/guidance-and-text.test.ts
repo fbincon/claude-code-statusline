@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
+import type { ReadStream, WriteStream } from 'node:tty';
 import type { ExplainInstance } from '@fbincon/statusline-core/contracts/ui';
 import { LANGUAGES, t } from '@fbincon/statusline-core/i18n/messages';
 import { displayWidth, graphemes } from '@fbincon/statusline-core/unicode/index';
@@ -7,6 +9,7 @@ import { ansiFrame, frame } from '../src/drawing.js';
 import { dimensions } from '../src/layout.js';
 import type { State } from '../src/state.js';
 import { fixture, plain } from './fixtures.js';
+import { Session, type Backend } from '../src/session.js';
 
 function openItemPage(state: State, action: 'item-explain' | 'item-guidance') {
     state.key({ key: 'e', ctrl: true }, 64, 18);
@@ -24,6 +27,22 @@ function supplyExplanation(state: State, instances: ExplainInstance[]) {
     state.preview = preview;
 }
 
+test('a narrow settings page explains immediate UI language saving and filtered counts cover the matches', () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const state = fixture(language), e = state.editor;
+        e.page = 'settings'; e.setting = 'ui-language';
+        assert(plain(state, 64, 18).some(row => row.includes(t('settings.language_saves_now', language))));
+        e.page = 'main';
+        assert(e.items('main').length > 0);
+        e.filter('main', 'zxq-unmatched-333-zxq');
+        const summary = t('composition.match_counts', language, { count: 0, enabled: 0 });
+        assert(plain(state, 64, 18).some(row => row.includes(summary)));
+        e.openPicker('main');
+        e.filter('main', 'zxq-unmatched-333-zxq');
+        assert(plain(state, 64, 18).some(row => row.includes(summary)));
+    }
+});
+
 test('every picker type opens read-only guidance without requiring an instance', () => {
     for (const scope of ['main', 'subagent'] as const) {
         const state = fixture(), e = state.editor;
@@ -36,7 +55,9 @@ test('every picker type opens read-only guidance without requiring an instance',
             assert.doesNotThrow(() => frame(state, 80, 24), `${scope}/${item.id}`);
             assert.deepEqual(state.rows().map(row => row.key), ['item-guidance']);
             assert.equal(e.detailItem?.id, item.id);
-            assert.ok(plain(state).join('\n').includes(t('guidance.overview', 'en')));
+            const output = plain(state, 64, 18);
+            assert.ok(output[1]?.includes(t('ui.refresh.read_only', 'en')));
+            assert.ok(output.join('\n').includes(t('guidance.overview', 'en')));
             state.key({ key: 'escape' });
             assert.equal(e.detail, null);
             assert.equal(e.adding, true);
@@ -64,7 +85,7 @@ test('picker guidance resolves catalog identity even when another instance uses 
             for (const [columns, rows] of [[32, 12], [64, 18], [64, 19], [64, 20], [80, 24], [120, 30], [80, 48]] as const) {
                 const output = plain(state, columns, rows);
                 if (columns >= 64) {
-                    assert.ok(output[1]!.includes(t(`items.${scope}.${target}.label`, language)));
+                    assert.ok(output.some(line => line.includes(t(`items.${scope}.${target}.label`, language))));
                     assert.equal(e.detailItem?.id, target);
                     assert.ok(output.join('\n').includes(t('guidance.overview', language)));
                 }
@@ -158,7 +179,7 @@ for (const action of ['item-guidance', 'item-explain'] as const) {
         const key = (value: string, columns = 64, rows = 18) => state.key({ key: value }, columns, rows);
         const first = page(64, 18);
         assert.equal(first.start, 0);
-        assert.equal(first.end, dimensions(64, 18).content.innerHeight - 1);
+        assert.equal(first.end, dimensions(64, 18).content.innerHeight - 3);
         assert.ok(first.total > first.end * 2);
         key('pagedown');
         assert.equal(page(64, 18).start, first.end);
@@ -233,6 +254,84 @@ test('long reference examples wrap at terminal cells without splitting graphemes
     for (const fragment of fragments) {
         assert.ok(displayWidth(fragment) <= content.innerWidth - 2);
         assert.ok(graphemes(fragment).every(cluster => ['样', '👩🏽‍💻', 'e\u0301'].includes(cluster)));
+    }
+});
+
+test('external terminal draws live draft identity before explain returns and ignores an earlier page result', { timeout: 5000 }, async context => {
+    const state = fixture(), editor = state.editor;
+    const id = editor.selected.main;
+    assert.ok(editor.toggle('main', id));
+    const before = structuredClone([editor.draft, editor.history]);
+    const sample = state.preview!;
+    const pending: { resolve(value: unknown): void; reject(error: Error): void }[] = [];
+    const backend = { request(operation: string) {
+        if (operation === 'preview') return sample;
+        assert.equal(operation, 'explain');
+        return new Promise((resolve, reject) => pending.push({ resolve, reject }));
+    } } as Backend;
+    const input = Object.assign(new PassThrough(), { isTTY: true, isRaw: false,
+        setRawMode(value: boolean) { this.isRaw = value; return this; } });
+    const output = Object.assign(new PassThrough(), { isTTY: true, columns: 64, rows: 18 });
+    const frames: string[] = [];
+    output.on('data', value => frames.push(String(value).replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu, '')));
+    context.after(() => { input.end(); output.resume(); });
+    const run = new Session(state, backend).run({ input: input as unknown as ReadStream, output: output as unknown as WriteStream, term: 'xterm' });
+    const turn = () => new Promise<void>(resolve => setImmediate(resolve));
+    const key = async (value: string) => { input.write(value); await turn(); };
+    await turn();
+    await key('\x05\x1b[H\r');
+    assert.equal(pending.length, 1);
+    assert.match(frames.at(-1)!, /Draft instance #1 · off/);
+    assert.match(frames.at(-1)!, /Loading read-only explanation/);
+    await key('\x07\r');
+    assert.equal(pending.length, 2);
+    pending[0]!.reject(new Error('Old request returned late'));
+    await turn();
+    assert.ok(!frames.some(frame => frame.includes('Old request returned late')));
+    pending[1]!.reject(new Error('Current sample failed'));
+    await turn();
+    assert.match(frames.at(-1)!, /Draft instance #1 · off/);
+    assert.match(frames.at(-1)!, /Current sample failed/);
+    await key('\x07\x07');
+    assert.equal(editor.detail, null);
+    assert.equal(editor.selected.main, id);
+    assert.deepEqual([editor.draft, editor.history], before);
+    input.end();
+    assert.equal((await run).outcome, 'interrupted');
+});
+
+test('external layout keeps the selected field and occurrence visible and opens the complete identity read-only', () => {
+    const state = fixture(), editor = state.editor;
+    const id = editor.selected.main;
+    assert.ok(editor.instanceAction('main', 'copy'));
+    const second = editor.selected.main;
+    const prefix = 'Same long name 👩🏽‍💻 e\u0301 '.repeat(5);
+    editor.instance('main', id)!.options.label = prefix + 'ALPHA';
+    editor.instance('main', second)!.options.label = prefix + 'BETA';
+    for (const [columns, rows] of [[64, 18], [120, 30]] as const) {
+        assert.ok(plain(state, columns, rows).some(line => line.includes('(2)')));
+        editor.page = 'layout';
+        editor.setting = `fit:${second}:max_width`;
+        const layout = plain(state, columns, rows);
+        assert.ok(layout.some(line => line.includes('Layout · Same long name') && line.includes('(2)')));
+        const field = layout.find(line => line.includes('› #2 Maximum width'));
+        assert.ok(field?.includes(t('values.inherit', 'en')));
+        assert.ok(layout.some(line => line.includes('Ctrl+E Full target')));
+        const before = structuredClone([editor.draft, editor.history]);
+        state.key({ key: 'e', ctrl: true }, columns, rows);
+        assert.equal(editor.itemInspection?.id, second);
+        const pages: string[] = [];
+        for (let n = 0; n < 10; n++) {
+            pages.push(...plain(state, columns, rows));
+            state.key({ key: 'pagedown' }, columns, rows);
+        }
+        assert.ok(pages.some(line => line.includes('BETA')));
+        assert.ok(pages.every(line => !line.includes('ALPHA')));
+        assert.equal(state.key({ key: 's', ctrl: true }, columns, rows), null);
+        state.key({ key: 'g', ctrl: true }, columns, rows);
+        assert.equal(editor.setting, `fit:${second}:max_width`);
+        assert.deepEqual([editor.draft, editor.history], before);
+        editor.page = 'main';
     }
 });
 

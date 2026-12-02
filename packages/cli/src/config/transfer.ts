@@ -63,33 +63,43 @@ export function exportBytes(path: string, raw: Buffer, directory: string, overwr
         return rel !== '..' && !rel.startsWith('..' + (process.platform === 'win32' ? '\\' : '/')) && !isAbsolute(rel);
     });
     if (protectedFile || ownedDirectory)
-        fail('errors.transfer.export_cannot_replace_live_configuration_or_owned');
+        fail('errors.transfer.export_protected_target', { path });
     if (raw.length > MAX_BYTES)
-        fail('errors.transfer.export_is_larger_than_1_mib');
+        fail('errors.transfer.export_target_too_large', { path });
     const temporary = join(dirname(path), `.statusline-export-${randomUUID()}`);
-    const fd = fs.openSync(temporary, 'wx', 0o600);
     try {
+        const fd = fs.openSync(temporary, 'wx', 0o600);
         try {
-            fs.writeFileSync(fd, raw);
-            fs.fsyncSync(fd);
+            try {
+                fs.writeFileSync(fd, raw);
+                fs.fsyncSync(fd);
+            }
+            finally {
+                fs.closeSync(fd);
+            }
+            if (overwrite)
+                retryWindows(() => fs.renameSync(temporary, path));
+            else
+                fs.linkSync(temporary, path);
+            syncDirectory(path);
         }
         finally {
-            fs.closeSync(fd);
+            try {
+                fs.unlinkSync(temporary);
+            }
+            catch (error) {
+                if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+                    throw error;
+            }
         }
-        if (overwrite)
-            retryWindows(() => fs.renameSync(temporary, path));
-        else
-            fs.linkSync(temporary, path);
-        syncDirectory(path);
-    }
-    finally {
-        try {
-            fs.unlinkSync(temporary);
-        }
-        catch (e) {
-            if ((e as NodeJS.ErrnoException).code !== 'ENOENT')
-                throw e;
-        }
+    } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (!code) throw error;
+        const reasons: Record<string, string> = {
+            EEXIST: 'export_exists', ENOENT: 'export_missing_directory', ENOTDIR: 'export_missing_directory',
+            EACCES: 'export_permission', EPERM: 'export_permission', EROFS: 'export_permission',
+        };
+        throw new ConfigError('errors.transfer.' + (reasons[code] ?? 'export_io'), { path, code }, 'io_error');
     }
     return path;
 }

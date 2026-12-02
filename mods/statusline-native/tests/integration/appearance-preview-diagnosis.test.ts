@@ -108,6 +108,53 @@ test('short native diagnosis pane keeps the active path and selected action visi
     expect(f.calls.some(c => c.operation === 'apply' || c.operation === 'diagnose_file')).toBe(false);
     await ui.unmount();
 });
+test('narrow Native diagnosis preserves a path and shows why an edit was rejected', async ($, on) => {
+    const f = setup(on);
+    f.store.uiLanguage = 'zh-CN';
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 32, scroll: { offset: 0, bodyRows: 12 } } });
+    await keys(ui, { key: 'l', ctrl: true }, 'return', 'known-path', 'two\nlines');
+    const screen = async () => {
+        const { frame } = await presentation(ui);
+        return frame.filter(([kind]) => kind === 'Text').flatMap(node =>
+            node[2].filter(segment => typeof segment === 'string')).join(' ');
+    };
+    expect(await screen()).toContain('known-path');
+    expect(await screen()).toContain(t('input.invalid', 'zh-CN').slice(0, 8));
+    await keys(ui, 'x'.repeat(4097));
+    expect(await screen()).toContain(t('input.limit', 'zh-CN', { limit: 4096 }).slice(0, 8));
+    expect(await screen()).toContain('known-path');
+    await keys(ui, { key: 'u', ctrl: true }, '📁'.repeat(4095) + '🚦');
+    expect(await screen()).toContain('🚦');
+    expect(await screen()).not.toContain(t('input.limit', 'zh-CN', { limit: 4096 }).slice(0, 8));
+    await keys(ui, '📁');
+    expect(await screen()).toContain('🚦');
+    expect(await screen()).toContain(t('input.limit', 'zh-CN', { limit: 4096 }).slice(0, 8));
+    await keys(ui, { key: 'g', ctrl: true });
+    expect(await screen()).not.toContain('🚦');
+    expect(f.calls.some(call => call.operation === 'diagnose_file' || call.operation === 'apply')).toBe(false);
+    await ui.unmount();
+});
+
+test('narrow Native settings and search identify what is saved and what is counted', () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const editor = new Editor(description(), readResult());
+        const view: View = { editor, language, input: null, preview: null, preferences: [], preferencesError: '',
+            error: '', previewError: '', previewBusy: false, message: '', busy: '', uncertain: false };
+        const rows = () => {
+            const { frame } = clientProps(view, 1, 0, 1, 32, 12);
+            return frame.flatMap(([kind], index) => kind === 'Text' ? [nodeText(frame, index)] : []);
+        };
+        editor.page = 'settings';
+        editor.setting = 'ui-language';
+        expect(rows().some(row => row === t('settings.language_saves_now', language))).toBe(true);
+        editor.page = 'main';
+        editor.filter('main', 'zxq-unmatched-333-zxq');
+        expect(rows().some(row => row.includes(t('composition.match_counts', language, { count: 0, enabled: 0 })))).toBe(true);
+    }
+});
+
 test('native diagnosis at 32x12 shows the visible row count for hidden and mixed task records', () => {
     for (const language of ['en', 'zh-CN'] as const) {
         const editor = new Editor(description(), readResult());

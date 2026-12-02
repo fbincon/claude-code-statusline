@@ -1,6 +1,6 @@
-import { previewWidth } from '@fbincon/statusline-core/editor/preview-settings';
-import { editorPreviewDraft, previewRowHint, samplePreview } from '@fbincon/statusline-core/editor/preview-view';
+import { editorPreview, previewCaption, previewRowHint, samplePreview } from '@fbincon/statusline-core/editor/preview-view';
 import { diagnosisOutput } from '@fbincon/statusline-core/editor/diagnosis-view';
+import { componentDetailPending } from '@fbincon/statusline-core/editor/component-detail';
 /** External-editor frame composition. Existing drawing exports remain stable. */
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { clipSpans } from '@fbincon/statusline-core/terminal/spans';
@@ -41,7 +41,7 @@ export function frame(state: State, columns: number, rows: number): Frame {
     const e = state.editor;
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, state.language, params);
     const size = dimensions(canvas.columns, canvas.rows);
-    const reportPage = usesFullEditorBody(e);
+    const reportPage = usesFullEditorBody(e, rows);
     const panel = reportPage ? size.report : size.content;
 
     if (state.exitChoice !== null) {
@@ -102,10 +102,12 @@ export function frame(state: State, columns: number, rows: number): Frame {
 
     if (!reportPage) state.ensureVisible(state.form ? size.formHeight : size.listHeight);
     canvas.put(0, 0, [heading(editorTitle())]);
-    canvas.panel(panel, contentTitle(state));
+    canvas.panel(panel, contentTitle(state, panel.innerWidth - 4));
     const summary = drawPage(canvas, state, size, panel);
     const pickerNotice = !state.input && !e.detail && !e.changeReview ? e.picker?.notice : null;
     const description = pickerNotice ? renderMessage(pickerNotice, state.language)
+        : e.explanation || e.guidanceScroll !== null
+            ? componentDetailPending(e, state.language) || tr('ui.refresh.read_only')
         : e.detail ? tr('ui.drawing.edit_item_format') + state.detailLabel
         : e.adding ? ''
         : tr('ui.drawing.' + (e.page === 'layout' ? 'set_explicit_rows_priorities_and_widths'
@@ -120,7 +122,7 @@ export function frame(state: State, columns: number, rows: number): Frame {
         const message = search && status.length ? status : pickerNotice ? [paint(description)] : [];
         const separator = ' · ';
         const messageWidth = displayWidth(message.map(span => span.text).join(''));
-        const saveNotice = state.localized.message?.key.startsWith('editor.');
+        const saveNotice = e.reviewedSave || state.localized.message?.key.startsWith('editor.');
         const reserve = saveNotice ? messageWidth : Math.min(messageWidth, Math.floor(canvas.columns / 3));
         const gap = message.length ? displayWidth(separator) : 0;
         const controls = search ? shortcuts(search.remaining, canvas.columns - reserve - gap) : [];
@@ -151,18 +153,13 @@ export function frame(state: State, columns: number, rows: number): Frame {
         return canvas.frame();
     }
 
-    const { display } = editorPreviewDraft(e);
-    const previewTitle = e.groupManager ? tr('preview.group_scope', { scope: tr('composition.groups.' + e.groupManager.scope) })
-        : e.colors ? tr('colors.candidate_preview') : e.review
-        ? tr('review.preview', { scope: tr('review.sections.' + e.review.previewScope) })
-        : tr('ui.drawing.preview_sample_data') + (display.use_colors
-            ? tr('ui.drawing.palette') + display.palette : tr('ui.drawing.colors_off'));
+    const preview = editorPreview(e, size.preview.innerWidth);
+    const { display } = preview.draft;
     const sample = samplePreview(e, display, state.preview, state.language, { error: renderMessage(state.previewError ?? '', state.language) });
     const overflow = sample.rows.length > capacity && capacity > 1;
     const next = !state.input && sample.rows.length ? previewRowHint(e, state.preview, state.language, state.shortcutContext) : '';
-    const widthLabel = previewWidth(size.preview.innerWidth, e.previewWidth) + 'c';
-    const details = previewTitle + ' · ' + tr('preview.scenario.' + e.previewScenario);
-    const caption = next && !overflow ? next + ' · ' + widthLabel + ' · ' + details : details + ' · ' + widthLabel;
+    const palette = display.use_colors ? tr('native.preview.palette', { palette: display.palette }) : tr('ui.drawing.colors_off');
+    const caption = previewCaption(preview, state.language, size.preview.width - (size.preview.framed ? 6 : 4), [overflow ? '' : next, palette]);
     canvas.panel(size.preview, caption);
     const count = overflow ? capacity - 1 : capacity;
     if (!sample.rows.length) canvas.content(size.preview, 0, [paint(sample.empty)]);
@@ -171,6 +168,6 @@ export function frame(state: State, columns: number, rows: number): Frame {
         const remaining = sample.rows.length - count;
         const more = tr(remaining === 1 ? 'ui.drawing.more_line' : 'ui.drawing.more_lines', { remaining });
         canvas.content(size.preview, count, [paint(next ? next + ' · ' + more : more)]);
-    }
+    } else if (next && sample.rows.length < capacity && !caption.includes(next)) canvas.content(size.preview, sample.rows.length, [paint(next)]);
     return canvas.frame();
 }

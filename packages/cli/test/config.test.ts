@@ -39,6 +39,7 @@ type Reply = {
         message: string;
         localization: {
             key: string;
+            params: Record<string, unknown>;
         };
     };
 };
@@ -409,9 +410,17 @@ test('tests.config.test_ui_preferences.UiPreferenceTests.test_protocol_preferenc
 test('tests.config.test_transfer.TransferTests.test_existing_file_and_live_config_are_protected', t => {
     const f = setup(t), value = draft(f.service.read()), target = join(f.root, 'portable.json');
     exportFile(target, value, f.root);
-    const raw = fs.readFileSync(target);
-    assert.throws(() => exportFile(target, value, f.root));
+    const raw = fs.readFileSync(target), mode = fs.statSync(target).mode;
+    const rejected = f.call('export', { draft: value, path: target, overwrite: false });
+    assert.equal(rejected.status, 2);
+    assert.equal(rejected.response.error.code, 'io_error');
+    assert.equal(rejected.response.error.localization.key, 'errors.transfer.export_exists');
+    assert.equal(rejected.response.error.localization.params.path, target);
+    assert(rejected.response.error.message.includes(target));
+    assert(!rejected.response.error.message.includes('.statusline-export-'));
     assert.deepEqual(fs.readFileSync(target), raw);
+    assert.equal(fs.statSync(target).mode, mode);
+    assert(!fs.readdirSync(f.root).some(name => name.startsWith('.statusline-export-')));
     for (const name of ['settings.json', 'claude-statusline.json', 'claude-statusline-native.json', 'claude-statusline-runtime.json', 'claude-statusline-features.json', 'statusline-ui.json', 'statusline_runtime/private.json', 'statusline-native/binding.json', 'statusline-runtime/binding.json', 'statusline-agent-rows', 'statusline-agent-rows/hooks.ts', 'statusline_runtime/agent-row-route.json'])
         assert.throws(() => exportFile(join(f.root, name), value, f.root, true), ConfigError);
 });

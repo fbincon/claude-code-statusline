@@ -2,6 +2,7 @@ import { changesView } from '@fbincon/statusline-core/editor/change-review';
 import { reuseView } from '@fbincon/statusline-core/editor/reuse-manager';
 import { packageNotice, packageView } from '@fbincon/statusline-core/editor/package-view';
 import { diagnosisPage } from '@fbincon/statusline-core/editor/diagnosis-view';
+import { compactLayoutField } from '@fbincon/statusline-core/editor/component-detail';
 import { colorsView } from '@fbincon/statusline-core/editor/color-manager';
 import { alignmentsView } from '@fbincon/statusline-core/editor/alignment-manager';
 import { groupsView } from '@fbincon/statusline-core/editor/group-manager';
@@ -11,9 +12,9 @@ import { profilesView } from '@fbincon/statusline-core/editor/profile-manager';
 import { quickView } from '@fbincon/statusline-core/editor/quick-setup';
 /** Page content, using one bounded canvas and shared terminal geometry. */
 import { clip, displayWidth } from '@fbincon/statusline-core/unicode/index';
-import { catalogMarker, instanceName } from '@fbincon/statusline-core/editor/instances';
-import { catalogEmptyLine, pageWindow } from '@fbincon/statusline-core/editor/navigation';
-import { reviewRows } from '@fbincon/statusline-core/editor/import-review';
+import { catalogMarker, compactInstanceName, instanceName } from '@fbincon/statusline-core/editor/instances';
+import { catalogEmptyLine, pageWindow, searchMatchSummary } from '@fbincon/statusline-core/editor/navigation';
+import { importReviewCapacity, importReviewHeading, reviewRows } from '@fbincon/statusline-core/editor/import-review';
 import { matchText, segments, snippet } from '@fbincon/statusline-core/editor/search';
 import { renderMessage, t } from '@fbincon/statusline-core/i18n/messages';
 import { formWindow, type dimensions, type Panel } from '../layout.js';
@@ -37,7 +38,8 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
         return page.summary;
     };
     if (e.changeReview || e.reuse) {
-        (e.changeReview ? changesView(e, state.language, width, panel.innerHeight - 1) : reuseView(e, state.language, width, panel.innerHeight - 1)).forEach(drawRow);
+        (e.changeReview ? changesView(e, state.language, width, panel.innerHeight - 1)
+            : reuseView(e, state.language, width, panel.innerHeight - 1, e.shortcuts.hint(state.shortcutContext, 'save'))).forEach(drawRow);
         return '';
     }
     if (e.packages) {
@@ -65,6 +67,7 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
         });
         return page.summary;
     }
+    if (e.itemInspection) return drawItemDetail();
     if (e.colors) {
         colorsView(e, state.language, width, panel.innerHeight - 1).forEach((row, index) => {
             if ('spans' in row) {
@@ -90,7 +93,7 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
         return '';
     }
     if (e.profiles) {
-        profilesView(e, state.language, width, panel.innerHeight - 1).forEach(drawRow);
+        profilesView(e, state.language, width, panel.innerHeight - 1, e.shortcuts.hint(state.shortcutContext, 'save')).forEach(drawRow);
         return panel === size.content ? tr('profiles.sample') : '';
     }
 
@@ -101,13 +104,15 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
     }
     if (e.review) {
         const review = e.review;
-        const capacity = Math.max(1, panel.innerHeight - 1);
+        const capacity = importReviewCapacity(review, panel.innerHeight - 1);
+        const metadata = panel.innerHeight > 2 ? importReviewHeading(review, state.language, width) : '';
+        if (metadata) canvas.content(panel, 0, [heading(metadata)]);
         const values = reviewRows(review, state.language, width);
         const start = Math.min(review.scroll, Math.max(0, values.length - capacity));
         review.scroll = start;
         values.slice(start, start + capacity).forEach((row, index) => {
             const selected = row.heading && row.section === review.selected;
-            canvas.content(panel, index, [row.heading ? heading(row.text, selected) : paint(row.text)], selected);
+            canvas.content(panel, index + Number(!!metadata), [row.heading ? heading(row.text, selected) : paint(row.text)], selected);
         });
         return `${start + 1}–${Math.min(values.length, start + capacity)}/${values.length}`;
     }
@@ -157,7 +162,8 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
             }
             const row = values[entry.index]!;
             const selected = row.key === e.setting;
-            const prefix = (selected ? '› ' : '  ') + column(fieldLabel(row, state) + ':', labelWidth) + '  ';
+            const label = compactLayoutField(e, row.key, state.language, labelWidth - 1) ?? fieldLabel(row, state);
+            const prefix = (selected ? '› ' : '  ') + column(label + ':', labelWidth) + '  ';
             const isInput = state.input && (state.input.kind === 'numeric' ? state.input.field === row.key : (state.input.kind === 'field' || state.input.kind === 'path') && state.input.key === row.key);
             if (isInput) {
                 const value = state.inputDisplay(width - displayWidth(prefix));
@@ -170,7 +176,9 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
                 : [paint(prefix + value, false, selected)];
             canvas.content(panel, index + 1, spans, selected);
         });
-        return tr('ui.drawing.fields', { value0: window.start + 1, end: window.end, value2: values.length });
+        return e.page === 'settings' && !e.detail && e.setting === 'ui-language'
+            ? tr('settings.language_saves_now')
+            : tr('ui.drawing.fields', { value0: window.start + 1, end: window.end, value2: values.length });
     }
 
     const { category, search: query, selected: selectedId } = e.listContext(scope);
@@ -186,9 +194,10 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
         const selected = item.id === selectedId;
         const type = types?.get(item.id);
         const marker = types ? catalogMarker(type) : enabled?.has(item.id) ? 'x' : ' ';
-        const label = types ? tr(`items.${scope}.${item.id}.label`) : e.instanceLabel(scope, item.id, state.language);
+        const name = item.custom_label || tr(`items.${scope}.${item.type_id ?? item.id}.label`);
+        const label = item.ordinal ? `${name} (${item.ordinal})` : name;
         const suffix = type && type.count > 1 ? ` (${type.enabledCount}/${type.count})` : '';
-        const shown = column(clip(label, itemWidth - displayWidth(suffix)) + suffix, itemWidth);
+        const shown = column(compactInstanceName(name, item.ordinal, itemWidth - displayWidth(suffix)) + suffix, itemWidth);
         const description = tr(`items.${scope}.${item.type_id ?? item.id}.description`);
         const labelMatch = query ? matchText(label, query) : null;
         const hint = !!query && (!labelMatch || labelMatch.rank > match.rank);
@@ -209,6 +218,7 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
     const current = values.find(({ item }) => item.id === selectedId)?.item;
     if (current) canvas.content(panel, size.listHeight + 1, [paint(itemExample(current, state.language))]);
     const range = values.length > size.listHeight ? ` · ${start + 1}–${end}/${values.length}` : '';
+    if (query) return searchMatchSummary(e, scope, values.map(({ item }) => item), state.language) + range;
     if (types) return tr('composition.catalog_enabled', {
         enabled: values.filter(({ item }) => types.get(item.id)?.enabled).length, total: values.length,
     }) + range;

@@ -44,6 +44,60 @@ test('diagnosis keeps the current field and grapheme caret visible on short term
     }
 });
 
+test('diagnosis describes rejected path input next to the preserved field', async () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const state = fixture(language);
+        let reads = 0;
+        const session = new Session(state, { request(operation: string, payload: { path: string }) {
+            assert.equal(operation, 'diagnose_file');
+            assert.equal(payload.path, '/fixture.json');
+            reads++;
+            return diagnosticReport(payload.path, []);
+        } } as Backend);
+        await session.key({ key: 'l', ctrl: true }, 64, 18);
+        await session.key({ key: 'return' }, 64, 18);
+        const paste = (key: string) => session.key({ key, paste: true }, 64, 18);
+        const v = state.editor.diagnosis!, before = structuredClone(state.editor.draft);
+        const unicodePath = '📁'.repeat(4096);
+        await paste(unicodePath);
+        const accepted = structuredClone(v.input);
+        assert.equal(accepted?.value, unicodePath);
+        assert.equal(Boolean(v.inputError), false);
+        await paste('📁');
+        assert.deepEqual(v.input, accepted);
+        assert.equal(v.inputError?.key, 'input.limit');
+        await session.key({ key: 'u', ctrl: true }, 64, 18);
+        await paste('/fixture');
+        const original = structuredClone(v.input);
+        for (const [input, expected] of [
+            ['broken\npath', 'input.invalid'],
+            ['界'.repeat(4089), 'input.limit'],
+        ] as const) {
+            await paste(input);
+            assert.deepEqual(v.input, original);
+            assert.equal(v.inputError?.key, expected);
+            for (const [width, height] of [[64, 18], [120, 30]] as const) {
+                const frame = plain(state, width, height);
+                const field = frame.findIndex(line => line.includes('/fixture'));
+                assert(field >= 0);
+                assert(frame[field + 1]?.includes(t(expected, language, { limit: 4096 }).slice(0, 16)));
+            }
+        }
+        await session.key({ key: 'input-overflow', overflow: true }, 64, 18);
+        assert.equal(v.inputError?.key, 'input.overflow');
+        assert.deepEqual(v.input, original);
+        assert.equal(v.path, '');
+        assert.equal(reads, 0);
+        await paste('.json');
+        assert.equal(v.inputError, null);
+        await session.key({ key: 'return' }, 64, 18);
+        for (let i = 0; i < 4; i++) await session.key({ key: 'down' }, 64, 18);
+        await session.key({ key: 'return' }, 64, 18);
+        assert.equal(reads, 1);
+        assert.deepEqual(state.editor.draft, before);
+    }
+});
+
 test('file diagnosis starts at the first output row and both panes scroll by their visible capacity', () => {
     const s = fixture();
     s.preview = { sample: true, main: [[paint('First sample row')], [paint('Second sample row')]], subagents: [] };
@@ -180,7 +234,7 @@ test('sample paging follows the active binding and groups show the scope they ed
         next(); next();
         assert(screen().includes('MAIN-3') && !screen().includes('MAIN-2'));
         key('return');
-        assert(screen().includes(t('preview.group_scope', language, { scope: t('composition.groups.subagent', language) })));
+        assert(screen().includes(t('preview.subject.draft', language) + ' · ' + t('preview.scope.subagent', language)));
         assert(screen().includes('AGENT-1') && !screen().includes('MAIN-1'));
         for (const action of ['f', '/']) {
             const before = screen();
@@ -208,6 +262,64 @@ test('sample paging follows the active binding and groups show the scope they ed
         assert(!screen().includes(hint));
         key('g', true); next(); next();
         assert(screen().includes('MAIN-1'));
+    }
+});
+
+test('group availability, member details and default cancellation follow the active scope', () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const state = fixture(language), e = state.editor;
+        const opening = structuredClone(e.baseline.draft);
+        opening.display.subagents.instances = [];
+        const [primary, other] = opening.display.instances;
+        other!.options.label = '项目'.repeat(25) + 'member-tail';
+        opening.display.groups = [{ id: 'reviewed-group', member_ids: [primary!.id, other!.id], primary_id: primary!.id, link_visibility: true, shared_powerline: false }];
+        e.committed({ ...e.baseline, draft: opening });
+        const key = (key: string, ctrl = false) => state.key({ key, ctrl }, 64, 18);
+        const screen = () => plain(state, 64, 18).join('\n');
+        key('b', true); key('return');
+        assert.equal(e.groupManager?.scope, 'subagent');
+        assert(!screen().includes(t('composition.groups.create', language)));
+        assert(screen().includes('Ctrl+A') && screen().includes('Ctrl+B'));
+        key('end');
+        assert.equal(e.groupManager!.cursor, 0);
+        key('return'); key('down'); key('return'); // Main scope and the existing group.
+        assert(screen().includes('reviewed-group'));
+        key('v'); key('end');
+        assert(screen().includes('member-tail'));
+        key('g', true); key('end'); key('return');
+        assert.equal(e.groupManager!.page, 'confirm');
+        assert(screen().includes(t('composition.structure.keep', language)));
+        assert(screen().includes('reviewed-group'));
+        key('return');
+        assert.deepEqual(e.draft, opening);
+        assert.equal(e.history.undo.length, 0);
+        key('return'); key('down'); key('return');
+        assert.deepEqual(e.draft.display.groups, []);
+        assert.deepEqual(e.draft.display.instances, opening.display.instances);
+        assert.deepEqual(e.baseline.draft, opening);
+        assert.equal(e.history.undo.length, 1);
+        assert(screen().includes('Ctrl+S'));
+    }
+});
+
+test('theme picker stages choices with colors off and omits all colored sample chips', () => {
+    for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [[64, 18], [120, 32]] as const) {
+        const state = fixture(language), e = state.editor;
+        const draft = structuredClone(e.baseline.draft);
+        draft.display.use_colors = false;
+        e.committed({ ...e.baseline, draft });
+        e.page = 'settings'; e.setting = 'field:theme';
+        const press = (key: string, ctrl = false) => state.key({ key, ctrl }, columns, rows);
+        press('return');
+        const palette = frame(state, columns, rows);
+        assert(palette.rows.some(row => row.map(span => span.text).join('').includes(t('ui.drawing.colors_off', language))));
+        assert(!palette.rows.some(row => row.some(span => span.text.includes('██'))));
+        press('down'); press('return'); press('s', true);
+        assert.equal(e.colors, null);
+        assert.equal(e.draft.display.use_colors, false);
+        assert.notEqual(e.draft.display.theme, draft.display.theme);
+        assert.deepEqual(e.baseline.draft, draft);
+        assert.equal(e.history.undo.length, 1);
     }
 });
 
@@ -280,12 +392,38 @@ test('compact color selection separates the cursor, candidate, display draft and
         assert.equal(e.history.undo.length, 1);
         assert(screen().includes(t('colors.staged', language, { save: e.shortcuts.hint('settings', 'save') })));
         openColors(e, 'field:theme');
+        assert(!screen().includes(t('colors.staged', language, { save: e.shortcuts.hint('settings', 'save') })));
         assert(screen().includes(label('saved', 'classic')));
         assert(screen().includes(label('draft', 'dark')));
         assert(screen().includes(label('candidate', 'dark')));
         state.key({ key: 's', ctrl: true }, 64, 18);
         assert.equal(e.history.undo.length, 1);
         assert(screen().includes(t('colors.no_changes', language)));
+    }
+});
+
+test('a remapped color form distinguishes choosing a display target from saving', () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const state = fixture(language), e = state.editor;
+        e.page = 'settings';
+        e.setting = 'field:theme';
+        e.shortcuts.snapshot.bindings = { save: 'Z' };
+        e.retainProfileDraft({ kind: 'deleted', name: 'Archived' });
+        const screen = () => plain(state, 64, 18).join('\n');
+        for (const key of ['return', 'down', 'return']) state.key({ key }, 64, 18);
+        state.key({ key: 's', ctrl: true }, 64, 18);
+        const notice = t('colors.staged_choose_target', language, { save: 'Z' });
+        assert(screen().includes(notice));
+        assert(!screen().includes(t('colors.staged', language, { save: 'Z' })));
+        state.key({ key: 'return' }, 64, 18);
+        assert(!screen().includes(notice));
+        assert.equal(state.key({ key: 'z' }, 64, 18), null);
+        assert(e.colors);
+        state.key({ key: 'g', ctrl: true }, 64, 18);
+        assert(screen().includes(notice));
+        assert.equal(state.key({ key: 'z' }, 64, 18), 'save');
+        assert.equal(e.baseline.draft.display.theme, 'classic');
+        assert.equal(e.history.undo.length, 1);
     }
 });
 test('the terminal color panel shows its active apply key and both ways to cancel an edit', () => {
@@ -386,7 +524,7 @@ test('gradient candidates reverse and edit individual RGB stops, bound stop coun
     assert.equal(e.instance(detail.scope, detail.id)!.options.background_gradient![0], '#123456');
 });
 test('standalone setup shares temporary preview controls without changing its candidate or integration choices', () => {
-    const draft = fixture().editor.draft, state = new SetupState({ checks: [], resources: [], notes: [], draft, hasDisplay: true, canSave: true, canIntegrate: true }, 'en'), before = JSON.stringify(state.candidate);
+    const draft = fixture().editor.draft, state = new SetupState({ checks: [], resources: [], notes: [], draft, hasDisplay: true, connection: 'owned', canSave: true, canIntegrate: true }, 'en'), before = JSON.stringify(state.candidate);
     state.key('preview-scenario');
     state.key('preview-width');
     state.key('preview-next');

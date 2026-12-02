@@ -20,7 +20,7 @@ Current guides live under [`docs/development`](../). This directory owns frozen 
 
 | Area | Delivery records |
 | --- | --- |
-| Editor usability | [Editor save targets and feedback](deliveries/editor-save-targets.md) · [Native and external editor usability](deliveries/editor-usability.md) |
+| Editor usability | [Editor context and save targets](deliveries/editor-context-and-save-targets.md) · [Editor save targets and feedback](deliveries/editor-save-targets.md) · [Native and external editor usability](deliveries/editor-usability.md) |
 | v3.17.0 AgentRow and editors | [AgentRow and editor delivery](deliveries/v3-17-0.md#final-release) |
 | v3.18.0 languages | [Language readiness](deliveries/v3-18-0-language-readiness.md) |
 | v3.18.0 editors and subagents | [Stable release delivery](deliveries/v3-18-0.md#final-release) |

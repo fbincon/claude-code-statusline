@@ -32,6 +32,12 @@ export function specFor(preference: Preference) {
   return PREFERENCE_SPECS.find((spec) => (spec.keys as readonly string[]).includes(preference.row.key));
 }
 
+export function specForSetting(setting: string) {
+  if (!setting.startsWith('host-')) return undefined;
+  const key = setting.slice('host-'.length);
+  return PREFERENCE_SPECS.find(spec => spec.id === key || (spec.keys as readonly string[]).includes(key));
+}
+
 export function preferenceForKey(rows: readonly Preference[], key: string): Preference | undefined {
   return rows.find(preference => 'host-' + preference.row.key === key);
 }

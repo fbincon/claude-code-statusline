@@ -93,7 +93,9 @@ test(`native ${columns}×${rows} ${language} retains a deleted editing target an
   const measured = await presentation(ui);
   expect([measured.columns, measured.rows, measured.displayColumns, measured.displayRows]).toEqual([columns, rows, columns, rows]);
   const select = { key: 'o', ctrl: true } as const;
-  await keys(ui, select, 'down','return','return','d', select, 'down','return','down','down','down','return');
+  await keys(ui, select, 'down','return','return','d', select);
+  expect(await visibleText(ui)).toContain('› ' + t('profiles.current_row', language) + ' · ' + originalName);
+  await keys(ui, 'return','down','down','down','return');
   await keys(ui, 'return');
   expect(library.profiles.length).toBe(1);
   await keys(ui, 'home','down','return','down','down','down','return','up','return');
@@ -102,7 +104,7 @@ test(`native ${columns}×${rows} ${language} retains a deleted editing target an
   await keys(ui, 'return');
   const retained = await visibleText(ui);
   expect(retained).toContain(originalName);
-  expect(retained).toContain(t(columns === 32 ? 'profiles.detached_compact' : 'profiles.detached_target', language, { name: originalName }));
+  expect(retained).toContain(t(columns === 32 ? 'native.draft.detached' : 'profiles.detached_target', language, { name: originalName }));
   expect(retained).toContain(t('profiles.choose_save_target', language));
   expect(retained).toContain('Z');
   const text = retained.replace(/\s/gu, '');
