@@ -159,6 +159,10 @@ test('external save verification reports changed project binding even when the n
       assert.deepEqual(payload, { draft: submitted, expected_revision: revision, target });
       throw new BackendError('io_error', 'Reply lost');
     }
+    if (operation === 'profiles_read') return { version: 1, revision: '2'.repeat(64),
+      profiles: [{ id: 'a', name: 'Scheme A', display: original.draft.display }, { id: 'b', name: 'Scheme B', display: submitted.display }],
+      bindings: [{ root: '/project', profile_id: 'b' }],
+    };
     assert.equal(operation, 'read');
     reads++;
     assert.deepEqual(payload, { target });
@@ -167,7 +171,16 @@ test('external save verification reports changed project binding even when the n
   const session = new Session(state, backend);
   await assert.rejects(session.save(), /Reply lost/u);
   await session.key({ key: 'k', ctrl: true });
-  assert.equal(state.localized.message?.key, 'editor.target_changed');
+  assert.equal(state.localized.message?.key, 'editor.readback_project_changed');
+  const screen = () => plain(state, 100, 24).join('\n');
+  assert(screen().includes('Ctrl+S ' + t('profiles.choose_save_target', state.language)));
+  await session.key({ key: 's', ctrl: true }, 100, 24);
+  assert.equal(editor.profiles?.page, 'target');
+  assert(screen().includes(t('profiles.continue_original', state.language, { name: 'Scheme A' })));
+  assert(screen().includes(t('profiles.open_project', state.language, { name: 'Scheme B' })));
+  await session.key({ key: 'return' }, 100, 24);
+  assert.equal(editor.profiles, null);
+  assert.equal(editor.profileDecision?.kind, 'project-changed');
   assert.equal(editor.baseline, original);
   assert.deepEqual(editor.draft, submitted);
   assert.equal(editor.history.undo.length, 1);
