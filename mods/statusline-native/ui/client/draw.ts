@@ -1,4 +1,4 @@
-import { changesView, reviewedSaveNotice } from '../../lib/editor/change-review.ts';
+import { changesTitle, changesView, reviewedSaveNotice } from '../../lib/editor/change-review.ts';
 import { reuseView } from '../../lib/editor/reuse-manager.ts';
 import { packageNotice, packageTitle, packageView } from '../../lib/editor/package-view.ts';
 import { diagnosisOutput, diagnosisPage } from '../../lib/editor/diagnosis-view.ts';
@@ -20,7 +20,7 @@ import { catalogEmptyLine, formWindow, pageWindow, searchMatchSummary } from '..
 import { clip, column, displayWidth, contentColumns, editorBodySizeLines, headerColumns, MIN_COLUMNS, MIN_ROWS } from '../layout.ts';
 import { editorLayout } from './help.ts';
 import { chromeRow, rowStyle, styles } from '../theme.ts';
-import { section } from '../components/section.ts';
+import { section, sectionTitleColumns } from '../components/section.ts';
 import { previewAppearance, previewLine, previewText } from '../components/preview.ts';
 import { editorLine, inputSpans, shortcuts, spanLine } from '../components/shortcuts.ts';
 import type { TextSpan } from '../components/shortcuts.ts';
@@ -77,6 +77,7 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
   const e = view.editor;
   const available = columns >= MIN_COLUMNS && rows >= MIN_ROWS;
   const inner = contentColumns(columns, rows);
+  const titleColumns = sectionTitleColumns(columns);
   const line = (value: string | EditorLine, style: TextProps = {}, width = inner) => {
     if (typeof value !== 'string' && (value.caret || value.keys?.length)) return editorLine(ui, value, width, style);
     return ui.Text({ wrap: 'truncate', ...styles.text, ...style, children: [clip(typeof value === 'string' ? value : value.text, width)] });
@@ -173,7 +174,7 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
     const details = [tr('native.preference_reload.scope'), preference.host?.current ?? '', preference.host?.pending ?? ''].filter(Boolean);
     content.push(...wrapText(details, inner).slice(0, Math.max(0, layout.bodyRows - content.length)).map(value => line(value)));
   } else if (e.changeReview || e.reuse) {
-    title = tr(e.changeReview ? (e.structureProposal?.confirmation ? 'layout.review_title' : 'history.title') : 'reuse.' + e.reuse!.kind);
+    title = e.changeReview ? changesTitle(e, language) : tr('reuse.' + e.reuse!.kind);
     const manager = e.changeReview ? changesView(e, language, inner, layout.bodyRows)
       : reuseView(e, language, inner, layout.bodyRows, e.shortcuts.hint(shortcutContext(view), 'save'));
     content.push(...manager.map(row => line(row, rowStyle(row.selected === true))));
@@ -215,7 +216,7 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
       : ui.Box({ height: 1, flexShrink: 0, children: [] })));
     if (page.summary && layout.bodyRows > 1) content.push(line(page.summary, itemDetailStyles.note));
   } else if (e.quick) {
-    title = (layout.bodyRows < 3 && quickHeading(e.quick, language)) || tr('quick.title') + ' · ' + tr('quick.' + e.quick.step);
+    title = (layout.bodyRows < 3 && quickHeading(e.quick, language, titleColumns)) || tr('quick.title') + ' · ' + tr('quick.' + e.quick.step);
     if (e.quick.step === 'appearance' && (!notice || notice === editorMessage && message?.fallback === view.message && message?.key === 'quick.preset-ready'))
       notice = quickNextHelp(language);
     content.push(...quickView(e.quick,language,inner,layout.bodyRows,e.baseline.configuration?.shared_projects).map(row=>line(row,rowStyle(row.selected))));
@@ -251,13 +252,13 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
       content.push(line(`${input.selected === category ? '› ' : '  '}${tr('catalog.categories.' + category)}`, rowStyle(input.selected === category)));
     content.push(line(`${categories.indexOf(input.selected) + 1}/${categories.length}`, styles.muted));
   } else if (e.page === 'settings' || e.page === 'layout' || e.detail) {
-    title = e.page === 'layout' ? layoutTargetCaption(e, language, inner - 5) ?? tr('native.ui.client.draw.layout_fitting')
+    title = e.page === 'layout' ? layoutTargetCaption(e, language, titleColumns) ?? tr('native.ui.client.draw.layout_fitting')
       : tr('native.ui.client.draw.tool_settings');
     if (e.detail) {
       const prefix = tr('native.ui.client.draw.item_format');
       const item = e.instanceIdentity(e.detail.scope, e.detail.id, language);
       title = prefix + (item ? compactInstanceName(item.name, item.count > 1 ? item.ordinal : undefined,
-        inner - 4 - displayWidth(prefix)) : e.instanceLabel(e.detail.scope, e.detail.id, language));
+        titleColumns - displayWidth(prefix)) : e.instanceLabel(e.detail.scope, e.detail.id, language));
     }
     if (e.page === 'settings' && !e.detail) {
       if (e.advanced) title = columns < 64 ? tr("native.ui.client.draw.claude_preferences") : tr("native.ui.client.draw.tool_settings_claude_preferences");
@@ -359,7 +360,7 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
   const overflow = !diagnostic && layout.previewRows > 1 && sample.rows.length > layout.previewRows;
   const next = !diagnostic && !view.input && !view.busy && sample.rows.length
     ? previewRowHint(e, view.preview, language, shortcutContext(view)) : '';
-  const caption = diagnostic?.title ?? previewCaption(previewRequest, language, columns - 5,
+  const caption = diagnostic?.title ?? previewCaption(previewRequest, language, titleColumns,
     [overflow ? '' : next, ...previewAppearance(display, background, language)]);
   const shown = sample.rows.slice(0, overflow ? layout.previewRows - 1 : layout.previewRows);
   const preview: RenderElement[] = shown.map((row) => previewLine(ui, row, inner, background));

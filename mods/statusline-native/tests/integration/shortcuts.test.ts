@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing';
-import { keys, PANE, RUN, selectSetting, setup, START, visibleText } from '../fixtures.ts';
+import { keys, PANE, reply, RUN, sample, selectSetting, setup, START, visibleText } from '../fixtures.ts';
 import { t } from '../../lib/i18n/index.ts';
 
 test('editing shortcuts preserves the native draft and changes the visible controls', { timeoutMs: 20000 }, async ($, on) => {
@@ -90,23 +90,38 @@ test('native color paging and draft application use the contextual keys shown in
   const fixture = setup(on);
   fixture.store.shortcuts = { schema_version: 1, bindings: { save: 'Z', 'apply-color': 'Ctrl+N' },
     revision: '3'.repeat(64), warning: null };
+  const firstSample = sample('First sample row');
+  fixture.behavior.process = (request, next) => request.operation === 'preview'
+    ? { value: reply({ ...firstSample, main: [...firstSample.main, ...sample('Second sample row').main] }) } : next();
   await $.session.start(START);
   await $.command.run(RUN);
-  const ui = await $.ui.mount({ ...PANE, viewport: { columns: 160, rows: 50 },
-    props: { ...PANE.props, bodyColumns: 72, scroll: { offset: 0, bodyRows: 26 } } });
+  const wide = { ...PANE.props, bodyColumns: 72, scroll: { offset: 0, bodyRows: 26 } };
+  const ui = await $.ui.mount({ ...PANE, viewport: { columns: 160, rows: 50 }, props: wide });
   const back = { key: 'g', ctrl: true } as const, apply = { key: 'n', ctrl: true } as const;
   const saves = () => fixture.calls.filter(row => row.operation === 'apply').length;
+  const screen = async () => (await visibleText(ui)).replace(/ +/gu, ' ');
   await keys(ui, '4');
   await selectSetting(ui, 'keyboard-shortcuts');
   await keys(ui, 'return', '/', 'preview-row', 'return');
   expect(await visibleText(ui)).toContain(t('shortcuts.preview-row-context', 'en', { general: 'Ctrl+N', colors: 'Ctrl+P' }));
   await keys(ui, back);
   await selectSetting(ui, 'field:theme');
-  await keys(ui, 'return', 'down', 'return', { key: 'p', ctrl: true });
+  await keys(ui, 'return', 'down', 'return');
+  await ui.redraw({ ...wide, bodyColumns: 32, scroll: { offset: 0, bodyRows: 12 } });
+  const narrow = await screen();
+  expect(narrow).toContain('Ctrl+N to draft');
+  expect(narrow).toContain('Ctrl+G back');
+  expect(narrow).toContain('Enter choose');
+  expect(narrow).toContain('Ctrl+P next row');
+  expect(narrow).toContain('First sample row');
+  await keys(ui, { key: 'p', ctrl: true });
+  expect(await screen()).toContain('Second sample row');
+  expect(await screen()).not.toContain('First sample row');
+  expect(saves()).toBe(0);
+  await ui.redraw(wide);
   expect(await visibleText(ui)).toContain(t('colors.candidate', 'en', { value: t('values.dark', 'en') }));
   await keys(ui, apply);
   const staged = t('colors.staged', 'en', { save: 'Z' });
-  const screen = async () => (await visibleText(ui)).replace(/ +/gu, ' ');
   expect(await screen()).toContain(staged);
   expect(saves()).toBe(0);
   await keys(ui, 'return', 'z');

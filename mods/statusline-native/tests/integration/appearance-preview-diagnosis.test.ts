@@ -125,8 +125,14 @@ test('narrow Native diagnosis preserves a path and shows why an edit was rejecte
     await keys(ui, 'x'.repeat(4097));
     expect(await screen()).toContain(t('input.limit', 'zh-CN', { limit: 4096 }).slice(0, 8));
     expect(await screen()).toContain('known-path');
+    await keys(ui, { key: 'u', ctrl: true }, '📁'.repeat(4095) + '🚦');
+    expect(await screen()).toContain('🚦');
+    expect(await screen()).not.toContain(t('input.limit', 'zh-CN', { limit: 4096 }).slice(0, 8));
+    await keys(ui, '📁');
+    expect(await screen()).toContain('🚦');
+    expect(await screen()).toContain(t('input.limit', 'zh-CN', { limit: 4096 }).slice(0, 8));
     await keys(ui, { key: 'g', ctrl: true });
-    expect(await screen()).not.toContain('known-path');
+    expect(await screen()).not.toContain('🚦');
     expect(f.calls.some(call => call.operation === 'diagnose_file' || call.operation === 'apply')).toBe(false);
     await ui.unmount();
 });

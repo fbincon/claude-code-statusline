@@ -76,7 +76,7 @@ test('embedded reports use the preview space and return to the same settings row
         assert.equal(layout.report.y, 2);
         assert.equal(layout.report.innerHeight, layout.content.innerHeight + layout.preview.height + 2);
         assert.equal(layout.report.y + layout.report.height, layout.actionsY);
-        assert(!screen.some(line => line.includes(t('ui.drawing.preview_sample_data', 'en'))));
+        assert(!screen.some(line => line.includes(t('preview.subject.draft', 'en'))));
         assert(!screen.some(line => line.includes('👩🏽‍💻')));
         assert.equal(view.capacity, layout.report.innerHeight - 1 - 3);
         assert.equal(start, state.scroll.settings);

@@ -804,6 +804,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             const catalogTitle = t('composition.picker', language);
             const emptyQuery = 'zz-pty-search-no-match';
             const emptyHelp = t('catalog.search.confirm_catalog', language, { enter: 'Tab', key: searchRemaps['add-item'] });
+            const shortcutSetting = t('settings.keyboard-shortcuts', language);
             const formatOpened = (text: string, external: boolean) => {
                 const format = t(external ? 'ui.drawing.item_format_2' : 'native.ui.client.draw.item_format', language).trim();
                 return text.split('\n').some(line => line.includes(format) && line.includes(firstLabel));
@@ -813,8 +814,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             const openNativeSettings = async () => {
                 await key('4', 'open native Settings');
                 await key('\x1b[F', 'start at last setting');
-                for (let i = 0; i < 16 && !/›.*Keyboard shortcuts/u.test(read()); i++) await key('\x1b[A', 'find shortcut setting');
-                await until(text => /›.*Keyboard shortcuts/u.test(text), 'native shortcut setting selected');
+                for (let i = 0; i < 16 && !journey.selected(shortcutSetting); i++) await key('\x1b[A', 'find shortcut setting');
+                await until(() => journey.selected(shortcutSetting), 'native shortcut setting identifies the in-panel save');
                 await key('\r', 'open native shortcut list');
                 await until(text => /›.*Save display/u.test(text), 'native save binding selected');
             };

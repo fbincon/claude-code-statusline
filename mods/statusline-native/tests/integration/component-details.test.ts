@@ -36,6 +36,9 @@ for (const language of ['en', 'zh-CN'] as const) for (const [width, height] of [
       return nodeText(p.frame, p.frame.findIndex(node => node[1].key === 'content-region'));
     };
     await keys(ui, 'down', details);
+    const formatHeader = await content();
+    expect(formatHeader).toContain('Long');
+    expect(formatHeader).toContain('(2)');
     await selectSetting(ui, 'item-guidance');
     await keys(ui, 'return');
     const visible = t('component_detail.type', language, { scope: t('component_detail.main', language), name: t('items.main.thinking.label', language) });
@@ -94,6 +97,38 @@ test('Native spacer opens on a real action and immediately activates it', { time
   expect(index >= 0 && nodeText(frame, index).startsWith('›')).toBe(true);
   await keys(ui, 'return');
   expect(f.calls.filter(call => call.operation === 'explain')).toHaveLength(1);
+  expect(f.calls.filter(call => call.operation === 'apply')).toHaveLength(0);
+  await ui.unmount();
+});
+
+test('Native Ctrl+U inspects a fitting target when all assignable keys are taken and still clears active input', { timeoutMs: 20000 }, async ($, on) => {
+  const f = setup(on);
+  f.store.draft.display.instances = [component('thinking')];
+  f.store.shortcuts = { ...f.store.shortcuts, bindings: { history: 'Ctrl+E', undo: '?', redo: 'I', 'item-details': 'B' }, revision: '4'.repeat(64) };
+  await $.session.start(START); await $.command.run(RUN);
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 32, scroll: { offset: 0, bodyRows: 12 } } });
+  const region = async (key: string) => {
+    const { frame } = await presentation(ui);
+    return nodeText(frame, frame.findIndex(node => node[1].key === key));
+  };
+  const clear = { key: 'u', ctrl: true } as const;
+  const field = 'fit:thinking:max_width';
+  await keys(ui, '3');
+  await selectSetting(ui, field);
+  const label = t('fields.item.max_width.label', 'en');
+  const inherit = t('values.inherit', 'en');
+  const footer = await region('shortcut-region');
+  expect(footer).toContain('Ctrl+U ');
+  expect(['component_detail.inspect_shortcut', 'ui.hints.details'].some(key => footer.includes('Ctrl+U ' + t(key, 'en')))).toBe(true);
+  await keys(ui, 'return', clear);
+  expect(await region('setting-' + field)).toContain(label);
+  expect(await region('setting-' + field)).not.toContain(inherit);
+  await keys(ui, back, details);
+  expect(await region('content-region')).toContain(t('history.title', 'en'));
+  await keys(ui, back, clear);
+  expect(await region('content-region')).toContain(t('component_detail.inspect', 'en'));
+  await keys(ui, back);
+  expect(await region('setting-' + field)).toContain(inherit);
   expect(f.calls.filter(call => call.operation === 'apply')).toHaveLength(0);
   await ui.unmount();
 });

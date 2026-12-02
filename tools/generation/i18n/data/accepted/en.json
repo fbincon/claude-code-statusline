@@ -19484,11 +19484,11 @@
       "evidence": "ac3ad31d867c69d2f4b88f1d7fcfba09b58da482830b9c9b51ddbebc64004c01"
     },
     "profiles.detached_help": {
-      "source": "34f6b64243206ae29353c7a2f1feff39a24d9ace52095f1e4a9b5addffeef773",
-      "translation": "3100707b888f7c840e8c10f3f2832dfa5e8c4a0b8efb1a5e177edd630c39d42b",
+      "source": "4e7f73f574ca8a9fab9d2675055f5720ed5b82bed11aa8f95d3bf374dd08718f",
+      "translation": "0b431339ec71161ef7e82e25513865cdad847d5bd443acbb631db5ef271906f1",
       "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "ac3ad31d867c69d2f4b88f1d7fcfba09b58da482830b9c9b51ddbebc64004c01"
+      "evidence": "b00c548479888c22be61cacdfa6dfa076aebb8e67c2ea5e9c258d3c1c1ddb8dd"
     },
     "profiles.detached_target": {
       "source": "81d3c2df38bb4329540cdf7425a16eedfe9a4201d80509b02fae0b822383139c",
@@ -20849,11 +20849,11 @@
       "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
     },
     "layout.confirm_automatic_alignments": {
-      "source": "41de890443c681d452758cf41ede05cc676071b354480da55d8ce9148584e80b",
-      "translation": "0fc625e12a9f258d756e56651804c6107962220a9e1157ea65ba6350e12adca8",
+      "source": "4e8d442c4a3484fbbd913595f5309f4110bec4ba2c8b6b6b179f401805937f4c",
+      "translation": "0f0981df2a43e03cdcfe363e936c5d92ad7e90c5c4e3f5fca68fc1c4cb4a9371",
       "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
+      "evidence": "b00c548479888c22be61cacdfa6dfa076aebb8e67c2ea5e9c258d3c1c1ddb8dd"
     },
     "layout.review_automatic": {
       "source": "8e9a12e8e49efef80989c4bc1d91ef9f29f80c7041c434d3e2954be641ff4a88",
@@ -21701,6 +21701,20 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "a75788d7f465081ca29fc3c0333f5d7d163999ed0f84f3d1eb2ebd6caa2bbe70"
+    },
+    "history.values_equal": {
+      "source": "abd6ed6620a5c9afeab593c70b127225eb7e25131fc83d72d99cff17040bf8d6",
+      "translation": "0c837d278d246c94f360ed986fc2d203db52f0e94c5fe490846bc9c8930330be",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "b00c548479888c22be61cacdfa6dfa076aebb8e67c2ea5e9c258d3c1c1ddb8dd"
+    },
+    "layout.review_auto_title": {
+      "source": "d46e70447873864dd01a47d2608be4bde84de5ed8c61aaa9105acd3be566c010",
+      "translation": "168d9d9eada6350ca0623bcf1ef2de436d0f3342220f142b6ca6ee3dd26019f9",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "b00c548479888c22be61cacdfa6dfa076aebb8e67c2ea5e9c258d3c1c1ddb8dd"
     }
   }
 }

@@ -92515,6 +92515,63 @@
       },
       "review": "Reviewed the English and Simplified Chinese labels for unsubmitted source form edits and unapplied color candidates in the Native close confirmation.",
       "validated_inputs_sha256": "257c0dc3bec7fb6bd58438c5f46d6e5dc6bdb48320a52ff04a5f85389d55865e"
+    },
+    "b00c548479888c22be61cacdfa6dfa076aebb8e67c2ea5e9c258d3c1c1ddb8dd": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "en": {
+          "history.values_equal": {
+            "source": "abd6ed6620a5c9afeab593c70b127225eb7e25131fc83d72d99cff17040bf8d6",
+            "translation": "0c837d278d246c94f360ed986fc2d203db52f0e94c5fe490846bc9c8930330be"
+          },
+          "layout.confirm_automatic_alignments": {
+            "source": "4e8d442c4a3484fbbd913595f5309f4110bec4ba2c8b6b6b179f401805937f4c",
+            "translation": "0f0981df2a43e03cdcfe363e936c5d92ad7e90c5c4e3f5fca68fc1c4cb4a9371"
+          },
+          "layout.review_auto_title": {
+            "source": "d46e70447873864dd01a47d2608be4bde84de5ed8c61aaa9105acd3be566c010",
+            "translation": "168d9d9eada6350ca0623bcf1ef2de436d0f3342220f142b6ca6ee3dd26019f9"
+          },
+          "profiles.detached_help": {
+            "source": "4e7f73f574ca8a9fab9d2675055f5720ed5b82bed11aa8f95d3bf374dd08718f",
+            "translation": "0b431339ec71161ef7e82e25513865cdad847d5bd443acbb631db5ef271906f1"
+          }
+        },
+        "zh-CN": {
+          "history.values_equal": {
+            "source": "abd6ed6620a5c9afeab593c70b127225eb7e25131fc83d72d99cff17040bf8d6",
+            "translation": "d5a3e53c39417f11724f086eda3d67d12e3fafc9676d09e8b868f5f3ed5fec3b"
+          },
+          "layout.confirm_automatic_alignments": {
+            "source": "4e8d442c4a3484fbbd913595f5309f4110bec4ba2c8b6b6b179f401805937f4c",
+            "translation": "a4e369e8df58c98169cfea6b48e1b9bdef922c1020d28d84b8ef7576333e8a1f"
+          },
+          "layout.review_auto_title": {
+            "source": "d46e70447873864dd01a47d2608be4bde84de5ed8c61aaa9105acd3be566c010",
+            "translation": "553b8516bcf3764d6718732f518be0609730e5f817d5ad9c94de65ca1186293f"
+          },
+          "profiles.detached_help": {
+            "source": "4e7f73f574ca8a9fab9d2675055f5720ed5b82bed11aa8f95d3bf374dd08718f",
+            "translation": "1ebfd97c7ce26dff0a9b409d350d322c5ae61ecea31d899fcdf2a34b06e87f85"
+          }
+        }
+      },
+      "review": "Reviewed the history message for equal values in the displayed comparison direction and the saved-target chooser explanation while the draft stays in the session. Reviewed the actual direction of switching to automatic layout and the English alignment relationship count in the same confirmation.",
+      "validated_inputs_sha256": "1be8e207e5018963ffe1e498b67afab35ea4cf37063fee9f4cba32ed7a940183"
     }
   }
 }

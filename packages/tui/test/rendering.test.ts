@@ -221,7 +221,7 @@ test('external shortcuts show a top toolbar, pinned details and a compact footer
         assert.ok(group > title + 1 && group < footer);
         assert.ok(screen.slice(title + 2, group).some(row => row.includes('选项') && row.includes('已生效键') &&
             (width < 80 || row.includes('默认键'))));
-        assert.equal(screen.some(row => row.includes(t('ui.drawing.preview_sample_data', 'zh-CN'))), false);
+        assert.equal(screen.some(row => row.includes(t('preview.subject.draft', 'zh-CN'))), false);
         if (height >= 20) assert.equal(bottom, footer - 1);
         else assert.equal(bottom, -1);
         assert.ok(screen[(bottom < 0 ? footer : bottom) - 1]?.includes('内置 S [S]'));

@@ -338,7 +338,11 @@ async function checkSourceFormConflict(j: EditorJourney): Promise<void> {
     assert.deepEqual(receipts(), afterSecond);
     const beforeRead = completedReads(j, 'sources_read');
     await j.key('r', 'read the new revision without dropping the entered path');
-    await expectText(j, 'conflict-reread', tr('form_conflict_changed'), tr('form_continue'));
+    const continueLabels = ['Enter ' + tr('form_continue')];
+    if (j.external) continueLabels.push('Enter ' + t('ui.hints.edit', j.language));
+    await j.until(screen => panelContains(j, screen, tr('form_conflict_changed')) &&
+        continueLabels.some(label => panelContains(j, screen, label)), 'the updated source and Enter action are visible');
+    j.frame('conflict-reread');
     assert.equal(completedReads(j, 'sources_read'), beforeRead + 1);
     await j.key('\x1b[F', 'read both path values in the conflict comparison');
     await expectText(j, 'conflict-typed-and-saved', 'entered-source-value.json', 'second-cli-source-value.json');

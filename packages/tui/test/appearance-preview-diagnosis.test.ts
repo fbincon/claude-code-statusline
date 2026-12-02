@@ -58,6 +58,15 @@ test('diagnosis describes rejected path input next to the preserved field', asyn
         await session.key({ key: 'return' }, 64, 18);
         const paste = (key: string) => session.key({ key, paste: true }, 64, 18);
         const v = state.editor.diagnosis!, before = structuredClone(state.editor.draft);
+        const unicodePath = '📁'.repeat(4096);
+        await paste(unicodePath);
+        const accepted = structuredClone(v.input);
+        assert.equal(accepted?.value, unicodePath);
+        assert.equal(Boolean(v.inputError), false);
+        await paste('📁');
+        assert.deepEqual(v.input, accepted);
+        assert.equal(v.inputError?.key, 'input.limit');
+        await session.key({ key: 'u', ctrl: true }, 64, 18);
         await paste('/fixture');
         const original = structuredClone(v.input);
         for (const [input, expected] of [

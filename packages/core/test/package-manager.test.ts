@@ -232,7 +232,7 @@ test('software review preserves the submitted identity on start, failure and can
         return { ...job(view.owner), request: submitted, state: 'cancelled' };
     } } as PackageBackend;
     const checkScreen = (stage: string, language: 'en' | 'zh-CN') => {
-        const rows = packageView(view, language, 32, 9);
+        const rows = packageView(view, language, 32, 5);
         const action = t('package.ui.request_action.rollback', language);
         assert(packageTitle(view, language).includes(action));
         assert(rows.some(row => row.text.includes(t('package.ui.state_' + stage, language))));

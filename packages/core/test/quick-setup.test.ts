@@ -1,11 +1,12 @@
 import { PRESETS } from '../src/contracts/ui.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openQuick, quickKey, receivePreset, quickView } from '../src/editor/quick-setup.js';
+import { openQuick, quickHeading, quickKey, receivePreset, quickView } from '../src/editor/quick-setup.js';
 import { defaultDisplay } from '../src/config/display.js';
 import { DEFAULT_HOST } from '../src/config/draft.js';
 import { applyPreset } from '../src/config/presets.js';
 import { LANGUAGES } from '../src/i18n/registry.js';
+import { t } from '../src/i18n/messages.js';
 
 test('quick setup isolates candidates, retains opt-outs and returns through each step', () => {
   const draft={display:defaultDisplay(),host:{...DEFAULT_HOST}};
@@ -36,5 +37,25 @@ test('all scenarios have localized scrollable requirements at narrow sizes', () 
     assert(last > 0);
     quickKey(q, 'pagedown', viewport); assert.equal(q.detailScroll, last);
     quickKey(q, 'pageup', viewport); assert(q.detailScroll < last);
+  }
+});
+
+test('quick setup keeps the preset name at a compact heading width and on scrollable detail lines', () => {
+  const draft = { display: defaultDisplay(), host: { ...DEFAULT_HOST } };
+  const quick = openQuick(draft, 'minimal');
+  assert.equal(quickHeading(quick, 'en', 27), '');
+  receivePreset(quick, draft);
+  assert.equal(quickHeading(quick, 'en', 27), 'Preset · ' + t('quick.purpose.minimal', 'en'));
+  for (const height of [2, 3]) {
+    const long = openQuick(draft, 'daily-development');
+    receivePreset(long, draft);
+    const viewport = { language: 'en', width: 30, height } as const;
+    let lines = quickView(long, viewport.language, viewport.width, viewport.height);
+    for (let page = 0; page < 16 && !lines.some(line => line.text.includes('compact scheme')); page++) {
+      quickKey(long, 'pagedown', viewport);
+      lines = quickView(long, viewport.language, viewport.width, viewport.height);
+    }
+    assert(lines.some(line => line.text.includes('compact scheme')));
+    assert.equal(lines.filter(line => line.selected).length, 1);
   }
 });

@@ -256,7 +256,8 @@ export class State {
             const viewport = canvasSize(columns, rows);
             return e.shortcuts.key(event, this.language, viewport.columns, viewport.rows, event.shift);
         }
-        const body = usesFullEditorBody(e, rows) ? size.report : size.content;
+        const fullBody = usesFullEditorBody(e, rows);
+        const body = fullBody ? size.report : size.content;
         if (e.itemInspection) {
             if (cancel) e.itemInspection = null;
             else if (!ctrl && !event.meta && !event.text && !event.paste && listNavigationKeys.has(k)) {
@@ -292,7 +293,7 @@ export class State {
             return null;
         }
         if (e.alignmentManager) return alignmentsKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
-        if (e.groupManager) return groupsKey(e, event, this.preview, this.language, body.innerWidth, body.innerHeight - 1);
+        if (e.groupManager) return groupsKey(e, event, fullBody ? null : this.preview, this.language, body.innerWidth, body.innerHeight - 1);
         if (e.sources) return sourcesKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
         if (e.profiles) return profilesKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
         if ((event.paste || event.text) && (!this.input || this.input.kind === 'category')) return null;

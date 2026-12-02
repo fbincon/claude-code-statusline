@@ -1,4 +1,4 @@
-import type { DiagnoseResult, Scope } from '../contracts/ui.js';
+import { DIAGNOSTIC_PATH_MAX_CODE_POINTS, type DiagnoseResult, type Scope } from '../contracts/ui.js';
 import type { Editor } from './draft.js';
 import { copyDraft } from './draft.js';
 import { inputKey, prefixedInputView, textInput, type TextInput, type TextKey } from './text-input.js';
@@ -99,7 +99,7 @@ export function diagnosisKey(e: Editor, event: TextKey, language: Language = 'en
             v.inputError = text('input.overflow');
         }
         else {
-            const limit = v.cursor === 0 ? 4096 : 128;
+            const limit = v.cursor === 0 ? DIAGNOSTIC_PATH_MAX_CODE_POINTS : 128;
             const edited = inputKey(v.input.value, v.input, event, limit);
             if (edited.error) v.inputError = text('input.' + edited.error, { limit });
             else if (edited.state.value !== v.input.value) v.inputError = null;

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
+import { t as message } from '@fbincon/statusline-core/i18n/messages';
 import { fixture, assert, fs, join } from './support.js';
 import { startWindows, shellQuote } from '@fbincon/statusline-platform/terminal/launchers';
 import { launchEditor } from '@fbincon/statusline-cli/integration/launcher';
@@ -55,7 +57,7 @@ test('tests.integration.test_tmux_popup.TmuxPopupIntegrationTests.test_popup_can
         const server = run('display-message', '-p', '-t', 'ts04', '#{socket_path},#{pid},0').stdout.trim();
         const before = f.bytes();
         const result = launchEditor({ configDir: f.root, backend: f.launch, cwd: f.root }, { env: { ...process.env, TMUX: server, TMUX_PANE: pane }, timeoutMs: 10000 });
-        await client.wait(value => value.includes('Preview (sample data)'), 8000);
+        await client.wait(value => stripVTControlCharacters(value).includes(message('preview.subject.draft', 'en')), 8000);
         client.send('\x1b');
         // Keep consuming the real terminal while the popup and launcher exit.
         let completed = false;

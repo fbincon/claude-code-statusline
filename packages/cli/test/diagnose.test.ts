@@ -196,6 +196,21 @@ test('CLI stdin/file and backend transport are read-only, localized and strict',
     assert.ok(!existsSync(root));
     const service = new ConfigurationService({ ...f.context, configDir: root, hostVersion: fail }, { ...f.io, lock: fail, write: fail, remove: fail, backup: fail });
     const protocol = new ConfigurationProtocol(service, undefined, undefined, await diagnosisAdapter(service, { files: { read: fail } }));
+    const longPath = '📁'.repeat(4096);
+    for (const [file, code] of [
+        // A valid editor value can still exceed the operating system's path limits.
+        [longPath, 'io_error'], [longPath + '📁', 'invalid_request'],
+        ['📁'.repeat(2048) + 'a'.repeat(2049), 'invalid_request'], ['a\nb', 'invalid_request'],
+    ] as const) {
+        assert.equal(await call(['diagnose', '--input', file, '--json', '--input-only']), 2);
+        const cli = JSON.parse(stdout).error;
+        assert.equal(cli.code, code);
+        const response = f.call('diagnose_file', { draft: draft(['model']), path: file, scope: 'main', width: 80 }, protocol);
+        assert.equal(response.status, 2);
+        assert.equal(response.response.error.code, code);
+        assert.equal(response.response.error.localization.key, cli.localization.key);
+        if (code === 'invalid_request') assert.equal(cli.localization.key, 'diagnose.error.path');
+    }
     const request = { protocol_version: PROTOCOL_VERSION, operation: 'diagnose', payload: { draft: draft(['model']), scope: 'main', width: 80, input: { model: { id: 'example' } }, include_local: false } };
     const reply = protocol.handle(JSON.stringify(request), fail);
     assert.equal(reply.status, 0);

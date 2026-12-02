@@ -3,6 +3,7 @@ import { readDiagnosticFile, MAX_DIAGNOSTIC_BYTES } from '@fbincon/statusline-pl
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { ConfigError, object } from '@fbincon/statusline-core/config/validation';
+import { DIAGNOSTIC_PATH_MAX_CODE_POINTS } from '@fbincon/statusline-core/contracts/ui';
 export function parseDiagnosticInput(raw: string): Record<string, unknown> {
     if (Buffer.byteLength(raw) > MAX_DIAGNOSTIC_BYTES)
         throw new ConfigError('diagnose.error.size', {}, 'invalid_request');
@@ -21,7 +22,9 @@ export function diagnosticInputFile(path: unknown): {
     path: string;
     input: Record<string, unknown>;
 } {
-    if (typeof path !== 'string' || !path.trim() || path.length > 4096 || /[\p{Cc}\p{Cs}]/u.test(path))
+    const limit = DIAGNOSTIC_PATH_MAX_CODE_POINTS;
+    if (typeof path !== 'string' || path.length > limit * 2 ||
+        (path.length > limit && [...path].length > limit) || !path.trim() || /[\p{Cc}\p{Cs}]/u.test(path))
         throw new ConfigError('diagnose.error.path', {}, 'invalid_request');
     const absolute = resolve(path);
     let raw: string | null;

@@ -166,19 +166,22 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
             const request = job?.request ?? attempt?.request;
             if (!request) break;
             const result = job?.review;
+            const [primaryReason, ...otherReasons] = result?.reasons ?? [];
             const { action } = request;
             add('review-state', result?.compatible === false ? tr('review_blocked')
                 : packageUpdateIsCurrent(view) ? t('management.current', language, { version: result!.target })
                 : result?.action === 'restore-config' ? tr('restore_review')
                 : result?.artifact_verified ? tr('verified')
                 : result ? tr('unverified') : job ? jobState('state_', job.state) : tr('state_' + attempt!.state));
-            if (job?.error) add('job-error', t('package.reason_' + job.error, language, {}, job.error));
-            for (const reason of result?.reasons ?? []) add('review-reason:' + reason, t('package.reason_' + reason, language, {}, reason));
+            if (primaryReason) add('review-reason:' + primaryReason, t('package.reason_' + primaryReason, language, {}, primaryReason));
             if (request.backup_id) add('requested-backup', tr('restore_backup', { value: request.backup_id }));
             else if (request.target || action === 'recover-package')
                 add('requested-version', tr('target', { value: request.target ?? unknown }));
             else if (action === 'rollback') add('requested-version', tr('previous_successful_version'));
             else add('requested-channel', tr('channel', { value: request.channel ?? tr('inherit') }));
+            add('review-prefix', tr('request_prefix', { value: request.prefix }));
+            if (job?.error) add('job-error', t('package.reason_' + job.error, language, {}, job.error));
+            for (const reason of otherReasons) add('review-reason:' + reason, t('package.reason_' + reason, language, {}, reason));
             if (result) {
                 if (action === 'restore-config') {
                     add('review-target', tr('restore_source_version', { value: result.target ?? unknown }));
@@ -188,7 +191,6 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
                     add('check-next', tr(result.target === result.current ? 'check_current' : 'check_upgrade_next'));
                 }
             }
-            add('review-prefix', tr('request_prefix', { value: request.prefix }));
             if (result) {
                 add('review-config', tr('config', { value: result.config_dir }));
                 for (const file of result.configuration_conflicts) add('conflict:' + file, file);

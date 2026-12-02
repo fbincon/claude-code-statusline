@@ -37645,6 +37645,53 @@
         "terms": []
       },
       "terms": {}
+    },
+    "abd6ed6620a5c9afeab593c70b127225eb7e25131fc83d72d99cff17040bf8d6": {
+      "key": "history.values_equal",
+      "english": "Compared values are identical.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "history.values_equal",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4e8d442c4a3484fbbd913595f5309f4110bec4ba2c8b6b6b179f401805937f4c": {
+      "key": "layout.confirm_automatic_alignments",
+      "english": "Automatic layout removes the breaks across {rows} explicit rows and all alignment relationships ({alignments}). Switching back to explicit layout starts with one row.",
+      "placeholders": [
+        "alignments",
+        "rows"
+      ],
+      "context": {
+        "version": 1,
+        "description": "layout.confirm_automatic_alignments",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d46e70447873864dd01a47d2608be4bde84de5ed8c61aaa9105acd3be566c010": {
+      "key": "layout.review_auto_title",
+      "english": "Use automatic layout",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "layout.review_auto_title",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4e7f73f574ca8a9fab9d2675055f5720ed5b82bed11aa8f95d3bf374dd08718f": {
+      "key": "profiles.detached_help",
+      "english": "The draft stays in this session.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "profiles.detached_help",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {
@@ -38960,6 +39007,24 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "0d99e7bc723f586a9327edf8925076bb2d3b5591518439bcadc0e92a12be8583"
+        }
+      ],
+      "layout.confirm_automatic_alignments": [
+        {
+          "source": "41de890443c681d452758cf41ede05cc676071b354480da55d8ce9148584e80b",
+          "translation": "0fc625e12a9f258d756e56651804c6107962220a9e1157ea65ba6350e12adca8",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
+        }
+      ],
+      "profiles.detached_help": [
+        {
+          "source": "34f6b64243206ae29353c7a2f1feff39a24d9ace52095f1e4a9b5addffeef773",
+          "translation": "3100707b888f7c840e8c10f3f2832dfa5e8c4a0b8efb1a5e177edd630c39d42b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "ac3ad31d867c69d2f4b88f1d7fcfba09b58da482830b9c9b51ddbebc64004c01"
         }
       ]
     },
@@ -42141,6 +42206,24 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "0d99e7bc723f586a9327edf8925076bb2d3b5591518439bcadc0e92a12be8583"
+        }
+      ],
+      "layout.confirm_automatic_alignments": [
+        {
+          "source": "41de890443c681d452758cf41ede05cc676071b354480da55d8ce9148584e80b",
+          "translation": "a4e369e8df58c98169cfea6b48e1b9bdef922c1020d28d84b8ef7576333e8a1f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0be63bb170fad9053ce3d68cd9fd46110c2cad894437619c89ed06ae3f70b76c"
+        }
+      ],
+      "profiles.detached_help": [
+        {
+          "source": "34f6b64243206ae29353c7a2f1feff39a24d9ace52095f1e4a9b5addffeef773",
+          "translation": "ff656ab8fbc71c0b768bcf7fff73cdc6a69d600e014bfa0cb4bd40aef4efea40",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "ac3ad31d867c69d2f4b88f1d7fcfba09b58da482830b9c9b51ddbebc64004c01"
         }
       ]
     },

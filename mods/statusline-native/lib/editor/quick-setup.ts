@@ -6,6 +6,7 @@ import { copyDraft, sameDraft } from './draft.ts';
 import { t, text, type Language, type LocalizedText } from '../i18n/index.ts';
 import { saveProfileCopy } from './profile-manager.ts';
 import { hintLine, prependLine, wrapEditorLine, type EditorLine } from './hints.ts';
+import { displayWidth } from '../unicode.ts';
 
 const nextIndex = 4;
 const reviewActions = ['quick.fine_tune', 'quick.save', 'quick.copy', 'quick.back'] as const;
@@ -37,10 +38,13 @@ export function quickPreviewDraft(quick: QuickSetup): Draft {
   return quick.step === 'scenario' ? quick.base : quick.candidate;
 }
 
-export function quickHeading(quick: QuickSetup, language: Language): string {
-  return quick.step === 'scenario' ? '' : t('quick.candidate_heading', language, {
-    preset: t('quick.purpose.' + quick.preset, language),
-  });
+export function quickHeading(quick: QuickSetup, language: Language, width?: number): string {
+  if (quick.step === 'scenario') return '';
+  const preset = t('quick.purpose.' + quick.preset, language);
+  const heading = t('quick.candidate_heading', language, { preset });
+  return width !== undefined && displayWidth(heading) > width
+    ? t('preview.subject.preset.short', language) + ' · ' + preset
+    : heading;
 }
 
 export function presetDraftResult(editor: Editor, preset: LocalizedText, changed: boolean, save: string): LocalizedText {
@@ -120,16 +124,17 @@ function quickLayout(quick: QuickSetup, { language, width, height, sharedProject
     ] : reviewActions.map(key => tr(key));
   const projects = quick.step === 'review' && quick.selected === 1 && sharedProjects.length
     ? [tr('profiles.shared', { count: sharedProjects.length }), ...sharedProjects] : [];
-  const heading = quickHeading(quick, language);
+  const heading = quickHeading(quick, language, width);
   const pinHeading = !!heading && height >= 3;
   const bodyHeight = height - Number(pinHeading);
   const paragraphs: EditorLine[] = [...projects.map(text => ({ text })), { text: tr(preset.requirements_key) }, quickSampleHelp(language)];
   if (!d.subagents.enabled && ['multi-agent', 'agent-focus', 'agent-workbench'].includes(preset.id)) paragraphs.push({ text: tr('quick.subagents_off') });
   if (quick.step === 'review') paragraphs.push({ text: tr('quick.replace') });
-  const detail = paragraphs.flatMap(line => wrapEditorLine(line, width));
   const headingRows = pinHeading ? wrapEditorLine({ text: heading }, width) : [];
   // Keep the first line visible and allow long names to be read in full.
   if (headingRows.length > 1) paragraphs.unshift(...headingRows.slice(1));
+  if (heading && !pinHeading) paragraphs.push({ text: tr(preset.purpose_key) });
+  const detail = paragraphs.flatMap(line => wrapEditorLine(line, width));
   const pinNext = quick.step === 'appearance' && bodyHeight >= 3;
   const menuRows = pinNext ? rows.slice(0, nextIndex) : rows;
   const menuHeight = Math.max(1, Math.min(menuRows.length, Math.floor(bodyHeight / 2), bodyHeight - 1 - Number(pinNext)));

@@ -107,8 +107,10 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     return null;
   }
   if (e.alignmentManager || e.groupManager) {
-    const language = view.language ?? 'en', width = contentColumns(columns, rows), height = editorLayout(view, columns, rows).bodyRows;
-    return e.alignmentManager ? alignmentsKey(e, event, language, width, height) : groupsKey(e, event, view.preview, language, width, height);
+    const language = view.language ?? 'en', width = contentColumns(columns, rows);
+    const layout = editorLayout(view, columns, rows);
+    return e.alignmentManager ? alignmentsKey(e, event, language, width, layout.bodyRows)
+      : groupsKey(e, event, layout.previewRows ? view.preview : null, language, width, layout.bodyRows);
   }
   if (e.sources || e.profiles) {
     const language = view.language ?? 'en';

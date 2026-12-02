@@ -1,7 +1,7 @@
 import { openReuse, performReuse, reuseKey, reuseView } from '../src/editor/reuse-manager.js';
 import { BackendError } from '../src/editor/backend.js';
 import { LANGUAGES } from '../src/i18n/registry.js';
-import { t } from '../src/i18n/messages.js';
+import { messageOrigin, t, text } from '../src/i18n/messages.js';
 import { textInput } from '../src/editor/text-input.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +17,6 @@ import { DEFAULT_HOST, validateDraft } from '../src/config/draft.js';
 import { nodes } from '../src/editor/instances.js';
 import { pickerInstanceSelection } from '../src/editor/navigation.js';
 import { ITEMS } from '../src/config/catalog.js';
-import { text } from '../src/i18n/messages.js';
 import type { ConfigTarget, DescribeResult, Draft, ReadResult, ResolvedConfiguration, Operation, ProfilesResult, ResultFor, SourceDefinition } from '../src/contracts/ui.js';
 
 const draft = (): Draft => ({ display:defaultDisplay(),host:{...DEFAULT_HOST} });
@@ -500,8 +499,20 @@ test('equivalent display cannot adopt a changed project target or clear an unkno
       assert.equal(operation, 'read');
       return current as ResultFor<O>;
     } });
-    const screen = changesView(e, 'en', 32, 7).map(row => row.text).join('\n');
-    assert(!screen.includes(t('history.action', 'en', { key: 'K', label: t('history.adopt', 'en') })));
+    for (const language of ['en', 'zh-CN'] as const) {
+      assert.equal(messageOrigin('history.values_equal', language), language);
+      const screen = () => changesView(e, language, 32, 7).map(row => row.text).join('\n');
+      const compared = screen();
+      assert(compared.includes(t('history.comparison.1', language)));
+      assert(compared.includes(t('history.values_equal', language)));
+      assert(!compared.includes(t('review.empty', language)));
+      assert(!compared.includes(t('history.action', language, { key: 'K', label: t('history.adopt', language) })));
+      changesKey(e, { key: 'tab' }, language, 32, 7);
+      assert(screen().includes(t('history.comparison.2', language)));
+      assert(!screen().includes(t('history.values_equal', language)));
+      changesKey(e, { key: 'tab' }, language, 32, 7);
+      changesKey(e, { key: 'tab' }, language, 32, 7);
+    }
     assert.equal(changesKey(e, { key: 'k' }, 'en', 32, 7), null);
     assert.deepEqual(e.draft, initial);
     assert.equal(e.baseline.configuration?.profile_id, 'a');

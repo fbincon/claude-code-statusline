@@ -83,6 +83,7 @@ test('switching explicit multirow layout to automatic reviews row and alignment 
     e.page = 'layout'; e.setting = 'layout-mode';
     const key = (key: string) => state.key({ key }, 64, 18);
     key('right');
+    assert(plain(state, 64, 18).join('\n').includes(t('layout.review_auto_title', language)));
     assert.equal(e.structureProposal?.confirmation?.key, withAlignment ? 'layout.confirm_automatic_alignments' : 'layout.confirm_automatic');
     assert.deepEqual(e.structureProposal?.repairs.map(item => item.id), withAlignment ? ['row-pair'] : []);
     key('return');

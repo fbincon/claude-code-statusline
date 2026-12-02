@@ -186,7 +186,7 @@ export function groupsKey(e: Editor, event: TextKey, preview: PreviewResult | nu
     return null;
   }
   if (key === 'v' && Boolean(event.ctrl) === (detailsKey(e) === 'Ctrl+V') && (group || m.page === 'form')) { m.detailScroll = 0; return null; }
-  if (m.page !== 'confirm' && applyPreviewShortcut(e, e.shortcuts.action('groups', event), preview)) return null;
+  if (m.page !== 'confirm' && preview && applyPreviewShortcut(e, e.shortcuts.action('groups', event), preview)) return null;
   if (event.ctrl) return null;
   const runs = m.page === 'list' || m.page === 'form' ? groupMemberRuns(display, m.scope, m.page === 'form' ? m.selected : null) : [];
   const length = m.page === 'list' ? target.groups.length + 1 + Number(runs.length > 0) : m.page === 'actions' ? actions.length : m.page === 'confirm' ? 2 : fields.length;

@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import type { installedEditorJourney } from './installed-editor-journey.js';
 const [modules, operation, config, receipt, choice, journeyModule] = process.argv.slice(2);
 const load = (name: string, path: string) => import(pathToFileURL(join(modules!, 'statusline-' + name, 'dist/src', path + '.js')).href);
@@ -253,8 +254,10 @@ else if (operation === 'windows-editor' || operation === 'windows-setup') {
         const count = strokes.length * 2, written = [0];
         if (!k.func('bool WriteConsoleInputW(void *handle, void *records, uint32_t count, _Out_ uint32_t *written)')(input, records, count, written) || written[0] !== count) throw new Error('WriteConsoleInputW did not send every key record');
     };
+    const { t } = await load('core', 'i18n/messages');
+    const draftSample = t('preview.subject.draft', 'en');
     const journey: ReturnType<typeof installedEditorJourney> | null = journeyModule
-        ? (await import(pathToFileURL(journeyModule).href)).installedEditorJourney(config, choice) : null;
+        ? (await import(pathToFileURL(journeyModule).href)).installedEditorJourney(config, choice, draftSample) : null;
     const discardEditor = operation === 'windows-editor' && !journey;
     let previewCancelled = false, discardConfirmed = false;
     let scheduled = false, timer: NodeJS.Timeout | undefined;
@@ -276,7 +279,7 @@ else if (operation === 'windows-editor' || operation === 'windows-setup') {
             if (keys !== null) sendKeys(keys);
             return;
         }
-        if (!scheduled && output.includes(operation === 'windows-setup' ? 'Environment and configuration checks' : 'Preview (sample data)')) {
+        if (!scheduled && stripVTControlCharacters(output).includes(operation === 'windows-setup' ? 'Environment and configuration checks' : draftSample)) {
             scheduled = true;
             setTimeout(() => {
                 const keys = operation === 'windows-setup' ? choice === 'cancel' ? '\x1b' : choice === 'preview-cancel' ? '\r\r\r' : '\r\r\r\x1b[F\r' + (choice === 'save' ? '\x1b[B' : '') + '\r'

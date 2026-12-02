@@ -6,6 +6,7 @@ import { colorCapacity } from '@fbincon/statusline-tui/session';
 import { LANGUAGES, t as tMessage } from '@fbincon/statusline-core/i18n/messages';
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { guidanceRows } from '@fbincon/statusline-core/editor/guidance';
+import { SHARED_HOST_SETTINGS_GROUP } from '@fbincon/statusline-core/editor/draft';
 import { wrapText } from '@fbincon/statusline-core/editor/text';
 import { terminalColor } from '@fbincon/statusline-core/rendering/colors';
 test('tests.ui.test_layout.GroupWindowTests.test_all_selections_fit_with_group_headings_and_sticky_context', async (t) => {
@@ -32,8 +33,9 @@ test('tests.ui.test_layout.GroupWindowTests.test_settings_layout_and_detail_grou
     const f = await fixture(t);
     f.e.page = 'settings';
     let rows = f.state.rows();
-    assert.deepEqual([...new Set(rows.map(r => r.group))], ['Appearance', 'Refresh / behavior', 'Git metrics', 'Formatting', 'Risk colors', 'Subagent visibility', 'Presets / portable files', 'Inspection', 'Preview', 'Interface']);
+    assert.deepEqual([...new Set(rows.map(r => r.group))], ['Appearance', SHARED_HOST_SETTINGS_GROUP, 'Refresh / behavior', 'Git metrics', 'Formatting', 'Risk colors', 'Subagent visibility', 'Presets / portable files', 'Inspection', 'Preview', 'Interface']);
     assert.deepEqual(rows.slice(0, 5).map(r => r.key), ['colors', 'palette', 'directory-style', 'separator-style', 'scope-labels']);
+    assert.deepEqual(rows.filter(r => r.group === SHARED_HOST_SETTINGS_GROUP).map(r => r.key), ['padding', 'refresh_interval', 'vim-indicator']);
     for (const page of ['layout', 'settings'] as const) {
         f.e.page = page;
         rows = f.state.rows();
@@ -66,7 +68,11 @@ test('tests.ui.test_layout.DrawingTests.test_all_pages_at_boundaries_without_ove
             const output = bounded(f.state, w!, h!);
             const body = output.rows.map(r => r.map(s => s.text).join('')).join('\n');
             if (w! >= 64) {
-                assert.ok(body.includes('Preview (sample data)'));
+                const preview = dimensions(w!, h!).preview;
+                const caption = output.rows[preview.y]!.map(span => span.text).join('');
+                const label = ['preview.subject.draft', page === 'subagents' ? 'preview.scope.subagent' : 'preview.scope.main',
+                    'preview.scenario.normal'].map(key => tMessage(key, 'en')).join(' · ');
+                assert.ok(caption.includes(label), caption);
                 assert.ok(body.includes('Ctrl+S'));
                 assert.equal(dimensions(w!, h!).preview.y + dimensions(w!, h!).preview.height, h! - 2);
                 const ys = output.rows.flatMap((r, i) => i > 4 && i < dimensions(w!, h!).preview.y && r.some(s => s.reverse) ? [i] : []);

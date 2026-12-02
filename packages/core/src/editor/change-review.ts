@@ -43,6 +43,12 @@ export function openSaveConflict(e: Editor): void {
   e.changeReview!.effect = 'read';
 }
 
+export function changesTitle(e: Editor, language: Language): string {
+  const proposal = e.structureProposal;
+  if (!proposal?.confirmation) return t('history.title', language);
+  return t(proposal.draft.display.layout.mode === 'auto' ? 'layout.review_auto_title' : 'layout.review_title', language);
+}
+
 function active(m: ChangeReview): ReviewState { return m.comparison === 1 ? m.external ?? m.review : m.comparison === 2 ? m.replacement ?? m.review : m.review; }
 export function changePreview(e: Editor): Draft { return e.changeReview ? active(e.changeReview).result.draft : e.draft; }
 export function reviewedSaveNotice(e: Editor, language: Language): string {
@@ -136,7 +142,9 @@ function historyPage(e: Editor, m: ChangeReview, language: Language, width: numb
   const header = [direction, ...targetFacts.slice(0, targets.length), ...message.slice(0, 1), ...help];
   const pinned = header.slice(0, Math.max(0, height - 1));
   const view = active(m);
-  const changes: ChangeRow[] = reviewRows(view, language, width).map(row => ({ text: row.text, selected: row.heading && row.section === view.selected }));
+  const changes: ChangeRow[] = view.result.changes.length
+    ? reviewRows(view, language, width).map(row => ({ text: row.text, selected: row.heading && row.section === view.selected }))
+    : wrapEditorLine({ text: tr('history.values_equal') }, width);
   const history = [...targetFacts.slice(targets.length), ...targetPaths(e.baseline, language)
     .flatMap(row => wrapEditorLine(row, width)), ...message.slice(1),
     ...wrapEditorLine({ text: tr('history.counts', { undo: e.history.undo.length, redo: e.history.redo.length }) }, width),

@@ -10,7 +10,7 @@ import { t as message } from '@fbincon/statusline-core/i18n/messages';
 import { strip } from '@fbincon/statusline-core/rendering/layout';
 import { Capture, cellColumn, showsInputCaret } from '../capture.js';
 const posix = { skip: process.platform === 'win32' ? 'POSIX PTY; Windows has separate console acceptance' : false, timeout: 15000 };
-const ready = (p: ReturnType<typeof openPty>) => p.wait(o => o.includes('Preview (sample data)'));
+const ready = (p: ReturnType<typeof openPty>) => p.wait(o => strip(o).includes(message('preview.subject.draft', 'en')));
 function bridge(f: {
     root: string;
 }) { const base = join(f.root, 'statusline_runtime/slash_tui'); fs.mkdirSync(base, { recursive: true, mode: 0o700 }); const directory = fs.mkdtempSync(join(base, 'invocation-')); const path = join(directory, 'result.json'); return { path, env: { CLAUDE_STATUSLINE_SLASH_RESULT: path, CLAUDE_STATUSLINE_SLASH_DEADLINE_SECONDS: String(DEADLINE_SECONDS) } }; }

@@ -100,6 +100,11 @@ test('Native compact Quick setup, groups and layout show the action for the sele
     expect(e.draft.display.layout.mode).toBe('explicit');
     expect(e.baseline.draft.display.layout.mode).toBe('auto');
     expect(e.history.undo.length).toBe(1);
+    e.setting = 'layout.mode';
+    key('right');
+    expect(screen()).toContain(t('layout.review_auto_title', language));
+    key('g', true);
+    expect(e.draft.display.layout.mode).toBe('explicit');
   }
 });
 

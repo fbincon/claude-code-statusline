@@ -52,6 +52,7 @@ test('language persists immediately across cancel and reopening while display dr
   const before = JSON.stringify(fixture.store.draft);
   await keys(ui,'4',' ');
   const draft = JSON.stringify(previewDraft(fixture));
+  expect(draft).not.toBe(before);
   await selectSetting(ui,'ui-language');
   await keys(ui,'right');
   expect((await props()).language).toBe('zh-CN');
@@ -62,6 +63,9 @@ test('language persists immediately across cancel and reopening while display dr
   expect(fixture.calls.some(c=>c.operation==='apply')).toBe(false);
   expect(await ui.find({in: await clientKey(ui),type:'Text',text:'配置状态栏'})).toBeDefined();
   await keys(ui,'q');
+  expect(fixture.closes).toHaveLength(0);
+  await ui.press({ key: 'discard-and-close' });
+  expect(fixture.closes).toHaveLength(1);
   await ui.unmount();
   await $.command.run(RUN);
   const reopened=await $.ui.mount(PANE);
@@ -132,6 +136,9 @@ test('statusline language previews a display draft and cancel discards it in eit
   expect((await view()).language).toBe('en');
   expect(previewDraft(fixture).display.statusline_language).toBe('zh-CN');
   await keys(ui, 'q');
+  expect(fixture.closes).toHaveLength(0);
+  await ui.press({ key: 'discard-and-close' });
+  expect(fixture.closes).toHaveLength(1);
   await ui.unmount();
   expect(fixture.store.draft.display.statusline_language).toBe('en');
   await $.command.run(RUN);

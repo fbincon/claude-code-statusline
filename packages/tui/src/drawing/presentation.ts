@@ -3,6 +3,7 @@ import type { CatalogItem } from '@fbincon/statusline-core/contracts/ui';
 import { fieldMessage, itemDecorationValue } from '@fbincon/statusline-core/editor/forms';
 import { packageTitle } from '@fbincon/statusline-core/editor/package-view';
 import { colorsTitle } from '@fbincon/statusline-core/editor/color-manager';
+import { changesTitle } from '@fbincon/statusline-core/editor/change-review';
 import { layoutTargetCaption } from '@fbincon/statusline-core/editor/component-detail';
 import { compactInstanceName } from '@fbincon/statusline-core/editor/instances';
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
@@ -76,7 +77,7 @@ export function fieldValue(row: Row, state: State): string {
 export function contentTitle(state: State, width: number): string {
     const e = state.editor;
     const tr = (key: string) => t(key, state.language);
-    if (e.changeReview) return tr(e.structureProposal?.confirmation ? 'layout.review_title' : 'history.title');
+    if (e.changeReview) return changesTitle(e, state.language);
     if (e.reuse) return tr('reuse.' + e.reuse.kind);
     if (e.packages) return packageTitle(e.packages, state.language);
     if(e.taskViewer)return t('task.title',e.taskViewer.language);

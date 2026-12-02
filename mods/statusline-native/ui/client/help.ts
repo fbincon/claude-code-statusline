@@ -27,17 +27,17 @@ import { t } from '../../lib/i18n/index.ts';
 const focus: Shortcut = { key: 'Esc', label: 'focus', optional: 6 };
 
 /** Advertise only the controls available in the current editor state. */
-export function editorShortcuts(view: View, packageWidth?: number): Shortcut[][] {
+export function editorShortcuts(view: View, packageWidth?: number, previewVisible = true): Shortcut[][] {
   const e = view.editor;
   if (!e) return [[focus]];
   const keys = e.shortcuts;
   const narrowNextRow = (context: ShortcutContext): Shortcut[] => {
-    if (!packageWidth || packageWidth >= 48 || view.input || view.busy || view.previewBusy || view.previewError) return [];
+    if (!previewVisible || !packageWidth || packageWidth >= 48 || view.input || view.busy || view.previewBusy || view.previewError) return [];
     const key = previewRowBinding(e, view.preview, context);
     return key ? [{ key, label: t('preview.next_row_hint', view.language, { key: '' }).trim(), retainLabel: true }] : [];
   };
   const inspectKey = !view.input ? inspectItemKey(e) : null;
-  const inspect: Shortcut[] = inspectKey ? [{ key: inspectKey, label: 'full target', labelKey: 'component_detail.inspect_shortcut' }] : [];
+  const inspect: Shortcut[] = inspectKey ? [{ key: inspectKey, label: 'full target', labelKey: 'component_detail.inspect_shortcut', short: 'details' }] : [];
   if (view.preferenceReload) return [[{ key: '↑↓', label: 'select' }, { key: 'Enter', label: 'confirm' }, { key: 'Ctrl+G', label: 'cancel' }]];
   if (e.itemInspection) return [[{ key: 'Ctrl+G', label: 'back' }, focus], [{ key: '↑↓ PgUp/PgDn', label: 'scroll' }]];
   if (e.changeReview?.input || e.reuse?.page === 'path') return [
@@ -85,7 +85,8 @@ export function editorShortcuts(view: View, packageWidth?: number): Shortcut[][]
       [...(apply ? [{ key: keys.hint('colors', 'apply-color'), label: 'accept draft', short: 'to draft' }] : []),
         ...(e.colors.input && action ? [action] : []), { key:'Ctrl+G', label:'back' }, focus],
       e.colors.input ? [{key:'←→ Home/End', label:'edit'}, {key:'Ctrl+U', label:'clear', optional: 11}]
-        : [...inspect, ...(action ? [action] : []), { key: '↑↓', label: 'browse' }, ...narrowNextRow('colors'), { key: 'PgUp/PgDn', label: 'page', optional: 8 }],
+        : [...inspect.map(hint => ({ ...hint, optional: 9 })), ...(action ? [action] : []),
+          { key: '↑↓', label: 'browse', optional: 7 }, ...narrowNextRow('colors'), { key: 'PgUp/PgDn', label: 'page', optional: 8 }],
     ];
   }
   if (e.diagnosis) {
@@ -295,16 +296,17 @@ export function editorShortcuts(view: View, packageWidth?: number): Shortcut[][]
 
 /** Share footer and viewport budgets between drawing and keyboard paging. */
 export function editorLayout(view: View, columns: number, rows: number) {
+  const e = view.editor;
+  const hostField = !view.preferenceReload && !view.input && e?.page === 'settings' && e.advanced && !e.detail && e.setting.startsWith('host-');
+  const compactHostBody = hostField && (columns < 48 || rows < 16);
+  const fullBody = !!view.preferenceReload || compactHostBody || !!e && usesFullEditorBody(e, rows);
   // A required hint must still fit when its translated label alone is long.
-  let groups = translatedShortcuts(editorShortcuts(view, contentColumns(columns, rows)), view.language).map(group => group.map(hint => {
+  let groups = translatedShortcuts(editorShortcuts(view, contentColumns(columns, rows), !fullBody), view.language).map(group => group.map(hint => {
     const room = columns - displayWidth(hint.key) - 1;
     const short = hint.short ?? hint.label;
     return hint.optional === undefined && displayWidth(short) > room ? { ...hint, short: clip(short, room) } : hint;
   }));
   const framed = columns >= 64 && rows >= 20;
-  const e = view.editor;
-  const hostField = !view.preferenceReload && !view.input && e?.page === 'settings' && e.advanced && !e.detail && e.setting.startsWith('host-');
-  const compactHostBody = hostField && (columns < 48 || rows < 16);
   const language = view.language ?? 'en';
   const titleWidth = headerColumns(columns, rows, language);
   const title = t('native.ui.client.draw.configure_status_line', language);
@@ -334,7 +336,6 @@ export function editorLayout(view: View, columns: number, rows: number) {
     })));
     footer = shortcutRows(bounded, columns);
   }
-  const fullBody = !!view.preferenceReload || compactHostBody || !!e && usesFullEditorBody(e, rows);
   const componentPage = !!e && (e.explanation !== null || e.guidanceScroll !== null || e.colors?.key.startsWith('item:'));
   const layout = dimensions(columns, rows, footer.length + retainedRows, fullBody, !fullBody && !componentPage);
   const hostRows = hostField ? Math.min(3, layout.bodyRows - 1) : 0;
