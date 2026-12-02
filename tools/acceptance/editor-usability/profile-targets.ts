@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
 import { PROFILE_FORMAT, PROFILE_VERSION, PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
-import type { ConfigTarget, DisplayDraft, DisplayProfile, ProfileCollection } from '@fbincon/statusline-core/contracts/ui';
+import type { ConfigTarget, DisplayDraft, DisplayProfile, ProfileCollection, ReadResult } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { sha256 } from '../../build/files.js';
 import { back, clear, enter, open, pageDown, snapshot, up, type EditorJourney } from './terminal.js';
@@ -60,8 +60,25 @@ async function mainScreen(j: EditorJourney, name?: string): Promise<void> {
         'configured components' + (name ? ' for ' + name : ''));
 }
 async function manager(j: EditorJourney): Promise<void> {
+    const requests = j.requests();
+    const lastRead = requests.findLast(row => row.operation === 'read' && row.phase === 'complete' && row.status === 0 && row.result);
+    const configuration = (lastRead?.result as ReadResult | undefined)?.configuration;
+    assert(configuration, 'The edited display has a recorded target');
+    const current = configuration.profile_name ?? tr(j, 'profiles.user');
+    const currentRow = '› ' + tr(j, 'profiles.current_row') + ' · ';
+    const action = 'Enter ' + tr(j, configuration.profile_id ? 'profiles.controls_actions' : 'profiles.controls_return');
     await j.key('\x0f', 'open configuration schemes');
-    await j.until(screen => screen.includes(tr(j, 'profiles.title')) && screen.includes(tr(j, 'profiles.user')), 'scheme list is loaded');
+    await j.until(screen => screen.includes(tr(j, 'profiles.title')) && screen.includes(action) &&
+        screen.split('\n').some(line => line.includes(currentRow) && line.includes(current)) &&
+        j.requests().slice(requests.length).some(row => row.operation === 'profiles_read' && row.phase === 'complete' && row.status === 0),
+    'the loaded list selects the current scheme and shows its Enter action');
+    if (configuration.profile_id) {
+        const saved = library(j);
+        assert(saved.profiles.some(row => row.id === configuration.profile_id && row.name === current));
+        if (configuration.target.kind === 'project') assert(saved.bindings.some(row =>
+            row.root === configuration.project_root && row.profile_id === configuration.profile_id));
+    }
+    j.frame('active-scheme-list-' + requests.length);
 }
 async function editFromList(j: EditorJourney, name: string): Promise<void> {
     await open(j, name);

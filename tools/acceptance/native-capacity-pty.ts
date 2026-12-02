@@ -1285,10 +1285,12 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await key('\x1b[H', 'select the explanation action');
             await until(text => selectedFormat(text, explanation), 'explanation selected in the item format');
             await key('\r', 'open configuration and sample explanation');
-            await until(text => text.includes(explanation) && completed('explain') && showsText(screen, configuration, true),
-                'read-only explanation result visible');
-            assert.ok(read().includes(detailPreview) && read().includes(wholeDraft) && read().includes('40c'),
-                'The 40-column whole-draft sample must remain visible beside the selected instance');
+            await until(text => {
+                const lines = text.split('\n');
+                const caption = lines.findIndex(line => line.includes(wholeDraft) && line.includes('40c'));
+                const sampleVisible = caption >= 0 && lines.slice(caption + 1, caption + 4).some(line => line.includes(detailPreview));
+                return text.includes(explanation) && completed('explain') && showsText(screen, configuration, true) && sampleVisible;
+            }, 'read-only explanation and the selected 40-column whole-draft sample are visible in the same frame');
             const referenceRow = screen.buffer.findIndex(row => cellColumn(row, reference) >= 0);
             const configurationRow = screen.buffer.findIndex(row => cellColumn(row, configuration) >= 0);
             assert(referenceRow >= 0 && configurationRow >= 0, 'The reference and draft configuration must both be on the first report page');
