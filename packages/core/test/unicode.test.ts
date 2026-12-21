@@ -56,3 +56,16 @@ test('clipping printable text allows suffixes with terminal widths other than on
   assert.equal(clip('abcd', 2, '\u0301'), 'ab\u0301');
   assert.equal(clip('abcd', 2, ''), 'ab');
 });
+
+test('uncached and cached Unicode clips agree at the full width and suffix boundaries', () => {
+  for (const text of ['界e\u0301🦊', '界e\u0301🦊'.repeat(100)]) {
+    const width = 5 * (text.length > 128 ? 100 : 1);
+    for (let run = 0; run < 2; run++) {
+      assert.equal(clip(text, 4, '中文'), '中文');
+      assert.equal(clip(text, 3, ''), '界e\u0301');
+      assert.equal(clip(text, 2, '...'), '界');
+      assert.equal(clip(text, width, '...'), text);
+      assert.equal(clip(text, width - 1), text.slice(0, -2) + '…');
+    }
+  }
+});

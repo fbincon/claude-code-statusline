@@ -20,16 +20,18 @@ export function withinBudget(value: unknown): boolean {
     const encoded = JSON.stringify(value);
     // Account for hosts that escape non-ASCII UTF-16 code units in their envelope.
     if (!encoded || encoded.length + (encoded.match(/[^\x00-\x7f]/g)?.length ?? 0) * 5 > OUTPUT_CHARACTERS) return false;
-    const pending: [unknown, number][] = [[value, 0]];
     let count = 0;
-    while (pending.length) {
-      const [item, depth] = pending.pop()!;
-      if (typeof item === 'function' || item === undefined) continue;
+    // Recursion is bounded by OUTPUT_DEPTH. Avoid allocating a work item for
+    // each property of every node on both sides of the Client port.
+    const fits = (item: unknown, depth: number): boolean => {
+      if (typeof item === 'function' || item === undefined) return true;
       if (++count > OUTPUT_VALUES || depth > OUTPUT_DEPTH) return false;
-      if (item && typeof item === 'object')
-        for (const child of Object.values(item)) pending.push([child, depth + 1]);
-    }
-    return true;
+      if (item && typeof item === 'object') {
+        for (const child of Object.values(item)) if (!fits(child, depth + 1)) return false;
+      }
+      return true;
+    };
+    return fits(value, 0);
   } catch { return false; }
 }
 

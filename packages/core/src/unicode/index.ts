@@ -136,15 +136,20 @@ export function displayWidth(text: string): number {
 export function clip(text: string, width: number, ellipsis = '…'): string {
   width = Math.max(0, Math.floor(width));
   if (!width) return '';
-  if (displayWidth(text) <= width) return text;
+  const ascii = PRINTABLE_ASCII.test(text);
+  const known = ascii ? text.length : text.length <= MAX_CACHED_TEXT ? textWidths.get(text) : undefined;
+  if (known !== undefined && known <= width) return text;
   let suffixWidth = displayWidth(ellipsis);
   if (suffixWidth > width) { ellipsis = ''; suffixWidth = 0; }
-  if (PRINTABLE_ASCII.test(text)) return text.slice(0, width - suffixWidth) + ellipsis;
-  let used = 0, result = '';
+  if (ascii) return text.slice(0, width - suffixWidth) + ellipsis;
+  // Measure unknown text once. Keep the last whole-cluster cut for the
+  // suffix, but only use it if the full text would actually overflow.
+  let used = 0, end = 0;
   for (const cluster of graphemes(text)) {
-    const size = clusterWidth(cluster);
-    if (used + size > width - suffixWidth) break;
-    result += cluster; used += size;
+    used += clusterWidth(cluster);
+    if (used <= width - suffixWidth) end += cluster.length;
+    else if (known !== undefined || used > width) return text.slice(0, end) + ellipsis;
   }
-  return result + ellipsis;
+  if (text.length <= MAX_CACHED_TEXT) remember(textWidths, text, used);
+  return text;
 }

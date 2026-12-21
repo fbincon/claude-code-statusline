@@ -19,6 +19,15 @@ interface State {
   latest: ClientProps;
   viewportSent: string;
   arrowsThrough: number;
+  cancelRetry?: () => void;
+}
+
+const ARROW_RETRY_MS = 750;
+
+function finishArrows(state: State) {
+  state.cancelRetry?.();
+  state.cancelRetry = undefined;
+  state.arrowsThrough = 0;
 }
 
 /** Surface input and drawing only: no process, filesystem or host API access. */
@@ -30,6 +39,7 @@ export default function StatuslineClient(
   let state = surface.state;
   if (state && props.epoch < state.epoch) props = state.latest;
   if (!state || state.epoch !== props.epoch) {
+    if (state) finishArrows(state);
     state = {
       epoch: props.epoch,
       next: props.ack + 1,
@@ -46,6 +56,7 @@ export default function StatuslineClient(
   active.pending = active.pending.filter(
     (item) => item.seq > active.latest.ack,
   );
+  if (active.arrowsThrough && active.latest.ack >= active.arrowsThrough) finishArrows(active);
   const post = (urgent = false) => {
     const columns = surface.columns || active.latest.columns;
     const rows = surface.rows || active.latest.rows;
@@ -65,8 +76,20 @@ export default function StatuslineClient(
       budget -= size;
       batch.push(item);
     }
-    active.arrowsThrough = batch.length && batch.every(item => isArrow(item.event))
-      ? batch[batch.length - 1]!.seq : 0;
+    if (batch.length && batch.every(item => isArrow(item.event))) {
+      active.arrowsThrough = batch[batch.length - 1]!.seq;
+      // post() has no delivery callback. Retry a lost batch with its original
+      // sequence numbers, then let the next key resume even without a reply.
+      if (!active.cancelRetry) {
+        let retries = 0;
+        const cancel = surface.every(ARROW_RETRY_MS, () => {
+          if (active.cancelRetry !== cancel) return;
+          post(true);
+          if (++retries === 2) finishArrows(active);
+        });
+        active.cancelRetry = cancel;
+      }
+    } else if (active.arrowsThrough) finishArrows(active);
     surface.post({
       epoch: active.epoch,
       columns,
@@ -107,6 +130,7 @@ export default function StatuslineClient(
     if (!withinBudget(tree)) throw new CapacityError();
     return tree;
   } catch (error) {
+    finishArrows(active);
     surface.post({
       epoch: active.epoch,
       fault: String(error).slice(0, 200) || 'Client drawing failed',

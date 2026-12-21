@@ -76,6 +76,7 @@ function client() {
   let stored: any;
   let listener!: (event: ClientKeyEvent) => void;
   const sent: any[] = [];
+  const timers = new Set<() => void>();
   // Newer hosts also provide window state that the input transport does not use.
   const windowState = { beneath: [], isWindowFocused: true, isMotionReduced: false };
   const surface: ClientSurface<any> = {
@@ -97,12 +98,15 @@ function client() {
       return () => {};
     },
     onPointer: () => () => {},
-    every: () => () => {},
+    every: (_ms, tick) => {
+      timers.add(tick);
+      return () => { timers.delete(tick); };
+    },
     post: (data) => {
       sent.push(data);
     },
   };
-  return { surface, sent, listener: (event: ClientKeyEvent) => listener(event) };
+  return { surface, sent, timers, listener: (event: ClientKeyEvent) => listener(event) };
 }
 
 test('same-frame coalescing keeps every pending key; acknowledgements send the next bounded batch', () => {
@@ -189,6 +193,46 @@ test('repeat overflow is bounded, reported once and leaves the next action reach
   StatuslineClient({ ...first, ack: MAX_PENDING + 1, generation: MAX_PENDING + 1 }, surface);
   listener({ key: 'return' });
   expect(sent.at(-1).events).toEqual([{ seq: MAX_PENDING + 2, event: { key: 'return' } }]);
+});
+
+test('a lost arrow post retries the same sequence and cannot block subsequent input or another epoch', () => {
+  const { surface, sent, listener, timers } = client();
+  const first = clientProps(view(), 1, 0, 1, 60, 24);
+  const tick = () => [...timers].forEach(run => run());
+  StatuslineClient(first, surface);
+  listener({ key: 'down' });
+  listener({ key: 'up' });
+  expect(timers.size).toBe(1);
+  tick();
+  expect(sent[1].events).toEqual([{ seq: 1, event: { key: 'down' } }, { seq: 2, event: { key: 'up' } }]);
+  tick();
+  tick();
+  expect(sent).toHaveLength(3);
+  expect(sent[2]).toEqual(sent[1]);
+  expect(timers.size).toBe(0);
+  listener({ key: 'down' });
+  expect(sent[3].events.map((entry: any) => entry.seq)).toEqual([1, 2, 3]);
+  StatuslineClient({ ...first, ack: 3, generation: 2 }, surface);
+  expect(timers.size).toBe(0);
+  listener({ key: 'up' });
+  const old = [...timers][0]!;
+  StatuslineClient({ ...first, epoch: 2, generation: 3 }, surface);
+  old();
+  expect(sent).toHaveLength(5);
+  expect(timers.size).toBe(0);
+});
+
+test('a Client drawing failure cancels the arrow retry before reporting the fault', () => {
+  const { surface, sent, listener, timers } = client();
+  const first = clientProps(view(), 1, 0, 1, 60, 24);
+  StatuslineClient(first, surface);
+  listener({ key: 'down' });
+  const retry = [...timers][0]!;
+  StatuslineClient({ ...first, generation: 2, frame: [] }, surface);
+  expect(timers.size).toBe(0);
+  retry();
+  expect(sent).toHaveLength(2);
+  expect(sent.at(-1).fault).toContain('Empty presentation frame');
 });
 
 test('an indivisible oversized grapheme fails projection without changing its host draft', () => {

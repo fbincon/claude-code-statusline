@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing';
 import { handleKey } from '../../lib/client/keys.ts';
 import { Editor, copyDraft } from '../../lib/editor/draft.ts';
 import { clientProjection, type View } from '../../lib/session.ts';
-import { frameTree, withinBudget, type Frame } from '../../ui/frame.ts';
+import { frameElements, frameTree, OUTPUT_CHARACTERS, OUTPUT_DEPTH, OUTPUT_VALUES, withinBudget, type Frame } from '../../ui/frame.ts';
 import { BASE, component, description, readResult, sample } from '../fixtures.ts';
 
 function listView(): View {
@@ -27,6 +27,34 @@ function freezeFrame(frame: Frame) {
   }
   Object.freeze(frame);
 }
+
+test('preflight counts the root, serialization escapes and nested values at the exact limits', () => {
+  const text = '界'.repeat(Math.floor((OUTPUT_CHARACTERS - 2) / 6));
+  const atLimit = text + 'x'.repeat(OUTPUT_CHARACTERS - 2 - text.length * 6);
+  expect(withinBudget(atLimit)).toBe(true);
+  expect(withinBudget(atLimit + 'x')).toBe(false);
+  expect(withinBudget(Array(OUTPUT_VALUES - 1).fill(0))).toBe(true);
+  expect(withinBudget(Array(OUTPUT_VALUES).fill(0))).toBe(false);
+  let nested: unknown = 1;
+  for (let i = 0; i < OUTPUT_DEPTH; i++) nested = [nested];
+  expect(withinBudget(nested)).toBe(true);
+  expect(withinBudget([nested])).toBe(false);
+});
+
+test('reusing a subtree requires matching offsets and still consumes the output budget', () => {
+  const paint = (target: ReturnType<typeof frameElements>) => target.part(['row'], () =>
+    target.elements.Box({ children: [target.elements.Text({ children: ['x'.repeat(24000)] })] }));
+  const first = frameElements();
+  paint(first);
+  const shifted = frameElements(first.parts);
+  shifted.elements.Text({ children: ['prefix'] });
+  paint(shifted);
+  expect(shifted.frame.at(-1)![2]).toEqual([1]);
+  const same = frameElements(first.parts);
+  paint(same);
+  expect(same.frame[0] === first.frame[0]).toBe(true);
+  expect(() => paint(same)).toThrow('capacity budget');
+});
 
 test('navigation reuses unchanged rows without mutating earlier frozen frames', () => {
   const view = listView();
