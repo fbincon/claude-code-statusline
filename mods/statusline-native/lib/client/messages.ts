@@ -5,6 +5,8 @@ export type NativeKeyEvent = ClientKeyEvent & { text?: true; overflow?: true };
 export const MAX_BATCH = 128;
 export const MAX_PENDING = 512;
 export const MAX_PENDING_TEXT = 32768;
+/** Start accumulating subsequent arrows locally at this many unacknowledged keys. */
+export const ARROW_WINDOW = 4;
 export interface KeyMessage {
   seq: number;
   event: NativeKeyEvent;

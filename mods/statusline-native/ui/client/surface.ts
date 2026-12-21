@@ -3,6 +3,7 @@ import type { ClientSurface, RenderElement } from 'claude-code';
 import type { ClientProps } from '../../lib/session.ts';
 import { drawFrame, withinBudget, CapacityError } from '../frame.ts';
 import {
+  ARROW_WINDOW,
   isArrow,
   keyEvents,
   MAX_BATCH,
@@ -51,22 +52,25 @@ export default function StatuslineClient(
     surface.setState(state);
   }
   const active = state;
+  const priorAck = active.latest.ack;
   if (props.generation >= active.latest.generation) active.latest = props;
   active.next = Math.max(active.next, active.latest.ack + 1);
   active.pending = active.pending.filter(
     (item) => item.seq > active.latest.ack,
   );
   if (active.arrowsThrough && active.latest.ack >= active.arrowsThrough) finishArrows(active);
-  const post = (urgent = false) => {
+  const post = (reason: 'draw' | 'arrow' | 'flush') => {
     const columns = surface.columns || active.latest.columns;
     const rows = surface.rows || active.latest.rows;
     const viewport = columns + ':' + rows;
     const changed = columns !== active.latest.columns || rows !== active.latest.rows;
     if (!active.pending.length && (!changed || active.viewportSent === viewport)) return;
-    // A slow host must not queue one redraw per repeat. Keep the ordered tail
-    // locally until the outstanding arrows are acknowledged. A resize or any
-    // other key still sends the entire pending prefix, even in the same frame.
-    if (!urgent && active.viewportSent === viewport && active.arrowsThrough > active.latest.ack) return;
+    const resized = active.viewportSent !== viewport;
+    const mayWait = reason !== 'flush' && !resized;
+    // Allow a few overlapping sends so fast hosts can paint the latest
+    // position in the same frame. Slower hosts drain the tail together.
+    if (mayWait && active.arrowsThrough - active.latest.ack >= ARROW_WINDOW) return;
+    if (resized && active.arrowsThrough) finishArrows(active);
     active.viewportSent = viewport;
     let budget = 48_000;
     const batch: KeyMessage[] = [];
@@ -77,15 +81,26 @@ export default function StatuslineClient(
       batch.push(item);
     }
     if (batch.length && batch.every(item => isArrow(item.event))) {
-      active.arrowsThrough = batch[batch.length - 1]!.seq;
+      const through = batch[batch.length - 1]!.seq;
+      // A redraw can deliver older props. Only a new prefix or an explicit
+      // flush can send arrows, even after the retry limit was reached.
+      if (mayWait && (through <= active.arrowsThrough || (reason === 'draw' && active.latest.ack === priorAck))) return;
+      active.arrowsThrough = through;
       // post() has no delivery callback. Retry a lost batch with its original
       // sequence numbers, then let the next key resume even without a reply.
       if (!active.cancelRetry) {
-        let retries = 0;
+        let retries = 0, lastAck = active.latest.ack;
         const cancel = surface.every(ARROW_RETRY_MS, () => {
           if (active.cancelRetry !== cancel) return;
-          post(true);
-          if (++retries === 2) finishArrows(active);
+          // During a long repeat the host may keep advancing without ever
+          // catching the latest key. Retry only when it stops advancing.
+          if (active.latest.ack !== lastAck) {
+            lastAck = active.latest.ack;
+            retries = 0;
+            return;
+          }
+          post('flush');
+          if (active.cancelRetry === cancel && ++retries === 2) finishArrows(active);
         });
         active.cancelRetry = cancel;
       }
@@ -113,14 +128,14 @@ export default function StatuslineClient(
         active.pending.reduce((sum, item) => sum + item.event.key.length, 0) + event.key.length > MAX_PENDING_TEXT) {
       if (!active.pending.some(item => item.event.overflow)) {
         active.pending.push({ seq: active.next++, event: { key: 'input-overflow', overflow: true } });
-        post(true);
+        post('flush');
       }
       return;
     }
     for (const key of keyEvents(event)) {
       active.pending.push({ seq: active.next++, event: key });
     }
-    post(!isArrow(event));
+    post(isArrow(event) ? 'arrow' : 'flush');
   });
   let tree: RenderElement;
   try {
@@ -140,6 +155,6 @@ export default function StatuslineClient(
     });
   }
   // A fresh acknowledgement sends the next bounded batch of pending events.
-  post();
+  post('draw');
   return tree;
 }
