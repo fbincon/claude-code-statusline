@@ -9,9 +9,11 @@ import { down, end, enter, home, snapshot, up, type EditorJourney } from './term
 
 const ROW_COUNT = 40;
 const POLL_MS = 2;
+const FRAME_GAP_MS = 6;
 const OBSERVATION_MS = 1200;
 const QUIET_MS = 400;
 const TIMEOUT_MS = 9000;
+const SYNC_START = Buffer.from('\x1b[?2026h');
 const SYNC_END = Buffer.from('\x1b[?2026l');
 const label = (row: number) => 'Nav-' + String(row).padStart(2, '0');
 const keyBytes = { up, down, enter };
@@ -56,29 +58,38 @@ export function navigationFrames(screen: Capture, chunks: readonly TimedOutput[]
     if (!chunks.length) return frames;
     const bytes = Buffer.concat(chunks.map(chunk => chunk.bytes));
     const start = chunks[0]!.offset;
-    let offset = 0, read = 0;
-    const feed = (endOffset: number, boundary: Frame['boundary']) => {
-        while (chunks[read]!.offset + chunks[read]!.bytes.length < start + endOffset) read++;
+    let offset = 0;
+    const feed = (endOffset: number, elapsed_ms: number, boundary: Frame['boundary']) => {
         // Bound the work in Capture's terminal decoder when the host paints a large frame.
         for (; offset < endOffset; offset += 512) screen.feed(bytes.subarray(offset, Math.min(endOffset, offset + 512)));
         offset = endOffset;
-        frames.push({ elapsed_ms: chunks[read]!.elapsed_ms, selection: selection(screen), boundary, end_offset: start + endOffset });
+        frames.push({ elapsed_ms, selection: selection(screen), boundary, end_offset: start + endOffset });
     };
-    for (let marker = bytes.indexOf(SYNC_END); marker !== -1; marker = bytes.indexOf(SYNC_END, offset))
-        feed(marker + SYNC_END.length, 'synchronized');
-    // Hosts and terminals may also write without a synchronized output boundary.
+    // Read a synchronized paint as one unit, even when its markers straddle
+    // reads. Retain plain reads before, between and after synchronized paints.
+    let open = bytes.indexOf(SYNC_START), close = bytes.indexOf(SYNC_END);
     for (const chunk of chunks) {
         const endOffset = chunk.offset + chunk.bytes.length - start;
-        if (endOffset > offset) feed(endOffset, 'pty-read');
+        while (close !== -1 && close + SYNC_END.length <= endOffset) {
+            feed(close + SYNC_END.length, chunk.elapsed_ms, 'synchronized');
+            open = bytes.indexOf(SYNC_START, offset);
+            close = bytes.indexOf(SYNC_END, offset);
+        }
+        if (endOffset > offset && (open === -1 || open >= endOffset)) feed(endOffset, chunk.elapsed_ms, 'pty-read');
     }
+    assert.equal(offset, bytes.length, 'Unfinished synchronized paint at the end of the observation');
     return frames;
 }
 
 /** Complete frames may skip intermediate selections but may only advance through the input sequence. */
 export function assertNavigationOrder(initial: Selection, expected: readonly TimedSelection[], frames: readonly Frame[]): void {
     let cursor = 0, prior = initial;
-    for (const frame of frames) {
-        if (frame.boundary !== 'synchronized' || !frame.selection || sameSelection(frame.selection, prior)) continue;
+    for (const [i, frame] of frames.entries()) {
+        // A plain PTY read can split a paint. Check the last observation in
+        // each burst, and all explicit end-of-frame markers when provided.
+        const next = frames[i + 1];
+        if (frame.boundary === 'pty-read' && next && next.elapsed_ms - frame.elapsed_ms < FRAME_GAP_MS) continue;
+        if (!frame.selection || sameSelection(frame.selection, prior)) continue;
         while (cursor < expected.length && !sameSelection(frame.selection, expected[cursor]!.selection)) cursor++;
         assert(cursor < expected.length && expected[cursor]!.elapsed_ms <= frame.elapsed_ms,
             'Native painted a selection outside the order of the submitted keys: ' + JSON.stringify(frame));
@@ -89,6 +100,8 @@ export function assertNavigationOrder(initial: Selection, expected: readonly Tim
 
 const repeats = (key: 'up' | 'down', count: number): NavigationKey[] => Array<NavigationKey>(count).fill(key);
 const scenarios: readonly Scenario[] = [
+    { name: 'single-down', interval: 0, start: 'home', keys: ['down'] },
+    { name: 'single-up', interval: 0, keys: ['up'] },
     { name: 'down-33ms', interval: 33, start: 'home', keys: repeats('down', 27) },
     { name: 'up-33ms', interval: 33, keys: repeats('up', 24) },
     { name: 'down-16ms', interval: 16, keys: repeats('down', 28) },
@@ -123,7 +136,7 @@ async function measure(pty: Pty, screen: Capture, scenario: Scenario, initial: S
                 expected.push({ elapsed_ms, selection: target });
             }
             index += keys.length;
-            next = elapsed_ms + scenario.interval;
+            next = index * scenario.interval;
         }
         const output = pty.read(), elapsed_ms = performance.now() - start;
         maxPollGap = Math.max(maxPollGap, elapsed_ms - lastPoll);
@@ -152,6 +165,8 @@ async function measure(pty: Pty, screen: Capture, scenario: Scenario, initial: S
         stop_to_final_ms: lastChange && sameSelection(lastChange.selection, target)
             ? Math.max(0, lastChange.elapsed_ms - writes.at(-1)!.elapsed_ms) : null,
         selection_changes: changes.length, maximum_poll_gap_ms: maxPollGap,
+        maximum_send_delay_ms: Math.max(...writes.map((write, i) => write.elapsed_ms - i * scenario.interval)),
+        synchronized_frames: frames.filter(frame => frame.boundary === 'synchronized').length,
         assertOrder: () => assertNavigationOrder(initial, expected, frames),
     };
 }
@@ -187,6 +202,8 @@ export async function navigationLatencyJourney(journey: EditorJourney, pty: Pty,
         assert.equal(journey.requestCount('apply'), 0, 'Navigation requested a configuration write');
         assert.deepEqual(files.map(snapshot), before, 'Navigation changed saved display or editor settings');
     } finally {
-        journey.evidence('navigation-latency', { row_count: enabled.length, sample: 'warm draft', scenarios: results });
+        journey.evidence('navigation-latency', {
+            row_count: enabled.length, sample: 'warm draft', plain_frame_gap_ms: FRAME_GAP_MS, scenarios: results,
+        });
     }
 }

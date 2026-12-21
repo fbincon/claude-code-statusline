@@ -24,6 +24,25 @@ test('navigation sampling reports plain terminal output at the read boundary', (
     ]);
 });
 
+test('sampling preserves plain reads between synchronized paints and rejects a truncated paint', () => {
+    const chunk = (row: number, synchronized: boolean) => {
+        const line = '\x1b[1;1H\x1b[2K› [ ] Nav-0' + row;
+        return Buffer.from(synchronized ? '\x1b[?2026h' + line + '\x1b[?2026l' : line);
+    };
+    let offset = 0;
+    const chunks = [1, 2, 3, 4].map(row => {
+        const part = { elapsed_ms: 10 * row, offset, bytes: chunk(row, row % 2 === 0) };
+        offset += part.bytes.length;
+        return part;
+    });
+    const frames = navigationFrames(new Capture(44, 8), chunks);
+    assert.deepEqual(frames.map(frame => frame.selection?.row), [1, 2, 3, 4]);
+    assert.deepEqual(frames.map(frame => frame.boundary), ['pty-read', 'synchronized', 'pty-read', 'synchronized']);
+    const last = chunks.at(-1)!;
+    last.bytes = last.bytes.subarray(0, -1);
+    assert.throws(() => navigationFrames(new Capture(44, 8), chunks), /Unfinished synchronized paint/u);
+});
+
 test('navigation order accepts skipped frames and detects early or incorrectly ordered actions', () => {
     const initial = { row: 1, enabled: true }, middle = { row: 2, enabled: true }, target = { row: 3, enabled: false };
     const accepted = { ...target, enabled: true };
@@ -34,4 +53,7 @@ test('navigation order accepts skipped frames and detects early or incorrectly o
     assert.throws(() => assertNavigationOrder(initial, expected, [frame(20, accepted)]), /outside the order/u);
     assert.throws(() => assertNavigationOrder(initial, expected, [frame(45, target), frame(50, middle)]), /outside the order/u);
     assert.throws(() => assertNavigationOrder(initial, expected, [frame(45, { row: 2, enabled: false })]), /outside the order/u);
+    const read = (elapsed: number, selection: typeof initial) => ({ ...frame(elapsed, selection), boundary: 'pty-read' as const });
+    assert.doesNotThrow(() => assertNavigationOrder(initial, expected, [read(40, target), read(42, middle), read(62, accepted)]));
+    assert.throws(() => assertNavigationOrder(initial, expected, [read(40, target), read(53, middle), read(62, accepted)]), /outside the order/u);
 });

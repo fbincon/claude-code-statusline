@@ -33,20 +33,33 @@ export function openPty(configDir: string, columns = 80, rows = 24, extra: NodeJ
     let closed = false, failure: Error | null = null;
     child.once('exit', () => { closed = true; });
     child.once('error', error => { failure = error; closed = true; });
-    const chunks: Buffer[] = [];
-    const drain = () => { const buffer = Buffer.alloc(65536); try {
-        for (let i = 0; i < 16; i++) {
-            const count = fs.readSync(m, buffer, 0, buffer.length, null);
-            if (!count)
-                break;
-            chunks.push(Buffer.from(buffer.subarray(0, count)));
+    const chunks: Buffer[] = [], buffer = Buffer.alloc(65536), empty = Buffer.alloc(0);
+    let capturedBytes = 0;
+    const drain = () => {
+        try {
+            for (let i = 0; i < 16; i++) {
+                const count = fs.readSync(m, buffer, 0, buffer.length, null);
+                if (!count) break;
+                chunks.push(Buffer.from(buffer.subarray(0, count)));
+                capturedBytes += count;
+            }
         }
-    }
-    catch (error) {
-        if (!['EIO', 'EAGAIN'].includes((error as NodeJS.ErrnoException).code ?? ''))
-            throw error;
-    } };
-    const captured = () => { drain(); return Buffer.concat(chunks); };
+        catch (error) {
+            if (!['EIO', 'EAGAIN'].includes((error as NodeJS.ErrnoException).code ?? ''))
+                throw error;
+        }
+    };
+    // Sampling a long-running session should copy only newly arrived bytes.
+    // Keep the original chunks for the complete terminal evidence on close.
+    const captured = (offset = 0) => {
+        drain();
+        if (!Number.isSafeInteger(offset) || offset < 0 || offset > capturedBytes) throw new Error('Invalid PTY offset');
+        if (offset === capturedBytes) return empty;
+        if (!offset) return Buffer.concat(chunks);
+        let start = chunks.length, skipped = capturedBytes;
+        while (skipped > offset) skipped -= chunks[--start]!.length;
+        return Buffer.concat(chunks.slice(start)).subarray(offset - skipped);
+    };
     const wait = async (predicate: (output: string) => boolean, limit = 8000) => {
         const stop = performance.now() + limit;
         while (performance.now() < stop) {

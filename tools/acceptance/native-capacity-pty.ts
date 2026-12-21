@@ -324,8 +324,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const completed = (operation: string) => records().some(row => row.operation === operation && row.phase === 'complete' && row.status === 0);
     const applyRequests = () => records().filter(row => row.operation === 'apply' && row.phase === 'request').length;
     const readPty = () => {
-        const previous = offset, captured = p.captured(), next = captured.subarray(previous);
-        offset = captured.length;
+        const previous = offset, next = p.captured(previous);
+        offset += next.length;
         if (next.includes(Buffer.from('\x1b[6n'))) p.send('\x1b[1;1R');
         return { bytes: next, offset: previous };
     };
