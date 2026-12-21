@@ -233,6 +233,8 @@ test('a refused task pane close preserves its report and a later close retires i
     refuse = false;
     await ui.press({ key: 'task-close' });
     expect(fixture.closes).toHaveLength(2);
+    // Mounted testing trees are independent of the pane list.
+    await ui.redraw();
     expect(await ui.find({ type: 'Client' })).toBeUndefined();
     await clock.advance(30_000);
     expect(taskReads(fixture)).toHaveLength(2);
