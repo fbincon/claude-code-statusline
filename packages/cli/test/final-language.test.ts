@@ -12,6 +12,16 @@ import { setLanguage, readPreferences } from '@fbincon/statusline-cli/config/pre
 import { importFile, exportFile } from '@fbincon/statusline-cli/config/transfer';
 import { configurationOptions } from '@fbincon/statusline-cli/ui/protocol';
 const applyArgs = ['apply', '--items', 'model', '--colors', 'off', '--palette', 'ansi', '--directory-style', 'basename', '--separator-style', 'compact', '--padding', '0', '--refresh-interval', '1', '--hide-vim-mode-indicator', 'off'];
+test('config show localizes human values and preserves the machine configuration', t => {
+    const f = setup(t), machine = configCommand(['show', '--json'], f.service, 'en');
+    const chinese = configCommand(['show'], f.service, 'zh-CN');
+    for (const line of ['作用域：用户默认', '已安装：否', '隐藏 Vim 模式指示：否',
+        '项目：model-with-effort', '主题：经典', '配色：默认', '状态栏语言：en'])
+        assert.ok(chinese.includes(line), chinese);
+    assert.equal(configCommand(['show', '--json'], f.service, 'zh-CN'), machine);
+    assert.equal(JSON.parse(machine).scope, 'user');
+    assert.equal(JSON.parse(machine).installed, false);
+});
 test('tests.config.test_statusline_language.StatuslineLanguageConfigTests.test_old_schemas_read_as_english_without_rewriting', t => {
     const f = setup(t);
     for (const version of [1, 2, 3, 4, 5]) {

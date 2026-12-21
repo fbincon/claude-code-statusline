@@ -5,6 +5,7 @@ import { digest, bundledFiles } from '@fbincon/statusline-cli/integration/resour
 import { loadNative, loadRuntime } from '@fbincon/statusline-cli/config/backend-preferences';
 import { parseNative, enabledByDefault } from '@fbincon/statusline-core/config/backend-preferences';
 import { PluginHost, UnconfirmedOperation } from '@fbincon/statusline-platform/plugin-host';
+import { shellQuote } from '@fbincon/statusline-platform/terminal/launchers';
 import { binding } from '@fbincon/statusline-core/integration/binding';
 import { renderMessage } from '@fbincon/statusline-core/i18n/messages';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
@@ -149,6 +150,29 @@ test('saved runtime combinations survive reinstall and explicit flags still over
     }
 });
 test('tests.integration.test_runtime_installer.RuntimeInstallerTests.test_explicit_modes_override_the_legacy_all_off_switch_and_doctor_agrees', t => { const f = fresh(t, [2, 1, 296]); f.install({ native: false, liveMetrics: false, nativeTiming: true }); assert.deepEqual(loadRuntime(f.root), { schema_version: 2, native_timing: true, live_metrics: false }); assert.equal(f.install().changed, false); assert.deepEqual(doctor(f.context).filter(row => row.level === 'ERROR'), []); f.install({ liveMetrics: true, nativeTiming: false }); assert.equal(f.runtime.inputs.nativeTiming, 'false'); assert.equal(f.runtime.inputs.liveMetrics, 'true'); });
+test('doctor gives the selected external command and checks runtime independently of the native editor', t => {
+    const f = fresh(t, [2, 1, 296]);
+    assert.equal(f.install({ native: false, external: true, nativeTiming: true }).failed, false);
+    const rows = doctor(f.context, () => null);
+    assert(!rows.some(row => row.level === 'ERROR'), JSON.stringify(rows));
+    const launcher = rows.find(row => typeof row.message !== 'string' &&
+        row.message.key === 'doctor.doctor.no_supported_interactive_launcher_is_installed_install');
+    const runtime = rows.find(row => typeof row.message !== 'string' &&
+        row.message.key === 'runtime.doctor.native.native_session_loading_unverified_restart_in_a');
+    assert(launcher && runtime, JSON.stringify(rows));
+    assert.equal(launcher.level, 'WARN');
+    assert.equal(runtime.level, 'WARN');
+    assert(!rows.some(row => typeof row.message !== 'string' &&
+        row.message.key === 'doctor.native.native_session_loading_unverified_restart_in_a'));
+    const directory = process.platform === 'win32' ? "'" + f.root.replaceAll("'", "''") + "'" : shellQuote(f.root);
+    for (const language of ['en', 'zh-CN'] as const) {
+        const launchHint = renderMessage(launcher.message, language);
+        const runtimeHint = renderMessage(runtime.message, language);
+        assert(launchHint.endsWith(' configure --config-dir ' + directory), launchHint);
+        assert(runtimeHint.includes(RUNTIME.name) && runtimeHint.includes('/plugin'), runtimeHint);
+        assert(!runtimeHint.includes('/statusline-configure-native'), runtimeHint);
+    }
+});
 test('tests.integration.test_runtime_installer.RuntimeInstallerTests.test_install_migrates_old_preferences_only_in_a_backed_up_transaction', t => { const f = fresh(t, [2, 1, 296]), path = 'claude-statusline-runtime.json', raw = Buffer.from('{"schema_version":1,"live_metrics":false}'); f.put(path, raw); f.install({ dryRun: true }); assert.deepEqual(f.read(path), raw); const result = f.install({ native: false }); assert.deepEqual(fs.readFileSync(join(result.backupDir!, path + '.before')), raw); assert.deepEqual(loadRuntime(f.root), { schema_version: 2, native_timing: false, live_metrics: false }); });
 test('tests.integration.test_runtime_installer.RuntimeInstallerTests.test_dry_run_and_old_host_never_call_new_plugin_operations', t => { const f = fresh(t); f.install({ native: false, liveMetrics: true, dryRun: true }); assert.equal(fs.existsSync(f.root), false); f.install({ native: false, liveMetrics: true }); assert.equal(f.runtime.calls.length, 0); f.context.version = [2, 1, 296]; f.install(); const count = f.runtime.calls.length; f.context.version = [2, 1, 288]; f.install(); assert.equal(f.runtime.calls.length, count); assert.equal(owner(f.root, RUNTIME, f.io)!.suspended, true); });
 test('tests.integration.test_runtime_installer.RuntimeInstallerTests.test_foreign_runtime_directory_and_changed_resources_are_retained', t => { const f = fresh(t, [2, 1, 296]); f.put(RUNTIME.name + '/note', Buffer.from('keep')); assert.equal(f.install({ native: false, liveMetrics: true }).failed, true); assert.equal(f.read(RUNTIME.name + '/note').toString(), 'keep'); });

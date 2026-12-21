@@ -118,7 +118,6 @@ test('project settings label shared fields before Save and report the fields tha
         editor.page = 'settings';
         for (const field of ['padding', 'refresh_interval', 'vim-indicator']) {
             editor.setting = field;
-            state.ensureVisible(4);
             const screen = plain(state, 64, 18).join('\n');
             assert(screen.includes(t('groups.shared-across-schemes', language)));
         }

@@ -13,11 +13,11 @@ import { quickContext, quickView } from '@fbincon/statusline-core/editor/quick-s
 /** Page content, using one bounded canvas and shared terminal geometry. */
 import { clip, displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { catalogMarker, compactInstanceName, instanceName } from '@fbincon/statusline-core/editor/instances';
-import { catalogEmptyLine, pageWindow, searchMatchSummary } from '@fbincon/statusline-core/editor/navigation';
+import { catalogEmptyLine, formWindow, pageWindow, searchMatchSummary } from '@fbincon/statusline-core/editor/navigation';
 import { importReviewCapacity, importReviewHeading, reviewRows } from '@fbincon/statusline-core/editor/import-review';
 import { matchText, segments, snippet } from '@fbincon/statusline-core/editor/search';
 import { renderMessage, t } from '@fbincon/statusline-core/i18n/messages';
-import { formWindow, type dimensions, type Panel } from '../layout.js';
+import type { dimensions, Panel } from '../layout.js';
 import { externalTaskRows, packageRefreshError, packageRefreshInterval } from '../report-refresh.js';
 import { paint, heading } from '../theme.js';
 import type { State } from '../state.js';
@@ -141,26 +141,23 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
     if (state.input?.kind === 'category') {
         const input = state.input;
         const values = e.categories(state.scope);
-        const capacity = Math.max(1, panel.innerHeight - 1);
-        const selected = values.indexOf(input.selected);
-        const start = Math.max(0, selected - capacity + 1);
-        values.slice(start, start + capacity).forEach((value, index) => {
+        const { start, end } = pageWindow(values, input.selected, size.categoryHeight);
+        values.slice(start, end).forEach((value, index) => {
             const active = value === input.selected;
             canvas.content(panel, index, [paint((active ? '› ' : '  ') + tr('catalog.categories.' + value), false, active)], active);
         });
-        return `${selected + 1}/${values.length}`;
+        return `${values.indexOf(input.selected) + 1}/${values.length}`;
     }
 
     if (state.form) {
         const values = state.rows();
-        const window = formWindow(values, values.findIndex(row => row.key === e.setting),
-            state.scroll[e.detail ? 'detail' : e.page] ?? 0, size.formHeight);
+        const window = formWindow(values, e.setting, size.formHeight);
         const labelWidth = Math.min(44, Math.max(24, Math.floor(width / 2)),
             Math.max(...values.map(row => displayWidth(fieldLabel(row, state)) + 1)));
         canvas.content(panel, 0, [paint('  ' + column(tr('ui.drawing.option').trim(), labelWidth) +
             '  ' + tr('ui.drawing.value').trim(), true)]);
         window.lines.forEach((entry, index) => {
-            if (entry.index === undefined) {
+            if (entry.index === null) {
                 canvas.content(panel, index + 1, [heading(sectionDivider(tr(groupKey(entry.group)), width))]);
                 return;
             }
@@ -183,17 +180,14 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
                 : [paint(prefix + value, false, selected)];
             canvas.content(panel, index + 1, spans, selected);
         });
-        return e.page === 'settings' && !e.detail && e.setting === 'ui-language'
-            ? tr('settings.language_saves_now')
-            : tr('ui.drawing.fields', { value0: window.start + 1, end: window.end, value2: values.length });
+        return tr('ui.drawing.fields', { value0: values.length ? window.start + 1 : 0, end: window.end, value2: values.length });
     }
 
     const { category, search: query, selected: selectedId } = e.listContext(scope);
     const values = e.matches(scope);
     const types = e.adding ? e.typeStates(scope) : null;
     const enabled = types ? null : new Set(e.items(scope));
-    const start = state.scroll[state.listScrollKey] ?? 0;
-    const end = Math.min(values.length, start + size.listHeight);
+    const { start, end } = pageWindow(values.map(({ item }) => item.id), selectedId, size.listHeight);
     const itemWidth = Math.min(30, Math.max(18, Math.floor(width / 3)));
     canvas.content(panel, 0, [paint('  ' + column(tr('ui.drawing.on').trim(), 5) +
         column(tr('ui.drawing.item').trim(), itemWidth) + ' ' + tr('ui.drawing.description').trim(), true)]);

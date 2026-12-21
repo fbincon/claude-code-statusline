@@ -31,6 +31,52 @@ test('native undo alternative and redo retain text-input and pending-save bounda
   state.input=null;state.uncertain=true;handleKey(state,{key:'_',ctrl:true},80,24);expect(e.draft.display.instances.length).toBe(count+1);
 });
 
+test('native catalog history preserves Back overrides and leaves input and save states in control', () => {
+  const state = view(), e = state.editor!;
+  const type = 'model-with-effort';
+  const key = (value: string, ctrl = false) => handleKey(state, ctrl ? { key: value, ctrl: true } : { key: value }, 80, 24);
+  e.shortcuts.snapshot.bindings = { undo: 'J', 'close-picker': 'Ctrl+R' };
+  e.chooseCategory('main', 'test');
+  e.filter('main', type);
+  key('a');
+  const context = { scope: 'main', search: type, category: 'test', selected: type };
+  key('j');
+  expect(state.localized?.message?.key).toBe('history.no_undo');
+  key('return');
+  expect(e.instance('main', type)?.enabled).toBe(false);
+  key('t', true);
+  expect(state.localized?.message?.key).toBe('history.no_redo');
+  expect(e.picker?.notice).toBeNull();
+
+  key('/');
+  key('j');
+  expect(e.picker?.search).toBe(type + 'j');
+  key('g', true);
+  key('f', true);
+  key('j');
+  key('g', true);
+  key('e', true);
+  key('j');
+  expect(e.guidanceScroll).toBe(0);
+  key('g', true);
+  state.busy = 'Saving';
+  key('j');
+  state.busy = '';
+  state.uncertain = true;
+  key('j');
+  state.uncertain = false;
+  expect(e.history.undo.length).toBe(1);
+  expect(e.picker).toMatchObject(context);
+  key('j');
+  expect(e.instance('main', type)?.enabled).toBe(true);
+  key('t', true);
+  expect(e.instance('main', type)?.enabled).toBe(false);
+  key('r', true);
+  expect(e.picker).toBeNull();
+  key('j');
+  expect(e.instance('main', type)?.enabled).toBe(true);
+});
+
 test('diagnosis path input owns keys while changes remain undoable in the editor', () => {
   const state = view(), e = state.editor!, count = e.draft.display.instances.length;
   handleKey(state,{key:'d'},80,24);

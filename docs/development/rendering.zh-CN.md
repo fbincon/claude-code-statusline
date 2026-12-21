@@ -47,6 +47,8 @@ Powerline 在适配后组合可见色块，计算内边距／边界并逐行复�
 
 `packages/core/src/config/instances.ts` 负责身份、旧版映射及纯实例编辑，CLI 配置服务通过既有归属／修订事务应用规则。`packages/core/src/rendering/components.ts` 共享主／子行适配，包括文本及每个适用行的单个弹性留白。同一帧复用观测，各副本独立格式化；Native 生成模块复用相同纯规则。[组件组合](../COMPOSITION.zh-CN.md) · [共享契约](contracts.zh-CN.md)。
 
+普通子代理行用同一套分隔规则测量候选宽度和绘制适配后的组件。渲染时先去掉空内容，再判定相邻单元，弹性留白两侧分别处理。普通组件、重复实例、显式分组和自适应表示应使用同一套测试规则。命令回调、AgentRow 批次、预览和输入诊断都使用这个渲染器。[子代理渲染器](../../packages/core/src/rendering/subagents.ts) · [分隔符规则](../reference/cli.zh-CN.md#分隔符和语义分组)
+
 ## TypeScript 开发渲染器
 
 生产 TypeScript 入口支持 `render`（UTF-8 JSON stdin、主行 stdout）和旧式 `render-subagents` 命令（每个有效 ID 一条紧凑 NDJSON）。两者接受 UTF-8 BOM，静默忽略无效输入，并在显示配置无效时使用默认值。这两种调用使用 `CLAUDE_CONFIG_DIR` 选择配置目录。主栏内容预算为 `COLUMNS - 2`，缺省 118 列，最小两列。当前编辑器协议返回两作用域的语义 span，宿主 padding 仅应用于主栏预览。

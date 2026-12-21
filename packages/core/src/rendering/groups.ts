@@ -1,7 +1,8 @@
 import type { DisplayDraft, GroupDraft, Scope } from '../contracts/ui.js';
-import { sameSemanticGroup, type Cell } from './components.js';
+import { componentSeparator, type Cell } from './components.js';
 import { adapt } from './fitting.js';
 import type { FitObserver } from './trace.js';
+import type { RowSeparators } from './palette.js';
 import * as layout from './layout.js';
 import * as powerline from './powerline.js';
 import * as appearance from './appearance.js';
@@ -12,7 +13,7 @@ interface Unit { id: string; priority: number; cells: Cell[]; group?: GroupDraft
 export const SCOPE_LABEL_ID = '$scope';
 const isContent = (unit: Unit) => unit.id !== SCOPE_LABEL_ID && !unit.spacer;
 export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[], config: DisplayDraft, scope: Scope,
-  columns: number, [outer, inner]: readonly [string, string], auto: boolean, observe?: FitObserver, colors = powerline.cursor(scope)): string[] {
+  columns: number, separators: RowSeparators, auto: boolean, observe?: FitObserver, colors = powerline.cursor(scope)): string[] {
   columns = Math.max(scope === 'subagent' ? 1 : 2, Math.trunc(columns));
   const nodes = new Map((scope === 'main' ? config.instances : config.subagents.instances).map(n => [n.id, n]));
   const byId = new Map(cells.map(c => [c.id, c])), membership = new Map(groups.flatMap(g => g.member_ids.map(id => [id, g] as const)));
@@ -37,12 +38,12 @@ export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[
   const draw = (values: readonly Unit[], padding: boolean, caps: boolean, start: number, capture = false): { text: string; next: number } => {
     if (!isPowerline) {
       let text = '';
-      let previousGroup: Cell['semanticGroup'];
+      let previous: Unit | undefined;
       for (const unit of values) {
-        const group = unit.group ? undefined : unit.cells[0]!.semanticGroup;
-        if (text) text += sameSemanticGroup(previousGroup, group) ? inner : outer;
+        if (previous && text) text += previous.group || unit.group
+          ? separators[0] : componentSeparator(previous.cells[0]!, unit.cells[0]!, separators, scope);
         text += unit.cells.map(cell => cell.paint?.(cell.text) ?? cell.text).join(' ');
-        previousGroup = group;
+        previous = unit;
       }
       return { text, next: start };
     }

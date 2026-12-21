@@ -5,6 +5,9 @@ import { readLimitedInput } from './input.js';
 /** Deliberately has no write, lock, directory traversal or process capability. */
 export interface DiagnosticFiles { read(path: string): Buffer | null }
 export const MAX_DIAGNOSTIC_BYTES = 32 * 1024 * 1024;
+export class DiagnosticFileTooLarge extends Error {
+    constructor() { super('Diagnostic input exceeds 32 MiB'); }
+}
 export function readDiagnosticFile(path: string, allowLink = false): Buffer | null {
     let fd: number | undefined;
     try {
@@ -14,7 +17,7 @@ export function readDiagnosticFile(path: string, allowLink = false): Buffer | nu
         const stat = fstatSync(fd);
         if (!stat.isFile()) throw new Error('Diagnostic input is not a regular file');
         const raw = readLimitedInput(MAX_DIAGNOSTIC_BYTES, fd, stat.size);
-        if (raw.length > MAX_DIAGNOSTIC_BYTES) throw new Error('Diagnostic input exceeds 32 MiB');
+        if (raw.length > MAX_DIAGNOSTIC_BYTES) throw new DiagnosticFileTooLarge();
         return raw;
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;

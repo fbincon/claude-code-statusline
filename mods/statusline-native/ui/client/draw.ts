@@ -16,6 +16,7 @@ import type { View } from '../../lib/session.ts';
 import { preferenceForKey } from '../../lib/preferences.ts';
 import { draftContextLine, pendingCloseParts } from '../../lib/client/draft-context.ts';
 import { settingRows, shortcutContext } from '../../lib/client/settings.ts';
+import { settingNotice } from '../../lib/editor/settings.ts';
 import { catalogEmptyLine, formWindow, pageWindow, searchMatchSummary } from '../../lib/editor/navigation.ts';
 import { clip, column, displayWidth, contentColumns, editorBodySizeLines, headerColumns, MIN_COLUMNS, MIN_ROWS } from '../layout.ts';
 import { editorLayout } from './help.ts';
@@ -253,7 +254,7 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
   } else if (view.input?.kind === 'category') {
     title = tr('catalog.search.categories');
     const input = view.input, categories = e.categories(input.scope);
-    const window = pageWindow(categories, input.selected, Math.max(1, layout.bodyRows - 1));
+    const window = pageWindow(categories, input.selected, layout.categoryCapacity);
     for (const category of categories.slice(window.start, window.end))
       content.push(line(`${input.selected === category ? '› ' : '  '}${tr('catalog.categories.' + category)}`, rowStyle(input.selected === category)));
     content.push(line(`${categories.indexOf(input.selected) + 1}/${categories.length}`, styles.muted));
@@ -266,19 +267,21 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
       title = prefix + (item ? compactInstanceName(item.name, item.count > 1 ? item.ordinal : undefined,
         titleColumns - displayWidth(prefix)) : e.instanceLabel(e.detail.scope, e.detail.id, language));
     }
+    const rawSettings = settingRows(view);
     if (e.page === 'settings' && !e.detail) {
       if (e.advanced) title = columns < 64 ? tr("native.ui.client.draw.claude_preferences") : tr("native.ui.client.draw.tool_settings_claude_preferences");
-      if (e.setting === 'ui-language' && !view.input) notice ||= tr('settings.language_saves_now');
+      if (!view.input) notice ||= settingNotice(rawSettings.find(row => row.key === e.setting), language, inner);
     }
-    const settings = settingPresentation(view, settingRows(view));
-    const window = formWindow(settings, e.setting, layout.formHeight);
+    const settings = settingPresentation(view, rawSettings);
+    const window = formWindow(rawSettings, e.setting, layout.formHeight);
+    const groupLabels = new Map(rawSettings.map(({ group }, index) => [group, settings[index]!.group]));
     const labelWidth = Math.max(10, Math.min(44, inner - 15,
       Math.max(10, ...settings.map((row) => displayWidth(row.label) + 1))));
     if (layout.tableHeading)
       content.push(line('  ' + column(tr("native.ui.client.draw.option"), labelWidth) + tr("native.ui.client.draw.value"), { ...styles.muted, bold: true }));
     for (const entry of window.lines) {
       if (entry.index === null) {
-        content.push(line(sectionDivider(entry.group, inner), { ...styles.accent, bold: true }));
+        content.push(line(sectionDivider(groupLabels.get(entry.group) ?? entry.group, inner), { ...styles.accent, bold: true }));
         continue;
       }
       const row = settings[entry.index]!;

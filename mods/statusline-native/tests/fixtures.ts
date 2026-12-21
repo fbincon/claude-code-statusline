@@ -208,6 +208,7 @@ export function hostRows(): ConfigRow[] {
 type ProcessReply = { value: ProcessRunResult } | { deny: string };
 interface Behavior {
   editorPaneStillOpen?: boolean;
+  paneUnavailableReason?: string;
   beforePaneList?: () => Promise<void>;
   process?: (
     request: any,
@@ -223,6 +224,8 @@ export function setup(on: On, executableOverride: string | undefined = '/tmp/bin
   const configCalls: { key: string; value: unknown }[] = [];
   const opens: unknown[] = [];
   const closes: unknown[] = [];
+  const toasts: string[] = [];
+  const logs: string[] = [];
   const behavior: Behavior = {};
   const store = {
     uiLanguage: 'en' as import('../lib/i18n/index.ts').Language,
@@ -237,6 +240,8 @@ export function setup(on: On, executableOverride: string | undefined = '/tmp/bin
     configReads: 0,
     opens,
     closes,
+    toasts,
+    logs,
     store,
     behavior,
     commands: [] as CommandInfo[],
@@ -262,7 +267,8 @@ export function setup(on: On, executableOverride: string | undefined = '/tmp/bin
   }));
   on('ui.open', ($, e) => {
     opens.push(e);
-    return { value: { isPlaced: true } };
+    return { value: behavior.paneUnavailableReason
+      ? { isPlaced: false, reason: behavior.paneUnavailableReason } : { isPlaced: true } };
   });
   on('ui.close', ($, e) => {
     closes.push(e);
@@ -276,8 +282,8 @@ export function setup(on: On, executableOverride: string | undefined = '/tmp/bin
     return { value: behavior.editorPaneStillOpen
       ? [{ id: PANE.requestId, title: 'Editor', isShown: true, isFocused: true, isPlaced: true }] : [] };
   });
-  on('ui.toast', () => ({ value: undefined }));
-  on('ui.log', () => ({ value: undefined }));
+  on('ui.toast', ($, e) => { toasts.push(e.text); return { value: undefined }; });
+  on('ui.log', ($, e) => { logs.push(e.text); return { value: undefined }; });
   on('ui.message', () => ({}));
   on('config.list', () => {
     fixture.configReads++;

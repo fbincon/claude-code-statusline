@@ -74,6 +74,8 @@ v3.7.0 本身没有包管理命令。从它升级时，可运行较新的公开�
 
 ## 包事务恢复
 
+普通 `recover` 如果提示插件仍需包恢复，待处理的事务会继续保留。请用原安装前缀和配置目录预演包恢复，核对目标后通过已验证的包继续处理。
+
 ```text
 claude-statusline recover --package --prefix /chosen/prefix --config-dir /chosen/claude --dry-run
 claude-statusline recover --package --version 3.8.0 --prefix /chosen/prefix --config-dir /chosen/claude --yes

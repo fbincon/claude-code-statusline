@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readdirSync, existsSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readdirSync, existsSync, readFileSync, statSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
 import { setup } from './final-support.js';
 import { setup as runtimeSetup, observation, allFiles, pythonJson } from './runtime-support.js';
@@ -13,6 +13,8 @@ import { parseResponse } from '@fbincon/statusline-core/editor/backend';
 import { cacheMissEvidence } from '@fbincon/statusline-core/rendering/host-fields';
 import { snapshotMetrics } from '@fbincon/statusline-core/runtime/live/snapshot';
 import { sha256 } from '@fbincon/statusline-platform/hash';
+import { MAX_DIAGNOSTIC_BYTES } from '@fbincon/statusline-platform/diagnostic-files';
+import { t as translate } from '@fbincon/statusline-core/i18n/messages';
 import { ConfigurationService } from '../src/config/service.js';
 import { ConfigurationProtocol } from '../src/ui/protocol.js';
 import { diagnosisAdapter } from '../src/diagnostics/service.js';
@@ -217,6 +219,38 @@ test('CLI stdin/file and backend transport are read-only, localized and strict',
     const r = parseResponse('diagnose', { exitCode: 0, stdout: JSON.stringify(reply.response), stderr: '' }); assert.equal(output(r), 'example');
     assert.throws(() => parseResponse('diagnose', { exitCode: 0, stdout: JSON.stringify({ protocol_version: PROTOCOL_VERSION, result: { ...r, sample: true } }), stderr: '' }));
     assert.ok(!existsSync(root));
+});
+
+test('oversized diagnosis files explain the input limit without changing the file error code', async t => {
+    const f = setup(t), file = join(f.root, '输入 large.json'), configDir = join(f.root, 'absent');
+    writeFileSync(file, '{}', { mode: 0o640 });
+    truncateSync(file, MAX_DIAGNOSTIC_BYTES + 1);
+    const before = { hash: sha256(readFileSync(file)), mode: statSync(file).mode };
+    const check = (error: { code: string; localization: { key: string } }, code: string) => {
+        assert.equal(error.code, code);
+        assert.equal(error.localization.key, 'diagnose.error.size');
+    };
+    let output = '', stderr = '';
+    const environment = {
+        configDir, hostVersion: fail, stdin: () => ' '.repeat(MAX_DIAGNOSTIC_BYTES + 1),
+        stdout: (value: string) => { output += value; }, stderr: (value: string) => { stderr += value; },
+    };
+    assert.equal(await main(['--language', 'zh-CN', 'diagnose', '--input', file, '--json'], environment), 2);
+    const fileError = JSON.parse(output).error;
+    check(fileError, 'io_error');
+    assert.equal(fileError.message, translate('diagnose.error.size', 'zh-CN'));
+    output = '';
+    assert.equal(await main(['--language', 'zh-CN', 'diagnose', '--input', '-', '--json'], environment), 2);
+    const stdinError = JSON.parse(output).error;
+    check(stdinError, 'invalid_request');
+    assert.equal(stdinError.message, fileError.message);
+    assert.equal(stderr, '');
+    const protocol = new ConfigurationProtocol(f.service, undefined, undefined, fail);
+    const response = f.call('diagnose_file', { draft: draft(['model']), path: file, scope: 'main', width: 80 }, protocol);
+    assert.equal(response.status, 2);
+    check(response.response.error, 'io_error');
+    assert.deepEqual({ hash: sha256(readFileSync(file)), mode: statSync(file).mode }, before);
+    assert.ok(!existsSync(configDir));
 });
 
 test('matching runtime evidence preserves zero, rejects other prompts, stale snapshots and future evidence without writes', async t => {

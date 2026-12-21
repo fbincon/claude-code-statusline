@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, type Draft, type SourceJob, type SourceRegistry, type SourcesResult } from '@fbincon/statusline-core/contracts/ui';
 import { SOURCE_FILENAME } from '@fbincon/statusline-core/extensions/model';
 import { t } from '@fbincon/statusline-core/i18n/messages';
+import { selectSetting } from './navigation.js';
 import { prepareSourceJourney } from './sources.js';
 import { back, captureWhen, down, enter, home, open, snapshot, type EditorJourney } from './terminal.js';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
@@ -133,9 +134,7 @@ async function leaveSaveShortcutUnpublished(j: EditorJourney): Promise<void> {
     const file = join(j.config, EDITOR_SHORTCUTS_FILENAME), before = snapshot(file);
     const writes = j.requestCount('set_editor_shortcuts');
     await j.key(j.external ? '\t\t\t' : '4', 'open settings to stage an alternate save shortcut');
-    await j.key('\x1b[F', 'move to the bottom of settings');
-    for (let i = 0; i < 20 && !j.selected(tr('title')); i++) await j.key('\x1b[A', 'find keyboard shortcuts');
-    assert(j.selected(tr('title')), 'keyboard shortcuts item was not selected');
+    await selectSetting(j, t('settings.keyboard-shortcuts', j.language));
     await j.key(enter, 'open shortcut preferences');
     await j.until(() => j.selected(tr('action.save')), 'Save display is the selected shortcut');
     await j.key(enter, 'capture a pending shortcut');

@@ -144,6 +144,8 @@ Each pair is mutually exclusive. Explicit flags override saved values, which ove
 
 ### Slash-command support
 
+To check a command before opening it, supply `help`, `-h` or `--help` as the only argument. The local hooks for `/statusline-config` and `/statusline-configure`, and the registered commands `/statusline-configure-native` and `/statusline-task`, return usage without opening a pane or changing configuration. For example, `/statusline-config help` lists the available actions. Only `/statusline-config` takes configuration actions.
+
 The `/statusline-config` argument parser delegates to the shared configuration parser and supports these 19 top-level actions:
 
 | Actions | Scope |
@@ -157,7 +159,7 @@ The `/statusline-config` argument parser delegates to the shared configuration p
 
 On Claude Code 2.1.258+ with hooks enabled, these execute locally. Older/unknown hosts or a disabled hook use the skill in a model turn. The no-argument wizard always uses model turns. Pass one action's literal arguments; shell operators and arbitrary terminal commands are not a supported execution interface. A leading `--config-dir` is a terminal option, not a slash action.
 
-`config profile` and `config project` management remain terminal CLI/editor operations. Ordinary slash display changes and the wizard edit the user default; a project binding can still select a named profile instead. `/statusline-configure` accepts no configuration arguments; `help`, `-h`, and `--help` show usage. [Choosing an entry point](../USER_GUIDE.md#choose-a-configuration-entry-point).
+`config profile` and `config project` management remain terminal CLI/editor operations. Ordinary slash display changes and the wizard edit the user default; a project binding can still select a named profile instead. [Choosing an entry point](../USER_GUIDE.md#choose-a-configuration-entry-point).
 
 ### Package management and recovery
 
@@ -727,7 +729,7 @@ Use `config set OPTION VALUE` on the user default. The three host options requir
 | `colors` | `on`, `off` | `on` | Whether to output ANSI color codes |
 | `palette` | `default`, `ansi` | `default` | `default` uses this project's 24-bit RGB colors; `ansi` uses standard terminal colors |
 | `directory-style` | `full`, `home`, `project-relative`, `basename` | `full` | How to abbreviate the working directory |
-| `separator-style` | `classic`, `compact`, `powerline` | `classic` | How to separate top-level items |
+| `separator-style` | `classic`, `compact`, `powerline` | `classic` | Separator style for the main statusline and custom subagent rows |
 | `theme` | `classic`, `dark`, `light`, `terminal`, `ocean`, `ember`, `slate`, `blossom` | `classic` | Statusline color roles; preserves item overrides and Claude host appearance |
 | `powerline-glyph` | `ascii`, `powerline` | `ascii` | ASCII `>` or optional font-dependent arrow for Powerline boundaries |
 | `scope-labels` | `off`, `when-subagents`, `always` | `when-subagents` | Whether to prepend the localized main/session scope label to the main line |
@@ -787,13 +789,15 @@ Windows drive paths, paths with spaces or Chinese characters, UNC paths, and cas
 
 #### Separators and semantic groups
 
-On the main line, `classic` uses ` | ` between top-level units, and `compact` uses ` · `. Subagent rows use ` · ` in both styles. In the standard subagent template, a standalone `status` followed by `name` uses a space between them. Explicit groups use spaces between their members.
+The main statusline and custom subagent rows share `separator-style`. With `classic`, adjacent visible standalone items in the same semantic group join with ` · `. A vertical bar (` | `) separates different groups and independent top-level units. With `compact`, top-level units use ` · ` throughout.
+
+Both ordinary styles join the visible members of an explicit component group with spaces. The complete group counts as one top-level unit. A visible standalone subagent `status` immediately followed by a visible standalone `name` uses one space between them. Each side of a spacer is handled separately. Aligned main rows retain column padding and reserved slots for hidden members. Numeric, bar and adaptive indicators use the same semantic group.
 
 Powerline uses separate blocks for visible items and can share one block across an explicit group. Block padding and boundaries count toward width. [Powerline behavior](../APPEARANCE.md#basic-powerline)
 
-With either ordinary separator style, adjacent visible standalone items in the same semantic group join with ` · ` within a row. Each side of a spacer is handled separately. The same rule applies in aligned rows, with column padding and reserved slots for hidden members. An explicit group uses spaces between its visible members and the top-level separator between the group and its neighbors. Numeric, bar and adaptive indicators use the same semantic group.
+In subagent rows, `status-elapsed`, `status`, `name`, `elapsed` and `task` are task items. The model and effort items form another group. The context items and `tokens` form the context group. `current-dir` belongs to the location group. Custom text and external values are independent top-level items.
 
-Common semantic neighbors in the default classic theme include the following items.
+Common semantic neighbors on the main statusline include the following items. The colors shown are for the default classic theme.
 
 - `model`, `model-with-effort`, `effort`, `fast-mode`, and `thinking` (model group, ivory)
 - `current-dir`, `project-name`, and `hostname` (location group, green)
@@ -1159,6 +1163,7 @@ This chapter is the current source of truth for interface and stored-format vers
 | Interface or format | Current version | Read and save compatibility | Specification |
 | --- | --- | --- | --- |
 | Editor UI protocol | `editor protocol 33` | Frontend and backend resources must come from the same package; mismatches are refused. | [Shared contracts](../development/contracts.md#transport-and-response-envelopes); `packages/core/src/contracts/ui.ts` |
+| Private external editor result | 1 and 2 | The launcher accepts both formats. A result uses version 2 only when `save_unconfirmed: true` indicates the save still needs verification. Requests and startup receipts remain at version 1. | `packages/platform/src/terminal/bridge.ts` |
 | Display configuration | `display schema 17` | Reads schemas 1–16 in memory without rewriting; an explicit save backs up the old bytes and writes the current schema. | `packages/core/src/config/display.ts`; [display configuration](#display-configuration) |
 | Runtime observation protocol | 3 | Retains v1/v2 `observe`/`read`; `source_lifecycle` requires version 3. | [Live collection](../development/live.md); `packages/core/src/contracts/runtime.ts` |
 | AgentRow Mod protocol | 1 | The matching plugin and backend exchange a session-bound ordered batch and installation verification. | [Subagent rendering](../development/rendering.md) |

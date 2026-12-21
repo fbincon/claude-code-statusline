@@ -48,19 +48,19 @@ export const prefixKey = (prefix: string) => createHash('sha256').update(prefix)
 export const pendingPath = (prefix: string) => join(prefix, '.claude-statusline-operation.json');
 /** During package replacement the target CLI entry may be absent. The stable
  * installation binding still identifies its npm prefix and owned operation. */
-export function integrationHandoffPending(directory: string, binding: LaunchSpec): boolean {
+export function integrationHandoffPrefix(directory: string, binding: LaunchSpec): string | null {
     const entry = binding.args.length === 1 ? binding.args[0] : undefined;
-    if (!entry || !isAbsolute(entry)) return false;
+    if (!entry || !isAbsolute(entry)) return null;
     const canonical = resolvedPath(entry), expected = normalizedPath(canonical);
     for (let prefix = dirname(canonical); ; prefix = dirname(prefix)) {
         const target = join(globalPackageRoot(prefix), 'node_modules/@fbincon/statusline-cli/dist/src/entry.js');
         if (normalizedPath(target) === expected) {
-            if (!fs.existsSync(pendingPath(prefix))) return false;
+            if (!fs.existsSync(pendingPath(prefix))) return null;
             const operation = readPendingOperation(directory, prefix, true);
             return operation.integrated === true && operation.before?.entry !== undefined &&
-                normalizedPath(resolvedPath(operation.before.entry)) === expected;
+                normalizedPath(resolvedPath(operation.before.entry)) === expected ? operation.prefix : null;
         }
-        if (prefix === dirname(prefix)) return false;
+        if (prefix === dirname(prefix)) return null;
     }
 }
 export function operationPath(operation: PackageOperation): string { return join(operation.configDir, MANAGEMENT_ROOT, 'transactions', operation.id, 'operation.json'); }

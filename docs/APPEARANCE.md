@@ -8,7 +8,20 @@ Shared undo/redo, current-file comparison, reviewed alignment repairs and select
 
 ## Configure appearance
 
-Use Settings for the statusline theme and separator; open an item's form with Ctrl+E for colors and applicable visibility rules. Both editors preview the unsaved draft using fixed sample data. Save commits the changes; cancel retains the saved configuration. These settings are independent of the Claude theme, interface language and native preview background.
+Open **Settings → Appearance** to change the statusline theme or separator style. Open an item's form with Ctrl+E for colors and applicable visibility rules. Both editors preview the unsaved draft using fixed sample data. Save commits the changes. Cancel retains the saved configuration. These settings are independent of the Claude theme, interface language and native preview background. [Settings groups](EDITORS.md#settings-groups)
+
+## Ordinary separators
+
+**Separator style** applies to the main statusline and custom subagent rows. The default `classic` uses a middle dot between adjacent items in the same semantic group and a vertical bar between groups or independent items. `compact` uses middle dots between top-level units. Both styles keep spaces inside an explicit component group.
+
+Here is one English subagent sample rendered first in `classic` and then in `compact`.
+
+```text
+⏱ 1m 18s · Explore | sonnet-5/high | Context 58% left | searching auth flow
+⏱ 1m 18s · Explore · sonnet-5/high · Context 58% left · searching auth flow
+```
+
+A saved `classic` setting also gives subagent rows vertical bars between groups after upgrading. The renderer reads the existing setting as stored. Choose `compact` to use middle dots between top-level units in both scopes. [Separators and semantic groups](reference/cli.md#separators-and-semantic-groups)
 
 ## Themes and item colors
 
@@ -91,8 +104,6 @@ claude-statusline config instance main set context-remaining presentation adapti
 
 Sample explanations and input diagnosis report representation changes while retaining used/remaining meaning and percentages. [Implementation and validation](development/adaptive-row-scenarios.md#shared-representation-and-final-paint).
 
-Ordinary subagent rows use a middle dot in both `classic` and `compact`. The main statusline uses each style's own top-level separator. [Separators and semantic groups](reference/cli.md#separators-and-semantic-groups)
-
 ## Basic Powerline
 
 ```text
@@ -108,7 +119,7 @@ Each visible item is a block; compound item content stays together. One cell of 
 
 ## Block controls and line colors
 
-Use the same Settings fields in either editor or these CLI options. These are global Powerline **block** controls; Claude host `padding` remains a separate option.
+Open **Settings → Powerline** in either editor or use these CLI options. These global controls affect Powerline blocks. The Claude host option `padding` controls spacing around the main statusline.
 
 | CLI option | Choices | Default |
 | --- | --- | --- |

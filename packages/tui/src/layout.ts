@@ -34,35 +34,6 @@ export function dimensions(columns: number, rows: number, quickSetup = false) {
     return { content, preview, report, secondaryPreview, actionsY: height - 2, helpY: height - 1,
         formHeight: Math.max(1, content.innerHeight - 2),
         listHeight: Math.max(1, content.innerHeight - 3), // Heading, example and summary.
+        categoryHeight: Math.max(1, content.innerHeight - 1),
         available: width >= MIN_COLUMNS && height >= MIN_ROWS };
-}
-export interface FormLine {
-    group: string;
-    index?: number;
-}
-export function formWindow(rows: readonly {
-    group: string;
-}[], selected: number, scroll: number, height: number) {
-    if (!rows.length)
-        return { start: 0, end: 0, lines: [] as FormLine[] };
-    height = Math.max(1, height);
-    selected = Math.max(0, Math.min(selected, rows.length - 1));
-    let start = Math.min(Math.max(0, scroll), selected, Math.max(0, rows.length - (height - 1)));
-    for (;;) {
-        const lines: FormLine[] = [];
-        let group: string | undefined, end = start;
-        for (let i = start; i < rows.length; i++) {
-            const row = rows[i]!, heading = height > 1 && row.group !== group;
-            if (lines.length + 1 + Number(heading) > height)
-                break;
-            if (heading)
-                lines.push({ group: row.group });
-            lines.push({ group: row.group, index: i });
-            group = row.group;
-            end = i + 1;
-        }
-        if (end > selected)
-            return { start, end, lines };
-        start++;
-    }
 }

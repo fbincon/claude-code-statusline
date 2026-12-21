@@ -62,12 +62,11 @@ for (const language of LANGUAGES)
         assert(!standalone.includes(t('task.readonly', language)));
     });
 
-test('embedded reports use the preview space and return to the same settings row and scroll', () => {
+test('embedded reports use the preview space and retain the settings selection and page', () => {
     const state = fixture(), e = state.editor;
     e.page = 'settings';
     e.setting = 'task-details';
     const original = plain(state, 64, 18);
-    const start = state.scroll.settings;
     const view = e.taskViewer = taskViewer('session');
     receiveTask(view, report);
     for (const [width, height] of [[64, 18], [80, 24], [120, 40]] as const) {
@@ -79,7 +78,7 @@ test('embedded reports use the preview space and return to the same settings row
         assert(!screen.some(line => line.includes(t('preview.subject.draft', 'en'))));
         assert(!screen.some(line => line.includes('👩🏽‍💻')));
         assert.equal(view.capacity, layout.report.innerHeight - 1 - 3);
-        assert.equal(start, state.scroll.settings);
+        assert.equal(e.setting, 'task-details');
     }
 
     // Read navigation can arrive for the new size before the first resized frame.
@@ -98,7 +97,7 @@ test('embedded reports use the preview space and return to the same settings row
     assert(!screen.some(line => line.includes('👩🏽‍💻')));
     state.key({ key: 'pagedown' }, 64, 18);
     assert.equal(packages.capacity, dimensions(64, 18).report.innerHeight - 1);
-    assert.equal(state.scroll.settings, start);
+    assert.equal(e.setting, 'task-details');
 });
 
 test('narrow task entry explains the required session ID and the actual read key', () => {

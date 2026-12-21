@@ -1,6 +1,7 @@
 import { adapt, type Representation } from './fitting.js';
 import type { FitObserver } from './trace.js';
 import type { DisplayDraft, InstanceDraft, Scope } from '../contracts/ui.js';
+import type { RowSeparators } from './palette.js';
 import * as layout from './layout.js';
 import * as appearance from './appearance.js';
 import * as styles from './styles.js';
@@ -12,6 +13,7 @@ export interface Cell<T = unknown> {
     text: string;
     priority: number;
     semanticGroup?: string | null;
+    type?: string;
     spacer?: boolean;
     payload?: T;
     sequence?: false;
@@ -19,6 +21,11 @@ export interface Cell<T = unknown> {
 }
 export function sameSemanticGroup(first?: string | null, second?: string | null): boolean {
     return Boolean(first) && first === second;
+}
+type SeparatorComponent = Pick<Cell, 'type' | 'semanticGroup'>;
+export function componentSeparator(first: SeparatorComponent, second: SeparatorComponent, [outer, inner]: RowSeparators, scope: Scope): string {
+    if (scope === 'subagent' && first.type === 'status' && second.type === 'name') return ' ';
+    return sameSemanticGroup(first.semanticGroup, second.semanticGroup) ? inner : outer;
 }
 export function literal(node: InstanceDraft, config: DisplayDraft, scope: Scope = 'main', truncated?: () => void): string {
     let text = node.text || '';

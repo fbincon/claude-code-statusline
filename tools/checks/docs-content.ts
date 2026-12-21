@@ -205,8 +205,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             const client = rows.find(row => row.startsWith('| `/statusline-configure-native` |'));
             assert.equal(client?.match(/(\d+\.\d+\.\d+)\+/u)?.[1], NATIVE.minimum.join('.'), 'Client minimum host differs from integration');
             numericClaims(documentationProse(body), suffix
-                ? 'slash 启动的编辑器在 ' + NUMBER + ' 分钟后取消且不保存'
-                : 'The slash-launched editor cancels without saving after ' + NUMBER + ' minutes',
+                ? '通过斜杠命令启动的编辑器在 ' + NUMBER + ' 分钟后超时'
+                : 'The slash-launched editor times out after ' + NUMBER + ' minutes',
             [DEADLINE_SECONDS / 60], 'Slash-launched editor timeout differs from the terminal bridge');
             const undo = rows.find(row => row.startsWith(suffix ? '| 撤销 |' : '| Undo |'));
             const keyboard = body.split('<a id="keyboard-controls"></a>')[1]?.split('### ', 3);
@@ -412,6 +412,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                     const segment = zh ? body.match(/顶层动作：(.+?)。/u)?.[1] : body.match(/top-level actions are (.+?)\./u)?.[1];
                     assert(segment, 'Missing skill action list');
                     assert.deepEqual([...segment.matchAll(/`([^`]+)`/gu)].map(match => match[1]), skillActions, 'Skill actions differ from the canonical template');
+                    for (const [command, key] of [['config', 'config_description'], ['configure', 'tui_description']] as const)
+                        expected('`/statusline-' + command + '` — ' + t('slash.' + key, zh ? 'zh-CN' : 'en'), 'Skill menu description differs from the installed language');
                     break;
                 }
                 case 'docs/development/source-command-package-management':

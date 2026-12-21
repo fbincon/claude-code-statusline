@@ -8,7 +8,7 @@ import type { ProfileManager } from './profile-manager.ts';
 import { projectTargetDecision, type ProfileTargetDecision } from './profile-target.ts';
 import type { QuickSetup } from './quick-setup.ts';
 import { t, text, type Language } from '../i18n/index.ts';
-import { emptyHistory, remember, snapshot, boundHistory, clone, semantic, type DraftHistory } from './history.ts';
+import { emptyHistory, remember, snapshot, boundHistory, clone, semantic, type DraftHistory, type PickerPosition } from './history.ts';
 import { repairStructure, type StructureProposal } from './structure.ts';
 import { configurationIdentity, openChanges, targetIdentity, type ChangeReview } from './change-review.ts';
 import { EditorShortcuts } from './shortcut-settings.ts';
@@ -48,8 +48,6 @@ export function copyDraft(draft: Draft): Draft {
 export function sameDraft(left: Draft, right: Draft): boolean {
   return semantic(left) === semantic(right);
 }
-
-export const SHARED_HOST_SETTINGS_GROUP = 'Shared across schemes';
 
 export function sharedHostSaved(before: Draft, saved: ReadResult): LocalizedText | null {
   if (semantic(before.host) === semantic(saved.draft.host)) return null;
@@ -133,6 +131,7 @@ export class Editor {
   pendingSave: PendingSave | null = null;
   mutationGeneration = 0;
   private reviewedSaveRevision: string | null = null;
+  private pickerOpening = 0;
 
   get reviewedSave(): boolean {
     return this.reviewedSaveRevision === this.baseline.revision;
@@ -231,17 +230,31 @@ export class Editor {
     };
   }
 
-  private restoreDraft(draft: Draft): void {
+  private pickerPosition(): PickerPosition | undefined {
+    const picker = this.picker;
+    return picker ? { opening: this.pickerOpening, anchor: picker.anchor, changed: picker.changed } : undefined;
+  }
+
+  private restoreDraft(draft: Draft, position?: PickerPosition): void {
     this.draft = copyDraft(draft);
     for (const scope of ['main', 'subagent'] as const) {
       this.order[scope] = nodes(this.draft,scope).map(i=>i.id);
       if (!this.order[scope].includes(this.selected[scope])) this.selected[scope] = this.order[scope][0] || '';
     }
     const picker = this.picker;
-    if (picker?.instances) {
-      const instances = this.pickerInstances(picker.scope);
-      if (instances.length < 2) picker.instances = null;
-      else this.selectPickerInstance(picker.scope, picker.instances.selectedId);
+    if (picker) {
+      // The current query, category and selection belong to the open picker.
+      if (position?.opening === this.pickerOpening) {
+        picker.anchor = position.anchor;
+        picker.changed = position.changed;
+      }
+      const order = this.order[picker.scope];
+      if (picker.anchor && !order.includes(picker.anchor)) picker.anchor = this.selected[picker.scope];
+      if (picker.changed && !order.includes(picker.changed)) picker.changed = '';
+      if (picker.instances) {
+        if (this.pickerInstances(picker.scope).length < 2) picker.instances = null;
+        else this.selectPickerInstance(picker.scope, picker.instances.selectedId);
+      }
     }
     this.buffers = { padding: String(draft.host.padding), refresh_interval: String(draft.host.refresh_interval) };
     this.fieldErrors = {};
@@ -258,7 +271,7 @@ export class Editor {
   commitDraft(draft: Draft, label: LocalizedText = text('history.edit')): boolean {
     if (!this.canMutateDraft() || !isDraft(draft)) return false;
     if (semantic(this.draft) === semantic(draft)) return true;
-    remember(this.history, this.draft, label);
+    remember(this.history, this.draft, label, this.pickerPosition());
     this.draft = copyDraft(draft); this.mutationGeneration++;
     for (const scope of ['main', 'subagent'] as const) {
       this.order[scope] = nodes(this.draft, scope).map(n => n.id);
@@ -273,14 +286,15 @@ export class Editor {
   }
   undo(redo = false): boolean {
     if (!this.canMutateDraft() || this.numericBefore) return false;
+    if (this.picker) this.picker.notice = null;
     const source = redo ? this.history.redo : this.history.undo, target = redo ? this.history.undo : this.history.redo;
     const entry = source.pop();
     if (!entry) {
       this.compositionError = text(redo ? 'history.no_redo' : 'history.no_undo');
       return false;
     }
-    target.push(snapshot(this.draft, entry.label)); boundHistory(this.history);
-    this.restoreDraft(entry.draft); this.mutationGeneration++;
+    target.push(snapshot(this.draft, entry.label, this.pickerPosition())); boundHistory(this.history);
+    this.restoreDraft(entry.draft, entry.picker); this.mutationGeneration++;
     this.groupManager = null; this.colors = null; this.structureProposal = null; this.changeReview = null;
     return true;
   }
@@ -433,6 +447,7 @@ export class Editor {
     if (this.picker) return;
     const { search, category, selected: anchor } = this.listContext(scope);
     const typeId = this.instance(scope, anchor)?.type_id;
+    this.pickerOpening++;
     this.picker = { scope, search, category, selected: '', anchor, changed: '', notice: null, instances: null };
     const visible = this.visible(scope);
     this.picker.selected = visible.find(item => item.id === typeId)?.id ?? visible[0]?.id ?? '';

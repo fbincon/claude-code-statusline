@@ -6,11 +6,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BY_SCOPE } from '@fbincon/statusline-core/config/catalog';
 import { CONFIG_FILENAME, defaultItem } from '@fbincon/statusline-core/config/display';
+import { DEFAULT_HOST } from '@fbincon/statusline-core/config/draft';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import type { DisplayDraft, InstanceDraft } from '@fbincon/statusline-core/contracts/ui';
 import { decode } from '@fbincon/statusline-core/json';
 import { displayWidth, strip, styledUnits } from '@fbincon/statusline-core/rendering/layout';
 import { parse } from '@fbincon/statusline-core/rendering/styles';
+import { rowSpans } from '@fbincon/statusline-core/rendering/spans';
+import { sampleAgents } from '@fbincon/statusline-core/rendering/sample-scenarios';
 import { RenderTrace } from '@fbincon/statusline-core/rendering/trace';
 import { renderOrderedTasks } from '@fbincon/statusline-core/rendering/subagents';
 import { SESSION_EFFORT_TTL_MS } from '@fbincon/statusline-core/rendering/subagent-effort';
@@ -18,6 +21,7 @@ import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { ConfigurationService } from '../src/config/service.js';
 import { AGENT_ROW_PROTOCOL_BYTES, renderAgentRowBatch } from '../src/rendering/agent-rows.js';
 import { render } from '../src/rendering/main.js';
+import { previewAdapter } from '../src/rendering/preview.js';
 import { runtimeContext } from '../src/runtime/context.js';
 import { AgentDurations } from '../src/runtime/live/durations.js';
 import { TaskService } from '../src/runtime/tasks/service.js';
@@ -65,6 +69,24 @@ test('every catalog type uses the callback renderer with identical terminal styl
     }
 });
 
+test('ordinary separator modes match the backend preview and both subagent render transports', async t => {
+    const f = fixture(t), preview = await previewAdapter(f.root), columns = 100;
+    const [agent] = sampleAgents('normal');
+    for (const [statusline_language, level] of [['en', 'high'], ['zh-CN', '高']] as const) {
+        for (const [separator_style, outer] of [['classic', ' | '], ['compact', ' · ']] as const) {
+            const display = agentConfig(['status', 'name', 'model', 'effort', 'current-dir'], {},
+                { use_colors: true, palette: 'ansi', directory_style: 'basename', separator_style, statusline_language });
+            f.save(display);
+            const callback = await render(() => JSON.stringify(f.payload([agent], columns)), { configDir: f.root }, true);
+            const { id, content } = JSON.parse(callback) as { id: string; content: string };
+            assert.deepEqual(await renderAgentRowBatch(f.payload([{ ...agent, _row_columns: columns }], columns), f.root), [{ id, body: content }]);
+            assert.deepEqual(preview({ display, host: DEFAULT_HOST }, columns).subagents[0], rowSpans(content));
+            assert.equal(strip(content), ['⏱ Explore', 'sonnet-5 · ' + level, 'src'].join(outer));
+            for (const boundary of [outer, ' · ']) assert(content.includes('\x1b[90m' + boundary + '\x1b[0m'));
+        }
+    }
+});
+
 test('an empty body hides a row while an unavailable or disabled batch leaves host rows alone', async t => {
     const f = fixture(t), display = agentConfig(['name']);
     const first = { id: 'a', name: 'A', _row_columns: 4 };
@@ -85,6 +107,24 @@ test('an empty body hides a row while an unavailable or disabled batch leaves ho
     display.subagents.instances = [instance('name')];
     f.save(display);
     assert.deepEqual(await renderAgentRowBatch(f.payload([{ ...first, _row_columns: 0 }], 0), f.root), [{ id: 'a', body: '' }]);
+});
+
+test('an empty status icon consumes no subagent row quota in either ordinary mode', async t => {
+    const f = fixture(t), columns = 30;
+    const tasks = [
+        { id: 'empty', status: 'running', _row_columns: columns },
+        { id: 'visible', status: 'running', model: 'claude-sonnet-5', _row_columns: columns },
+    ];
+    const input = f.payload(tasks, columns);
+    for (const separator_style of ['classic', 'compact'] as const) {
+        const display = agentConfig(['status', 'model'], { row_limit: 1 }, { separator_style, use_colors: true, palette: 'ansi' });
+        display.subagents.instances[0]!.options.formatting.icons = 'off';
+        f.save(display);
+        const expected = ['','\x1b[1;33msonnet-5\x1b[0m'];
+        assert.deepEqual(await renderAgentRowBatch(input, f.root), tasks.map(({ id }, i) => ({ id, body: expected[i] })));
+        const callback = await render(() => JSON.stringify(input), { configDir: f.root }, true);
+        assert.deepEqual(callback.trimEnd().split('\n').map(line => JSON.parse(line)), tasks.map(({ id }, i) => ({ id, content: expected[i] })));
+    }
 });
 
 test('each row fits its own width before it consumes quota or advances continuous Powerline colors', async t => {
@@ -281,7 +321,7 @@ test('a new batch observes arriving end evidence and changes or expiration of ma
     const model = 'claude-sonnet-5';
     const payload = f.payload([{ id: 'ended', model, status: 'completed', startTime: 1000, _row_columns: 80 }]);
     const row = async () => (await renderAgentRowBatch(payload, f.root))[0]!.body;
-    assert.equal(await row(), '✓ · sonnet-5');
+    assert.equal(await row(), '✓ | sonnet-5');
     const runtime = runtimeContext(f.root), tasks = new TaskService(runtime), durations = new AgentDurations(runtime);
     const event = { session_id: 'session', prompt_id: 'prompt', agent_id: 'ended', hook_event_name: 'SubagentStart' };
     tasks.handle({ session_id: 'session', prompt_id: 'prompt', hook_event_name: 'UserPromptSubmit' });
@@ -291,10 +331,10 @@ test('a new batch observes arriving end evidence and changes or expiration of ma
     for (const level of ['high', 'low']) {
         now++;
         await render(() => JSON.stringify({ session_id: 'session', model: { id: model }, effort: { level } }), { configDir: f.root });
-        assert.equal(await row(), '✓ 0m 42s · sonnet-5/~' + level);
+        assert.equal(await row(), '✓ 0m 42s | sonnet-5/~' + level);
     }
     now += SESSION_EFFORT_TTL_MS + 1;
-    assert.equal(await row(), '✓ 0m 42s · sonnet-5');
+    assert.equal(await row(), '✓ 0m 42s | sonnet-5');
 });
 
 test('replayed agent resumption uses the latest verified turn end in both render routes', async t => {

@@ -22,6 +22,7 @@ export interface View {
   language?: Language;
   localized?: Partial<Record<MessageSlot, LocalizedText>>;
   previewBackground?: PreviewBackground;
+  settingFocus?: { layout?: string; settings?: string; beforeHost?: string };
   editor: Editor | null;
   input: InputMode;
   preview: PreviewResult | null;

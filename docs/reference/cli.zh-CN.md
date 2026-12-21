@@ -142,6 +142,8 @@ claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID |
 
 ### slash 命令支持范围
 
+单独传入 `help`、`-h` 或 `--help` 可以查看用法。`/statusline-config` 和 `/statusline-configure` 的本地 Hook，以及已注册的 `/statusline-configure-native` 和 `/statusline-task` 都会直接返回帮助，不打开面板或修改配置。例如，`/statusline-config help` 列出可用操作。只有 `/statusline-config` 接受配置操作。
+
 `/statusline-config` 参数解析委托给共享配置解析器，支持以下十九项顶层动作：
 
 | 动作 | 范围 |
@@ -155,7 +157,7 @@ claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID |
 
 Claude Code 2.1.258+ 且 hooks 启用时本地执行；旧版、未知版本或 hook 被禁用时，通过 skill 使用模型回合。无参数问答向导始终使用模型回合。传入单个动作的字面参数；shell 操作符和任意终端命令不是受支持的执行接口。前置 `--config-dir` 是终端选项，不是 slash 动作。
 
-`config profile`／`config project` 管理仍使用终端 CLI 或编辑器。普通 slash 显示修改和向导修改用户默认配置，项目绑定仍可能选择命名方案。`/statusline-configure` 不接受配置参数；`help`、`-h`、`--help` 显示用法。详见[入口选择](../USER_GUIDE.zh-CN.md#选择配置入口)。
+`config profile`／`config project` 管理仍使用终端 CLI 或编辑器。普通 slash 显示修改和向导修改用户默认配置，项目绑定仍可能选择命名方案。详见[入口选择](../USER_GUIDE.zh-CN.md#选择配置入口)。
 
 ### 包管理与恢复
 
@@ -721,7 +723,7 @@ claude-statusline task view --session-id ID [--prompt-id ID] [--config-dir PATH]
 | `colors` | `on`、`off` | `on` | 是否输出 ANSI 颜色控制码 |
 | `palette` | `default`、`ansi` | `default` | `default` 使用项目的 24 位 RGB 色值；`ansi` 使用标准终端色 |
 | `directory-style` | `full`、`home`、`project-relative`、`basename` | `full` | 工作目录的缩写方式 |
-| `separator-style` | `classic`、`compact`、`powerline` | `classic` | 顶层条目的分隔方式 |
+| `separator-style` | `classic`、`compact`、`powerline` | `classic` | 主栏与自定义子代理行的分隔符样式 |
 | `theme` | `classic`、`dark`、`light`、`terminal`、`ocean`、`ember`、`slate`、`blossom` | `classic` | 状态栏颜色角色；保留逐项覆盖与 Claude 宿主外观 |
 | `powerline-glyph` | `ascii`、`powerline` | `ascii` | Powerline 边界使用 ASCII `>` 或可选的字体相关箭头 |
 | `scope-labels` | `off`、`when-subagents`、`always` | `when-subagents` | 主栏是否前置本地化的主会话作用域标签 |
@@ -775,13 +777,15 @@ Windows drive path、含空格或中文的路径、UNC path 与大小写归一�
 
 #### 分隔符和语义分组
 
-主状态栏的 `classic` 用 ` | ` 分隔顶层单元，`compact` 用 ` · `。子代理行在这两种样式下都使用 ` · `。在标准子代理模板中，独立的 `status` 紧接 `name` 时，两者以空格分隔。显式组内部也使用空格。
+主栏与自定义子代理行共用 `separator-style`。使用 `classic` 时，属于同一语义组的相邻、可见且独立的条目用 ` · ` 连接，组间或独立的顶层单元之间用 ` | `。使用 `compact` 时，顶层单元之间统一用 ` · `。
+
+两种普通样式都用空格连接显式组件组中的可见成员，整组作为一个顶层单元。子代理行中，可见且独立的 `status` 紧接可见且独立的 `name` 时，以一个空格连接。弹性留白两侧独立判断。启用列对齐的主栏保留列填充和隐藏成员的占位。数值、条形和自适应指标使用相同的语义组。
 
 Powerline 为可见条目绘制独立色块，显式组可共享一个色块。内边距和边界计入宽度。[基础 Powerline](../APPEARANCE.zh-CN.md#基础-powerline)
 
-使用两种普通分隔样式时，同一行中相邻、可见且独立的条目，若属于同一语义组，则用 ` · ` 连接。弹性留白两侧独立判断。列对齐时也采用此规则，并保留列填充和隐藏成员的占位。显式组内可见成员之间用空格，组与相邻单元之间用顶层分隔符。数值、条形和自适应指标采用相同的语义组。
+在子代理行中，`status-elapsed`、`status`、`name`、`elapsed` 和 `task` 同属任务组。模型和推理强度为一组，上下文条目和 `tokens` 同属上下文组，`current-dir` 属于位置组。自定义文字和外部值作为独立的顶层单元。
 
-默认 classic 主题下，常见的同组条目如下。
+以下是主栏中常见的同组条目，颜色以默认 classic 主题为例。
 
 - `model`、`model-with-effort`、`effort`、`fast-mode` 与 `thinking`（模型组，象牙白）
 - `current-dir`、`project-name` 与 `hostname`（位置组，绿色）
@@ -1125,6 +1129,7 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 | 接口或格式 | 当前版本 | 读取与保存兼容性 | 规范 |
 | --- | --- | --- | --- |
 | 编辑器 UI 协议 | `编辑器协议 33` | 前后端资源必须来自同一软件包；不匹配时拒绝。 | [共享契约](../development/contracts.zh-CN.md#传输与操作)；`packages/core/src/contracts/ui.ts` |
+| 外部编辑器私有结果文件 | 1 和 2 | 启动器可读取两种格式。仅保存结果待核实时使用版本 2，并带有 `save_unconfirmed: true`。请求和启动回执仍使用版本 1。 | `packages/platform/src/terminal/bridge.ts` |
 | 显示配置 | `显示 schema 17` | 读取 1–16 时在内存中迁移，不改写文件；显式保存先备份旧字节，再写当前 schema。 | `packages/core/src/config/display.ts`；[显示配置](#显示配置) |
 | 运行时观测协议 | 3 | 保留 v1/v2 `observe`/`read`；`source_lifecycle` 要求版本 3。 | [实时采集](../development/live.zh-CN.md)；`packages/core/src/contracts/runtime.ts` |
 | AgentRow Mod 协议 | 1 | 配套的插件和后端交换与会话关联的有序批次及安装验证信息。 | [子代理渲染](../development/rendering.zh-CN.md) |

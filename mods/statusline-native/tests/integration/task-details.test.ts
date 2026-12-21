@@ -14,7 +14,7 @@ for(const language of LANGUAGES)test(`task language initializes before opening, 
     const f=setup(on);f.store.uiLanguage=language;let failed=true;
     f.behavior.process=(request,next)=>request.operation==='task_details'?{value:failed?output(JSON.stringify({protocol_version:PROTOCOL_VERSION,error:{code:'invalid_request',message:t('task.error.input','en'),localization:text('task.error.input')}}),2):reply({...report,session_id:request.payload.session_id})}:next();
     await $.session.start(START);
-    expect(f.descriptions['statusline-task']).toBe(t('task.title',language));
+    expect(f.descriptions['statusline-task']).toBe(t('slash.task_description',language));
     await $.command.run({...RUN,command:'statusline-task'});
     expect((f.opens.at(-1) as {title:string}).title).toBe(t('task.title',language));
     let ui=await $.ui.mount(languagePane);
@@ -30,7 +30,7 @@ for(const language of LANGUAGES)test(`task language initializes before opening, 
     await ui.press({key:'task-close'});await ui.unmount();
     const next=LANGUAGES[(LANGUAGES.indexOf(language)+1)%LANGUAGES.length]!;f.store.uiLanguage=next;
     await $.command.run({...RUN,command:'statusline-task'});
-    expect(f.descriptions['statusline-task']).toBe(t('task.title',next));expect((f.opens.at(-1) as {title:string}).title).toBe(t('task.title',next));
+    expect(f.descriptions['statusline-task']).toBe(t('slash.task_description',next));expect((f.opens.at(-1) as {title:string}).title).toBe(t('task.title',next));
     ui=await $.ui.mount(languagePane);
     expect((await ui.find({type:'Button',key:'task-close'}))!.props.label).toBe(t('task.close',next));
     expect(f.calls.some(c=>['apply','profiles_apply','sources_apply','set_ui_language'].includes(c.operation))).toBe(false);
@@ -87,7 +87,8 @@ test('failed task preference reads use English guidance and do not prevent task 
     const f=setup(on);f.store.uiLanguage='ja';
     f.behavior.process=(request,next)=>request.operation==='read_ui_preferences'?{value:output('{')}:request.operation==='task_details'?{value:reply({...report,session_id:request.payload.session_id})}:next();
     await $.session.start(START);await $.command.run({...RUN,command:'statusline-task'});
-    expect(f.descriptions['statusline-task']).toBe(t('task.title','en'));
+    expect(f.descriptions['statusline-task']).toBe(t('slash.task_description','en'));
+    expect(f.descriptions[RUN.command]).toBe(t('native.hooks.register.open_the_experimental_in_session_client_tui','en'));
     const ui=await $.ui.mount({...PANE,requestId:'statusline-task-details'});
     expect(await ui.find({in:await taskClient(ui),type:'Text',text:t('task.language_unavailable','en')})).toBeDefined();
     expect((await ui.find({type:'Button',key:'task-close'}))!.props.label).toBe(t('task.close','en'));

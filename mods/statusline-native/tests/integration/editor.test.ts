@@ -24,6 +24,13 @@ import {
 
 const REGION = 'statusline-client';
 
+function expectColorSetting({frame}: ClientProps, value: 'on' | 'off') {
+  const index = frame.findIndex(([, props]) => props.key === 'setting-colors');
+  expect(index >= 0).toBe(true);
+  const row = nodeText(frame, index).replace(/\s+/gu, ' ').trim();
+  expect(row).toContain(t('settings.colors', 'en') + ': ' + t('values.' + value, 'en'));
+}
+
 test('localized recovery buttons stay available after narrowing and retry keeps the draft', {timeoutMs: 20000}, async ($, on) => {
   const fixture = setup(on);
   fixture.store.uiLanguage = 'de';
@@ -244,9 +251,7 @@ test('reopening focuses the same draft; explicit discard makes the next opening 
   expect(fixture.calls.filter((c) => c.operation === 'read')).toHaveLength(
     reads,
   );
-  expect(
-    await ui.find({ in: await clientKey(ui), type: 'Text', text: /Colors:\s+off/ }),
-  ).toBeDefined();
+  expectColorSetting(await presentation(ui), 'off');
   await keys(ui, 'q');
   await ui.press({ key: 'discard-and-close' });
   expect(fixture.calls.some((c) => c.operation === 'apply')).toBe(false);
@@ -254,9 +259,7 @@ test('reopening focuses the same draft; explicit discard makes the next opening 
   await $.command.run(RUN);
   const reopened = await $.ui.mount(PANE);
   await keys(reopened, '4');
-  expect(
-    await reopened.find({ in: await clientKey(reopened), type: 'Text', text: /Colors:\s+on/ }),
-  ).toBeDefined();
+  expectColorSetting(await presentation(reopened), 'on');
   await reopened.unmount();
 });
 
@@ -479,9 +482,7 @@ test(`${code} retains the draft; explicit reload reads external changes`, {timeo
   await keys(ui,'tab');expect(previewDraft(fixture).display.use_colors).toBe(false);
   fixture.store.draft.display.palette = 'ansi';
   await keys(ui, 'l', 'return', '4');
-  expect(
-    await ui.find({ in: await clientKey(ui), type: 'Text', text: /Colors:\s+on/ }),
-  ).toBeDefined();
+  expectColorSetting(await presentation(ui), 'on');
   reject = false;
   await keys(ui, 'f');
   expect(fixture.closes).toHaveLength(1);

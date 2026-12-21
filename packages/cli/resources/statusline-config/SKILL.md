@@ -1,6 +1,6 @@
 ---
 name: statusline-config
-description: Configure the installed claude-statusline display and Claude Code host settings.
+description: Configure the status line with guided questions or a configuration action.
 argument-hint: "[show|list-items|set-items|enable|disable|order|subagents|set|apply|item|instance|group|alignment|layout|preset|import|export|language|reset]"
 disable-model-invocation: true
 allowed-tools:
@@ -26,6 +26,21 @@ user default, `claude-statusline configure --profile NAME` for a named scheme, a
 Windows uses `claude-statusline.cmd` for these terminal examples.
 
 The invocation arguments are: `$ARGUMENTS`.
+
+<!-- statusline-argument-help:start -->
+For a non-empty invocation, parse the arguments as literal argv using the rules
+below. If the only argument is `help`, `-h`, or `--help`, show usage
+`/statusline-config [ACTION]`, explain that the no-argument form uses Claude model
+turns for guided questions, and list all 19 supported actions below. Return help
+without calling any tools.
+
+Forward arguments only when their first parsed token exactly matches a supported
+action listed below. For `profile` or `project`, give the terminal guidance below
+without calling tools. For an unparseable or unsupported action, including any
+leading option or `--`, show the slash usage and stop without calling tools.
+Reject `--config-dir` and `--config-dir=PATH` as options. Keep valid literal values
+intact and never add a configuration-directory selector to the installed command.
+<!-- statusline-argument-help:end -->
 
 If the invocation arguments are non-empty, the local hook did not handle this
 shortcut. Supported actions are `show`, `list-items`, `set-items`, `enable`,

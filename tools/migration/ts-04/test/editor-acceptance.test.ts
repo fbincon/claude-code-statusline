@@ -9,6 +9,7 @@ import { processToken } from '@fbincon/statusline-platform/processes';
 import { t as message } from '@fbincon/statusline-core/i18n/messages';
 import { strip } from '@fbincon/statusline-core/rendering/layout';
 import { Capture, cellColumn, showsInputCaret } from '../capture.js';
+import { dropApplyReplyFile } from '../../../acceptance/editor-usability/transport.js';
 const posix = { skip: process.platform === 'win32' ? 'POSIX PTY; Windows has separate console acceptance' : false, timeout: 15000 };
 const ready = (p: ReturnType<typeof openPty>) => p.wait(o => strip(o).includes(message('preview.subject.draft', 'en')));
 function bridge(f: {
@@ -169,6 +170,55 @@ test('tests.integration.test_cli_tui.ConfigurePtyTests.test_bridge_ctrl_c_and_si
         }
     }
 });
+for (const throughBridge of [false, true]) {
+    test(`an interrupted editor reports an unconfirmed save after a committed reply is lost (${throughBridge ? 'result file' : 'direct CLI'})`, posix, async (t) => {
+        const f = await fixture(t), invocation = throughBridge ? prepare(f.root, f.launch, f.root) : null;
+        fs.writeFileSync(join(f.root, dropApplyReplyFile), '');
+        const env = {
+            ...(invocation && bridgeEnvironment(invocation.request, invocation.directory, {})),
+            CLAUDE_CONFIG_DIR: f.root, STATUSLINE_EDITOR_PROBE_ENTRY: f.launch.args[0],
+            NODE_OPTIONS: '--import ' + new URL('../../../acceptance/editor-usability/transport.js', import.meta.url).href,
+        };
+        const p = openPty(f.root, 120, 24, env, 'en', {
+            executable: f.launch.executable, args: [...f.launch.args, 'configure', '--config-dir', f.root],
+        });
+        try {
+            await ready(p);
+            p.send(' \x13');
+            await p.wait(output => strip(output).includes(message('editor.save_unconfirmed', 'en')));
+            assert.match(strip(p.captured().toString()), /Ctrl\+K/u);
+            const submitted = f.bytes();
+            assert.equal(JSON.parse(submitted.display!).instances.find((item: { id: string }) => item.id === 'model-with-effort')?.enabled, false);
+            const displayMode = fs.statSync(f.displayPath).mode;
+            const settingsMode = fs.statSync(f.settingsPath).mode;
+            p.send('\x03');
+            await p.exited();
+            assert.equal(p.child.exitCode, 130);
+            assert.deepEqual(p.attributes(), p.before);
+            assert.deepEqual(f.bytes(), submitted);
+            assert.equal(fs.statSync(f.displayPath).mode, displayMode);
+            assert.equal(fs.statSync(f.settingsPath).mode, settingsMode);
+            const requests = fs.readFileSync(join(f.root, 'backend.jsonl'), 'utf8').trim().split('\n')
+                .map(line => JSON.parse(line)).filter(row => row.operation === 'apply');
+            assert.deepEqual(requests.map(row => row.phase), ['request', 'complete', 'reply-dropped']);
+            const output = p.captured().toString('utf8'), restored = '\x1b[?1049l';
+            const notice = message('ui.session.external_editor_save_unconfirmed', 'en');
+            if (invocation) {
+                assert.ok(fs.existsSync(join(invocation.directory, 'started.json')));
+                assert.deepEqual(readResult(invocation.result, f.root), {
+                    schema_version: 2, outcome: 'interrupted', exit_code: 130, save_unconfirmed: true, message: notice,
+                });
+                assert.ok(output.endsWith(restored));
+            } else {
+                assert.ok(output.includes(restored));
+                assert.equal(output.slice(output.lastIndexOf(restored) + restored.length).trim(), notice);
+            }
+        } finally {
+            await p.close();
+            if (invocation) cleanup(invocation.directory);
+        }
+    });
+}
 test('tests.integration.test_cli_tui.ConfigurePtyTests.test_bridge_short_deadline_times_out_without_writes', posix, async (t) => {
     const f = await fixture(t), before = f.bytes(), b = bridge(f), p = openPty(f.root, 80, 24, { ...b.env, CLAUDE_STATUSLINE_SLASH_DEADLINE_SECONDS: '0.15' });
     try {

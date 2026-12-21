@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { dimensions } from '@fbincon/statusline-tui/layout';
 import { fixture, assert, fs, join, Session, bounded, text } from './support.js';
 test('tests.ui.test_interactive_config.ItemStateTests.test_initial_order_keeps_enabled_order_then_catalog_order', async (t) => {
     const f = await fixture(t);
@@ -69,13 +70,17 @@ test('tests.ui.test_interactive_config.ItemStateTests.test_filtered_move_is_bloc
 test('tests.ui.test_interactive_config.ItemStateTests.test_navigation_and_scroll_stay_valid_across_viewport_changes', async (t) => {
     const f = await fixture(t);
     f.keys('end');
-    for (const height of [1, 4, 20, 3]) {
-        f.state.ensureVisible(height);
-        const index = f.e.visible('main').findIndex(i => i.id === f.e.selected.main);
-        assert.ok(index >= f.state.scroll.main! && index < f.state.scroll.main! + height);
+    const selectedId = f.e.selected.main, label = 'Resize anchor';
+    f.e.instance('main', selectedId)!.options.label = label;
+    for (const [width, height] of [[64, 18], [120, 32], [64, 20], [80, 24]] as const) {
+        const { content, listHeight } = dimensions(width, height);
+        const rows = bounded(f.state, width, height).rows.slice(content.innerY + 1, content.innerY + 1 + listHeight);
+        const selected = rows.find(row => row.some(span => span.reverse));
+        assert.ok(selected?.map(span => span.text).join('').includes(label));
+        assert.equal(f.e.selected.main, selectedId);
     }
     f.keys('home');
-    assert.equal(f.state.scroll.main, 0);
+    assert.equal(f.e.selected.main, f.e.visible('main')[0]?.id);
 });
 test('tests.ui.test_interactive_config.ItemStateTests.test_subagent_items_have_independent_search_order_and_selection', async (t) => {
     const f = await fixture(t);
@@ -295,7 +300,7 @@ test('tests.ui.test_search.SearchTests.test_search_refocuses_better_matches_but_
     assert.equal(f.e.matches('main')[0]!.match.rank, 0);
     f.keys('end');
     const selected = f.e.selected.main;
-    f.state.ensureVisible(4);
+    bounded(f.state, 64, 18);
     assert.equal(f.e.selected.main, selected);
     f.state.search('model-with-effort');
     assert.equal(f.e.selected.main, 'model-with-effort');

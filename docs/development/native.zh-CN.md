@@ -16,6 +16,10 @@
 
 两个编辑器共用 Core 的组件搜索按键判断。Client 先结束搜索编辑，再执行结果导航，或用当前生效的 Ctrl 组合键打开选中项详情。Page Up/Down 使用页脚变化后的结果列表分页预算。搜索提示显示当前可用操作及其绑定。[组件搜索步骤](../EDITORS.zh-CN.md#find-items-and-inspect-requirements)
 
+两端沿用 Core 的列表和表单分页规则，各自使用当前视图的可用行数。绘制和按键处理采用同一容量，以选中项 ID 确定当前页。表单先按稳定的分组 ID 分页，再翻译标题。长报告和说明保留逐行阅读。[Core 导航实现](../../packages/core/src/editor/navigation.ts) · [编辑器导航](../EDITORS.zh-CN.md#pages-and-navigation)
+
+Core 维护共用设置的顺序、适用编辑器、标签、操作提示和保存范围。Client 与终端编辑器各自处理输入，按设置类型应用到显示、宿主或独立偏好。展开 Claude 偏好时，Client 将这些选项接在基础设置之后。[共用设置描述](../../packages/core/src/editor/settings.ts) · [设置分组](../EDITORS.zh-CN.md#settings-groups)
+
 32×12 下先缩短说明，再省略 V/R/Esc 等次要提示；详情／计数行让出空间，保留当前操作、选中项及一行实际样例预览。缩放保留状态，绘制与导航使用同一预算重新计算。本次展示改动不改变协议或配置 schema。
 
 快捷键面板使用共享核心控制器。三个按钮位于列表上方，Tab 提示说明当前焦点将移向哪里。动作筛选按 ID 保留选中项。共享布局把选中项的键位详情固定在下沿，绘制与 Page Up／Page Down 按同一预算计算可见列表行。32×12 下使用短标签保留三个按钮，恢复指引可以使用可选详情的空间。终端和 Client 使用各自的主题绘制共享的按钮和按键片段。[使用步骤](../EDITORS.zh-CN.md#customize-keyboard-shortcuts)
@@ -54,6 +58,8 @@ Native Mod 注册 `/statusline-configure-native` 和 `/statusline-task`；外部
 
 面板请求正文 72×24，实际空间与位置由宿主分配。正文不足 32×12 时，提示显示宿主分配的尺寸和所需最小尺寸。绘制与导航共用布局预算，缩放后保留草稿及选中字段。启用与禁用实例均保留位置，仅启用项渲染；互斥规则来自共享 catalog。
 
+组件目录的类型列表、实例列表和已配置列表共用草稿历史。撤销和重做时恢复仍有效的插入位置和选中项 ID，并清除上一条目录提示。Client 的快捷键解析保留已有的目录返回键，必要时在目录内为历史操作使用可用键。[草稿历史操作](../DRAFT_HISTORY.zh-CN.md#历史与变更审阅)
+
 预览使用固定样例及生产格式，最多显示三行并报告溢出行数。草稿或宽度变化重新请求，导航及高度变化复用缓存。Client 输入采用累积有序批次、确认及去重；宿主会冻结端口对象，所以只传递独立可见帧，完整草稿保留在宿主。旧 props、旧 epoch 和迟到预览不能替换当前状态。
 
 重复执行原生命令会请求聚焦现有面板并保留草稿。外部 TUI 和 Client 可同时打开；保存共用短期文件锁和打开时版本，先保存者生效，旧草稿提示冲突且不覆盖新配置。Client 冲突时保留草稿，r 明确丢弃重载。保存结果未知时，从当前页面返回编辑器，按 K 只读核对原提交目标。核对后编辑器保持打开。
@@ -76,7 +82,7 @@ Client 故障时保留宿主已接收的草稿。Client 外保留 Retry/Close �
 
 ## 外部 TUI
 
-`packages/tui` 在共享纯编辑规则及注入后端之上实现外部终端编辑器。`session.ts` 打开会话、读取描述／配置／界面偏好并运行事件循环；`state.ts` 保存编辑器状态，并把文档操作交给共享 core 管理器；`drawing.ts` 与 `drawing/` 绘制带颜色的单元格帧；`layout.ts` 计算尺寸与分页预算；`navigation.ts` 为长表单分页；`setup.ts` 运行持久安装设置流程；`task-viewer.ts` 提供只读任务页面；`theme.ts` 映射编辑器调色板。该包只依赖 `@fbincon/statusline-core` 与 `@fbincon/statusline-platform`，不导入 CLI 服务。
+`packages/tui` 在共享纯编辑规则及注入后端之上实现外部终端编辑器。`session.ts` 打开会话、读取描述、配置和界面偏好，并运行事件循环。`state.ts` 保存编辑器状态，并把草稿操作交给共享 Core 管理器。`drawing.ts` 与 `drawing/` 绘制带颜色的单元格帧。`layout.ts` 计算视口尺寸和共享导航所用的容量。`setup.ts` 运行持久安装流程，`task-viewer.ts` 提供只读任务页面，`theme.ts` 映射编辑器调色板。该包只依赖 `@fbincon/statusline-core` 与 `@fbincon/statusline-platform`。
 
 `claude-statusline configure [--config-dir PATH] [--user|--profile NAME_OR_ID|--project PATH]` 是直接启动入口。`/statusline-configure` 斜杠入口要求 schema v1 的 `experimental_slash_tui` 偏好及已核验的 Claude Code 2.1.258+ 宿主，随后使用平台启动器；`install --experimental-slash-tui` / `--no-experimental-slash-tui` 持久化该入口。启动器选择终端适配器，并传递私有请求／结果目录、nonce、截止时间及后端 `LaunchSpec`；配置锁内会再次复核撤销。
 
@@ -114,7 +120,7 @@ npm run capture:native-capacity -- --editor-shortcuts --artifact "$ARTIFACT" --c
 npm run capture:native-capacity -- --component-picker --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --output dist/validation/native/component-picker
 ```
 
-验证组件搜索时，检查首个导航键即可操作结果、Tab 保留当前页及选中项、当前 Ctrl 组合键可从搜索框打开详情。记录组件目录继承的查询和分类。
+验证组件搜索时，检查首个导航键即可操作结果、Tab 保留当前页签及选中项、当前 Ctrl 组合键可从搜索框打开详情。核对组件目录继承的查询和分类。验收分页时，在两个编辑器中跨过页边界并缩放视口，核对可见条目和选中字段。验收目录时，分别在主栏与子代理范围内检查停用、撤销和重做前后的草稿及焦点，并覆盖含有多个实例的组件类型。
 
 固定候选需核实实际加载、首次点击、Space/Enter、切页和排序、数值 Ctrl+G、保存/完成/取消、Esc 焦点及关闭、窄窗/CJK、偏好、冲突和继续同一 session。Windows/macOS 真人检查与 CI 分开记录。
 

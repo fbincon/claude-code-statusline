@@ -74,6 +74,8 @@ v3.7.0 itself has no management commands. To move from it, run a newer public ma
 
 ## Package transaction recovery
 
+If ordinary `recover` reports that a plugin still needs package recovery, its pending transaction remains in place. Preview the package operation with the original prefix and configuration directory. Check the target before continuing with the verified package.
+
 ```text
 claude-statusline recover --package --prefix /chosen/prefix --config-dir /chosen/claude --dry-run
 claude-statusline recover --package --version 3.8.0 --prefix /chosen/prefix --config-dir /chosen/claude --yes

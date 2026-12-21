@@ -1,4 +1,3 @@
-import { quoteArgument, sameLaunchEntry, which } from '@fbincon/statusline-platform/commands';
 import { t, text, renderMessage, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { SetupState } from '@fbincon/statusline-core/editor/setup';
 import { differences } from '@fbincon/statusline-core/config/import-review';
@@ -10,18 +9,14 @@ import { previewAdapter } from '../rendering/preview.js';
 import { setLanguage } from '../config/preferences.js';
 import type { InstallContext } from './model.js';
 import { applySetup, inspectSetup, setupConnection } from './setup-service.js';
+import { cliCommandHint } from './command-hint.js';
 
 export async function setup(context: InstallContext, dryRun: boolean, language: Language,
     stdout: (value: string) => void, stderr: (value: string) => void): Promise<number> {
-    const windows = process.platform === 'win32';
-    const quote = windows ? (arg: string) => "'" + arg.replaceAll("'", "''") + "'" : quoteArgument;
-    const directory = quote(context.configDir);
-    const command = windows ? 'claude-statusline.cmd' : 'claude-statusline';
-    const entry = which(command);
-    const executable = entry && sameLaunchEntry(entry, context.launch) ? command
-        : (windows ? '& ' : '') + [context.launch.executable, ...context.launch.args].map(quote).join(' ');
-    const commands = [executable + ' install --config-dir ' + directory, executable + ' configure --config-dir ' + directory + ' --user', executable + ' doctor --config-dir ' + directory];
-    const replacement = executable + ' install --force --dry-run --config-dir ' + directory;
+    const hint = (...args: string[]) => cliCommandHint(context.launch, ...args);
+    const directory = ['--config-dir', context.configDir];
+    const commands = [hint('install', ...directory), hint('configure', ...directory, '--user'), hint('doctor', ...directory)];
+    const replacement = hint('install', '--force', '--dry-run', ...directory);
     if (!dryRun && (!process.stdin.isTTY || !process.stdout.isTTY)) {
         stderr(t('setup.tty', language) + '\n' + commands.join('\n') + '\n'); return 2;
     }
@@ -61,16 +56,13 @@ export async function setup(context: InstallContext, dryRun: boolean, language: 
     for (const message of applied.installed?.messages ?? []) stdout(renderMessage(message, language) + '\n');
     if (applied.error) {
         stderr(renderMessage(applied.error, language) + '\n' + t('setup.partial', language, { stage: t('setup.stage_' + applied.stage, language) }) + '\n'
-            + executable + ' doctor --config-dir ' + directory + '\n'
-            + executable + ' recover --config-dir ' + directory + ' --dry-run\n'
-            + executable + ' recover --config-dir ' + directory + '\n'
-            + executable + ' setup --config-dir ' + directory + '\n'); return 2;
+            + [commands[2], hint('recover', ...directory, '--dry-run'), hint('recover', ...directory), hint('setup', ...directory)].join('\n') + '\n'); return 2;
     }
     if (action === 'integrate') stdout(t('setup.success', language) + '\n' + commands.slice(1).join('\n') + '\n');
     else {
         const connection = setupConnection(applied.saved!.effective);
         const next = connection === 'owned' ? commands.slice(1)
-            : connection === 'absent' ? [executable + ' setup --config-dir ' + directory]
+            : connection === 'absent' ? [hint('setup', ...directory)]
             : connection === 'foreign' ? [replacement] : [commands[2]!];
         stdout(t('setup.saved_only.' + connection, language) + '\n' + next.join('\n') + '\n');
     }

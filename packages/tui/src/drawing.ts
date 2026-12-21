@@ -7,6 +7,7 @@ import { clipSpans } from '@fbincon/statusline-core/terminal/spans';
 import { targetLabel } from '@fbincon/statusline-core/editor/profile-manager';
 import { EDITOR_PAGES } from '@fbincon/statusline-core/editor/draft';
 import { usesFullEditorBody } from '@fbincon/statusline-core/editor/navigation';
+import { settingNotice } from '@fbincon/statusline-core/editor/settings';
 import { wrapText } from '@fbincon/statusline-core/editor/text';
 import { renderMessage, t } from '@fbincon/statusline-core/i18n/messages';
 import type { State } from './state.js';
@@ -100,17 +101,20 @@ export function frame(state: State, columns: number, rows: number): Frame {
         return canvas.frame();
     }
 
-    if (!reportPage) state.ensureVisible(state.form ? size.formHeight : size.listHeight);
+    if (!reportPage) state.ensureSelection();
     canvas.put(0, 0, [heading(editorTitle())]);
     canvas.panel(panel, contentTitle(state, panel.innerWidth - 4));
     const summary = drawPage(canvas, state, size, panel);
     const pickerNotice = !state.input && !e.detail && !e.changeReview ? e.picker?.notice : null;
+    const settingScope = !state.input && !e.detail && e.inDraftView && e.page === 'settings'
+        ? settingNotice(state.selectedRow(), state.language, canvas.columns) : '';
     const description = e.quick ? tr('quick.steps')
         : pickerNotice ? renderMessage(pickerNotice, state.language)
         : e.explanation || e.guidanceScroll !== null
             ? componentDetailPending(e, state.language) || tr('ui.refresh.read_only')
         : e.detail ? tr('ui.drawing.edit_item_format') + state.detailLabel
         : e.adding ? ''
+        : settingScope ? settingScope
         : tr('ui.drawing.' + (e.page === 'layout' ? 'set_explicit_rows_priorities_and_widths'
             : e.page === 'main' ? 'choose_main_status_line_items_and_their'
                 : e.page === 'subagents' ? 'choose_subagent_row_items_and_their_order'

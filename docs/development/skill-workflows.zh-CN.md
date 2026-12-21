@@ -8,6 +8,8 @@
 
 `statusline-config/SKILL.md` 描述模型问答的用户默认配置流程，以及带参数命令的回退。兼容宿主上的本地 `UserPromptExpansion` hook 处理受支持的参数调用，无参数向导交给模型。`parseSlashArguments` 委托 `parseConfig`，支持十九项顶层动作：`show`、`list-items`、`set-items`、`enable`、`disable`、`order`、`subagents`、`set`、`apply`、`item`、`instance`、`group`、`alignment`、`layout`、`preset`、`import`、`export`、`language`、`reset`。受支持参数保留共享解析器的行为。`profile`／`project` 管理是独立的终端／编辑器入口，slash 不转发任意终端命令。
 
+两份技能在本地 Hook 未拦截时，也要求对单独的 `help`、`-h` 或 `--help` 只回复用法，不调用工具。问答技能转交命令前必须确认首个字面参数是上方列出的操作，拒绝前导选项和配置目录选择器。模板用 `statusline-argument-help` 注释标出这段说明。安装器去掉标记，诊断旧版时再排除新增的整段文字，随后按安装入口展开模板、逐字节比较。
+
 模型回退必须解析字面参数，并按所选 shell 对每个值分别引用，不能插入原始调用文本。保留值内的空格、Unicode、空值和 shell 元字符，不执行命令替换、变量、通配符、管道、重定向或命令串联。只让已安装配置命令验证一次动作，并报告精确结果。
 
 每次 shell 调用都仅限该已安装配置命令。Claude Code 将较大的目录结果保存到文件时，技能允许只读的 `Read` 工具查看该命令的输出文件。不得为处理输出而运行工具程序、辅助脚本或读取无关文件；必需数据仍无法获得时，停止流程且不写入。
@@ -15,6 +17,15 @@
 向导修改活动 Claude 配置目录中的用户默认显示。命名方案的项目绑定可以选择其他显示配置，宿主设置仍是该目录内共用的用户级设置。向导不得声称所有项目显示都会改变，不得静默选择其他目标或修改方案绑定。
 
 `statusline-configure/SKILL.md` 是本地拦截未处理调用时显示的简短回退。外部编辑器是稳定的 Node 终端 TUI，历史 `--experimental-slash-tui` 偏好名因兼容性保留。回退说明未能启动而不推断原因，建议使用终端 `configure` 或问答向导，Windows 使用 `.cmd`。保留 `disable-model-invocation: true`、Bash／PowerShell 排除项，以及禁止通过任何模型工具启动终端界面的约束。
+
+## 命令菜单说明
+
+安装程序读取目标配置目录中已保存的界面语言。临时语言参数和状态栏输出语言均不影响菜单。简体中文示例如下。
+
+- `/statusline-config` — 通过问答配置状态栏，或用参数查看和调整配置。
+- `/statusline-configure` — 在受支持的外部终端打开状态栏编辑器。
+
+只有 YAML 中的 `description` 随此偏好变化。切换语言保留两份已安装文件。在同一配置目录重新运行 `install` 并重启 Claude Code 即可刷新。归属标记有效时，`doctor` 能识别其他语言的完整生成文件和完整匹配上一版英文说明和正文的文件。仍需核对完整命令、工具权限和正文。仅匹配菜单说明无法通过正文校验。
 
 ## 向导问答契约
 
