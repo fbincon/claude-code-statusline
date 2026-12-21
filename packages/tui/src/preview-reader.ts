@@ -88,9 +88,12 @@ export class EditorPreviewReader {
         } : null;
         if (quick && quick.load !== 'ready' && !quick.compare) return { preset, sample: null };
         const { draft, width, scenario, subject } = editorPreview(editor, size.preview.innerWidth);
+        // Picker guidance relabels the same draft. Its caption is local, and
+        // the cached sample already contains both main and subagent rows.
+        const target = subject === 'whole-draft' ? 'draft' : subject;
         return { preset, sample: {
             editor, baseline, owner: explanation ?? quick, kind: 'sample', draft, width, scenario, explanation,
-            key: JSON.stringify([draft, width, scenario, subject, explanation?.scope, explanation?.id, quick?.request]),
+            key: JSON.stringify([draft, width, scenario, target, explanation?.scope, explanation?.id, quick?.request]),
         } };
     }
 
