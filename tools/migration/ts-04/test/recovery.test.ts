@@ -74,7 +74,7 @@ test('ordinary recovery leaves a package handoff to its verified target while th
     const before = snapshot(f.root);
     for (const dryRun of [true, false]) {
         assert.deepEqual(recover(f.context, dryRun), { changed: false,
-            transactions: [{ id: AGENT_ROWS.name, kind: 'plugin-refresh', outcome: 'recover --package' }] });
+            transactions: [{ id: AGENT_ROWS.name, kind: 'plugin-refresh', outcome: 'recover --package', packagePrefix: prefix }] });
         assert.deepEqual(snapshot(f.root), before);
         assert.deepEqual(fs.readFileSync(marker), originalMarker);
         assert.equal(fs.lstatSync(marker).mode, originalMode);

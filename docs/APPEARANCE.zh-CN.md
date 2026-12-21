@@ -8,7 +8,20 @@
 
 ## 配置外观
 
-在“设置”页选择状态栏主题和分隔样式；按 Ctrl+E 打开显示项详情，编辑颜色及适用的条件规则。两个编辑器使用固定样例预览未保存草稿，保存后才生效，取消保留原配置。这些设置独立于 Claude 宿主主题、界面语言和原生预览背景。
+在**设置 → 外观**中选择状态栏主题或分隔符样式。按 Ctrl+E 打开显示项详情，编辑颜色及适用的条件规则。两个编辑器均用固定样例预览未保存的草稿。保存后改动生效，取消则保留已保存的配置。这些设置独立于 Claude 宿主主题、界面语言和 Client 预览背景。[设置分组](EDITORS.zh-CN.md#settings-groups)
+
+## 普通分隔符
+
+**分隔符样式**同时作用于主栏和自定义子代理行。默认的 `classic` 在语义相同的相邻显示项之间用中点，组间或独立项之间用竖线。`compact` 在顶层单元之间统一使用中点。两种样式都保留显式组件组内部的空格。
+
+下面的同一条英文子代理样例依次使用 `classic` 和 `compact`。
+
+```text
+⏱ 1m 18s · Explore | sonnet-5/high | Context 58% left | searching auth flow
+⏱ 1m 18s · Explore · sonnet-5/high · Context 58% left · searching auth flow
+```
+
+升级后，已有的 `classic` 设置也会让子代理行在组间显示竖线。渲染器可以直接读取原有设置。要让主栏和子代理行的顶层单元都使用中点，请选择 `compact`。[分隔符和语义分组](reference/cli.zh-CN.md#分隔符和语义分组)
 
 ## 主题与逐项颜色
 
@@ -91,8 +104,6 @@ claude-statusline config instance main set context-remaining presentation adapti
 
 样例解释与输入诊断会报告表示方式的缩减，保持“已用／剩余”和百分比的含义。[实现与验证](development/adaptive-row-scenarios.zh-CN.md#共享表示与最终着色)。
 
-普通子代理行在 `classic` 和 `compact` 样式下均使用中点。主状态栏使用各样式对应的顶层分隔符。[分隔符和语义分组](reference/cli.zh-CN.md#分隔符和语义分组)
-
 ## 基础 Powerline
 
 ```text
@@ -108,7 +119,7 @@ Powerline 默认关闭，开启后默认使用 `>`。选择 `powerline` 字形�
 
 ## 色块控制与跨行配色
 
-两种编辑器的设置页与 CLI 共用以下选项。这些是 Powerline 的全局**色块内部**设置，Claude 宿主整体 `padding` 仍然独立。
+在任一编辑器中打开**设置 → Powerline**，或使用以下 CLI 选项。这些全局选项控制 Powerline 色块。Claude 的宿主选项 `padding` 控制主状态栏外围的留白。
 
 | CLI 选项 | 可选值 | 默认 |
 | --- | --- | --- |

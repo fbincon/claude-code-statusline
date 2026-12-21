@@ -53,6 +53,13 @@ const PANE = 'statusline-native';
 const COMMAND = 'statusline-configure-native';
 const QUICK_READ_LIMIT = 2;
 
+function noArgumentCommandText(raw: unknown, usageKey: string, language: Language): string | undefined {
+  const args = raw ?? '';
+  const value = typeof args === 'string' ? args.trim() : null;
+  if (value === '') return;
+  if (value === 'help' || value === '-h' || value === '--help') return t(usageKey, language);
+  return t('slash.no_arguments', language, { usage: localizedText(usageKey) });
+}
 
 async function callBackend<O extends Operation>(
   $: EngineInterface,
@@ -90,9 +97,9 @@ async function callBackend<O extends Operation>(
   }
 }
 
-function emptyView(): View {
+function emptyView(language: Language = 'en'): View {
   return {
-    language: 'en',
+    language,
     previewBackground: DEFAULT_PREVIEW_BACKGROUND,
     editor: null,
     input: null,
@@ -218,7 +225,7 @@ function discard(state: Session): void {
   state.diagnosisTimer?.cancel();state.diagnosisTimer=null;
   stopSourceWatch(state);
   state.epoch += 1;
-  state.view = emptyView();
+  state.view = emptyView(state.uiLanguage);
   state.writing = false;
   state.ack = 0;
   state.inputChain = Promise.resolve();
@@ -415,7 +422,6 @@ async function save(
   state: Session,
   options: PluginOptions,
   finish = false,
-  chosenPreset = false,
 ) {
   const editor = state.view.editor;
   if (!editor || state.writing || state.view.uncertain) return;
@@ -437,7 +443,7 @@ async function save(
     return;
   }
   const saving = state.epoch;
-  const before = editor.baseline.draft;
+  const before = editor.baseline;
   const submitted = editor.beginSave();
   state.saveOutcome = 'pending';
   state.writing = true;
@@ -453,14 +459,12 @@ async function save(
     });
     if (state.epoch !== saving) return;
     editor.committed(result);
-      saved = true;
+    saved = true;
     state.saveOutcome = 'saved';
-    const name = result.configuration?.profile_name ?? localizedText('profiles.user');
+    const name = (result.configuration ?? before.configuration)?.profile_name ?? localizedText('profiles.user');
     setMessage(state.view, 'message', result.changed
-      ? sharedHostSaved(before, result) ?? (chosenPreset ? localizedText('profiles.saved_named', { name })
-        : localizedText('native.hooks.register.tool_configuration_saved_later_statusline_refreshes_use_these'))
-      : chosenPreset ? localizedText('profiles.already_saved_named', { name })
-        : localizedText('native.hooks.register.tool_configuration_is_already_current'));
+      ? sharedHostSaved(before.draft, result) ?? localizedText('native.save.display_saved_to', { name })
+      : localizedText('native.save.display_already_current', { name }));
   } catch (failure) {
     if (state.epoch !== saving) return;
     const error = processFailure(failure);
@@ -485,13 +489,14 @@ async function save(
   }
   if (finish && saved && state.epoch === saving) {
     if (state.view.preferences.some(preferenceChanged)) {
+      if (editor.picker?.instances) editor.closePicker();
+      editor.closePicker();
       editor.page = 'settings';
       editor.advanced = true;
       editor.setting =
         'host-' + state.view.preferences.find(preferenceChanged)!.row.key;
       setMessage(state.view, 'message', localizedText('shortcuts.host-preferences-pending', {
         apply: editor.shortcuts.hint('host-settings', 'apply-host-preferences'),
-        finish: editor.shortcuts.hint('host-settings', 'finish'),
         close: editor.shortcuts.hint('host-settings', 'close'),
       }));
       $.ui.invalidate('ui.render');
@@ -871,7 +876,11 @@ async function placeEditor($: EngineInterface, state: Session, options: PluginOp
   const opened = await editorPane($, state);
   if (state.epoch !== epoch) return {};
   state.placed = opened.isPlaced;
-  if (!opened.isPlaced) return { text: opened.reason };
+  if (!opened.isPlaced) {
+    const detail = [...(opened.reason ?? '').replace(/[\p{Cc}\p{Cs}]/gu, ' ').trim()].slice(0, 300).join('')
+      || tr('native.hooks.register.open_this_editor_in_the_claude_code_terminal');
+    return { text: tr('slash.native_open_failed', { detail }) };
+  }
   return {};
 }
 
@@ -899,7 +908,8 @@ async function taskCommand($: EngineInterface, state: TaskPaneState, epoch: numb
   const commands=await $.command.list();
   if(state.generation!==epoch)return false;
   state.owned=!commands.some(c=>c.name===TASK_COMMAND && c.plugin!=='statusline-native');
-  if(state.owned)await $.command.register({name:TASK_COMMAND,description:t('task.title',state.language)});
+  if(state.owned)await $.command.register({name:TASK_COMMAND,description:t('slash.task_description',state.language)});
+  else $.ui.log(t('slash.command_conflict', state.language, { command: '/' + TASK_COMMAND }));
   return state.owned && state.generation===epoch;
 }
 export async function startTaskDetails($: EngineInterface, state: TaskPaneState, options: PluginOptions): Promise<void> {
@@ -983,6 +993,8 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
   const tr=(key:string)=>t(key,state.language);
   on('command.run',{command:'statusline-task'},async($,e,next)=>{
     if(!state.owned)return next(e);
+    const help = noArgumentCommandText(e.args, 'slash.task_usage', state.language);
+    if (help !== undefined) return { text: help };
     await startTaskDetails($,state,options);
     if(!state.owned)return next(e);
     const opened=await $.ui.open({id:TASK_PANE,title:tr('task.title'),focus:true,closeOnEscape:true,rows:24,columns:88});
@@ -1005,12 +1017,12 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
   on('ui.message',{component:'Pane'},async($,e,next)=>{
     if(e.requestId!==TASK_PANE||e.element!=='task-client-'+state.epoch||e.module!=='ui/client/surface.ts'||e.surface!=='terminal'||!state.owned||state.closed)return next(e);
     const batch=parseBatch(e.data);
-    if(!batch){state.error=localizedText('task.fallback');$.ui.invalidate('ui.render');return {};}
+    if(!batch){state.error=localizedText('task.input_unavailable');$.ui.invalidate('ui.render');return {};}
     const run=state.chain.then(async()=>{
       if(batch.epoch!==state.epoch||state.closed)return {};
       for(const message of batch.events){
         if(message.seq<=state.ack)continue;
-        if(message.seq!==state.ack+1){state.error=localizedText('task.fallback');break;}
+        if(message.seq!==state.ack+1){state.error=localizedText('task.input_unavailable');break;}
         state.ack=message.seq;
         // Once an actual host text field opens it exclusively owns new input;
         // a late batch from the unmounted reading region cannot edit the field.
@@ -1152,6 +1164,8 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     await startTaskDetails($, taskDetails, options);
+    // Both command descriptions use the same saved language read at session start.
+    state.uiLanguage = taskDetails.language;
     state.ownsCommand = false;
     if (state.view.editor?.packages) await closePackage(state.view.editor.packages,{request:(operation,payload)=>callBackend($,options,operation,payload),control:(control,operation,payload)=>callBackend($,options,operation,payload,control)});
     await releaseSources($, state.view.editor, options);
@@ -1161,14 +1175,12 @@ export const register: Register = (on, options) => {
     const open = await $.ui.panes();
     if (open.some((p) => p.id === PANE)) {
       await $.ui.close({ id: PANE });
-      $.ui.toast('Statusline editor reloaded. Unsaved drafts were discarded.');
+      $.ui.toast(tr('slash.native_reloaded'));
     }
     const commands = await $.command.list();
     const collision = commands.find((command) => command.name === COMMAND);
     if (collision && collision.plugin !== 'statusline-native') {
-      $.ui.log(
-        '/statusline-configure-native belongs to another command; the Client entry is inactive.',
-      );
+      $.ui.log(tr('slash.command_conflict', { command: '/' + COMMAND }));
     } else {
       await $.command.register({
         name: 'statusline-configure-native',
@@ -1184,6 +1196,8 @@ export const register: Register = (on, options) => {
     { command: 'statusline-configure-native' },
     async ($, e, next) => {
       if (!state.ownsCommand) return next(e);
+      const help = noArgumentCommandText(e.args, 'slash.native_usage', state.uiLanguage);
+      if (help !== undefined) return { text: help };
       return openEditor($, state, options);
     },
   );
@@ -1276,7 +1290,7 @@ export const register: Register = (on, options) => {
           clearPreview(state);
         }
         if (effect === 'save' || effect === 'finish') {
-          await save($, state, options, effect === 'finish', !!quick);
+          await save($, state, options, effect === 'finish');
         } else if ((effect === 'read-shortcuts' || effect === 'save-shortcuts') && state.view.editor) {
           const editor = state.view.editor;
           state.writing = true;

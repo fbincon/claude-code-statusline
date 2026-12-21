@@ -12,6 +12,7 @@ import { text } from '@fbincon/statusline-core/i18n/messages';
 import { atLeast } from '../config/service.js';
 import { configuredAgentRows } from '../config/agent-rows.js';
 import { createStorage, decodeUtf8, jsonBytes, readSettings, readDisplay, type Storage } from '../config/storage.js';
+import { readPreferences } from '../config/preferences.js';
 import { loadFeature, loadNative, loadRuntime } from '../config/backend-preferences.js';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { OWNER, OWNER_FILE, SKILL, EXTERNAL, NATIVE, RUNTIME, AGENT_ROWS, VERSION, type InstallContext, type InstallOptions, type ChangeResult, type Host, type ModResult, type ModSpec } from './model.js';
@@ -104,6 +105,7 @@ function prepare(context: InstallContext, options: InstallOptions, uninstall: bo
     const updated = settingsPlan(settings, { directory: configDir, launch, previous, force: options.force ?? false, fast: atLeast(version, [2, 1, 258]), external: active, subagentLifecycle: atLeast(version, [2, 1, 205]), legacyRows: routing?.legacy ?? 'remove', legacyOwner }, uninstall);
     if (!equalSettings(settings, updated))
         add('settings.json', jsonBytes(updated), false, settingsRaw);
+    const menuLanguage = uninstall ? 'en' : readPreferences(configDir, io).ui_language;
     for (const name of [SKILL, EXTERNAL]) {
         const base = 'skills/' + name, skill = join(configDir, base, 'SKILL.md'), ownerPath = join(configDir, base, OWNER_FILE);
         safeTarget(configDir, skill);
@@ -118,7 +120,7 @@ function prepare(context: InstallContext, options: InstallOptions, uninstall: bo
         else {
             if ((raw !== null || marker !== null) && !owned && !options.force)
                 fail('errors.installer.an_unrelated_skill_already_exists_rerun_with', { SLASH_COMMAND_NAME: name });
-            add(base + '/SKILL.md', renderSkill(launch, name === EXTERNAL), false, raw);
+            add(base + '/SKILL.md', renderSkill(launch, name === EXTERNAL, menuLanguage), false, raw);
             add(base + '/' + OWNER_FILE, jsonBytes({ owner: OWNER, schema_version: 1 }), false, marker);
         }
     }

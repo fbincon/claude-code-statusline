@@ -1,12 +1,13 @@
 import type { View } from '../../lib/session.ts';
-import { canEdit, preferenceForKey } from '../../lib/preferences.ts';
+import { canEdit, preferenceChanged, preferenceForKey } from '../../lib/preferences.ts';
 import { draftContextLine } from '../../lib/client/draft-context.ts';
 import { clip, contentColumns, dimensions, displayWidth, headerColumns } from '../layout.ts';
 import { shortcutRows } from '../components/shortcuts.ts';
 import type { Shortcut } from '../components/shortcuts.ts';
 import { translatedShortcuts, noticeShortcuts } from '../../lib/i18n/presentation.ts';
 
-import { shortcutContext } from '../../lib/client/settings.ts';
+import { settingRows, shortcutContext } from '../../lib/client/settings.ts';
+import { settingActionKey } from '../../lib/editor/settings.ts';
 import { canAcceptImport, reviewShortcutContext } from '../../lib/editor/import-review.ts';
 import { automaticRowBoundary, itemDecorationKind } from '../../lib/editor/forms.ts';
 import { groupControls } from '../../lib/editor/group-manager.ts';
@@ -190,7 +191,8 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
       [{key: keys.hint(context, 'preview-scenario', 'preview-width', 'preview-row'), label:'preview', optional: 0}, focus],
     ];
   }
-  if (view.input?.kind === 'category') return [[{key: 'Enter', label: 'accept'}, {key: 'Ctrl+G', label: 'cancel'}, focus], [{key: '↑↓', label: 'select'}]];
+  if (view.input?.kind === 'category') return [[{key: 'Enter', label: 'accept'}, {key: 'Ctrl+G', label: 'cancel'}, focus],
+    [{key: '↑↓', label: 'select'}, {key: 'PgUp/PgDn', label: 'page', optional: 9}]];
   if (e.guidanceScroll !== null || e.explanation) return [[{key:'Ctrl+G', label:'back'}, focus], [{key:'↑↓', label:'scroll'}, {key:'PgUp/PgDn', label:'page'}]];
   if (view.input?.kind === 'search') {
     const details = searchDetailsKey(e, view.input.scope);
@@ -198,11 +200,11 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
       { key: '↑↓', label: 'select' },
       { key: 'Tab', label: 'results', labelKey: 'catalog.search.results' },
       ...(details ? [{ key: details, label: e.adding ? 'details' : 'item format', short: 'format' }] : []),
-      { key: 'Enter', label: 'accept' },
+      { key: 'Enter', label: 'keep filter' },
       { key: 'Ctrl+G', label: 'cancel editing', short: 'cancel' },
       { key: 'Ctrl+U', label: 'clear', optional: 11 },
       { key: '←→ Home/End', label: 'edit', optional: 10 },
-      { key: 'PgUp/PgDn', label: 'select', optional: 9 },
+      { key: 'PgUp/PgDn', label: 'page', optional: 9 },
       { key: 'Backspace/Delete', label: 'delete', short: 'del', optional: 8 },
       focus,
     ]];
@@ -222,28 +224,41 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
   ]];
   const context = shortcutContext(view);
   const retry = e.reviewedSave && e.modified;
+  const pendingPreferences = view.preferences.some(preferenceChanged);
+  const finish: Shortcut = pendingPreferences
+    ? { key: keys.hint(context, 'finish'), label: 'save and review preferences', short: 'review' }
+    : { key: keys.hint(context, 'finish'), label: 'save and exit', short: 'finish' };
   const saveActions: Shortcut[] = e.profileDecision ? [
     { key: keys.hint(context, 'save', 'finish'), label: 'choose save target', labelKey: 'profiles.choose_save_target' },
   ] : [
     retry ? { key: keys.hint(context, 'save'), label: 'retry save', labelKey: 'history.retry_save' }
       : { key: keys.hint(context, 'save'), label: 'save and continue', short: 'save' },
     ...(retry && e.inDraftView ? [{ key: keys.hint(context, 'history'), label: 'overwrite details', labelKey: 'history.overwrite_details' }] : []),
-    { key: keys.hint(context, 'finish'), label: 'save and exit', short: 'finish', ...(retry ? { optional: 0 } : {}) },
+    { ...finish, ...(retry ? { optional: 0 } : {}) },
   ];
   if (e.picker) {
     const action = e.pickerAction(e.picker.scope);
     const labels = { add: 'add', enable: 'enable component', disable: 'disable component', 'choose-instance': 'choose instance' };
-    const activate = action ? [{ key: 'Enter/Space', label: labels[action] }] : [];
+    const availableLabels = e.picker.instances ? [labels.enable, labels.disable] : Object.values(labels);
+    // Moving the highlight must not change the page size when the action label changes.
+    const minLabelWidth = Math.max(...availableLabels.map(label =>
+      displayWidth(t('ui.hints.' + label.replaceAll(' ', '_'), view.language, {}, label))));
+    const activate = action ? [{ key: 'Enter/Space', label: labels[action], minLabelWidth }] : [];
     const back = { key: keys.hint('picker', 'close-picker') + '/Ctrl+G', label: 'back' };
     const save = saveActions.map(hint => ({ ...hint, optional: 0 }));
+    const history: Shortcut[] = [
+      { key: keys.hint('picker', 'undo'), label: 'undo', optional: 14 },
+      { key: keys.hint('picker', 'redo'), label: 'redo', optional: 14 },
+    ];
+    const navigation: Shortcut[] = [{ key: '↑↓', label: 'select' }, ...history, { key: 'PgUp/PgDn', label: 'page', optional: 9 }];
     if (e.picker.instances) return [
       [...activate, back, focus],
-      [{ key: '↑↓', label: 'select' }, { key: 'PgUp/PgDn Home/End', label: 'select', optional: 9 }, ...save],
+      [...navigation, { key: 'Home/End', label: 'select', optional: 9 }, ...save],
     ];
     const selected = e.picker.selected;
     return [
     [...activate, back, focus],
-    [...(selected ? [{key:'↑↓',label:'select'}] : []), {key:keys.hint('picker','search'),label:'search',optional:9},
+    [...(selected ? navigation : history), {key:keys.hint('picker','search'),label:'search',optional:9},
       {key:keys.hint('picker','category'),label:'category',optional:13}, {key:'Ctrl+U',label:'clear',optional:11},
       ...(selected ? [{key:keys.hint('picker','item-details'),label:'details',optional:12}] : []),
       ...save],
@@ -258,7 +273,7 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
     focus,
   ];
   const compactDraft = packageWidth !== undefined && packageWidth < 48 && !!(e.baseline.configuration || e.profileDecision);
-  const contextual: Shortcut[] = [{ key: 'Tab', label: 'page', ...(compactDraft ? { optional: 14 } : {}) }];
+  const contextual: Shortcut[] = [{ key: 'Tab', label: 'tabs', ...(compactDraft ? { optional: 14 } : {}) }];
   if (context === 'list') {
     const scope = e.page === 'main' ? 'main' : 'subagent';
     const filtered = e.filtered(scope), selected = e.listContext(scope).selected;
@@ -277,6 +292,7 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
   } else {
     contextual.push({ key: '↑↓', label: 'select' });
     const decoration = e.detail && itemDecorationKind(e.setting);
+    const setting = e.page === 'settings' && !e.detail ? settingRows(view).find(row => row.key === e.setting) : undefined;
     if (context === 'host-settings' && e.setting.startsWith('host-')) {
       contextual.push({ key: keys.hint(context, 'reload'), label: 'reload preference', short: 'reload pref' });
       const preference = preferenceForKey(view.preferences, e.setting);
@@ -286,10 +302,13 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
         else if (kind === 'number') contextual.push({ key: '←→', label: 'adjust', optional: 8 }, { key: 'Enter', label: 'edit' });
         else contextual.push({ key: '←→/Enter', label: kind === 'boolean' ? 'toggle' : 'adjust' });
       }
+    } else if (setting?.action) {
+      contextual.push({ key: 'Enter', label: setting.action, labelKey: settingActionKey(setting.action) });
+      const adjustment = setting.action === 'toggle' ? 'toggle' : 'adjust';
+      if (setting.adjustable) contextual.push({ key: '←→', label: adjustment, labelKey: settingActionKey(adjustment), optional: 8 });
     } else if (e.detail && ['item-explain', 'item-guidance', 'diagnose-file', 'reuse-style'].includes(e.setting)) {
       contextual.push({ key: 'Enter', label: 'details' });
-    } else if (e.setting === 'quick-setup') contextual.push({ key: 'Enter', label: 'browse' });
-    else if (automaticRowBoundary(view)) contextual.push({ key: 'Enter', label: 'review layout' });
+    } else if (automaticRowBoundary(view)) contextual.push({ key: 'Enter', label: 'review layout' });
     else if (decoration === 'preset') contextual.push({ key: '←→/Enter', label: 'switch preset', short: 'adjust' });
     else {
       if (decoration !== 'custom') contextual.push({ key: '←→', label: 'adjust', optional: 8 });
@@ -308,6 +327,7 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
   const next = narrowNextRow(context);
   contextual.push(...next);
   const tools: Shortcut[] = [
+    {key: 'PgUp/PgDn', label:'page', optional: 10},
     {key: keys.hint(context,'undo'),label:'undo',optional:1},
     {key: keys.hint(context,'redo'),label:'redo',optional:2}, ...(!retry ? [{key: keys.hint(context,'history'),label:'changes',optional:3}] : []),
     { key: keys.hint(context, 'preview-scenario', 'preview-width', ...(next.length ? [] : ['preview-row'] as const)), label: 'preview', optional: 0 },
@@ -362,6 +382,7 @@ export function editorLayout(view: View, columns: number, rows: number) {
   for (let cells = 8; footer.length > limit && cells >= 1; cells--) {
     const bounded = groups.map(group => group.map(hint => ({
       key: hint.key, label: hint.retainLabel ? hint.short ?? hint.label : clip(hint.short ?? hint.label, cells),
+      ...(hint.minLabelWidth !== undefined && { minLabelWidth: Math.min(cells, hint.minLabelWidth) }),
     })));
     footer = shortcutRows(bounded, columns);
   }

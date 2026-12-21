@@ -11,6 +11,7 @@ export interface Shortcut {
   short?: string;
   optional?: number;
   retainLabel?: boolean;
+  minLabelWidth?: number;
 }
 
 export interface TextSpan {
@@ -27,8 +28,10 @@ export function shortcutRows(groups: readonly (readonly Shortcut[])[], width: nu
     for (const hint of group) {
       let label = compact ? hint.short ?? hint.label : hint.label;
       if (displayWidth(hint.key + ' ' + label) > width) label = hint.short ?? label;
-      const size = displayWidth(hint.key + ' ' + label);
-      if (size > width) continue;
+      const renderedSize = displayWidth(hint.key + ' ' + label);
+      if (renderedSize > width) continue;
+      const size = hint.minLabelWidth === undefined ? renderedSize
+        : Math.max(renderedSize, Math.min(width, displayWidth(hint.key + ' ') + hint.minLabelWidth));
       if (row.length && used + 3 + size > width) {
         rows.push(row);
         row = [];

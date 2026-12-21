@@ -1,4 +1,5 @@
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
+import type { CONFIG_ACTIONS } from './config/arguments.js';
 const COMMANDS: Readonly<Record<string, string>> = {
     update: 'update_package',
     rollback: 'rollback_package',
@@ -19,7 +20,7 @@ const COMMANDS: Readonly<Record<string, string>> = {
     hook: 'record_a_claude_lifecycle_hook_received_on_stdin',
     'slash-hook': 'handle_claude_statusline_slash_command_hooks',
 };
-const CONFIG: Readonly<Record<string, string>> = {
+const CONFIG = {
     show: 'show_effective_configuration',
     'list-items': 'list_supported_display_items',
     'set-items': 'replace_enabled_items_and_their_order',
@@ -41,7 +42,7 @@ const CONFIG: Readonly<Record<string, string>> = {
     language: 'language',
     profile: 'display_profiles',
     project: 'project_bindings',
-};
+} satisfies Readonly<Record<typeof CONFIG_ACTIONS[number] | 'profile' | 'project', string>>;
 /** Human help is localized; command and option identifiers remain stable. */
 export function helpText(command: string | undefined, language: Language): string {
     const config = command === 'config';

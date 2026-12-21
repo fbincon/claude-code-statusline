@@ -50,6 +50,44 @@ test('configured lists share toggle keys and keep their own save bindings', () =
     }
 });
 
+test('catalogs use the editor history shortcuts and respect remaps and text input flags', () => {
+    for (const surface of ['terminal', 'native'] as const) {
+        const undo = surface === 'terminal' ? 'z' : '/';
+        assert.equal(resolveShortcut(surface, 'picker', { key: undo, ctrl: true }, {}), 'undo');
+        assert.equal(resolveShortcut(surface, 'picker', { key: 'r', ctrl: true }, {}), 'redo');
+        const bindings = { undo: 'J', redo: 'M' };
+        assert.equal(shortcutConflict(bindings), null);
+        assert.equal(resolveShortcut(surface, 'picker', { key: undo, ctrl: true }, bindings), null);
+        assert.equal(resolveShortcut(surface, 'picker', { key: 'j' }, bindings), 'undo');
+        assert.equal(resolveShortcut(surface, 'picker', { key: 'm' }, bindings), 'redo');
+        for (const flags of [{ paste: true }, { text: true }, { meta: true }, { overflow: true }])
+            assert.equal(resolveShortcut(surface, 'picker', { key: 'j', ...flags }, bindings), null);
+    }
+    assert.equal(resolveShortcut('native', 'picker', { key: '_', ctrl: true }, {}), 'undo');
+});
+
+test('Native catalog Back keeps saved shortcuts and only the conflicting catalog history key falls back', () => {
+    for (const [bindings, history, back, alternate] of [
+        [{ 'close-picker': 'Ctrl+R' }, 'redo', 'Ctrl+R', 'Ctrl+T'],
+        [{ undo: 'J', 'close-picker': 'J' }, 'undo', 'J', 'Ctrl+/'],
+        [{ undo: 'Q', close: 'M', 'close-history': 'H' }, 'undo', 'Q', 'Ctrl+/'],
+        [{ redo: 'J', 'close-picker': 'J', 'item-details': 'Ctrl+R', save: 'Ctrl+N', 'preview-row': 'Ctrl+Q', history: 'W', category: 'Ctrl+T' }, 'redo', 'J', 'Ctrl+W'],
+    ] as const) {
+        const key = (binding: string) => ({ key: binding.at(-1)!.toLowerCase(), ctrl: binding.startsWith('Ctrl+') });
+        assert.deepEqual(readShortcutBindings(bindings), { bindings, warning: null });
+        assert.equal(shortcutHint('native', 'picker', bindings, history), alternate);
+        assert.equal(shortcutHint('native', 'picker', bindings, 'close-picker'), back);
+        assert.equal(resolveShortcut('native', 'picker', key(back), bindings), 'close-picker');
+        assert.equal(resolveShortcut('native', 'picker', key(alternate), bindings), history);
+        for (const surface of ['terminal', 'native'] as const)
+            assert.equal(resolveShortcut(surface, 'list', key(back), bindings), history);
+        assert.equal(resolveShortcut('terminal', 'picker', key(back), bindings), history);
+    }
+    assert.ok(shortcutConflict({ undo: 'J', redo: 'J' }));
+    assert.deepEqual(readShortcutBindings({ undo: 'Ctrl+Z', 'close-picker': 'Ctrl+R' }),
+        { bindings: { 'close-picker': 'Ctrl+R' }, warning: text('shortcuts.ignored-bindings', { keys: 'Ctrl+Z' }) });
+});
+
 test('group and color paging preserve existing color apply bindings even when both actions use the same key', () => {
     for (const surface of ['terminal', 'native'] as const) {
         for (const [bindings, group, color, apply] of [

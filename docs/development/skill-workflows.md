@@ -8,6 +8,8 @@ The two canonical skill templates in `packages/cli/resources` are installed prod
 
 `statusline-config/SKILL.md` describes the model-guided user-default workflow and fallback for argument-based commands. The local `UserPromptExpansion` hook handles supported argument calls on compatible hosts; it passes the no-argument wizard through to the model. `parseSlashArguments` delegates to `parseConfig`, whose nineteen top-level actions are `show`, `list-items`, `set-items`, `enable`, `disable`, `order`, `subagents`, `set`, `apply`, `item`, `instance`, `group`, `alignment`, `layout`, `preset`, `import`, `export`, `language` and `reset`. Supported action flags retain the shared parser's behavior. `profile` and `project` management are separate terminal/editor entry points; slash calls do not forward arbitrary terminal commands.
 
+If a local hook does not handle the call, both skills instruct the model to answer a lone `help`, `-h` or `--help` with usage and no tool call. The guided skill forwards only a literal first argument from the action list above and rejects leading options and configuration directory selectors. The templates mark these instructions with `statusline-argument-help` comments. The installer strips the markers. For the previous version, diagnostics omit the entire added block before expanding the launch command and comparing the bytes.
+
 Model fallback must parse literal arguments and quote each value for the selected shell rather than interpolate raw invocation text. Preserve spaces, Unicode, empty values and shell metacharacters inside values; do not evaluate substitutions, variables, globs, pipes, redirections or chained commands. Let the installed configuration command validate the action once and report its exact result.
 
 Every shell call is limited to that installed configuration command. If Claude Code persists a large catalog result, the skill permits the read-only `Read` tool to inspect that command's output file. It must not run utilities or helper scripts to process the output or read unrelated files; inaccessible required data stops the workflow without a write.
@@ -15,6 +17,15 @@ Every shell call is limited to that installed configuration command. If Claude C
 The wizard edits the user-default display in the active Claude configuration directory. Named-profile project bindings can select another display; host settings remain shared user-level settings in that directory. It must not claim that every project's display changes, silently select another target or modify profile bindings.
 
 `statusline-configure/SKILL.md` is the short fallback shown when local interception did not handle the call. The external editor is a stable Node terminal TUI; the historical `--experimental-slash-tui` preference name remains for compatibility. The fallback describes failure to launch without inferring its cause, suggests terminal `configure` or the wizard and uses `.cmd` for Windows. It retains `disable-model-invocation: true`, the Bash/PowerShell exclusions and the prohibition on starting a terminal interface through any model tool.
+
+## Command menu descriptions
+
+The installer selects the saved interface language in the target configuration directory. The invocation's temporary language override and the status line's output language are independent. For English the descriptions are:
+
+- `/statusline-config` — Configure the status line with guided questions or a configuration action.
+- `/statusline-configure` — Open the status line editor in a supported external terminal.
+
+Only the YAML `description` varies with this preference. Changing languages leaves both installed files intact. Run `install` again in that directory and restart Claude Code to refresh them. With a valid ownership marker, `doctor` can recognize an exact generated file for another language or the exact previous English description and body together. It still checks the full command, tool rules and body. A modified body cannot pass merely by matching a menu description.
 
 ## Guided question contract
 

@@ -18,6 +18,7 @@ import { createReview } from '../../lib/editor/import-review.ts';
 import { guidanceRows } from '../../lib/editor/guidance.ts';
 import { componentDetailPage } from '../../lib/editor/component-detail.ts';
 import { openQuick, receivePreset } from '../../lib/editor/quick-setup.ts';
+import { preferences } from '../../lib/preferences.ts';
 import type { CatalogItem } from '../../lib/generated-contracts.ts';
 import { SEARCH_CATALOG } from '../generated-search-fixtures.ts';
 
@@ -56,6 +57,55 @@ function render(node: Node): string[] {
   }
   return lines;
 }
+
+test('category choices use adjacent pages at the same capacity for drawing and keys', () => {
+  const state = view(), data = description(), columns = 40, rows = 14;
+  const language = state.language = 'zh-CN';
+  const groups = ['model', 'location', 'repository', 'context', 'limits', 'usage', 'session', 'modes', 'activity', 'requests', 'layout', 'extensions'];
+  data.catalog.filter(item => item.scope === 'main').forEach((item, index) => { item.group = groups[index % groups.length]!; });
+  const e = state.editor = new Editor(data, readResult());
+  const key = (key: string, ctrl?: true) => handleKey(state, ctrl ? { key, ctrl } : { key }, columns, rows);
+  const selected = () => state.input?.kind === 'category' ? state.input.selected : null;
+  key('f', true);
+  const { categoryCapacity, framed } = editorLayout(state, columns, rows);
+  const categories = e.categories('main');
+  const labels = (start: number) => categories.slice(start, start + categoryCapacity).map(group => t('catalog.categories.' + group, language));
+  const screenItems = () => detailNodes(draw(elements, state, columns, rows) as unknown as Node, framed)
+    .map(text).filter(row => /^(?:› |  )/u.test(row)).map(row => row.slice(2));
+  expect(categories.length).toBeGreaterThan(categoryCapacity + 1);
+  expect(screenItems()).toEqual(labels(0));
+  key('right');
+  expect(selected()).toBe(categories[1]);
+  expect(screenItems()).toEqual(labels(0));
+  key('pagedown');
+  expect(selected()).toBe(categories[categoryCapacity + 1]);
+  expect(screenItems()).toEqual(labels(categoryCapacity));
+  key('pageup');
+  expect(selected()).toBe(categories[1]);
+  expect(screenItems()).toEqual(labels(0));
+  key('end');
+  expect(selected()).toBe(categories.at(-1));
+  key('return');
+  expect(state.input).toBeNull();
+  expect(e.listContext('main').category).toBe(categories.at(-1));
+});
+
+test('form pagination counts headings from group IDs even when their display labels match', () => {
+  const state = view(), data = description(), columns = 120, rows = 34;
+  const language = state.language = 'zh-CN';
+  data.editor_fields.item!.find(field => field.key === 'priority')!.group = 'item format';
+  const e = state.editor = new Editor(data, readResult());
+  e.detail = { scope: 'main', id: e.selected.main };
+  e.setting = 'item-explain';
+  const layout = editorLayout(state, columns, rows);
+  const settings = settingRows(state);
+  const window = formWindow(settings, e.setting, layout.formHeight);
+  const expectedKeys = window.lines.flatMap(row => row.index === null ? [] : ['setting-' + settings[row.index]!.key]);
+  const rendered = detailNodes(draw(elements, state, columns, rows) as unknown as Node, layout.framed);
+  expect(rendered.flatMap(row => row.props.key?.startsWith('setting-') ? [row.props.key] : [])).toEqual(expectedKeys);
+  const heading = '─ ' + t('groups.item-format', language) + ' ';
+  expect(rendered.filter(row => text(row).startsWith(heading))).toHaveLength(3);
+});
 
 test('Native compact Quick setup, groups and layout show the action for the selected object', () => {
   for (const language of ['en', 'zh-CN'] as const) {
@@ -180,19 +230,23 @@ test('tab labels, numeric keys and both cycling directions put Layout before Set
       const label = t('native.tabs.' + id, language);
       return `${index + 1} ${id === page ? '[' + label + ']' : label}`;
     }).join(' · ');
-    const tabs = () => render(draw(elements, state, 80, 24) as unknown as Node)[1]!.trimEnd();
+    const expectTabs = (page: typeof pages[number]) => {
+      const actual = render(draw(elements, state, 80, 24) as unknown as Node)[1]!.trimEnd();
+      if (page === 'settings') expect(actual.startsWith(expected(page) + ' · ')).toBe(true);
+      else expect(actual).toBe(expected(page));
+    };
     for (const page of pages) {
-      expect(tabs()).toBe(expected(page));
+      expectTabs(page);
       handleKey(state, { key: 'tab' }, 80, 24);
     }
     for (const page of [...pages].reverse()) {
       handleKey(state, { key: 'tab', shift: true }, 80, 24);
-      expect(tabs()).toBe(expected(page));
+      expectTabs(page);
     }
     for (const [index, page] of pages.entries()) {
       handleKey(state, { key: String(index + 1) }, 80, 24);
       expect(state.editor!.page).toBe(page);
-      expect(tabs()).toBe(expected(page));
+      expectTabs(page);
     }
   }
 });
@@ -402,8 +456,78 @@ test('resizing keeps field and input state; h exposes separate host application'
   expect(text(draw(elements, state, 80, 24) as unknown as Node)).toContain('Claude preferences');
   expect(handleKey(state, { key: 'a' }, 80, 24)).toBe('applyPreferences');
   handleKey(state, { key: 'h' }, 80, 24);
-  expect(e.setting).toBe('colors');
+  expect(e.setting).toBe(key);
   expect(settingRows(state).some((r) => r.key.startsWith('host-'))).toBe(false);
+});
+
+test('Settings keep their field positions and remember focus independently of Layout', () => {
+  const state = view(), e = state.editor!;
+  const key = (key: string, shift?: true) => handleKey(state, shift ? { key, shift } : { key }, 80, 24);
+  key('4');
+  expect(e.setting).toBe('colors');
+  const rows = settingRows(state);
+  expect(rows).toHaveLength(48);
+  expect(rows.slice(0, 7).map(row => row.key)).toEqual([
+    'colors', 'palette', 'field:theme', 'directory-style', 'separator-style', 'scope-labels', 'field:statusline_language',
+  ]);
+  expect(rows.slice(42).map(row => row.key)).toEqual([
+    'preview-scenario', 'preview-width', 'preview-background', 'package-management', 'ui-language', 'keyboard-shortcuts',
+  ]);
+  expect(rows[44]!.group).toBe('groups.preview');
+  expect(rows[27]!.labelKey).toBe('settings.custom-subagent-rows');
+  key('end');
+  expect(e.setting).toBe('keyboard-shortcuts');
+  key('up');
+  expect(e.setting).toBe('ui-language');
+  key('h');
+  expect(settingRows(state).slice(48)).toHaveLength(14);
+  expect(e.setting).toBe('host-theme');
+  key('end');
+  expect(e.setting).toBe('host-fast');
+  key('tab', true);
+  expect(e.setting).toBe('layout.mode');
+  key('end');
+  const layoutField = e.setting;
+  key('tab');
+  expect(e.setting).toBe('host-fast');
+  key('h');
+  expect(e.setting).toBe('ui-language');
+  key('3');
+  expect(e.setting).toBe(layoutField);
+  key('4');
+  expect(e.setting).toBe('ui-language');
+  expect(e.modified).toBe(false);
+});
+
+test('Settings name the selected action and save scope even in the narrow pane', () => {
+  for (const language of ['en', 'zh-CN'] as const) {
+    const state = view(), e = state.editor!;
+    state.language = language;
+    e.page = 'settings';
+    for (const [field, scope, action] of [
+      ['colors', 'settings.scope.display', 'ui.hints.toggle'],
+      ['field:theme', 'settings.scope.display', 'settings.action.open'],
+      ['field:formatting.model_name', 'settings.scope.display', 'ui.hints.adjust'],
+      ['refresh_interval', 'settings.scope.shared', 'ui.hints.edit'],
+      ['import-file', 'settings.scope.import', 'ui.hints.edit'],
+      ['preview-background', 'settings.scope.preview_background', 'ui.hints.adjust'],
+      ['ui-language', 'settings.language_saves_now', 'ui.hints.adjust'],
+      ['keyboard-shortcuts', 'settings.scope.shortcuts', 'settings.action.open'],
+    ] as const) {
+      e.setting = field;
+      const lines = render(draw(elements, state, 32, 12) as unknown as Node);
+      expect(lines.some(line => line.includes(t(scope, language)))).toBe(true);
+      expect(editorShortcuts(state)[1]!.find(hint => hint.key === 'Enter')?.labelKey).toBe(action);
+    }
+    expect(e.modified).toBe(false);
+    e.setting = 'separator-style';
+    for (const style of ['classic', 'compact', 'powerline'] as const) {
+      expect(e.draft.display.separator_style).toBe(style);
+      const lines = render(draw(elements, state, 32, 12) as unknown as Node);
+      expect(lines.some(line => line.includes(t('settings.separator.' + style, language)))).toBe(true);
+      handleKey(state, { key: 'right' }, 32, 12);
+    }
+  }
 });
 
 test('the theme accent heading and footer keep page controls ordered and out of content titles', () => {
@@ -414,7 +538,7 @@ test('the theme accent heading and footer keep page controls ordered and out of 
     const groups = editorShortcuts(state);
     const expected = page === 'main' || page === 'subagents'
       ? ['Tab', '↑↓', 'Enter/Space', '/', 'Ctrl+F', 'A', 'D/X', '←→', 'Ctrl+E']
-      : page === 'settings' ? ['Tab', '↑↓', '←→', 'Enter', 'H', 'R']
+      : page === 'settings' ? ['Tab', '↑↓', 'Enter', '←→', 'H', 'R']
       : page === 'detail' ? ['Tab', '↑↓', '←→', 'Enter', 'Ctrl+G'] : ['Tab', '↑↓', '←→', 'Enter'];
     expect(groups[1]!.map((hint) => hint.key)).toEqual(expected);
     expect(groups[0]!.some((hint) => hint.key === 'Ctrl+P')).toBe(page !== 'detail');
@@ -425,7 +549,8 @@ test('the theme accent heading and footer keep page controls ordered and out of 
     expect(heading.props.color).toBe('suggestion');
     expect(heading.props.bold).toBe(true);
     expect(text(tree.children[1]!).replace(/[\[\]]/g, '')).toContain('2 Subagents');
-    expect(text(tree.children[2]!)).toBe(t('native.ui.client.draw.click_region_for_keys', 'en', { escape: 'Esc' }));
+    expect(text(tree.children[2]!)).toBe(page === 'settings' ? t('settings.scope.display', 'en')
+      : t('native.ui.client.draw.click_region_for_keys', 'en', { escape: 'Esc' }));
     expect(text(tree.children[3]!)).not.toContain('H show');
     expect(text(tree.children[3]!)).not.toContain('Ctrl+G');
     const footer = tree.children[5] as Node;
@@ -457,7 +582,8 @@ test('filtered lists and the picker show their available remapped controls in or
   expect(hints.map(({ key }) => key)).toEqual(['Tab', '↑↓', 'T', 'Ctrl+G', 'Y', 'C', 'M', 'D/X', 'Ctrl+E']);
   e.openPicker('main');
   const picker = editorLayout(state, 120, 30).footer.flat();
-  expect(picker.map(({ key }) => key)).toEqual(['Enter/Space', 'Q/Ctrl+G', 'Esc', '↑↓', 'Y', 'C', 'Ctrl+U', 'Ctrl+E', 'Z', 'F']);
+  expect(picker.map(({ key }) => key)).toEqual(['Enter/Space', 'Q/Ctrl+G', 'Esc', '↑↓', 'Ctrl+/', 'Ctrl+R', 'PgUp/PgDn', 'Y', 'C', 'Ctrl+U', 'Ctrl+E', 'Z', 'F']);
+  expect(picker.find(({ key }) => key === 'PgUp/PgDn')!.label).toBe('page');
   expect(picker.find(({ key }) => key === 'Z')!.label).toBe('save and continue');
 });
 
@@ -544,6 +670,14 @@ test('catalog renders the next action and enabled counts while changing only the
     expect(rendered()).toContain('Enter/Space ' + t('ui.hints.enable_component', 'en'));
     expect(e.history.undo.length).toBe(2);
     expect(e.instance(scope, original)?.enabled).toBe(false);
+    key('_', true);
+    selectedMarker('x');
+    expect(rendered()).toContain(t('history.counts', 'en', { undo: 1, redo: 1 }));
+    expect(rendered()).not.toContain(t('composition.picker_disabled', 'en'));
+    expect(e.listContext(scope)).toMatchObject({ search: type, selected: type });
+    key('r', true);
+    selectedMarker('–');
+    expect(e.instance(scope, original)?.enabled).toBe(false);
     key('return');
     selectedMarker('x');
 
@@ -570,6 +704,12 @@ test('catalog renders the next action and enabled counts while changing only the
     expect(e.history.undo.length).toBe(edits + 1);
     expect(e.instance(scope, original)?.enabled).toBe(true);
     expect(e.instance(scope, copy)?.enabled).toBe(false);
+    key('/', true);
+    expect(e.picker?.instances?.selectedId).toBe(copy);
+    expect(rendered()).toContain('› [x] (2)');
+    key('r', true);
+    expect(e.picker?.instances?.selectedId).toBe(copy);
+    expect(rendered()).toContain('› [ ] (2)');
     key('return');
     expect(rendered()).toContain('› [x] (2)');
     key('space');
@@ -630,6 +770,8 @@ test('filtered views retain their controls, selected row and real preview at the
     expect(output()).toContain('visible sample');
     const pickerHints = editorLayout(state, 32, 12).footer.flat().map(({ key }) => key);
     expect(pickerHints.filter(key => ['Enter/Space', 'Q/Ctrl+G', '↑↓'].includes(key))).toEqual(['Enter/Space', 'Q/Ctrl+G', '↑↓']);
+    expect(pickerHints).toContain('Ctrl+/');
+    expect(pickerHints).toContain('Ctrl+R');
     key('g', true);
     expect(e.search.main).toBe('model-with-effort');
     expect(e.category.main).toBe('model');
@@ -647,6 +789,71 @@ test('filtered views retain their controls, selected row and real preview at the
     expect(output()).toContain('Enter/Space');
     expect(output()).toContain('Q/Ctrl+G');
     expect(output()).toContain('visible sample');
+    const instanceHints = editorLayout(state, 32, 12).footer.flat().map(({ key }) => key);
+    expect(instanceHints).toContain('Ctrl+/');
+    expect(instanceHints).toContain('Ctrl+R');
+  }
+});
+
+test('changing a catalog action does not refill the current page or alter a page-key jump', () => {
+  const state = view(), e = state.editor!, columns = 44, rows = 30;
+  const key = (key: string) => handleKey(state, { key }, columns, rows);
+  const capacity = () => editorLayout(state, columns, rows).itemCapacity;
+  const configuredCapacity = capacity();
+  const id = e.selected.main;
+  key('space');
+  expect(e.instance('main', id)!.enabled).toBe(false);
+  expect(capacity()).toBe(configuredCapacity);
+  key('space');
+
+  key('a');
+  key('home');
+  const catalog = e.visible('main').map(item => item.id);
+  const visibleItems = () => detailNodes(draw(elements, state, columns, rows) as unknown as Node, false)
+    .map(node => typeof node === 'object' ? node.props.key as string | undefined : undefined)
+    .filter(key => key?.startsWith('item-main:'))
+    .map(key => key!.slice('item-main:'.length));
+  expect(e.pickerAction('main')).toBe('disable');
+  const firstCapacity = capacity();
+  const first = visibleItems();
+  expect(first).toEqual(catalog.slice(0, firstCapacity));
+  key('down');
+  expect(e.pickerAction('main')).toBe('add');
+  expect(e.picker!.selected).toBe(first[1]);
+  expect(capacity()).toBe(firstCapacity);
+  expect(visibleItems()).toEqual(first);
+  key('pagedown');
+  expect(e.picker!.selected).toBe(catalog[firstCapacity + 1]);
+  expect(visibleItems()).toEqual(catalog.slice(firstCapacity, 2 * firstCapacity));
+});
+
+test('the catalog instance picker keeps its capacity between enable and disable actions', () => {
+  const state = view(), e = state.editor!, columns = 46, rows = 30;
+  const key = (key: string) => handleKey(state, { key }, columns, rows);
+  const original = e.selected.main;
+  expect(e.instanceAction('main', 'copy')).toBe(true);
+  expect(e.toggle('main', original)).toBe(true);
+  key('a'); key('home'); key('return'); key('home');
+  expect(e.picker?.instances?.selectedId).toBe(original);
+  expect(e.pickerAction('main')).toBe('enable');
+  const capacity = editorLayout(state, columns, rows).bodyRows;
+  key('down');
+  expect(e.picker?.instances?.selectedId).not.toBe(original);
+  expect(e.pickerAction('main')).toBe('disable');
+  expect(editorLayout(state, columns, rows).bodyRows).toBe(capacity);
+});
+
+test('Native catalog footer shows the actual history binding alongside an existing Back key', () => {
+  for (const language of ['en', 'zh-CN'] as const) {
+    const state = view(), e = state.editor!;
+    state.language = language;
+    e.shortcuts.snapshot.bindings = { undo: 'J', 'close-picker': 'Ctrl+R' };
+    handleKey(state, { key: 'a' }, 32, 12);
+    const hints = editorLayout(state, 32, 12).footer.flat();
+    expect(hints.find(({ key }) => key === 'Ctrl+R/Ctrl+G')?.label).toBe(t('ui.hints.back', language));
+    expect(hints.find(({ key }) => key === 'J')?.label).toBe(t('ui.hints.undo', language));
+    expect(hints.find(({ key }) => key === 'Ctrl+T')?.label).toBe(t('ui.hints.redo', language));
+    expect(hints.some(({ key }) => key === 'Ctrl+R')).toBe(false);
   }
 });
 
@@ -660,12 +867,16 @@ test('32×12 keeps save, finish, close and separate apply legible when a preset 
     e.shortcuts.snapshot.bindings = bindings;
     for (const advanced of [false, true]) {
       e.advanced = advanced;
-      const message = advanced ? localizedText('shortcuts.host-preferences-pending', { apply: 'Ctrl+A', finish: 'Ctrl+Q', close: 'Ctrl+S' })
+      state.preferences = advanced ? preferences([{
+        key: 'theme', label: 'Theme', kind: 'choice', value: 'dark', options: ['dark', 'light'],
+        provider: { plugin: 'engine', tier: 'core' }, isLocked: false,
+      }]).map(preference => ({ ...preference, value: 'light' })) : [];
+      const message = advanced ? localizedText('shortcuts.host-preferences-pending', { apply: 'Ctrl+A', close: 'Ctrl+S' })
         : localizedText('preset.staged', { preset: localizedText('presets.daily-development'), save: 'Q' });
       setMessage(state, 'message', message);
       const screen = render(draw(elements, state, 32, 12) as unknown as Node).join('\n');
       expect(screen).toContain('Q ' + t('ui.hints.save', language));
-      expect(screen).toContain('Ctrl+Q ' + t('ui.hints.finish', language));
+      expect(screen).toContain('Ctrl+Q ' + t(advanced ? 'ui.hints.review' : 'ui.hints.finish', language));
       expect(screen).toContain('Ctrl+S ' + t('ui.hints.close', language));
       if (advanced) expect(screen).toContain('Ctrl+A ' + t('ui.hints.apply', language));
     }
@@ -678,7 +889,7 @@ test('preferences, search, input, busy and uncertain states advertise their avai
   expect(editorShortcuts(state).flat().find((hint) => hint.key === 'H')!.label).toBe('show preferences');
   expect(editorShortcuts(state).flat().some((hint) => hint.key === 'A')).toBe(false);
   e.advanced = true;
-  expect(editorShortcuts(state)[1]!.map((hint) => hint.key)).toEqual(['Tab', '↑↓', '←→', 'Enter', 'H', 'A', 'R']);
+  expect(editorShortcuts(state)[1]!.map((hint) => hint.key)).toEqual(['Tab', '↑↓', 'Enter', '←→', 'H', 'A', 'R']);
   expect(editorShortcuts(state).flat().find((hint) => hint.key === 'H')!.label).toBe('hide preferences');
   for (const page of ['main', 'subagents', 'layout']) {
     e.page = page as typeof e.page;
@@ -711,7 +922,7 @@ test('preferences, search, input, busy and uncertain states advertise their avai
   expect(editing).toContain(t('catalog.search.confirm_catalog', 'en', { enter: 'Tab', key: 'A' }));
   expect(editing).not.toContain('/ search');
   expect(editing).not.toContain('Ctrl+F');
-  expect(region('shortcut-region')).toContain('Enter accept');
+  expect(region('shortcut-region')).toContain('Enter keep filter');
   expect(region('shortcut-region')).not.toContain('Ctrl+E');
   expect(region('shortcut-region')).not.toContain('/ search');
   press('tab');

@@ -1,5 +1,5 @@
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
-import { PROTOCOL_VERSION, OPERATIONS } from '@fbincon/statusline-core/contracts/ui';
+import { PROTOCOL_VERSION, OPERATIONS, type PreviewResult } from '@fbincon/statusline-core/contracts/ui';
 import { regionalLanguageDifference } from '../compare.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -45,6 +45,27 @@ test('frozen subagent preview admits the marked session effort at its original c
   assert(compare(before, { [caseId]: { ...frozen, value: [configured, inherited.replace('~high', 'high')] } }).length > 0);
   assert(compare(before, { [caseId]: { ...frozen, value: [configured, inherited.replace('246;226;183', '255;226;183')] } }).length > 0);
   assert(compare({ other: frozen }, { other: after[caseId] }).length > 0);
+});
+
+test('frozen editor preview admits only the classic boundaries between subagent semantic groups', () => {
+  const caseId = 'ui-preview';
+  const original = JSON.parse(readFileSync(join(fixtures, 'expected.json'), 'utf8'))[caseId] as { value: { response: { result: PreviewResult } } };
+  const updated = structuredClone(original);
+  const rows = updated.value.response.result.subagents;
+  for (const row of rows) for (const index of [3, 5, 7]) {
+    assert.equal(row[index]!.text, ' · ');
+    row[index]!.text = ' | ';
+  }
+  const differences = () => compare({ [caseId]: original }, { [caseId]: updated });
+  assert.deepEqual(differences(), []);
+  rows[0]![1]!.text = ' | ';
+  assert.deepEqual(differences(), ['ui-preview/value/response/result/subagents/0/1/text: value or type differs']);
+  rows[0]![1]!.text = ' · ';
+  rows[0]![3]!.bold = true;
+  assert.deepEqual(differences(), ['ui-preview/value/response/result/subagents/0/3/bold: value or type differs']);
+  rows[0]![3]!.bold = false;
+  rows[0]![3]!.text = ' / ';
+  assert.deepEqual(differences(), ['ui-preview/value/response/result/subagents/0/3/text: value or type differs']);
 });
 
 test('approved default-collection difference is bound to one frozen stdout and rejects other changes', () => {

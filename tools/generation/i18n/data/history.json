@@ -38478,6 +38478,981 @@
         "terms": []
       },
       "terms": {}
+    },
+    "767dfbd29f42ec325741e91be07baf5d14b8487348bc1c71751d3061215383be": {
+      "key": "cli.invalid_option_value",
+      "english": "Invalid value {value} for {option}. Choose one of {choices}.",
+      "placeholders": [
+        "choices",
+        "option",
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "cli.invalid_option_value",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "68cd319ed8bb6552f63ac32ead4ad6649925ebde0c4033142544bc1557d23eea": {
+      "key": "cli.move_requires_one_position",
+      "english": "Specify exactly one of --before and --after.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "cli.move_requires_one_position",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cc8a596f66ef5ad7f2ccb6b3780751a6a5a160a4868a874d7b6daa0a7292efb7": {
+      "key": "cli.option_requires_value",
+      "english": "{option} requires a value.",
+      "placeholders": [
+        "option"
+      ],
+      "context": {
+        "version": 1,
+        "description": "cli.option_requires_value",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0e8b2c6711f751908b2faa3c8a780c1f8a4420b353ed1eb543e3996331c27479": {
+      "key": "cli.option_takes_no_value",
+      "english": "{option} does not take a value.",
+      "placeholders": [
+        "option"
+      ],
+      "context": {
+        "version": 1,
+        "description": "cli.option_takes_no_value",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8c4a6f3143f49236cb38451e2865e59f4c008fa11d6fd55dd44e3c1ecd01a3e5": {
+      "key": "cli.unclosed_quotation",
+      "english": "No closing quotation",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "cli.unclosed_quotation",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a5253ee469aed3917b5e04a8375151372c97f5bd1709657c89906a5290998782": {
+      "key": "config.row_state.absent",
+      "english": "absent",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.row_state.absent",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0b5ae6d974f9b96a6f8d9993b2fec68f7ad43f12103d47d18c04c4728a36688a": {
+      "key": "config.row_state.foreign",
+      "english": "foreign",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.row_state.foreign",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "72c7053d82fb342cbb0f21d12566fe53f1319916eea71899665baedd5c7da720": {
+      "key": "config.row_state.mod-disabled",
+      "english": "mod-disabled",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.row_state.mod-disabled",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9ebc4d97735103467a41018545c1465bb5e9176e368cc8d42b208ca3b753dd70": {
+      "key": "config.row_state.mod-failed",
+      "english": "mod-failed",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.row_state.mod-failed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b8fa2e38e075dde79bf7a481012c70c981239343968d4a96b0a5dcf29d1bd6b5": {
+      "key": "config.row_state.mod-loaded",
+      "english": "mod-loaded",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.row_state.mod-loaded",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b3c57a0f94091007e520b0fd3ff075c0b396e4fab19082a5a727731234d6b1ad": {
+      "key": "config.row_state.mod-pending",
+      "english": "mod-pending",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.row_state.mod-pending",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a6d7c8852a28bd4ba41cb876b3641e4f6d530883dd9afd3f8125f230730a4e8d": {
+      "key": "config.row_state.mod-unverified",
+      "english": "mod-unverified",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.row_state.mod-unverified",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8d469df5816e3432f7b2d9b4b53d3e92b7bf1bd0e1626b7d1ee44e1b6a0fc84b": {
+      "key": "config.row_state.mod-verified",
+      "english": "mod-verified",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.row_state.mod-verified",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e97bf44e9dd66f2abc606e0fda0797e4674b143f8a70c2ef60ef2d43e1b0c9f6": {
+      "key": "config.row_state.owned",
+      "english": "owned",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.row_state.owned",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1cb6ab929fe47ba1bb5bcafb95577450a836d75c36d9015192f08292ad6ca90d": {
+      "key": "config.row_state.restricted",
+      "english": "restricted",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.row_state.restricted",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cbf8c8a5064d2d6e6d5aa8f982f26126c8a924b77d190e8daf82a898f4d0580d": {
+      "key": "config.row_state.standby",
+      "english": "standby",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.row_state.standby",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "21435e7030f2174e9b3d9d3c5ee8d027fb74db2bf2194422afbb527cf13ec29c": {
+      "key": "config.row_state.unavailable",
+      "english": "unavailable",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.row_state.unavailable",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a215fd6a6618c3c895eb6b26d2f7aa396a6b2aa4472397b66b75a707b16c22a5": {
+      "key": "config.row_state.unsupported",
+      "english": "unsupported",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.row_state.unsupported",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9de7895a62522745761fa9ddce02a2dfc405756956202b27139d13ce89b39473": {
+      "key": "config.value.no",
+      "english": "no",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.value.no",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b15ff9a9a5846c793bf018eab8c2abdb87440844db9d5e0c70141d462eea0cdd": {
+      "key": "config.value.none",
+      "english": "(none)",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.value.none",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "38137d04c98d0f20bd384083230ebab7c64fc60e00a1574ae38eb020b0f155a2": {
+      "key": "config.value.user",
+      "english": "user",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.value.user",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6972cade4f1a025a26072308d4f62ff78d1f2a3492819f29b24212f0a9e2a1b8": {
+      "key": "config.value.yes",
+      "english": "yes",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "config.value.yes",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a856ee3e4756f2ac0052ef07e806388166592cbb0aa8770ea9ea4ad401712d41": {
+      "key": "diagnose.error.size",
+      "english": "Diagnostic input is limited to 32 MiB. Reduce the input size and try again.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnose.error.size",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2d88a5fa89c3438c4b8be971e275d7437a21db03eb7e4889eb432d1629225898": {
+      "key": "doctor.doctor.no_supported_interactive_launcher_is_installed_install",
+      "english": "This session cannot open the external editor automatically. Run the editor directly in a terminal with {command}",
+      "placeholders": [
+        "command"
+      ],
+      "context": {
+        "version": 1,
+        "description": "doctor.doctor.no_supported_interactive_launcher_is_installed_install",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b64eed8ee1e1af70aa98c6154e754953d8ba183909cbb5e0833c953107f56aa7": {
+      "key": "doctor.doctor.skill_menu_refresh",
+      "english": "The menu description for /{name} can be refreshed. Run {command}, then restart Claude Code.",
+      "placeholders": [
+        "command",
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "doctor.doctor.skill_menu_refresh",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "65812135fc4b4ebe5c4998d0d04a62cdc824d64a2b7870c2d79af320808a9c4b": {
+      "key": "groups.data-and-diagnostics",
+      "english": "Data and diagnostics",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "groups.data-and-diagnostics",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "432ce16380b38464bbf34d0df495485caab7dd1fe8311e9ef26d1bf2156095a4": {
+      "key": "groups.groups-and-history",
+      "english": "Groups and history",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "groups.groups-and-history",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3e3bed5cd588deb6180a2b0088b43a8f26fb95472ef74dab67046efc1b3605f5": {
+      "key": "groups.powerline",
+      "english": "Powerline",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "groups.powerline",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4af78603508fce2b01558a650e4f7870f3cce4028fb4ae3ad746eec71064dd0d": {
+      "key": "groups.schemes-and-files",
+      "english": "Schemes and files",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "groups.schemes-and-files",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6ed52329c8f718373d7fb027c11d676ecc508a212ef731fce920754ae9624b58": {
+      "key": "groups.subagent-rows",
+      "english": "Subagent rows",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "groups.subagent-rows",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a64e9f197c6ace5f68a7c34a564685ff293dc8d168d1b0786e00003bd49694cd": {
+      "key": "install.external_disabled",
+      "english": "The external editor entry is disabled by preference.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.external_disabled",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c942c0e6115b35aaffb8b85c524a111f10a8e7cc20d4e0688c1bb8e7c06c2110": {
+      "key": "install.external_enabled",
+      "english": "The external editor entry is enabled. Use /statusline-configure to open it in a supported terminal.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.external_enabled",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4ab1525a55cbf61e936242df0304ca9148763dd357b3535ae4c5b89f0c3cab25": {
+      "key": "install.external_suspended",
+      "english": "The external editor entry is suspended. It requires Claude Code 2.1.258 or later. The preference was kept. Run install again after upgrading. {fallback}",
+      "placeholders": [
+        "fallback"
+      ],
+      "context": {
+        "version": 1,
+        "description": "install.external_suspended",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "355b8d4640d8064a17d610476b1504682695e64a3aa9b553317e2a85f48f111d": {
+      "key": "native.hooks.register.open_the_experimental_in_session_client_tui",
+      "english": "Open the status line editor in this Claude Code session",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "native.hooks.register.open_the_experimental_in_session_client_tui",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7e8db45853799ecc6cca0479b5ef65a70b158ae5ff3991538a1c6c30ba684d24": {
+      "key": "native.save.display_already_current",
+      "english": "The saved display settings for {name} already match.",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "native.save.display_already_current",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f6251e4332e6d785c9704b7017066ab09fec558fd3188d7e6815820f112d713a": {
+      "key": "native.save.display_saved_to",
+      "english": "Display settings saved to {name}.",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "native.save.display_saved_to",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c05d905c4e7c207dd9ed0535163a264fed6d20ab982fb2484b7d2165738bc586": {
+      "key": "recovery.package_pending",
+      "english": "Plugin refresh for {id} is still pending. Review and continue package recovery with {command}",
+      "placeholders": [
+        "command",
+        "id"
+      ],
+      "context": {
+        "version": 1,
+        "description": "recovery.package_pending",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7eb4b358ab7d918da0bbd9041caaf5c75be1e1d23a8a1cc6e6e22baf11e9d6a4": {
+      "key": "recovery.pending",
+      "english": "Transaction {id} is incomplete ({phase}). Preview recovery with {command}",
+      "placeholders": [
+        "command",
+        "id",
+        "phase"
+      ],
+      "context": {
+        "version": 1,
+        "description": "recovery.pending",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "dbb7a9b4410833c17df3a53dceb207e46b3393b0d21c33615e3c3405731ece8a": {
+      "key": "runtime.doctor.native.native_session_loading_unverified_restart_in_a",
+      "english": "Runtime loading is unverified. Restart Claude Code in a trusted terminal, check {plugin} in /plugin, then check timing, live metrics, or source refresh according to what you enabled.",
+      "placeholders": [
+        "plugin"
+      ],
+      "context": {
+        "version": 1,
+        "description": "runtime.doctor.native.native_session_loading_unverified_restart_in_a",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d63b6c13b7b838ccd4d0d5b9db37b5fb261739bb062ca44dea044ffc07a4c4fd": {
+      "key": "settings.action.open",
+      "english": "open",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.action.open",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "bedf878795c418b5390807dabc067296a7147fa2cc19d168ee8f7f38ef042222": {
+      "key": "settings.scope.display",
+      "english": "Saved with the display draft",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.scope.display",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8c08d9faf347f44b292da4a22deed9868843dfbaf29a96b624ee72131d26b806": {
+      "key": "settings.scope.export",
+      "english": "Includes unsaved draft edits",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.scope.export",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6c0cdda9838a82899a7f9c8217d426e3ff8040666ff9464da57ef6a1bcb46e60": {
+      "key": "settings.scope.import",
+      "english": "Review before adding to draft",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.scope.import",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6d9b2cfe3e13ed6c8411c43e89f681c38bd821d600071f09a050f793d99b7ca8": {
+      "key": "settings.scope.manager",
+      "english": "Follow that panel's instructions",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.scope.manager",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e7d2c807b5ec8893fa236c2a22a02638e1766fc0e8563b21cebe887c5b263376": {
+      "key": "settings.scope.preview",
+      "english": "This preview session only",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.scope.preview",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "91eba2785101ff34603214e2e946e51058246cabce4ab0c0203feafe664a51c4": {
+      "key": "settings.scope.preview_background",
+      "english": "Preview background saves now",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.scope.preview_background",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "74a1b314c9dddb4c4d96fff31e318df9e89f32a0fa6a14e4abac533039977bfb": {
+      "key": "settings.scope.quick_setup",
+      "english": "Review, then choose how to save",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.scope.quick_setup",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "60a5f82e86debde9fc3467034cface229191e30223b5b445d47a87216ad0c318": {
+      "key": "settings.scope.shared",
+      "english": "Save to shared settings.json",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.scope.shared",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b1cec67199ae62d418bca6c74bdccc78b5e125dd794741236d2c82e1e11f534a": {
+      "key": "settings.scope.shortcuts",
+      "english": "Save in the shortcut panel",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.scope.shortcuts",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "945fb344051ce4222d085c54fb36e36a27632f29ae9a2251e056e403755ab604": {
+      "key": "settings.separator.classic",
+      "english": "Both use · in groups, | between",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.separator.classic",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "98c360dbc55d44345b3cea26e7941426ebc8ebda3bd3981f94d0418dea329555": {
+      "key": "settings.separator.compact",
+      "english": "Both use · between components",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.separator.compact",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f847b592cffa115536d16d9ac6e6a55f3ecd20dc100f83925ac6c3ceb1d40556": {
+      "key": "settings.separator.powerline",
+      "english": "Both use Powerline blocks",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "settings.separator.powerline",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8851d8018e1ef6dfbe7c90af4342f2c57d7f1e91fee583fe25c9b61169d3cce2": {
+      "key": "shortcuts.host-preferences-pending",
+      "english": "Claude preferences are pending. {apply} apply preferences · {close} review close options",
+      "placeholders": [
+        "apply",
+        "close"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The display is saved. The host preference edits still need a separate Apply. The user can then finish or close to discard the remaining host edits.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0a24334581fbe943f4f7eddeb40a8c75bd450cf7611f336aec5fcb8d8099f04e": {
+      "key": "slash.command_conflict",
+      "english": "Could not register {command} because another command already uses that name.",
+      "placeholders": [
+        "command"
+      ],
+      "context": {
+        "version": 1,
+        "description": "slash.command_conflict",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6d2494e67f3062246de6cb5142776a48c8fe7aee8c87003fa832916f9690baaa": {
+      "key": "slash.config_description",
+      "english": "Configure the status line with guided questions or a configuration action.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "slash.config_description",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "455f38975fe9199416786e0a1d3499c965c8f220f8a7a712380abc738df1280d": {
+      "key": "slash.config_terminal_only",
+      "english": "Run `{command}` in a terminal or use the editor to manage display schemes and project bindings.",
+      "placeholders": [
+        "command"
+      ],
+      "context": {
+        "version": 1,
+        "description": "slash.config_terminal_only",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fa9cc99603c3e5d155061c941cb7db9a6e8980305b03c4162298c3eab79f30fc": {
+      "key": "slash.config_usage",
+      "english": "Usage: /statusline-config [ACTION]\nRun without arguments for the guided setup, which uses Claude model turns. With an action, view or change configuration.\nSupported actions: {actions}",
+      "placeholders": [
+        "actions"
+      ],
+      "context": {
+        "version": 1,
+        "description": "slash.config_usage",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ba0eebc51a7f40c896d981cd419b725f1db072ab1874de37e8fa089ae07a4deb": {
+      "key": "slash.native_open_failed",
+      "english": "Could not display the in-session status line editor. {detail}",
+      "placeholders": [
+        "detail"
+      ],
+      "context": {
+        "version": 1,
+        "description": "slash.native_open_failed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ba8df15af19374cf14cda93ae39cf43410cafa9ae565a028c80cf965ea922661": {
+      "key": "slash.native_reloaded",
+      "english": "The status line editor reloaded and discarded unsaved drafts.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "slash.native_reloaded",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "bb7cdbfe1774e006dc4e3950d9dcc5496883065bbca3272e25eb30c9929cc505": {
+      "key": "slash.native_usage",
+      "english": "Usage: /statusline-configure-native\nOpen the status line editor in this Claude Code session. Use help, -h or --help to show this message.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "slash.native_usage",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8d0dfbf39567037162bb81cd41cf8e5b3ebb195edef95716fdcfaf9d2adcaf8c": {
+      "key": "slash.no_arguments",
+      "english": "This command takes no arguments to open its interface.\n{usage}",
+      "placeholders": [
+        "usage"
+      ],
+      "context": {
+        "version": 1,
+        "description": "slash.no_arguments",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "849fff0aee652e3a3940417486fe0b96eb4339f0ad1dc63fb247f9a727c81d96": {
+      "key": "slash.task_description",
+      "english": "View task details for this Claude Code session",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "slash.task_description",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9133c5631dc20f914b0129e2feaf9c5b3bb272fc672a3e1d515842c554dc7c01": {
+      "key": "slash.task_usage",
+      "english": "Usage: /statusline-task\nView published task details for this session. Use help, -h or --help to show this message.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "slash.task_usage",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "91417ddb037451fea8788b66d265f5dd3e65c2ff8451b192fb32c9fa2350ad8d": {
+      "key": "slash.tui_description",
+      "english": "Open the status line editor in a supported external terminal.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "slash.tui_description",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c469c42b5b80be94b8cb215a9a76c8423985bf20c76c5d10f4b0be6e74ba1e3d": {
+      "key": "slash.tui_disabled",
+      "english": "The external editor entry is disabled. Enable it with `{enable}`, or run `{configure}` directly in an interactive terminal.",
+      "placeholders": [
+        "configure",
+        "enable"
+      ],
+      "context": {
+        "version": 1,
+        "description": "slash.tui_disabled",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "accf437f7cb36c5c25e0173ce5cb7b7972fa975a87117ffc138a84f95fc3916b": {
+      "key": "slash.tui_host_unknown",
+      "english": "Could not determine the Claude Code version. Check `claude --version` and `{doctor}`, or run `{configure}` in a terminal.",
+      "placeholders": [
+        "configure",
+        "doctor"
+      ],
+      "context": {
+        "version": 1,
+        "description": "slash.tui_host_unknown",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "80fba96a01221dc72f6f84b0b273608f559c908129f24ed99afb10be9e4bc4bd": {
+      "key": "slash.tui_invalid_arguments",
+      "english": "The external status line editor did not open because the arguments are invalid.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "slash.tui_invalid_arguments",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2241794b8b24dde2e9b9f2ca6094126a140c8aef9bb6a748b64d53ded1a49489": {
+      "key": "slash.tui_preference_invalid",
+      "english": "The external editor entry preference is invalid. {detail}\nRun `{doctor}` for details. If you confirm the preference needs to be recreated, run `{enable}` to enable the entry or use `--no-experimental-slash-tui` to keep it disabled.",
+      "placeholders": [
+        "detail",
+        "doctor",
+        "enable"
+      ],
+      "context": {
+        "version": 1,
+        "description": "slash.tui_preference_invalid",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d9e30ea2384baff4cb7bc4e6534a321ea7d894c5f6c0aebb24113ff0a2932a57": {
+      "key": "slash.tui_preference_unreadable",
+      "english": "Could not read the external editor entry preference. {detail}\nCheck access to the preference file and run `{doctor}`.",
+      "placeholders": [
+        "detail",
+        "doctor"
+      ],
+      "context": {
+        "version": 1,
+        "description": "slash.tui_preference_unreadable",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "41255496171c3cedb3de96bb26bdb94298c7e9ffdbcbd93c2868c2ddbcfc3b55": {
+      "key": "slash.tui_preference_unsupported",
+      "english": "The installed version cannot read the external editor entry preference format. {detail}\nUse a compatible status line package and run `{doctor}`.",
+      "placeholders": [
+        "detail",
+        "doctor"
+      ],
+      "context": {
+        "version": 1,
+        "description": "slash.tui_preference_unsupported",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1c2100990ed0daef4ccf3596bf986eccfc6ef9b7f1d38e5de5ed6443546dcca9": {
+      "key": "slash.tui_suspended",
+      "english": "The external editor entry is suspended on this Claude Code version. Upgrade to Claude Code 2.1.258 or later, run `{install}` again, then restart Claude Code.",
+      "placeholders": [
+        "install"
+      ],
+      "context": {
+        "version": 1,
+        "description": "slash.tui_suspended",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "81ab69891398818f08805102ba98c27f7affb428fc8c718df99f79b48bf93553": {
+      "key": "slash.tui_usage",
+      "english": "Usage: /statusline-configure\nOpen the status line editor in a supported external terminal. Use help, -h or --help to show this message.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "slash.tui_usage",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ed62ab411cbddc32bbddee392cc5580349b4cb76cb37a09d144f66ecc14aed1f": {
+      "key": "slash.unavailable",
+      "english": "The current environment cannot launch the external status line editor.\nRun `{configure}` in an interactive terminal, or use `/statusline-config` for guided questions with Claude.",
+      "placeholders": [
+        "configure"
+      ],
+      "context": {
+        "version": 1,
+        "description": "slash.unavailable",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3ae8731690d85103050331cf73179b562fe070d9f29960c3e4c5804ad9097a74": {
+      "key": "task.fallback",
+      "english": "Open task details in the Claude Code terminal, or run `claude-statusline task show --session-id ID`.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.fallback",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ba9fc6435d80e6b9228086ffd72a3879f2132969bc17fd270bca3d2fa806d530": {
+      "key": "task.input_unavailable",
+      "english": "Could not process input in the task pane. Close it and reopen it with /statusline-task.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.input_unavailable",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7a5a72574a04cc0a4bd463432a86d0fe8442484ba02fcfe70bb11b1b2c44a645": {
+      "key": "ui.drawing.type_to_search",
+      "english": "Keywords",
+      "placeholders": [],
+      "context": {
+        "version": 2,
+        "description": "Short placeholder in the empty component search field. The field label and shortcut are supplied separately.",
+        "terms": [],
+        "cell_budget": 22
+      },
+      "terms": {}
+    },
+    "57d0a22be8e4a95715e60b9931293deaa7e17b69566cb38a55245b6ec1a7f1fc": {
+      "key": "ui.hints.keep_filter",
+      "english": "keep filter",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "ui.hints.keep_filter",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7994b234e049ae129f11ad85661827ccefa802177979f41c1d2105df25bceec1": {
+      "key": "ui.hints.save_and_review_preferences",
+      "english": "save and review preferences",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "ui.hints.save_and_review_preferences",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c679392d8bc4ab7f5717a55346bb799e9af3e766f5c2a79b9da6bdd7d4263dc5": {
+      "key": "ui.hints.tabs",
+      "english": "tabs",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "ui.hints.tabs",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a3f2b3ae24ac9fbd9e7263fc398490a63b1e842d9efc88a44321e04f66965b49": {
+      "key": "ui.session.external_editor_closed",
+      "english": "The external statusline editor closed.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "ui.session.external_editor_closed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e407a17f60b41554a3c76ee7870bee98aac715c33b53574f50715f18a5956bb7": {
+      "key": "ui.session.external_editor_interrupted",
+      "english": "The external statusline editor was interrupted.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "ui.session.external_editor_interrupted",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "dc52ce05845b04df9299b9944a617d123f0d554dfce07ec91a10c1b0bd8a2949": {
+      "key": "ui.session.external_editor_save_unconfirmed",
+      "english": "Save outcome unconfirmed. Reopen the editor for the same target and check the saved configuration.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "ui.session.external_editor_save_unconfirmed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "435143587685c7f2a317660819ea413f785ed8864187df5a40fd351bb52b60b6": {
+      "key": "ui.session.external_editor_timed_out",
+      "english": "The external statusline editor reached its time limit.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "ui.session.external_editor_timed_out",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {
@@ -39491,6 +40466,13 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        },
+        {
+          "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+          "translation": "b33b0ac593ba7f4ab25def55999232753be26852128ee9e0a7b85bd35e5594c2",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
         }
       ],
       "component_detail.from_instance": [
@@ -39604,6 +40586,13 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "8c87ffada14f6481c398da688f8eaf1f580a5e96ecde10e6080c44e2eb9d3750"
+        },
+        {
+          "source": "c5939474e8329f6349733f16dd8fec61430f5ee5cc3dc70c4b0ff10ef03b901f",
+          "translation": "dccfe2d25abfa0bef54e5ff43bbc367cc6752bf732c63c05aa40f2bf0817488f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "b36324317c7ad7d4385c682c0bcac80c0ca9a376c2f6af6f1caced8f5b60eca1"
         }
       ],
       "shortcuts.native-preset-applied": [
@@ -40175,6 +41164,159 @@
         {
           "source": "a0e8dad9e72e5eac6026fe217bd39ff6359de7c4208d7adf3d1763507a923609",
           "translation": "37a8eec1ce19687d132fe29051dca629d164e2c4958ba141d5f4133a33f0688f",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "diagnose.error.size": [
+        {
+          "source": "0968ba4b729d7a36c921e49d5bec43247fcb9fac0cb16f37c60d5c2af2cc5a18",
+          "translation": "7967257bd78a8f14d564629ea04590eb4a5ca8e7c36e29ef74b9a10fdb548320",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "doctor.doctor.no_supported_interactive_launcher_is_installed_install": [
+        {
+          "source": "481022d0764b425251d4e338f9d557c3a5039fb8da5df5ab39eab67b33c40f3c",
+          "translation": "87dd2725ffbced75197dd8afc020ef82a760b298e1a921810e04035005a7c043",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_disabled": [
+        {
+          "source": "562880c6630aaea731b368a1d32467143b62a09c84f14b4d3e6ec4fbe64d96fe",
+          "translation": "754096f3fdbd2ac8338f1f6c13e1ac88d08853867f052565c3fb4c9d4530dbed",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_enabled": [
+        {
+          "source": "e4646874107c7f0e8541bcbd02f0618319fad4e3fc067fe3cd5643c1b6662bb9",
+          "translation": "a2c73e2eec37996d77961c66a4ab47dd7a242639051ba4e2747af37403bb7ec8",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_suspended": [
+        {
+          "source": "43696dc847ec8dc10978063cab48a5f5d8651bceb1c7031de047a247e92dba19",
+          "translation": "8f954217f9876e9cf9aa58cb5bfcc6da32f78c02c0a77d245489bd5337211066",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "native.hooks.register.open_the_experimental_in_session_client_tui": [
+        {
+          "source": "04a523288ea09928c9c92e8cdd4e6e7c81d98f868c7a97c49f4a7e4a8f094a9b",
+          "translation": "56cba6718444d650cc1b34a366e1561c8bc9e05f7287fdac595d561a275417ff",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "recovery.pending": [
+        {
+          "source": "e43a3d158ff9bb873033112b362d54c4a195b7f2897fd16e26b3cff9c58c2710",
+          "translation": "d93b3b4fb4745eb940837da156a147c4c97f6409d1775239edeee6e1b578fd37",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "runtime.doctor.native.native_session_loading_unverified_restart_in_a": [
+        {
+          "source": "468887a561f66916ce7406d4164baa55e82f1f04ebc67964f11e11f011a09221",
+          "translation": "73d7561b5883f9da073fd7e58d563e57a0f243e7dd49ad67932c469e94c49706",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.config_usage": [
+        {
+          "source": "870a20fd9ad292d0d1c26bd1d482b9d15f3b2ac882099e565d566635fb59c4a8",
+          "translation": "8a8f663cd81f9afbcbe56ab6b36617726c48ec051face47267cce4c8ec2399e5",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_disabled": [
+        {
+          "source": "5569f099114e3933c20177dfeb4853fc847a9a4eb6d46c606e0503ba1c56ac02",
+          "translation": "43367b9d8cea12be0a23c02d8c82e77c8d5b90ab7efb42769485c2d687ffcb75",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_invalid_arguments": [
+        {
+          "source": "5d0d1c7522fb31c56dcf7e9e86efa4d798485528da29922f9b6dd4f39ca7e8c0",
+          "translation": "afca5ba03b97fc65514107de294999248b3f37b01296b81690b10daf8ded1ec1",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_preference_invalid": [
+        {
+          "source": "f2620d25982070206a8c1cdb3e06836f9c0d51e209edb51c3566c327e86012b3",
+          "translation": "278f28594d4c208df28e61175066c5c0fc2b7441f3ba26b0b3d4e82e0e2a45f8",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_suspended": [
+        {
+          "source": "a3e44fe0731c16b509e2ad7af56326485e19a8471d8a47b6bf6e1bb13864aee7",
+          "translation": "ece6d7a3ddeb003435159b27cc4123fff9bbe5cf91a9141f2a5115fd1543d7c1",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_usage": [
+        {
+          "source": "731120f51c118f481963729f8150f4cc4ecccc92163ed00c73531f0b90db0979",
+          "translation": "f1c5aab2508f8d789309cebfd13c8ee7d6d1b95610ba9de95b4cbe31cc1f754f",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.unavailable": [
+        {
+          "source": "726fe66df899bc7f3cbc55d7ddd3e6ee661f504a0aca10d3bfb6b4b355989be7",
+          "translation": "ebb31e981507efee9b48980e474a143efc038e87547c0239a33c3979b8f8eeb1",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.fallback": [
+        {
+          "source": "9548ecab921ebd2799f9efa5d8cec5052cb4761ba55588a9dd534336c18e7390",
+          "translation": "fa3bc13111de342ef68b17ef761135a270a4b4a7bdd98e621790cc24d3b0c83f",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "ui.hints.page": [
+        {
+          "source": "9d3ea1d283e00ffe6f4d1d8955699b8729ef2c5056069ae7c7a4f10e3bef97c9",
+          "translation": "3660315a9af3df255d8f19ab077e4797822b41488a0e2a04bc6af71213c23274",
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
@@ -40983,6 +42125,13 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        },
+        {
+          "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+          "translation": "caa9b76830ebf736edc449632b779c6785e694b3857d3e12b543f9d1b5693b32",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
         }
       ],
       "diagnosis.output": [
@@ -41484,6 +42633,168 @@
         {
           "source": "a0e8dad9e72e5eac6026fe217bd39ff6359de7c4208d7adf3d1763507a923609",
           "translation": "3f0577f9b1e5732369bf3ca3825f553a60aced47776607b5c2ca43fff72b7c29",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "diagnose.error.size": [
+        {
+          "source": "0968ba4b729d7a36c921e49d5bec43247fcb9fac0cb16f37c60d5c2af2cc5a18",
+          "translation": "e88f29ba3e508b280f865d3debe83b68fec607c3827e86f94d9c35b0f4d93413",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "doctor.doctor.no_supported_interactive_launcher_is_installed_install": [
+        {
+          "source": "481022d0764b425251d4e338f9d557c3a5039fb8da5df5ab39eab67b33c40f3c",
+          "translation": "54784c3600923dece0a4224d0a5f80a6fc32484acf1356cffd3363f757433027",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_disabled": [
+        {
+          "source": "562880c6630aaea731b368a1d32467143b62a09c84f14b4d3e6ec4fbe64d96fe",
+          "translation": "d07e248c9d5f20f7c26417fc73d27691aa548cc734da02bc44cbfb9c6f17407a",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_enabled": [
+        {
+          "source": "e4646874107c7f0e8541bcbd02f0618319fad4e3fc067fe3cd5643c1b6662bb9",
+          "translation": "d286c942bb571861e24d4e2cf4145c297b76794b1d6e36c6a7595a8531d48739",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_suspended": [
+        {
+          "source": "43696dc847ec8dc10978063cab48a5f5d8651bceb1c7031de047a247e92dba19",
+          "translation": "630ca5140865ecaf2fd02412117d13ff00650e60d4b93051cce58cba458d7508",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "native.hooks.register.open_the_experimental_in_session_client_tui": [
+        {
+          "source": "04a523288ea09928c9c92e8cdd4e6e7c81d98f868c7a97c49f4a7e4a8f094a9b",
+          "translation": "0feec8a487da4a0036ca779d4dee76adfc447e47fb1bc9bfab74777b6c980f01",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "recovery.pending": [
+        {
+          "source": "e43a3d158ff9bb873033112b362d54c4a195b7f2897fd16e26b3cff9c58c2710",
+          "translation": "7b4a9d5b57e8786440ea803cd0256af8b91f215beea625238aaec2ef9445ff5d",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "runtime.doctor.native.native_session_loading_unverified_restart_in_a": [
+        {
+          "source": "468887a561f66916ce7406d4164baa55e82f1f04ebc67964f11e11f011a09221",
+          "translation": "64d6b25ebd1b67e25e3d0bc5391342dbff3f91b4b9d2ddeb74f336afafdb3be1",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "shortcuts.host-preferences-pending": [
+        {
+          "source": "97a6a7c091a1c9b10f693ff5e1930361e40c6ff39fbe4b2bd84842d0295bf71c",
+          "translation": "a627f1aa81d4ecb7a53d1880182efe0e2b2d5951e2405f057a06bc22c4a9c15b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4f0dad7222b2778acf2b0b145a074594faabefe43815fd0ecf04ba8becc376ec"
+        }
+      ],
+      "slash.config_usage": [
+        {
+          "source": "870a20fd9ad292d0d1c26bd1d482b9d15f3b2ac882099e565d566635fb59c4a8",
+          "translation": "afb25f81471bd2f8755f0efbc192d1ecadb4b6dbb490e1c3c447b52c6fd18d0d",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_disabled": [
+        {
+          "source": "5569f099114e3933c20177dfeb4853fc847a9a4eb6d46c606e0503ba1c56ac02",
+          "translation": "60f97fdeab99b8e1193829bf9954f8a685dfe9270917d9231695cdf79d157136",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_invalid_arguments": [
+        {
+          "source": "5d0d1c7522fb31c56dcf7e9e86efa4d798485528da29922f9b6dd4f39ca7e8c0",
+          "translation": "49d67207b428dc8da895bfd00e9b2c5c43b4bb255390ad6fe6f1517488d21b6b",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_preference_invalid": [
+        {
+          "source": "f2620d25982070206a8c1cdb3e06836f9c0d51e209edb51c3566c327e86012b3",
+          "translation": "9329f3120a678d91cc1254e45c815cef48303120be8344dd41a473ebef75eb66",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_suspended": [
+        {
+          "source": "a3e44fe0731c16b509e2ad7af56326485e19a8471d8a47b6bf6e1bb13864aee7",
+          "translation": "3d6b0ec2526a937a162d0dba5883e88893bd878247e8028a408f25cd5534a576",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_usage": [
+        {
+          "source": "731120f51c118f481963729f8150f4cc4ecccc92163ed00c73531f0b90db0979",
+          "translation": "54cda1b1878e12c423f8b3fd6dd10d033742f19841467fd88d708180324e78a4",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.unavailable": [
+        {
+          "source": "726fe66df899bc7f3cbc55d7ddd3e6ee661f504a0aca10d3bfb6b4b355989be7",
+          "translation": "29e335d7c876f9fa583f9df3c45afdc912ca93d4a8e476aef298d19e1243cc9d",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.fallback": [
+        {
+          "source": "9548ecab921ebd2799f9efa5d8cec5052cb4761ba55588a9dd534336c18e7390",
+          "translation": "8a7ecaabda53bd32452f561d5bd5caacf396e3488d988821c1a050d4f10c83e8",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "ui.hints.page": [
+        {
+          "source": "9d3ea1d283e00ffe6f4d1d8955699b8729ef2c5056069ae7c7a4f10e3bef97c9",
+          "translation": "2bb9df2369234dd1a09c594d05bb8f486a403b25224bff5eeb85f6e147b6bbbb",
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
@@ -42292,6 +43603,13 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        },
+        {
+          "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+          "translation": "39b8dcf4ea0108401cc168e1d0523edd07b781db8892784671cb4463bef2b953",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
         }
       ],
       "diagnosis.output": [
@@ -42775,6 +44093,168 @@
         {
           "source": "a0e8dad9e72e5eac6026fe217bd39ff6359de7c4208d7adf3d1763507a923609",
           "translation": "10ccf42a824aaa496258cd6a6c2518ef04a58f5c280557cfaa4ce4e684f7d162",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "diagnose.error.size": [
+        {
+          "source": "0968ba4b729d7a36c921e49d5bec43247fcb9fac0cb16f37c60d5c2af2cc5a18",
+          "translation": "50548d96c3466c46250a68b057abcd98bc0c88e9009cdaebda001d29d185a32d",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "doctor.doctor.no_supported_interactive_launcher_is_installed_install": [
+        {
+          "source": "481022d0764b425251d4e338f9d557c3a5039fb8da5df5ab39eab67b33c40f3c",
+          "translation": "6fa79bea301b8ed366c48cde49d5ebb8f9be77f61db08454cba6c47db1ea7722",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_disabled": [
+        {
+          "source": "562880c6630aaea731b368a1d32467143b62a09c84f14b4d3e6ec4fbe64d96fe",
+          "translation": "1fe45a04ed01e305f5ce530e699d5399affbcc139707b95575b40459fd63a56d",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_enabled": [
+        {
+          "source": "e4646874107c7f0e8541bcbd02f0618319fad4e3fc067fe3cd5643c1b6662bb9",
+          "translation": "6c2d15af8360a9cd338e937ce2fb575130ed9088530bf93a978339c64b44c1a2",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_suspended": [
+        {
+          "source": "43696dc847ec8dc10978063cab48a5f5d8651bceb1c7031de047a247e92dba19",
+          "translation": "61f9ab64c09128bdacd3320bf05cfb29843ae9525be63d2ea8f1f5320193c5fa",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "native.hooks.register.open_the_experimental_in_session_client_tui": [
+        {
+          "source": "04a523288ea09928c9c92e8cdd4e6e7c81d98f868c7a97c49f4a7e4a8f094a9b",
+          "translation": "cd1a9238e367bda379d262b0bb8ddca4abdcd3b3508c7b924b30e3ecd782f8ba",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "recovery.pending": [
+        {
+          "source": "e43a3d158ff9bb873033112b362d54c4a195b7f2897fd16e26b3cff9c58c2710",
+          "translation": "3ffd55cda0ab29df03e4a99372655ed914e2a878223045733c2dc68e7804cbdf",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "runtime.doctor.native.native_session_loading_unverified_restart_in_a": [
+        {
+          "source": "468887a561f66916ce7406d4164baa55e82f1f04ebc67964f11e11f011a09221",
+          "translation": "25ea7cd522f1f99367c256c79d9f895a6487f5fbba6b4bbbf57d80331db8d749",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "shortcuts.host-preferences-pending": [
+        {
+          "source": "97a6a7c091a1c9b10f693ff5e1930361e40c6ff39fbe4b2bd84842d0295bf71c",
+          "translation": "3de5084b2c2f8da17cef0991a51daae7f1cbaf490dc674887eb6c51472ac5860",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4f0dad7222b2778acf2b0b145a074594faabefe43815fd0ecf04ba8becc376ec"
+        }
+      ],
+      "slash.config_usage": [
+        {
+          "source": "870a20fd9ad292d0d1c26bd1d482b9d15f3b2ac882099e565d566635fb59c4a8",
+          "translation": "5e304e59d9ca2784b220dbbf84622d3bda9fbaf3527d72dd5c4d670fdc73ab81",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_disabled": [
+        {
+          "source": "5569f099114e3933c20177dfeb4853fc847a9a4eb6d46c606e0503ba1c56ac02",
+          "translation": "6265e0b846f89b45d526a2e9eb3aeadb3c0238f9ed2086c57df0fc1fd4a3746f",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_invalid_arguments": [
+        {
+          "source": "5d0d1c7522fb31c56dcf7e9e86efa4d798485528da29922f9b6dd4f39ca7e8c0",
+          "translation": "48eda6859c7dbacdfe179851512df2429f81716f9baf5e053d47b30dc106f366",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_preference_invalid": [
+        {
+          "source": "f2620d25982070206a8c1cdb3e06836f9c0d51e209edb51c3566c327e86012b3",
+          "translation": "a49611596ef859a77af7096c4d04b35b88a4078dd8b18347b1b1571cdd63cee8",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_suspended": [
+        {
+          "source": "a3e44fe0731c16b509e2ad7af56326485e19a8471d8a47b6bf6e1bb13864aee7",
+          "translation": "7ae3d9ac4551cd6391a5e09677af141fc5ec2fef583b7c36f4d4005bab831dc8",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_usage": [
+        {
+          "source": "731120f51c118f481963729f8150f4cc4ecccc92163ed00c73531f0b90db0979",
+          "translation": "242fef919233fcdbc5c450b8cadac61cf9b91b74f0e60c03f6891290f41c7454",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.unavailable": [
+        {
+          "source": "726fe66df899bc7f3cbc55d7ddd3e6ee661f504a0aca10d3bfb6b4b355989be7",
+          "translation": "f63d536862800dc7ad5bc0bf101d4a5f29f1b98794c73eefa39ab7ca97e29067",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.fallback": [
+        {
+          "source": "9548ecab921ebd2799f9efa5d8cec5052cb4761ba55588a9dd534336c18e7390",
+          "translation": "c74c1967ec6f25337a5b98b35ec466321c81316b133e072639036ce5fba0c651",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "ui.hints.page": [
+        {
+          "source": "9d3ea1d283e00ffe6f4d1d8955699b8729ef2c5056069ae7c7a4f10e3bef97c9",
+          "translation": "6c84a1b3b066b74c64794e3a89349d4d63dc69663b603947c0fc3ca2721ec9b8",
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
@@ -43791,6 +45271,13 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        },
+        {
+          "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+          "translation": "d1bd28dc1579c32c2a4f2ce45846e9ef3785b05274b86c2c8d228721d86c696c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
         }
       ],
       "component_detail.from_instance": [
@@ -43904,6 +45391,13 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "8c87ffada14f6481c398da688f8eaf1f580a5e96ecde10e6080c44e2eb9d3750"
+        },
+        {
+          "source": "c5939474e8329f6349733f16dd8fec61430f5ee5cc3dc70c4b0ff10ef03b901f",
+          "translation": "8db447df5577355a99dfac711bc8efd90ae5d36a74221cc94908c20cbc357640",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "b36324317c7ad7d4385c682c0bcac80c0ca9a376c2f6af6f1caced8f5b60eca1"
         }
       ],
       "shortcuts.native-preset-applied": [
@@ -44475,6 +45969,159 @@
         {
           "source": "a0e8dad9e72e5eac6026fe217bd39ff6359de7c4208d7adf3d1763507a923609",
           "translation": "844b8cc8dff7c1d87b0f840c0a1271b227b332288a1a947f24fd376bfd12c1c9",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "diagnose.error.size": [
+        {
+          "source": "0968ba4b729d7a36c921e49d5bec43247fcb9fac0cb16f37c60d5c2af2cc5a18",
+          "translation": "dafac0061c6b924dc199942701d4d450c4c8fd8bd275ebb64c5184ccb9ae129e",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "doctor.doctor.no_supported_interactive_launcher_is_installed_install": [
+        {
+          "source": "481022d0764b425251d4e338f9d557c3a5039fb8da5df5ab39eab67b33c40f3c",
+          "translation": "bfb5895aef7e56f019cbefc1092c454ba5ad4314fdc22fa4d4d0ddce9d56cf83",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_disabled": [
+        {
+          "source": "562880c6630aaea731b368a1d32467143b62a09c84f14b4d3e6ec4fbe64d96fe",
+          "translation": "001ff54a1ab7ce36267d234a23173d57e3029b3a71fb7125aa2ba85870df6977",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_enabled": [
+        {
+          "source": "e4646874107c7f0e8541bcbd02f0618319fad4e3fc067fe3cd5643c1b6662bb9",
+          "translation": "039b3947f59cc95b314897d527529a6795cb717115166abfd8a00ba97f3eaf92",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_suspended": [
+        {
+          "source": "43696dc847ec8dc10978063cab48a5f5d8651bceb1c7031de047a247e92dba19",
+          "translation": "2b011d72de6471621b8383c0c682810fa3143227627ee9a737c9f59b154fc206",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "native.hooks.register.open_the_experimental_in_session_client_tui": [
+        {
+          "source": "04a523288ea09928c9c92e8cdd4e6e7c81d98f868c7a97c49f4a7e4a8f094a9b",
+          "translation": "b6db6da33f60cea7beeb522d0b2745898ca2ccb4a9f9e4dc445547b3547c286a",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "recovery.pending": [
+        {
+          "source": "e43a3d158ff9bb873033112b362d54c4a195b7f2897fd16e26b3cff9c58c2710",
+          "translation": "882e945afa1ac7d6466a731c17a2c065513f6e88a231f700050410be3b9931c4",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "runtime.doctor.native.native_session_loading_unverified_restart_in_a": [
+        {
+          "source": "468887a561f66916ce7406d4164baa55e82f1f04ebc67964f11e11f011a09221",
+          "translation": "0877bebde52832434f40305342b308eace2741af5c370680f281146c8c688e9b",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.config_usage": [
+        {
+          "source": "870a20fd9ad292d0d1c26bd1d482b9d15f3b2ac882099e565d566635fb59c4a8",
+          "translation": "d5c21777872bc10787a8df75e839abcd4242d3a451a0bfbbd990332f2d7aaed2",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_disabled": [
+        {
+          "source": "5569f099114e3933c20177dfeb4853fc847a9a4eb6d46c606e0503ba1c56ac02",
+          "translation": "f2d06ccda7a66b19d8f15067ea03feb1f6ad8ea2d2755f13a13cf3ad4afadb55",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_invalid_arguments": [
+        {
+          "source": "5d0d1c7522fb31c56dcf7e9e86efa4d798485528da29922f9b6dd4f39ca7e8c0",
+          "translation": "09934e41f4018b58e9f3986c775f0ae8bc5e6c8e20a496480d9f75974660df56",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_preference_invalid": [
+        {
+          "source": "f2620d25982070206a8c1cdb3e06836f9c0d51e209edb51c3566c327e86012b3",
+          "translation": "ef118e7887c2792b46709acf44998a872c60d09b7765007795c1629406e86e50",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_suspended": [
+        {
+          "source": "a3e44fe0731c16b509e2ad7af56326485e19a8471d8a47b6bf6e1bb13864aee7",
+          "translation": "266955b5c2cd4e973b3e8aafe6af58dd12ce912a7b27fec04f9b050172725736",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_usage": [
+        {
+          "source": "731120f51c118f481963729f8150f4cc4ecccc92163ed00c73531f0b90db0979",
+          "translation": "8d20c355b601f1fd90473f9c4fad044a98b89aaedc1e4186b8b298b12c255041",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.unavailable": [
+        {
+          "source": "726fe66df899bc7f3cbc55d7ddd3e6ee661f504a0aca10d3bfb6b4b355989be7",
+          "translation": "1729ba265de7685ea069cd8cd4624310d570a8637e4f6922c36aaf304c6f6328",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.fallback": [
+        {
+          "source": "9548ecab921ebd2799f9efa5d8cec5052cb4761ba55588a9dd534336c18e7390",
+          "translation": "9db5317031c2253968f7f998470a1705643032b3fbae16ce82dd620bd4f7d8b3",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "ui.hints.page": [
+        {
+          "source": "9d3ea1d283e00ffe6f4d1d8955699b8729ef2c5056069ae7c7a4f10e3bef97c9",
+          "translation": "066980baeaa9bf9233913ddeefea2dfd6b96b4ff3fdbffed296db350d99d4413",
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
@@ -45935,6 +47582,13 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        },
+        {
+          "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+          "translation": "61ec976adadeee22efeadfff16929060a89fa5698033bd876bf4a6d655e3f22c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
         }
       ],
       "diagnosis.output": [
@@ -46391,6 +48045,168 @@
         {
           "source": "a0e8dad9e72e5eac6026fe217bd39ff6359de7c4208d7adf3d1763507a923609",
           "translation": "09f725209f4b3f7e8af6b7080c2e10520e8dd9cb687fa30a2a04489b57c22451",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "diagnose.error.size": [
+        {
+          "source": "0968ba4b729d7a36c921e49d5bec43247fcb9fac0cb16f37c60d5c2af2cc5a18",
+          "translation": "453bef85d283cd5702c20dec4d958923d57b5a5c12a879f7034a39736365f2ef",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "doctor.doctor.no_supported_interactive_launcher_is_installed_install": [
+        {
+          "source": "481022d0764b425251d4e338f9d557c3a5039fb8da5df5ab39eab67b33c40f3c",
+          "translation": "25a92dc3c67c77135d181bb3c695d1a6315e8c12fe55751d1dd5940109e36ae2",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_disabled": [
+        {
+          "source": "562880c6630aaea731b368a1d32467143b62a09c84f14b4d3e6ec4fbe64d96fe",
+          "translation": "001ff54a1ab7ce36267d234a23173d57e3029b3a71fb7125aa2ba85870df6977",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_enabled": [
+        {
+          "source": "e4646874107c7f0e8541bcbd02f0618319fad4e3fc067fe3cd5643c1b6662bb9",
+          "translation": "70069d3df2033e8c251fc6e874f27908804374fdca5961d251557dbd15baf616",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_suspended": [
+        {
+          "source": "43696dc847ec8dc10978063cab48a5f5d8651bceb1c7031de047a247e92dba19",
+          "translation": "8d06dece1afbcd2a38325a107ee5295e65aeda6bb1918456d5b87c33ed09570b",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "native.hooks.register.open_the_experimental_in_session_client_tui": [
+        {
+          "source": "04a523288ea09928c9c92e8cdd4e6e7c81d98f868c7a97c49f4a7e4a8f094a9b",
+          "translation": "d2e4e64c8d956a48c70867a972b71a3318bf48871962fbb40be55a616b56ea2b",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "recovery.pending": [
+        {
+          "source": "e43a3d158ff9bb873033112b362d54c4a195b7f2897fd16e26b3cff9c58c2710",
+          "translation": "435bdd18c66a885f81105bbcf678f994494b9dc19ceec65afaf4c06470fed2d1",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "runtime.doctor.native.native_session_loading_unverified_restart_in_a": [
+        {
+          "source": "468887a561f66916ce7406d4164baa55e82f1f04ebc67964f11e11f011a09221",
+          "translation": "71648ba74fb909a7dba29017f9583366037a6de4d2acea5ec86ec56d02a87e4b",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "shortcuts.host-preferences-pending": [
+        {
+          "source": "97a6a7c091a1c9b10f693ff5e1930361e40c6ff39fbe4b2bd84842d0295bf71c",
+          "translation": "b529bb7a56a4c07c0684e3372fdf0d954dc437221b985554090746ae401afb6b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "888006a76b426c12b8eae9124a8c5e4edf55ef1644d50a0f8201d088c149039d"
+        }
+      ],
+      "slash.config_usage": [
+        {
+          "source": "870a20fd9ad292d0d1c26bd1d482b9d15f3b2ac882099e565d566635fb59c4a8",
+          "translation": "d5c21777872bc10787a8df75e839abcd4242d3a451a0bfbbd990332f2d7aaed2",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_disabled": [
+        {
+          "source": "5569f099114e3933c20177dfeb4853fc847a9a4eb6d46c606e0503ba1c56ac02",
+          "translation": "7075a0589282c2c0fa6f26240f84b03141cf9c8aefc028fed9885de5bc97b109",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_invalid_arguments": [
+        {
+          "source": "5d0d1c7522fb31c56dcf7e9e86efa4d798485528da29922f9b6dd4f39ca7e8c0",
+          "translation": "088ea2e14be3abde0618a873d42a62bf92baedbc093eda4a55ddf1b014fa4787",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_preference_invalid": [
+        {
+          "source": "f2620d25982070206a8c1cdb3e06836f9c0d51e209edb51c3566c327e86012b3",
+          "translation": "039e0a716d3343e7925990f361fd6978bb21b98396f08643e72832f8846d2823",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_suspended": [
+        {
+          "source": "a3e44fe0731c16b509e2ad7af56326485e19a8471d8a47b6bf6e1bb13864aee7",
+          "translation": "f1fa8f007ec491a7122de66296df2ec07d9d65b3bab7e554397ac05eb5cf3277",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_usage": [
+        {
+          "source": "731120f51c118f481963729f8150f4cc4ecccc92163ed00c73531f0b90db0979",
+          "translation": "8d20c355b601f1fd90473f9c4fad044a98b89aaedc1e4186b8b298b12c255041",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.unavailable": [
+        {
+          "source": "726fe66df899bc7f3cbc55d7ddd3e6ee661f504a0aca10d3bfb6b4b355989be7",
+          "translation": "9ba5cd1ce6ad49a47f16aeb9c6b58148fe01ecd13a009f7930d559b34bd5f72e",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.fallback": [
+        {
+          "source": "9548ecab921ebd2799f9efa5d8cec5052cb4761ba55588a9dd534336c18e7390",
+          "translation": "61c8ba3d76418009429a3518bb7ba6a07da2880a5b7d22d692536b0011eeab4c",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "ui.hints.page": [
+        {
+          "source": "9d3ea1d283e00ffe6f4d1d8955699b8729ef2c5056069ae7c7a4f10e3bef97c9",
+          "translation": "51e432ffd27442ac2463f9870ef2f0f12bbcf82a605cc40d40c482ce82e99d32",
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
@@ -47199,6 +49015,13 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        },
+        {
+          "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+          "translation": "61ec976adadeee22efeadfff16929060a89fa5698033bd876bf4a6d655e3f22c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
         }
       ],
       "diagnosis.output": [
@@ -47682,6 +49505,168 @@
         {
           "source": "a0e8dad9e72e5eac6026fe217bd39ff6359de7c4208d7adf3d1763507a923609",
           "translation": "09f725209f4b3f7e8af6b7080c2e10520e8dd9cb687fa30a2a04489b57c22451",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "diagnose.error.size": [
+        {
+          "source": "0968ba4b729d7a36c921e49d5bec43247fcb9fac0cb16f37c60d5c2af2cc5a18",
+          "translation": "453bef85d283cd5702c20dec4d958923d57b5a5c12a879f7034a39736365f2ef",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "doctor.doctor.no_supported_interactive_launcher_is_installed_install": [
+        {
+          "source": "481022d0764b425251d4e338f9d557c3a5039fb8da5df5ab39eab67b33c40f3c",
+          "translation": "25a92dc3c67c77135d181bb3c695d1a6315e8c12fe55751d1dd5940109e36ae2",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_disabled": [
+        {
+          "source": "562880c6630aaea731b368a1d32467143b62a09c84f14b4d3e6ec4fbe64d96fe",
+          "translation": "001ff54a1ab7ce36267d234a23173d57e3029b3a71fb7125aa2ba85870df6977",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_enabled": [
+        {
+          "source": "e4646874107c7f0e8541bcbd02f0618319fad4e3fc067fe3cd5643c1b6662bb9",
+          "translation": "07ae7fff61839fa45314e4504f038b870bd39419bb6a60b9627f5d0660f8f2f3",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "install.external_suspended": [
+        {
+          "source": "43696dc847ec8dc10978063cab48a5f5d8651bceb1c7031de047a247e92dba19",
+          "translation": "8d06dece1afbcd2a38325a107ee5295e65aeda6bb1918456d5b87c33ed09570b",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "native.hooks.register.open_the_experimental_in_session_client_tui": [
+        {
+          "source": "04a523288ea09928c9c92e8cdd4e6e7c81d98f868c7a97c49f4a7e4a8f094a9b",
+          "translation": "d2e4e64c8d956a48c70867a972b71a3318bf48871962fbb40be55a616b56ea2b",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "recovery.pending": [
+        {
+          "source": "e43a3d158ff9bb873033112b362d54c4a195b7f2897fd16e26b3cff9c58c2710",
+          "translation": "435bdd18c66a885f81105bbcf678f994494b9dc19ceec65afaf4c06470fed2d1",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "runtime.doctor.native.native_session_loading_unverified_restart_in_a": [
+        {
+          "source": "468887a561f66916ce7406d4164baa55e82f1f04ebc67964f11e11f011a09221",
+          "translation": "3cab90f085f13c5fc37458e3c83c4b8db4dc2865bceef05f7d96968c49bc4a8a",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "shortcuts.host-preferences-pending": [
+        {
+          "source": "97a6a7c091a1c9b10f693ff5e1930361e40c6ff39fbe4b2bd84842d0295bf71c",
+          "translation": "b529bb7a56a4c07c0684e3372fdf0d954dc437221b985554090746ae401afb6b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "888006a76b426c12b8eae9124a8c5e4edf55ef1644d50a0f8201d088c149039d"
+        }
+      ],
+      "slash.config_usage": [
+        {
+          "source": "870a20fd9ad292d0d1c26bd1d482b9d15f3b2ac882099e565d566635fb59c4a8",
+          "translation": "d5c21777872bc10787a8df75e839abcd4242d3a451a0bfbbd990332f2d7aaed2",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_disabled": [
+        {
+          "source": "5569f099114e3933c20177dfeb4853fc847a9a4eb6d46c606e0503ba1c56ac02",
+          "translation": "826ce36fdbdf1f4f2d47cf4e54081c24a2047927701fa3303c61d23b009fd465",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_invalid_arguments": [
+        {
+          "source": "5d0d1c7522fb31c56dcf7e9e86efa4d798485528da29922f9b6dd4f39ca7e8c0",
+          "translation": "845a68e9b4a41a0bf9dd5c823821c6c4eb9911d341c8a11c43430683f191a372",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_preference_invalid": [
+        {
+          "source": "f2620d25982070206a8c1cdb3e06836f9c0d51e209edb51c3566c327e86012b3",
+          "translation": "cf9346a188b6ee22bde3863d40c8691d3db082916edc1d2b1549248c883637de",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_suspended": [
+        {
+          "source": "a3e44fe0731c16b509e2ad7af56326485e19a8471d8a47b6bf6e1bb13864aee7",
+          "translation": "eb8f4aa50f94f137abe0a3d1a77fdcf7e5a8eca20a958cecc5e8037aa93a2ff2",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.tui_usage": [
+        {
+          "source": "731120f51c118f481963729f8150f4cc4ecccc92163ed00c73531f0b90db0979",
+          "translation": "8d20c355b601f1fd90473f9c4fad044a98b89aaedc1e4186b8b298b12c255041",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "slash.unavailable": [
+        {
+          "source": "726fe66df899bc7f3cbc55d7ddd3e6ee661f504a0aca10d3bfb6b4b355989be7",
+          "translation": "874d3f92a7d0cd86f45db1d3b02d4cf3cbb97645fb41e42b0e8883cea07f6e34",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.fallback": [
+        {
+          "source": "9548ecab921ebd2799f9efa5d8cec5052cb4761ba55588a9dd534336c18e7390",
+          "translation": "61c8ba3d76418009429a3518bb7ba6a07da2880a5b7d22d692536b0011eeab4c",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "ui.hints.page": [
+        {
+          "source": "9d3ea1d283e00ffe6f4d1d8955699b8729ef2c5056069ae7c7a4f10e3bef97c9",
+          "translation": "51e432ffd27442ac2463f9870ef2f0f12bbcf82a605cc40d40c482ce82e99d32",
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
@@ -48481,6 +50466,13 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        },
+        {
+          "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+          "translation": "942b244bf97553ff94f4df8658d29dc45f4ef77565b2ded070c8f3e9f519ee7a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
         }
       ],
       "diagnosis.output": [
@@ -48964,6 +50956,168 @@
         {
           "source": "a0e8dad9e72e5eac6026fe217bd39ff6359de7c4208d7adf3d1763507a923609",
           "translation": "4ff744c32e86c0a2c96c10251d268dd10573a4e2915b573f1594e2e088c00010",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "diagnose.error.size": [
+        {
+          "source": "0968ba4b729d7a36c921e49d5bec43247fcb9fac0cb16f37c60d5c2af2cc5a18",
+          "translation": "ffc7b60f5562bf12d8e2b9aa9b41e43f133905a293266b287edd45d33355a3a9",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "doctor.doctor.no_supported_interactive_launcher_is_installed_install": [
+        {
+          "source": "481022d0764b425251d4e338f9d557c3a5039fb8da5df5ab39eab67b33c40f3c",
+          "translation": "188acfc478821158f9112c5b81d4b41cf2b5c1a4ae6ba18577778744254c40bb",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_disabled": [
+        {
+          "source": "562880c6630aaea731b368a1d32467143b62a09c84f14b4d3e6ec4fbe64d96fe",
+          "translation": "a8cd59d334a83e2e2cd6afc56062e47d186548ec4ce6d79c4b32bd0128f461e5",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_enabled": [
+        {
+          "source": "e4646874107c7f0e8541bcbd02f0618319fad4e3fc067fe3cd5643c1b6662bb9",
+          "translation": "b3ab543651f163e890b3ac4bead3c7a633e25d9b3e429ff80b3aaa80949e24f0",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_suspended": [
+        {
+          "source": "43696dc847ec8dc10978063cab48a5f5d8651bceb1c7031de047a247e92dba19",
+          "translation": "ede106715bf4c94630ac65b47f972189a63ae6f932767bfb7f21374be428bed8",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "native.hooks.register.open_the_experimental_in_session_client_tui": [
+        {
+          "source": "04a523288ea09928c9c92e8cdd4e6e7c81d98f868c7a97c49f4a7e4a8f094a9b",
+          "translation": "04eb981bc6b5992b91d5bbd01e60a8a4029481b3dd47df3aa789f6af4719019b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "recovery.pending": [
+        {
+          "source": "e43a3d158ff9bb873033112b362d54c4a195b7f2897fd16e26b3cff9c58c2710",
+          "translation": "fe5bc7cbc81869562af0d9761cd2ebc3613169b9fd4a0357afb2f5bc0c60c9c5",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "runtime.doctor.native.native_session_loading_unverified_restart_in_a": [
+        {
+          "source": "468887a561f66916ce7406d4164baa55e82f1f04ebc67964f11e11f011a09221",
+          "translation": "659adbc107c8e55c86f3a5b2450d341f18f007294189f942711cb52eaedf6da4",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "shortcuts.host-preferences-pending": [
+        {
+          "source": "97a6a7c091a1c9b10f693ff5e1930361e40c6ff39fbe4b2bd84842d0295bf71c",
+          "translation": "84d8c2a9215367965e63f826b1667c75c4071effe2ee4bb60bb7cf9ab4ad9315",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4ff97b0a8de3ada125548158772ea8eed3a42968671489e736561394640f1f24"
+        }
+      ],
+      "slash.config_usage": [
+        {
+          "source": "870a20fd9ad292d0d1c26bd1d482b9d15f3b2ac882099e565d566635fb59c4a8",
+          "translation": "4234605263da2a1959a8180119f7dbf994fd45d28b1dd6a074cb22c7fe82ace5",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_disabled": [
+        {
+          "source": "5569f099114e3933c20177dfeb4853fc847a9a4eb6d46c606e0503ba1c56ac02",
+          "translation": "146428763ad3f52b93ab618e90d4139ac37683c262241edf2ab2b15a26689c75",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_invalid_arguments": [
+        {
+          "source": "5d0d1c7522fb31c56dcf7e9e86efa4d798485528da29922f9b6dd4f39ca7e8c0",
+          "translation": "9c6c8150f5f4517e50f58b5582e884ac6f480208e84bdde5a7d263f826c2ba6b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_preference_invalid": [
+        {
+          "source": "f2620d25982070206a8c1cdb3e06836f9c0d51e209edb51c3566c327e86012b3",
+          "translation": "1f64fd4a2cc2aeacb10fd8cad4f8ea61590df50418764559d848a57c5450ae27",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_suspended": [
+        {
+          "source": "a3e44fe0731c16b509e2ad7af56326485e19a8471d8a47b6bf6e1bb13864aee7",
+          "translation": "881ea75bf70fd8a1dc8065a18f9e612addef9706613b309286416182d1ea896e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_usage": [
+        {
+          "source": "731120f51c118f481963729f8150f4cc4ecccc92163ed00c73531f0b90db0979",
+          "translation": "d0ffa883a2d07dad40e67a957a38b443b335fa6e56aeaab7ffef2552c76ac145",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.unavailable": [
+        {
+          "source": "726fe66df899bc7f3cbc55d7ddd3e6ee661f504a0aca10d3bfb6b4b355989be7",
+          "translation": "8fc185cc883b95cd5bfe96479554926e6c46abd09f1d516033493e24f92ca807",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.fallback": [
+        {
+          "source": "9548ecab921ebd2799f9efa5d8cec5052cb4761ba55588a9dd534336c18e7390",
+          "translation": "c52ec295fd6ba0051ca1e26957c0ef79690d990bf0bec836549ee1ee969dca20",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "ui.hints.page": [
+        {
+          "source": "9d3ea1d283e00ffe6f4d1d8955699b8729ef2c5056069ae7c7a4f10e3bef97c9",
+          "translation": "eeaa7bfffd676be54fca3945c2c2d4f8d18672db5a9c5b2cb4441a82e62c85f4",
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
@@ -49763,6 +51917,13 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        },
+        {
+          "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+          "translation": "160174e46b9f1fd0f31c4cff9a5753fbf8679c2f323a15af8eb424409e114b3b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
         }
       ],
       "diagnosis.output": [
@@ -50246,6 +52407,168 @@
         {
           "source": "a0e8dad9e72e5eac6026fe217bd39ff6359de7c4208d7adf3d1763507a923609",
           "translation": "a2785a754a255beddf790e3e3243320abf2f317c22260faddf45966a196f49d4",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "diagnose.error.size": [
+        {
+          "source": "0968ba4b729d7a36c921e49d5bec43247fcb9fac0cb16f37c60d5c2af2cc5a18",
+          "translation": "fe04e71af753a301b9c474f1f218c46f60c1793d3fad76b719e263e8051bab33",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "doctor.doctor.no_supported_interactive_launcher_is_installed_install": [
+        {
+          "source": "481022d0764b425251d4e338f9d557c3a5039fb8da5df5ab39eab67b33c40f3c",
+          "translation": "820a92973816af70bc449b47d7ad1138dd8d7e20e8aeee0a21666f76b809d078",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_disabled": [
+        {
+          "source": "562880c6630aaea731b368a1d32467143b62a09c84f14b4d3e6ec4fbe64d96fe",
+          "translation": "0ca6889c11c5bae8eb337df31a932f3bf4c47ad6af7df5929089d39f422e37f2",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_enabled": [
+        {
+          "source": "e4646874107c7f0e8541bcbd02f0618319fad4e3fc067fe3cd5643c1b6662bb9",
+          "translation": "119f92782143212420762f627a1eccba7d83d50f4a6a30db16e8651e9063ba09",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_suspended": [
+        {
+          "source": "43696dc847ec8dc10978063cab48a5f5d8651bceb1c7031de047a247e92dba19",
+          "translation": "b1834839c94ec928365c412a2f6b356d6935020f9914eada645a2032a78757b0",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "native.hooks.register.open_the_experimental_in_session_client_tui": [
+        {
+          "source": "04a523288ea09928c9c92e8cdd4e6e7c81d98f868c7a97c49f4a7e4a8f094a9b",
+          "translation": "6cbd18016ab278b97c105815aabb78a36d1e5d626d8e67c47fcd17b4dc4bd45e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "recovery.pending": [
+        {
+          "source": "e43a3d158ff9bb873033112b362d54c4a195b7f2897fd16e26b3cff9c58c2710",
+          "translation": "934340677e58a4b0adc532e968ed4b8a6e2df70c78dc33b1a308505a79b04f55",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "runtime.doctor.native.native_session_loading_unverified_restart_in_a": [
+        {
+          "source": "468887a561f66916ce7406d4164baa55e82f1f04ebc67964f11e11f011a09221",
+          "translation": "d791f28ae730a382eed8bb48cf3b3e6620810cb7fe1dba678fed2da1139c6401",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "shortcuts.host-preferences-pending": [
+        {
+          "source": "97a6a7c091a1c9b10f693ff5e1930361e40c6ff39fbe4b2bd84842d0295bf71c",
+          "translation": "d37c40247dbe84744323fbe615043e5dabc40c1e9eca111ee1bbc21e874b4109",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4ff97b0a8de3ada125548158772ea8eed3a42968671489e736561394640f1f24"
+        }
+      ],
+      "slash.config_usage": [
+        {
+          "source": "870a20fd9ad292d0d1c26bd1d482b9d15f3b2ac882099e565d566635fb59c4a8",
+          "translation": "4234605263da2a1959a8180119f7dbf994fd45d28b1dd6a074cb22c7fe82ace5",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_disabled": [
+        {
+          "source": "5569f099114e3933c20177dfeb4853fc847a9a4eb6d46c606e0503ba1c56ac02",
+          "translation": "87c5f1f90b33aefdf76089771c1c344d3806d52dcf905a5ab08c23a2a0574f53",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_invalid_arguments": [
+        {
+          "source": "5d0d1c7522fb31c56dcf7e9e86efa4d798485528da29922f9b6dd4f39ca7e8c0",
+          "translation": "fbfd315ef987e2ffe7578eaf30c87e83026465f56a77f64657b86c5c59e00c53",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_preference_invalid": [
+        {
+          "source": "f2620d25982070206a8c1cdb3e06836f9c0d51e209edb51c3566c327e86012b3",
+          "translation": "0c075fe2c6d40ef82e4ea37ce525cf6504de482373155f61e10a68af87fb9d2f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_suspended": [
+        {
+          "source": "a3e44fe0731c16b509e2ad7af56326485e19a8471d8a47b6bf6e1bb13864aee7",
+          "translation": "a01980c7e5407f20c378a18abf2c725cb1eec7a5bcda7c257c1d11f5e843902b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_usage": [
+        {
+          "source": "731120f51c118f481963729f8150f4cc4ecccc92163ed00c73531f0b90db0979",
+          "translation": "d0ffa883a2d07dad40e67a957a38b443b335fa6e56aeaab7ffef2552c76ac145",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.unavailable": [
+        {
+          "source": "726fe66df899bc7f3cbc55d7ddd3e6ee661f504a0aca10d3bfb6b4b355989be7",
+          "translation": "e7d6897577b08cad2c5186db8b3652a91c035c23b27f66ae0c2cfeabe89a0f2c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.fallback": [
+        {
+          "source": "9548ecab921ebd2799f9efa5d8cec5052cb4761ba55588a9dd534336c18e7390",
+          "translation": "85f1ae78fb3e4ce9e70166279e07882164777b0e1f91ee563d1d74d55e58cfd6",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "ui.hints.page": [
+        {
+          "source": "9d3ea1d283e00ffe6f4d1d8955699b8729ef2c5056069ae7c7a4f10e3bef97c9",
+          "translation": "eeaa7bfffd676be54fca3945c2c2d4f8d18672db5a9c5b2cb4441a82e62c85f4",
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
@@ -51027,6 +53350,13 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        },
+        {
+          "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+          "translation": "9bf2453d8833c671f8267233e2615cc9e5e9a8f85ab244775bce89af63be5aa2",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
         }
       ],
       "diagnosis.output": [
@@ -51510,6 +53840,168 @@
         {
           "source": "a0e8dad9e72e5eac6026fe217bd39ff6359de7c4208d7adf3d1763507a923609",
           "translation": "ef6691545d2c5523efed00424407cb261aeb0037d165ca5792f7f8bac3381362",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "diagnose.error.size": [
+        {
+          "source": "0968ba4b729d7a36c921e49d5bec43247fcb9fac0cb16f37c60d5c2af2cc5a18",
+          "translation": "5e893f8dcf973394db782b151b766ca6f1897852030581d786a9e4e398580a38",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "doctor.doctor.no_supported_interactive_launcher_is_installed_install": [
+        {
+          "source": "481022d0764b425251d4e338f9d557c3a5039fb8da5df5ab39eab67b33c40f3c",
+          "translation": "96b0622a87f701e0ed1c94d2436b1625a5d496471ae543aad835b2b50d903cce",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_disabled": [
+        {
+          "source": "562880c6630aaea731b368a1d32467143b62a09c84f14b4d3e6ec4fbe64d96fe",
+          "translation": "32f3c0685011e015d4c1f497d9ab540415bbcae8f1151b44785c042d899a7691",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_enabled": [
+        {
+          "source": "e4646874107c7f0e8541bcbd02f0618319fad4e3fc067fe3cd5643c1b6662bb9",
+          "translation": "075d5b96b9212f04cb5b5abaf41d68a1a25638f874bb42158b158ddcc45db2b9",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_suspended": [
+        {
+          "source": "43696dc847ec8dc10978063cab48a5f5d8651bceb1c7031de047a247e92dba19",
+          "translation": "9349c311998cada189d08a86d312a5d925e1dc0ffb90adffd6370089bc8db2a0",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "native.hooks.register.open_the_experimental_in_session_client_tui": [
+        {
+          "source": "04a523288ea09928c9c92e8cdd4e6e7c81d98f868c7a97c49f4a7e4a8f094a9b",
+          "translation": "c55ef0f69fd01abb75f4143569822552ccb9b82cf99538f164cd8bba5ed0019a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "recovery.pending": [
+        {
+          "source": "e43a3d158ff9bb873033112b362d54c4a195b7f2897fd16e26b3cff9c58c2710",
+          "translation": "054451a986f66488cc1cac5e9368ac83685559659c7efdd2926df37db6a9dff5",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "runtime.doctor.native.native_session_loading_unverified_restart_in_a": [
+        {
+          "source": "468887a561f66916ce7406d4164baa55e82f1f04ebc67964f11e11f011a09221",
+          "translation": "8a6a1a678b94ec70522d8de729a43b92ccc64d17a5385de92b97ada411f23b38",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "shortcuts.host-preferences-pending": [
+        {
+          "source": "97a6a7c091a1c9b10f693ff5e1930361e40c6ff39fbe4b2bd84842d0295bf71c",
+          "translation": "5b4bbbec869e38548379840536474ec0358f7908d90052e2976c5ef38fffed64",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "2ba93021b4bf9c62da1db40195ddb4ac6c8676186da0df9e9a46bc33442ed822"
+        }
+      ],
+      "slash.config_usage": [
+        {
+          "source": "870a20fd9ad292d0d1c26bd1d482b9d15f3b2ac882099e565d566635fb59c4a8",
+          "translation": "1cdb459f70ceb6b05ddcceddf473ee54b449b80814f62b54cb2d735513400042",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_disabled": [
+        {
+          "source": "5569f099114e3933c20177dfeb4853fc847a9a4eb6d46c606e0503ba1c56ac02",
+          "translation": "7e0a9f48567fd2676a87bd7127939dea5b650a81e9a54b9636b4a06c21462cee",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_invalid_arguments": [
+        {
+          "source": "5d0d1c7522fb31c56dcf7e9e86efa4d798485528da29922f9b6dd4f39ca7e8c0",
+          "translation": "a90764702788082cc5ecc5066c9f215eecb3e2bfb5d4b441f62f62764df7b1c6",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_preference_invalid": [
+        {
+          "source": "f2620d25982070206a8c1cdb3e06836f9c0d51e209edb51c3566c327e86012b3",
+          "translation": "fd2256b400544140e925ea61443808935e740c1e160eb0449acfd12b7526db4d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_suspended": [
+        {
+          "source": "a3e44fe0731c16b509e2ad7af56326485e19a8471d8a47b6bf6e1bb13864aee7",
+          "translation": "94bcb7c210fb2a6a7e46697f333a66499aa7be68417942f5ba1a1a98f4256092",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_usage": [
+        {
+          "source": "731120f51c118f481963729f8150f4cc4ecccc92163ed00c73531f0b90db0979",
+          "translation": "8a88acfe2e6c3340c490c0d8e44c4e107637746dccc148c448e68c073e58a4ce",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.unavailable": [
+        {
+          "source": "726fe66df899bc7f3cbc55d7ddd3e6ee661f504a0aca10d3bfb6b4b355989be7",
+          "translation": "a5b444bb08e83f200c56bb8d254f1f8f42541c88615ccf74293a5ce79fdad0d8",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.fallback": [
+        {
+          "source": "9548ecab921ebd2799f9efa5d8cec5052cb4761ba55588a9dd534336c18e7390",
+          "translation": "264b07a31ca6218d78b9753abd14a9a7169f2821a4f3a09e5b77d85304f1560f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "ui.hints.page": [
+        {
+          "source": "9d3ea1d283e00ffe6f4d1d8955699b8729ef2c5056069ae7c7a4f10e3bef97c9",
+          "translation": "e45a825b2f9a31d0db51381bdca155bd1253d7c8c1ac41dfd2875da47a16b03e",
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
@@ -52291,6 +54783,13 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        },
+        {
+          "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+          "translation": "3a17b46b9fc6434e39b11d407983ce6e14446575e47548a73a116d4635b18b46",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
         }
       ],
       "diagnosis.output": [
@@ -52774,6 +55273,168 @@
         {
           "source": "a0e8dad9e72e5eac6026fe217bd39ff6359de7c4208d7adf3d1763507a923609",
           "translation": "58e9f8db6bc4cd3e6098c598952d4c2ba86de07334d8d50f0a11fad7023c02f4",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "diagnose.error.size": [
+        {
+          "source": "0968ba4b729d7a36c921e49d5bec43247fcb9fac0cb16f37c60d5c2af2cc5a18",
+          "translation": "9820a2642d2f43d7c052ff74bad18984e8a4dd1cc763fb5977b017ed24fc015a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "doctor.doctor.no_supported_interactive_launcher_is_installed_install": [
+        {
+          "source": "481022d0764b425251d4e338f9d557c3a5039fb8da5df5ab39eab67b33c40f3c",
+          "translation": "e0f88b6fb5f6f4e53dcc6402e13bf1f71e47bf9671c35d7fa86d81d903a51e28",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_disabled": [
+        {
+          "source": "562880c6630aaea731b368a1d32467143b62a09c84f14b4d3e6ec4fbe64d96fe",
+          "translation": "a0a2d3748da3ee20f63b536bdba0501db7dd620d11c21ee7e3cc4614a1c21b8c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_enabled": [
+        {
+          "source": "e4646874107c7f0e8541bcbd02f0618319fad4e3fc067fe3cd5643c1b6662bb9",
+          "translation": "7841a1320ce41e047df8cf15035de25009e085b63ed861ee31003fa49ffadb01",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_suspended": [
+        {
+          "source": "43696dc847ec8dc10978063cab48a5f5d8651bceb1c7031de047a247e92dba19",
+          "translation": "d6058d5ff2784c17f0fe609f69afe3953c9c209b6b22230dffa409d11569a9d7",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "native.hooks.register.open_the_experimental_in_session_client_tui": [
+        {
+          "source": "04a523288ea09928c9c92e8cdd4e6e7c81d98f868c7a97c49f4a7e4a8f094a9b",
+          "translation": "4298ba47596cbb717dae3990d8f0782cc72a1d28f01d109091dd173ddbdeada9",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "recovery.pending": [
+        {
+          "source": "e43a3d158ff9bb873033112b362d54c4a195b7f2897fd16e26b3cff9c58c2710",
+          "translation": "5912ae2b37783ebd4e04e9b80e0581c12a3110bda20dfcc2be724ded6d6fed85",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "runtime.doctor.native.native_session_loading_unverified_restart_in_a": [
+        {
+          "source": "468887a561f66916ce7406d4164baa55e82f1f04ebc67964f11e11f011a09221",
+          "translation": "49d85b12844a879347d7b7bc71cf4a0ba0ca55111a4de60951c2183adedf8929",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "shortcuts.host-preferences-pending": [
+        {
+          "source": "97a6a7c091a1c9b10f693ff5e1930361e40c6ff39fbe4b2bd84842d0295bf71c",
+          "translation": "041ade87d523e4f6f2227ad45f610fdbe86c4d2f43b61685de072118e58e39cd",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "2ba93021b4bf9c62da1db40195ddb4ac6c8676186da0df9e9a46bc33442ed822"
+        }
+      ],
+      "slash.config_usage": [
+        {
+          "source": "870a20fd9ad292d0d1c26bd1d482b9d15f3b2ac882099e565d566635fb59c4a8",
+          "translation": "2735fbaaa9b404fd84acb9a2cb574583e3655a05c89d780495b30bc998574bf6",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_disabled": [
+        {
+          "source": "5569f099114e3933c20177dfeb4853fc847a9a4eb6d46c606e0503ba1c56ac02",
+          "translation": "fc8a6d3e3f82ab59782abada930e82f921cece5cc5ab3754e886eae5eb9e9fb4",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_invalid_arguments": [
+        {
+          "source": "5d0d1c7522fb31c56dcf7e9e86efa4d798485528da29922f9b6dd4f39ca7e8c0",
+          "translation": "a7ff6bbd2fa8a8eeffe868b5dc14c079c2696d7dcdc7151af4eda09386b2c4a5",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_preference_invalid": [
+        {
+          "source": "f2620d25982070206a8c1cdb3e06836f9c0d51e209edb51c3566c327e86012b3",
+          "translation": "9db41234be08199f2fe32dbc1fb22bd94363ba9304d460566bde542c69011c2b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_suspended": [
+        {
+          "source": "a3e44fe0731c16b509e2ad7af56326485e19a8471d8a47b6bf6e1bb13864aee7",
+          "translation": "ddb5c65b183ec2184599159568d192b2568ffcc3aeff2c84d991db5014bf7130",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_usage": [
+        {
+          "source": "731120f51c118f481963729f8150f4cc4ecccc92163ed00c73531f0b90db0979",
+          "translation": "86bf970eb8655d9112fd136e7c25292574e430f5324d0e44431526b2c974fc3c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.unavailable": [
+        {
+          "source": "726fe66df899bc7f3cbc55d7ddd3e6ee661f504a0aca10d3bfb6b4b355989be7",
+          "translation": "1e6ad90c93a6bb6ed346cfaf45b54038d4aae9808009b6e25a598121eae0608a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.fallback": [
+        {
+          "source": "9548ecab921ebd2799f9efa5d8cec5052cb4761ba55588a9dd534336c18e7390",
+          "translation": "d4458667df2a81cbc683bb5e1ef0a33018e1093b4b0bc02c09ad99e59a486879",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "ui.hints.page": [
+        {
+          "source": "9d3ea1d283e00ffe6f4d1d8955699b8729ef2c5056069ae7c7a4f10e3bef97c9",
+          "translation": "3660315a9af3df255d8f19ab077e4797822b41488a0e2a04bc6af71213c23274",
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
@@ -53555,6 +56216,13 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        },
+        {
+          "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+          "translation": "1d19bc5bb1e5d0935581dd5bafa04aa47f88f33c13e9f1bdf49af54a5fd3e388",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
         }
       ],
       "diagnosis.output": [
@@ -54038,6 +56706,168 @@
         {
           "source": "a0e8dad9e72e5eac6026fe217bd39ff6359de7c4208d7adf3d1763507a923609",
           "translation": "37a8eec1ce19687d132fe29051dca629d164e2c4958ba141d5f4133a33f0688f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "diagnose.error.size": [
+        {
+          "source": "0968ba4b729d7a36c921e49d5bec43247fcb9fac0cb16f37c60d5c2af2cc5a18",
+          "translation": "5e8b6a53c0552e41f49c6338e545bcd40584c5d70724ee66b24cf4e4f141cae0",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "doctor.doctor.no_supported_interactive_launcher_is_installed_install": [
+        {
+          "source": "481022d0764b425251d4e338f9d557c3a5039fb8da5df5ab39eab67b33c40f3c",
+          "translation": "35d12728700ac91a73fd20772fb3562acd2639a16ac3b4fe93a668c17a1fbef3",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_disabled": [
+        {
+          "source": "562880c6630aaea731b368a1d32467143b62a09c84f14b4d3e6ec4fbe64d96fe",
+          "translation": "76a2e4ea65d40d04456d8e35e7a9ab31247008cd82de143385e7d996143d20fc",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_enabled": [
+        {
+          "source": "e4646874107c7f0e8541bcbd02f0618319fad4e3fc067fe3cd5643c1b6662bb9",
+          "translation": "862f850c7aeb45c4b1546bbd8080cb85dbfde4d84e2f35e03b862b099fe91b98",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_suspended": [
+        {
+          "source": "43696dc847ec8dc10978063cab48a5f5d8651bceb1c7031de047a247e92dba19",
+          "translation": "afcb5bda65e61302b9273f783758ca53ebe471aad9f75718899366e9678cd963",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "native.hooks.register.open_the_experimental_in_session_client_tui": [
+        {
+          "source": "04a523288ea09928c9c92e8cdd4e6e7c81d98f868c7a97c49f4a7e4a8f094a9b",
+          "translation": "48e6fc1742a92abfb733892e96fc518d968a19799c48077d11b9c01c7b80168f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "recovery.pending": [
+        {
+          "source": "e43a3d158ff9bb873033112b362d54c4a195b7f2897fd16e26b3cff9c58c2710",
+          "translation": "2d4939483c08ad260075495adca3225467240e7e83e705fc46e2833e4606dc71",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "runtime.doctor.native.native_session_loading_unverified_restart_in_a": [
+        {
+          "source": "468887a561f66916ce7406d4164baa55e82f1f04ebc67964f11e11f011a09221",
+          "translation": "6cb5603b3d8ef2b0e875c097008cfceb7f8120fb959319baacab7f3afae208da",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "shortcuts.host-preferences-pending": [
+        {
+          "source": "97a6a7c091a1c9b10f693ff5e1930361e40c6ff39fbe4b2bd84842d0295bf71c",
+          "translation": "5f8495e8e5cf7a98f05f7ef5c4e5d505c35fb4caef9e3a49097c455dab6fe2df",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "1ef8f6afa9666afff63201bc393e9cba6e94591bc2ddcf19ed1e93034655058f"
+        }
+      ],
+      "slash.config_usage": [
+        {
+          "source": "870a20fd9ad292d0d1c26bd1d482b9d15f3b2ac882099e565d566635fb59c4a8",
+          "translation": "267e7ee0399c2d25d376fcd620a74c06b98e732ed2b76ba91f566b7d4b41463b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_disabled": [
+        {
+          "source": "5569f099114e3933c20177dfeb4853fc847a9a4eb6d46c606e0503ba1c56ac02",
+          "translation": "d028d02f62dd998f4db828f6efa81c26aa718a5bdd0936156495f264c7c30021",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_invalid_arguments": [
+        {
+          "source": "5d0d1c7522fb31c56dcf7e9e86efa4d798485528da29922f9b6dd4f39ca7e8c0",
+          "translation": "86d47957989084f49329c2d3e5ebfcb3d96f26dc7f820ad38f8a96f2bb5b9644",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_preference_invalid": [
+        {
+          "source": "f2620d25982070206a8c1cdb3e06836f9c0d51e209edb51c3566c327e86012b3",
+          "translation": "b599873367ab36f9c236140bb4660d23f53890effdaee7704db891d64a49a429",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_suspended": [
+        {
+          "source": "a3e44fe0731c16b509e2ad7af56326485e19a8471d8a47b6bf6e1bb13864aee7",
+          "translation": "4fc0a1805cbe1722419a3efc811b202ff3b718d4003f249a3b33f0f18e1fca95",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_usage": [
+        {
+          "source": "731120f51c118f481963729f8150f4cc4ecccc92163ed00c73531f0b90db0979",
+          "translation": "f80bbcafb452b9080ac7cf2a84c2383c834f1521bcfdef82a0b0d889fd0b9b13",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.unavailable": [
+        {
+          "source": "726fe66df899bc7f3cbc55d7ddd3e6ee661f504a0aca10d3bfb6b4b355989be7",
+          "translation": "72c830601ac326785af0e05205fc3a3cb79c0a7f5fb578071734ab843f9fcc6a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.fallback": [
+        {
+          "source": "9548ecab921ebd2799f9efa5d8cec5052cb4761ba55588a9dd534336c18e7390",
+          "translation": "26caa23e9223df5179423c1ffc497607fcd956c67563b64cbe3d1f27b254ef9e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "ui.hints.page": [
+        {
+          "source": "9d3ea1d283e00ffe6f4d1d8955699b8729ef2c5056069ae7c7a4f10e3bef97c9",
+          "translation": "3abad564e1dbd72f9d8e3c6880190c4091faefe81732bee4373c3941303a524d",
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
@@ -54819,6 +57649,13 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        },
+        {
+          "source": "c877a87092f057047820dbdcdeecf687b00fece3ed34cc63d6424cb39c017b69",
+          "translation": "8fa01971625325eab1ce2b387b7c0068ac90c2513c431953fc7fcdbd4372766f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "84773a57d2a58487a3e1e94916a976028627536f9a35ff139507b77f90ef243c"
         }
       ],
       "diagnosis.output": [
@@ -55302,6 +58139,168 @@
         {
           "source": "a0e8dad9e72e5eac6026fe217bd39ff6359de7c4208d7adf3d1763507a923609",
           "translation": "fe7ef244bbd0c9164e7f59cd94f2759a83fbfa887eb1abe19309ad5ca4b0b2d4",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "diagnose.error.size": [
+        {
+          "source": "0968ba4b729d7a36c921e49d5bec43247fcb9fac0cb16f37c60d5c2af2cc5a18",
+          "translation": "32fd731135f16ad5a2d1095b964f7cbd8fecd53474d1a734a2401d0414358f33",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "doctor.doctor.no_supported_interactive_launcher_is_installed_install": [
+        {
+          "source": "481022d0764b425251d4e338f9d557c3a5039fb8da5df5ab39eab67b33c40f3c",
+          "translation": "86f145759dd594a38d1c2dc985f9ef15e4edf701e3f5c4e6cfb51dd23cdbe253",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_disabled": [
+        {
+          "source": "562880c6630aaea731b368a1d32467143b62a09c84f14b4d3e6ec4fbe64d96fe",
+          "translation": "ee0bd68043e2883f2edf2fd89abc84e64d52bc446772ae5b062032f713e377b8",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_enabled": [
+        {
+          "source": "e4646874107c7f0e8541bcbd02f0618319fad4e3fc067fe3cd5643c1b6662bb9",
+          "translation": "d9529c55621e0ad9342fbe82f7fd700ee7005ed6f9af6392d4669f3e5294e28d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "install.external_suspended": [
+        {
+          "source": "43696dc847ec8dc10978063cab48a5f5d8651bceb1c7031de047a247e92dba19",
+          "translation": "69ab7fd1c15f563dec7695913221e6a407f1388657f62b38cce256a80a4c1d96",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "native.hooks.register.open_the_experimental_in_session_client_tui": [
+        {
+          "source": "04a523288ea09928c9c92e8cdd4e6e7c81d98f868c7a97c49f4a7e4a8f094a9b",
+          "translation": "f69d52989e11af619388066318f903c9bde3a8c5c9b6cbb5efe4eed8e3888047",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "recovery.pending": [
+        {
+          "source": "e43a3d158ff9bb873033112b362d54c4a195b7f2897fd16e26b3cff9c58c2710",
+          "translation": "2ba9bf8b5b43cf75c3fb935b15a1e8ca8299a9ad782f81fa41dc566701c54cff",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "runtime.doctor.native.native_session_loading_unverified_restart_in_a": [
+        {
+          "source": "468887a561f66916ce7406d4164baa55e82f1f04ebc67964f11e11f011a09221",
+          "translation": "4b26eecb0e4f5131978d7af9e7d59047c3df14afbde22f86f6401544af4288b8",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "shortcuts.host-preferences-pending": [
+        {
+          "source": "97a6a7c091a1c9b10f693ff5e1930361e40c6ff39fbe4b2bd84842d0295bf71c",
+          "translation": "e2141f10c44d726a18f7a8edda44e584182fc04d63d679479bfc4849280b8456",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "1ef8f6afa9666afff63201bc393e9cba6e94591bc2ddcf19ed1e93034655058f"
+        }
+      ],
+      "slash.config_usage": [
+        {
+          "source": "870a20fd9ad292d0d1c26bd1d482b9d15f3b2ac882099e565d566635fb59c4a8",
+          "translation": "c8e9d6d74813a8ac123ea0d977ca13b7720bdb865edacb904fb79cf06f375a9f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_disabled": [
+        {
+          "source": "5569f099114e3933c20177dfeb4853fc847a9a4eb6d46c606e0503ba1c56ac02",
+          "translation": "c8eda8c857133978668852d854bc1357faca2ee8ef0f3d3f3bfd220d66c469a1",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_invalid_arguments": [
+        {
+          "source": "5d0d1c7522fb31c56dcf7e9e86efa4d798485528da29922f9b6dd4f39ca7e8c0",
+          "translation": "b4a5613537b15a7b70285306f706aca93015be173adacc9d2276c0fbcc195cc3",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_preference_invalid": [
+        {
+          "source": "f2620d25982070206a8c1cdb3e06836f9c0d51e209edb51c3566c327e86012b3",
+          "translation": "97061718524aac19be4c6d383a6ea75d79dc5d4c21089258c5577134087089bb",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_suspended": [
+        {
+          "source": "a3e44fe0731c16b509e2ad7af56326485e19a8471d8a47b6bf6e1bb13864aee7",
+          "translation": "4966ee397ef09b1d2cc06613c2f2dcdd7c4fd5eea18f65cd1dcef67bf20cc572",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.tui_usage": [
+        {
+          "source": "731120f51c118f481963729f8150f4cc4ecccc92163ed00c73531f0b90db0979",
+          "translation": "0648063d817efcd6be4a40edb14e5bfd2f0624dcaffc117fb9ce6be446644c54",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "slash.unavailable": [
+        {
+          "source": "726fe66df899bc7f3cbc55d7ddd3e6ee661f504a0aca10d3bfb6b4b355989be7",
+          "translation": "bd6059a79aaca7e6a9a2e84968640fb4484de2e185e6b36c935f174a0e9e1775",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.fallback": [
+        {
+          "source": "9548ecab921ebd2799f9efa5d8cec5052cb4761ba55588a9dd534336c18e7390",
+          "translation": "43a880df981f8ed40d6cfd2184b2d1fe00934fdb229c63ace35f5d2a7469dd8f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "ui.hints.page": [
+        {
+          "source": "9d3ea1d283e00ffe6f4d1d8955699b8729ef2c5056069ae7c7a4f10e3bef97c9",
+          "translation": "2db15581e0922a9365fba7f67eb4bd929d3d341ba3c796debc3f67594eb6045c",
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"

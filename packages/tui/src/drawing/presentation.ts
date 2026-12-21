@@ -1,6 +1,7 @@
 /** External-editor labels and values; editable text remains canonical. */
 import type { CatalogItem } from '@fbincon/statusline-core/contracts/ui';
 import { fieldMessage, itemDecorationValue } from '@fbincon/statusline-core/editor/forms';
+import { settingGroupKey } from '@fbincon/statusline-core/editor/settings';
 import { packageTitle } from '@fbincon/statusline-core/editor/package-view';
 import { colorsTitle } from '@fbincon/statusline-core/editor/color-manager';
 import { changesTitle } from '@fbincon/statusline-core/editor/change-review';
@@ -15,8 +16,7 @@ import { t, renderMessage, LANGUAGE_NAMES, type Language } from '@fbincon/status
 import type { State, Row } from '../state.js';
 import { taskRefreshInterval } from '../report-refresh.js';
 
-export const groupKey = (group: string): string =>
-    'groups.' + group.toLowerCase().replaceAll(' / ', '.').replaceAll(' ', '-');
+export const groupKey = settingGroupKey;
 
 export function itemExample(item: CatalogItem, language: Language): string {
     return item.examples.length ? t('ui.drawing.item_example', language, { examples: item.examples.join(' · ') }) : '';
@@ -28,6 +28,7 @@ export function taskReportStatus(view: TaskViewer): string {
 }
 
 export function fieldLabel(row: Row, state: State): string {
+    if (row.labelKey) return t(row.labelKey, state.language, {}, row.label);
     if (/^(?:field|item|fit|break):/u.test(row.key)) {
         return renderMessage(fieldMessage(row, state), state.language);
     }

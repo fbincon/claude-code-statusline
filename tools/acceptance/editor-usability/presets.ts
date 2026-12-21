@@ -7,6 +7,7 @@ import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import type { ApplyResult, DisplayDraft, Draft, ReadResult, ProfileCollection, TransferResult } from '@fbincon/statusline-core/contracts/ui';
 import { GRADIENT_PRESETS } from '@fbincon/statusline-core/editor/gradients';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
+import { selectSetting } from './navigation.js';
 import { back, down, end, enter, pageDown, snapshot, up, type EditorJourney } from './terminal.js';
 import type { EditorRequest } from './transport.js';
 
@@ -15,13 +16,8 @@ const quick = '\x10', backspace = '\x7f', left = '\x1b[D', right = '\x1b[C';
 const tr = (j: EditorJourney, key: string, params: Record<string, unknown> = {}) => t(key, j.language, params);
 
 export async function openPresetSettings(journey: EditorJourney): Promise<void> {
-    const label = t(journey.external ? 'settings.quick-setup' : 'native.settings.quick-setup', journey.language);
-    const focused = () => journey.selected(label) || journey.selected(t('quick.title', journey.language));
     await journey.key(journey.external ? '\t\t\t' : '4', 'open editor settings');
-    await journey.key(end, 'start near preset settings');
-    for (let index = 0; index < 32 && !focused(); index++)
-        await journey.key(up, 'move toward ' + label);
-    await journey.until(focused, 'focus the unified preset setting');
+    await selectSetting(journey, tr(journey, 'settings.quick-setup'), tr(journey, 'quick.title'));
     await journey.key(enter, 'open the unified preset setting');
 }
 

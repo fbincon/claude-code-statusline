@@ -66,6 +66,7 @@ export function dimensions(columns: number, rows: number, footerRows = 2, fullBo
     showDetails,
     footerRows,
     itemCapacity: Math.max(1, bodyRows - 1 - Number(tableHeading) - Number(showSummary) - Number(showDetails)),
+    categoryCapacity: Math.max(1, bodyRows - 1),
     formHeight: Math.max(1, bodyRows - Number(tableHeading) - Number(showSummary)),
     available: columns >= MIN_COLUMNS && rows >= MIN_ROWS,
   };

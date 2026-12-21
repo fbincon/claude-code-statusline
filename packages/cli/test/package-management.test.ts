@@ -17,6 +17,11 @@ import { assertConfiguration, CONFIG_FILES, configurationBytes, configurationCom
 import { AGENT_ROW_ROUTE_FILE } from '../src/integration/agent-row-paths.js';
 import { idleRoute } from '../src/integration/agent-row-state.js';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
+import { shellQuote } from '@fbincon/statusline-platform/terminal/launchers';
+import { t as translate, type Language } from '@fbincon/statusline-core/i18n/messages';
+import { BINDING_FILE } from '../src/integration/ownership.js';
+import { NATIVE, OWNER } from '../src/integration/model.js';
+import { main } from '../src/main.js';
 function product(prefix: string, version: string) {
     const root = globalPackageRoot(prefix);
     fs.mkdirSync(root, { recursive: true });
@@ -66,6 +71,49 @@ test('script mutations require exact version, prefix and yes; help and legacy re
     assert(managementRequest(['--language', 'ja', 'recover', '--package']));
     assert(!managementRequest(['recover', '--dry-run']));
     assert(!managementRequest(['update', '--help']));
+});
+test('ordinary recovery reports handoff to the verified package prefix and keeps the pending work', async t => {
+    const f = fixture(t), before = productIdentity(f.layout.root, f.prefix)!;
+    const operation = startOperation(f.configDir, f.prefix, '3.9.0', f.layout.registry, before, 'update');
+    operation.integrated = true;
+    operation.stage = 'integrating';
+    saveOperation(operation);
+    f.write(BINDING_FILE, {
+        owner: OWNER, schema_version: 1, backend_version: before.version,
+        launch: { executable: process.execPath, args: [before.entry] },
+        refresh_disabled: [NATIVE.name],
+    });
+    removeTree(before.entry);
+    assert(!fs.existsSync(before.entry));
+    const paths = [pendingPath(f.prefix), operationPath(operation), join(f.configDir, BINDING_FILE)];
+    const snapshot = () => paths.map(path => ({ bytes: fs.readFileSync(path), mode: fs.statSync(path).mode }));
+    const original = snapshot(), untouched = join(f.temporary, 'other configuration');
+    const quote = process.platform === 'win32' ? (path: string) => "'" + path.replaceAll("'", "''") + "'" : shellQuote;
+    let output = '', stderr = '';
+    const run = async (language: Language, command: string, ...flags: string[]) => {
+        output = stderr = '';
+        return main(['--language', language, command, '--config-dir', f.configDir, ...flags], {
+            configDir: untouched, hostVersion: () => [2, 1, 258],
+            stdout: value => { output += value; }, stderr: value => { stderr += value; },
+        });
+    };
+    for (const language of ['en', 'zh-CN'] as const) {
+        for (const dryRun of [true, false]) {
+            assert.equal(await run(language, 'recover', ...(dryRun ? ['--dry-run'] : [])), 0, stderr);
+            const suffix = `recover --package --prefix ${quote(f.prefix)} --config-dir ${quote(f.configDir)}`;
+            const waiting = translate('recovery.package_pending', language, { id: NATIVE.name, command: '' });
+            assert(waiting.includes(NATIVE.name), waiting);
+            assert(output.startsWith(waiting) && output.trimEnd().endsWith(suffix), output);
+            assert.equal(stderr, '');
+            assert.deepEqual(snapshot(), original);
+        }
+        assert.equal(await run(language, 'doctor'), 1, stderr);
+        const pending = output.split('\n').find(line => line.startsWith('[ERROR]') && line.includes('restore-disabled'));
+        assert(pending && pending.includes(NATIVE.name), output);
+        assert(pending.endsWith(`recover --config-dir ${quote(f.configDir)} --dry-run`), output);
+        assert.deepEqual(snapshot(), original);
+        assert(!fs.existsSync(untouched));
+    }
 });
 test('check, preview, refusal and unknown prerelease channels never mutate installation or configuration', async (t) => {
     const f = fixture(t);

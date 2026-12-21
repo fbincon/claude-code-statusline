@@ -47,6 +47,8 @@ Powerline composes visible blocks after fitting, counts padding/boundaries and r
 
 `packages/core/src/config/instances.ts` owns identity, legacy mapping and pure instance edits. CLI configuration services apply those rules through existing ownership/revision transactions. `packages/core/src/rendering/components.ts` shares main/subagent fitting, including text and one flexible spacer per applicable row. Observations are reused within a frame while copies format independently. Native generated modules reuse the same pure rules. [Composition](../COMPOSITION.md) · [Shared contracts](contracts.md).
 
+Ordinary subagent rows use the same separator rules to measure fitting candidates and paint the fitted components. The renderer chooses neighboring units after filtering empty output and handles each side of a spacer independently. Test ordinary, repeated-instance, explicit-group and adaptive paths against the same rules. Command callbacks, AgentRow batches, previews and input diagnosis all use this renderer. [Subagent renderer](../../packages/core/src/rendering/subagents.ts) · [Separator rules](../reference/cli.md#separators-and-semantic-groups)
+
 ## TypeScript development renderer
 
 The production TypeScript entry supports `render` (UTF-8 JSON stdin, main rows on stdout) and the legacy `render-subagents` command (one compact NDJSON record per accepted ID). Both accept a UTF-8 BOM, quietly ignore invalid input and use defaults for invalid display configuration. `CLAUDE_CONFIG_DIR` selects the configuration directory for these two forms. Main content budgets `COLUMNS - 2`, with a 118-cell fallback and a two-cell minimum. The current editor protocol returns semantic spans for both scopes, applying host padding only to the main preview.

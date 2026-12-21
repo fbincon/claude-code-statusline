@@ -1,4 +1,5 @@
 import { VERSION } from '@fbincon/statusline-core/release';
+import { EDITOR_OUTCOME_MESSAGES, EDITOR_SAVE_UNCONFIRMED, isEditorOutcome, isConfirmedEditorSave } from '@fbincon/statusline-core/terminal/editor-result';
 import { fileURLToPath } from 'node:url';
 import { object } from '@fbincon/statusline-core/runtime/values';
 import { trim } from '@fbincon/statusline-core/runtime/transcript';
@@ -13,57 +14,71 @@ import { createStorage } from '../config/storage.js';
 import { loadFeature } from '../config/backend-preferences.js';
 import { readPreferences } from '../config/preferences.js';
 import { executeConfig, parseSlashArguments } from '../config/commands.js';
-import { ArgumentError } from '../config/arguments.js';
+import { ArgumentError, CONFIG_ACTIONS } from '../config/arguments.js';
 import { configDirectory, renderInput } from '../rendering/main.js';
 import { localizedError } from '../errors.js';
 import { UNAVAILABLE_MESSAGE } from './editor.js';
+import { cliCommandHint } from './command-hint.js';
 import { runtimeContext } from '../runtime/context.js';
 import { TaskService } from '../runtime/tasks/service.js';
 import { lifecycleId } from '@fbincon/statusline-core/runtime/tasks/model';
 const cut = (value: string, length: number) => [...value].slice(0, length).join('');
-export function safeErrorReason(message: unknown): string | LocalizedText {
+const defaultConfigure = (process.platform === 'win32' ? 'claude-statusline.cmd' : 'claude-statusline') + ' configure';
+export function safeErrorReason(message: unknown, configure = defaultConfigure): string | LocalizedText {
     if (typeof message !== 'string')
         return 'Interactive status line configuration failed.';
     if (message === UNAVAILABLE_MESSAGE)
-        return text('slash.unavailable');
+        return text('slash.unavailable', { configure });
     return cut(message.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/u).map(trim).find(Boolean) ?? 'Interactive status line configuration failed.', 500);
 }
-export function experimentalReason(result: unknown): string | LocalizedText {
+export function experimentalReason(result: unknown, configure = defaultConfigure): string | LocalizedText {
     const row = object(result) ? result : {}, outcome = row.outcome;
-    const fixed: Record<string, string> = { 'already-current': 'ui.session.status_line_configuration_already_current', cancelled: 'ui.session.status_line_configuration_unchanged', interrupted: 'ui.session.interactive_status_line_configuration_interrupted_no_changes', 'timed-out': 'ui.session.interactive_status_line_configuration_timed_out_no' };
-    if (outcome === 'updated' && typeof row.message === 'string')
-        return cut(row.message, 2000);
-    return typeof outcome === 'string' && Object.hasOwn(fixed, outcome) ? text(fixed[outcome]!) : safeErrorReason(row.message);
+    if (isEditorOutcome(outcome)) {
+        const saved = isConfirmedEditorSave(outcome);
+        if (!saved && row.save_unconfirmed === true)
+            return text(EDITOR_SAVE_UNCONFIRMED);
+        if (saved && typeof row.message === 'string')
+            return cut(row.message, 2000);
+        // Legacy results do not distinguish known and unknown save outcomes.
+        if (outcome !== 'updated' && outcome !== 'error')
+            return text(EDITOR_OUTCOME_MESSAGES[outcome]);
+    }
+    return safeErrorReason(row.message, configure);
 }
 export async function handlePayload(data: unknown, environment: CliEnvironment = {}): Promise<string | null> {
     if (!object(data) || data.hook_event_name !== 'UserPromptExpansion' || data.expansion_type !== 'slash_command' || !['statusline-config', 'statusline-configure'].includes(data.command_name as string))
         return null;
     const configDir = configDirectory(environment.configDir), io = createStorage(environment.now);
     const decision = (reason: string | LocalizedText) => pythonJson({ decision: 'block', reason: renderMessage(reason, readPreferences(configDir, io).ui_language) }, { ensureAscii: false, compact: true });
-    const commandArgs = data.command_args ?? '', experimental = data.command_name === 'statusline-configure';
+    const commandArgs = data.command_args ?? '', external = data.command_name === 'statusline-configure';
     if (typeof commandArgs !== 'string')
-        return decision(text(experimental ? 'slash.tui_invalid_arguments' : 'slash.invalid_arguments'));
+        return decision(text(external ? 'slash.tui_invalid_arguments' : 'slash.invalid_arguments'));
     const args = trim(commandArgs);
-    if (!experimental && !args)
+    if (!external && !args)
         return null;
     if (['help', '--help', '-h'].includes(args))
-        return decision(text(experimental ? 'slash.tui_usage' : 'slash.config_usage'));
+        return decision(external ? text('slash.tui_usage') : text('slash.config_usage', { actions: CONFIG_ACTIONS.join(', ') }));
     const launch = () => environment.launch ?? { executable: process.execPath, args: [fileURLToPath(new URL('../entry.js', import.meta.url))] };
-    if (!experimental) {
+    if (!external) {
+        const language = readPreferences(configDir, io).ui_language;
         let message: string | LocalizedText;
         try {
             const parsed = parseSlashArguments(commandArgs), service = new ConfigurationService({ configDir, launch: launch(), hostVersion: environment.hostVersion ?? detectClaudeVersion }, io);
-            message = executeConfig(parsed, service, readPreferences(configDir, io).ui_language, environment.nextId);
+            message = executeConfig(parsed, service, language, environment.nextId);
         }
         catch (error) {
             if (!(error instanceof ConfigError || error instanceof ArgumentError))
                 throw error;
-            message = text('slash.config_unchanged', { detail: error instanceof ConfigError ? localizedError(error) : error.message });
+            // A failed write or rollback cannot establish that the original bytes survived.
+            if (error instanceof ConfigError && error.code === 'io_error') return decision(localizedError(error));
+            const detail = error instanceof ConfigError ? localizedError(error) : language === 'en' ? error.message : text(error.key, error.params);
+            message = text('slash.config_unchanged', { detail });
         }
         return decision(message);
     }
     if (args)
-        return decision(text('slash.tui_unsupported', { arguments: cut(args, 200) }));
+        return decision(text('slash.no_arguments', { usage: text('slash.tui_usage') }));
+    const hint = (...args: string[]) => cliCommandHint(launch(), ...args, '--config-dir', configDir);
     try {
         let enabled: boolean;
         try {
@@ -72,15 +87,22 @@ export async function handlePayload(data: unknown, environment: CliEnvironment =
         catch (error) {
             if (!(error instanceof ConfigError))
                 throw error;
-            return decision(text('slash.tui_preference_invalid', { detail: localizedError(error) }));
+            const notice = error.key === 'errors.features.cannot_read' ? 'slash.tui_preference_unreadable'
+                : error.key === 'errors.features.unsupported_feature_configuration_schema_in' ? 'slash.tui_preference_unsupported'
+                    : 'slash.tui_preference_invalid';
+            return decision(text(notice, {
+                detail: localizedError(error), doctor: hint('doctor'), enable: hint('install', '--experimental-slash-tui'),
+            }));
         }
         if (!enabled)
-            return decision(text('slash.tui_disabled'));
-        if (!atLeast((environment.hostVersion ?? detectClaudeVersion)(), [2, 1, 258]))
-            return decision(text('slash.tui_suspended'));
+            return decision(text('slash.tui_disabled', { enable: hint('install', '--experimental-slash-tui'), configure: hint('configure') }));
+        const version = (environment.hostVersion ?? detectClaudeVersion)();
+        if (!atLeast(version, [2, 1, 258]))
+            return decision(version === null ? text('slash.tui_host_unknown', { doctor: hint('doctor'), configure: hint('configure') })
+                : text('slash.tui_suspended', { install: hint('install') }));
         const editor = environment.editor ?? (await import('./launcher.js')).launchEditor;
         const result = await editor({ configDir, backend: launch(), cwd: data.cwd });
-        return decision(experimentalReason(result));
+        return decision(experimentalReason(result, result.message === UNAVAILABLE_MESSAGE ? hint('configure') : undefined));
     }
     catch (error) {
         return decision(safeErrorReason('Interactive status line configuration failed: ' + errorDescription(error)));

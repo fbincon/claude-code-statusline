@@ -38,8 +38,9 @@ function editorScenarios(surface: EditorSurface, legacyNativeAliases = false) {
     copy.push('Ctrl+D');
     remove.push('Ctrl+X');
   }
+  const draftHistory = { undo, redo: ['Ctrl+R'] };
   const draft: Defaults = {
-    history: ['Ctrl+T'], undo, redo: ['Ctrl+R'],
+    history: ['Ctrl+T'], ...draftHistory,
     diagnose: ['Ctrl+L'], groups: ['Ctrl+B'], sources: ['Ctrl+Y'], ...preview,
   };
   const pageTools: Defaults = { profiles: ['Ctrl+O'], 'quick-setup': ['Ctrl+P'] };
@@ -62,7 +63,10 @@ function editorScenarios(surface: EditorSurface, legacyNativeAliases = false) {
       'toggle-item': ['Enter', 'Space'],
       'move-left': ['Left'], 'move-right': ['Right'],
     }, pageKeys),
-    picker: scenario({ ...chrome, ...listSelection, ...(native ? { 'close-picker': ['Q'] } : {}) }, ['Enter', 'Space', 'Left', 'Right', ...pageKeys]),
+    picker: scenario({
+      ...chrome, ...listSelection, ...(native ? { 'close-picker': ['Q'] } : {}),
+      ...(!legacyNativeAliases ? draftHistory : {}),
+    }, ['Enter', 'Space', 'Left', 'Right', ...pageKeys]),
     detail: scenario({ ...root, ...(native ? { 'item-details': ['Ctrl+E'] } : {}) }, formKeys),
     layout: scenario({ ...root, ...pageTools }, formKeys),
     settings: scenario({ ...root, ...pageTools, ...(native ? { 'show-host-preferences': ['H'] } : {}) }, formKeys),
@@ -160,17 +164,33 @@ export function isBindingMap(value: unknown): value is ShortcutBindings {
   return bindingMap(value, canAssignKey);
 }
 
-function effectiveKeys(defaults: Defaults, bindings: ShortcutBindings, action: ShortcutAction): readonly string[] {
+function configuredKeys(defaults: Defaults, bindings: ShortcutBindings, action: ShortcutAction): readonly string[] {
   const keys = defaults[action], custom = bindings[action];
   if (!keys) return [];
+  if (custom === undefined) return keys;
+  return action === 'close' && keys.includes('Esc') ? [custom, 'Esc'] : [custom];
+}
+
+const pickerHistoryAlternatives = ['Ctrl+T', 'Ctrl+N', 'Ctrl+W', 'Ctrl+V', 'Ctrl+P', 'Ctrl+O', 'Ctrl+L', 'Ctrl+B', 'Ctrl+Y', 'Ctrl+E', 'Ctrl+F'];
+
+function effectiveKeys(defaults: Defaults, bindings: ShortcutBindings, action: ShortcutAction): readonly string[] {
+  const keys = configuredKeys(defaults, bindings, action);
+  if (!keys.length) return keys;
   // Previously these actions had disjoint contexts. Retain any saved Apply key
   // and use a free paging key in the color picker only.
   if (action === 'preview-row' && defaults['apply-color']) {
     const apply = bindings['apply-color'] ?? defaults['apply-color'][0];
-    if ((custom ?? keys[0]) === apply) return [apply === keys[0] ? 'Ctrl+P' : keys[0]!];
+    const preset = defaults[action]![0]!;
+    if (keys[0] === apply) return [apply === preset ? 'Ctrl+P' : preset];
   }
-  if (custom === undefined) return keys;
-  return action === 'close' && keys.includes('Esc') ? [custom, 'Esc'] : [custom];
+  // A pre-existing catalog Back key takes precedence in that catalog only.
+  if ((action === 'undo' || action === 'redo') && keys[0] === configuredKeys(defaults, bindings, 'close-picker')[0]) {
+    const used = new Set((Object.keys(defaults) as ShortcutAction[])
+      .filter(other => other !== action).flatMap(other => configuredKeys(defaults, bindings, other)));
+    const available = [...defaults[action]!, ...pickerHistoryAlternatives].find(key => !used.has(key));
+    if (available) return [available];
+  }
+  return keys;
 }
 
 export interface ShortcutConflict {

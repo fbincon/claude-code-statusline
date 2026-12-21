@@ -15,7 +15,9 @@ import { previewRows as agentPreview, renderPayload } from '@fbincon/statusline-
 import { displayWidth, strip } from '@fbincon/statusline-core/rendering/layout';
 import { baseEnvironment, presentation } from '../src/rendering/environment.js';
 import { installContext } from '../src/integration/install.js';
+import { renderSkill } from '../src/integration/resources.js';
 import { inspectSetup, applySetup, setupConnection } from '../src/integration/setup-service.js';
+import { setLanguage } from '../src/config/preferences.js';
 import { createStorage, jsonBytes } from '../src/config/storage.js';
 import { recover } from '../src/recovery/service.js';
 import { observeTransactions } from '../src/recovery/journal.js';
@@ -109,6 +111,25 @@ test('setup saves before integration, verifies resources, and can be repeated wi
     assert.equal(repeat.error,null);assert.equal(repeat.saved!.changed,false);assert.deepEqual(fs.readFileSync(join(f.config,'settings.json')),settings);
     assert.equal(JSON.parse(fs.readFileSync(join(f.config,'claude-statusline-native.json'),'utf8')).native_editor,false);
     assert(!fs.existsSync(join(f.config,'claude-statusline-runtime.json')));
+});
+test('setup installs the menu in the UI language selected after opening setup', t => {
+    const f = fixture(t);
+    const path = join(f.config, 'skills', 'statusline-config', 'SKILL.md');
+    const beforeSave = inspectSetup(f.context);
+    setLanguage(f.config, 'zh-CN', f.context.io);
+    const displayOnly = applySetup(f.context, beforeSave, beforeSave.draft!, false);
+    assert.equal(displayOnly.error, null);
+    assert.equal(fs.existsSync(path), false);
+
+    setLanguage(f.config, 'en', f.context.io);
+    const beforeInstall = inspectSetup(f.context);
+    setLanguage(f.config, 'zh-CN', f.context.io);
+    const integrated = applySetup(f.context, beforeInstall, beforeInstall.draft!, true);
+    assert.equal(integrated.error, null);
+    assert.equal(integrated.stage, 'verified');
+    const installed = fs.readFileSync(path);
+    assert.deepEqual(installed, renderSkill(f.context.launch, false, 'zh-CN'));
+    assert.notDeepEqual(installed, renderSkill(f.context.launch));
 });
 test('foreign integration allows display-only save and protects profile bindings and original host bytes', t => {
     const f=fixture(t), settings=Buffer.from('{"statusLine":{"type":"command","command":"other-renderer"},"theme":"light"}\n');

@@ -141,9 +141,18 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             }
             if (command === 'recover') {
                 const { recover } = await import('./recovery/service.js');
+                const { cliCommandHint } = await import('./integration/command-hint.js');
                 const result = recover(context, options.dryRun);
                 if (!result.transactions.length) stdout(t('recovery.none', language) + '\n');
-                for (const transaction of result.transactions) stdout(t(options.dryRun ? 'recovery.preview' : 'recovery.result', language, transaction) + '\n');
+                for (const transaction of result.transactions) {
+                    const message = transaction.packagePrefix
+                        ? t('recovery.package_pending', language, {
+                            id: transaction.id,
+                            command: cliCommandHint(context.launch, 'recover', '--package', '--prefix', transaction.packagePrefix, '--config-dir', configDir),
+                        })
+                        : t(options.dryRun ? 'recovery.preview' : 'recovery.result', language, transaction);
+                    stdout(message + '\n');
+                }
                 return 0;
             }
             if (command === 'doctor') {

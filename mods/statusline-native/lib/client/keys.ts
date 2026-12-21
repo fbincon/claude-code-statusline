@@ -23,7 +23,7 @@ import { formRows, setFormValue } from './forms.ts';
 import { canEdit, preferenceChanged, preferenceForKey, specForSetting, validPreferenceValue } from '../preferences.ts';
 import { contentColumns, MIN_COLUMNS, MIN_ROWS } from '../../ui/layout.ts';
 import { editorLayout } from '../../ui/client/help.ts';
-import { formSelection, initialItemSetting, pageSelection, pickerInstanceSelection, searchHandoff } from '../editor/navigation.ts';
+import { formSelection, initialItemSetting, listSelection, pageSelection, searchHandoff } from '../editor/navigation.ts';
 import { acceptImport, importReviewCapacity, navigateReview, reviewShortcutContext } from '../editor/import-review.ts';
 import type { ShortcutEffect } from '../editor/shortcut-settings.ts';
 
@@ -135,12 +135,12 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
   const context = e.quick ? 'quick' : e.review ? reviewShortcutContext(e.review) : shortcutContext(view);
   const action = view.input ? null : e.shortcuts.action(context, event);
   if ((e.inDraftView || e.quick || e.review) && applyPreviewShortcut(e, action, view.preview)) return null;
+  if ((e.inDraftView || (available && context === 'picker')) && (action === 'undo' || action === 'redo')) {
+    if (e.saveState === 'idle') setMessage(view, 'message', stepDraftHistory(e, action === 'redo'));
+    return null;
+  }
   if (e.inDraftView) {
     if (action === 'history') { openChanges(e); return null; }
-    if (action === 'undo' || action === 'redo') {
-      if (e.saveState === 'idle') setMessage(view, 'message', stepDraftHistory(e, action === 'redo'));
-      return null;
-    }
     if (action === 'diagnose') { openDiagnosis(e); return null; }
     if (action === 'groups' && !view.uncertain) { openGroups(e); return null; }
     if (action === 'sources') { openSources(e); return 'sources'; }
@@ -197,14 +197,12 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
   }
   const input = view.input;
   if (input?.kind === 'category') {
+    if (!available || event.ctrl || event.meta) return null;
     view.message = '';
     const categories = e.categories(input.scope);
-    const index = categories.indexOf(input.selected);
     if (key === 'return') { e.chooseCategory(input.scope, input.selected); view.input = null; }
-    else if (key === 'up' || key === 'left') input.selected = categories[Math.max(0, index - 1)]!;
-    else if (key === 'down' || key === 'right') input.selected = categories[Math.min(categories.length - 1, index + 1)]!;
-    else if (key === 'home' || key === 'pageup') input.selected = categories[0]!;
-    else if (key === 'end' || key === 'pagedown') input.selected = categories.at(-1)!;
+    else input.selected = listSelection(categories, input.selected, editorLayout(view, columns, rows).categoryCapacity,
+      key === 'left' ? 'up' : key === 'right' ? 'down' : key);
     return null;
   }
   if (input?.kind === 'field' || input?.kind === 'path') {
@@ -275,7 +273,7 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     if (picker.instances) {
       if (available && !event.ctrl && !event.meta && ['up', 'down', 'pageup', 'pagedown', 'home', 'end'].includes(key)) {
         const candidates = e.pickerInstances(picker.scope).map(instance => instance.id);
-        const next = pickerInstanceSelection(candidates, picker.instances.selectedId, editorLayout(view, columns, rows).bodyRows, key);
+        const next = listSelection(candidates, picker.instances.selectedId, editorLayout(view, columns, rows).bodyRows, key);
         e.selectPickerInstance(picker.scope, next);
       }
       return null;
@@ -310,8 +308,12 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
   }
   if (action === 'apply-host-preferences') return 'applyPreferences';
   if (action === 'show-host-preferences') {
+    const focus = (view.settingFocus ??= {});
+    if (!e.advanced) focus.beforeHost = e.setting;
     e.advanced = !e.advanced;
-    e.setting = e.advanced ? settingRows(view).find(r => r.key.startsWith('host-'))!.key : 'colors';
+    const settings = settingRows(view);
+    e.setting = settings.find(row => e.advanced ? row.key.startsWith('host-') : row.key === focus.beforeHost)?.key ?? settings[0]!.key;
+    if (!e.advanced) delete focus.beforeHost;
     return null;
   }
   if (action === 'search') {
@@ -330,11 +332,13 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
   if (shortcut === 'k') return 'reconcile';
   const page = key === 'tab' ? cycleEditorPage(e.page, event.shift) : numberedPage;
   if (page) {
+    const focus = (view.settingFocus ??= {});
+    if (!e.detail && (e.page === 'layout' || e.page === 'settings')) focus[e.page] = e.setting;
     e.page = page;
     e.detail = null;
     if (page === 'layout' || page === 'settings') {
       const settings = settingRows(view);
-      e.setting = settings.find(row => row.key === e.setting)?.key ?? settings[0]!.key;
+      e.setting = settings.find(row => row.key === focus[page])?.key ?? settings[0]!.key;
     }
     return null;
   }

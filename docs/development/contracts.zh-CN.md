@@ -266,6 +266,8 @@ GitHub 自动刷新租约及观测身份包含实际分支和提交。每个适�
 
 `/statusline-configure` 将 `{configDir, backend: LaunchSpec, cwd}` 传入可注入的编辑器启动器。结果涵盖 updated、already-current、cancelled、interrupted、timed-out、error；识别出的命令始终阻止模型扩展，结果文字按 Unicode 字符数限长。集成选择原生终端启动器，将私有结果租约与父进程身份、后端 argv、配置及 nonce 绑定；等待配置锁后在锁内再次检查保存许可。测试同时覆盖隔离的真实 PTY、tmux 弹窗、Windows 控制台与注入启动器。
 
+保存已提交但编辑器无法确认结果时，终端会话通过私有结果文件和启动器把未确认状态传给 Hook。不能根据退出码、超时或本地化文字推断是否已写入。启动后收不到确认也需要核对。编辑器仍打开时使用只读的保存状态检查。退出后先重新打开原目标核对，再决定是否重新保存。
+
 配置帮助及参数诊断在显示前解析界面偏好，包括显式配置目录。`--` 之后的字面值不能触发帮助或重定向存储。机器 JSON 目录及输出语言选择独立于界面语言；人类文案例外在迁移对照器中逐字段精确登记。
 
 规范协议类型、目录与资源生成位于 `packages/core` 和 `tools/generation/resources.ts`。运行 `npm run generate` 重新生成，以 `npm run generate:check` 检查漂移。Python 声明与生成器作为冻结对照证据保留在 `archive/python`；不维护另一份目录，不手改生成的 Mod 类型。Mod 使用 `$.process.run` 参数数组与 JSON stdin；PATH 不合适时通过 `CLAUDE_STATUSLINE_NATIVE_EXECUTABLE` 指定后端绝对路径，存在 `CLAUDE_CONFIG_DIR` 时显式传递。不会进行 shell 插值。

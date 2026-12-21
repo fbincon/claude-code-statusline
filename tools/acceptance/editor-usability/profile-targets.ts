@@ -147,7 +147,7 @@ async function saveCopy(j: EditorJourney, name: string, expectedTarget: ConfigTa
     const request = j.requests().filter(row => row.operation === 'apply' && row.phase === 'request').at(-1);
     assert.deepEqual(request?.payload?.target, expectedTarget, 'The save request addresses the reviewed target');
     if (!j.external) {
-        const success = tr(j, 'native.hooks.register.tool_configuration_saved_later_statusline_refreshes_use_these').split(/[.。]/u)[0]!;
+        const success = tr(j, 'native.save.display_saved_to', { name }).split(/[.。]/u)[0]!;
         await j.until(screen => screen.includes(success) && !screen.includes(tr(j, 'native.ui.client.draw.configure_status_line') + ' *'),
             'Native has received and displayed the successful save for ' + name);
     }

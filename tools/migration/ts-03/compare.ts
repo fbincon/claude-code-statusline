@@ -66,6 +66,13 @@ const subagentPreviewChanges: Record<string, [unknown, unknown]> = {
   'preview-subagent-model/value/1': [agentModelStyle('haiku-4-5'), agentModelStyle('opus')],
   'preview-subagent-effort/value': [[agentModelStyle('high')], [agentModelStyle('high'), agentModelStyle('~high')]],
   'ui-preview/value/response/result/subagents/1/4/text': ['haiku-4-5', 'opus/~high'],
+  // Classic adopts group boundaries between the task, model, context and trailing task spans.
+  'ui-preview/value/response/result/subagents/0/3/text': [' · ', ' | '],
+  'ui-preview/value/response/result/subagents/0/5/text': [' · ', ' | '],
+  'ui-preview/value/response/result/subagents/0/7/text': [' · ', ' | '],
+  'ui-preview/value/response/result/subagents/1/3/text': [' · ', ' | '],
+  'ui-preview/value/response/result/subagents/1/5/text': [' · ', ' | '],
+  'ui-preview/value/response/result/subagents/1/7/text': [' · ', ' | '],
 };
 
 function subagentPreviewDifference(id: string, path: string, before: unknown, after: unknown): boolean {

@@ -369,7 +369,7 @@ test('the search field and essential list controls stay visible in every languag
                     const value = query.trimEnd() || t('ui.drawing.type_to_search', language);
                     assert.ok(field.startsWith(t('catalog.search.field', language) + ' [' + value), label);
                     assert.ok(field.includes(']'), label);
-                    assert.ok(field.includes('/ ' + t('ui.hints.edit', language)), label);
+                    assert.ok(field.includes('/ ' + t(query ? 'ui.hints.edit' : 'ui.hints.search', language)), label);
                     assert.ok(keys(17).includes('Tab'), label);
                     if (e.listContext(state.scope).selected) {
                         assert.ok(keys(17).includes('↑↓'), label);
@@ -474,15 +474,15 @@ test('list hints show active remaps while the catalog retains its own activation
     const output = plain(state, 64, 18);
     assert.match(output.at(-2)!, /^Z save · M\/Esc close · Ctrl\+P .+ · Ctrl\+C interrupt/u);
     assert.match(plain(state, 96, 24).at(-2)!, /^Z save and exit · M\/Esc close · Ctrl\+P /u);
-    assert.match(output.at(-1)!, /Tab page · ↑↓ select · T toggle/u);
-    assert.match(output[3]!, /\? edit/u);
+    assert.match(output.at(-1)!, /Tab tabs · ↑↓ select · T toggle/u);
+    assert.match(output[3]!, /\? search/u);
     assert.ok(output.some(row => row.includes('Ctrl+Q ')));
     assert.ok(output.some(row => /\bO(?: catalog|\/Ctrl\+D)/u.test(row)));
     assert.ok(!output.at(-1)!.includes('Enter/Space'));
     state.key({ key: 'o' });
     const catalog = plain(state, 80, 24);
     assert.match(catalog.at(-2)!, /^Enter\/Space disable · Ctrl\+G\/Esc back · Z save and exit/u);
-    assert.match(catalog[3]!, /\? edit/u);
+    assert.match(catalog[3]!, /\? search/u);
     assert.ok(catalog.some(row => row.includes('Ctrl+Q ')));
 });
 

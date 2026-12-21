@@ -6,12 +6,14 @@ import { quoteArgument } from '@fbincon/statusline-platform/commands';
 import { isLinkOrReparse } from '@fbincon/statusline-platform/files';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { BY_SCOPE } from '@fbincon/statusline-core/config/catalog';
-import { LANGUAGES, LANGUAGE_NAMES } from '@fbincon/statusline-core/i18n/registry';
+import { LANGUAGES, LANGUAGE_NAMES, type Language } from '@fbincon/statusline-core/i18n/registry';
+import { t } from '@fbincon/statusline-core/i18n/messages';
 import { THEME_IDS } from '@fbincon/statusline-core/editor/themes';
 import { jsonBytes } from '../config/storage.js';
 import { safeTarget } from './transaction.js';
 import { SKILL, EXTERNAL, VERSION, type ModSpec } from './model.js';
 const resourceRoot = fileURLToPath(new URL('../../../resources/', import.meta.url));
+const argumentHelp = /^<!-- statusline-argument-help:start -->\r?\n([\s\S]+?)^<!-- statusline-argument-help:end -->\r?\n(\r?\n)/mu;
 export const digest = (value: Buffer | string): string => createHash('sha256').update(value).digest('hex');
 export function wizardGroups(): string {
     const lines: string[] = [];
@@ -26,8 +28,15 @@ export function wizardGroups(): string {
     lines.push('   Use current enabled/position, format_options and excludes from the live listings. Catalog default_enabled is not the current selection.');
     return lines.join('\n');
 }
-export function renderSkill(launch: LaunchSpec, external = false): Buffer {
-    let template = fs.readFileSync(join(resourceRoot, external ? EXTERNAL : SKILL, 'SKILL.md'), 'utf8');
+function skillTemplate(external: boolean): string {
+    return fs.readFileSync(join(resourceRoot, external ? EXTERNAL : SKILL, 'SKILL.md'), 'utf8');
+}
+function renderedSkill(source: string, launch: LaunchSpec, external: boolean, legacy = false): string {
+    const help = argumentHelp.exec(source);
+    if (!help)
+        throw new Error('Invalid bundled skill argument help');
+    // Restore the exact previous body before expanding potentially literal launch paths.
+    let template = source.slice(0, help.index) + (legacy ? '' : help[1]! + help[2]!) + source.slice(help.index + help[0].length);
     const token = /__CLAUDE_STATUSLINE_([A-Z_]+)__/gu;
     if (template.replace(token, '').includes('__CLAUDE_STATUSLINE_') || external && template.includes('__CLAUDE_STATUSLINE_'))
         throw new Error('Unresolved bundled skill placeholder');
@@ -47,7 +56,44 @@ export function renderSkill(launch: LaunchSpec, external = false): Buffer {
             return replacements[key as keyof typeof replacements];
         });
     }
-    return Buffer.from(template);
+    return template;
+}
+
+function withMenuDescription(template: string, describe: (english: string) => string): Buffer {
+    const header = /^(---\r?\nname: [^\r\n]+\r?\ndescription: )([^\r\n]+)(?=\r?\n)/u.exec(template);
+    if (!header)
+        throw new Error('Invalid bundled skill description');
+    return Buffer.from(header[1]! + describe(header[2]!) + template.slice(header[0].length));
+}
+
+function localizedSkill(template: string, external: boolean, language: Language): Buffer {
+    return withMenuDescription(template, english => {
+        const description = t(external ? 'slash.tui_description' : 'slash.config_description', language, {}, english);
+        if (description === english)
+            return english;
+        // Quote a translated description as one YAML string without changing the header structure.
+        return JSON.stringify(description).replace(/[\u0085\u2028\u2029]/gu, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+    });
+}
+
+export function renderSkill(launch: LaunchSpec, external = false, language: Language = 'en'): Buffer {
+    return localizedSkill(renderedSkill(skillTemplate(external), launch, external), external, language);
+}
+
+/** Check complete installed bytes, including the executable, permission rules and fallback body. */
+export function skillMenuStatus(launch: LaunchSpec, external: boolean, language: Language, installed: Buffer | null): 'current' | 'refresh' | 'mismatch' {
+    if (installed === null)
+        return 'mismatch';
+    const source = skillTemplate(external);
+    const template = renderedSkill(source, launch, external);
+    if (installed.equals(localizedSkill(template, external, language)))
+        return 'current';
+    if (LANGUAGES.some(code => code !== language && installed.equals(localizedSkill(template, external, code))))
+        return 'refresh';
+    // Only the complete previous resource qualifies alongside current translations.
+    const legacy = external ? 'Open the local external terminal status line configuration editor.'
+        : 'Configure the installed claude-statusline display and Claude Code host settings.';
+    return installed.equals(withMenuDescription(renderedSkill(source, launch, external, true), () => legacy)) ? 'refresh' : 'mismatch';
 }
 export interface Inventory {
     schema_version: 1;

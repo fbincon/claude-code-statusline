@@ -6,6 +6,7 @@ import { sourcesControls } from '@fbincon/statusline-core/editor/source-manager'
 import { profileControls } from '@fbincon/statusline-core/editor/profile-manager';
 import { shortcutHint, type ShortcutAction } from '@fbincon/statusline-core/editor/shortcut-map';
 import { automaticRowBoundary, itemDecorationKind, itemDecorationNotice, layoutFormNotice } from '@fbincon/statusline-core/editor/forms';
+import { settingActionKey } from '@fbincon/statusline-core/editor/settings';
 import { inspectItemKey } from '@fbincon/statusline-core/editor/component-detail';
 import { colorControls, colorResultNotice, isColorResult } from '@fbincon/statusline-core/editor/color-manager';
 import { hintLine } from '@fbincon/statusline-core/editor/hints';
@@ -243,7 +244,7 @@ function pageFooter(state: State): EditorFooter {
     if (state.input?.kind === 'category') {
         return {
             actions: [hint('Enter', 'accept'), hint('Ctrl+G/Esc', 'cancel')],
-            help: [hint('↑↓', 'select'), hint('Home/End', 'select')],
+            help: [hint('↑↓', 'select'), hint('PgUp/PgDn', 'page'), hint('Home/End', 'select')],
         };
     }
     if (state.input?.kind === 'search') {
@@ -252,8 +253,8 @@ function pageFooter(state: State): EditorFooter {
             actions: [hint('↑↓', 'select'), ['Tab', t('catalog.search.results', state.language)], hint('Ctrl+G/Esc', 'cancel')],
             help: [
                 ...(details ? [hint(details, e.adding ? 'details' : 'item_format', 'format')] : []),
-                hint('Enter', 'accept'), hint('Ctrl+U', 'clear'), hint('←→ Home/End', 'move_cursor'),
-                hint('PgUp/PgDn', 'select'), hint('Backspace/Delete', 'delete'),
+                hint('Enter', 'keep_filter'), hint('Ctrl+U', 'clear'), hint('←→ Home/End', 'move_cursor'),
+                hint('PgUp/PgDn', 'page'), hint('Backspace/Delete', 'delete'),
             ],
         };
     }
@@ -276,13 +277,15 @@ function pageFooter(state: State): EditorFooter {
         const actions = [hint('Ctrl+G/Esc', 'back'), saveAndExit('picker')];
         if (action) actions.unshift(hint('Enter/Space', labels[action], action === 'choose-instance' ? 'choose' : undefined));
         const primaryActions = actions.length - 1;
+        const history = [hint(keys.hint('picker', 'undo'), 'undo'), hint(keys.hint('picker', 'redo'), 'redo')];
+        const navigation = [hint('↑↓', 'select'), ...history, hint('PgUp/PgDn', 'page')];
         if (e.picker?.instances) return {
             actions, primaryActions,
-            help: [hint('↑↓', 'select'), hint('PgUp/PgDn', 'page'), hint('Home/End', 'select')],
+            help: [...navigation, hint('Home/End', 'select')],
         };
         return {
             actions, primaryActions,
-            help: [...(action ? [hint('↑↓', 'select')] : []),
+            help: [...(action ? navigation : history),
                 hint(keys.hint('picker', 'category'), 'category'), hint('Ctrl+U', 'clear'),
                 ...(action ? [hint(keys.hint('picker', 'item-details'), 'details')] : [])],
         };
@@ -299,36 +302,36 @@ function pageFooter(state: State): EditorFooter {
     actions.push([keys.hint(context, 'undo', 'redo'), t('history.undo_redo', state.language)]);
     if (!retry) actions.push([keys.hint(context, 'history'), t('history.title', state.language)]);
     actions.push([keys.hint(context, 'preview-scenario', 'preview-width', 'preview-row'),t('preview.controls',state.language)]);
+    const page = hint('PgUp/PgDn', 'page');
     if (e.detail) {
         const kind = itemDecorationKind(e.setting);
         const control = kind === 'preset' ? [hint('←→/Enter', 'switch_preset')] : kind === 'custom' ? [hint('Enter', 'edit')] : [hint('←→', 'adjust'), hint('Enter', 'edit')];
-        return { actions, primaryActions, help: [hint('↑↓', 'select'), ...control, hint('Ctrl+G', 'back')] };
+        return { actions, primaryActions, help: [hint('↑↓', 'select'), ...control, hint('Ctrl+G', 'back'), page] };
     }
     if (state.form) {
         const row = state.selectedRow();
-        if (row.key === 'quick-setup') return { actions, primaryActions, help: [
-            ['Enter', t('quick.title', state.language), t('ui.hints.quick_setup', state.language)],
-            hint('Tab', 'page'), hint('↑↓', 'select'),
-        ] };
-        const activate = row.kind === 'boolean' ? 'toggle' : row.kind === 'choice' && !row.form ? 'adjust' : 'edit';
         if (automaticRowBoundary(state)) return { actions, primaryActions, help: [
-            ['Enter', t('ui.hints.review_layout', state.language)], ...inspect, hint('↑↓', 'select'), hint('Tab', 'page'),
+            ['Enter', t('ui.hints.review_layout', state.language)], ...inspect, hint('↑↓', 'select'), hint('Tab', 'tabs'), page,
         ] };
-        const help = [...inspect, hint('Tab', 'page'), hint('↑↓', 'select'), hint('Enter', activate)];
+        const activate = row.action ?? (row.kind === 'boolean' ? 'toggle' : row.kind === 'choice' && !row.form ? 'adjust' : 'edit');
+        const activation: Hint = ['Enter', t(settingActionKey(activate), state.language)];
+        const help = [...inspect, hint('Tab', 'tabs'), hint('↑↓', 'select', 'choose'), activation];
         if (context === 'refresh-settings') help.push([
             keys.hint(context, 'event-refresh'), t('shortcuts.action.event-refresh', state.language), t('values.event', state.language),
         ]);
-        help.push(hint('←→', 'adjust'));
+        if (row.adjustable !== false) help.push(hint('←→', activate === 'toggle' && row.action ? 'toggle' : 'adjust'));
+        help.push(page);
         return { actions, primaryActions, help };
     }
     const filtered = e.filtered(state.scope), selected = e.listContext(state.scope).selected;
-    const help: Hint[] = [hint('Tab', 'page')];
+    const help: Hint[] = [hint('Tab', 'tabs')];
     if (selected) {
         const select = t('ui.hints.select', state.language);
         const toggle = t('ui.hints.toggle', state.language);
         help.push(['↑↓', select, clip(select, 8)], [keys.aliases(context, 'toggle-item'), toggle, clip(toggle, 8)]);
     }
     if (filtered) help.push(hint('Ctrl+G', 'clear_filters', 'clear_filters_short'));
+    if (selected) help.push(page);
     help.push(hint(keys.hint(context, 'category'), 'category'));
     if (selected) {
         help.push(hint(keys.hint(context, 'add-item', 'copy-item', 'remove-item'), 'add_copy_remove', 'add_copy_remove_short'));
@@ -357,7 +360,7 @@ export function catalogSearchRow(state: State, width: number, visibleHelp: reado
     const categoryName = tr('catalog.categories.' + category);
     const categoryKey = keys.hint(context, 'category');
     const shortCategory = clip(categoryName, 8);
-    const edit: Hint = [keys.hint(context, 'search'), tr('ui.hints.edit')];
+    const edit: Hint = [keys.hint(context, 'search'), tr(search ? 'ui.hints.edit' : 'ui.hints.search')];
     const controls: Hint[] = [[categoryKey, categoryName, shortCategory]];
     const visible = new Set(visibleHelp.filter(span => span.bold).map(span => span.text));
     if (e.adding) {

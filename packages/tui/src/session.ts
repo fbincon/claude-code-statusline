@@ -11,6 +11,7 @@ import type { Operation, ResultFor, PackageControl } from '@fbincon/statusline-c
 import { createReview } from '@fbincon/statusline-core/editor/import-review';
 import { text, t, renderMessage, type Language } from '@fbincon/statusline-core/i18n/messages';
 import type { Key } from '@fbincon/statusline-core/terminal/key';
+import { EDITOR_OUTCOME_MESSAGES, EDITOR_SAVE_UNCONFIRMED, type EditorOutcome } from '@fbincon/statusline-core/terminal/editor-result';
 import { terminal, type TerminalOptions } from '@fbincon/statusline-platform/terminal/session';
 import { BackendError } from '@fbincon/statusline-core/editor/backend';
 import { copyDraft, isSaveConflict, sharedHostSaved } from '@fbincon/statusline-core/editor/draft';
@@ -31,14 +32,11 @@ export interface Backend {
     request<O extends Operation>(operation: O, payload?: unknown): ResultFor<O> | Promise<ResultFor<O>>;
     observe?<O extends ObserveOperation>(operation: O, payload: unknown, signal: AbortSignal, control?: PackageControl): Promise<ResultFor<O>>;
 }
-export interface Outcome {
-    outcome: 'updated' | 'already-current' | 'cancelled' | 'interrupted' | 'timed-out' | 'error';
-    exit_code: number;
-    message: string;
-}
+export type Outcome = EditorOutcome;
 export const outcome = (kind: Outcome['outcome'], language: Language, exit_code = 0, detail?: string): Outcome => ({
-    outcome: kind, exit_code, message: detail ?? t({ updated: 'ui.session.status_line_configuration_updated', 'already-current': 'ui.session.status_line_configuration_already_current', cancelled: 'ui.session.status_line_configuration_unchanged', interrupted: 'ui.session.interactive_status_line_configuration_interrupted_no_changes', 'timed-out': 'ui.session.interactive_status_line_configuration_timed_out_no', error: 'ui.session.cannot_initialize_terminal_for_configure' }[kind], language),
+    outcome: kind, exit_code, message: detail ?? t(EDITOR_OUTCOME_MESSAGES[kind], language),
 });
+const SIGNAL_EXIT_CODES: Partial<Record<NodeJS.Signals, number>> = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129, SIGBREAK: 131 };
 export function colorCapacity(env: NodeJS.ProcessEnv = process.env): number {
     return colorCapability({environment:env,platform:process.platform,tty:true,windowsVT:false}).colors;
 }
@@ -158,6 +156,12 @@ export class Session {
             apply();
         } catch (error) { target.failed(error); }
     }
+    private exitResult(kind: Exclude<Outcome['outcome'], 'updated' | 'already-current'>, code = 0, detail?: string): Outcome {
+        const { editor, language } = this.state;
+        if (editor.saveState === 'idle')
+            return outcome(kind, language, code, detail);
+        return { ...outcome(kind, language, code, t(EDITOR_SAVE_UNCONFIRMED, language)), save_unconfirmed: true };
+    }
     async key(key: Key, columns = 80, rows = 24, refresh?: ForegroundRefresh, redraw?: () => Promise<void>): Promise<'save' | Outcome | null> {
         const state = this.state, e = state.editor;
         const effect = state.key(key, columns, rows);
@@ -165,7 +169,7 @@ export class Session {
         const hasTransferInput = () => state.editor === e && state.input === transferInput;
         if (effect === 'save' && !e.profileDecision) return 'save';
         if (effect === 'cancel' || effect === 'interrupt')
-            return outcome(effect === 'cancel' ? 'cancelled' : 'interrupted', state.language, effect === 'interrupt' ? 130 : 0, e.saveState !== 'idle' ? t('editor.save_unknown', state.language, { check: 'Ctrl+K' }) : undefined);
+            return effect === 'cancel' ? this.exitResult('cancelled') : this.exitResult('interrupted', 130);
         try {
             if (effect === 'save') {
                 this.guard(); await chooseProfileSaveTarget(e, this.backend); return null;
@@ -307,6 +311,25 @@ export class Session {
         return value;
     }
     async run(options: TerminalOptions = {}, colors?: number): Promise<Outcome> {
+        let result: Outcome | undefined;
+        try {
+            result = await this.runTerminal(options, colors);
+            return result;
+        } finally {
+            const { editor } = this.state;
+            try {
+                if (editor.packages) await closePackage(editor.packages, this.backend);
+                if (!editor.packageLocked) {
+                    try { await closeSources(editor, this.backend); }
+                    finally { await closeSourceDraft(editor, this.backend); }
+                }
+            } catch (error) {
+                // A failed detach must preserve a reported unknown save and the original exit code.
+                if (!result?.save_unconfirmed) throw error;
+            }
+        }
+    }
+    private async runTerminal(options: TerminalOptions, colors?: number): Promise<Outcome> {
         const output = options.output ?? process.stdout;
         let selectedColors = colors ?? 16;
         if (!this.state.editor.quick) await this.preview(output.columns || 80, output.rows || 24);
@@ -338,21 +361,21 @@ export class Session {
                     }
                 },
                 guard: () => {if(!this.state.editor.packageLocked)this.guard();},
-                interrupted: signal => outcome('interrupted', this.state.language, ({ SIGINT: 130, SIGTERM: 143, SIGHUP: 129, SIGBREAK: 131 } as Partial<Record<NodeJS.Signals, number>>)[signal] ?? 130, this.state.editor.saveState !== 'idle' ? t('editor.save_unknown', this.state.language, { check: 'Ctrl+K' }) : undefined),
-                timeout: () => outcome('timed-out', this.state.language, 0, this.state.editor.saveState !== 'idle' ? t('editor.save_unknown', this.state.language, { check: 'Ctrl+K' }) : undefined),
+                interrupted: signal => this.exitResult('interrupted', SIGNAL_EXIT_CODES[signal] ?? 130),
+                timeout: () => this.exitResult('timed-out'),
             }, options);
             if (result !== 'save')
                 return result;
             if (options.deadline !== undefined && (options.now ?? (() => performance.now()))() >= options.deadline)
-                return outcome('timed-out', this.state.language);
+                return this.exitResult('timed-out');
             return await this.save();
         }
         catch (error) {
             if (error instanceof EditorRevoked)
-                return outcome('interrupted', this.state.language, 130);
+                return this.exitResult('interrupted', 130);
             this.failure(error);
             if(this.state.editor.explanation) this.state.editor.explanation.error=this.state.message;
-            return outcome('error', this.state.language, 2, this.state.message);
-        } finally { if(this.state.editor.packages)await closePackage(this.state.editor.packages,this.backend); if(!this.state.editor.packageLocked){await closeSources(this.state.editor,this.backend); await closeSourceDraft(this.state.editor,this.backend);} }
+            return this.exitResult('error', 2, this.state.message);
+        }
     }
 }

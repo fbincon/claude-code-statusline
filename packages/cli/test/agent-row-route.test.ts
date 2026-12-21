@@ -391,6 +391,32 @@ test('retained terminal bodies are reused only for the verified request and conf
     assert.deepEqual(await batch({ reuse: initial.reuse }), { protocol: 1, mode: 'pass', rows: [] });
 });
 
+test('retained terminal rows repaint when the saved separator style changes', async t => {
+    const f = fixture(t, false), columns = 20;
+    const display = agentConfig(['name', 'model'], {}, { separator_style: 'classic' });
+    f.io.write(f.displayPath, jsonBytes(display));
+    assert.equal(agentRowReady(f.dir, f.identity, f.prove()), 'mod');
+    const request = { ...f.identity, protocol: 1, columns, tasks: [
+        { id: 'a', name: 'Alpha', model: 'claude-sonnet-5', status: 'completed', _row_columns: columns },
+    ] };
+    const batch = async (reuse?: string) => JSON.parse(await agentRowCommand(
+        ['--agent-row-batch', '--config-dir', f.dir], undefined, () => JSON.stringify({ ...request, reuse })));
+    const classic = await batch();
+    assert.equal(classic.mode, 'mod');
+    assert.deepEqual(classic.rows, [{ id: 'a', body: 'Alpha | sonnet-5' }]);
+    assert.match(classic.reuse, /^[a-f0-9]{64}$/u);
+
+    f.io.write(f.displayPath, jsonBytes({ ...display, separator_style: 'compact' }));
+    const compact = await batch(classic.reuse);
+    assert.equal(compact.mode, 'mod');
+    assert.equal(compact.unchanged, undefined);
+    assert.deepEqual(compact.rows, [{ id: 'a', body: 'Alpha · sonnet-5' }]);
+    assert.match(compact.reuse, /^[a-f0-9]{64}$/u);
+    assert.notEqual(compact.reuse, classic.reuse);
+    assert.deepEqual(await batch(compact.reuse),
+        { protocol: 1, mode: 'mod', rows: [], reuse: compact.reuse, unchanged: true });
+});
+
 test('verified batches refuse a session receipt revoked while the display snapshot is read', async t => {
     const f = fixture(t, false), evidence = join(f.dir, AGENT_ROW_EVIDENCE_FILE);
     f.io.write(f.displayPath, jsonBytes(agentConfig(['name'])));

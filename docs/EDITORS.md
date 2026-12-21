@@ -8,6 +8,7 @@ Use the terminal editor or in-session Client to edit the same display configurat
 
 - [Open an editor](#open-an-editor)
 - [Pages and navigation](#pages-and-navigation)
+- [Settings groups](#settings-groups)
 - [Keyboard controls](#keyboard-controls)
 - [Customize keyboard shortcuts](#customize-keyboard-shortcuts)
 - [Text input](#text-input)
@@ -28,7 +29,7 @@ Use the terminal editor or in-session Client to edit the same display configurat
 | `/statusline-configure` | Supported terminal launched from Claude | Claude Code 2.1.258+ and enabled external integration; same terminal editor conditions |
 | `/statusline-configure-native` | Client pane inside the current Claude session | Claude Code 2.1.287+, enabled native integration and loaded matching resources; minimum Client body 32×12 |
 
-On Windows, run `claude-statusline.cmd configure` in a terminal. The external launcher uses tmux or GNOME Terminal on Linux, tmux or Terminal.app on macOS, and a new system console on Windows. When no supported launcher is available, run `configure` directly. The slash-launched editor cancels without saving after 30 minutes. Standalone `configure` has no automatic timeout. Save, cancellation and errors return a short result to the original conversation. The slash command `/statusline-configure` accepts `help`, `-h` and `--help`, rejecting other arguments; the standalone `claude-statusline configure` command does not accept `help`. A terminal below the minimum size waits for resizing and still permits cancellation.
+On Windows, run `claude-statusline.cmd configure` in a terminal. The external launcher uses tmux or GNOME Terminal on Linux, tmux or Terminal.app on macOS, and a new system console on Windows. When no supported launcher is available, run `configure` directly. The slash-launched editor times out after 30 minutes. A timeout does not submit the draft. Standalone `configure` has no automatic timeout. Save, cancellation and errors return a short result to the original conversation. The slash command `/statusline-configure` accepts `help`, `-h` and `--help`, rejecting other arguments; the standalone `claude-statusline configure` command does not accept `help`. A terminal below the minimum size waits for resizing and still permits cancellation.
 
 After integration changes, restart Claude Code in a trusted terminal. Click the editor body before pressing a shortcut. Running the native command again returns to the existing pane and keeps its draft. Esc returns focus to Claude and may then close the pane. Use Ctrl+G to cancel Client input. If the pane is too small, compare its reported body size with 32×12 and enlarge the terminal to continue the same draft. On macOS, Client interaction remains unverified. See [focus checks and alternatives](USER_GUIDE.md#macos-mouse-reporting-and-client-focus).
 
@@ -42,10 +43,12 @@ Confirm the editing target in the header. Use **Settings → Display schemes and
 | --- | --- |
 | Main / Subagents | Configured component instances, including disabled instances; selection, order and item details |
 | Layout | Automatic/explicit rows, row boundaries and item fitting |
-| Settings | Appearance, refresh/display behavior, Git metrics, formatting, risk colors, subagent visibility, presets/files and managers; Client also provides independent Claude preferences |
+| Settings | Display options, profiles and files, tools, sample preview and interface preferences. Client also offers independent Claude preferences. |
 | Item details (Ctrl+E) | Sources and requirements, labels/icons, formatting, width, priority and other supported component controls |
 
-Tab / Shift+Tab changes pages outside input editing. Page changes and resizing retain the draft, selection, filters and input buffer. Group headings are not selectable. Arrow keys select fields; Page Up/Down moves a visible page and Home/End selects the first/last field. Settings, Layout and item details account for group-heading rows when paging.
+Use Tab / Shift+Tab to switch tabs from the main editor. Layout and Settings each remember the selected field. Resizing keeps the draft, filters, selection and input buffer, and recomputes which entries fit on the page.
+
+Component lists, search results, the catalog, category selection and grouped forms display one fixed page at a time. The arrows move through entries on that page and switch pages when the selection crosses a boundary. PgUp / PgDn go to the preceding or following page, keeping the position within the page where possible. Home / End select the first or last entry. Headings in Settings, Layout and item forms take up space and stay with their fields. Long reports and component explanations still support line-by-line reading.
 
 <a id="terminal-page-regions-and-footer"></a>
 
@@ -57,7 +60,7 @@ Main, Subagents and the component catalog show a labeled **Search** field above 
 
 In both editors, horizontal dividers mark the groups in **Version and installation**. Enter opens the marked actions and the channel chooser. Going back from details, a review or a confirmation restores the originating row. [Package management](PACKAGE_MANAGEMENT.md#review-from-either-editor)
 
-The footer changes with the current operation. Available keys appear in bold in the footer and in panel instructions. Component lists lead with page, selection and toggle controls. Use the active Save key to save to the selected target and exit the terminal editor. If your draft is waiting for a save target, that key opens the target choices and keeps the draft open. Filtered lists offer a way to clear filters and hide ordering hints. Input fields show accept/cancel and cursor/delete controls, while pickers show selection controls. Opening a field or editing a file path alone does not modify the display draft. Changed configuration text can mark the title before it is accepted.
+The footer changes with the current operation. Available keys appear in bold in the footer and in panel instructions. Component lists show controls for switching tabs, moving through entries and toggling a component. Use the active Save key to save to the selected target and exit the terminal editor. If your draft is waiting for a save target, that key opens the target choices and keeps the draft open. Filtered lists offer a way to clear filters and hide ordering hints. Input fields show accept/cancel and cursor/delete controls, while pickers show selection controls. Opening a field or editing a file path alone does not modify the display draft. Changed configuration text can mark the title before it is accepted.
 
 Leave a task report or a running job’s status open to follow changes. The active refresh key requests an immediate update. Automatic reads pause during input and confirmation, and stop when you leave the view. The **Refresh interval** setting controls Claude’s status line independently. See [task details](TASK_DETAILS.md), [package progress](PACKAGE_MANAGEMENT.md) and [source jobs](EXTENSIONS.md#configure-with-either-editor).
 
@@ -67,7 +70,30 @@ Leave a task report or a running job’s status open to follow changes. The acti
 
 At 64×20 and above, frames separate content and preview. Compact panes use titled separators. Active tabs, group headings and selected fields have distinct styles. Save and close controls form a separate group from page controls. Component lists show the catalog shortcut and the selected component's format shortcut. Settings shows H for Claude preferences and A when those preferences are expanded.
 
-While editing a component query, the footer shows how to select a result or return to the list. Other input fields show accept, cancel, clear and delete controls. Busy operations and unknown saves show their applicable controls. Hints wrap as complete key/action pairs. At 32×12, compact descriptions and fewer detail rows preserve the selection, basic operations and a sample preview. Resizing recomputes field pages while retaining the selected field and input buffer.
+While editing a component query, the footer shows how to keep the filter and return to the list or move to a result. Other input fields show accept, cancel, clear and delete controls. Busy operations and unknown saves show their applicable controls. Hints wrap as complete key/action pairs. At 32×12, compact descriptions and fewer detail rows preserve the selection, basic operations and a sample preview.
+
+<a id="settings-groups"></a>
+
+## Settings groups
+
+Both editors list their shared settings in the following order. Client puts **Preview background (UI only)** at the end of **Sample preview**. The terminal editor puts **Task details** at the start of the next group, **Inspection**. This gives the shared settings the same positions in both editors.
+
+| Group | Settings in order |
+| --- | --- |
+| Appearance | Use colors, Palette, Statusline theme, Directory style, Separator style, Scope labels, Statusline language |
+| Powerline | Powerline separator, Block separator shape, Block padding, Start decoration, End decoration, Block colors across lines, Continuous row background |
+| All schemes · settings.json | Padding, Refresh interval, Built-in Vim indicator |
+| Formatting | Model Name, Number Format, Labels, Icons, Allowance, Reset Format, Reset Timezone |
+| Risk colors | Threshold colors, Warning (%), Critical (%) |
+| Subagent rows | Custom subagent rows, Visible agents, Hide completed, Agent row limit, Task text width |
+| Schemes and files | Built-in presets · Quick setup, Display schemes and projects, Import file, Export current draft |
+| Groups and history | Component groups, Reuse complete groups, Changes and history |
+| Data and diagnostics | Branch diff base, Data sources, Diagnose input file |
+| Sample preview | Sample scenario, Preview width, Preview background (Client only) |
+| Inspection | Task details (terminal only), Version and installation |
+| Interface | UI language, Shortcuts (save in panel) |
+
+In basic Settings, press End to reach the shortcuts row and Up to select **UI language**. Settings indicates which changes save with the display draft, apply to all schemes in the Claude configuration, affect the sample or save separately. [Save, cancel and recover](#save-cancel-and-recover) · [Claude preferences](#claude-preferences-apply-separately)
 
 <a id="keyboard-controls"></a>
 
@@ -107,9 +133,9 @@ On the **Refresh interval** row, Enter opens the editor with its current value. 
 | `/`; Ctrl+U; Ctrl+G | Enter search; clear input; cancel and restore its prior state |
 | Ctrl+F | Choose a category |
 | Ctrl+E / Ctrl+G | Open item details / return from the form or clear list filters |
-| A / D / X | Open the catalog / copy / remove an instance on an item page |
+| A or Ctrl+A / D / X | Open the catalog / copy / remove an instance on an item page |
 | S / F / Q | Save and continue / save and finish / close or review unsaved edits before closing |
-| H / A | Expand Claude preferences in Settings / Apply those preferences separately |
+| H / A | Show or hide Claude preferences in Settings / apply those preferences separately |
 | R / K / V | Discard/reload / check an unknown save outcome / retry sample preview |
 | Esc | Return focus to Claude; use Ctrl+G to cancel Client input |
 
@@ -119,20 +145,20 @@ On the **Refresh interval** row, Enter opens the editor with its current value. 
 | --- | --- | --- |
 | Quick setup | Ctrl+P in either editor outside item details | [Schemes and presets](SCHEMES.md#editor-quick-setup) |
 | Undo | Terminal editor uses Ctrl+Z. Client uses Ctrl+/ and also accepts Ctrl+_. | [History and terminal conflicts](DRAFT_HISTORY.md) |
-| Redo; changes and history | Ctrl+R; Ctrl+T | [Draft history and review](DRAFT_HISTORY.md#history-and-change-review) |
+| Redo / changes and history | Ctrl+R / Ctrl+T | [Draft history and review](DRAFT_HISTORY.md#history-and-change-review) |
 | Component groups | Ctrl+B | [Composition](COMPOSITION.md#component-groups) |
 | Profiles and project targets | Ctrl+O outside item details | [Profiles](PROFILES.md) |
 | Sources | Ctrl+Y | [Source management](EXTENSIONS.md#configure-with-either-editor) |
 | Diagnose an input file | Ctrl+L | [Input diagnosis](DIAGNOSTICS.md#diagnose-a-file-from-either-editor) |
 | Sample scenario / width / next preview row | Ctrl+V / Ctrl+W / Ctrl+N | [Sample preview](#sample-preview-and-colors) |
 
-Return from a manager to the main editor to use draft history. On Unix, Claude may intercept Ctrl+Z to suspend the process; use the Client undo keys above. For the Client in GNOME Terminal, Ctrl+Shift+- also sends the undo key, while Ctrl+- zooms out. See the history guide for host limitations.
+Undo and redo work in the component catalog and its instance list when the list has focus. Both use the current draft history. Return from a manager to the main editor to use history again. On Unix, Claude may intercept Ctrl+Z to suspend the process. In Client, use Ctrl+/ or Ctrl+_. In GNOME Terminal, Ctrl+Shift+- also sends the Client undo key, while Ctrl+- zooms out. [Draft history and terminal conflicts](DRAFT_HISTORY.md)
 
 <a id="customize-keyboard-shortcuts"></a>
 
 ## Customize keyboard shortcuts
 
-In either editor, open **Settings → Keyboard shortcuts**. The three buttons sit above the list and use shorter labels in narrow panes. Horizontal dividers mark the action groups. The **Active key** column shows the binding currently in use. At 80 columns and above, the list also shows **Default key**. Staged changes are marked in the list, and the selected action shows its active and pending values in the panel details. The open panel fits in 32×12.
+In either editor, open **Settings → Interface → Shortcuts (save in panel)**. The three buttons sit above the list and use shorter labels in narrow panes. Horizontal dividers mark the action groups. The **Active key** column shows the binding currently in use. At 80 columns and above, the list also shows **Default key**. Staged changes are marked in the list, and the selected action shows its active and pending values in the panel details. The open panel fits in 32×12.
 
 Navigate with the arrows and page keys. Press `/` to filter by action name, page name, alias, action ID or key, such as `Data sources` or `Ctrl+Y`. Enter accepts the filter, Ctrl+G restores the previous selection and filter, and Ctrl+U clears the filter text while editing it. The footer below the panel shows the keys for the current operation.
 
@@ -149,6 +175,8 @@ Invalid preferences trigger a warning and load the presets. The editors retain u
 Rebinding Save replaces its preset keys, and Enter continues to confirm menu choices. Rebinding terminal Close adds the chosen key alongside Esc. See [component search](#find-items-and-inspect-requirements) for using the active Search and item details keys.
 
 The shortcut list shows the effective binding for the color picker when it differs from the general binding. Assigning **Apply color candidate** to **Ctrl+N** makes **Ctrl+P** the next-row key in that picker. The preview footer shows the effective key for the current page.
+
+Client preserves an existing catalog Back binding when it overlaps Undo or Redo. In the catalog, use the alternative history key shown in its footer.
 
 The tables on this page show presets. After a change, look at the footer or shortcut panel for active bindings. Your terminal and host must deliver the key to the editor for recording and dispatch. The Client cannot distinguish paste that the host delivers as an ordinary single-character key event.
 
@@ -177,7 +205,7 @@ In Main, Subagents or the component catalog, press the current Search key (defau
 - When a result is selected, the current Ctrl combination for item details (default Ctrl+E) opens its format form directly from search. In the catalog it opens the type’s read-only **Sources and requirements**. A printable binding for item details enters query text while you edit. Use that shortcut from the list.
 - Press Ctrl+U to clear the query. While editing, Ctrl+G restores the previous query and selection. Esc also cancels editing in the terminal editor.
 
-If the configured list has no matches while the search field has focus, press Tab, then the catalog key shown on screen (Ctrl+A in the terminal or A in the Client by default). The catalog inherits the query and category. Its filter changes apply only in the catalog. Use the Category key (default Ctrl+F) to open the category picker, the arrows to select and Enter to accept. **All categories** clears the category. In the configured list, Ctrl+G clears both filters and restores ordering. [Component catalog and instance controls](COMPOSITION.md#use-either-editor)
+If the configured list has no matches while the search field has focus, press Tab, then the catalog key shown on screen (Ctrl+A in the terminal or A in the Client by default). The catalog inherits the query and category. Its filter changes apply only in the catalog. Use the Category key (default Ctrl+F) to open the category picker. Use the arrows to select a row, PgUp / PgDn to turn pages and Enter to accept. **All categories** clears the category. In the configured list, Ctrl+G clears both filters and restores ordering. [Component catalog and instance controls](COMPOSITION.md#use-either-editor)
 
 Search matches IDs, names and descriptions in all twelve languages, custom labels and categories in any interface language. Exact matches rank before prefixes, English initials (for example `mwe`), substrings and ordered subsequences. Equal ranks preserve the existing order. Highlighting identifies the match, including an alternate-language snippet when needed.
 
@@ -231,7 +259,7 @@ The editor uses terminal-default foreground/background, bold ANSI cyan headings 
 
 ### Client preview background
 
-Client controls follow Claude's applied theme. **Preview background (UI only)** separately selects `light` (`#ffffff`) or `dark` (`#17191e`), defaults to dark and is remembered immediately. A failed preference write restores the previous choice. This preference is outside the display draft, portable files and Palette. The pane cannot query the terminal's exact RGB background. Compare `default` and `ansi` when needed; cancelling display edits does not undo this UI preference. [Display appearance](APPEARANCE.md).
+Client controls follow Claude's applied theme. In **Settings → Sample preview**, **Preview background (UI only)** selects `light` (`#ffffff`) or `dark` (`#17191e`). Client remembers the choice immediately and uses dark by default. A failed preference write restores the previous choice. This preference is outside the display draft, portable files and Palette. The pane cannot query the terminal's exact RGB background. Compare `default` and `ansi` when needed. [Display appearance](APPEARANCE.md)
 
 <a id="save-cancel-and-recover"></a>
 
@@ -245,6 +273,8 @@ Client controls follow Claude's applied theme. **Preview background (UI only)** 
 
 Review the edits listed in the Client's close confirmation. It identifies the statusline draft, Claude preferences, staged shortcuts, unsubmitted source fields and unapplied color candidates. Choose **Keep editing** to return or **Discard and close** to leave. When the pane has keyboard focus, it shows `C` and `D` and starts on **Keep editing**. Enlarge the body if prompted to review all pending changes. The host can remove the pane when it unloads the extension.
 
+If the external editor closes before it can confirm a save, reopen the same user default, named scheme or project and check the saved values before retrying. Closing the editor cannot establish whether an earlier save completed. Ctrl+K checks the submitted target only while the editor is still open.
+
 Enter inside a field and A in import review accept edits into the draft. The active Save key writes the selected target after checking its revision and installation ownership. Actual changes are backed up and committed atomically. UI language changes, shortcut preferences, source operations and Claude Apply have their own save actions and persist independently of display undo.
 
 In Settings, **All schemes · settings.json** identifies padding, refresh interval and the built-in Vim indicator. Saving these edits changes the shared settings in this Claude configuration directory. Display edits save to the selected scheme or user default. The interface language saves immediately. Use the save control inside the keyboard shortcuts panel to save its bindings.
@@ -257,7 +287,7 @@ While a save is pending or unknown, display/history mutations and ordinary closu
 
 ## Claude preferences apply separately
 
-In Client Settings, press H to expand **Claude preferences**. Appearance, time/title and behavior rows use the types/options the current host actually supplies. Model, effort, thinking and fast mode are independent of their statusline display switches. Unavailable rows show the applicable official entry such as `/config`, `/model`, `/effort` or `/fast`.
+In Client Settings, press H to expand **Claude preferences** below the regular settings. Press H again to collapse those rows and return to the field selected before expanding them. Appearance, time/title and behavior rows use the types/options the current host actually supplies. Model, effort, thinking and fast mode are independent of their statusline display switches. Unavailable rows show the applicable official entry such as `/config`, `/model`, `/effort` or `/fast`.
 
 Edit the supplied values, then use Apply (default A). Each row shows its current value, pending value and result. Use Save or Finish for the tool configuration and Apply for Claude preferences. You can save the tool configuration first and return to the preference.
 

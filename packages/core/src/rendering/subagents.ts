@@ -2,12 +2,14 @@ import { bounded, type Representation } from './fitting.js';
 import { effortIdentity, sessionEffortEnabled, subagentEffort, type SubagentEffort } from './subagent-effort.js';
 import type { RenderTrace } from './trace.js';
 import { sampleAgents, scenarioSource, SAMPLE_NOW, SAMPLE_MODEL, SAMPLE_EFFORT, SAMPLE_PROJECT } from './sample-scenarios.js';
+import { BY_SCOPE } from '../config/catalog.js';
 import { effortFallback } from '../editor/effort-fallback.js';
 import type { PreviewScenario } from '../editor/preview-settings.js';
 import { foregroundPaint } from './gradients.js';
 import { groupedRows } from './groups.js';
 import { indicator, adaptiveIndicator } from './indicators.js';
 import { externalPresentation } from './extensions.js';
+import { separators, type RowSeparators } from './palette.js';
 import { fileLink } from '../terminal/links.js';
 import { withLink } from './layout.js';
 import type { FitObserver } from './trace.js';
@@ -21,7 +23,7 @@ import * as preferences from './preferences.js';
 import * as appearance from './appearance.js';
 import * as visibility from './visibility.js';
 import * as powerline from './powerline.js';
-import { literal, fitRow, type Cell } from './components.js';
+import { componentSeparator, literal, fitRow, type Cell } from './components.js';
 import { RESET } from './styles.js';
 import { trim } from '../runtime/transcript.js';
 export const DEFAULT_COLUMNS = 80;
@@ -34,6 +36,7 @@ const EMPTY = Object.fromEntries(Object.keys(DEFAULT).map(key => [key, ''])) as 
 interface Part {
     adaptive?: Representation[];
     item: string;
+    semanticGroup?: string;
     text: string;
     style: string;
     used: number | null;
@@ -211,21 +214,25 @@ function partsFor(task: Data, config: DisplayDraft, now: number, env: RenderEnvi
             if(prepared.measure(value)>maximum) env.trace?.mark('subagent',node.id,'truncated');
             value = formatters.truncateText(value, maximum);
         }
-        if(value) env.trace?.mark('subagent',node.id,'visible');
+        if (!value) continue;
+        env.trace?.mark('subagent',node.id,'visible');
         if (item === 'context-used' || item === 'context-remaining') {
             const count = metrics.tokenCount(task.tokenCount), capacity = metrics.tokenCount(task.contextWindowSize);
             risk = count !== null && capacity ? divideIntegers(count, capacity) * 100 : null;
             const styled = preferences.threshold(style + value, risk, fmt, config, p.context);
-            if (value)
-                style = styled.slice(0, -value.length);
+            style = styled.slice(0, -value.length);
         }
         if (item === 'current-dir') value = withLink(value, fileLink(task.cwd), options.link, env.links);
-        result.push({ item: node.id, text: value, ...(adaptive ? { adaptive: adaptive.adaptive } : {}), style, used: risk, type: item });
+        result.push({ item: node.id, text: value, ...(adaptive ? { adaptive: adaptive.adaptive } : {}),
+            semanticGroup: item === 'external-value' ? undefined : BY_SCOPE.subagent.get(item)?.group,
+            style, used: risk, type: item });
     }
     return result;
 }
-function plain(parts: readonly Part[]): string { return parts.map((part, i) => (i ? parts[i - 1]!.item === 'status' && part.item === 'name' ? ' ' : ' · ' : '') + part.text).join(''); }
-function fit(parts: Part[], columns: number, measure: Prepared['measure'], observe?: FitObserver): Part[] {
+function joinParts<T extends Pick<Cell, 'type' | 'semanticGroup'>>(parts: readonly T[], separators: RowSeparators, textOf: (part: T) => string): string {
+    return parts.map((part, i) => (i ? componentSeparator(parts[i - 1]!, part, separators, 'subagent') : '') + textOf(part)).join('');
+}
+function fit(parts: Part[], columns: number, measure: Prepared['measure'], plain: (parts: readonly Part[]) => string, observe?: FitObserver): Part[] {
     let measured: number | undefined;
     const width = () => measured ??= measure(plain(parts)), remove = (item: string) => { if(parts.some(p=>p.item===item)) observe?.(item,'width_omitted'); parts = parts.filter(part => part.item !== item); measured = undefined; };
     const shorten = (item: string) => { const part = parts.find(p => p.item === item); if (!part)
@@ -263,23 +270,38 @@ function renderPrepared(task: Data, config: DisplayDraft, env: RenderEnvironment
     return drawParts(partsFor(task, config, nowMs, env, prepared, session), config, env, columns, prepared);
 }
 function drawParts(parts: Part[], config: DisplayDraft, env: RenderEnvironment, columns: number, prepared: Prepared): string {
-    const p = prepared.palette, separator = p.separator ? p.separator + ' · ' + p.reset : ' · ';
+    const p = prepared.palette, rowSeparators = separators(config, p);
     const styled = (part: Part) => part.style + part.text + (part.style ? p.reset : '');
     if (config.subagents.groups.length || config.subagents.instances.some(node => node.options.presentation === 'adaptive')) {
         const byId = new Map(parts.map(part => [part.item, part]));
         const cells: Cell[] = config.subagents.instances.map(node => {
             const part = byId.get(node.id);
-            return { id: node.id, text: part ? appearance.apply(styled(part), config, node.type_id, node.options, 'subagent', part.used,env.trace,node.id) : '', onAdapt: env.trace?.adapt('subagent', node.id), adaptive: part?.adaptive?.map(v => ({ ...v, text: appearance.apply(part.style + v.text + p.reset, config, node.type_id, node.options, 'subagent', part.used) })), paint: foregroundPaint(node.options.foreground_gradient, config, appearance.riskColor(part?.used ?? null, config)), priority: node.options.priority, spacer: node.type_id === 'spacer' && node.enabled };
+            return { id: node.id, type: node.type_id, semanticGroup: part?.semanticGroup,
+                text: part ? appearance.apply(styled(part), config, node.type_id, node.options, 'subagent', part.used, env.trace, node.id) : '',
+                onAdapt: env.trace?.adapt('subagent', node.id),
+                adaptive: part?.adaptive?.map(v => ({ ...v, text: appearance.apply(part.style + v.text + p.reset, config, node.type_id, node.options, 'subagent', part.used) })),
+                paint: foregroundPaint(node.options.foreground_gradient, config, appearance.riskColor(part?.used ?? null, config)),
+                priority: node.options.priority, spacer: node.type_id === 'spacer' && node.enabled };
         });
-        return groupedRows(cells, config.subagents.groups, config, 'subagent', columns, [separator, separator], false, env.trace?.fit('subagent'), prepared.colors).join('');
+        return groupedRows(cells, config.subagents.groups, config, 'subagent', columns, rowSeparators, false, env.trace?.fit('subagent'), prepared.colors).join('');
     }
     if (parts.some(part => part.item !== part.type || part.type === 'text' || part.type === 'spacer')) {
         const nodes = prepared.nodes;
-        const cells: Cell<Part>[] = parts.map(part => { const node = nodes.get(part.item)!; return { id: node.id, text: ['text', 'spacer'].includes(node.type_id) ? styled(part) : appearance.apply(styled(part), config, node.type_id, node.options, 'subagent', part.used,env.trace,node.id), onAdapt: env.trace?.adapt('subagent', node.id), adaptive: part?.adaptive?.map(v => ({ ...v, text: appearance.apply(part.style + v.text + p.reset, config, node.type_id, node.options, 'subagent', part.used) })), paint: foregroundPaint(node.options.foreground_gradient, config, appearance.riskColor(part?.used ?? null, config)), priority: node.options.priority, spacer: node.type_id === 'spacer', payload: part }; });
-        return fitRow(cells, columns, config, side => side.map((cell, i) => (i ? side[i - 1]!.payload!.type === 'status' && cell.payload!.type === 'name' ? ' ' : separator : '') + (cell.paint?.(cell.text) ?? cell.text)).join(''), prepared.measure, env.trace?.fit('subagent'), prepared.colors);
+        const cells: Cell[] = parts.map(part => {
+            const node = nodes.get(part.item)!;
+            return { id: node.id, type: part.type, semanticGroup: part.semanticGroup,
+                text: ['text', 'spacer'].includes(node.type_id) ? styled(part) : appearance.apply(styled(part), config, node.type_id, node.options, 'subagent', part.used, env.trace, node.id),
+                onAdapt: env.trace?.adapt('subagent', node.id),
+                adaptive: part.adaptive?.map(v => ({ ...v, text: appearance.apply(part.style + v.text + p.reset, config, node.type_id, node.options, 'subagent', part.used) })),
+                paint: foregroundPaint(node.options.foreground_gradient, config, appearance.riskColor(part.used, config)),
+                priority: node.options.priority, spacer: node.type_id === 'spacer' };
+        });
+        return fitRow(cells, columns, config, side => joinParts(side, rowSeparators, cell => cell.paint?.(cell.text) ?? cell.text), prepared.measure, env.trace?.fit('subagent'), prepared.colors);
     }
     if (config.separator_style === 'powerline')
         return powerline.fit(parts.map(part => { const options = prepared.options.get(part.item)![1]; return { id: part.item, text: appearance.apply(styled(part), config, part.type, options, 'subagent', part.used,env.trace,part.item), paint: foregroundPaint(options.foreground_gradient, config, appearance.riskColor(part.used ?? null, config)), priority: options.priority }; }), columns, config, env.trace?.fit('subagent'), prepared.colors);
+    const plainSeparators = config.use_colors ? separators(config, EMPTY) : rowSeparators;
+    const plain = (values: readonly Part[]) => joinParts(values, plainSeparators, part => part.text);
     if (prepared.legacyFitting)
         while (parts.length > 1 && prepared.measure(plain(parts)) > columns) {
             const priority = (i: number) => prepared.options.get(parts[i]!.item)![1].priority;
@@ -290,13 +312,12 @@ function drawParts(parts: Part[], config: DisplayDraft, env: RenderEnvironment, 
             env.trace?.mark('subagent',parts[victim]!.item,'priority_omitted');
             parts.splice(victim, 1);
         }
-    parts = fit(parts, columns, prepared.measure, env.trace?.fit('subagent'));
-    const content = parts.map((part, i) => {
+    parts = fit(parts, columns, prepared.measure, plain, env.trace?.fit('subagent'));
+    const content = joinParts(parts, rowSeparators, part => {
         const options = prepared.options.get(part.item)![1];
-        let value = config.theme !== 'classic' || options.foreground !== null || options.background !== null || options.foreground_gradient ? appearance.apply(styled(part), config, part.type, options, 'subagent', part.used,env.trace,part.item) : styled(part);
-        value = foregroundPaint(options.foreground_gradient, config, appearance.riskColor(part.used ?? null, config))?.(value) ?? value;
-        return (i ? parts[i - 1]!.item === 'status' && part.item === 'name' ? ' ' : separator : '') + value;
-    }).join('');
+        const value = config.theme !== 'classic' || options.foreground !== null || options.background !== null || options.foreground_gradient ? appearance.apply(styled(part), config, part.type, options, 'subagent', part.used,env.trace,part.item) : styled(part);
+        return foregroundPaint(options.foreground_gradient, config, appearance.riskColor(part.used ?? null, config))?.(value) ?? value;
+    });
     return prepared.measure(content) > columns ? formatters.truncateText(plain(parts), columns) : content;
 }
 export interface AgentRowPresentation {

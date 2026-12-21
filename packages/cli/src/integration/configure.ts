@@ -68,6 +68,8 @@ export async function configure(service: ConfigurationService, language: Languag
     }
     else if (result.outcome === 'error')
         stderr(t('cli.error', language, { detail: result.message }) + '\n');
+    else if (result.save_unconfirmed)
+        stderr(result.message + '\n');
     else if (['updated', 'already-current', 'cancelled'].includes(result.outcome))
         stdout(result.message + '\n');
     return result.exit_code;

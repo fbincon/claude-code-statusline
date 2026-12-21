@@ -116,6 +116,7 @@ test('advanced slash commands use the same literal arguments and saved display a
     for (const args of [
         ['item', 'main', 'model-with-effort', 'foreground', 'ansi:5'],
         ['instance', 'main', 'set', 'model-with-effort', 'label', label],
+        ['instance', 'main', 'set', 'model-with-effort', 'label', '--', '--help'],
         ['group', 'main', 'list', '--json'], ['alignment', 'list', '--json'], ['layout', 'auto'], ['preset', 'minimal'],
     ]) {
         const expected = configCommand(args, terminal.service);
@@ -125,7 +126,7 @@ test('advanced slash commands use the same literal arguments and saved display a
         const actual = JSON.parse(response);
         assert.equal(actual.decision, 'block');
         assert.deepEqual(hook.service.read().display, terminal.service.read().display);
-        if (args[0] === 'instance') assert.equal(hook.service.read().display.instances[0]!.options.label, label);
+        if (args[0] === 'instance') assert.equal(hook.service.read().display.instances[0]!.options.label, args.at(-1));
         if (['group', 'alignment'].includes(args[0]!)) assert.equal(actual.reason, expected);
     }
     const before = files(hook.configDir);

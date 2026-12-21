@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { readDiagnosticFile, MAX_DIAGNOSTIC_BYTES } from '@fbincon/statusline-platform/diagnostic-files';
+import { DiagnosticFileTooLarge, readDiagnosticFile, MAX_DIAGNOSTIC_BYTES } from '@fbincon/statusline-platform/diagnostic-files';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { ConfigError, object } from '@fbincon/statusline-core/config/validation';
@@ -32,8 +32,8 @@ export function diagnosticInputFile(path: unknown): {
         const bytes = readDiagnosticFile(absolute, true);
         raw = bytes === null ? null : decodeUtf8(bytes);
     }
-    catch {
-        throw new ConfigError('diagnose.error.read', {}, 'io_error');
+    catch (error) {
+        throw new ConfigError(error instanceof DiagnosticFileTooLarge ? 'diagnose.error.size' : 'diagnose.error.read', {}, 'io_error');
     }
     if (raw === null) throw new ConfigError('diagnose.error.file', { value: absolute }, 'io_error');
     return { path: absolute, input: parseDiagnosticInput(raw) };

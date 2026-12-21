@@ -76,7 +76,7 @@ test('tests.rendering.test_display_metrics.DisplayMetricsTests.test_cost_compone
 });
 test('tests.rendering.test_display_metrics.DisplayMetricsTests.test_agent_fields_do_not_inherit_main_values', () => {
     const cfg = agentConfig(AGENT), task: Data = { model: 'claude-sonnet-5', effort: 'high', tokenCount: 84000, contextWindowSize: 200000 };
-    assert.equal(renderTask(task, cfg, env, 200, NOW * 1000), 'sonnet-5 · high · Context 84K / 200K · 200K window');
+    assert.equal(renderTask(task, cfg, env, 200, NOW * 1000), 'sonnet-5 · high | Context 84K / 200K · 200K window');
     delete task.effort;
     assert.ok(!renderTask(task, cfg, env, 200).includes('high'));
     task.effort = 16000;

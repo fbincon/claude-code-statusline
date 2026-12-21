@@ -11,9 +11,9 @@ places that component in your statusline. Add the same type more than once to
 show different labels, formats, colors, conditions or widths. Each copy keeps its
 own settings and identity when you save, reopen or export it.
 
-Existing installations and new defaults keep their familiar display. Choose the
-**Left and right** or **Repeated metrics** preset to try composition; a preset
-replaces the display draft in an editor and takes effect when you save.
+Choose the **Left and right** or **Repeated metrics** preset to try a different
+layout. A preset replaces the display draft in an editor and takes effect when
+you save.
 
 ## Contents
 
@@ -35,7 +35,7 @@ instances of the same type; it follows their current order.
 
 | Action in the configured list | Native / external |
 | --- | --- |
-| Open the component catalog | A / Ctrl+A |
+| Open the component catalog | A or Ctrl+A in Client, Ctrl+A in the terminal |
 | Copy the selected instance | D / Ctrl+D |
 | Remove the selected instance from the draft | X / Ctrl+X |
 | Enable or disable the selected instance | Enter / Space |
@@ -52,7 +52,9 @@ The **Component catalog** opens with the list's category and search. Each row re
 - When the type has several instances, Enter or Space opens **Component instances**. The list shows each instance's label, order and enabled state and opens with no selection. Use the arrow keys to select an instance, then press Enter or Space to enable or disable it. Selection stays on that instance so you can switch it back or move to another one.
 - You can keep editing and adding in the catalog. New instances go after the previously selected instance or its group, in the order you add them. Each accepted change goes into the draft and updates the preview. To make another instance of an existing type, use D (Native) or Ctrl+D (external) in the configured list.
 - In the catalog's type list, use the active item details key (default Ctrl+E) to read the type's **Sources and requirements**. Press Ctrl+G to return from that page. In the instance and catalog lists, press Ctrl+G or the displayed Back key to go back one level. The terminal uses Esc and Native defaults to Q. The configured list restores its original filters and selects the last changed instance if it matches them. Otherwise, it restores the previous selection if visible, or selects the first match.
-- To undo an edit, return to the configured list and use the [draft history shortcut](DRAFT_HISTORY.md). Undoing a new addition returns its type to `[ ]`.
+- Use Undo or Redo directly from the catalog's type or instance list. The defaults are Ctrl+/ for Undo in Client, Ctrl+Z for Undo in the terminal, and Ctrl+R for Redo in both. Use the key shown in the catalog if a binding differs. The same draft history spans both lists and the rest of the editor. [Draft history](DRAFT_HISTORY.md#history-and-change-review)
+
+For example, add two unconfigured types and undo the second addition. The second type returns to `[ ]`. If you then add a different type, its instance goes after the first addition. Undoing a toggle updates the catalog marker, instance count and draft preview in place. When the type has fewer than two instances after the edit, the instance list returns to that type in the catalog.
 
 Copying retains all options and creates a new identity. Disabling keeps the row
 position. Removing a component updates its row references and removes empty rows.
@@ -114,7 +116,7 @@ Groups contain at least two consecutive ungrouped instances in one scope, exclud
 
 In the Main and Subagents lists, Left and Right swap the selected component with its neighbor. Selecting any group member moves the whole group. A neighboring group also moves as a whole, preserving its member order. Across an explicit row boundary, the two components or groups trade rows and the number of rows stays the same. For example, moving `A` right in `X A │ [B C] D` gives `X [B C] │ A D`, where `[B C]` is a group.
 
-With classic and compact separators, a group uses spaces between its members. Visible standalone neighbors still use their semantic separators on the main row, including when columns are aligned. Sharing Powerline creates one block with the primary's background. Members retain their foreground and threshold colors, and their saved backgrounds are used again when sharing is disabled. [Separators and semantic groups](reference/cli.md#separators-and-semantic-groups)
+With classic and compact separators, a group uses spaces between its members. Adjacent visible standalone items follow the semantic separator rules on both the main statusline and subagent rows, including in aligned main rows. Sharing Powerline creates one block with the primary's background. Members retain their foreground and threshold colors, and their saved backgrounds are used again when sharing is disabled. [Separators and semantic groups](reference/cli.md#separators-and-semantic-groups)
 
 Group actions edit, move the whole group, copy with new IDs and ungroup. Deleting the primary dissolves the group and retains surviving instances. Affected alignments require structural review. Copying an individual member inserts a standalone copy after its group. Operations without a valid candidate retain the draft.
 

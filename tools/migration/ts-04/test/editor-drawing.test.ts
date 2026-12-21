@@ -1,19 +1,19 @@
 import test from 'node:test';
 import { fixture, assert, bounded, text } from './support.js';
-import { dimensions, formWindow } from '@fbincon/statusline-tui/layout';
+import { dimensions } from '@fbincon/statusline-tui/layout';
+import { formWindow } from '@fbincon/statusline-core/editor/navigation';
 import { ansiFrame, shortcuts } from '@fbincon/statusline-tui/drawing';
 import { colorCapacity } from '@fbincon/statusline-tui/session';
 import { LANGUAGES, t as tMessage } from '@fbincon/statusline-core/i18n/messages';
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { guidanceRows } from '@fbincon/statusline-core/editor/guidance';
-import { SHARED_HOST_SETTINGS_GROUP } from '@fbincon/statusline-core/editor/draft';
 import { wrapText } from '@fbincon/statusline-core/editor/text';
 import { terminalColor } from '@fbincon/statusline-core/rendering/colors';
 test('tests.ui.test_layout.GroupWindowTests.test_all_selections_fit_with_group_headings_and_sticky_context', async (t) => {
-    const rows = [{ group: 'A' }, { group: 'A' }, { group: 'B' }, { group: 'B' }, { group: 'C' }];
+    const rows = ['A', 'A', 'B', 'B', 'C'].map((group, index) => ({ key: String(index), group }));
     for (const height of [1, 2, 3, 8])
         for (let selected = 0; selected < rows.length; selected++) {
-            const w = formWindow(rows, selected, 0, height);
+            const w = formWindow(rows, rows[selected]!.key, height);
             assert.ok(w.lines.length <= height);
             assert.ok(w.lines.some(line => line.index === selected));
             if (height > 1)
@@ -21,9 +21,9 @@ test('tests.ui.test_layout.GroupWindowTests.test_all_selections_fit_with_group_h
         }
 });
 test('tests.ui.test_layout.GroupWindowTests.test_empty_and_invalid_selection_are_bounded', async (t) => {
-    assert.deepEqual(formWindow([], 999, 999, 0), { start: 0, end: 0, lines: [] });
-    for (const index of [-50, 50]) {
-        const w = formWindow([{ group: 'A' }], index, -5, 1);
+    assert.deepEqual(formWindow([], 'missing', 0), { start: 0, end: 0, lines: [], page: 1, pages: 1 });
+    for (const selected of ['', 'missing']) {
+        const w = formWindow([{ key: 'a', group: 'A' }], selected, 1);
         assert.equal(w.start, 0);
         assert.equal(w.end, 1);
         assert.deepEqual(w.lines, [{ group: 'A', index: 0 }]);
@@ -33,9 +33,11 @@ test('tests.ui.test_layout.GroupWindowTests.test_settings_layout_and_detail_grou
     const f = await fixture(t);
     f.e.page = 'settings';
     let rows = f.state.rows();
-    assert.deepEqual([...new Set(rows.map(r => r.group))], ['Appearance', SHARED_HOST_SETTINGS_GROUP, 'Refresh / behavior', 'Git metrics', 'Formatting', 'Risk colors', 'Subagent visibility', 'Presets / portable files', 'Inspection', 'Preview', 'Interface']);
-    assert.deepEqual(rows.slice(0, 5).map(r => r.key), ['colors', 'palette', 'directory-style', 'separator-style', 'scope-labels']);
-    assert.deepEqual(rows.filter(r => r.group === SHARED_HOST_SETTINGS_GROUP).map(r => r.key), ['padding', 'refresh_interval', 'vim-indicator']);
+    assert.deepEqual([...new Set(rows.map(r => r.group))], ['groups.appearance', 'groups.powerline', 'groups.shared-across-schemes',
+        'groups.formatting', 'groups.risk-colors', 'groups.subagent-rows', 'groups.schemes-and-files', 'groups.groups-and-history',
+        'groups.data-and-diagnostics', 'groups.preview', 'groups.inspection', 'groups.interface']);
+    assert.deepEqual(rows.slice(0, 5).map(r => r.key), ['colors', 'palette', 'field:theme', 'directory-style', 'separator-style']);
+    assert.deepEqual(rows.filter(r => r.group === 'groups.shared-across-schemes').map(r => r.key), ['padding', 'refresh_interval', 'vim-indicator']);
     for (const page of ['layout', 'settings'] as const) {
         f.e.page = page;
         rows = f.state.rows();
