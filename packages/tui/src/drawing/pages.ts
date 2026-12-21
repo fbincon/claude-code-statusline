@@ -99,7 +99,7 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
 
     if (e.explanation) return drawItemDetail();
     if (e.quick) {
-        quickView(e.quick, state.language, width, panel.innerHeight, e.baseline.configuration?.shared_projects,
+        quickView(e.quick, state.language, width, panel.innerHeight,
             quickContext(e, state.language, 'terminal')).forEach((row, index) => {
             if (row.kind === 'heading') canvas.content(panel, index, [heading(row.text)]);
             else drawRow(row, index);

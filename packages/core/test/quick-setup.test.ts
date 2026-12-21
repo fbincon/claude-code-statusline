@@ -190,12 +190,32 @@ test('comparison and appearance keys avoid active preview bindings and review sh
   controlQuick(e, 'down');
   for (const surface of ['native', 'terminal'] as const) {
     const context = quickContext(e, 'en', surface);
-    const screen = quickView(q, 'en', 80, 40, ['/one','/two'], context).map(r => r.text).join(' ');
+    const screen = quickView(q, 'en', 80, 40, { ...context, sharedProjects: ['/one','/two'] }).map(r => r.text).join(' ');
     assert(screen.includes(t('quick.' + (surface === 'native' ? 'save_stay' : 'save_exit'), 'en')));
     assert(screen.includes(t('profiles.user', 'en')));
     assert(screen.includes('/one') && screen.includes('/two'));
     assert(screen.includes(t('review.sections.layout', 'en')));
   }
+});
+
+test('a detached draft stages before target choice without claiming the old target or its saved state', () => {
+  const e = editor();
+  e.retainProfileDraft({ kind: 'deleted', name: 'Previous' });
+  const q = e.quick = openEditorQuick(e);
+  receivePreset(q, expand(q));
+  controlQuick(e, 'return');
+  controlQuick(e, 'down');
+  const context = quickContext(e, 'en', 'terminal');
+  assert.equal(context.saved, null);
+  assert.deepEqual(context.sharedProjects, []);
+  const screen = quickView(q, 'en', 100, 30, context).map(r => r.text).join('\n');
+  assert(screen.includes(t('quick.fine_tune', 'en') + ' → ' + t('quick.choose_target', 'en')));
+  assert(screen.includes(t('quick.stage_note', 'en')));
+  assert(!screen.includes(t('quick.saved', 'en')));
+  assert.equal(controlQuick(e, 'return'), 'save');
+  assert.ok(e.undo());
+  assert.deepEqual(e.draft, q.base);
+  assert.equal(e.profileDecision?.name, 'Previous');
 });
 
 test('all languages keep one visible focus and support paging through compact preset descriptions', () => {

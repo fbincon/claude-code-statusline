@@ -9,6 +9,7 @@ import { copyDraft } from '@fbincon/statusline-core/editor/draft';
 import { packageManager, performPackage } from '@fbincon/statusline-core/editor/package-manager';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
 import { performProfileAction, profilesKey, profilesView, saveProfileCopy } from '@fbincon/statusline-core/editor/profile-manager';
+import { t as translate } from '@fbincon/statusline-core/i18n/messages';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import type { ConfigTarget, Operation } from '@fbincon/statusline-core/contracts/ui';
 import { ProfileService } from '../src/config/profiles.js';
@@ -398,6 +399,40 @@ test('same-name overwrite verifies the written display and preserves the indepen
         await a.session.save();
         assert.equal(a.profile('A').display.theme, 'light');
         assert.equal(a.calls.filter(call => call.operation === 'apply').length, 1);
+    }
+});
+
+test('a named preset copy reports a missing draft target separately from remaining edits', async t => {
+    for (const pending of [undefined, 'display', 'host', 'both'] as const) {
+        const a = await fixture(t, ['Original']);
+        const target = { kind: 'profile', id: a.profile('Original').id } as const;
+        a.e.committed(await a.session.backend.request('read', { target }));
+        const draft = copyDraft(a.e.draft);
+        if (pending === 'display' || pending === 'both') draft.display.theme = 'light';
+        if (pending === 'host' || pending === 'both') draft.host.padding = 5;
+        a.e.commitDraft(draft);
+        a.profiles.mutate({ action: 'delete', id: target.id, expected_revision: a.profiles.read().revision });
+        a.e.retainProfileDraft({ kind: 'deleted', name: 'Original' });
+        const history = structuredClone(a.e.history);
+        const display = { ...draft.display, theme: 'ember' } as const;
+        saveProfileCopy(a.e, display, 'minimal');
+        await performProfileAction(a.e, a.session.backend);
+        await a.key('Independent copy', { paste: true });
+        await a.keys('enter', 'up', 'enter');
+        assert.deepEqual(a.profile('Independent copy').display, display);
+        assert.deepEqual(a.e.draft, draft);
+        assert.deepEqual(a.e.history, history);
+        assert.deepEqual(a.e.baseline.configuration?.target, target);
+        assert.equal(a.e.profileDecision?.kind, 'deleted');
+        assert.equal(a.e.profiles?.pendingSave, pending);
+        assert.equal(a.e.profiles?.message?.key, 'quick.copy_saved');
+        const lines = profilesView(a.e, 'en', 100, 12, 'Ctrl+S').map(row => row.text);
+        assert(lines.includes(translate('profiles.detached_target', 'en', { name: 'Original' })));
+        for (const kind of ['display', 'host', 'both']) {
+            assert.equal(lines.includes(translate('profiles.display_saved_pending.' + kind, 'en')), pending === kind);
+        }
+        assert(!lines.includes(translate('profiles.return_to_save', 'en', { key: 'Ctrl+S' })));
+        assert(!a.calls.some(call => call.operation === 'apply'));
     }
 });
 

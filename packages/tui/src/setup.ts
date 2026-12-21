@@ -64,7 +64,7 @@ export function setupFrame(state: SetupState, adapter: SetupAdapter, terminalCol
     canvas.line(2, tr('display_state.' + (!initial ? 'unknown' : hasDisplay ? 'existing' : 'default')) + ' · ' + tr('connection.' + connection));
     const { width, height, detailCapacity } = viewport;
     if (quick) {
-        quickView(quick, state.language, width, height, undefined, context)
+        quickView(quick, state.language, width, height, context)
             .forEach((row, index) => canvas.put(index + 3, 1,
                 row.kind === 'heading' ? [heading(row.text)] : paintLine(row, width, row.selected), width));
     } else {
@@ -118,9 +118,14 @@ export function setupFrame(state: SetupState, adapter: SetupAdapter, terminalCol
 }
 export async function runSetup(state: SetupState, adapter: SetupAdapter, options: TerminalOptions = {}): Promise<SetupEffect> {
     let colors = 16;
+    let displayedReview: Draft | null = null;
     return terminal<SetupEffect>({
         ready: capability => { colors = capability.colors; },
-        draw: (columns, rows) => setupFrame(state, adapter, columns, rows, colors),
+        draw: (columns, rows) => {
+            const frame = setupFrame(state, adapter, columns, rows, colors);
+            displayedReview = state.phase === 'review' && columns >= MIN_COLUMNS && rows >= MIN_ROWS ? state.candidate : null;
+            return frame;
+        },
         key: (event, terminalColumns, terminalRows) => {
             if (event.paste || event.text || event.meta) return null;
             const { columns, rows } = canvasSize(terminalColumns, terminalRows);
@@ -128,6 +133,9 @@ export async function runSetup(state: SetupState, adapter: SetupAdapter, options
             if ((columns < MIN_COLUMNS || rows < MIN_ROWS) && !['escape','cancel','interrupt'].includes(key)) return null;
             const viewport = key === 'pageup' || key === 'pagedown' ? setupPage(state, adapter, columns, rows).viewport : undefined;
             const oldLanguage = state.language, result = state.key(key, viewport);
+            if (state.phase !== 'review') displayedReview = null;
+            // Raw input may include the Enter that opens review and another that applies it.
+            if ((result === 'save' || result === 'integrate') && (!displayedReview || displayedReview !== state.candidate)) return null;
             if (result === 'language') {
                 try { adapter.language(state.language); state.message = null; }
                 catch { state.language = oldLanguage; state.message = { key: 'setup.language_failed', params: {}, fallback: t('setup.language_failed', oldLanguage) }; }

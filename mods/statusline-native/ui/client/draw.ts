@@ -223,7 +223,7 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
       : 'quick.' + quick.step;
     title = (layout.bodyRows < 3 && quickHeading(quick, language, titleColumns)) || tr('quick.title') + ' · ' + tr(label);
     if (columns < 64) notice ||= draftContextLine(view, columns);
-    content.push(...quickView(quick, language, inner, layout.bodyRows, e.baseline.configuration?.shared_projects,
+    content.push(...quickView(quick, language, inner, layout.bodyRows,
       quickContext(e, language, 'native')).map(row => line(row, row.kind === 'heading'
         ? { ...styles.accent, bold: true } : rowStyle(row.selected, row.kind !== 'detail'))));
   } else if (e.review) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
@@ -27,7 +27,7 @@ export async function openPresetSettings(journey: EditorJourney): Promise<void> 
 
 export function preparePresetTarget(config: string, project: string, language: Language, cli: EditorJourney['cli']): void {
     if (language !== 'zh-CN') return;
-    const second = join(project, 'second-project');
+    const second = join(project, 'second-project-' + basename(config));
     mkdirSync(second, { mode: 0o700 });
     cli(['config', '--config-dir', config, 'profile', 'save', targetName, '--bind', project, '--json']);
     cli(['config', '--config-dir', config, 'project', 'bind', second, targetName, '--json']);
@@ -142,12 +142,18 @@ export async function presetJourney(j: EditorJourney, columns: number, rows: num
     await sample(j, lightDraft(quota), 'preset', 'subagent-preview', { scope: 'subagent', since: at });
     await j.key('\t', 'return to the main-row preview');
 
+    const wide = preview(j)!.payload!.width as number;
     const compact = j.external ? { columns: 64, rows: 18 } : { columns: 110, rows: 26 };
-    j.resize(compact.columns, compact.rows);
-    await sample(j, lightDraft(quota), 'preset', 'compact-candidate', { maxWidth: compact.columns, selected: tr(j, 'presets.quota-cost') });
+    const resize = async (width: number, height: number, name: string, maxWidth: number) => {
+        const since = j.requests().length;
+        j.resize(width, height);
+        await sample(j, lightDraft(quota), 'preset', name, { since, maxWidth, selected: tr(j, 'presets.quota-cost') });
+        return preview(j, since)!.payload!.width as number;
+    };
+    const commonWidth = j.external ? await resize(80, 24, 'common-candidate', Math.min(80, wide - 1)) : wide;
+    const compactWidth = await resize(compact.columns, compact.rows, 'compact-candidate', Math.min(compact.columns, commonWidth - 1));
     await j.until(screen => screen.includes(tr(j, 'quick.choose')), 'the compact candidate still advertises its review action');
-    j.resize(columns, rows);
-    await sample(j, lightDraft(quota), 'preset', 'restored-candidate', { selected: tr(j, 'presets.quota-cost') });
+    assert.equal(await resize(columns, rows, 'restored-candidate', wide), wide);
     await j.key('a', 'reopen candidate appearance');
     await j.until(() => j.selected(themeLabel), 'reopen the theme control after resizing');
     await j.key(end + up, 'select the appearance reset');
@@ -271,6 +277,7 @@ export async function presetJourney(j: EditorJourney, columns: number, rows: num
     await sample(j, saved, 'draft', 'reopened-saved-target', { since: at });
     assert.deepEqual(files(j), afterSave);
     j.evidence('preset-workflow', { target, copied_scheme: copyName, opening_preset: 'daily-development', compact,
+        preview_columns: { wide, ...(j.external && { common: commonWidth }), compact: compactWidth },
         carried_theme: 'light', carried_gradient: GRADIENT_PRESETS.petal, reset_gradient: GRADIENT_PRESETS.copper,
         writes: { copy: 1, display: 1 } });
 }

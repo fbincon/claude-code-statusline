@@ -53,6 +53,42 @@ test('setup and configure select one capability for the session and restore afte
     }
 });
 
+test('first setup waits for each review frame before accepting a separate confirmation', { timeout: 5000 }, async () => {
+    const sample = fixture(), draft = sample.editor.draft;
+    const state = new SetupState({
+        checks: [], resources: [], notes: [], draft, hasDisplay: false, connection: 'absent', canSave: true, canIntegrate: true,
+    }, 'en');
+    const input = Object.assign(new PassThrough(), { isTTY: true, isRaw: false,
+        setRawMode(value: boolean) { this.isRaw = value; return this; } });
+    const output = Object.assign(new PassThrough(), { isTTY: true, columns: 80, rows: 24 });
+    let started = false;
+    const reviews: string[] = [];
+    output.on('data', chunk => {
+        const frame = String(chunk).replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu, '');
+        if (!started && frame.includes(t('setup.checks', 'en'))) {
+            started = true;
+            input.write('\r\r\r\r');
+        } else if (frame.includes(t('setup.review', 'en'))) {
+            reviews.push(frame);
+            if (reviews.length === 1) input.write('\x7f\r\x1b[B\r');
+            if (reviews.length === 2) input.write('\r');
+        }
+    });
+    try {
+        const action = await runSetup(state, {
+            preset: value => value, preview: () => sample.preview!, review: () => [], language: () => {},
+        }, { input: input as never, output: output as never, term: 'xterm-256color', deadline: performance.now() + 4000 });
+        assert.equal(action, 'save');
+        assert.equal(reviews.length, 2);
+        assert(reviews[0]!.includes('> ' + t('setup.integrate', 'en')));
+        assert(reviews[1]!.includes('> ' + t('setup.save', 'en')));
+        assert.equal(input.isRaw, false);
+    } finally {
+        input.end();
+        output.destroy();
+    }
+});
+
 test('accepted form adjustments clear the previous validation message and localized copy', () => {
     const state = fixture(), e = state.editor;
     e.page = 'settings';

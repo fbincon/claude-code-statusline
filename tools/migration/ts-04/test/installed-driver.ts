@@ -259,7 +259,7 @@ else if (operation === 'windows-editor' || operation === 'windows-setup') {
     const journey: ReturnType<typeof installedEditorJourney> | null = journeyModule
         ? (await import(pathToFileURL(journeyModule).href)).installedEditorJourney(config, choice, draftSample) : null;
     const discardEditor = operation === 'windows-editor' && !journey;
-    let previewCancelled = false, discardConfirmed = false;
+    let previewCancelled = false, discardConfirmed = false, setupConfirmationScheduled = false;
     let scheduled = false, timer: NodeJS.Timeout | undefined;
     // The production editor can move to an independent runtime. Preserve its
     // real console handles and record its writes through a fixture-only preload,
@@ -279,13 +279,19 @@ else if (operation === 'windows-editor' || operation === 'windows-setup') {
             if (keys !== null) sendKeys(keys);
             return;
         }
-        if (!scheduled && stripVTControlCharacters(output).includes(operation === 'windows-setup' ? 'Environment and configuration checks' : draftSample)) {
+        const visible = stripVTControlCharacters(output);
+        if (!scheduled && visible.includes(operation === 'windows-setup' ? t('setup.checks', 'en') : draftSample)) {
             scheduled = true;
             setTimeout(() => {
-                const keys = operation === 'windows-setup' ? choice === 'cancel' ? '\x1b' : choice === 'preview-cancel' ? '\r\ra' : '\r\r\r' + (choice === 'save' ? '\x1b[B' : '') + '\r'
+                const keys = operation === 'windows-setup' ? choice === 'cancel' ? '\x1b' : choice === 'preview-cancel' ? '\r\ra' : '\r\r\r'
                     : ' \x1b';
                 sendKeys(keys);
             }, 50);
+        }
+        if (operation === 'windows-setup' && (choice === 'save' || choice === 'integrate') &&
+            !setupConfirmationScheduled && visible.includes(t('setup.review', 'en'))) {
+            setupConfirmationScheduled = true;
+            setTimeout(() => sendKeys((choice === 'save' ? '\x1b[B' : '') + '\r'), 50);
         }
         if (choice === 'preview-cancel' && !previewCancelled && output.includes('Statusline theme')) {
             previewCancelled = true; setTimeout(() => sendKeys('\x1b'), 50);

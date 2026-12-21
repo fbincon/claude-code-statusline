@@ -48,8 +48,11 @@ export function previewCaption(preview: EditorPreview, language: Language, limit
         const name = t(subject + '.short', language);
         const region = t(scope + '.short', language);
         const shortScenario = t('preview.scenario_short.' + preview.scenario, language, {}, scenario);
-        const remaining = Math.max(1, limit - displayWidth([name, region, width].join(' ')) - 1);
-        return [name, region, clip(shortScenario, remaining), width].join(' ');
+        // The region and measured width must survive long translations, even in the minimum Native pane.
+        const available = limit - displayWidth(region) - displayWidth(width) - 3;
+        const subjectLabel = clip(name, Math.max(1, available - Math.min(4, displayWidth(shortScenario))));
+        const remaining = Math.max(1, available - displayWidth(subjectLabel));
+        return [subjectLabel, region, clip(shortScenario, remaining), width].join(' ');
     }
     let result = full;
     for (const detail of optional) if (detail && displayWidth(result + ' · ' + detail) <= limit) result += ' · ' + detail;

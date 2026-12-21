@@ -18,7 +18,7 @@ interface QuickContext {
   fullTarget: string;
   saveAction: string;
   pending: boolean;
-  saved: Draft;
+  saved: Draft | null;
   sharedProjects?: readonly string[];
 }
 
@@ -29,12 +29,14 @@ export interface QuickViewport extends Partial<QuickContext> {
 }
 
 export function quickContext(editor: Editor, language: Language, surface: 'native' | 'terminal'): QuickContext {
-  const target = editor.profileDecision ? t('quick.choose_target', language) :
-    editor.baseline.configuration?.profile_name ?? t('profiles.user', language);
+  const detached = editor.profileDecision;
+  const target = detached ? t('profiles.detached_compact', language, { name: detached.name })
+    : editor.baseline.configuration?.profile_name ?? t('profiles.user', language);
   return {
-    target, fullTarget: targetLabel(editor, language), pending: editor.modified, saved: editor.baseline.draft,
-    sharedProjects: editor.baseline.configuration?.shared_projects,
-    saveAction: editor.profileDecision ? target : t(surface === 'native' ? 'quick.save_stay' : 'quick.save_exit', language),
+    target, fullTarget: targetLabel(editor, language), pending: editor.modified, saved: detached ? null : editor.baseline.draft,
+    sharedProjects: detached ? [] : editor.baseline.configuration?.shared_projects,
+    saveAction: detached ? t('quick.fine_tune', language) + ' → ' + t('quick.choose_target', language)
+      : t(surface === 'native' ? 'quick.save_stay' : 'quick.save_exit', language),
   };
 }
 
@@ -83,6 +85,7 @@ function reviewDetails(q: QuickSetup, v: QuickViewport): string[] {
   const result: string[] = [];
   if (q.selected === 2) result.push(tr('quick.copy_note'));
   else if (q.selected === 1) {
+    if (saved === null && changes.length) result.push(tr('quick.stage_note'));
     if (sharedProjects.length) result.push(t('profiles.shared', language, { count: sharedProjects.length }));
     if (saved && semantic(q.candidate.host) !== semantic(saved.host)) result.push(tr('quick.host'));
   } else if (q.selected === 0 && changes.length && !sameSaved) result.push(tr('quick.stage_note'));
@@ -137,10 +140,11 @@ export function quickLayout(q: QuickSetup, v: QuickViewport) {
     headers.push([position + ' · ' + groups + suffix, heading + suffix].find(line => displayWidth(line) <= width) ?? heading);
   } else if (height >= 3) headers.push(heading);
   const draftStatus = tr(v.pending ? 'quick.pending' : 'quick.clean');
-  const target = v.target ? [tr('quick.target') + ' ' + v.target, draftStatus].join(' · ') : '';
+  const destination = v.saved === null ? v.target ?? '' : tr('quick.target') + ' ' + v.target;
+  const target = v.target ? [destination, draftStatus].join(' · ') : '';
   if (target && height >= 6) {
     const left = width - displayWidth(draftStatus) - 3;
-    headers.push(left > 8 ? clip(tr('quick.target') + ' ' + v.target, left) + ' · ' + draftStatus : draftStatus);
+    headers.push(left > 8 ? clip(destination, left) + ' · ' + draftStatus : draftStatus);
   }
   const menu: QuickRow[] = headers.map(text => ({ text: clip(text, width), selected: false, kind: 'heading' }));
   const available = Math.max(1, height - menu.length);
@@ -181,11 +185,10 @@ export function quickLayout(q: QuickSetup, v: QuickViewport) {
   return { menu, detail, capacity, last, offset };
 }
 
-export function quickView(quick: QuickSetup, language: Language, width: number, height: number,
-    sharedProjects?: readonly string[], context?: QuickContext): QuickRow[] {
+export function quickView(quick: QuickSetup, language: Language, width: number, height: number, context?: QuickContext): QuickRow[] {
   if (width <= 0 || height <= 0) return [];
   const { menu, detail, offset, capacity } = quickLayout(quick, {
-    language, width, height, ...context, sharedProjects: sharedProjects ?? context?.sharedProjects,
+    language, width, height, ...context,
   });
   return [...menu, ...detail.slice(offset, offset + capacity).map(line => ({ ...line, kind: 'detail' as const, selected: false }))];
 }

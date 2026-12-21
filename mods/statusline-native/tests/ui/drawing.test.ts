@@ -113,6 +113,25 @@ test('Native compact Quick setup, groups and layout show the action for the sele
   }
 });
 
+test('the minimum quick preview keeps scope and cell budget during comparison in every language', () => {
+  for (const language of LANGUAGES) {
+    const state = view(), e = state.editor = new Editor(description(), readResult());
+    state.language = language;
+    const quick = e.quick = openQuick(e.draft);
+    receivePreset(quick, e.draft);
+    handleKey(state, { key: 'c' }, 32, 12);
+    expect(quick.compare).toBe(true);
+    for (const scope of ['main','subagent'] as const) {
+      if (scope === 'subagent') handleKey(state, { key: 'tab' }, 32, 12);
+      expect(quick.previewScope).toBe(scope);
+      const output = render(draw(elements, state, 32, 12) as unknown as Node);
+      const header = output.find(row => row.includes('32c')) ?? '';
+      expect(header).toContain(t('preview.scope.' + scope + '.short', language));
+      expect(displayWidth(header) <= 32).toBe(true);
+    }
+  }
+});
+
 test('the wide quick preview fits a labelled sample of the other scope when there is space', () => {
   const state = view(), e = state.editor!;
   const quick = e.quick = openQuick(e.draft);
