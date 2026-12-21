@@ -21,7 +21,7 @@
 | 领域 | 交付记录 |
 | --- | --- |
 | 内置显示方案 | [双编辑器方案浏览与快速配置](deliveries/preset-browser.zh-CN.md) |
-| 编辑器可用性 | [两个编辑器的进度跟踪与预览更新](deliveries/editor-refresh.zh-CN.md) · [编辑器翻页、命令帮助与子代理行分隔符](deliveries/editor-experience.zh-CN.md) · [编辑器对象、保存范围与恢复](deliveries/editor-context-and-save-targets.zh-CN.md) · [编辑器的保存目标与操作反馈](deliveries/editor-save-targets.zh-CN.md) · [内置与外部编辑器可用性](deliveries/editor-usability.zh-CN.md) |
+| 编辑器可用性 | [Native 编辑器连续导航提速](deliveries/native-navigation.zh-CN.md) · [两个编辑器的进度跟踪与预览更新](deliveries/editor-refresh.zh-CN.md) · [编辑器翻页、命令帮助与子代理行分隔符](deliveries/editor-experience.zh-CN.md) · [编辑器对象、保存范围与恢复](deliveries/editor-context-and-save-targets.zh-CN.md) · [编辑器的保存目标与操作反馈](deliveries/editor-save-targets.zh-CN.md) · [内置与外部编辑器可用性](deliveries/editor-usability.zh-CN.md) |
 | v3.17.0 AgentRow 与编辑器 | [AgentRow 与编辑器交付](deliveries/v3-17-0.zh-CN.md#final-release) |
 | v3.18.0 语言 | [发布语言就绪](deliveries/v3-18-0-language-readiness.zh-CN.md) |
 | v3.18.0 编辑器与子代理 | [稳定版交付](deliveries/v3-18-0.zh-CN.md#final-release) |
@@ -160,6 +160,7 @@
 
 | 版本 | 实现 | 报告 |
 | --- | --- | --- |
+| [PR #340](https://github.com/fbincon/claude-code-statusline/pull/340) | TypeScript | [Native 编辑器连续按键响应](performance/native-navigation.zh-CN.md) |
 | v3.1.4 | TypeScript | [PERF-01 迁移后性能](performance/perf-01.zh-CN.md) |
 | v2.0.0 | Python | [组件实例渲染](performance/performance-v2.0.0.zh-CN.md) |
 | v1.13.0 | Python | [多语言与搜索性能](performance/performance-v1.13.0.zh-CN.md) |
