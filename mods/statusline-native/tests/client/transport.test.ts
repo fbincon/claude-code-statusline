@@ -3,7 +3,7 @@ import type { ClientKeyEvent, ClientSurface } from 'claude-code';
 import { Editor } from '../../lib/editor/draft.ts';
 import { clientProps } from '../../lib/session.ts';
 import type { View } from '../../lib/session.ts';
-import { keyEvents, parseBatch, MAX_BATCH } from '../../lib/client/messages.ts';
+import { keyEvents, parseBatch, MAX_BATCH, MAX_PENDING } from '../../lib/client/messages.ts';
 import StatuslineClient from '../../ui/client/surface.ts';
 import { description, readResult, nodeText } from '../fixtures.ts';
 
@@ -72,7 +72,7 @@ test('strict batches reject unbounded, malformed and non-increasing input', () =
     expect(parseBatch(bad)).toBeNull();
 });
 
-test('same-frame coalescing keeps every pending key; acknowledgements send the next bounded batch', () => {
+function client() {
   let stored: any;
   let listener!: (event: ClientKeyEvent) => void;
   const sent: any[] = [];
@@ -102,6 +102,11 @@ test('same-frame coalescing keeps every pending key; acknowledgements send the n
       sent.push(data);
     },
   };
+  return { surface, sent, listener: (event: ClientKeyEvent) => listener(event) };
+}
+
+test('same-frame coalescing keeps every pending key; acknowledgements send the next bounded batch', () => {
+  const { surface, sent, listener } = client();
   const live = view();
   const first = clientProps(live, 1, 0, 1, 60, 24);
   StatuslineClient(first, surface);
@@ -129,6 +134,61 @@ test('same-frame coalescing keeps every pending key; acknowledgements send the n
   expect(JSON.stringify(large).length<50000).toBe(true);
   expect(large.events.filter((item:any)=>item.event.overflow)).toHaveLength(1);
   expect(parseBatch(large)).not.toBeNull();
+});
+
+test('arrows wait for the outstanding reply and drain every queued direction in order', () => {
+  const { surface, sent, listener } = client();
+  const first = clientProps(view(), 1, 0, 1, 60, 24);
+  const draw = (ack: number, generation: number) => StatuslineClient({ ...first, ack, generation }, surface);
+  draw(0, 1);
+  const directions = Array.from({ length: MAX_BATCH + 5 }, (_, i) => i % 3 ? 'down' : 'up');
+  for (const key of directions) listener({ key });
+  draw(0, 1);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].events).toEqual([{ seq: 1, event: { key: 'up' } }]);
+  draw(1, 2);
+  draw(0, 1);
+  expect(sent).toHaveLength(2);
+  expect(sent[1].events).toHaveLength(MAX_BATCH);
+  draw(1 + MAX_BATCH, 3);
+  draw(directions.length, 4);
+  expect(sent).toHaveLength(3);
+  expect(sent.flatMap(batch => batch.events)).toEqual(directions.map((key, i) => ({ seq: i + 1, event: { key } })));
+  expect(sent.every(batch => parseBatch(batch) !== null)).toBe(true);
+});
+
+test('resize and an immediate action carry all unacknowledged arrows, and older replies cannot resend them', () => {
+  const { surface, sent, listener } = client();
+  const first = clientProps(view(), 1, 0, 1, 60, 24);
+  StatuslineClient(first, surface);
+  listener({ key: 'up' });
+  listener({ key: 'down' });
+  StatuslineClient(first, { ...surface, columns: 32, rows: 12 });
+  const events = ['up', 'down', 'return'].map((key, i) => ({ seq: i + 1, event: { key } }));
+  expect(sent[1]).toEqual({ epoch: 1, columns: 32, rows: 12, events: events.slice(0, 2) });
+  listener({ key: 'return' });
+  expect(sent[2].events).toEqual(events);
+  StatuslineClient({ ...first, ack: 3, generation: 4 }, surface);
+  StatuslineClient(first, surface);
+  expect(sent).toHaveLength(3);
+  listener({ key: 'down' });
+  StatuslineClient({ ...first, epoch: 2, generation: 5 }, surface);
+  listener({ key: 'up' });
+  expect(sent.at(-1).epoch).toBe(2);
+  expect(sent.at(-1).events).toEqual([{ seq: 1, event: { key: 'up' } }]);
+});
+
+test('repeat overflow is bounded, reported once and leaves the next action reachable', () => {
+  const { surface, sent, listener } = client();
+  const first = clientProps(view(), 1, 0, 1, 60, 24);
+  StatuslineClient(first, surface);
+  for (let i = 0; i < MAX_PENDING + 8; i++) listener({ key: 'down' });
+  for (let ack = MAX_BATCH; ack <= MAX_PENDING; ack += MAX_BATCH)
+    StatuslineClient({ ...first, ack, generation: ack }, surface);
+  expect(sent.at(-1).events).toEqual([{ seq: MAX_PENDING + 1, event: { key: 'input-overflow', overflow: true } }]);
+  StatuslineClient({ ...first, ack: MAX_PENDING + 1, generation: MAX_PENDING + 1 }, surface);
+  listener({ key: 'return' });
+  expect(sent.at(-1).events).toEqual([{ seq: MAX_PENDING + 2, event: { key: 'return' } }]);
 });
 
 test('an indivisible oversized grapheme fails projection without changing its host draft', () => {

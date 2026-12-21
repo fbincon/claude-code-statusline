@@ -64,6 +64,7 @@ function ensureLayoutSelection(view: View): void {
 export function handleKey(view: View, event: NativeKeyEvent, columns: number, rows: number): Effect {
   const e = view.editor, key = event.key === 'space' ? ' ' : event.key;
   const shortcut = /^[A-Z]$/.test(key) ? key.toLowerCase() : key;
+  const paging = key === 'pageup' || key === 'pagedown';
   if (e) e.setSaveState(view.uncertain ? 'unknown' : view.busy ? 'pending' : 'idle');
   if (!e || view.busy) return null;
   if (isDraftHistoryNotice(view.localized?.message) && view.localized?.message?.fallback === view.message) view.message = '';
@@ -199,9 +200,10 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     if (event.meta || event.ctrl && !action) return null;
     view.message = '';
     const layout = editorLayout(view, columns, rows);
+    const candidate = e.review.result.draft;
     navigateReview(e.review, event.ctrl ? '' : key, view.language ?? 'en', contentColumns(columns, rows),
       importReviewCapacity(e.review, layout.bodyRows - 1), action);
-    return 'reviewPreview';
+    return e.review.result.draft !== candidate || view.previewError ? 'reviewPreview' : null;
   }
   const handoff = available && view.input?.kind === 'search' ? searchHandoff(e, view.input.scope, event) : null;
   if (handoff) {
@@ -216,7 +218,7 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     view.message = '';
     const categories = e.categories(input.scope);
     if (key === 'return') { e.chooseCategory(input.scope, input.selected); view.input = null; }
-    else input.selected = listSelection(categories, input.selected, editorLayout(view, columns, rows).categoryCapacity,
+    else input.selected = listSelection(categories, input.selected, paging ? editorLayout(view, columns, rows).categoryCapacity : 1,
       key === 'left' ? 'up' : key === 'right' ? 'down' : key);
     return null;
   }
@@ -288,7 +290,8 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     if (picker.instances) {
       if (available && !event.ctrl && !event.meta && ['up', 'down', 'pageup', 'pagedown', 'home', 'end'].includes(key)) {
         const candidates = e.pickerInstances(picker.scope).map(instance => instance.id);
-        const next = listSelection(candidates, picker.instances.selectedId, editorLayout(view, columns, rows).bodyRows, key);
+        const capacity = paging ? editorLayout(view, columns, rows).bodyRows : 1;
+        const next = listSelection(candidates, picker.instances.selectedId, capacity, key);
         e.selectPickerInstance(picker.scope, next);
       }
       return null;
@@ -357,28 +360,33 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     }
     return null;
   }
-  const size = editorLayout(view, columns, rows);
-  if (!size.available) return null;
+  if (!available) return null;
   const isSettings = !!e.detail || e.page === 'settings' || e.page === 'layout';
-  const scope = e.page === 'main' ? 'main' : 'subagent';
-  const settings = isSettings ? settingRows(view) : [];
-  const keys = isSettings ? settings.map((row) => row.key) : e.visible(scope).map((row) => row.id as string);
-  const selected = isSettings ? e.setting : e.listContext(scope).selected;
-  let index = Math.max(0, keys.indexOf(selected));
-  if (key === 'up') index--;
-  else if (key === 'down') index++;
-  else if (key === 'pageup' || key === 'pagedown') {
-    const delta = key === 'pageup' ? -1 : 1;
-    const target = isSettings ? formSelection(settings, selected, size.formHeight, delta)
-      : pageSelection(keys, selected, size.itemCapacity, delta);
-    index = keys.indexOf(target);
+  if (paging || key === 'up' || key === 'down' || key === 'home' || key === 'end') {
+    const scope = e.page === 'main' ? 'main' : 'subagent';
+    const settings = isSettings ? settingRows(view) : [];
+    const keys = isSettings ? settings.map(row => row.key) : e.visible(scope).map(row => row.id);
+    const selected = isSettings ? e.setting : e.listContext(scope).selected;
+    let index = Math.max(0, keys.indexOf(selected));
+    if (key === 'up') index--;
+    else if (key === 'down') index++;
+    else if (paging) {
+      const size = editorLayout(view, columns, rows);
+      const delta = key === 'pageup' ? -1 : 1;
+      const target = isSettings ? formSelection(settings, selected, size.formHeight, delta)
+        : pageSelection(keys, selected, size.itemCapacity, delta);
+      index = keys.indexOf(target);
+    } else if (key === 'home') index = 0;
+    else index = keys.length - 1;
+    const next = keys[Math.max(0, Math.min(keys.length - 1, index))] || '';
+    if (isSettings) e.setting = next; else e.selectItem(scope, next);
+    return null;
   }
-  else if (key === 'home') index = 0;
-  else if (key === 'end') index = keys.length - 1;
-  else if (isSettings && (key === 'left' || key === 'right')) {
+  if (!isSettings) return null;
+  if (key === 'left' || key === 'right') {
     adjustSetting(view, key === 'left' ? -1 : 1);
     return e.setting === 'preview-background' ? 'previewBackground' : e.setting === 'ui-language' ? 'uiLanguage' : null;
-  } else if (isSettings && (key === 'return' || key === ' ')) {
+  } else if (key === 'return' || key === ' ') {
     if (e.setting === 'keyboard-shortcuts') { e.shortcuts.open(); return null; }
     if(e.setting==='change-history'){openChanges(e);return null;}
     else if(e.setting==='reuse-style'||e.setting==='reuse-groups'){openReuse(e,e.setting==='reuse-style'?'style':'groups');return null;}
@@ -404,9 +412,7 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
       else if (p && canEdit(p) && (p.row.kind === 'text' || p.row.kind === 'number')) view.input = {kind:'field',key:e.setting,buffer:String(p.value),original:String(p.value)};
       else adjustSetting(view, 1);
     }
-    return isSettings && e.setting === 'preview-background' ? 'previewBackground' : isSettings && e.setting === 'ui-language' ? 'uiLanguage' : null;
-  } else return null;
-  const next = keys[Math.max(0, Math.min(keys.length - 1, index))] || '';
-  if (isSettings) e.setting = next; else e.selectItem(scope, next);
+    return e.setting === 'preview-background' ? 'previewBackground' : e.setting === 'ui-language' ? 'uiLanguage' : null;
+  }
   return null;
 }

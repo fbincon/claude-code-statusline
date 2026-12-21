@@ -22,6 +22,7 @@ import { settingNotice } from '../../lib/editor/settings.ts';
 import { catalogEmptyLine, formWindow, pageWindow, searchMatchSummary } from '../../lib/editor/navigation.ts';
 import { clip, column, displayWidth, contentColumns, editorBodySizeLines, headerColumns, MIN_COLUMNS, MIN_ROWS } from '../layout.ts';
 import { editorLayout } from './help.ts';
+import { paintFresh, type PaintPart } from '../frame.ts';
 import { chromeRow, rowStyle, styles } from '../theme.ts';
 import { section, sectionTitleColumns } from '../components/section.ts';
 import { previewAppearance, previewLine, previewText } from '../components/preview.ts';
@@ -77,6 +78,7 @@ function tabSpans(labels: readonly string[], active: (typeof EDITOR_PAGES)[numbe
 export function draw(
   ui: ClientElements, view: View, columns: number, rows: number, capacityNotice = '', paneColumns = columns,
   onSample?: (sample: SampleRequest) => void,
+  part: PaintPart = paintFresh,
 ): RenderElement {
   const language = view.language ?? 'en';
   const tr = (key: string, params: Record<string, unknown> = {}) => t(key, language, params);
@@ -85,7 +87,8 @@ export function draw(
   const inner = contentColumns(columns, rows);
   const titleColumns = sectionTitleColumns(columns);
   const line = (value: string | EditorLine, style: TextProps = {}, width = inner) => {
-    if (typeof value !== 'string' && (value.caret || value.keys?.length)) return editorLine(ui, value, width, style);
+    if (typeof value !== 'string' && (value.caret || value.keys?.length))
+      return part(['line', value, width, style], () => editorLine(ui, value, width, style));
     return ui.Text({ wrap: 'truncate', ...styles.text, ...style, children: [clip(typeof value === 'string' ? value : value.text, width)] });
   };
   if (!available || !e)
@@ -323,10 +326,11 @@ export function draw(
           : [{ text: row.value }];
       // Keep a normal cell between the selected label and the caret in an empty field.
       const spans: TextSpan[] = [{ text: label }, { text: ' ', style: editing ? styles.text : undefined }, ...valueSpans];
-      content.push(ui.Box({
+      const style = rowStyle(e.setting === row.key, row.editable);
+      content.push(part(['setting', row.key, spans, inner, style], () => ui.Box({
         key: 'setting-' + row.key, flexShrink: 0,
-        children: [spanLine(ui, spans, inner, rowStyle(e.setting === row.key, row.editable))],
-      }));
+        children: [spanLine(ui, spans, inner, style)],
+      })));
     }
     const host = layout.hostRows ? settings.find(row => row.key === e.setting)?.host : undefined;
     if (host) {
@@ -362,10 +366,14 @@ export function draw(
       const type = types?.get(item.id);
       const marker = types ? catalogMarker(type) : enabled?.has(item.id) ? 'x' : ' ';
       const active = selected === item.id;
-      content.push(ui.Box({
-        key: 'item-' + scope + ':' + item.id, flexShrink: 0,
+      const key = 'item-' + scope + ':' + item.id;
+      content.push(part([
+        'item', key, item.type_id, item.custom_label, item.ordinal, match, search, language, inner,
+        active, marker, type?.count, type?.enabledCount,
+      ], () => ui.Box({
+        key, flexShrink: 0,
         children: [spanLine(ui, itemSpans(item, match, search, language, inner, active, marker, type), inner, rowStyle(active))],
-      }));
+      })));
     }
     if (!visible.length) content.push(line(catalogEmptyLine(e, language, view.input?.kind === 'search'), styles.muted));
     const gap = layout.bodyRows - Number(layout.showDetails) - Number(layout.showSummary) - content.length;
@@ -396,7 +404,8 @@ export function draw(
     const caption = diagnostic?.title ?? previewCaption(previewRequest, language, titleColumns,
       [overflow ? '' : next, ...previewAppearance(display, background, language, !!e.quick)]);
     const shown = sample.rows.slice(0, overflow ? layout.previewRows - 1 : layout.previewRows);
-    const lines = shown.map(row => previewLine(ui, row, inner, background));
+    const lines = shown.map(row =>
+      part(['preview', row, inner, background], () => previewLine(ui, row, inner, background)));
     if (overflow) {
       const more = tr('native.ui.client.draw.more_preview_rows', { value0: sample.rows.length - shown.length });
       lines.push(previewText(ui, next ? next + ' · ' + more : more, inner, background));
@@ -411,7 +420,7 @@ export function draw(
       lines.push(previewText(ui, next, inner, background));
     }
     while (lines.length < layout.previewRows) lines.push(previewText(ui, '', inner, background));
-    return [section(ui, 'preview-region', caption, lines, columns, layout.previewHeight, layout.framed, true)];
+    return [section(ui, 'preview-region', caption, lines, columns, layout.previewHeight, layout.framed, true, part)];
   };
   if (view.resumeFocus && !view.busy && !view.uncertain) notice = tr('native.close.resume_keys');
   const focusHint = hintLine('native.ui.client.draw.click_region_for_keys', language, { escape: 'Esc' });
@@ -431,18 +440,18 @@ export function draw(
     width: columns, height: rows, flexDirection: 'column', overflow: 'hidden',
     children: [
       header(editorTitle),
-      ...(layout.showTabs ? [chromeRow(ui, spanLine(ui, tabs, columns), columns)] : []),
+      ...(layout.showTabs ? [part(['tabs', tabs, columns], () => chromeRow(ui, spanLine(ui, tabs, columns), columns))] : []),
       ...(layout.retainedTarget ? [chromeRow(ui, line(layout.retainedTarget, styles.accent), columns)] : []),
       chromeRow(ui, notice ? line(notice, view.error || Object.keys(e.fieldErrors).length ? styles.error : styles.text)
         : line(capacityNotice || focusForWidth(inner), styles.muted), columns),
-      section(ui, 'content-region', title, content, columns, layout.bodyHeight, layout.framed),
+      section(ui, 'content-region', title, content, columns, layout.bodyHeight, layout.framed, false, part),
       ...previewSection(),
-      ui.Box({
+      part(['footer', layout.footer, columns, layout.footerRows], () => ui.Box({
         key: 'shortcut-region', width: columns, height: layout.footerRows,
         backgroundColor: styles.text.backgroundColor,
         flexDirection: 'column', flexShrink: 0,
         children: layout.footer.map((hints) => shortcuts(ui, hints, columns)),
-      }),
+      })),
     ],
   });
 }

@@ -3,6 +3,7 @@ import type { ClientSurface, RenderElement } from 'claude-code';
 import type { ClientProps } from '../../lib/session.ts';
 import { drawFrame, withinBudget, CapacityError } from '../frame.ts';
 import {
+  isArrow,
   keyEvents,
   MAX_BATCH,
   MAX_PENDING,
@@ -17,6 +18,7 @@ interface State {
   pending: KeyMessage[];
   latest: ClientProps;
   viewportSent: string;
+  arrowsThrough: number;
 }
 
 /** Surface input and drawing only: no process, filesystem or host API access. */
@@ -34,6 +36,7 @@ export default function StatuslineClient(
       pending: [],
       latest: props,
       viewportSent: '',
+      arrowsThrough: 0,
     };
     surface.setState(state);
   }
@@ -43,20 +46,27 @@ export default function StatuslineClient(
   active.pending = active.pending.filter(
     (item) => item.seq > active.latest.ack,
   );
-  const post = () => {
+  const post = (urgent = false) => {
     const columns = surface.columns || active.latest.columns;
     const rows = surface.rows || active.latest.rows;
     const viewport = columns + ':' + rows;
     const changed = columns !== active.latest.columns || rows !== active.latest.rows;
     if (!active.pending.length && (!changed || active.viewportSent === viewport)) return;
+    // A slow host must not queue one redraw per repeat. Keep the ordered tail
+    // locally until the outstanding arrows are acknowledged. A resize or any
+    // other key still sends the entire pending prefix, even in the same frame.
+    if (!urgent && active.viewportSent === viewport && active.arrowsThrough > active.latest.ack) return;
     active.viewportSent = viewport;
-    let budget=48000;
-    const batch: KeyMessage[]=[];
-    for(const item of active.pending.slice(0,MAX_BATCH)) {
-      const size=JSON.stringify(item).length;
-      if(size>budget) break;
-      budget-=size;batch.push(item);
+    let budget = 48_000;
+    const batch: KeyMessage[] = [];
+    for (const item of active.pending.slice(0, MAX_BATCH)) {
+      const size = JSON.stringify(item).length;
+      if (size > budget) break;
+      budget -= size;
+      batch.push(item);
     }
+    active.arrowsThrough = batch.length && batch.every(item => isArrow(item.event))
+      ? batch[batch.length - 1]!.seq : 0;
     surface.post({
       epoch: active.epoch,
       columns,
@@ -76,14 +86,18 @@ export default function StatuslineClient(
   };
   surface.onKey((event) => {
     if (active.latest.busy) return;
-    if (active.pending.length >= MAX_PENDING || active.pending.reduce((sum,item)=>sum+item.event.key.length,0)+event.key.length>MAX_PENDING_TEXT) {
-      if (!active.pending.some(item => item.event.overflow)) active.pending.push({seq: active.next++, event: {key: 'input-overflow', overflow: true}});
-      post(); return;
+    if (active.pending.length >= MAX_PENDING ||
+        active.pending.reduce((sum, item) => sum + item.event.key.length, 0) + event.key.length > MAX_PENDING_TEXT) {
+      if (!active.pending.some(item => item.event.overflow)) {
+        active.pending.push({ seq: active.next++, event: { key: 'input-overflow', overflow: true } });
+        post(true);
+      }
+      return;
     }
     for (const key of keyEvents(event)) {
       active.pending.push({ seq: active.next++, event: key });
     }
-    post();
+    post(!isArrow(event));
   });
   // A post supersedes the previous one in the same frame. Each carries all
   // unacknowledged events; a fresh acknowledgement sends the next bounded batch.

@@ -24,7 +24,7 @@ import { recoveryButton, styles } from '../ui/theme.ts';
 import { clientProjection } from '../lib/session.ts';
 import type { SampleRequest, View } from '../lib/session.ts';
 import { withinBudget } from '../ui/frame.ts';
-import { parseBatch } from '../lib/client/messages.ts';
+import { isArrow, parseBatch } from '../lib/client/messages.ts';
 import { handleKey } from '../lib/client/keys.ts';
 import { DEFAULT_PREVIEW_BACKGROUND, PREVIEW_BACKGROUND_KEY, previewBackground } from '../lib/preview-preferences.ts';
 import type { PreviewBackground } from '../lib/preview-preferences.ts';
@@ -1208,6 +1208,11 @@ export const register: Register = (on, options) => {
       // navigation must use the region the enclosing pane actually assigned.
       const columns = Math.min(batch.columns, state.pane.columns);
       const rows = Math.min(batch.rows, state.pane.rows);
+      // The Client can paint a reply directly. Keep the enclosing render for
+      // other operations, including modal changes, resizing and host effects.
+      let navigation = batch.events.length > 0 && state.columns === columns && state.rows === rows &&
+        !!state.view.editor?.inDraftView && !state.view.input && !state.view.preferenceReload &&
+        !state.view.busy && !state.view.uncertain && !state.clientFault;
       if (state.columns !== columns || state.rows !== rows) {
         state.columns = columns;
         state.rows = rows;
@@ -1217,6 +1222,7 @@ export const register: Register = (on, options) => {
       for (const message of batch.events) {
         if (message.seq <= state.ack) continue;
         if (message.seq !== state.ack + 1) {
+          navigation = false;
           setMessage(state.view, "error", localizedText("native.hooks.register.client_input_sequence_is_incomplete_retry_the_client"));
           break;
         }
@@ -1234,6 +1240,7 @@ export const register: Register = (on, options) => {
           state.displayColumns,
           state.displayRows,
         );
+        navigation &&= isArrow(message.event) && !effect && !!editor?.inDraftView;
         if (!effect) followProgress($, state, options);
         const nextQuick = editor?.quick;
         if (quick !== nextQuick || quick && (quick.request !== request || quick.compare !== compared ||
@@ -1381,7 +1388,7 @@ export const register: Register = (on, options) => {
         }
         if (state.epoch !== currentEpoch || state.closePrompt) break;
       }
-      $.ui.invalidate('ui.render');
+      if (!navigation) $.ui.invalidate('ui.render');
       if (state.epoch !== currentEpoch || state.closePrompt) return {};
       followProgress($, state, options);
       return clientReply($, state, options);

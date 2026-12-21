@@ -16,6 +16,12 @@ export interface Batch {
   events: KeyMessage[];
 }
 
+/** Only plain list movement may wait for the preceding navigation reply. */
+export function isArrow(event: NativeKeyEvent): boolean {
+  return (event.key === 'up' || event.key === 'down') &&
+    !event.ctrl && !event.shift && !event.meta && !event.text && !event.overflow;
+}
+
 const SPECIAL_KEYS = new Set([
   'up',
   'down',

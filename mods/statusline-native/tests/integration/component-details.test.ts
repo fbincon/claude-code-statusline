@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing';
 import type { ProcessRunResult } from 'claude-code';
 import { PROTOCOL_VERSION } from '../../lib/generated-contracts.ts';
 import { t } from '../../lib/i18n/index.ts';
-import { component, keys, nodeText, output, PANE, presentation, RUN, selectSetting, setup, START } from '../fixtures.ts';
+import { clientKey, component, keys, nodeText, output, PANE, presentation, RUN, selectSetting, setup, START } from '../fixtures.ts';
 
 const back = { key: 'g', ctrl: true } as const;
 const details = { key: 'e', ctrl: true } as const;
@@ -33,7 +33,7 @@ for (const language of ['en', 'zh-CN'] as const) for (const [width, height] of [
     const content = async () => {
       const p = await presentation(ui);
       expect([p.displayColumns, p.displayRows]).toEqual([width, height]);
-      return nodeText(p.frame, p.frame.findIndex(node => node[1].key === 'content-region'));
+      return (await ui.find({ in: await clientKey(ui), key: 'content-region' }))!.text;
     };
     await keys(ui, 'down', details);
     const formatHeader = await content();
@@ -144,10 +144,7 @@ test('Native Ctrl+U inspects a fitting target when all assignable keys are taken
   f.store.shortcuts = { ...f.store.shortcuts, bindings: { history: 'Ctrl+E', undo: '?', redo: 'I', 'item-details': 'B' }, revision: '4'.repeat(64) };
   await $.session.start(START); await $.command.run(RUN);
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 32, scroll: { offset: 0, bodyRows: 12 } } });
-  const region = async (key: string) => {
-    const { frame } = await presentation(ui);
-    return nodeText(frame, frame.findIndex(node => node[1].key === key));
-  };
+  const region = async (key: string) => (await ui.find({ in: await clientKey(ui), key }))!.text;
   const clear = { key: 'u', ctrl: true } as const;
   const field = 'fit:thinking:max_width';
   await keys(ui, '3');
