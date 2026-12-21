@@ -503,8 +503,9 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 const [label, value] = scope === 'main' ? ['Main/Session', 'claude-opus high'] : ['Explore', 'sonnet-5/high'];
                 return rows.some(line => line.includes(label)) && rows.some(line => line.includes(value)) === enabled;
             };
-            const pickerTitle = t('composition.picker', language);
-            const instancesTitle = t('composition.picker_instances', language);
+            // Some locales also use the catalog title as the Add shortcut's label.
+            const pickerTitle = '─ ' + t('composition.picker', language);
+            const instancesTitle = '─ ' + t('composition.picker_instances', language);
             const addedToDraft = t('composition.picker_added', language);
             const enabledInDraft = t('composition.picker_enabled', language);
             const disabledInDraft = t('composition.picker_disabled', language);

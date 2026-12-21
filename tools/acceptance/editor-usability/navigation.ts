@@ -128,7 +128,7 @@ function componentRows(screen: string) {
 
 export async function verifyCatalogPaging(j: EditorJourney, main: readonly CatalogItem[], columns: number, rows: number): Promise<void> {
     const tr = (key: string) => t(key, j.language);
-    const title = tr('composition.picker');
+    const title = '─ ' + tr('composition.picker');
     const currentPage = () => componentRows(j.read()).map(row => row.text);
     const atRow = (index: number) => (screen: string) => screen.includes(title) && componentRows(screen)[index]?.selected === true;
     if (j.external) j.resize(64, 18);
@@ -168,11 +168,14 @@ export async function verifyCatalogPaging(j: EditorJourney, main: readonly Catal
     j.evidence('catalog-paging', { count, first, second, last });
 
     await j.key('\x06', 'open the category chooser');
-    const categoryTitle = tr('catalog.search.categories');
+    const categoryTitle = '─ ' + tr('catalog.search.categories');
     const labels = ['all', ...new Set(main.map(item => item.group))].map(category => tr('catalog.categories.' + category));
     await j.until(screen => screen.includes(categoryTitle) && selectedLine(screen) === labels[0], 'category chooser starts at All categories');
-    const visible = j.read().split('\n').map(line => line.replace(/^.*?│/u, '').split('│')[0]!.trim().replace(/^›\s*/u, ''))
+    // The docked Native editor has both the host's pane divider and the list border.
+    const visible = j.read().split('\n').flatMap(line => line.split('│'))
+        .map(cell => cell.trim().replace(/^›\s*/u, ''))
         .filter(line => labels.includes(line));
+    assert.deepEqual(visible, labels.slice(0, visible.length), 'The first category page follows the catalog order');
     if (j.external) assert.equal(visible.length, 7, 'The 64×18 window displays seven categories');
     if (visible.length < labels.length) {
         assert(visible.length > 0, 'No visible category rows were recognized');
