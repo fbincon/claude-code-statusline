@@ -21,6 +21,7 @@ import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { diagnosisJourney, prepareDiagnosisJourney } from './editor-usability/diagnosis.js';
 import { selectSetting, verifyCatalogPaging, verifySettingsOrder } from './editor-usability/navigation.js';
+import { navigationLatencyJourney, prepareNavigationLatency } from './editor-usability/navigation-latency.js';
 import { prepareSourceJourney, sourcesJourney } from './editor-usability/sources.js';
 import { open as openChoice, snapshot, type EditorJourney } from './editor-usability/terminal.js';
 import { dropApplyReplyFile, verifyInitialFocus, workflowJourney } from './editor-usability/workflow.js';
@@ -39,7 +40,8 @@ const { values } = parseArgs({ options: {
 } });
 if (!values.artifact || !values.commit || !values.output) throw new Error('Require --artifact TGZ --commit SHA --output NEW_DIRECTORY [--claude EXECUTABLE] [--component-picker | --header-controls | --editor-shortcuts | --version-installation | --item-details | --editor-usability SUITE [--only-case NAME]]');
 const usability = values['editor-usability'];
-const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities', 'presets'];
+const navigationLatency = usability === 'navigation-latency';
+const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities', 'presets', 'navigation-latency'];
 assert(usability === undefined || ['sources', 'workflow', 'diagnosis', ...installedSuites].includes(usability), 'Unknown editor usability suite: ' + usability);
 assert(!values['only-case'] || usability, '--only-case requires an editor usability suite');
 const probeInstalled = !!usability && installedSuites.includes(usability);
@@ -216,6 +218,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     else fs.cpSync(template, config, { recursive: true });
     const cli = (argv: string[], stdin?: string) => command(installed.node, [publicBin, ...argv], { ...env, CLAUDE_CONFIG_DIR: config }, 30000, stdin);
     const data = caseData(fixtureName), draft = (fixtureName === 'import-four-gradients' ? data.review.result.draft : data.draft) as Draft;
+    if (navigationLatency) prepareNavigationLatency(draft);
     const pickerSave = action === 'picker-save';
     const pickerDiscard = action === 'picker-discard';
     if (pickerSave || pickerDiscard) {
@@ -300,6 +303,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const hostLog = join(directory, 'host.log'), environment = { ...env, CLAUDE_CONFIG_DIR: config, COLORTERM: 'truecolor',
         ...(audit ? { STATUSLINE_EDITOR_USABILITY: '1' } : {}),
         ...(presets ? { STATUSLINE_EDITOR_PROBE_PRESETS: '1' } : {}),
+        ...(navigationLatency ? { STATUSLINE_EDITOR_PROBE_PREVIEWS: '1' } : {}),
         ...(probeInstalled ? { STATUSLINE_EDITOR_PROBE_ENTRY: installed.entry, STATUSLINE_EDITOR_PROBE_BIN: publicBin,
             NODE_OPTIONS: '--import=' + pathToFileURL(probe).href } : {}) };
     const nativeTask = action === 'native-task' || !external && taskDetails;
@@ -320,9 +324,14 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     };
     const completed = (operation: string) => records().some(row => row.operation === operation && row.phase === 'complete' && row.status === 0);
     const applyRequests = () => records().filter(row => row.operation === 'apply' && row.phase === 'request').length;
-    const read = () => {
-        const bytes = p.captured(), next = bytes.subarray(offset); offset = bytes.length; screen.feed(next);
+    const readPty = () => {
+        const previous = offset, next = p.captured(previous);
+        offset += next.length;
         if (next.includes(Buffer.from('\x1b[6n'))) p.send('\x1b[1;1R');
+        return { bytes: next, offset: previous };
+    };
+    const read = () => {
+        screen.feed(readPty().bytes);
         const text = screen.buffer.map(row => row.map(cell => cell.data).join('')).join('\n');
         if (!accepted && !external && text.includes('ANTHROPIC_API_KEY')) { p.send('\x1b[A\r'); accepted = true; }
         if (fs.existsSync(hostLog)) {
@@ -420,7 +429,10 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             else await focusBody();
         }
         if (!nativeTask) capture('before');
-        if (sourceJourney) {
+        if (navigationLatency) {
+            await navigationLatencyJourney(journey, { send: p.send, read: readPty, exited: () => p.child.exitCode !== null }, screen, draft);
+            capture('after-navigation');
+        } else if (sourceJourney) {
             await sourcesJourney(journey, action === 'usability-source-disabled');
         } else if (workflow) {
             await workflowJourney(journey);
@@ -1536,7 +1548,7 @@ function usabilityActions(suite: string): string[] {
     if (suite === 'save-readback') return saveReadbackScenarios.map(scenario => 'save-readback-' + scenario);
     return [suite];
 }
-const expectedJourneys = values['only-case'] ? 1 : usability ? 4 * usabilityActions(usability).length : values['editor-shortcuts'] ? 2 : values['header-controls'] ? 3 :
+const expectedJourneys = values['only-case'] ? 1 : usability ? (navigationLatency ? 2 : 4) * usabilityActions(usability).length : values['editor-shortcuts'] ? 2 : values['header-controls'] ? 3 :
     values['component-picker'] ? 2 * pickerLanguages.length * pickerActions.length :
         values['version-installation'] || values['item-details'] ? 4 : 43;
 try {
@@ -1544,7 +1556,7 @@ try {
     fs.copyFileSync(fileURLToPath(new URL('../migration/ts-04/test/installed-driver.js', import.meta.url)), driver);
     if (!probeInstalled) prepareHost(template, join(installed.temporary, 'prepared.json'));
     if (usability) {
-        for (const external of [false, true]) for (const language of ['en', 'zh-CN'] as const) {
+        for (const external of navigationLatency ? [false] : [false, true]) for (const language of ['en', 'zh-CN'] as const) {
             const name = (external ? 'external' : 'native') + '-' + language;
             for (const action of usabilityActions(usability))
                 await runCase(name + '-' + action, usability === 'workflow' ? 'profiles-list-2-w72' : 'plain-main-w72', 'usability-' + action, external, language);

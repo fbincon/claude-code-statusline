@@ -12,6 +12,8 @@
 
 原生编辑器 Mod 源码位于 `mods/statusline-native`，安装身份为 `statusline-native@claude-statusline-local`。`hooks/register.ts` 注册宿主 hooks，负责配置编辑器生命周期、保存、关闭和输入批次串行处理。`hooks/task-details.ts` 负责任务窗格、任务观测和输入。`hooks/host.ts` 处理共用的后端请求及进程错误。
 
+2.1.289 和 2.1.294 等旧版宿主会在加载模块时检查钩子如何使用 `$`。将 `$.env.get`、`$.process.run` 等调用保留在钩子所在的文件内，向共享后端提供对应操作的回调。即使 TypeScript 检查通过，把 `$` 传给导入的函数也可能导致两个命令都无法加载。
+
 `lib/editor/` 负责草稿、排序及数值规则。`lib/client/` 负责消息校验、按键和设置。`lib/session.ts` 生成独立的有界可见帧。`ui/client/` 负责 Client 输入和绘制，`ui/components/` 提供共享板块，`ui/layout.ts` 计算单元格预算。测试对应 backend、client、editor、integration、UI。外部 TypeScript 界面位于 `packages/tui`，平台启动器独立维护，双编辑器共用 CLI 配置服务。
 
 `ui/client/help.ts` 根据状态选择底部快捷键并计算换行预算。绘制与键盘分页共同使用 `editorLayout`。完整提示组换行放在 `ui/components/shortcuts.ts`。大标题 **Configure Status Line** 使用宿主主题强调色。Main/Subagents 优先显示 Tab、选择方向键和当前切换键，随后显示搜索或清筛，再显示 A/D/X（添加／复制／移除）等组件操作。Settings 用 H 展开或收起偏好，展开后显示 A。逐项格式用 Ctrl+G 返回。普通字母快捷键在非编辑且无 Ctrl/Meta 时兼容 ASCII 大小写。Esc 仍由宿主管理。
@@ -66,7 +68,13 @@ Native Mod 注册 `/statusline-configure-native` 和 `/statusline-task`；外部
 
 组件目录的类型列表、实例列表和已配置列表共用草稿历史。撤销和重做时恢复仍有效的插入位置和选中项 ID，并清除上一条目录提示。Client 的快捷键解析保留已有的目录返回键，必要时在目录内为历史操作使用可用键。[草稿历史操作](../DRAFT_HISTORY.zh-CN.md#历史与变更审阅)
 
-预览使用固定样例及生产格式，最多显示三行并报告溢出行数。样例宽度取自容量适配后的可见帧，缩放后若宽度和预览对象均相同，可复用原结果。预览可见时，宿主至多读取一个样例并保留最新待处理请求。预览隐藏后暂停样例读取。Client 输入采用累积有序批次、确认及去重；宿主会冻结端口对象，所以只传递独立可见帧，完整草稿保留在宿主。旧 props、旧 epoch 和迟到预览不能替换当前状态。
+预览使用固定样例及生产格式，最多显示三行并报告溢出行数。样例宽度取自容量适配后的可见帧，缩放后若宽度和预览对象均相同，可复用原结果。预览可见时，宿主至多读取一个样例并保留最新待处理请求。预览隐藏后暂停样例读取。在已加载的导入审阅页滚动时，候选配置不变就复用已有样例。
+
+Client 按顺序保留输入。在上一次回复到达前，可以继续发送不带修饰键的 ↑／↓。未确认的按键数量达到 `ARROW_WINDOW` 后，后续方向键先在本地排队，等回执腾出空间后成批发送。窗口尺寸变化或按下其他键时，可以立即发送队首尚未确认的输入。重试沿用原序号，回执持续推进时不重发。绘制失败时停止输入和重试，防止后续消息覆盖故障通知。
+
+宿主跳过已确认的事件，依次执行每个新按键，包括在列表边界反向的操作，然后为整批按键返回一帧完整画面。在尺寸稳定的草稿页移动选中项时，Client 直接显示回复。切换页签、打开弹窗或收到新样例等操作仍会请求宿主重绘窗格。
+
+检查当前选中项时，使用 `ui.find({ in: clientKey, key })` 或 `ui.drawn({ in: clientKey })` 读取已挂载 Client 的内容。外层 Pane 上一次绘制的 props 可能早于直接回复。完整草稿保留在宿主，旧 props、旧 epoch 和迟到预览不能替换当前状态。[投影与容量](native-capacity.zh-CN.md#展示边界)
 
 重复执行原生命令会请求聚焦现有面板并保留草稿。外部 TUI 和 Client 可同时打开；保存共用短期文件锁和打开时版本，先保存者生效，旧草稿提示冲突且不覆盖新配置。Client 冲突时保留草稿，r 明确丢弃重载。保存结果未知时，从当前页面返回编辑器，按 K 只读核对原提交目标。核对后编辑器保持打开。
 
@@ -124,7 +132,10 @@ npm run test:installed -- --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --rep
 npm run test:mods -- --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --report dist/validation/native/mods.json
 npm run capture:native-capacity -- --editor-shortcuts --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --output dist/validation/native/editor-shortcuts
 npm run capture:native-capacity -- --component-picker --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --output dist/validation/native/component-picker
+npm run capture:native-capacity -- --editor-usability navigation-latency --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --output dist/validation/native/navigation-latency
 ```
+
+导航诊断分别打开英语、简体中文的已安装窗格，等样例显示后，分别测试单按、定时连按和一次写入多个方向键，覆盖中途反向、列表边界和紧接着按 Enter。它检查最终选中项、切换目标、移动期间的样例请求次数，以及保存文件的内容和权限。每个用例的 `navigation-latency.json` 记录实际发键时间、终端字节偏移、观测到的选中行，以及最后一次发键到选中项到位的耗时。比较时应使用相同宿主、终端尺寸和夹具。终端提供同步帧标记时按标记识别帧边界，否则按每段连续 PTY 输出的最后一次观测检查顺序。耗时会随宿主调度而变化，测量范围到终端输出为止，不含物理键盘和显示器延迟。
 
 验证组件搜索时，检查首个导航键即可操作结果、Tab 保留当前页签及选中项、当前 Ctrl 组合键可从搜索框打开详情。核对组件目录继承的查询和分类。验收分页时，在两个编辑器中跨过页边界并缩放视口，核对可见条目和选中字段。验收目录时，分别在主栏与子代理范围内检查停用、撤销和重做前后的草稿及焦点，并覆盖含有多个实例的组件类型。
 

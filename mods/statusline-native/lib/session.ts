@@ -9,7 +9,7 @@ import type { MessageSlot } from './i18n/messages.ts';
 import { t } from './i18n/index.ts';
 import { draw } from '../ui/client/draw.ts';
 import { CapacityError, frameElements, frameTree, withinBudget } from '../ui/frame.ts';
-import type { Frame } from '../ui/frame.ts';
+import type { Frame, FrameParts } from '../ui/frame.ts';
 
 export type InputMode = (
   | { kind: 'search'; scope: Scope; original: string; selected: string }
@@ -62,6 +62,9 @@ export interface SampleRequest {
   scenario: PreviewScenario;
 }
 
+// Only a successful, fitted projection can supply parts to the next draw.
+const lastParts = new WeakMap<View, FrameParts>();
+
 export function clientProjection(
   view: View, epoch: number, ack: number, generation: number, columns: number, rows: number,
   paneColumns = columns, ceiling?: { columns: number; rows: number },
@@ -70,13 +73,16 @@ export function clientProjection(
   let height = Math.max(0, Math.min(10000, rows, ceiling?.rows ?? rows));
   for (;;) {
     try {
-      const { elements, frame } = frameElements();
+      const { elements, frame, part, parts } = frameElements(lastParts.get(view));
       const reduced = width !== columns || height !== rows;
       let sample: SampleRequest | null = null;
       draw(elements, view, width, height, reduced ? t('native.capacity.reduced', view.language ?? 'en', {columns: width, rows: height}) : '',
-        paneColumns, request => { sample = request; });
+        paneColumns, request => { sample = request; }, part);
       const result: ClientProps = { epoch, ack, generation, columns, rows, displayColumns: width, displayRows: height, language: view.language ?? 'en', busy: !!view.busy, frame };
-      if (withinBudget(result) && withinBudget(frameTree(frame))) return { props: result, sample };
+      if (withinBudget(result) && withinBudget(frameTree(frame))) {
+        lastParts.set(view, parts);
+        return { props: result, sample };
+      }
     } catch (error) {
       if (!(error instanceof CapacityError)) throw error;
     }

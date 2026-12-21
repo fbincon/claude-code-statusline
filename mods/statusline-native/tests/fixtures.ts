@@ -178,7 +178,7 @@ export function reply(result: unknown): ProcessRunResult {
 
 export function sample(text: string) {
   return {
-    sample: true,
+    sample: true as const,
     main: [[{ text, bold: false, background: null, foreground: null }]],
     subagents: [],
   };
@@ -404,31 +404,28 @@ export async function selectSetting(ui: any, key: string): Promise<void> {
   // of traversing the whole tool form for each independent host-row assertion.
   const host = key.startsWith('host-');
   await keys(ui, host ? 'end' : 'home');
+  const client = await clientKey(ui);
   for (let i = 0; i < 100; i++) {
-    const { frame, epoch } = await presentation(ui);
-    const index = frame.findIndex(node => node[1].key === 'setting-' + key);
-    if (index >= 0 && nodeText(frame, index).startsWith('›')) return;
-    // This navigation never changes the mount epoch. Reuse the observed frame
-    // instead of querying the same Client again just to obtain its key.
-    await ui.key({ in: 'statusline-client-' + epoch, key: host ? 'up' : 'down' });
+    if (await selectedSetting(ui, key, client)) return;
+    await ui.key({ in: client, key: host ? 'up' : 'down' });
   }
   throw new Error('Setting could not be selected: ' + key);
 }
 
-/** Inspect only what the Client actually displays, not a private Editor snapshot. */
+/** Last enclosing Pane projection. A direct Client reply can already be newer. */
 export async function presentation(ui: any): Promise<ClientProps> {
   return (await ui.find({ type: 'Client' }))!.props.props as ClientProps;
 }
 export function nodeText(frame: Frame, index: number): string {
   return frame[index]![2].map(child => typeof child === 'string' ? child : nodeText(frame, child)).join('');
 }
-export async function selectedSetting(ui: any, key: string): Promise<boolean> {
-  const { frame } = await presentation(ui);
-  const index = frame.findIndex(node => node[1].key === 'setting-' + key);
-  return index >= 0 && nodeText(frame, index).startsWith('›');
+export async function selectedSetting(ui: any, key: string, client?: string): Promise<boolean> {
+  const row = await ui.find({ in: client ?? await clientKey(ui), key: 'setting-' + key });
+  return !!row?.text.startsWith('›');
 }
 export async function visibleText(ui: any): Promise<string> {
-  return (await presentation(ui)).frame.flatMap(node => node[2].filter(child => typeof child === 'string')).join(' ');
+  const strings = (node: any): string[] => typeof node === 'string' ? [node] : (node.children ?? []).flatMap(strings);
+  return strings(await ui.drawn({ in: await clientKey(ui) })).join(' ');
 }
 export function previewDraft(fixture: ReturnType<typeof setup>): Draft {
   const call = fixture.calls.filter(call => call.operation === 'preview' || call.operation === 'explain').at(-1);

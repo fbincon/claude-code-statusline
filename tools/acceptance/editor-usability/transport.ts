@@ -69,10 +69,11 @@ if (entry && configDir && (command === 'ui' || command === 'configure' || worker
     const { ConfigurationProtocol } = await import(pathToFileURL(join(src, 'ui/protocol.js')).href);
     const handle = ConfigurationProtocol.prototype.handle;
     const auditPresets = process.env.STATUSLINE_EDITOR_PROBE_PRESETS === '1';
+    const auditPreviews = auditPresets || process.env.STATUSLINE_EDITOR_PROBE_PREVIEWS === '1';
     ConfigurationProtocol.prototype.handle = function (input: string, diagnostics?: (error: unknown) => void) {
         const { operation, payload } = JSON.parse(input);
         const detailed = ['apply', 'read', 'profiles_apply', 'sources_apply', 'source_review', 'source_draft', 'source_context', 'task_details'].includes(operation);
-        const preset = auditPresets && operation === 'preset', preview = auditPresets && operation === 'preview';
+        const preset = auditPresets && operation === 'preset', preview = auditPreviews && operation === 'preview';
         record({ operation, phase: 'request', ...((detailed || preset) && { payload }) });
         if (operation === 'read' && beforeProjectRead(configDir, bin, payload?.target, record)) {
             record({ operation, phase: 'project-read-dropped' });

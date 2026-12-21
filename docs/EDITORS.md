@@ -67,6 +67,8 @@ The footer changes with the current operation. Available keys appear in bold in 
 
 ### Client pagination and footer
 
+Hold ↑ or ↓ to move through a list. The Client can show several steps in one update. If you reverse direction or press Enter immediately, the editor processes the keys in order. For example, pressing ↑ then ↓ at the first row selects the second row. Enter then acts on that row.
+
 At 64×20 and above, frames separate content and preview. Compact panes use titled separators. Active tabs, group headings and selected fields have distinct styles. Save and close controls form a separate group from page controls. Component lists show the catalog shortcut and the selected component's format shortcut. Settings shows H for Claude preferences and A when those preferences are expanded.
 
 While editing a component query, the footer shows how to keep the filter and return to the list or move to a result. Other input fields show accept, cancel, clear and delete controls. Busy operations and unknown saves show their applicable controls. Hints wrap as complete key/action pairs. At 32×12, compact descriptions and fewer detail rows preserve the selection, basic operations and a sample preview.

@@ -11,12 +11,23 @@ import { withinBudget, frameElements, frameTree, CapacityError } from '../ui/fra
 import { parseBatch } from '../lib/client/messages.ts';
 import { text as localizedText, t, renderMessage } from '../lib/i18n/index.ts';
 import { failureMessage } from '../lib/i18n/messages.ts';
-import { callBackend, noArgumentCommandText } from './host.ts';
+import type { ResultFor } from '../lib/generated-contracts.ts';
+import { requestBackend, noArgumentCommandText } from './host.ts';
 
 /** The host owns task reads and timers. Only the fitted projection goes to the Client. */
 const TASK_COMMAND = 'statusline-task', TASK_PANE = 'statusline-task-details';
 const TASK_ACTIVE_REFRESH_MS = 2_500;
 const TASK_MIN_COLUMNS = 28, TASK_MIN_ROWS = 4;
+
+function callBackend<O extends 'read_ui_preferences' | 'task_details'>(
+  $: EngineInterface, options: PluginOptions, operation: O, payload?: unknown,
+) {
+  return requestBackend({
+    executableOverride: () => $.env.get('CLAUDE_STATUSLINE_NATIVE_EXECUTABLE'),
+    configDirectory: () => $.env.get('CLAUDE_CONFIG_DIR'),
+    run: (argv, init) => $.process.run(argv, init),
+  }, options, operation, payload);
+}
 
 interface TaskPaneRead {
   reason: 'entry' | 'manual' | 'automatic';
@@ -210,9 +221,25 @@ async function readTaskHostAgents($: EngineInterface): Promise<TaskHostAgents | 
   } catch { return null; } // Published evidence remains usable without a host snapshot.
 }
 
-async function taskLanguage($: EngineInterface, options: PluginOptions, state: TaskPaneState, active: () => boolean): Promise<boolean> {
+interface TaskStartup {
+  readPreferences: () => Promise<ResultFor<'read_ui_preferences'>>;
+  listCommands: EngineInterface['command']['list'];
+  registerCommand: EngineInterface['command']['register'];
+  log: (message: string) => void;
+}
+
+function taskStartup($: EngineInterface, options: PluginOptions): TaskStartup {
+  return {
+    readPreferences: () => callBackend($, options, 'read_ui_preferences'),
+    listCommands: () => $.command.list(),
+    registerCommand: (command) => $.command.register(command),
+    log: (message) => $.ui.log(message),
+  };
+}
+
+async function taskLanguage(host: TaskStartup, state: TaskPaneState, active: () => boolean): Promise<boolean> {
   try {
-    const preference=await callBackend($,options,'read_ui_preferences');
+    const preference=await host.readPreferences();
     if(!active())return false;
     state.language=preference.ui_language;state.warning=preference.warning;
   }catch {
@@ -221,21 +248,21 @@ async function taskLanguage($: EngineInterface, options: PluginOptions, state: T
   }
   return true;
 }
-async function taskCommand($: EngineInterface, state: TaskPaneState, active: () => boolean): Promise<boolean> {
-  const commands=await $.command.list();
+async function taskCommand(host: TaskStartup, state: TaskPaneState, active: () => boolean): Promise<boolean> {
+  const commands=await host.listCommands();
   if(!active())return false;
   state.owned=!commands.some(c=>c.name===TASK_COMMAND && c.plugin!=='statusline-native');
-  if(state.owned)await $.command.register({name:TASK_COMMAND,description:t('slash.task_description',state.language)});
-  else $.ui.log(t('slash.command_conflict', state.language, { command: '/' + TASK_COMMAND }));
+  if(state.owned)await host.registerCommand({name:TASK_COMMAND,description:t('slash.task_description',state.language)});
+  else host.log(t('slash.command_conflict', state.language, { command: '/' + TASK_COMMAND }));
   return state.owned && active();
 }
-export async function startTaskDetails($: EngineInterface, state: TaskPaneState, options: PluginOptions): Promise<void> {
+export async function startTaskDetails(state: TaskPaneState, host: TaskStartup): Promise<void> {
   const generation = state.generation + 1, epoch = state.epoch + 1;
   stopTaskTimer(state);
   // Preserve the in-flight read until it settles, even if the pane is reopened.
   Object.assign(state, taskPaneState(), { generation, epoch, reading: state.reading });
   const active = () => state.generation === generation;
-  if(await taskLanguage($,options,state,active))await taskCommand($,state,active);
+  if(await taskLanguage(host,state,active))await taskCommand(host,state,active);
 }
 
 async function refreshTaskDetails($: EngineInterface, options: PluginOptions, state: TaskPaneState,
@@ -276,8 +303,9 @@ async function refreshTaskDetails($: EngineInterface, options: PluginOptions, st
     } else {
       if (reason === 'manual') {
         const previous = state.language;
-        if (!await taskLanguage($, options, state, current) || !current() ||
-          !await taskCommand($, state, current) || !current()) return;
+        const host = taskStartup($, options);
+        if (!await taskLanguage(host, state, current) || !current() ||
+          !await taskCommand(host, state, current) || !current()) return;
         if (previous !== state.language) await $.ui.open({
           id: TASK_PANE, title: t('task.title', state.language), closeOnEscape: true, rows: 24, columns: 88,
         });
@@ -400,7 +428,7 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
     if (help !== undefined) return { text: help };
     while (state.closing) await state.closing.decided;
     const opening = state.epoch + 1;
-    await startTaskDetails($,state,options);
+    await startTaskDetails(state, taskStartup($, options));
     if (state.epoch !== opening) return {};
     if(!state.owned)return next(e);
     state.closed = false;
