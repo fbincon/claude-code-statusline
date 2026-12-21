@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from '@fbincon/statusline-platform/hash';
+import { t } from '@fbincon/statusline-core/i18n/messages';
 import { empty } from '@fbincon/statusline-core/runtime/live/state';
 import { taskFixture } from './task-fixture.js';
 
@@ -12,12 +13,13 @@ interface TaskTerminal {
     until(predicate: (text: string) => boolean, label: string): Promise<void>;
     selected(): string;
     reads(): number;
+    readRequests(): number;
     capture(label: string): void;
 }
 
 /** Start at the real host prompt. No direct Client input or mouse focus is supplied. */
 export async function taskInputJourney(config: string, terminal: TaskTerminal, compact: boolean): Promise<void> {
-    const { key, read, until, reads, capture, selected } = terminal;
+    const { key, read, until, reads, readRequests, capture, selected } = terminal;
     const composer = () => {
         const prompt = read().split('\n').findLast(line => line.startsWith('❯'));
         assert(prompt, 'The visible conversation input must be identifiable');
@@ -25,7 +27,7 @@ export async function taskInputJourney(config: string, terminal: TaskTerminal, c
     };
     const before = composer(), initialReads = reads();
     await key('/statusline-task\r', 'open task from composer');
-    await until(screen => screen.includes('refresh on demand') && screen.includes('Read at:') && reads() === initialReads + 1, 'task and first report row visible');
+    await until(screen => screen.includes('Read at:') && reads() > initialReads, 'task and first report row visible');
     assert.equal(composer(), before);
     capture('before');
 
@@ -41,6 +43,10 @@ export async function taskInputJourney(config: string, terminal: TaskTerminal, c
     assert.equal(composer(), before);
     await key('g', 'reopen query'); await key('\x15', 'clear query'); await key('\r', 'apply empty query');
     await until(screen => screen.includes('Search: —'), 'query cleared');
+    const paused = t('ui.refresh.paused', 'en');
+    await key('u', 'pause automatic refresh during the manual read checks');
+    await until(screen => screen.includes(paused) && readRequests() === reads(), 'paused report settled');
+    const pausedReads = reads();
 
     const session = compact ? 'task-input-compact' : 'task-input-docked';
     const turns = taskFixture(config, session);
@@ -60,13 +66,13 @@ export async function taskInputJourney(config: string, terminal: TaskTerminal, c
     await key('\t', 'select task ID'); await key('unused', 'enter cancelled ID');
     await key('\t', 'select cancel'); await key('\r', 'cancel identity');
     await until(screen => screen.includes('Search: —'), 'reading screen restored');
-    assert.equal(reads(), initialReads + 1, 'Entering or cancelling fields reread evidence');
+    assert.equal(reads(), pausedReads, 'Entering or cancelling fields reread evidence');
     await key('s', 'choose published test session'); await key('\x15', 'clear previous session ID');
     await key(session, 'enter known test session'); await key('\r', 'read selected session');
     await until(screen => screen.includes(session) && screen.includes('captured-task') && screen.includes('Read at:') &&
-        reads() === initialReads + 2, 'published task appeared under requested identity');
+        reads() === pausedReads + 1, 'published task appeared under requested identity');
     await key('r', 'refresh the selected task');
-    await until(screen => screen.includes('refresh on demand') && reads() === initialReads + 3, 'one additional read completed');
+    await until(screen => screen.includes(paused) && reads() === pausedReads + 2, 'one additional read completed while paused');
     assert.equal(composer(), before);
 
     await key('n', 'select next row');
@@ -85,7 +91,7 @@ export async function taskInputJourney(config: string, terminal: TaskTerminal, c
     await until(() => selected().includes('live_store'), 'evidence row selected');
     await key('f', 'filter to observed agent status'); await until(screen => screen.includes('Status: Completed'), 'status filter applied');
     assert.equal(composer(), before);
-    assert.equal(reads(), initialReads + 3, 'Navigation reread published state');
+    assert.equal(reads(), pausedReads + 2, 'Navigation reread published state');
     assert.deepEqual(readFileSync(turns.path), turns.bytes);
     assert.equal(readFileSync(livePath, 'utf8'), liveBytes);
     capture('after');

@@ -434,7 +434,11 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         } else if (readback) {
             await saveReadbackJourney(journey, readback);
         } else if (taskDetails) {
-            await taskDetailsJourney(journey);
+            await taskDetailsJourney(journey, label => {
+                if (external) return journey.selected(label);
+                read();
+                return showsText(screen, label, true);
+            });
         } else if (itemIdentities) {
             await itemIdentitiesJourney(journey);
         } else if (presets) {
@@ -840,7 +844,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 assert.fail('No visible report row contains ' + text);
             };
             await taskInputJourney(config, { key, read, until, selected, capture, clickText,
-                reads: () => records().filter(row => row.operation === 'task_details' && row.phase === 'complete').length }, compactTask);
+                reads: () => records().filter(row => row.operation === 'task_details' && row.phase === 'complete').length,
+                readRequests: () => journey.requestCount('task_details') }, compactTask);
         } else if(action==='colors') {
             await key(external?'\t\t\t':'4','settings');await key('\x1b[H','first setting');
             for(let i=0;i<80&&!/›.*Statusline theme/u.test(read());i++)await key('\x1b[B','find theme');
@@ -1419,6 +1424,17 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             const closeKey = action === 'shortcut-preset' ? 'z' : 'q';
             const mustReview = workflow || pickerDiscard || action === 'shortcut-preset' || action === 'tall';
             const beforeClose = snapshot(displayPath), beforeApplies = applyRequests();
+            const componentRows = () => {
+                read();
+                return screen.buffer.flatMap((row, y) => {
+                    const line = row.map(cell => cell.data).join('');
+                    const match = /(?:^|│)\s*(›?)\s*(\[[x ]\] +[^│]+)│?\s*$/u.exec(line);
+                    if (!match) return [];
+                    const label = match[2]!.trimEnd(), selected = match[1] === '›';
+                    return [{ label, selected, y, x: selected ? cellColumn(row, '› ' + label) : -1 }];
+                });
+            };
+            const originalRows = workflow ? componentRows() : [];
             await key(closeKey, 'close without another save');
             if (mustReview) {
                 const described = (text: string) => text.includes(review) && text.includes(t('native.close.loss.display', language)) &&
@@ -1427,12 +1443,42 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 capture('close-review');
                 if (workflow) {
                     const keep = t('native.close.keep', language);
+                    const guide = t('native.close.resume_keys', language);
+                    const index = originalRows.findIndex(row => row.selected);
+                    assert(index >= 0 && originalRows.length > 1, 'The dirty draft needs an identifiable selected component and a neighbor');
+                    const original = originalRows[index]!;
+                    const next = originalRows[index + 1] ?? originalRows[index - 1]!;
+                    const arrow = originalRows[index + 1] ? '\x1b[B' : '\x1b[A';
+                    assert.notEqual(original.label, next.label, 'The two components must have distinct visible identities');
+                    const componentState = () => componentRows().map(({ label, selected }) => ({ label, selected }));
                     await until(text => text.includes('c: ' + keep), 'the focused close review offers Keep editing');
                     await key('c', 'use the displayed key to keep editing without saving or discarding');
                     await until(text => text.includes(title + ' *') && !text.includes(review), 'close cancellation retained the dirty draft');
+                    assert.deepEqual(componentState(), originalRows.map(({ label, selected }) => ({ label, selected })));
                     assert.equal(applyRequests(), beforeApplies);
                     assert.deepEqual(snapshot(displayPath), beforeClose);
-                    await focusBody();
+                    const moved = () => componentRows().find(row => row.selected)?.label === next.label;
+                    const firstKeyAt = Date.now();
+                    await key(arrow, 'try the first navigation key without clicking the editor');
+                    await until(text => moved() || text.includes(guide) && Date.now() - firstKeyAt >= 800,
+                        'first key navigated or the host displayed the click instruction');
+                    if (!moved()) {
+                        const retained = componentRows().find(row => row.selected);
+                        assert.equal(retained?.label, original.label);
+                        assert(retained && retained.x >= 0 && read().includes(guide));
+                        capture('close-resume-click-instruction');
+                        const at = `${retained.x + 4};${retained.y + 1}`;
+                        await key(`\x1b[<0;${at}M\x1b[<0;${at}m`,
+                            'click the selected component as instructed');
+                        assert.equal(componentRows().find(row => row.selected)?.label, original.label);
+                        await key(arrow, 'navigate after following the click instruction');
+                        await until(text => moved() && !text.includes(guide), 'navigation resumed and cleared the click instruction');
+                    } else {
+                        await until(text => !text.includes(guide), 'direct navigation cleared the click instruction');
+                    }
+                    assert(read().includes(title + ' *'));
+                    assert.deepEqual(componentRows().map(row => row.label), originalRows.map(row => row.label));
+                    capture('close-resume-navigation');
                     await key(closeKey, 'reopen the close review');
                     await until(described, 'explicitly choose what happens to the same draft');
                 }

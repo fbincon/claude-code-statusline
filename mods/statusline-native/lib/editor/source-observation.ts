@@ -3,12 +3,11 @@ import type { Operation, ResultFor, SourceContext, SourceDefinition, SourceInspe
 import { text, type LocalizedText } from '../i18n/index.ts';
 import { BackendError } from '../backend.ts';
 import type { Editor } from './draft.ts';
+import { ACTIVE_REFRESH_MS, IDLE_REFRESH_MS, MAX_REFRESH_BACKOFF_MS } from './refresh-policy.ts';
 import { observationContext, sameContext } from './source-compatibility.ts';
 import type { SourceManager } from './source-manager.ts';
 
-export const SOURCE_ACTIVE_REFRESH_MS = 2000;
-const IDLE_REFRESH_MS = 10000;
-export const SOURCE_MAX_BACKOFF_MS = 30000;
+export const SOURCE_CHECKS_PAGE_SIZE = 16;
 
 type SourceReadOperation = Extract<Operation, 'source_status' | 'source_inspect'>;
 interface SourceReader {
@@ -43,6 +42,12 @@ export function applicableJob(job: SourceJob, source: SourceDefinition, context:
         sameContext(job.context, observationContext(source, context));
 }
 
+export function firstSourceAction(source: SourceDefinition, pending: boolean, writable: boolean): 'review' | 'refresh' | 'diagnose' {
+    if (!writable) return 'diagnose';
+    if (!source.enabled) return 'review';
+    return pending ? 'diagnose' : 'refresh';
+}
+
 export function sourceObservationJob(editor: Editor): SourceJob | null {
     const view = editor.sources;
     const point = view?.observation;
@@ -69,7 +74,8 @@ function displayedReport(view: SourceManager, report: SourceInspection | null): 
     if (!report) return null;
     if (view.page === 'raw' || view.details.length) return JSON.stringify(report);
     if (view.page === 'checks')
-        return JSON.stringify([report.source.settings.repository, report.source.settings.branch, report.checks_context, report.checks_observed_at, report.checks]);
+        return JSON.stringify([report.source.settings.repository, report.source.settings.branch, report.checks_context,
+            report.checks_observed_at, report.offset, report.total, report.checks]);
     return JSON.stringify(report, (key, value) => key === 'consumers' ? undefined : value);
 }
 
@@ -80,6 +86,65 @@ export function verifySourceInspection(report: SourceInspection, source: SourceD
     return report;
 }
 
+/** Replace an invalid check page with the closest remaining page for the same source. */
+export async function readSourceInspection(backend: SourceReader, source: SourceDefinition, context: SourceContext,
+    offset: number, checks: boolean, active: () => boolean): Promise<SourceInspection | null> {
+    const read = async (requested: number) => {
+        if (!active()) return null;
+        const report = await backend.request('source_inspect', { id: source.id, context, offset: requested });
+        return active() ? verifySourceInspection(report, source, requested, context) : null;
+    };
+    const lastPage = (total: number) => Math.max(0, Math.floor((total - 1) / SOURCE_CHECKS_PAGE_SIZE)) * SOURCE_CHECKS_PAGE_SIZE;
+    const report = await read(offset);
+    if (!checks || !report || offset <= lastPage(report.total)) return report;
+    const last = await read(lastPage(report.total));
+    // A second shrink can race the recovery read. Page zero is always valid.
+    return last && last.offset > lastPage(last.total) ? read(0) : last;
+}
+
+function expiry(view: SourceManager): number | null {
+    const report = view.inspection;
+    if (!report) return null;
+    const observedAt = view.page === 'checks' && report.checks.length ? report.checks_observed_at
+        : view.page === 'diagnose' && !view.details.length && report.view.value !== null && report.view.freshness === 'current'
+            ? report.view.observed_at : null;
+    const time = observedAt ? Date.parse(observedAt) : NaN;
+    return Number.isFinite(time) ? time + report.source.ttl_seconds * 1000 + 1 : null;
+}
+
+export function sourceFreshnessExpired(view: SourceManager): boolean {
+    const deadline = expiry(view);
+    return deadline !== null && view.inspectedAt !== undefined && view.inspectedAt >= deadline;
+}
+
+/** A visible cached observation can age in place without another backend request. */
+export function sourceExpiryTarget(editor: Editor) {
+    const view = editor.sources;
+    if (!view || view.closed || view.paused || !view.observation || sourceFreshnessExpired(view)) return null;
+    const point = view.observation, report = view.inspection, page = view.page, offset = view.offset;
+    const deadline = expiry(view);
+    if (deadline === null || !report || report.source.id !== view.selected || report.source.id !== point.id ||
+        report.source.revision !== point.revision || !view.library?.sources.some(source => source.id === point.id && source.revision === point.revision))
+        return null;
+    return {
+        owner: point,
+        key: JSON.stringify([page, offset, deadline]),
+        deadline,
+        expire(now: number): boolean {
+            if (editor.sources !== view || view.closed || view.paused || view.observation !== point || view.selected !== point.id ||
+                view.page !== page || view.offset !== offset || expiry(view) !== deadline ||
+                !view.library?.sources.some(source => source.id === point.id && source.revision === point.revision) ||
+                sourceFreshnessExpired(view) || now < deadline) return false;
+            view.inspectedAt = now;
+            return true;
+        },
+    };
+}
+
+function lostIdentity(error: unknown): boolean {
+    return error instanceof BackendError && ['source_identity', 'identity', 'not_found', 'invalid_request'].includes(error.code);
+}
+
 /** Hosts supply the scheduler and transport; this read only prepares a guarded UI update. */
 export function sourceObservationTarget(editor: Editor) {
     const view = editor.sources;
@@ -88,16 +153,23 @@ export function sourceObservationTarget(editor: Editor) {
     const point = view.observation;
     const page = view.page;
     const offset = view.offset;
+    const paused = !!view.paused;
     const pending = sourceObservationPending(job);
     const retry = finalInspectionRetries.get(point);
+    const source = view.library!.sources.find(source => source.id === point.id)!;
+    // The first visible row is a selection too, even before the user moves the cursor.
+    const retainAction = () => {
+        if (page === 'actions' && view.action === null) view.action = firstSourceAction(source, pending, !point.unavailable);
+    };
     const currentView = () => editor.sources === view && !view.closed && view.observation === point &&
-        view.page === page && view.offset === offset && sourceObservationJob(editor) === job;
+        view.page === page && view.offset === offset && !!view.paused === paused && sourceObservationJob(editor) === job;
     return {
         owner: point,
         key: JSON.stringify([job.id, page, offset]),
-        interval: pending ? job.state === 'running' ? SOURCE_ACTIVE_REFRESH_MS : IDLE_REFRESH_MS : retry ?? null,
+        paused,
+        interval: point.unavailable ? null : pending ? job.state === 'running' ? ACTIVE_REFRESH_MS : IDLE_REFRESH_MS : retry ?? null,
         async read(backend: SourceReader, manual: boolean, active: () => boolean = currentView): Promise<() => boolean> {
-            if (!pending && !retry && !manual) return () => false;
+            if (!active() || !currentView() || !manual && (paused || point.unavailable || !pending && !retry)) return () => false;
             const current = retry && !manual ? job : await backend.request('source_status', { id: job.id });
             if (!active() || !currentView()) return () => false;
             if (!sameJob(job, current)) throw new BackendError('source_identity', text('sources.error.identity'));
@@ -105,21 +177,21 @@ export function sourceObservationTarget(editor: Editor) {
             let inspectionFailure: { error: unknown; retryable: boolean } | null = null;
             if (!sourceObservationPending(current)) {
                 try {
-                    const source = view.library!.sources.find(source => source.id === point.id)!;
-                    const result = await backend.request('source_inspect', { id: point.id, context: point.context, offset });
-                    report = verifySourceInspection(result, source, offset, point.context);
+                    report = await readSourceInspection(backend, source, point.context, offset, page === 'checks', () => active() && currentView());
                 } catch (error) {
                     if (!active() || !currentView()) return () => false;
                     // A verified job result remains valid if the source was removed before this read.
-                    const retryable = !(error instanceof BackendError && ['source_identity', 'identity', 'not_found', 'invalid_request'].includes(error.code));
-                    inspectionFailure = { error, retryable };
+                    inspectionFailure = { error, retryable: !lostIdentity(error) };
                 }
             }
             return () => {
                 if (!active() || !currentView()) return false;
+                retainAction();
                 if (inspectionFailure?.retryable)
-                    finalInspectionRetries.set(point, retry ? Math.min(SOURCE_MAX_BACKOFF_MS, 2 * retry) : IDLE_REFRESH_MS);
+                    finalInspectionRetries.set(point, retry ? Math.min(MAX_REFRESH_BACKOFF_MS, 2 * retry) : IDLE_REFRESH_MS);
                 else finalInspectionRetries.delete(point);
+                if (report || !inspectionFailure) point.unavailable = false;
+                else if (!inspectionFailure.retryable) point.unavailable = true;
                 const noticeChanged = inspectionFailure ? sourceReadFailed(view, inspectionFailure.error) : clearSourceReadError(view);
                 const changed = JSON.stringify(current) !== JSON.stringify(job);
                 if (!changed && !report) { point.job = job; return noticeChanged; }
@@ -128,19 +200,28 @@ export function sourceObservationTarget(editor: Editor) {
                     page === 'raw' && changed || page === 'diagnose' &&
                     (view.details.length ? changed : JSON.stringify(job.result) !== JSON.stringify(current.result));
                 const showReport = report && displayedReport(view, report) !== displayedReport(view, view.inspection);
+                const wasExpired = sourceFreshnessExpired(view);
                 const replace = (row: SourceJob) => sameJob(row, job) ? current : row;
                 point.job = current;
                 view.jobs = view.jobs.map(replace);
-                if (report) view.inspection = report;
+                if (report) {
+                    if (view.offset !== report.offset) view.scroll = 0;
+                    view.offset = report.offset;
+                    view.inspection = report;
+                    view.inspectedAt = Date.now();
+                }
                 else if (view.inspection) view.inspection = { ...view.inspection, jobs: view.inspection.jobs.map(replace) };
                 if (view.details.length && view.inspection) view.details = JSON.stringify(view.inspection, null, 2).split('\n');
                 const clearStarted = !sourceObservationPending(current) && view.message?.key === 'sources.refresh_started';
                 if (clearStarted) view.message = null;
-                return Boolean(noticeChanged || clearStarted || showJob || showReport);
+                return Boolean(noticeChanged || clearStarted || showJob || showReport || wasExpired !== sourceFreshnessExpired(view));
             };
         },
         failed(error: unknown): boolean {
-            return currentView() && sourceReadFailed(view, error);
+            if (!currentView()) return false;
+            retainAction();
+            if (lostIdentity(error)) point.unavailable = true;
+            return sourceReadFailed(view, error);
         },
     };
 }

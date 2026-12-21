@@ -14,11 +14,11 @@ import { groupControls } from '../../lib/editor/group-manager.ts';
 import { alignmentControls } from '../../lib/editor/alignment-manager.ts';
 import { colorControls } from '../../lib/editor/color-manager.ts';
 import { inspectItemKey } from '../../lib/editor/component-detail.ts';
-import { packageControls } from '../../lib/editor/package-manager.ts';
+import { packageCanPause, packageControls } from '../../lib/editor/package-manager.ts';
 import { packageView } from '../../lib/editor/package-view.ts';
 import { diagnosisControls } from '../../lib/editor/diagnosis-view.ts';
 import { profileControls, targetLabel } from '../../lib/editor/profile-manager.ts';
-import { sourcesControls } from '../../lib/editor/source-manager.ts';
+import { sourceCanPause, sourcesControls } from '../../lib/editor/source-manager.ts';
 import { searchDetailsKey, usesFullEditorBody } from '../../lib/editor/navigation.ts';
 import { quickAction, quickAdjusts, quickContext, quickKeys } from '../../lib/editor/quick-setup.ts';
 import { previewRowBinding } from '../../lib/editor/preview-view.ts';
@@ -32,6 +32,10 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
   const e = view.editor;
   if (!e) return [[focus]];
   const keys = e.shortcuts;
+  const pauseHint = (context: 'sources' | 'packages', paused?: boolean): Shortcut => ({
+    key: keys.hint(context, 'pause-progress'), label: paused ? 'resume' : 'pause',
+    labelKey: paused ? 'ui.refresh.resume' : 'ui.refresh.pause',
+  });
   const narrowNextRow = (context: ShortcutContext): Shortcut[] => {
     if (!previewVisible || !packageWidth || packageWidth >= 48 || view.input || view.busy || view.previewBusy || view.previewError) return [];
     const key = previewRowBinding(e, view.preview, context);
@@ -70,7 +74,9 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
       ...(pick ? [{ key: 'Enter', label: pickLabel }] : []),
       { key: keys.hint('packages', 'close-packages') + '/Ctrl+G', label: e.packages.mode === 'status' ? 'close' : 'back' },
     ];
-    if (refresh) actions.push({ key: keys.hint('packages', 'refresh-package'), label: 'reload' });
+    if (refresh) actions.push({ key: keys.hint('packages', 'refresh-package'), label: 'reload',
+      labelKey: 'ui.refresh.read_now', short: 'reload' });
+    if (packageCanPause(packages)) actions.push(pauseHint('packages', packages.paused));
     actions.push(focus);
     const navigation: Shortcut[] = pick || scroll
       ? [{ key: '↑↓', label: pick ? 'select' : 'scroll' }, { key: 'PgUp/PgDn', label: 'page', optional: 9 }] : [];
@@ -91,9 +97,11 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
     ];
   }
   if (e.diagnosis) {
-    const { enter, tab } = diagnosisControls(e.diagnosis);
+    const { enter, tab, refresh } = diagnosisControls(e.diagnosis);
     if (e.diagnosis.report) return [
-      [{ key: 'Ctrl+G', label: 'back' }, ...(tab ? [{ key: 'Tab', label: tab }] : []), focus],
+      [{ key: 'Ctrl+G', label: 'back' },
+        ...(refresh ? [{ key: 'R', label: 'reload', labelKey: 'ui.refresh.read_now', short: 'reload' }] : []),
+        ...(tab ? [{ key: 'Tab', label: tab }] : []), focus],
       [{ key: '↑↓ PgUp/PgDn', label: 'scroll' }, { key: 'Home/End', label: 'scroll', optional: 9 }],
     ];
     return [[...(enter ? [{ key: 'Enter', label: enter }] : []), { key: 'Ctrl+G', label: 'back' }, focus],
@@ -117,6 +125,7 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
     if (control.saveDisplay) actions.unshift(e.profileDecision ? { key: control.saveDisplay, label: 'choose save target', labelKey: 'profiles.choose_save_target' }
       : { key: control.saveDisplay, label: 'save', labelKey: 'sources.save_display', short: 'save' });
     if (control.movement === 'fields') actions.push({ key: keys.hint('source-form', 'save-source'), label: 'save', labelKey: 'sources.save', short: 'save' });
+    if (sourceCanPause(e)) actions.push(pauseHint('sources', e.sources.paused));
     actions.push(focus);
     const help: Shortcut[] = [];
     if (control.movement === 'select') help.push({ key: '↑↓', label: 'select' });

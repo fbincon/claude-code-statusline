@@ -35,6 +35,28 @@ test('presets are reachable and shared overrides replace context-specific aliase
     assert.equal(resolveShortcut('native', 'list', { key: '/', ctrl: true }, bindings), null);
 });
 
+test('progress pause preserves previous U bindings and shares remaps only on progress pages', () => {
+    const bindings = { 'reload-tasks': 'U', 'task-search': 'P', 'close-packages': 'U', save: 'U' };
+    assert.deepEqual(readShortcutBindings(bindings), { bindings, warning: null });
+    for (const [surface, context, pause, previous] of [
+        ['terminal', 'tasks', 'T', 'reload-tasks'],
+        ['native', 'packages', 'P', 'close-packages'],
+        ['terminal', 'sources', 'P', null],
+    ] as const) {
+        assert.equal(shortcutHint(surface, context, {}, 'pause-progress'), 'U');
+        assert.equal(shortcutHint(surface, context, bindings, 'pause-progress'), pause);
+        assert.equal(resolveShortcut(surface, context, { key: 'u' }, bindings), previous);
+        assert.equal(resolveShortcut(surface, context, { key: pause }, bindings), 'pause-progress');
+        assert.equal(resolveShortcut(surface, context, { key: 'm' }, { 'pause-progress': 'M' }), 'pause-progress');
+        for (const flags of [{ paste: true }, { text: true }, { meta: true }, { overflow: true }])
+            assert.equal(resolveShortcut(surface, context, { key: 'u', ...flags }, {}), null);
+    }
+    for (const key of ['S', 'Ctrl+S', 'R', 'Q', 'E']) assert(shortcutConflict({ 'pause-progress': key }), key);
+    assert(!isBindingMap({ 'pause-progress': 'J' }));
+    assert.equal(resolveShortcut('terminal', 'history', { key: 'u' }, {}), 'undo');
+    assert.equal(resolveShortcut('native', 'list', { key: 'u' }, {}), null);
+});
+
 test('configured lists share toggle keys and keep their own save bindings', () => {
     for (const surface of ['terminal', 'native'] as const) {
         const saveKey = { key: 's', ctrl: surface === 'terminal' };

@@ -26,7 +26,11 @@ export function taskFrame(view: TaskViewer, columns: number, rows: number) {
     return canvas.frame();
 }
 export async function runTaskViewer(view: TaskViewer, backend: Backend, options: TerminalOptions = {}, language?: Language): Promise<number> {
-    const refresh = new ForegroundRefresh(() => taskRefresh(view, backend, language), options.now);
+    const output = options.output ?? process.stdout;
+    const refresh = new ForegroundRefresh(() => {
+        // The title and two control rows need space alongside the report.
+        return canvasSize(output.columns || 80, output.rows || 24).rows >= 4 ? taskRefresh(view, backend, language) : null;
+    }, options.now);
     let colors = 16;
     return terminal<number>({
         ready: capability => { colors = capability.colors; },

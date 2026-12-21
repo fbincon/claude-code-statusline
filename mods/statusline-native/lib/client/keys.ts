@@ -35,8 +35,12 @@ export function cancelInput(view: View): void {
   if (e.review) { e.review = null; setMessage(view, 'message', localizedText('review.cancelled')); return; }
   if (e.guidanceScroll !== null) { e.guidanceScroll = null; if(e.adding)e.detail=null; return; }
   if (!input) {
-    if (e.detail) e.detail = null;
-    else if (e.adding) e.closePicker();
+    if (e.detail) {
+      const { scope } = e.detail;
+      e.detail = null;
+      const { search, selected } = e.listContext(scope);
+      if (e.filtered(scope) && !e.matches(scope, selected).length) e.filter(scope, search);
+    } else if (e.adding) e.closePicker();
     else if (!view.uncertain && (e.page === 'main' || e.page === 'subagents')) {
       e.clearListFilters(e.page === 'main' ? 'main' : 'subagent');
     }
@@ -47,6 +51,13 @@ export function cancelInput(view: View): void {
     e.selectItem(input.scope, input.selected);
   } else if (input.kind === 'numeric') e.cancelNumeric(input.field);
   view.input = null;
+}
+
+function ensureLayoutSelection(view: View): void {
+  const e = view.editor!;
+  if (e.page !== 'layout' || e.detail) return;
+  const settings = settingRows(view);
+  if (!settings.some(row => row.key === e.setting)) e.setting = settings[0]!.key;
 }
 
 /** All transitions are pure; persistence remains in the host hooks module. */
@@ -76,6 +87,7 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
   if (e.shortcuts.panel) return e.shortcuts.key(event, view.language ?? 'en', columns, rows, event.shift);
   if (e.changeReview) {
     const result = changesKey(e, event, view.language ?? 'en', contentColumns(columns, rows), editorLayout(view, columns, rows).bodyRows);
+    if (!e.changeReview) ensureLayoutSelection(view);
     if (result === 'adopted' || result === 'target-changed') { view.error = ''; view.message = ''; return null; }
     return result;
   }
@@ -136,7 +148,10 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
   const action = view.input ? null : e.shortcuts.action(context, event);
   if ((e.inDraftView || e.quick || e.review) && applyPreviewShortcut(e, action, view.preview)) return null;
   if ((e.inDraftView || (available && context === 'picker')) && (action === 'undo' || action === 'redo')) {
-    if (e.saveState === 'idle') setMessage(view, 'message', stepDraftHistory(e, action === 'redo'));
+    if (e.saveState === 'idle') {
+      setMessage(view, 'message', stepDraftHistory(e, action === 'redo'));
+      ensureLayoutSelection(view);
+    }
     return null;
   }
   if (e.inDraftView) {

@@ -241,6 +241,7 @@ export class State {
         if (!this.input && openItemInspection(e, event)) return null;
         if (e.changeReview) {
             const result = changesKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
+            if (!e.changeReview) this.ensureSelection();
             if (result === 'adopted' || result === 'target-changed') { this.notice(''); return null; }
             return result;
         }
@@ -277,7 +278,7 @@ export class State {
         if ((e.inDraftView || pickerHistory) && (action === 'undo' || action === 'redo')) {
             if (e.saveState === 'idle') {
                 this.notice(stepDraftHistory(e, action === 'redo'));
-                if (pickerHistory) this.ensureSelection();
+                this.ensureSelection();
             }
             return null;
         }
@@ -402,8 +403,9 @@ export class State {
             this.ensureSelection();
             return null;
         }
-        if (cancel && k === 'g' && e.detail) {
+        if (cancel && e.detail) {
             e.detail = null;
+            this.ensureSelection();
             return null;
         }
         if (!this.form) {

@@ -1,8 +1,9 @@
-import { expect, test } from 'claude-code/testing';
+import { expect, mock, test } from 'claude-code/testing';
 import { setup, START, RUN, PANE, reply, keys, output, presentation, visibleText } from '../fixtures.ts';
 import { PROTOCOL_VERSION } from '../../lib/generated-contracts.ts';
 import type { SourceDefinition, SourceInspection, SourceJob, SourcesResult } from '../../lib/generated-contracts.ts';
 import { wrapEditorLine } from '../../lib/editor/hints.ts';
+import { ACTIVE_REFRESH_MS } from '../../lib/editor/refresh-policy.ts';
 import { t, text } from '../../lib/i18n/index.ts';
 import { contentColumns } from '../../ui/layout.ts';
 
@@ -241,11 +242,14 @@ for (const when of ['checking the pane', 'releasing the old owner', 'keeping the
   });
 }
 
-test('native source management follows an explicit refresh and reads it again on demand', async ($, on) => {
-  const f = setup(on);
+test('native source progress pauses, reads once on demand, resumes and stops on completion', async ($, on) => {
+  const f = setup(on, undefined, { mockClock: true });
+  const clock = mock.clock(on);
+  f.behavior.panes = () => [{ id: PANE.requestId, title: 'Editor', isPlaced: true, isShown: true, isFocused: false }];
   const before = JSON.stringify(f.store.draft);
-  let job: SourceJob | null = null;
-  f.behavior.process = (request, next) => {
+  let job: SourceJob | null = null, complete = false;
+  const reads = () => f.calls.filter(call => call.operation === 'source_status').length;
+  f.behavior.process = async (request, next) => {
     if (request.operation === 'sources_read') return { value: reply(library) };
     if (request.operation === 'source_context') return { value: reply(context) };
     if (request.operation === 'source_inspect') return { value: reply(report(job)) };
@@ -254,7 +258,12 @@ test('native source management follows an explicit refresh and reads it again on
       return { value: reply(job) };
     }
     if (request.operation === 'source_status') {
-      job = { ...job!, state: 'completed', reason: 'valid' };
+      if (reads() === 1) {
+        const staleReply = { ...job!, state: 'completed', reason: 'valid' };
+        await clock.sleep(ACTIVE_REFRESH_MS);
+        return { value: reply(staleReply) };
+      }
+      if (complete) job = { ...job!, state: 'completed', reason: 'valid' };
       return { value: reply(job) };
     }
     if (request.operation === 'source_release') return { value: reply({ ...job, state: 'cancelled', reason: 'cancelled' }) };
@@ -266,17 +275,76 @@ test('native source management follows an explicit refresh and reads it again on
   await keys(ui, open, 'return');
   expect(f.calls.some(call => call.operation === 'source_refresh')).toBe(false);
   await keys(ui, 'return');
-  expect(await visibleText(ui)).toContain('Value 42');
-  const reads = f.calls.filter(call => call.operation === 'source_status').length;
-  expect(reads).toBe(1);
+  await clock.advance(ACTIVE_REFRESH_MS);
+  expect(reads()).toBe(1);
+  await keys(ui, 'u');
+  await clock.advance(3 * ACTIVE_REFRESH_MS);
+  expect(reads()).toBe(1);
+  expect(await visibleText(ui)).not.toContain('Refresh completed');
   await keys(ui, 'r');
+  await clock.settle();
+  expect(reads()).toBe(2);
+  expect(await visibleText(ui)).toContain('Refresh is running.');
+  await clock.advance(3 * ACTIVE_REFRESH_MS);
+  expect(reads()).toBe(2);
+  complete = true;
+  await keys(ui, 'u');
+  await clock.settle();
+  expect(reads()).toBe(3);
+  expect(await visibleText(ui)).toContain('Value 42');
+  await clock.advance(3 * ACTIVE_REFRESH_MS);
+  expect(reads()).toBe(3);
+  await keys(ui, 'r');
+  await clock.settle();
   expect(await visibleText(ui)).toContain('Value 42');
   expect(await visibleText(ui)).toContain('Refresh completed');
   expect(await visibleText(ui)).not.toContain('Refresh is running.');
-  expect(f.calls.filter(call => call.operation === 'source_status').length).toBe(reads + 1);
+  expect(reads()).toBe(4);
   await keys(ui, back, back, back);
   expect(f.calls.filter(call => call.operation === 'source_release').length).toBe(0);
   expect(JSON.stringify(f.store.draft)).toBe(before);
+  await ui.unmount();
+});
+
+test('native observation freshness expires locally after a wall clock rollback', async ($, on) => {
+  const f = setup(on, undefined, { mockClock: true });
+  const start = Date.now();
+  let wallTime = () => start;
+  // Elapsed time still advances while the wall clock moves backwards.
+  const clock = mock.clock(new Proxy(on, {
+    apply(target, receiver, args) {
+      if (args[0] === 'clock.now') return on('clock.now', () => ({ value: wallTime() }));
+      return Reflect.apply(target, receiver, args);
+    },
+  }), { now: start });
+  wallTime = clock.now;
+  const expiresIn = 30_000;
+  const observedAt = new Date(start + expiresIn - local.ttl_seconds * 1000 - 1).toISOString();
+  const observation = report({ ...refreshJob('finished-owner', 'finished-observation'), state: 'completed', reason: 'valid' });
+  observation.view.observed_at = observedAt;
+  observation.view.freshness = 'current';
+  f.behavior.panes = () => [{ id: PANE.requestId, title: 'Editor', isPlaced: true, isShown: true, isFocused: true }];
+  f.behavior.process = (request, next) => {
+    if (request.operation === 'sources_read') return { value: reply(library) };
+    if (request.operation === 'source_context') return { value: reply(context) };
+    if (request.operation === 'source_inspect') return { value: reply(observation) };
+    return next();
+  };
+  const sourceReads = () => f.calls.filter(call => call.operation.startsWith('source_')).length;
+  await $.session.start(START);
+  await $.command.run(RUN);
+  const ui = await $.ui.mount(PANE);
+  await keys(ui, open, 'return', 'down', 'return');
+  await clock.settle();
+  expect(await visibleText(ui)).toContain('Value 42 · Freshness current');
+  const before = sourceReads();
+  const rollback = 500;
+  wallTime = () => clock.now() - rollback;
+  await clock.advance(expiresIn);
+  expect(await visibleText(ui)).toContain('Value 42 · Freshness current');
+  await clock.advance(rollback);
+  expect(await visibleText(ui)).toContain('Value 42 · Freshness stale');
+  expect(sourceReads()).toBe(before);
   await ui.unmount();
 });
 

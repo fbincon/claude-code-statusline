@@ -21,7 +21,7 @@ const controls = [
   [
     ['search', 'g', 'ui.hints.search'], ['filter', 'f', 'statusline.short.subagent.status'],
     ['evidence', 'e', 'task.controls.evidence'], ['identity', 's', 'task.controls.identity'],
-    ['fold', 'z', 'task.controls.fold'],
+    ['fold', 'z', 'task.controls.fold'], ['pause', 'u', 'ui.refresh.pause'],
   ],
   [
     ['previous', 'p', '↑'], ['next', 'n', '↓'], ['up', 'k', '⇞'], ['down', 'j', '⇟'],
@@ -29,9 +29,12 @@ const controls = [
   ],
 ] as const;
 
-export function taskControls(ui: Elements['terminal'], language: Language, width: number, press: (key: string) => void) {
-  return controls.map(group => {
-    const labels = group.map(([, , label]) => label.length === 1 ? label : t(label, language));
+export function taskControls(ui: Elements['terminal'], language: Language, width: number,
+  paused: boolean, press: (key: string) => void) {
+  return controls.map(row => {
+    const group = row.filter(([id]) => width >= 32 || id !== 'fold' && id !== 'up' && id !== 'down');
+    const labels = group.map(([id, , label]) => label.length === 1 ? label :
+      t(paused && id === 'pause' ? 'ui.refresh.resume' : label, language));
     const widths = labels.map(label => displayWidth(label));
     const labelSpace = width - group.length * 3 - (group.length - 1);
     // Reserve the short symbols first, then divide the remaining cells among

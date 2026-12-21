@@ -1,27 +1,40 @@
-export const ACTIVE_REFRESH_MS = 2000;
-export const IDLE_REFRESH_MS = 10000;
-export const MAX_REFRESH_BACKOFF_MS = 30000;
+import { ACTIVE_REFRESH_MS, MAX_REFRESH_BACKOFF_MS } from '@fbincon/statusline-core/editor/refresh-policy';
+export { ACTIVE_REFRESH_MS, IDLE_REFRESH_MS, MAX_REFRESH_BACKOFF_MS } from '@fbincon/statusline-core/editor/refresh-policy';
 
 export type RefreshReason = 'entry' | 'manual' | 'automatic';
+export type RefreshResult = boolean | { changed: boolean; failed: true };
+const CHANGE_COALESCE_MS = 250;
+
 export interface RefreshTarget {
     owner: object;
     key: string;
     /** Milliseconds between successful reads. Null permits entry and manual reads only. */
     interval: number | null;
+    /** User pause leaves immediate reads available. */
+    paused?: boolean;
     /** A manual read can include extra data, such as the current UI language. */
     rereadOnManualJoin?: boolean;
-    read(signal: AbortSignal, reason: RefreshReason): Promise<() => boolean>;
+    /** A visible page can ask for a debounced verification before its next periodic read. */
+    subscribe?(hint: () => void): () => void;
+    read(signal: AbortSignal, reason: RefreshReason): Promise<() => RefreshResult>;
     failed(error: unknown): boolean;
 }
 
+interface ChangeSubscription {
+    due: number | null;
+    close?: () => void;
+}
+
 const sameTarget = (a: RefreshTarget | null, b: RefreshTarget | null) =>
-    a?.owner === b?.owner && a?.key === b?.key;
+    a?.owner === b?.owner && a?.key === b?.key && Boolean(a?.paused) === Boolean(b?.paused);
 
 /** Background work produces a snapshot. Only the terminal queue can apply it and redraw. */
 export class ForegroundRefresh {
     private submit?: (apply: () => boolean) => void;
     private current: RefreshTarget | null = null;
+    private readonly readKeys = new WeakMap<object, string>();
     private pending: { controller: AbortController; reason: RefreshReason } | null = null;
+    private subscription: ChangeSubscription | null = null;
     private manualQueued = false;
     private lastRead: number | null = null;
     private retryDelay = 0;
@@ -38,11 +51,14 @@ export class ForegroundRefresh {
     immediate(): void { this.schedule(true); }
 
     invalidate(): void {
+        const subscription = this.subscription;
+        this.subscription = null;
         this.current = null;
         this.lastRead = null;
         this.retryDelay = 0;
         this.manualQueued = false;
         this.pending?.controller.abort();
+        subscription?.close?.();
     }
 
     close(): void {
@@ -55,7 +71,10 @@ export class ForegroundRefresh {
     private schedule(manual: boolean): void {
         if (this.closed || !this.submit) return;
         const target = this.target();
-        if (!sameTarget(this.current, target)) this.invalidate();
+        if (!sameTarget(this.current, target)) {
+            this.invalidate();
+            if (target && !target.paused && target.interval !== null) this.subscribe(target);
+        }
         this.current = target;
         if (!target) return;
         if (this.pending) {
@@ -63,18 +82,37 @@ export class ForegroundRefresh {
                 this.pending.reason === 'automatic' && target.rereadOnManualJoin)) this.manualQueued = true;
             return;
         }
-        const reason = manual || this.manualQueued ? 'manual' : this.lastRead === null ? 'entry' : 'automatic';
-        if (reason === 'automatic' && (target.interval === null ||
-            this.now() - this.lastRead! < (this.retryDelay || target.interval))) return;
+        const manualRead = manual || this.manualQueued;
+        if (!manualRead && target.paused) return;
+        // A resumed page gets a fresh snapshot without repeating its entry work.
+        const entry = this.lastRead === null &&
+            (target.interval === null || this.readKeys.get(target.owner) !== target.key);
+        const reason = manualRead ? 'manual' : entry ? 'entry' : 'automatic';
+        const now = this.now();
+        const hinted = this.subscription?.due != null && now >= this.subscription.due;
+        if (reason === 'automatic' && (target.interval === null || this.lastRead !== null &&
+            now - this.lastRead < (this.retryDelay || (hinted ? 0 : target.interval)))) return;
 
+        if (this.subscription && reason !== 'entry') this.subscription.due = null;
         this.manualQueued = false;
         const controller = new AbortController();
         this.pending = { controller, reason };
         void this.read(target, controller.signal, reason);
     }
 
+    private subscribe(target: RefreshTarget): void {
+        if (!target.subscribe) return;
+        const subscription: ChangeSubscription = { due: null };
+        this.subscription = subscription;
+        try {
+            subscription.close = target.subscribe(() => {
+                if (this.subscription === subscription) subscription.due ??= this.now() + CHANGE_COALESCE_MS;
+            });
+        } catch { this.subscription = null; }
+    }
+
     private async read(target: RefreshTarget, signal: AbortSignal, reason: RefreshReason): Promise<void> {
-        let apply: () => boolean;
+        let apply: () => RefreshResult;
         try { apply = await target.read(signal, reason); }
         catch (error) { apply = () => { throw error; }; }
         if (signal.aborted || this.closed) {
@@ -85,17 +123,25 @@ export class ForegroundRefresh {
             try {
                 if (this.closed || signal.aborted || !sameTarget(target, this.target())) return false;
                 this.lastRead = this.now();
+                this.readKeys.set(target.owner, target.key);
                 try {
-                    const changed = apply();
-                    this.retryDelay = 0;
-                    return changed;
+                    const result = apply();
+                    if (typeof result === 'boolean') {
+                        this.retryDelay = 0;
+                        return result;
+                    }
+                    this.backOff(target);
+                    return result.changed;
                 } catch (error) {
-                    this.retryDelay = Math.min(MAX_REFRESH_BACKOFF_MS,
-                        2 * (this.retryDelay || target.interval || ACTIVE_REFRESH_MS));
+                    this.backOff(target);
                     return target.failed(error);
                 }
             } finally { this.settled(); }
         });
+    }
+
+    private backOff(target: RefreshTarget): void {
+        this.retryDelay = Math.min(MAX_REFRESH_BACKOFF_MS, 2 * (this.retryDelay || target.interval || ACTIVE_REFRESH_MS));
     }
 
     private settled(): void {

@@ -40,7 +40,7 @@ export async function terminal<T>(client: TerminalClient<T>, options: TerminalOp
     const raw = input.isRaw, flowing = input.readableFlowing;
     let escapeTimer: ReturnType<typeof setTimeout> | undefined, poll: ReturnType<typeof setInterval> | undefined;
     let closed = false, queued = 0, chain = Promise.resolve(), drainWait: (() => void) | null = null;
-    let handlingKey = false;
+    let handlingKey = false, resizeQueued = false, overflowQueued = false;
     const size = () => [output.columns || 80, output.rows || 24] as const;
     return new Promise<T>((resolve, reject) => {
         const cleanup = () => {
@@ -120,14 +120,19 @@ export async function terminal<T>(client: TerminalClient<T>, options: TerminalOp
         const enqueue = (keys: Key[]) => {
             if (!keys.length || closed)
                 return;
-            if (queued + keys.length > 4096) {
-                failed(new Error('Terminal input queue exceeded its bound'));
-                return;
+            const overflow = queued + keys.length > 4096;
+            if (overflow) {
+                // A trailing Escape from this batch must not reach the editor on the timer.
+                decoder.flushEscape();
+                if (overflowQueued) return;
+                overflowQueued = true;
+            } else {
+                queued += keys.length;
             }
-            queued += keys.length;
+            const batch: Key[] = overflow ? [{ key: 'input-overflow', overflow: true }] : keys;
             chain = chain.then(async () => {
-                for (const key of keys) {
-                    queued--;
+                for (const key of batch) {
+                    if (!overflow) queued--;
                     if (!active())
                         return;
                     handlingKey = true;
@@ -143,6 +148,7 @@ export async function terminal<T>(client: TerminalClient<T>, options: TerminalOp
                     observe();
                 }
                 await draw();
+                if (overflow) overflowQueued = false;
             }).catch(failed);
         };
         const data = (chunk: Buffer) => {
@@ -153,7 +159,16 @@ export async function terminal<T>(client: TerminalClient<T>, options: TerminalOp
             if (decoder.pendingEscape)
                 escapeTimer = setTimeout(() => enqueue(decoder.flushEscape()), 25);
         };
-        const resize = () => enqueue([{ key: 'resize' }]);
+        const resize = () => {
+            if (closed || resizeQueued) return;
+            resizeQueued = true;
+            chain = chain.then(async () => {
+                resizeQueued = false;
+                if (!active()) return;
+                observe();
+                await draw();
+            }).catch(failed);
+        };
         const signals: NodeJS.Signals[] = process.platform === 'win32' ? ['SIGINT', 'SIGTERM', 'SIGBREAK'] : ['SIGINT', 'SIGTERM', 'SIGHUP'];
         const handlers = signals.map(signal => [signal, () => finish(client.interrupted(signal))] as const);
         try {
@@ -175,7 +190,7 @@ export async function terminal<T>(client: TerminalClient<T>, options: TerminalOp
             input.resume();
             poll = setInterval(() => {
                 try {
-                    if (active() && !handlingKey && !queued) observe();
+                    if (active() && !handlingKey && !queued && !resizeQueued && !overflowQueued) observe();
                 }
                 catch (error) {
                     failed(error);

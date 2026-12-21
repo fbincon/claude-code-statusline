@@ -235,15 +235,20 @@ export class Editor {
     return picker ? { opening: this.pickerOpening, anchor: picker.anchor, changed: picker.changed } : undefined;
   }
 
-  private restoreDraft(draft: Draft, position?: PickerPosition): void {
+  private restoreDraft(draft: Draft, options: { pickerPosition?: PickerPosition; preserveDetail?: boolean } = {}): void {
+    const detail = options.preserveDetail && !this.picker ? this.detail : null;
+    const instance = detail ? this.instance(detail.scope, detail.id) : undefined;
     this.draft = copyDraft(draft);
     for (const scope of ['main', 'subagent'] as const) {
-      this.order[scope] = nodes(this.draft,scope).map(i=>i.id);
-      if (!this.order[scope].includes(this.selected[scope])) this.selected[scope] = this.order[scope][0] || '';
+      const order = this.order[scope] = nodes(this.draft, scope).map(node => node.id);
+      if (!order.includes(this.selected[scope])) this.selected[scope] = order[0] ?? '';
+      if (this.picker?.scope !== scope && this.filtered(scope) && !this.matches(scope, this.selected[scope]).length)
+        this.selected[scope] = this.visible(scope)[0]?.id ?? '';
     }
     const picker = this.picker;
     if (picker) {
       // The current query, category and selection belong to the open picker.
+      const position = options.pickerPosition;
       if (position?.opening === this.pickerOpening) {
         picker.anchor = position.anchor;
         picker.changed = position.changed;
@@ -260,7 +265,8 @@ export class Editor {
     this.fieldErrors = {};
     this.fieldErrorMessages = {};
     this.activeNumeric = null;
-    this.detail = null;
+    // The same catalog type in the same scope has the same form fields.
+    this.detail = detail && instance && this.instance(detail.scope, detail.id)?.type_id === instance.type_id ? detail : null;
     this.guidanceScroll = null;
     this.itemInspection = null;
     this.explanation = null;
@@ -294,7 +300,7 @@ export class Editor {
       return false;
     }
     target.push(snapshot(this.draft, entry.label, this.pickerPosition())); boundHistory(this.history);
-    this.restoreDraft(entry.draft, entry.picker); this.mutationGeneration++;
+    this.restoreDraft(entry.draft, { pickerPosition: entry.picker, preserveDetail: true }); this.mutationGeneration++;
     this.groupManager = null; this.colors = null; this.structureProposal = null; this.changeReview = null;
     return true;
   }
@@ -677,14 +683,14 @@ export class Editor {
   }
 
   committed(current: ReadResult): void {
-    if (this.picker && configurationIdentity(this.baseline.configuration) !== configurationIdentity(current.configuration))
-      this.picker.instances = null;
+    const sameTarget = configurationIdentity(this.baseline.configuration) === configurationIdentity(current.configuration);
+    if (this.picker && !sameTarget) this.picker.instances = null;
     this.profileDecision = null;
     this.reviewedSaveRevision = null;
     this.pendingSave=null;this.setSaveState('idle');
     this.numericBefore = null; this.history = emptyHistory(); this.structureProposal = null; this.changeReview = null;
     this.baseline = { ...current, draft: copyDraft(current.draft) };
-    this.restoreDraft(current.draft); this.mutationGeneration++;
+    this.restoreDraft(current.draft, { preserveDetail: sameTarget }); this.mutationGeneration++;
     if (this.picker) this.picker.notice = null;
     this.cancelNumeric();
   }

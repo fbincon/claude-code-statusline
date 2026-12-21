@@ -1,13 +1,14 @@
 import { changesView } from '@fbincon/statusline-core/editor/change-review';
 import { reuseView } from '@fbincon/statusline-core/editor/reuse-manager';
 import { packageNotice, packageView } from '@fbincon/statusline-core/editor/package-view';
+import { packageCanPause } from '@fbincon/statusline-core/editor/package-manager';
 import { diagnosisPage } from '@fbincon/statusline-core/editor/diagnosis-view';
 import { compactLayoutField } from '@fbincon/statusline-core/editor/component-detail';
 import { colorsView } from '@fbincon/statusline-core/editor/color-manager';
 import { alignmentsView } from '@fbincon/statusline-core/editor/alignment-manager';
 import { groupsView } from '@fbincon/statusline-core/editor/group-manager';
 import { prependLine, sectionDivider, type EditorLine } from '@fbincon/statusline-core/editor/hints';
-import { sourcesView } from '@fbincon/statusline-core/editor/source-manager';
+import { sourceCanPause, sourcesView } from '@fbincon/statusline-core/editor/source-manager';
 import { profilesView } from '@fbincon/statusline-core/editor/profile-manager';
 import { quickContext, quickView } from '@fbincon/statusline-core/editor/quick-setup';
 /** Page content, using one bounded canvas and shared terminal geometry. */
@@ -19,6 +20,7 @@ import { matchText, segments, snippet } from '@fbincon/statusline-core/editor/se
 import { renderMessage, t } from '@fbincon/statusline-core/i18n/messages';
 import type { dimensions, Panel } from '../layout.js';
 import { externalTaskRows, packageRefreshError, packageRefreshInterval } from '../report-refresh.js';
+import { listObservationNotice } from '../list-observation.js';
 import { paint, heading } from '../theme.js';
 import type { State } from '../state.js';
 import { Canvas, column, paintLine } from './canvas.js';
@@ -50,6 +52,7 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
         const error = packageRefreshError(e.packages);
         if (error) return renderMessage(error, state.language);
         if (e.packages.message) return packageNotice(e.packages, state.language, e.shortcuts, true);
+        if (e.packages.paused && packageCanPause(e.packages)) return tr('ui.refresh.paused');
         return packageRefreshInterval(e.packages) === null ? '' : tr('ui.refresh.auto');
     }
     if (e.taskViewer) {
@@ -90,10 +93,13 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
             if (row.heading) canvas.content(panel, index, [heading(row.text)]);
             else drawRow(row, index);
         });
-        return '';
+        if (sourceCanPause(e)) return tr(e.sources.paused ? 'ui.refresh.paused' : 'ui.refresh.auto');
+        return renderMessage(listObservationNotice(e) ?? '', state.language);
     }
     if (e.profiles) {
         profilesView(e, state.language, width, panel.innerHeight - 1, e.shortcuts.hint(state.shortcutContext, 'save')).forEach(drawRow);
+        const notice = listObservationNotice(e);
+        if (notice) return renderMessage(notice, state.language);
         return panel === size.content ? tr('profiles.sample') : '';
     }
 

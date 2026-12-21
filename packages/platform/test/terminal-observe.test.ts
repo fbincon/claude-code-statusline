@@ -21,14 +21,15 @@ function streams() {
 test('terminal observes initially, after each key and resize, and on idle ticks without drawing unchanged snapshots', async t => {
     t.mock.timers.enable({ apis: ['setInterval'] });
     const { input, output, options } = streams();
-    const pages: string[] = [];
+    const pages: string[] = [], keys: string[] = [];
     let page = 'a', submit!: Submit, draws = 0, closes = 0;
     const finished = terminal({
         observe(next, columns, rows) { submit = next; pages.push(page + ':' + columns + 'x' + rows); },
         draw() { draws++; return 'frame'; },
         key(event) {
+            keys.push(event.key);
             if (event.key === 'q') return 'closed';
-            if (event.key !== 'resize') page = event.key;
+            page = event.key;
             return null;
         },
         interrupted: () => 'interrupted', timeout: () => 'timeout', closing() { closes++; },
@@ -46,8 +47,12 @@ test('terminal observes initially, after each key and resize, and on idle ticks 
     assert.equal(draws, 2);
     output.columns = 90;
     output.emit('resize');
+    output.columns = 100;
+    output.rows = 30;
+    output.emit('resize');
     await turn();
-    assert.equal(pages.at(-1), 'a:90x24');
+    assert.equal(pages.at(-1), 'a:100x30');
+    assert.deepEqual(keys, ['b', 'a']);
     submit(() => true);
     await turn();
     assert.equal(draws, 4);
@@ -114,6 +119,47 @@ test('terminal leaves a key-responsive session while an observation waits and dr
     resolveRead();
     await turn();
     assert.equal(applied, false);
+});
+
+test('terminal drops overflowing input batches once and keeps accepting keys', { timeout: 5000 }, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { input, options } = streams();
+    let draft = '', warnings = 0;
+    const finished = terminal({
+        draw: () => draft,
+        key(event) {
+            if (event.key === 's' && event.ctrl) return 'saved';
+            if (event.key === 'escape') return 'cancelled';
+            if (event.overflow) {
+                assert.equal(event.key, 'input-overflow');
+                warnings++;
+            } else draft += event.key;
+            return null;
+        },
+        interrupted: () => 'interrupted', timeout: () => 'timeout',
+    }, options).catch((error: unknown) => error);
+    t.after(async () => { input.end(); await finished; });
+
+    input.write('draft');
+    await turn();
+    const admitted = 'b'.repeat(4096);
+    input.write(admitted);
+    input.write('c\x13\x1b');
+    input.write('d'.repeat(4097) + '\x13\x1b');
+    await turn();
+    t.mock.timers.tick(25);
+    await turn();
+
+    assert.equal(draft, 'draft' + admitted);
+    assert.equal(warnings, 1);
+    assert.equal(input.isRaw, true);
+    input.write('z');
+    await turn();
+    assert.equal(draft, 'draft' + admitted + 'z');
+    input.write('\x1b');
+    t.mock.timers.tick(25);
+    assert.equal(await finished, 'cancelled');
+    assert.equal(input.isRaw, false);
 });
 
 test('queued publication honors terminal backpressure and the deadline before applying', async () => {

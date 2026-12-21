@@ -39453,6 +39453,89 @@
         "terms": []
       },
       "terms": {}
+    },
+    "cae0d211df3bd3691cbb3f7b47e0932d29a0b5cf24c8a87ea011c608a07c7dcb": {
+      "key": "shortcuts.action.pause-progress",
+      "english": "Pause or resume progress updates",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Keyboard shortcut action for pausing or resuming the current progress view's automatic status reads.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a769915e3a519b79a8ac118c82567c058e8b65277ec492dc7ad0a9ca27b1343f": {
+      "key": "ui.refresh.changed",
+      "english": "List changed on disk. {key} to reread",
+      "placeholders": [
+        "key"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Notice that the saved source or profile list changed elsewhere. The key placeholder shows the current shortcut to reread it.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c439d59a7eb67244bcc6620e3c075568476aa051d57c120db6c150b828a3bd32": {
+      "key": "ui.refresh.pause",
+      "english": "Pause",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Short action to pause automatic status reads for the current view.",
+        "terms": [],
+        "cell_budget": 12
+      },
+      "terms": {}
+    },
+    "b5bb7b837761ec7c4969a8ecfba5627f13d9885be8d46b2ce85126bea3d78be8": {
+      "key": "ui.refresh.paused",
+      "english": "Paused",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Short status label when automatic reads are paused for the current view.",
+        "terms": [],
+        "cell_budget": 12
+      },
+      "terms": {}
+    },
+    "ac541ea7ae445215c7de73eb8ce50dac989543e8d8da9e32c9f725b7714add5f": {
+      "key": "ui.refresh.resume",
+      "english": "Resume",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Short action to resume automatic status reads for the current view.",
+        "terms": [],
+        "cell_budget": 12
+      },
+      "terms": {}
+    },
+    "58316ab5387ae37eecdf849025cc8fb69403d0ed8a96a5245ed90f960462e7bb": {
+      "key": "native.close.resume_keys",
+      "english": "Click editor to keep editing",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "After choosing Keep editing, click the Native editor body again if Claude still has keyboard focus. Put the click action first so it remains visible in a narrow pane.",
+        "terms": [],
+        "cell_budget": 30
+      },
+      "terms": {}
+    },
+    "8a2dfed751bda7044487a6bbb9657af11f8fa6ecff16a9c2e318369a84ef7c50": {
+      "key": "sources.action_unavailable",
+      "english": "Action unavailable",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Status when the selected source action has become unavailable, for example when its job ends. Pressing Enter leaves the view in place until the user chooses an available action.",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {

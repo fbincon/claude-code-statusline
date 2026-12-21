@@ -101,6 +101,43 @@ test('Native spacer opens on a real action and immediately activates it', { time
   await ui.unmount();
 });
 
+test('Native undo, redo and save keep the selected component format field open', { timeoutMs: 20000 }, async ($, on) => {
+  const f = setup(on);
+  f.store.draft.display.instances = [
+    { ...component('thinking'), id: 'slot-a', options: { ...component('thinking').options, label: 'Alpha' } },
+    { ...component('thinking'), id: 'slot-b', options: { ...component('thinking').options, label: 'Beta' } },
+  ];
+  await $.session.start(START);
+  await $.command.run(RUN);
+  const ui = await $.ui.mount(PANE);
+  const selectedText = async (key: string) => {
+    const { frame } = await presentation(ui);
+    const row = frame.findIndex(node => node[1].key === key);
+    expect(row >= 0).toBe(true);
+    const value = nodeText(frame, row);
+    expect(value.startsWith('›')).toBe(true);
+    return value;
+  };
+  const field = 'item:label';
+  await keys(ui, 'down', details);
+  await selectSetting(ui, field);
+  await keys(ui, 'return', { key: 'u', ctrl: true }, 'Beta revised', 'return');
+  expect(await selectedText('setting-' + field)).toContain('Beta revised');
+  await keys(ui, { key: '/', ctrl: true });
+  const restored = await selectedText('setting-' + field);
+  expect(restored).toContain('Beta');
+  expect(restored).not.toContain('revised');
+  await keys(ui, { key: 'r', ctrl: true });
+  expect(await selectedText('setting-' + field)).toContain('Beta revised');
+  await keys(ui, 's');
+  expect(await selectedText('setting-' + field)).toContain('Beta revised');
+  expect(f.calls.filter(call => call.operation === 'apply')).toHaveLength(1);
+  expect(f.store.draft.display.instances.map(instance => instance.options.label)).toEqual(['Alpha', 'Beta revised']);
+  await keys(ui, back);
+  expect(await selectedText('item-main:slot-b')).toContain('Beta revised');
+  await ui.unmount();
+});
+
 test('Native Ctrl+U inspects a fitting target when all assignable keys are taken and still clears active input', { timeoutMs: 20000 }, async ($, on) => {
   const f = setup(on);
   f.store.draft.display.instances = [component('thinking')];

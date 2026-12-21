@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    ACTIVE_REFRESH_MS, MAX_REFRESH_BACKOFF_MS, ForegroundRefresh, type RefreshReason, type RefreshTarget,
+    ACTIVE_REFRESH_MS, MAX_REFRESH_BACKOFF_MS, ForegroundRefresh, type RefreshReason, type RefreshResult, type RefreshTarget,
 } from '../src/foreground-refresh.js';
 
-type Apply = () => boolean;
-type Page = Pick<RefreshTarget, 'owner' | 'key' | 'interval' | 'rereadOnManualJoin'>;
+type Apply = () => RefreshResult;
+type Page = Pick<RefreshTarget, 'owner' | 'key' | 'interval' | 'paused' | 'rereadOnManualJoin'>;
 const turn = () => new Promise<void>(resolve => setImmediate(resolve));
 
 function fixture(interval: number | null = ACTIVE_REFRESH_MS) {
     const page: Page = { owner: {}, key: 'a', interval };
     const state = { page: page as Page | null, now: 0 };
-    const queued: Apply[] = [];
+    const queued: (() => boolean)[] = [];
     const failures: unknown[] = [];
     const reads: { reason: RefreshReason; signal: AbortSignal; resolve(apply: Apply): void; reject(error: Error): void }[] = [];
     const scheduler = new ForegroundRefresh(() => state.page && {
@@ -150,4 +150,68 @@ test('read and apply failures back off to the cap, manual retry bypasses the del
     await turn();
     assert.deepEqual(f.queued, []);
     assert.equal(f.failures.length, 6);
+});
+
+test('pausing invalidates a queued snapshot and coalesces a manual read with the pause retained', async () => {
+    const f = fixture();
+    f.scheduler.tick();
+    f.reads[0]!.resolve(() => true);
+    await f.apply();
+    f.state.now += ACTIVE_REFRESH_MS;
+    f.scheduler.tick();
+    f.reads[1]!.resolve(() => assert.fail('a read issued before pausing reached the screen'));
+    await turn();
+
+    f.page.paused = true;
+    f.scheduler.tick();
+    assert(f.reads[1]!.signal.aborted);
+    f.scheduler.immediate();
+    f.scheduler.immediate();
+    assert.equal(f.reads.length, 2);
+    assert.equal(f.queued.shift()!(), false);
+    assert.equal(f.reads[2]!.reason, 'manual');
+    f.reads[2]!.resolve(() => true);
+    await f.apply();
+    f.state.now += MAX_REFRESH_BACKOFF_MS * 2;
+    f.scheduler.tick();
+    assert.equal(f.reads.length, 3);
+
+    f.page.paused = false;
+    f.scheduler.tick();
+    assert.equal(f.reads[3]!.reason, 'automatic', 'resume only rereads observation data');
+    f.reads[3]!.resolve(() => true);
+    await f.apply();
+    assert.equal(f.reads.length, 4);
+    f.scheduler.close();
+});
+
+test('temporary unavailability never overrides an explicit pause', async () => {
+    const f = fixture();
+    f.scheduler.tick();
+    f.reads[0]!.resolve(() => false);
+    await f.apply();
+
+    f.state.page = null;
+    f.scheduler.tick();
+    f.state.page = f.page;
+    f.scheduler.tick();
+    assert.equal(f.reads[1]!.reason, 'automatic');
+    f.page.paused = true;
+    f.scheduler.tick();
+    assert(f.reads[1]!.signal.aborted);
+    f.reads[1]!.resolve(() => assert.fail('an interrupted read reached the screen'));
+    await turn();
+    f.state.page = null;
+    f.scheduler.tick();
+    f.state.page = f.page;
+    f.state.now += MAX_REFRESH_BACKOFF_MS * 2;
+    f.scheduler.tick();
+    assert.equal(f.reads.length, 2);
+
+    f.page.paused = false;
+    f.scheduler.tick();
+    assert.equal(f.reads[2]!.reason, 'automatic');
+    f.reads[2]!.resolve(() => true);
+    await f.apply();
+    f.scheduler.close();
 });

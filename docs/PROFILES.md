@@ -14,7 +14,9 @@ This named configuration is a **profile**. Built-in complete schemes and origina
 
 The editor opens the scheme selected for its working directory, or the user default when no binding matches. Its header identifies the editing target, matching root and number of shared project bindings. The schemes list opens on the current target and distinguishes it from the highlighted row. Follow the action shown for that row. When switching with a dirty draft, compare the current and next targets and their shared project counts before choosing Save, Discard or Cancel. The default choice is Cancel.
 
-The external editor reads the profile list when you open it, return to it or request a reload. A profile that still exists stays selected by its ID even if another editor renames it. When a project path is clipped, select the binding and press Tab, or open its actions and choose **View full project path**. Scroll to read the complete path and use Ctrl+G to return. Forms and confirmation screens keep the values you are reviewing. Saving still checks the revision you started from.
+Both editors read the profile list when you open it, return to it or request a reload. A profile that still exists stays selected by its ID even if another editor renames it. The external editor prompts you to reload if it detects changes while the list is open. Forms and confirmation screens keep the values you are reviewing. Saving checks the revision you started from.
+
+When a project path is clipped, select the binding and press Tab, or open its actions and choose **View full project path**. Scroll to read the complete path and use Ctrl+G to return.
 
 ```sh
 claude-statusline configure

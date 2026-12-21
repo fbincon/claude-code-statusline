@@ -15,6 +15,7 @@ export interface TaskRow extends EditorLine {
 }
 export interface TaskViewer {
     session: string;
+    paused?: boolean;
     prompt: string | null;
     report: TaskDetails | null;
     failedSources: TaskEvidence[];
@@ -44,6 +45,21 @@ export interface TaskViewer {
     promptInput: TextInput;
     searchInput: TextInput;
 }
+const activeTasks = new Set(['running', 'queued', 'pending', 'main', 'waiting', 'waiting agents', 'main wrap-up']);
+
+export function taskIsActive(view: TaskViewer): boolean {
+    return activeTasks.has(view.report?.status ?? '');
+}
+
+/** Keep the latest capture time, but don't repaint solely to advance its clock. */
+export function sameTaskRows(before: readonly TaskRow[], after: readonly TaskRow[]): boolean {
+    return before.length === after.length && before.every((row, index) => {
+        const next = after[index]!;
+        return row.key === next.key && row.selected === next.selected && row.heading === next.heading &&
+            (row.key.startsWith('captured:') || row.text === next.text);
+    });
+}
+
 export function taskViewer(session = '', prompt: string | null = null, language: Language = 'en'): TaskViewer {
     return { session, prompt, language, report: null, failedSources: [], warning: null, error: null, busy: false, closed: false, generation: 0,
         query: '', status: '', evidence: false, collapsed: [], selected: '', scroll: 0, rows: [], capacity: 1, cache: null,
@@ -381,6 +397,7 @@ export function taskViewerKey(view: TaskViewer, event: TextKey, shortcuts?: Edit
             }
             const changed = view.session !== view.sessionInput.value || view.prompt !== (view.promptInput.value || null);
             if (changed) {
+                // A new identity invalidates the report, not the page's pause choice.
                 view.generation++;
                 view.busy = false;
                 view.report = null;
@@ -415,6 +432,10 @@ export function taskViewerKey(view: TaskViewer, event: TextKey, shortcuts?: Edit
     }
     if (action === 'reload-tasks')
         return 'read';
+    if (action === 'pause-progress') {
+        if (view.session && !view.busy && !view.closed) view.paused = !view.paused;
+        return null;
+    }
     if (action === 'task-identity') {
         view.sessionInput = textInput(view.session);
         view.promptInput = textInput(view.prompt ?? '');

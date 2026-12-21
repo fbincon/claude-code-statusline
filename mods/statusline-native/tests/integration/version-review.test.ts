@@ -1,11 +1,13 @@
-import { test, expect } from 'claude-code/testing';
+import { test, expect, mock } from 'claude-code/testing';
 import { setup, START, RUN, PANE, keys, selectSetting, reply, visibleText, previewDraft, presentation } from '../fixtures.ts';
 import { LANGUAGES, t } from '../../lib/i18n/index.ts';
-import type { PackageStatus, PackageReviewJob } from '../../lib/generated-contracts.ts';
+import type { PackageExecution, PackageStatus, PackageReviewJob } from '../../lib/generated-contracts.ts';
+import { IDLE_REFRESH_MS } from '../../lib/editor/refresh-policy.ts';
 const status: PackageStatus = { version: 1, backend_version: 'test', captured_at: '2026-10-28T00:00:00Z', revision: 'a'.repeat(64), prefix: '/prefix', entry: '/prefix/entry', config_dir: '/config', current: '3.10.0', previous: '3.9.2', channel: 'latest', node_version: '24.21.0', host: '2.1.310', compatible: true, reasons: [], pending: null, history: [], offset: 0, total: 0 };
 for (const language of LANGUAGES)
     test(`version page is local on entry and separates metadata review in ${language}`, { timeoutMs: 20000 }, async ($, on) => {
-        const f = setup(on);
+        const f = setup(on, undefined, { mockClock: true });
+        const clock = mock.clock(on);
         f.store.uiLanguage = language;
         let job: PackageReviewJob | null = null;
         f.behavior.process = (request, next) => {
@@ -25,6 +27,7 @@ for (const language of LANGUAGES)
         await $.command.run(RUN);
         const ui = await $.ui.mount(PANE);
         await keys(ui, 'd');
+        await clock.advance(200);
         const saved = JSON.stringify(f.store.draft), draft = JSON.stringify(previewDraft(f));
         const writes = f.calls.filter(call => call.operation === 'apply').length;
         await keys(ui, '4');
@@ -41,6 +44,7 @@ for (const language of LANGUAGES)
         await keys(ui, 'return');
         expect(f.calls.find(call => call.operation === 'package_review_start')?.payload.request.action).toBe('check');
         await keys(ui, 'r');
+        await clock.settle();
         expect(await visibleText(ui)).toContain(t('package.ui.unverified', language));
         await keys(ui, 'q');
         expect(await checkSelected()).toBe(true);
@@ -54,6 +58,66 @@ for (const language of LANGUAGES)
         expect(f.configCalls.length).toBe(0);
         await ui.unmount();
     });
+
+test('native execution tracks retained progress, backs off on identity mismatch and parks while hidden', { timeoutMs: 20000 }, async ($, on) => {
+    const f = setup(on, undefined, { mockClock: true });
+    const clock = mock.clock(on);
+    let shown = true;
+    f.behavior.panes = () => [{ id: PANE.requestId, title: 'Editor', isPlaced: true, isShown: shown, isFocused: false }];
+    const control = { executable: '/retained runner/claude-statusline', args: ['literal control argument'], config_dir: '/config' };
+    const execution: PackageExecution = {
+        version: 1, id: 'execution-00000000-0000-4000-8000-000000000007', transaction_id: null, action: 'update', prefix: '/prefix',
+        state: 'running', stage: 'installing', started_at: status.captured_at, updated_at: status.captured_at, finished_at: null, error: null,
+        running: null, results: { package: null, integration: null, configuration: null }, control,
+    };
+    const reads = () => f.calls.filter(call => call.operation === 'package_execute_status');
+    f.behavior.process = (request, next) => {
+        if (request.operation === 'package_status') return { value: reply({ ...status, execution }) };
+        if (request.operation !== 'package_execute_status') return next();
+        switch (reads().length) {
+            case 1: return { value: reply({ ...execution, stage: 'complete', control: { ...control, executable: '/wrong' } }) };
+            case 2: return { value: reply({ ...execution, stage: 'integrating' }) };
+            default: return { value: reply({ ...execution, state: 'complete', stage: 'complete', running: false }) };
+        }
+    };
+    const screen = async (ui: Parameters<typeof visibleText>[0]) => (await visibleText(ui)).replace(/\s+/gu, ' ');
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount({ ...PANE, viewport: { columns: 142, rows: 28 }, props: { ...PANE.props, bodyColumns: 130 } });
+    await keys(ui, '4');
+    await selectSetting(ui, 'package-management');
+    await keys(ui, 'return');
+    await clock.advance(IDLE_REFRESH_MS - 1);
+    expect(reads().length).toBe(0);
+    await clock.advance(1);
+    expect(reads().length).toBe(1);
+    expect(await screen(ui)).toContain(t('package.reason_identity', 'en'));
+    expect(await screen(ui)).toContain(t('package.ui.stage_installing', 'en'));
+    await clock.advance(IDLE_REFRESH_MS);
+    expect(reads().length).toBe(1);
+
+    await keys(ui, 'u');
+    await clock.advance(3 * IDLE_REFRESH_MS);
+    expect(reads().length).toBe(1);
+    await keys(ui, 'r');
+    await clock.settle();
+    expect(reads().length).toBe(2);
+    expect(await screen(ui)).toContain(t('package.ui.stage_integrating', 'en'));
+    expect(await screen(ui)).not.toContain(t('package.reason_identity', 'en'));
+
+    shown = false;
+    await keys(ui, 'u');
+    await clock.advance(3 * IDLE_REFRESH_MS);
+    expect(reads().length).toBe(2);
+    shown = true;
+    await ui.resize({ columns: 140, rows: 29 });
+    await clock.settle();
+    expect(await screen(ui)).toContain(t('package.ui.execution_state_complete', 'en'));
+    await clock.advance(3 * IDLE_REFRESH_MS);
+    expect(reads().map(call => call.argv)).toEqual(Array.from({ length: 3 }, () => [control.executable, ...control.args, 'ui', '--config-dir', control.config_dir]));
+    expect(f.calls.some(call => ['package_review_start', 'package_execute_start', 'apply'].includes(call.operation))).toBe(false);
+    await ui.unmount();
+});
 
 test('native review shows its submitted identity before the worker acknowledges and after failure', { timeoutMs: 20000 }, async ($, on) => {
     const f = setup(on);

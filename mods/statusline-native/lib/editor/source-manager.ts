@@ -12,7 +12,8 @@ import { confirmationFacts, itemDetailWindow } from './item-detail.ts';
 import { compactInstanceName } from './instances.ts';
 import { compatibleSourceType, observationContext, sameContext, sourceScopeMismatches } from './source-compatibility.ts';
 import {
-    applicableJob, clearSourceReadError, sourceObservationJob, sourceObservationPending, sourceObservationTarget, sourceReadFailed, verifySourceInspection,
+    applicableJob, clearSourceReadError, firstSourceAction, readSourceInspection, SOURCE_CHECKS_PAGE_SIZE, sourceExpiryTarget, sourceFreshnessExpired,
+    sourceObservationJob, sourceObservationPending, sourceObservationTarget,
 } from './source-observation.ts';
 import { requiredSourceFields, reviewSourceForm, sourceFormFields, sourceFormPayload, sourceFormReviewLines,
     type SourceFormField, type SourceFormReview } from './source-form.ts';
@@ -36,7 +37,10 @@ export interface SourceManager {
     page: Page;
     listCursor: number;
     refreshList: boolean;
-    observation: { id: string; revision: string; context: SourceContext; job?: SourceJob } | null;
+    removedSource?: string;
+    observation: { id: string; revision: string; context: SourceContext; job?: SourceJob; unavailable?: boolean } | null;
+    paused?: boolean;
+    inspectedAt?: number;
     inspection: SourceInspection | null;
     bindingReview: BindingReview | null;
     bindingLibrary: SourcesResult | null;
@@ -94,17 +98,19 @@ export function sourceFormModified(editor: Editor): boolean {
 
 export function receiveSources(view: SourceManager, next: SourcesResult): void {
     const old = view.library?.sources ?? [];
-    const id = old[view.cursor]?.id;
-    const index = id ? next.sources.findIndex(source => source.id === id)
+    const selected = old[view.cursor];
+    const index = selected ? next.sources.findIndex(source => source.id === selected.id)
         : view.library ? next.sources.length + view.cursor - old.length : 0;
     view.library = next;
-    view.cursor = index < 0 ? next.sources.length : index;
+    if (selected && index < 0) view.removedSource = selected.name;
+    view.cursor = view.removedSource ? next.sources.length : index;
 }
 
 function returnToList(editor: Editor): void {
     const m = editor.sources!;
     const current = m.library?.sources.findIndex(entry => entry.id === m.selected) ?? -1;
     m.page = 'list';
+    m.paused = false;
     m.cursor = current < 0 ? Math.min(m.listCursor, (m.library?.sources.length ?? 0) + 1) : current;
     m.scroll = 0;
     if (m.library) {
@@ -115,6 +121,7 @@ function returnToList(editor: Editor): void {
 
 function showActions(m: SourceManager, action: Action | null = m.action): void {
     m.page = 'actions';
+    m.paused = false;
     m.action = action;
     m.cursor = 0;
     m.scroll = 0;
@@ -129,14 +136,16 @@ export function sourceActions(editor: Editor): { group: Group; id: Action; label
     const view = editor.sources!;
     const job = sourceObservationJob(editor);
     const pending = job && sourceObservationPending(job);
+    const writable = !view.observation?.unavailable;
     const rows: { group: Group; id: Action; label: string }[] = [];
     const add = (group: Group, id: Action, label = id as string) => rows.push({ group, id, label: 'sources.' + label });
-    if (selected.enabled && !pending) add('refresh_group', 'refresh');
-    if (!selected.enabled) add('refresh_group', 'review');
+    const first = firstSourceAction(selected, !!pending, writable);
+    if (first !== 'diagnose') add('refresh_group', first);
     add('refresh_group', 'diagnose', pending ? 'status' : 'diagnose');
-    if (selected.enabled && job?.state === 'running') add('refresh_group', 'cancel');
+    if (writable && selected.enabled && job?.state === 'running') add('refresh_group', 'cancel');
     if (selected.kind === 'github') add('refresh_group', 'checks');
     add('refresh_group', 'raw');
+    if (!writable) return rows;
     if (editor.saveState === 'idle' && !editor.packageLocked) {
         add('binding_group', 'bind');
         add('binding_group', 'unbind');
@@ -154,7 +163,19 @@ export function sourceActions(editor: Editor): { group: Group; id: Action; label
 
 function selectedAction(editor: Editor) {
     const rows = sourceActions(editor);
-    return rows.find(row => row.id === editor.sources!.action) ?? rows[0];
+    const action = editor.sources!.action;
+    return action === null ? rows[0] : rows.find(row => row.id === action);
+}
+
+/** Bind the implicit first row before published data can change the action list. */
+function retainSourceAction(editor: Editor): void {
+    const view = editor.sources;
+    if (view?.page === 'actions' && view.action === null) view.action = selectedAction(editor)?.id ?? null;
+}
+
+export function sourceCanPause(editor: Editor): boolean {
+    const target = sourceObservationTarget(editor);
+    return !!target && (target.paused || target.interval !== null || !!sourceExpiryTarget(editor));
 }
 
 function bindingChoices(editor: Editor) {
@@ -182,6 +203,7 @@ function form(editor: Editor, kind: SourceDefinition['kind'], editing = false): 
     m.kind = kind;
     m.editing = editing;
     m.page = 'form';
+    m.paused = false;
     m.cursor = editing ? 1 : 0;
     m.scroll = 0;
     m.message = null;
@@ -207,12 +229,12 @@ export function sourcesControls(editor: Editor): {
     if (readingPages.has(m.page)) result.movement = 'scroll';
     if (m.page === 'list') {
         result.reload = 'registry';
-        if (m.library) { result.enter = 'sources.open'; result.movement = 'select'; }
+        if (m.library) { result.enter = m.removedSource ? null : 'sources.open'; result.movement = 'select'; }
     } else if (m.page === 'kind') {
         result.enter = 'sources.open'; result.movement = 'select';
     } else if (m.page === 'actions') {
         result.enter = selectedAction(editor) ? 'sources.open' : null;
-        result.movement = result.enter ? 'select' : null;
+        result.movement = sourceActions(editor).length ? 'select' : null;
         if (m.bindingChanged && editor.saveState === 'idle' && !editor.packageLocked && editor.modified)
             result.saveDisplay = editor.shortcuts.hint('list', 'save');
         if (source(editor) && result.saveDisplay !== editor.shortcuts.hint('sources', 'reload-sources')) result.reload = 'observation';
@@ -247,7 +269,7 @@ export function sourcesControls(editor: Editor): {
         if (m.page === 'binding-cleanup' && !reviewedBinding(m)) result.reload = 'registry';
         result.adjust = m.page === 'auto-review';
         if (['diagnose', 'raw', 'checks'].includes(m.page)) result.reload = 'observation';
-        if (m.page === 'checks') result.page = (m.inspection?.total ?? 0) > 16;
+        if (m.page === 'checks') result.page = (m.inspection?.total ?? 0) > SOURCE_CHECKS_PAGE_SIZE;
     }
     return result;
 }
@@ -267,6 +289,7 @@ function goBack(editor: Editor): void {
     clearNotice(m);
     m.effect = null;
     m.scroll = 0;
+    m.paused = false;
     if (m.page === 'list') m.effect = 'close';
     else if (['actions', 'kind', 'bindings'].includes(m.page)) returnToList(editor);
     else if (m.page === 'form' && !m.editing) {
@@ -351,6 +374,10 @@ export function sourcesKey(editor: Editor, event: TextKey, language: Language = 
     }
     const controls = sourcesControls(editor);
     if (controls.saveDisplay && editor.shortcuts.action('list', event) === 'save') return 'save';
+    if (editor.shortcuts.action('sources', event) === 'pause-progress' && sourceCanPause(editor)) {
+        m.paused = !m.paused;
+        return null;
+    }
     if (controls.reload && editor.shortcuts.action('sources', event) === 'reload-sources') {
         m.effect = controls.reload === 'form' ? 'read-form-conflict'
             : m.page === 'binding-cleanup' ? 'bindings' : controls.reload === 'registry' ? m.library ? 'reload-library' : 'load' : 'observe-job';
@@ -372,8 +399,9 @@ export function sourcesKey(editor: Editor, event: TextKey, language: Language = 
     }
     if (controls.page && (key === 'left' || key === 'right')) {
         const total = m.page === 'checks' ? m.inspection?.total : m.bindingReview?.total;
-        const lastPage = Math.max(0, Math.floor(((total ?? 1) - 1) / 16)) * 16;
-        const offset = Math.max(0, Math.min(m.offset + (key === 'left' ? -16 : 16), lastPage));
+        const size = m.page === 'checks' ? SOURCE_CHECKS_PAGE_SIZE : 16;
+        const lastPage = Math.max(0, Math.floor(((total ?? 1) - 1) / size)) * size;
+        const offset = Math.max(0, Math.min(m.offset + (key === 'left' ? -size : size), lastPage));
         if (offset === m.offset) return null;
         m.offset = offset;
         m.cursor = 0;
@@ -394,6 +422,7 @@ export function sourcesKey(editor: Editor, event: TextKey, language: Language = 
                 const active = rows.findIndex(row => row.id === selectedAction(editor)?.id);
                 m.action = rows[move(active, key, rows.length, capacity)]?.id ?? null;
             } else {
+                if (m.page === 'list') m.removedSource = undefined;
                 const count = m.page === 'list' ? (m.library?.sources.length ?? 0) + 2 : m.page === 'kind' ? kinds.length
                     : m.page === 'bindings' ? m.bindingReview?.rows.length ?? 0 : bindingChoices(editor).targets.length;
                 m.cursor = move(m.cursor, key, count, capacity);
@@ -436,9 +465,11 @@ export function sourcesKey(editor: Editor, event: TextKey, language: Language = 
         else if (action === 'cancel') {
             m.cancelJob = sourceObservationJob(editor);
             m.page = 'cancel';
+            m.paused = false;
         } else if (action === 'bind' || action === 'unbind' || action === 'remove') {
             m.page = action;
             m.cursor = 0;
+            m.paused = false;
         } else m.effect = action;
     } else if (m.page === 'bindings') {
         m.bindingSelection = m.bindingReview!.rows[m.cursor]!.id;
@@ -474,7 +505,10 @@ export async function closeSources(editor: Editor, backend: SourceBackend): Prom
 }
 
 function receiveInspection(m: SourceManager, report: SourceInspection, context: SourceContext, job?: SourceJob): void {
+    if (m.offset !== report.offset) m.scroll = 0;
+    m.offset = report.offset;
     m.inspection = report;
+    m.inspectedAt = Date.now();
     m.observation = { id: report.source.id, revision: report.source.revision, context, ...(job && { job }) };
     m.jobs = m.jobs.map(previous => report.jobs.find(updated => updated.id === previous.id) ?? previous);
     clearSourceReadError(m);
@@ -484,7 +518,10 @@ async function sourceRead(editor: Editor, backend: SourceBackend, effect: Effect
     const m = editor.sources!;
     const selected = source(editor);
     if (!selected) return;
-    const active = () => editor.sources === m && !m.closed && m.selected === selected.id;
+    let page = m.page;
+    const offset = m.offset;
+    const active = () => editor.sources === m && !m.closed && m.page === page && m.offset === offset &&
+        m.selected === selected.id && source(editor)?.revision === selected.revision;
     if (effect === 'observe-job') {
         const target = sourceObservationTarget(editor);
         if (target) {
@@ -508,6 +545,7 @@ async function sourceRead(editor: Editor, backend: SourceBackend, effect: Effect
         m.observation = { id: selected.id, revision: selected.revision, context, job };
         m.jobs = [...m.jobs.filter(previous => previous.id !== job.id), job];
         m.page = 'diagnose';
+        m.paused = false;
         m.scroll = 0;
         return;
     }
@@ -527,18 +565,31 @@ async function sourceRead(editor: Editor, backend: SourceBackend, effect: Effect
         m.cancelJob = null;
         m.observation = { id: selected.id, revision: selected.revision, context, job };
         m.jobs = m.jobs.map(previous => previous.id === job?.id ? job : previous);
-        m.page = 'diagnose';
+        m.page = page = 'diagnose';
+        m.paused = false;
         m.scroll = 0;
     }
-    const report = verifySourceInspection(await backend.request('source_inspect', {
-        id: selected.id, context, offset: m.offset,
-    }), selected, m.offset, context);
-    if (!active()) return;
+    let report: SourceInspection | null;
+    try {
+        report = await readSourceInspection(backend, selected, context, offset, effect === 'checks' || page === 'checks', active);
+    } catch (error) {
+        if (!active()) return;
+        retainSourceAction(editor);
+        if (error instanceof BackendError && ['not_found', 'identity', 'source_identity'].includes(error.code))
+            m.observation = { id: selected.id, revision: selected.revision, context, ...(job && { job }), unavailable: true };
+        throw error;
+    }
+    if (!report || !active()) return;
+    if (effect !== 'inspect-current') retainSourceAction(editor);
+    const before = sourceObservationJob(editor)?.id;
     receiveInspection(m, report, context, job);
+    if (before !== sourceObservationJob(editor)?.id) m.paused = false;
     if (effect === 'checks' || effect === 'diagnose' || effect === 'raw') {
+        if (m.page !== effect) m.paused = false;
         m.page = effect;
         m.scroll = 0;
     }
+    retainSourceAction(editor);
 }
 
 export async function performSourceAction(editor: Editor, backend: SourceBackend): Promise<void> {
@@ -548,6 +599,7 @@ export async function performSourceAction(editor: Editor, backend: SourceBackend
     m.effect = null;
     if (effect !== 'observe-job') m.message = null;
     try {
+        const removed = effect === 'remove' ? source(editor) : undefined;
         const generation = editor.mutationGeneration;
         if (effect === 'bind' && !editor.canMutateDraft()) { m.message = editor.compositionError; return; }
         if (effect === 'close') { await closeSources(editor, backend); return; }
@@ -637,7 +689,8 @@ export async function performSourceAction(editor: Editor, backend: SourceBackend
         if (effect === 'remove') {
             m.selected = null;
             m.page = 'list';
-            m.cursor = Math.min(m.listCursor, result.sources.length);
+            m.removedSource = removed?.name;
+            m.cursor = removed ? result.sources.length : Math.min(m.listCursor, result.sources.length);
             m.scroll = 0;
         } else {
             m.selected = String(payload.id);
@@ -773,8 +826,9 @@ function reportRows(editor: Editor, language: Language, width: number): (string 
         if (!report?.checks.length) return [tr('checks_empty')];
         const { repository, branch } = report.source.settings;
         const context = report.checks_context;
+        const observed = tr('observed_at', { value: report.checks_observed_at ?? '—' });
         return [[repository, context?.branch ?? branch, context?.head].filter(Boolean).join(' · '),
-            tr('observed_at', { value: report.checks_observed_at ?? '—' }),
+            sourceFreshnessExpired(m) ? observed + ' · ' + tr('reason.stale') : observed,
             ...report.checks.flatMap(check => [
                 `${check.name} · ${check.state} · ${tr('check.' + check.bucket)}`, ...(check.url ? [check.url] : []),
             ]),
@@ -782,7 +836,9 @@ function reportRows(editor: Editor, language: Language, width: number): (string 
     }
     if (m.details.length) return m.details;
     if (m.page === 'raw' && m.inspection) return JSON.stringify(m.inspection, null, 2).split('\n');
-    return sourceObservationLines(m.inspection, sourceObservationJob(editor), language);
+    const report = m.inspection;
+    const shown = report && sourceFreshnessExpired(m) ? { ...report, view: { ...report.view, freshness: 'stale' as const } } : report;
+    return sourceObservationLines(shown, sourceObservationJob(editor), language);
 }
 
 function reportWindow(editor: Editor, language: Language, width: number, height: number, key?: string) {
@@ -828,7 +884,7 @@ export function sourcesView(editor: Editor, language: Language, width: number, h
             if (duplicates.has(entry.name))
                 entries.push(...wrapEditorLine({ text: tr('field.id') + ': ' + entry.id }, width).map(line => row(line, selected)));
         });
-        entries.push(row('+ ' + tr('add'), m.cursor === m.library.sources.length),
+        entries.push(row(m.removedSource ? m.removedSource + ' · ' + tr('action_unavailable') : '+ ' + tr('add'), m.cursor === m.library.sources.length),
             row(tr('bindings'), m.cursor === m.library.sources.length + 1));
     } else if (m.page === 'bindings') {
         if (m.bindingReview?.uncertain) entries.push(row(tr('bindings_uncertain')));
@@ -845,6 +901,7 @@ export function sourcesView(editor: Editor, language: Language, width: number, h
     } else if (m.page === 'actions') {
         let group: Group | undefined;
         const selected = selectedAction(editor)?.id;
+        if (!selected && m.action) entries.push(row(tr(m.action) + ' · ' + tr('action_unavailable'), true));
         for (const action of sourceActions(editor)) {
             if (group !== action.group) entries.push(row(tr(action.group), false, true));
             group = action.group;

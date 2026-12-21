@@ -115,6 +115,34 @@ test('narrow task entry explains the required session ID and the actual read key
     }
 });
 
+test('a remapped pause is local to a progress page, survives a read and appears in the visible controls', () => {
+    for (const language of LANGUAGES) {
+        const state = fixture(language), e = state.editor;
+        e.shortcuts.snapshot.bindings = { 'pause-progress': 'M' };
+        const view = e.taskViewer = taskViewer('session', null, language);
+        receiveTask(view, report);
+        const screen = () => plain(state, 64, 18).join('\n');
+        assert(screen().includes('M ' + t('ui.refresh.pause', language)), language);
+        state.key({ key: 'u' }, 64, 18);
+        assert(!view.paused);
+        state.key({ key: 'm' }, 64, 18);
+        assert(screen().includes('M ' + t('ui.refresh.resume', language)));
+        assert(screen().includes(t('ui.refresh.paused', language)));
+        assert.equal(state.key({ key: 'r' }, 64, 18), 'tasks');
+        assert(view.paused);
+        const independent = taskFrame(view, 80, 24).rows[22]!.map(span => span.text).join('');
+        assert(independent.includes('U ' + t('ui.refresh.resume', language)));
+        state.key({ key: 'q' }, 64, 18);
+        const pkg = e.packages = packageManager();
+        pkg.job = reviewing;
+        assert(!pkg.paused);
+        state.key({ key: 'm' }, 64, 18);
+        assert(pkg.paused);
+        assert(screen().includes('M ' + t('ui.refresh.resume', language)), language);
+        assert(screen().includes(t('ui.refresh.paused', language)), language);
+    }
+});
+
 test('report controls follow embedded remaps, input and confirmation; standalone uses its own defaults', () => {
     const state = fixture(), e = state.editor;
     e.shortcuts.snapshot.bindings = {
@@ -185,8 +213,10 @@ test('external version navigation shows the current controls and returns to the 
         compatible: true, reasons: [], pending: null, history: [], offset: 0, total: 0,
     };
     const calls: string[] = [];
+    const sample = state.preview;
     const session = new Session(state, { request(operation) {
         calls.push(operation);
+        if (operation === 'preview') return sample;
         assert.equal(operation, 'package_status');
         return local;
     } } as Backend);
@@ -221,7 +251,7 @@ test('external version navigation shows the current controls and returns to the 
     assert.equal(editor.packages, null);
     assert.equal(editor.setting, 'package-management');
     assert.equal(JSON.stringify(editor.draft), originalDraft);
-    assert.deepEqual(calls, ['package_status']);
+    assert.deepEqual(calls, ['package_status', 'preview']);
 });
 
 test('external terminal draws the software review identity while the start request is pending', { timeout: 5000 }, async () => {

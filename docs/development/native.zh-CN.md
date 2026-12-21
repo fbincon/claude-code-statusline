@@ -4,13 +4,15 @@
 
 日常操作见[配置编辑器](../EDITORS.zh-CN.md)，本页维护实现与验收说明。
 
-当前 Native 容量与恢复采用有界可见帧，并新增三平台 Claude 2.1.310 门禁；详见[实现与验收](native-capacity.zh-CN.md)。
+原生容量和恢复使用有界可见帧。容量指南记录投影预算和固定宿主的验证要求。[实现与验收](native-capacity.zh-CN.md)
 
 从 v1.3.0 起提供当前 Claude Code 终端 session 内的 Client TUI。`/statusline-configure-native` 打开 Mod 面板；`/statusline-configure` 通过平台启动器打开外部 TypeScript TUI。正式版默认启用两者，按偏好及宿主版本分别降级。
 
 ## 源码结构与检查
 
-`mods/statusline-native` 是唯一 Mod 源码，安装身份仍为 `statusline-native@claude-statusline-local`。`hooks/register.ts` 负责宿主 API、命令、后端请求、保存生命周期与输入批次串行处理；`lib/editor/` 负责草稿、排序及数值规则；`lib/client/` 负责消息校验、按键和设置；`lib/session.ts` 生成独立的有界可见帧。`ui/client/` 负责 Client 输入和绘制，`ui/components/` 提供共享板块，`ui/layout.ts` 计算单元格预算。测试对应 backend、client、editor、integration、UI。外部 TypeScript 界面位于 `packages/tui`，平台启动器独立维护，双编辑器共用 CLI 配置服务。
+原生编辑器 Mod 源码位于 `mods/statusline-native`，安装身份为 `statusline-native@claude-statusline-local`。`hooks/register.ts` 注册宿主 hooks，负责配置编辑器生命周期、保存、关闭和输入批次串行处理。`hooks/task-details.ts` 负责任务窗格、任务观测和输入。`hooks/host.ts` 处理共用的后端请求及进程错误。
+
+`lib/editor/` 负责草稿、排序及数值规则。`lib/client/` 负责消息校验、按键和设置。`lib/session.ts` 生成独立的有界可见帧。`ui/client/` 负责 Client 输入和绘制，`ui/components/` 提供共享板块，`ui/layout.ts` 计算单元格预算。测试对应 backend、client、editor、integration、UI。外部 TypeScript 界面位于 `packages/tui`，平台启动器独立维护，双编辑器共用 CLI 配置服务。
 
 `ui/client/help.ts` 根据状态选择底部快捷键并计算换行预算。绘制与键盘分页共同使用 `editorLayout`。完整提示组换行放在 `ui/components/shortcuts.ts`。大标题 **Configure Status Line** 使用宿主主题强调色。Main/Subagents 优先显示 Tab、选择方向键和当前切换键，随后显示搜索或清筛，再显示 A/D/X（添加／复制／移除）等组件操作。Settings 用 H 展开或收起偏好，展开后显示 A。逐项格式用 Ctrl+G 返回。普通字母快捷键在非编辑且无 Ctrl/Meta 时兼容 ASCII 大小写。Esc 仍由宿主管理。
 
@@ -56,11 +58,15 @@ Native Mod 注册 `/statusline-configure-native` 和 `/statusline-task`；外部
 
 编辑器通过 `focus: true` 请求宿主聚焦面板。点击编辑器正文后，Client 开始接收键盘输入。Esc 将键盘交还 Claude，面板关闭由宿主管理。[配置编辑器](../EDITORS.zh-CN.md)
 
+选择**继续编辑**关闭确认页并保留当前页面和选中项。宿主在 `full` 布局下可通过 API 将键盘焦点交给 Client。停靠或内嵌窗格请求窗口焦点，并提示点击编辑器正文。全屏窗格的焦点请求被拒绝时也会显示该提示。
+
+可见任务、来源及包进度自动刷新时，会在读取前及应用结果前查询宿主，确认对应窗格仍然显示。完整报告留在宿主，自动刷新与手动键入引起的更新共用投影预算。[任务浏览与版本审核](task-version-review.zh-CN.md)
+
 面板请求正文 72×24，实际空间与位置由宿主分配。正文不足 32×12 时，提示显示宿主分配的尺寸和所需最小尺寸。绘制与导航共用布局预算，缩放后保留草稿及选中字段。启用与禁用实例均保留位置，仅启用项渲染；互斥规则来自共享 catalog。
 
 组件目录的类型列表、实例列表和已配置列表共用草稿历史。撤销和重做时恢复仍有效的插入位置和选中项 ID，并清除上一条目录提示。Client 的快捷键解析保留已有的目录返回键，必要时在目录内为历史操作使用可用键。[草稿历史操作](../DRAFT_HISTORY.zh-CN.md#历史与变更审阅)
 
-预览使用固定样例及生产格式，最多显示三行并报告溢出行数。草稿或宽度变化重新请求，导航及高度变化复用缓存。Client 输入采用累积有序批次、确认及去重；宿主会冻结端口对象，所以只传递独立可见帧，完整草稿保留在宿主。旧 props、旧 epoch 和迟到预览不能替换当前状态。
+预览使用固定样例及生产格式，最多显示三行并报告溢出行数。样例宽度取自容量适配后的可见帧，缩放后若宽度和预览对象均相同，可复用原结果。预览可见时，宿主至多读取一个样例并保留最新待处理请求。预览隐藏后暂停样例读取。Client 输入采用累积有序批次、确认及去重；宿主会冻结端口对象，所以只传递独立可见帧，完整草稿保留在宿主。旧 props、旧 epoch 和迟到预览不能替换当前状态。
 
 重复执行原生命令会请求聚焦现有面板并保留草稿。外部 TUI 和 Client 可同时打开；保存共用短期文件锁和打开时版本，先保存者生效，旧草稿提示冲突且不覆盖新配置。Client 冲突时保留草稿，r 明确丢弃重载。保存结果未知时，从当前页面返回编辑器，按 K 只读核对原提交目标。核对后编辑器保持打开。
 
@@ -86,7 +92,7 @@ Client 故障时保留宿主已接收的草稿。Client 外保留 Retry/Close �
 
 `claude-statusline configure [--config-dir PATH] [--user|--profile NAME_OR_ID|--project PATH]` 是直接启动入口。`/statusline-configure` 斜杠入口要求 schema v1 的 `experimental_slash_tui` 偏好及已核验的 Claude Code 2.1.258+ 宿主，随后使用平台启动器；`install --experimental-slash-tui` / `--no-experimental-slash-tui` 持久化该入口。启动器选择终端适配器，并传递私有请求／结果目录、nonce、截止时间及后端 `LaunchSpec`；配置锁内会再次复核撤销。
 
-编辑器通过注入的 `Backend.request` 边界调用当前 UI 协议操作，仅通过 `Backend.control` 执行包管理进程操作。它以 `read` 的 revision 打开，并使用该 revision 提交 `apply`；冲突保留草稿。已安装前端与后端资源必须匹配。当前版本见 [CLI 参考](../reference/cli.zh-CN.md#协议与-schema-版本)，封装与保存规则见[共享契约](contracts.zh-CN.md#传输与操作)及[修订与事务](contracts.zh-CN.md#revision-与事务)。
+编辑器通过注入的 `Backend.request` 边界调用当前 UI 协议操作，通过 `Backend.control` 执行包管理进程操作。CLI 提供可取消的 `Backend.observe`，用于读取可见进度、检查库修订、生成样例和诊断文件。读取在终端输入循环之外完成，界面只接纳当前请求的结果。编辑器以 `read` 的 revision 打开，并使用该 revision 提交 `apply`。冲突保留草稿。已安装前端与后端资源必须匹配。详见 [CLI 参考](../reference/cli.zh-CN.md#协议与-schema-版本)、[响应封装](contracts.zh-CN.md#传输与操作)及[修订与事务](contracts.zh-CN.md#revision-与事务)。
 
 用户操作见[配置编辑器：终端页面区域与底部提示](../EDITORS.zh-CN.md#terminal-page-regions-and-footer)。历史对等与回归证据保留在[外部 TUI 对等记录](history/migration/external-tui-parity.zh-CN.md)和[外部 TUI 回归记录](history/migration/external-tui-regressions.zh-CN.md)；终端单元格重建不代表人工桌面验收。
 

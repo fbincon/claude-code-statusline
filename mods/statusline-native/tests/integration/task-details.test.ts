@@ -1,15 +1,254 @@
-import { expect,test } from 'claude-code/testing';
+import { expect,mock,test } from 'claude-code/testing';
+import type { Mounted } from 'claude-code/testing';
 import { setup,START,RUN,PANE,reply,output } from '../fixtures.ts';
 import { PROTOCOL_VERSION, type TaskDetails } from '../../lib/generated-contracts.ts';
 import { LANGUAGES,t,text } from '../../lib/i18n/index.ts';
 import { withinBudget } from '../../ui/frame.ts';
 
 const report:TaskDetails={version:1,session_id:'session-test',prompt_id:null,captured_at:'2026-10-28T00:00:00Z',status:'unknown',phase:'unknown',elapsed_seconds:null,active_seconds:null,progress:null,agents:[],evidence:[],limitations:['independent_snapshots']};
-async function taskClient(ui:any):Promise<string> {
+async function taskClient(ui: Mounted<'terminal', 'Pane'>): Promise<string> {
     const client=await ui.find({type:'Client'});
-    return 'task-client-'+client.props.props.epoch;
+    const props = client?.props.props as { epoch: number } | undefined;
+    if (!props) throw new Error('Task Client was not drawn');
+    return 'task-client-' + props.epoch;
 }
 const languagePane={...PANE,requestId:'statusline-task-details',viewport:{columns:220,rows:30},props:{...PANE.props,bodyColumns:200}};
+const TASK_RUN = { ...RUN, command: 'statusline-task' };
+const activeReport: TaskDetails = { ...report, prompt_id: 'live-prompt', status: 'running', progress: { completed: 1, total: 5 } };
+
+function taskReads(fixture: ReturnType<typeof setup>) {
+    return fixture.calls.filter(call => call.operation === 'task_details');
+}
+
+function shownTaskPanes(fixture: ReturnType<typeof setup>, shown: boolean, focused = false) {
+    return fixture.opens.length > fixture.closes.length
+        ? [{ id: languagePane.requestId, title: 'Task details', isShown: shown, isFocused: focused, isPlaced: true }] : [];
+}
+
+test('a visible unfocused task reads changes without reopening, sampling agents, or repainting timestamps', async ($, on) => {
+    const fixture = setup(on, undefined, { mockClock: true });
+    const clock = mock.clock(on, { now: 1_793_145_600_000 });
+    const initialTime = clock.now();
+    fixture.behavior.panes = () => shownTaskPanes(fixture, true);
+    let completed = 1, agentReads = 0;
+    on('agent.list', () => {
+        agentReads++;
+        return { value: [{ id: 'worker', name: 'Worker', description: 'Read evidence', type: 'Explore', status: 'running',
+            taskStatus: 'running', kind: 'local_agent', label: 'Reading', startTime: initialTime, cwd: '/work', tokenCount: 0,
+            tokenSamples: [], hasRow: true }] };
+    });
+    fixture.behavior.process = (request, next) => request.operation === 'task_details' ? { value: reply({
+        ...activeReport, captured_at: new Date(clock.now()).toISOString(), progress: { completed, total: 5 },
+    }) } : next();
+    await $.session.start(START);
+    await $.command.run(TASK_RUN);
+    const registrations = fixture.registrations.length;
+    const ui = await $.ui.mount({ ...languagePane, props: { ...languagePane.props, isFocused: false } });
+    const client = await taskClient(ui);
+    const drawnGeneration = async () => ((await ui.find({ type: 'Client' }))!.props.props as { generation: number }).generation;
+    const generation = await drawnGeneration();
+    expect(await ui.find({ type: 'Text', text: /Auto-refreshing view/u })).toBeDefined();
+    await clock.advance(2_499);
+    expect(taskReads(fixture)).toHaveLength(1);
+    await clock.advance(1);
+    expect(taskReads(fixture)).toHaveLength(2);
+    expect(await drawnGeneration()).toBe(generation);
+    completed = 2;
+    await clock.advance(2_500);
+    expect(taskReads(fixture)).toHaveLength(3);
+    expect(await ui.find({ in: client, type: 'Text', text: 'Checklist completed / total: 2/5' })).toBeDefined();
+    expect(taskReads(fixture).map(call => call.payload.host_agents.observed_at)).toEqual([initialTime, initialTime, initialTime]);
+    expect(agentReads).toBe(1);
+    expect(fixture.registrations).toHaveLength(registrations);
+    expect(fixture.opens).toHaveLength(1);
+    await ui.key({ in: client, key: 'u' });
+    expect(await ui.find({ type: 'Text', text: /Paused/u })).toBeDefined();
+    expect((await ui.find({ key: 'task-pause' }))!.props.label).toBe(t('ui.refresh.resume', 'en'));
+    completed = 3;
+    await clock.advance(30_000);
+    expect(taskReads(fixture)).toHaveLength(3);
+    await ui.press({ key: 'task-refresh' });
+    expect(taskReads(fixture)).toHaveLength(4);
+    expect(agentReads).toBe(2);
+    expect(taskReads(fixture).at(-1)!.payload.host_agents.observed_at).toBe(clock.now());
+    expect(await ui.find({ in: client, type: 'Text', text: 'Checklist completed / total: 3/5' })).toBeDefined();
+    expect(await ui.find({ type: 'Text', text: /Paused/u })).toBeDefined();
+    await clock.advance(30_000);
+    expect(taskReads(fixture)).toHaveLength(4);
+    await ui.press({ key: 'task-pause' });
+    await clock.settle();
+    expect(taskReads(fixture)).toHaveLength(5);
+    expect(await ui.find({ type: 'Text', text: /Auto-refreshing view/u })).toBeDefined();
+    await ui.press({ key: 'task-pause' });
+    await ui.press({ key: 'task-close' });
+    await clock.advance(30_000);
+    expect(taskReads(fixture)).toHaveLength(5);
+    await ui.unmount();
+    await $.command.run(TASK_RUN);
+    const reopened = await $.ui.mount(languagePane);
+    expect(await reopened.find({ type: 'Text', text: /Auto-refreshing view/u })).toBeDefined();
+    await reopened.unmount();
+});
+
+test('hidden, editing, undersized and failed task surfaces defer reads until the report can be used', async ($, on) => {
+    const fixture = setup(on, undefined, { mockClock: true });
+    const clock = mock.clock(on);
+    let shown = true;
+    fixture.behavior.panes = () => shownTaskPanes(fixture, shown, true);
+    fixture.behavior.process = (request, next) => request.operation === 'task_details'
+        ? { value: reply(activeReport) } : next();
+    await $.session.start(START);
+    await $.command.run(TASK_RUN);
+    const ui = await $.ui.mount(languagePane);
+    shown = false;
+    await clock.advance(30_000);
+    expect(taskReads(fixture)).toHaveLength(1);
+    shown = true;
+    await ui.redraw();
+    await clock.settle();
+    expect(taskReads(fixture)).toHaveLength(2);
+    await ui.press({ key: 'task-search' });
+    expect(await ui.find({ key: 'task-field-search' })).toBeDefined();
+    await clock.advance(30_000);
+    expect(taskReads(fixture)).toHaveLength(2);
+    await ui.press({ key: 'task-cancel' });
+    await clock.settle();
+    expect(taskReads(fixture)).toHaveLength(3);
+    await ui.redraw({ ...languagePane.props, bodyColumns: 27, scroll: { offset: 0, bodyRows: 4 } });
+    expect(await ui.find({ type: 'Client' })).toBeUndefined();
+    await clock.advance(30_000);
+    expect(taskReads(fixture)).toHaveLength(3);
+    await ui.redraw({ ...languagePane.props, bodyColumns: 28, scroll: { offset: 0, bodyRows: 4 } });
+    for (const id of ['refresh', 'pause', 'close']) expect(await ui.find({ key: 'task-' + id })).toBeDefined();
+    await clock.settle();
+    expect(taskReads(fixture)).toHaveLength(4);
+    const client = await taskClient(ui);
+    const epoch = Number(client.slice('task-client-'.length));
+    await ui.post({ epoch, fault: 'Synthetic drawing failure' }, { in: client });
+    expect(await ui.find({ type: 'Client' })).toBeUndefined();
+    await clock.advance(30_000);
+    expect(taskReads(fixture)).toHaveLength(4);
+    await ui.press({ key: 'task-retry-client' });
+    await clock.settle();
+    expect(await taskClient(ui)).not.toBe(client);
+    expect(taskReads(fixture)).toHaveLength(5);
+    expect(fixture.opens).toHaveLength(1);
+    await ui.press({ key: 'task-close' });
+    await ui.unmount();
+});
+
+test('automatic task reads retain the last report and back off on failure from both published stores', async ($, on) => {
+    const fixture = setup(on, undefined, { mockClock: true });
+    const clock = mock.clock(on);
+    fixture.behavior.panes = () => shownTaskPanes(fixture, true, true);
+    let unavailable = false, active = true;
+    const evidence: TaskDetails['evidence'] = [
+        { source: 'task_store', scope: 'task', status: 'source_unavailable', observed_at: null, freshness: 'unknown' },
+        { source: 'live_store', scope: 'session', status: 'source_unavailable', observed_at: null, freshness: 'unknown' },
+    ];
+    fixture.behavior.process = (request, next) => request.operation === 'task_details' ? { value: reply({
+        ...activeReport, status: active ? 'running' : 'completed', evidence: unavailable ? evidence : [],
+    }) } : next();
+    await $.session.start(START);
+    await $.command.run(TASK_RUN);
+    const ui = await $.ui.mount(languagePane);
+    const client = await taskClient(ui);
+    unavailable = true;
+    await clock.advance(2_500);
+    expect(taskReads(fixture)).toHaveLength(2);
+    expect(await ui.find({ in: client, type: 'Text', text: t('task.viewer.read_failed', 'en') })).toBeDefined();
+    expect(await ui.find({ in: client, type: 'Text', text: 'Checklist completed / total: 1/5' })).toBeDefined();
+    for (const [delay, count] of [[5_000, 3], [10_000, 4], [20_000, 5], [30_000, 6], [30_000, 7]] as const) {
+        await clock.advance(delay - 1);
+        expect(taskReads(fixture)).toHaveLength(count - 1);
+        if (count === 7) { unavailable = false; active = false; }
+        await clock.advance(1);
+        expect(taskReads(fixture)).toHaveLength(count);
+    }
+    expect(await ui.find({ in: client, type: 'Text', text: t('task.viewer.read_failed', 'en') })).toBeUndefined();
+    await clock.advance(9_999);
+    expect(taskReads(fixture)).toHaveLength(7);
+    await clock.advance(1);
+    expect(taskReads(fixture)).toHaveLength(8);
+    await ui.press({ key: 'task-close' });
+    await ui.unmount();
+});
+
+test('switching the task during a slow automatic read queues one current read and discards the old result', async ($, on) => {
+    const fixture = setup(on, undefined, { mockClock: true });
+    const clock = mock.clock(on);
+    fixture.behavior.panes = () => shownTaskPanes(fixture, true, true);
+    let block = false, changes = 0;
+    fixture.behavior.process = async (request, next) => {
+        if (request.operation !== 'task_details') return next();
+        const slow = block;
+        if (slow) await clock.sleep(4_000);
+        if (request.payload.session_id === 'other-session') changes++;
+        return { value: reply({ ...activeReport, session_id: request.payload.session_id,
+            prompt_id: request.payload.prompt_id ?? activeReport.prompt_id, progress: { completed: slow ? 5 : changes ? 2 : 1, total: 5 } }) };
+    };
+    await $.session.start(START);
+    await $.command.run(TASK_RUN);
+    const ui = await $.ui.mount(languagePane);
+    const client = await taskClient(ui);
+    block = true;
+    await clock.advance(2_500);
+    expect(taskReads(fixture)).toHaveLength(2);
+    await ui.press({ key: 'task-pause' });
+    await ui.press({ key: 'task-identity' });
+    await ui.input({ key: 'task-field-session', kind: 'change', text: 'other-session' });
+    await ui.input({ key: 'task-field-prompt', text: 'fixed-prompt' });
+    expect(taskReads(fixture)).toHaveLength(2);
+    block = false;
+    await clock.advance(4_000);
+    expect(taskReads(fixture)).toHaveLength(3);
+    expect(taskReads(fixture).at(-1)!.payload).toEqual({ session_id: 'other-session', prompt_id: 'fixed-prompt' });
+    expect(await ui.find({ in: client, type: 'Text', text: 'Checklist completed / total: 2/5' })).toBeDefined();
+    expect(await ui.find({ in: client, type: 'Text', text: 'Checklist completed / total: 5/5' })).toBeUndefined();
+    expect(await ui.find({ type: 'Text', text: /Paused/u })).toBeDefined();
+    await clock.advance(30_000);
+    expect(taskReads(fixture)).toHaveLength(3);
+    await ui.press({ key: 'task-close' });
+    await ui.unmount();
+});
+
+test('a refused task pane close preserves its report and a later close retires it', async ($, on) => {
+    const fixture = setup(on, undefined, { mockClock: true });
+    const clock = mock.clock(on);
+    let refuse = true;
+    fixture.behavior.denyClose = id => refuse && id === languagePane.requestId ? 'Close was refused' : undefined;
+    fixture.behavior.process = (request, next) => request.operation === 'task_details'
+        ? { value: reply(activeReport) } : next();
+    await $.session.start(START);
+    await $.command.run(TASK_RUN);
+    const ui = await $.ui.mount(languagePane);
+    const client = await taskClient(ui);
+    await ui.press({ key: 'task-pause' });
+    await ui.key({ in: client, key: 'q' });
+    expect(fixture.closes).toHaveLength(1);
+    expect(await ui.find({ type: 'Text', text: /Paused/u })).toBeDefined();
+    expect(await ui.find({ in: client, type: 'Text', text: 'Checklist completed / total: 1/5' })).toBeDefined();
+    await ui.press({ key: 'task-refresh' });
+    expect(taskReads(fixture)).toHaveLength(2);
+    refuse = false;
+    await ui.press({ key: 'task-close' });
+    expect(fixture.closes).toHaveLength(2);
+    expect(await ui.find({ type: 'Client' })).toBeUndefined();
+    await clock.advance(30_000);
+    expect(taskReads(fixture)).toHaveLength(2);
+    await ui.unmount();
+});
+
+test('an unplaced task pane is closed before the command returns its terminal fallback', async ($, on) => {
+    const fixture = setup(on);
+    fixture.behavior.paneUnavailableReason = 'no-surface';
+    await $.session.start(START);
+    const result = await $.command.run(TASK_RUN);
+    expect(result.text).toBe(t('task.fallback', 'en'));
+    expect(fixture.closes).toHaveLength(1);
+    expect(taskReads(fixture)).toHaveLength(0);
+});
+
 for(const language of LANGUAGES)test(`task language initializes before opening, survives failure and reloads on retry/reopen in ${language}`,async($,on)=>{
     const f=setup(on);f.store.uiLanguage=language;let failed=true;
     f.behavior.process=(request,next)=>request.operation==='task_details'?{value:failed?output(JSON.stringify({protocol_version:PROTOCOL_VERSION,error:{code:'invalid_request',message:t('task.error.input','en'),localization:text('task.error.input')}}),2):reply({...report,session_id:request.payload.session_id})}:next();
@@ -18,7 +257,7 @@ for(const language of LANGUAGES)test(`task language initializes before opening, 
     await $.command.run({...RUN,command:'statusline-task'});
     expect((f.opens.at(-1) as {title:string}).title).toBe(t('task.title',language));
     let ui=await $.ui.mount(languagePane);
-    expect(await ui.find({type:'Text',text:t('task.title',language)+' · '+t('task.readonly',language)})).toBeDefined();
+    expect(await ui.find({type:'Text',text:t('task.title',language)+' · '+t('ui.refresh.auto',language)})).toBeDefined();
     expect(await ui.find({in:await taskClient(ui),type:'Text',text:t('task.viewer.retry_read',language)})).toBeDefined();
     expect(await ui.find({in:await taskClient(ui),type:'Text',text:t('native.backend_error',language,{code:'invalid_request',detail:text('task.error.input')})})).toBeDefined();
     expect((await ui.find({type:'Button',key:'task-refresh'}))!.props.label).toBe(t('profiles.refresh',language));
@@ -26,7 +265,7 @@ for(const language of LANGUAGES)test(`task language initializes before opening, 
     failed=false;await ui.press({key:'task-refresh'});
     expect(await ui.find({in:await taskClient(ui),type:'Text',text:t('native.backend_error',language,{code:'invalid_request',detail:text('task.error.input')})})).toBeUndefined();
     expect(await ui.find({in:await taskClient(ui),type:'Text',text:t('task.progress',language,{value:t('task.unknown',language)})})).toBeDefined();
-    expect(await ui.find({type:'Text',text:t('task.title',language)+' · '+t('task.readonly',language)})).toBeDefined();
+    expect(await ui.find({type:'Text',text:t('task.title',language)+' · '+t('ui.refresh.auto',language)})).toBeDefined();
     await ui.press({key:'task-close'});await ui.unmount();
     const next=LANGUAGES[(LANGUAGES.indexOf(language)+1)%LANGUAGES.length]!;f.store.uiLanguage=next;
     await $.command.run({...RUN,command:'statusline-task'});
@@ -145,6 +384,7 @@ test('native task input shares search, evidence and refresh position without rer
     f.behavior.process=(request,next)=>request.operation==='task_details'?{value:reply({...value,session_id:request.payload.session_id})}:next();
     await $.session.start(START);await $.command.run({...RUN,command:'statusline-task'});
     const ui=await $.ui.mount(languagePane);
+    await ui.press({key:'task-pause'});
     const press=async(key:string)=>ui.key({in:await taskClient(ui),key});
     await press('/');await ui.input({key:'task-field-search',text:'child'});
     await ui.press({key:'task-evidence'});await press('end');
@@ -156,11 +396,12 @@ test('native task input shares search, evidence and refresh position without rer
     await ui.unmount();
 });
 
-test('native host fields keep ordinary spaces, validate the submitted value and cancel without a read',async($,on)=>{
+test('native host fields keep ordinary spaces, validate the submitted value and cancel while paused',async($,on)=>{
     const f=setup(on);
     f.behavior.process=(request,next)=>request.operation==='task_details'?{value:reply({...report,session_id:request.payload.session_id})}:next();
     await $.session.start(START);await $.command.run({...RUN,command:'statusline-task'});
     const ui=await $.ui.mount(languagePane);
+    await ui.press({key:'task-pause'});
     await ui.press({key:'task-search'});await ui.input({key:'task-field-search',text:'x'.repeat(257)});
     expect(await ui.find({type:'Input',key:'task-field-search'})).toBeDefined();
     expect(await ui.find({type:'Text',text:t('input.limit','en',{limit:256})})).toBeDefined();

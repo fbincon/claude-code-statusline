@@ -31,6 +31,47 @@ test('native undo alternative and redo retain text-input and pending-save bounda
   state.input=null;state.uncertain=true;handleKey(state,{key:'_',ctrl:true},80,24);expect(e.draft.display.instances.length).toBe(count+1);
 });
 
+test('Native undo of an added component returns focus to an available layout field', () => {
+  for (const review of [false, true]) {
+    const state = view(), e = state.editor!;
+    const key = (value: string, ctrl = false) => handleKey(state, ctrl ? { key: value, ctrl: true } : { key: value }, 80, 24);
+    key('d');
+    const id = e.selected.main;
+    key('3');
+    e.setting = `fit:${id}:max_width`;
+    expect(settingRows(state).some(row => row.key === e.setting)).toBe(true);
+    if (review) {
+      key('t', true);
+      key('u');
+      expect(e.changeReview).not.toBeNull();
+      key('q');
+    } else key('/', true);
+    expect(e.instance('main', id)).toBeUndefined();
+    expect(e.page).toBe('layout');
+    expect(e.setting).toBe('layout.mode');
+  }
+});
+
+test('returning from a renamed Native component leaves no hidden selection in a filtered list', () => {
+  const state = view(), e = state.editor!, id = e.selected.main;
+  const key = (value: string, ctrl = false) => handleKey(state, ctrl ? { key: value, ctrl: true } : { key: value }, 80, 24);
+  e.instance('main', id)!.options.label = 'Only This ZQY';
+  e.filter('main', 'Only This ZQY');
+  expect(e.selected.main).toBe(id);
+  key('e', true);
+  key('return');
+  key('u', true);
+  handleKey(state, { key: 'Renamed', text: true }, 80, 24);
+  key('return');
+  expect(e.instance('main', id)?.options.label).toBe('Renamed');
+  key('g', true);
+  expect(e.detail).toBeNull();
+  expect(e.search.main).toBe('Only This ZQY');
+  expect(e.selected.main).toBe('');
+  key('space');
+  expect(e.instance('main', id)?.enabled).toBe(true);
+});
+
 test('native catalog history preserves Back overrides and leaves input and save states in control', () => {
   const state = view(), e = state.editor!;
   const type = 'model-with-effort';

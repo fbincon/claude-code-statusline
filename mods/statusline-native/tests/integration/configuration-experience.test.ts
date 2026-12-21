@@ -184,6 +184,47 @@ test('native text editing preserves graphemes and suffixes and bulk text cannot 
   await ui.unmount();
 });
 
+test('a preset result received while the pane is hidden is read again when shown', { timeoutMs: 20000 }, async ($, on) => {
+  const f = setup(on), first = deferredResponse();
+  let shown = true, read = false;
+  f.behavior.process = (request, next) => {
+    if (request.operation === 'preset') {
+      if (!read) { read = true; return first.respond(); }
+      const draft = copyDraft(request.payload.draft);
+      draft.display.theme = 'light';
+      return { value: reply({ draft }) };
+    }
+    if (request.operation === 'preview')
+      return { value: reply(sample(request.payload.draft.display.theme === 'light' ? 'VISIBLE SCHEME' : 'OTHER SCHEME')) };
+    return next();
+  };
+  await $.session.start(START);
+  await $.command.run(RUN);
+  f.behavior.panes = () => [{ id: PANE.requestId, title: 'Editor', isPlaced: true, isShown: shown, isFocused: false }];
+  const ui = await $.ui.mount(PANE);
+  const { epoch, columns, rows, ack } = await presentation(ui);
+  const draft = copyDraft(f.store.draft);
+  draft.display.theme = 'ocean';
+  const stale = reply({ draft });
+  const opening = ui.post({ epoch, columns, rows, events: [{ seq: ack + 1, event: browse }] });
+  const presets = () => f.calls.filter(call => call.operation === 'preset').length;
+  try {
+    await first.started;
+    shown = false;
+    first.finish(stale);
+    await opening;
+    for (let probe = 0; probe < 3; probe++) await ui.redraw();
+    expect(presets()).toBe(1);
+    expect(f.calls.some(call => call.operation === 'preview' && call.payload.draft.display.theme === 'ocean')).toBe(false);
+    shown = true;
+    expect(await waitForText(ui, 'VISIBLE SCHEME')).toContain(t('presets.daily-development', 'en'));
+    expect(presets()).toBe(2);
+  } finally {
+    first.finish(stale);
+    await ui.unmount();
+  }
+});
+
 test('native explanation is instance-bound, scrollable and never applies the draft', {timeoutMs:20000}, async ($,on)=>{
   const f=setup(on);
   const draft = f.store.draft;

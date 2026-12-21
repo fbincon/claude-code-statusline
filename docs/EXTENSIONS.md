@@ -95,13 +95,18 @@ binding or choose a compatible source, then save.
 editors follow its progress while its actions, observation details, or saved
 checks are open. They check the same job ID and read the published observation
 after it finishes. A provisional timeout is checked less frequently while the
-worker settles. The reload key reads the current saved state immediately.
+worker settles. Use the displayed key (default U) to pause or resume the
+progress view. The reload key reads the saved state once, even while paused.
+If the selected row shows **Action unavailable** when a job ends, choose an
+available action before pressing Enter. See [progress controls](EDITORS.md#follow-task-and-job-progress).
 
 Ctrl+G returns from details to the selected source's actions, then to the
 source list. The list reloads by source ID when you open it, return to it or
-press its reload key. When you close the source list, the editor releases its
-own refresh interest. Other consumers or applicable automatic leases can keep
-the job running.
+press its reload key. When the external editor detects changes to the open
+list, follow the prompt to reload. The editor keeps your existing selection
+and draft until you act. When you close the source list, the editor releases
+its own refresh interest. Other consumers or applicable automatic leases can
+keep the job running.
 
 <a id="local-json"></a>
 

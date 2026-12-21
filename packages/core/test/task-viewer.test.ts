@@ -7,6 +7,31 @@ import { displayWidth } from '../src/unicode/index.js';
 const report = (): TaskDetails => ({ version: 1, session_id: 'session', prompt_id: 'prompt', captured_at: '2026-10-28T00:00:00Z', status: 'running', phase: 'main', elapsed_seconds: 0, active_seconds: null, progress: { completed: 0, total: 3 },
     agents: [{ id: 'parent', name: 'Parent', parent_id: null, status: 'running', evidence: [] }, { id: 'child', name: 'Child 👩‍💻', parent_id: 'parent', status: 'failed', evidence: [{ source: 'live_store', scope: 'subagent:child', status: 'stale', observed_at: '2026-10-27T00:00:00Z', freshness: 'stale' }] },
         { id: 'orphan', name: null, parent_id: 'missing', status: null, evidence: [] }], evidence: [{ source: 'task_store', scope: 'task', status: 'observed', observed_at: '2026-10-28T00:00:00Z', freshness: 'current' }], limitations: ['parent_not_observed', 'independent_snapshots'] });
+test('pausing a task view leaves explicit reads available and editing does not re-enable polling', () => {
+    const view = taskViewer('session');
+    receiveTask(view, report());
+    const press = (key: string) => taskViewerKey(view, { key });
+    assert.equal(press('u'), null);
+    assert.equal(view.paused, true);
+    assert.equal(press('r'), 'read');
+    receiveTask(view, report());
+    assert.equal(view.paused, true);
+    press('/');
+    press('u');
+    assert.equal(view.searchInput.value, 'u');
+    press('escape');
+    assert.equal(view.paused, true);
+    press('U');
+    assert.equal(view.paused, false);
+    press('U');
+    press('s');
+    press('b');
+    assert.equal(press('return'), 'read');
+    assert.equal(view.paused, true);
+    assert.equal(view.report, null);
+    assert(!taskViewer('session').paused);
+});
+
 test('task filters preserve ancestor context, explicit zero, unknown status and immutable evidence', () => {
     const view = taskViewer('session'), original = report(), before = JSON.stringify(original);
     receiveTask(view, original);

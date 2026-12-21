@@ -22,7 +22,7 @@ Check the action, target version and installation prefix, or the backup, configu
 
 Use the current back key (default Q) to return one level with the originating row selected. Escape also works in the external editor. Press Ctrl+G to go back or cancel text input in either editor. Claude Code handles Escape in the native pane.
 
-**Current review** and **Execution progress** reopen their reports from the overview. The external editor follows visible progress automatically. Use R to read it immediately in either editor. L reloads local installation status where shown, and C cancels this view’s review before execution. These letter keys follow your shortcut settings.
+**Current review** and **Execution progress** reopen their reports from the overview. Both editors automatically follow the progress of a review or execution while its status is visible. Use the displayed pause or resume key (default U) and the current read key (default R). L reloads local installation status where shown, and C cancels this view’s review before execution. These letter keys follow your shortcut settings. See [follow task and job progress](EDITORS.md#follow-task-and-job-progress).
 
 A verified review is bound to the selected installation, saved configuration revision, exact target and integrity. Changes require a fresh review. Exiting the overview cancels this view’s temporary review or detaches from execution. Reviews use saved configuration and preserve unsaved display drafts and source authorization. Execution and history cleanup each require their own explicit review and run with the current user’s privileges.
 

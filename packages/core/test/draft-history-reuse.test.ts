@@ -38,6 +38,56 @@ test('history groups edits, preserves immutable snapshots and bindings, forks re
   const before=copyDraft(e.draft),steps=e.history.undo.length;e.beginSave();assert.equal(e.undo(),false);assert.equal(e.commitDraft(initial),false);e.saveFailed('io_error');assert.equal(e.undo(),false);assert.equal(e.history.undo.length,steps);
   assert.equal(e.reconcileSave(read(before,'1'.repeat(64))),'saved');assert.equal(e.history.undo.length,0);
 });
+
+test('undoing the addition of the inspected component returns to a valid filtered list', () => {
+  const e = editor(), candidate = copyDraft(e.draft);
+  const added = { ...structuredClone(candidate.display.instances[0]!), id: 'recent-copy' };
+  added.options.label = 'Focus Only ZQY';
+  candidate.display.instances.push(added);
+  assert(e.commitDraft(candidate));
+  e.filter('main', 'Focus Only ZQY');
+  assert.equal(e.selected.main, added.id);
+  e.detail = { scope: 'main', id: added.id };
+  e.setting = 'item:label';
+
+  assert(e.undo());
+  assert.equal(e.detail, null);
+  assert.deepEqual(e.listContext('main'), { search: 'Focus Only ZQY', category: 'all', selected: '' });
+  assert.equal(e.visible('main').length, 0);
+  assert(e.undo(true));
+  assert.equal(e.detail, null);
+  assert.equal(e.selected.main, added.id);
+});
+
+test('a confirmed save keeps the detail of the same instance on the same target', () => {
+  const e = editor(), original = e.draft.display.instances[0]!;
+  const configuration: ResolvedConfiguration = { target: { kind: 'profile', id: 'named' }, profile_id: 'named',
+    profile_name: 'Named', project_root: null, reason: 'profile', shared_projects: [] };
+  e.baseline.configuration = configuration;
+  const detail = { scope: 'main', id: original.id } as const;
+  e.detail = detail;
+  e.setting = 'item:label';
+  const saved = copyDraft(e.draft);
+  saved.display.instances[0]!.options.label = 'Custom label';
+  assert(e.commitDraft(saved));
+  assert.equal(e.history.undo.length, 1);
+  e.beginSave();
+  e.committed({ ...read(saved, '1'.repeat(64)), configuration });
+  assert.equal(e.history.undo.length, 0);
+  assert.equal(e.modified, false);
+  assert.deepEqual(e.detail, detail);
+  assert.equal(e.setting, 'item:label');
+
+  const replaced = copyDraft(saved);
+  replaced.display.instances[0]!.type_id = 'thinking';
+  e.committed({ ...read(replaced, '2'.repeat(64)), configuration });
+  assert.equal(e.detail, null);
+
+  e.detail = detail;
+  e.committed(read(replaced, '3'.repeat(64)));
+  assert.equal(e.detail, null);
+});
+
 test('definitive save conflicts retain scoped drafts and history without requiring reconciliation',()=>{
   const targets: (ConfigTarget | undefined)[] = [undefined,{kind:'user'},{kind:'profile',id:'shared'},{kind:'project',path:'/project'}];
   for (const code of ['configuration_conflict','profile_conflict']) for (const target of targets) {

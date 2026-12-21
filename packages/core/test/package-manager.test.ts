@@ -10,6 +10,33 @@ import { LANGUAGES, t } from '../src/i18n/messages.js';
 const status: PackageStatus = { version: 1, backend_version: 'test', captured_at: '2026-10-28T00:00:00Z', revision: 'a'.repeat(64), prefix: '/prefix', entry: '/prefix/entry', config_dir: '/config', current: '3.10.0', previous: '3.9.2', channel: 'latest', node_version: '24.21.0', host: '2.1.310', compatible: true, reasons: [], pending: null, history: [], offset: 0, total: 0 };
 const request: PackageReviewRequest = { action: 'check', prefix: '/prefix', expected_revision: status.revision, target: null, channel: 'latest', backup_id: null, expected_integrity: null };
 function job(owner: string): PackageReviewJob { return { version: 1, id: 'review-00000000-0000-0000-0000-000000000000', owner, state: 'running', started_at: status.captured_at, finished_at: null, request, review: null, error: null }; }
+
+test('pause is scoped to the current version page and a manual read does not resume the job', async () => {
+    const view = packageManager();
+    view.effect = null;
+    view.mode = 'review';
+    view.job = job(view.owner);
+    const calls: string[] = [];
+    const backend = { request(operation: string) {
+        calls.push(operation);
+        return job(view.owner);
+    } } as PackageBackend;
+    assert.equal(packageKey(view, { key: 'u' }), null);
+    assert.equal(view.paused, true);
+    assert.equal(view.effect, null);
+    assert.equal(packageKey(view, { key: 'r' }), 'packages');
+    await performPackage(view, backend);
+    assert.deepEqual(calls, ['package_review_status']);
+    assert.equal(view.paused, true);
+    assert.equal(packageKey(view, { key: 'q' }), null);
+    assert.equal(view.mode, 'status');
+    assert.equal(view.paused, false);
+    view.mode = 'execute-confirm';
+    packageKey(view, { key: 'u' });
+    assert.equal(view.paused, false);
+    assert.equal(view.effect, null);
+});
+
 test('opening a version page only inspects local state; metadata binds the next verified review to exact bytes', async () => {
     const view = packageManager(), calls: {
         operation: string;
