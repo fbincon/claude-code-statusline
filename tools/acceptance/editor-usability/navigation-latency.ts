@@ -109,6 +109,7 @@ const scenarios: readonly Scenario[] = [
     { name: 'reverse-16ms', interval: 16, start: 'home', keys: [...repeats('down', 30), ...repeats('up', 12)] },
     { name: 'upper-edge', interval: 16, start: 'home', keys: [...repeats('up', 12), 'down'] },
     { name: 'lower-edge', interval: 16, start: 'end', keys: [...repeats('down', 12), 'up'] },
+    { name: 'hold-then-reverse', interval: 33, start: 'home', keys: [...repeats('down', 90), ...repeats('up', 8)] },
     { name: 'one-write', interval: 0, start: 'home', keys: repeats('down', 29) },
     { name: 'one-write-then-enter', interval: 0, start: 'home', keys: [...repeats('down', 17), 'enter'] },
 ];
@@ -181,6 +182,10 @@ export async function navigationLatencyJourney(journey: EditorJourney, pty: Pty,
         const heading = lines.findIndex(line => /[┌╭]─/u.test(line) && line.includes(sample));
         return heading >= 0 && !!lines[heading + 1]?.includes(label(1));
     }, 'the draft sample is painted before measuring navigation');
+    const latestPreview = (): Draft | undefined => journey.requests().findLast(request =>
+        request.operation === 'preview' && request.phase === 'complete' && request.status === 0)?.payload?.draft;
+    const opening = latestPreview();
+    assert(isDraft(opening), 'Missing installed preview draft');
     const results: unknown[] = [];
     try {
         for (const scenario of scenarios) {
@@ -193,11 +198,23 @@ export async function navigationLatencyJourney(journey: EditorJourney, pty: Pty,
             assert(initial && initial.enabled === enabled[initial.row - 1], 'Navigation needs the original fixture selection');
             const previews = journey.requestCount('preview');
             const { assertOrder, ...result } = await measure(pty, screen, scenario, initial, enabled);
-            const additionalPreviews = journey.requestCount('preview') - previews;
-            results.push({ ...result, additional_preview_requests: additionalPreviews });
+            const observed = { ...result, additional_preview_requests: journey.requestCount('preview') - previews };
+            results.push(observed);
             assert.deepEqual(result.final, result.expected, scenario.name + ' ended on the wrong row or toggled the wrong item');
             assertOrder();
-            if (!scenario.keys.includes('enter')) assert.equal(additionalPreviews, 0, scenario.name + ' reread an unchanged sample');
+            if (!scenario.keys.includes('enter')) {
+                assert.equal(observed.additional_preview_requests, 0, scenario.name + ' reread an unchanged sample');
+            } else {
+                const expected = structuredClone(opening);
+                const item = expected.display.instances[result.expected.row - 1]!;
+                item.enabled = !item.enabled;
+                await journey.until(() => journey.requestCount('preview') > previews &&
+                    latestPreview()?.display.instances[result.expected.row - 1]?.enabled === item.enabled,
+                    'the preview received the toggle on the final selected item');
+                observed.additional_preview_requests = journey.requestCount('preview') - previews;
+                assert.equal(observed.additional_preview_requests, 1, 'Enter must request one changed sample');
+                assert.deepEqual(latestPreview(), expected, 'Enter changed more than the final selected item');
+            }
         }
         assert.equal(journey.requestCount('apply'), 0, 'Navigation requested a configuration write');
         assert.deepEqual(files.map(snapshot), before, 'Navigation changed saved display or editor settings');
