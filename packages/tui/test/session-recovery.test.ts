@@ -175,7 +175,7 @@ test('external editor timeout reports an unresolved save even if source cleanup 
         assert.equal(editor.saveState, status);
         assert.deepEqual(editor.pendingSave, submitted);
         assert.equal(input.isRaw, false);
-        assert.deepEqual(operations, ['preview', 'source_draft']);
+        assert.deepEqual(operations, ['source_draft'], 'a terminal that timed out before opening does not start a preview');
         assert.deepEqual(detachPayload, { owner: editor.sourceDraftOwner, bindings: [], close: true });
     }
 });

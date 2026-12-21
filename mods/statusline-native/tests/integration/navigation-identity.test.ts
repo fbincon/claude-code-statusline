@@ -93,10 +93,14 @@ for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [
     await keys(ui, 'return');
     expect(await sample()).toContain('AGENT-2');
     await keys(ui, 'end', 'return', 'end', 'return');
+    // At 32×12 the group controls can occupy the whole pane. Check the
+    // accepted draft once the sample is visible again, before editing colors.
+    await keys(ui, back);
+    expect(await sample()).toContain('MAIN-4');
     expect(previewDraft(fixture).display.subagents.groups).toHaveLength(1);
     expect(previewDraft(fixture).display.groups).toHaveLength(0);
     expect(fixture.store.draft.display.subagents.groups).toHaveLength(0);
-    await keys(ui, back, { key: 'e', ctrl: true });
+    await keys(ui, { key: 'e', ctrl: true });
     const colorNext = { key: 'n', ctrl: true } as const;
     const colorHint = t('preview.next_row_hint', language, { key: 'Ctrl+N' });
     const applyColor = remap ? { key: 'j' } as const : { key: 's', ctrl: true } as const;

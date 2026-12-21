@@ -384,8 +384,15 @@ test('tests.ui.test_interactive_config.TerminalColorTests.test_idle_input_polls_
     const f = await fixture(t), p = openPty(f.root);
     try {
         await ready(p);
-        await p.wait(o => o.includes('\x1b[24;1H'));
-        await new Promise(r => setTimeout(r, 50));
+        // The terminal first paints an interactive shell. Check idleness only
+        // once the asynchronous sample and the last row of its frame arrive.
+        await f.session.preview(80, 24);
+        const sample = f.state.preview!.main[0]!.map(span => span.text).join('').trim();
+        assert.ok(sample);
+        await p.wait(output => {
+            const current = strip(output.slice(output.lastIndexOf('\x1b[H')));
+            return current.includes(sample) && current.includes('\x1b[24;1H');
+        });
         const before = p.captured().length;
         await new Promise(r => setTimeout(r, 320));
         assert.equal(p.captured().length, before);

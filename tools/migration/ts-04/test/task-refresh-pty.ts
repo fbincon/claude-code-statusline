@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
+import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { mirrorState, newRecord, type TaskStore } from '@fbincon/statusline-core/runtime/tasks/model';
@@ -21,12 +22,12 @@ export function installedTaskEvidence(languages: number, foreground: Awaited<Ret
 const mark = (pty: Pty) => pty.captured().toString('utf8').length;
 const snapshot = (path: string) => existsSync(path) ? { bytes: readFileSync(path), mode: statSync(path).mode } : null;
 const draftSample = t('preview.subject.draft', 'en');
+const latestFrame = (output: string) => output.slice(Math.max(0, output.lastIndexOf('\x1b[H')));
 
 // A status that appeared in an earlier frame must never satisfy a later transition.
 async function waitForFrame(pty: Pty, start: number, expected: string[], limit = 20_000): Promise<void> {
     await pty.wait(output => {
-        const fresh = output.slice(start);
-        const frame = fresh.slice(Math.max(0, fresh.lastIndexOf('\x1b[H')));
+        const frame = latestFrame(output.slice(start));
         const visible = stripVTControlCharacters(frame);
         return expected.every(text => (text.startsWith('\x1b') ? frame : visible).includes(text));
     }, limit);
@@ -67,7 +68,8 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
         atomicWrite(path, bytes);
         return { bytes, mode: statSync(path).mode };
     };
-    const configFiles = () => ['settings.json', 'claude-statusline.json'].map(name => snapshot(join(config, name)));
+    const configFiles = () => ['settings.json', 'claude-statusline.json', 'statusline-ui.json', EDITOR_SHORTCUTS_FILENAME]
+        .map(name => snapshot(join(config, name)));
     const original = configFiles();
     const start = (argv: string[]) => openPty(config, 64, 18, env, 'en', {
         executable: launch.executable, args: [...launch.args, '--language', 'en', ...argv, '--config-dir', config], cwd,
@@ -81,7 +83,9 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
         ptys.push(standalone);
         await openEmbeddedTask(embedded, session);
         const running = 'Observed state: Running', completed = 'Observed state: Completed';
-        await Promise.all(ptys.map(pty => waitForFrame(pty, 0, [first, running, '\x1b[18;1H'])));
+        const automatic = t('ui.refresh.auto', 'en'), paused = t('ui.refresh.paused', 'en');
+        const identities = [t('task.viewer.following', 'en', { value: first }), t('task.viewer.fixed', 'en', { value: first })];
+        await Promise.all(ptys.map((pty, index) => waitForFrame(pty, 0, [identities[index]!, running, automatic, '\x1b[18;1H'])));
         const report = embedded.captured().toString('utf8');
         assert(!stripVTControlCharacters(report.slice(report.lastIndexOf('\x1b[H'))).includes(draftSample));
         await Promise.all(ptys.map(pty => {
@@ -89,6 +93,30 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
             pty.resize(100, 30);
             return waitForFrame(pty, before, [first, running, '\x1b[30;1H']);
         }));
+
+        const changeRefresh = (key: string, mode: string, phase: string) => Promise.all(ptys.map((pty, index) => {
+            const before = mark(pty);
+            pty.send(key);
+            return waitForFrame(pty, before, [identities[index]!, mode, running + '; phase: ' + phase]);
+        }));
+        const main = t('task.value.main', 'en'), wrapUp = t('task.value.resuming_main', 'en');
+        await changeRefresh('u', paused, main);
+        assert.deepEqual(snapshot(path), evidence);
+        turn.phase = 'resuming_main';
+        turn.updated_wall_ns = now();
+        evidence = publish();
+        const pausedSince = performance.now();
+        await Promise.all(ptys.map((pty, index) => pty.wait(output => {
+            const visible = stripVTControlCharacters(latestFrame(output));
+            for (const label of [identities[index]!, paused, running + '; phase: ' + main]) assert(visible.includes(label), visible);
+            return performance.now() - pausedSince >= 4000;
+        })));
+        await changeRefresh('r', paused, wrapUp);
+        assert.deepEqual(snapshot(path), evidence);
+        turn.phase = 'main';
+        turn.updated_wall_ns = now();
+        evidence = publish();
+        await changeRefresh('u', automatic, main);
 
         // From here through the new prompt, the test writes only the store.
         // Enter, R, resize and focus events would disguise a missed idle update.

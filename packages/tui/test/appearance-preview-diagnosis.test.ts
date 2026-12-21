@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
+import { setImmediate } from 'node:timers/promises';
+import type { ReadStream, WriteStream } from 'node:tty';
 import { fixture, plain } from './fixtures.js';
 import { LANGUAGES, t, text } from '@fbincon/statusline-core/i18n/messages';
 import type { DiagnoseResult } from '@fbincon/statusline-core/contracts/ui';
@@ -49,11 +52,11 @@ test('diagnosis describes rejected path input next to the preserved field', asyn
     for (const language of ['en', 'zh-CN'] as const) {
         const state = fixture(language);
         let reads = 0;
-        const session = new Session(state, { request(operation: string, payload: { path: string }) {
+        const session = new Session(state, { request(operation: string, payload: { path: string; width: number }) {
             assert.equal(operation, 'diagnose_file');
             assert.equal(payload.path, '/fixture.json');
             reads++;
-            return diagnosticReport(payload.path, []);
+            return { ...diagnosticReport(payload.path, []), width: payload.width };
         } } as Backend);
         await session.key({ key: 'l', ctrl: true }, 64, 18);
         await session.key({ key: 'return' }, 64, 18);
@@ -162,10 +165,10 @@ test('file diagnosis isolates empty output and keeps the failed path available f
         const state = fixture(language), editor = state.editor, before = JSON.stringify(editor.draft);
         state.preview = null;
         state.previewError = 'OLD TEST SAMPLE ERROR';
-        const session = new Session(state, { request(operation: string, payload: { path: string }) {
+        const session = new Session(state, { request(operation: string, payload: { path: string; width: number }) {
             assert.equal(operation, 'diagnose_file');
             if (payload.path === '/missing.json') throw new BackendError('io_error', text('diagnose.error.file', { value: payload.path }));
-            return diagnosticReport(payload.path, []);
+            return { ...diagnosticReport(payload.path, []), width: payload.width };
         } } as Backend);
         const key = (key: string, ctrl = false, paste = false) => state.key({ key, ctrl, paste }, 64, 18);
         const screen = () => plain(state, 64, 18).join('\n');
@@ -186,6 +189,67 @@ test('file diagnosis isolates empty output and keeps the failed path available f
         assert.equal(editor.diagnosis!.result?.source, '/ok.json');
         assert.equal(editor.diagnosis!.report, false);
         assert.equal(JSON.stringify(editor.draft), before);
+    }
+});
+
+test('external diagnosis keeps the previous report during an explicit reread and drops a reply after leaving', { timeout: 5000 }, async () => {
+    const state = fixture(), editor = state.editor, sample = state.preview;
+    openDiagnosis(editor);
+    const view = editor.diagnosis!;
+    view.path = '/fixture.json';
+    view.cursor = 4;
+    const input = Object.assign(new PassThrough(), { isTTY: true, isRaw: false,
+        setRawMode(value: boolean) { this.isRaw = value; return this; } });
+    const output = Object.assign(new PassThrough(), { isTTY: true, columns: 80, rows: 24 });
+    const frames: string[] = [];
+    output.on('data', bytes => frames.push(String(bytes).replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu, '')));
+    const reads: { path: string; width: number; signal: AbortSignal; resolve: (result: DiagnoseResult) => void }[] = [];
+    const backend = { request(operation: string) {
+        assert.equal(operation, 'preview');
+        return sample;
+    }, observe(operation: string, payload: { path: string; width: number }, signal: AbortSignal) {
+        if (operation === 'preview') return Promise.resolve(sample);
+        assert.equal(operation, 'diagnose_file');
+        return new Promise<DiagnoseResult>(resolve => reads.push({ ...payload, signal, resolve }));
+    } } as Backend;
+    const run = new Session(state, backend).run({
+        input: input as unknown as ReadStream, output: output as unknown as WriteStream, term: 'xterm-256color',
+    });
+    const until = async (ready: () => boolean) => {
+        for (let attempts = 0; attempts < 60; attempts++) {
+            if (ready()) return;
+            await setImmediate();
+        }
+        assert.fail('Diagnostic editor did not reach the expected state');
+    };
+    try {
+        await until(() => frames.length >= 2);
+        assert.equal(reads.length, 0, 'opening a form does not read the file');
+        input.write('\r');
+        await until(() => reads.length === 1);
+        assert(view.busy);
+        assert(frames.at(-1)!.includes(t('diagnosis.busy', 'en')));
+        const first = reads[0]!;
+        assert.equal(first.path, '/fixture.json');
+        first.resolve({ ...diagnosticReport(first.path, ['Verified diagnostic output']), width: first.width });
+        await until(() => Boolean(frames.at(-1)?.includes('Verified diagnostic output')));
+        input.write('r');
+        await until(() => reads.length === 2);
+        assert(view.busy);
+        assert(frames.at(-1)!.includes('Verified diagnostic output'));
+        input.write('\x07');
+        await until(() => !view.report);
+        const pending = reads[1]!;
+        assert(pending.signal.aborted);
+        assert(!view.busy);
+        pending.resolve({ ...diagnosticReport(pending.path, ['Expired diagnostic reply']), width: pending.width });
+        await setImmediate();
+        assert(!frames.some(frame => frame.includes('Expired diagnostic reply')));
+        assert.equal(view.result?.output[0]?.spans[0]?.text, 'Verified diagnostic output');
+    } finally {
+        input.end();
+        await run;
+        output.destroy();
     }
 });
 

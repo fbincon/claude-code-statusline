@@ -7,7 +7,7 @@ import { styles } from './theme.ts';
 
 export function drawClosePrompt(
   { Box, Text, Button }: Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>, view: View, width: number, height: number,
-  keyboard: boolean, keep: () => void, discard: () => Promise<void>,
+  keyboard: boolean, keep: () => Promise<void>, discard: () => Promise<void>,
 ) {
   const tr = (key: string) => t(key, view.language);
   const pending = pendingCloseParts(view);

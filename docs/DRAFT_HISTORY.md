@@ -12,11 +12,11 @@ Use Ctrl+/ or Ctrl+_ in Client. In Claude on Unix, Ctrl+Z can suspend the entire
 
 ## History and change review
 
-One accepted component, form, color, layout, group, preset or import action is one history step. Adding an instance or changing its enabled state in the catalog follows that same order of edits. Undo can therefore restore an earlier change made outside the catalog. Numeric typing may preview a temporary value. Enter accepts one action and cancellation restores the original value. No-op edits and cancelled reviews add no history. Editing after undo removes the redo branch.
+One accepted component, form, color, layout, group, preset or import action is one history step. Adding an instance or changing its enabled state in the catalog follows that same order of edits. Undo can therefore restore an earlier change made outside the catalog. Undo and redo in an item form keep the selected instance and field where they still exist. Numeric typing may preview a temporary value. Enter accepts one action and cancellation restores the original value. No-op edits and cancelled reviews add no history. Editing after undo removes the redo branch.
 
 History belongs to the current editor session and target. It retains at most 100 steps and 16 MiB of serialized snapshots, then drops the oldest records with a notice. A confirmed save or explicit discard/reload establishes a new boundary. Reopening the editor starts with no history. UI language, source authorization, command execution and Claude's independent Apply are separate effects; undo cannot reverse them.
 
-The review starts at the saved baseline → draft comparison. The direction stays visible while you read. Enter expands a section and Page Up/Down scrolls details. Preview uses the production renderer with sample observations. A comparison reads the selected configuration, and Export writes only the file you choose.
+The review starts at the saved baseline → draft comparison. The direction stays visible while you read. Enter expands a section and Page Up/Down scrolls details. The production renderer uses fixed observations to preview the configuration selected for comparison. Switching comparisons loads the corresponding sample. Export writes only the file you choose.
 
 ## Concurrent edits and unknown saves
 

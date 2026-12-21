@@ -1,101 +1,43 @@
-import { taskControls, taskNotice } from '../ui/task-controls.ts';
 import { openChanges, openSaveConflict, performChanges } from '../lib/editor/change-review.ts';
 import { performReuse } from '../lib/editor/reuse-manager.ts';
 import { performPackage, closePackage } from '../lib/editor/package-manager.ts';
+import { packageObservationTarget } from '../lib/editor/package-observation.ts';
 import { diagnosisRequest, receiveDiagnosis, receiveDiagnosisFailure } from '../lib/editor/diagnosis-view.ts';
 import { previewWidth } from '../lib/editor/preview-settings.ts';
-import { editorPreview } from '../lib/editor/preview-view.ts';
 import { defaultShortcuts } from '../lib/editor/shortcut-settings.ts';
 import { performSourceAction, closeSources, closeSourceDraft, type SourceBackend } from '../lib/editor/source-manager.ts';
-import { SOURCE_MAX_BACKOFF_MS, sourceObservationTarget } from '../lib/editor/source-observation.ts';
-import { taskViewer, taskViewerView, taskViewerKey, replaceTaskField, receiveTask, taskReadFailure, taskIdentityHelp, type TaskViewer } from '../lib/editor/task-viewer.ts';
+import { sourceExpiryTarget, sourceObservationTarget } from '../lib/editor/source-observation.ts';
+import { IDLE_REFRESH_MS, MAX_REFRESH_BACKOFF_MS } from '../lib/editor/refresh-policy.ts';
 import { failPreset, receivePreset, type QuickSetup } from '../lib/editor/quick-setup.ts';
 import { chooseProfileSaveTarget, performProfileAction } from '../lib/editor/profile-manager.ts';
-import type {
-  Register,
-  On,
-  EngineInterface,
-  PluginOptions,
-  Timer,
-} from 'claude-code';
-import {
-  BackendError,
-  parseResponse,
-  processFailure,
-  requestText,
-} from '../lib/backend.ts';
+import type { Register, EngineInterface, PluginOptions, Timer } from 'claude-code';
+import { BackendError, processFailure } from '../lib/backend.ts';
 import { Editor, copyDraft, sameDraft, isSaveConflict, sharedHostSaved } from '../lib/editor/draft.ts';
 import { createReview } from '../lib/editor/import-review.ts';
 import { canEdit, matchesPreference, validPreferenceValue, preferences, preferenceChanged, specFor } from '../lib/preferences.ts';
-import type {
-  Draft,
-  TaskDetails,
-  Operation,
-  ResultFor,
-} from '../lib/generated-contracts.ts';
-import { MIN_COLUMNS, MIN_ROWS, RECOVERY_CONTROL_GAP, recoveryControls, contentColumns, clip, editorBodySizeLines } from '../ui/layout.ts';
+import type { Operation, PackageControl } from '../lib/generated-contracts.ts';
+import {
+  MIN_COLUMNS, MIN_ROWS, RECOVERY_CONTROL_GAP, recoveryControls, contentColumns, clip,
+  editorBodySizeLines,
+} from '../ui/layout.ts';
 import { recoveryButton, styles } from '../ui/theme.ts';
-import { clientProps } from '../lib/session.ts';
-import type { View } from '../lib/session.ts';
-import { withinBudget, frameElements, frameTree, CapacityError } from '../ui/frame.ts';
+import { clientProjection } from '../lib/session.ts';
+import type { SampleRequest, View } from '../lib/session.ts';
+import { withinBudget } from '../ui/frame.ts';
 import { parseBatch } from '../lib/client/messages.ts';
 import { handleKey } from '../lib/client/keys.ts';
 import { DEFAULT_PREVIEW_BACKGROUND, PREVIEW_BACKGROUND_KEY, previewBackground } from '../lib/preview-preferences.ts';
 import type { PreviewBackground } from '../lib/preview-preferences.ts';
-import { text as localizedText, t } from '../lib/i18n/index.ts';
-import { renderMessage, type Language, type LocalizedText } from '../lib/i18n/index.ts';
+import { text as localizedText, t, renderMessage, type Language } from '../lib/i18n/index.ts';
 import { setMessage, failureMessage, setResult, viewMessage } from '../lib/i18n/messages.ts';
-import { binding } from '../lib/launch.ts';
 import { pendingCloseParts } from '../lib/client/draft-context.ts';
 import { drawClosePrompt } from '../ui/close.ts';
+import { callBackend, noArgumentCommandText } from './host.ts';
+import { handleTaskClientFault, registerTaskDetails, startTaskDetails, taskPaneState } from './task-details.ts';
 
 const PANE = 'statusline-native';
 const COMMAND = 'statusline-configure-native';
 const QUICK_READ_LIMIT = 2;
-
-function noArgumentCommandText(raw: unknown, usageKey: string, language: Language): string | undefined {
-  const args = raw ?? '';
-  const value = typeof args === 'string' ? args.trim() : null;
-  if (value === '') return;
-  if (value === 'help' || value === '-h' || value === '--help') return t(usageKey, language);
-  return t('slash.no_arguments', language, { usage: localizedText(usageKey) });
-}
-
-async function callBackend<O extends Operation>(
-  $: EngineInterface,
-  options: PluginOptions,
-  operation: O,
-  payload: unknown = {},
-  control?: import('../lib/generated-contracts.ts').PackageControl,
-): Promise<ResultFor<O>> {
-  try {
-    const launch = control ?? binding(options, await $.env.get('CLAUDE_STATUSLINE_NATIVE_EXECUTABLE') || undefined);
-    const directory = control?.config_dir ?? ((await $.env.get('CLAUDE_CONFIG_DIR')) ||
-      (typeof options.configDir === 'string' ? options.configDir : undefined));
-    const argv = directory
-      ? [launch.executable, ...launch.args, 'ui', '--config-dir', directory]
-      : [launch.executable, ...launch.args, 'ui'];
-    const output = await $.process.run(argv, {
-      stdin: requestText(operation, payload),
-      timeoutMs: 30000,
-    });
-    const result = parseResponse(operation, output);
-    if (
-      'backend_version' in result &&
-      typeof options.backendVersion === 'string' &&
-      options.backendVersion &&
-      result.backend_version !== options.backendVersion
-    ) {
-      throw new BackendError(
-        'backend_version_mismatch',
-        localizedText("native.hooks.register.the_installed_mod_and_backend_versions_differ_reinstall"),
-      );
-    }
-    return result;
-  } catch (error) {
-    throw processFailure(error);
-  }
-}
 
 function emptyView(language: Language = 'en'): View {
   return {
@@ -104,6 +46,7 @@ function emptyView(language: Language = 'en'): View {
     editor: null,
     input: null,
     preview: null,
+    previewKey: null,
     preferences: [],
     preferencesError: '',
     error: '',
@@ -125,6 +68,25 @@ function failureText(failure: unknown): string {
 
 interface ClosePrompt { focus: Promise<void> | null; keyboardReady: boolean }
 
+interface ProgressIdentity { owner: object; key: string }
+interface ProgressWatch extends ProgressIdentity {
+  paused: boolean;
+  hidden: boolean;
+  immediate: boolean;
+  manual: boolean;
+  retry: number;
+  timer: Timer | null;
+}
+interface ExpiryWatch extends ProgressIdentity { timer: Timer | null; hidden: boolean }
+interface SampleRead {
+  epoch: number;
+  key: string;
+  editor: Editor;
+  quick: Editor['quick'];
+  explanation: Editor['explanation'];
+  payload: Omit<SampleRequest, 'key' | 'layoutKey'>;
+}
+
 interface Session {
   uiLanguage: Language;
   previewBackground: PreviewBackground;
@@ -135,6 +97,8 @@ interface Session {
   columns: number;
   rows: number;
   pane: { columns: number; rows: number };
+  fullPane: boolean;
+  projectionCeiling: { columns: number; rows: number; layoutKey: string } | null;
   displayColumns: number;
   displayRows: number;
   saveOutcome: 'none' | 'pending' | 'saved' | 'unknown' | 'refused';
@@ -144,56 +108,181 @@ interface Session {
   opening: Promise<{ text?: string }> | null;
   closing: { epoch: number; decided: Promise<void>; finish: () => void } | null;
   closePrompt: ClosePrompt | null;
+  focusReturn: ClosePrompt | null;
   unreleased: Set<Editor>;
   epoch: number;
-  previewKey: string;
-  previewGeneration: number;
+  previewRequested: SampleRead | null;
+  previewReading: boolean;
   previewTimer: Timer | null;
   presetRead: { quick: QuickSetup; request: number; epoch: number; timer: Timer | null } | null;
   presetReads: number;
-  quickPreviewReads: number;
   diagnosisTimer:Timer|null;
-  sourceWatch: { owner: object; key: string; timer: Timer | null } | null;
+  progressReady: boolean;
+  progressWatch: ProgressWatch | null;
+  progressRead: ProgressWatch | null;
+  suspendedProgress: ProgressIdentity | null;
+  expiryWatch: ExpiryWatch | null;
   writing: boolean;
 }
 
-function stopSourceWatch(state: Session): void {
-  state.sourceWatch?.timer?.cancel();
-  state.sourceWatch = null;
+function sameProgress(left: ProgressIdentity | null, right: ProgressIdentity): boolean {
+  return left?.owner === right.owner && left.key === right.key;
 }
 
-function followSource($: EngineInterface, state: Session, options: PluginOptions, retry = 0): void {
-  const editor = state.view.editor;
-  const target = editor && state.placed && !state.clientFault && !state.writing && !state.view.uncertain && !editor.packageLocked &&
-    state.columns >= MIN_COLUMNS && state.rows >= MIN_ROWS ? sourceObservationTarget(editor) : null;
-  if (!target || target.interval === null) { stopSourceWatch(state); return; }
-  if (state.sourceWatch?.owner === target.owner && state.sourceWatch.key === target.key) return;
-  stopSourceWatch(state);
-  const epoch = state.epoch;
-  const watch: NonNullable<Session['sourceWatch']> = { owner: target.owner, key: target.key, timer: null };
-  state.sourceWatch = watch;
-  const active = () => state.sourceWatch === watch && state.epoch === epoch && !state.writing && !state.view.uncertain;
-  watch.timer = $.clock.after(retry || target.interval, async () => {
-    if (!active()) return;
+function suspendProgress(state: Session): void {
+  if (state.progressWatch) state.suspendedProgress = state.progressWatch;
+  state.progressWatch?.timer?.cancel();
+  state.expiryWatch?.timer?.cancel();
+  state.progressWatch = null;
+  state.expiryWatch = null;
+}
+
+function progressEditor(state: Session): Editor | null {
+  const { view } = state;
+  const editor = view.editor;
+  if (!state.progressReady || !state.placed || state.closing || state.closePrompt || state.clientFault || state.writing ||
+      view.busy || view.input || view.uncertain || view.preferenceReload || state.columns < MIN_COLUMNS || state.rows < MIN_ROWS ||
+      editor?.shortcuts.panel || editor?.changeReview || editor?.reuse) return null;
+  return editor;
+}
+
+function progressTarget(state: Session) {
+  const editor = progressEditor(state);
+  if (!editor) return null;
+  if (editor.packages) return packageObservationTarget(editor.packages);
+  return editor.packageLocked ? null : sourceObservationTarget(editor);
+}
+
+async function editorPaneShown($: EngineInterface): Promise<boolean | null> {
+  try {
+    const pane = (await $.ui.panes()).find(pane => pane.id === PANE);
+    return pane ? pane.isPlaced && pane.isShown : null;
+  }
+  catch { return false; }
+}
+
+function followProgress($: EngineInterface, state: Session, options: PluginOptions, trigger: 'render' | 'manual' | 'update' = 'update'): boolean {
+  const rendered = trigger === 'render', manual = trigger === 'manual';
+  if (rendered) state.progressReady = true;
+  if (!progressEditor(state)) { suspendProgress(state); return false; }
+  const target = progressTarget(state);
+  followSourceExpiry($, state, rendered);
+  const previous = state.progressWatch;
+  if (!target) {
+    previous?.timer?.cancel();
+    state.progressWatch = state.suspendedProgress = null;
+    return false;
+  }
+  let watch: ProgressWatch;
+  if (previous && sameProgress(previous, target) && previous.paused === target.paused) watch = previous;
+  else {
+    previous?.timer?.cancel();
+    watch = {
+      owner: target.owner, key: target.key, paused: target.paused, hidden: false,
+      immediate: sameProgress(state.suspendedProgress, target) || Boolean(previous?.paused && sameProgress(previous, target)),
+      manual: false, retry: 0, timer: null,
+    };
+    state.progressWatch = watch;
+    state.suspendedProgress = null;
+  }
+  if ((rendered || manual) && watch.hidden) {
+    watch.hidden = false;
+    watch.immediate = true;
+  }
+  if (manual && state.progressRead !== watch) {
+    watch.manual = true;
+    watch.timer?.cancel();
     watch.timer = null;
-    let nextRetry = 0;
+  }
+  if (watch.timer || watch.hidden || state.progressRead || (!watch.manual && (watch.paused || target.interval === null))) return true;
+
+  const delay = watch.manual || watch.immediate ? 0 : watch.retry || target.interval!;
+  const epoch = state.epoch;
+  const active = () => {
+    if (state.progressWatch !== watch || state.epoch !== epoch || watch.hidden) return false;
+    const current = progressTarget(state);
+    return !!current && sameProgress(watch, current) && current.paused === watch.paused;
+  };
+  const timer = $.clock.after(delay, async () => {
+    if (watch.timer !== timer || state.progressRead) return;
+    watch.timer = null;
+    if (!active()) return;
+    state.progressRead = watch;
+    const explicit = watch.manual;
+    watch.manual = watch.immediate = false;
+    const stillShown = async () => {
+      if (active() && !await editorPaneShown($)) watch.hidden = true;
+      return active();
+    };
     try {
-      const apply = await target.read({ request: (operation, payload) => callBackend($, options, operation, payload) }, false, active);
+      if (!await stillShown()) return;
+      const apply = await target.read({
+        request: async <O extends Operation>(operation: O, payload: unknown, control?: PackageControl) => {
+          const result = await callBackend($, options, operation, payload, control);
+          await stillShown();
+          return result;
+        },
+      }, explicit, active);
+      if (!active()) return;
+      watch.retry = 0;
       if (apply()) $.ui.invalidate('ui.render');
     } catch (error) {
-      if (active() && target.failed(error)) $.ui.invalidate('ui.render');
-      nextRetry = Math.min(SOURCE_MAX_BACKOFF_MS, 2 * (retry || target.interval!));
+      if (!await stillShown()) return;
+      watch.retry = Math.min(MAX_REFRESH_BACKOFF_MS, 2 * (watch.retry || target.interval || IDLE_REFRESH_MS));
+      if (target.failed(error)) $.ui.invalidate('ui.render');
     } finally {
-      if (state.sourceWatch === watch) {
-        state.sourceWatch = null;
-        followSource($, state, options, nextRetry);
-      }
+      state.progressRead = null;
+      followProgress($, state, options);
     }
   });
+  watch.timer = timer;
+  return true;
+}
+
+function expiryTarget(state: Session) {
+  const editor = progressEditor(state);
+  return editor && !editor.packageLocked && !editor.packages ? sourceExpiryTarget(editor) : null;
+}
+
+function followSourceExpiry($: EngineInterface, state: Session, rendered: boolean): void {
+  const target = expiryTarget(state);
+  const previous = state.expiryWatch;
+  if (target && sameProgress(previous, target) && !(rendered && previous?.hidden)) return;
+  previous?.timer?.cancel();
+  state.expiryWatch = null;
+  if (!target) return;
+  const watch: ExpiryWatch = { owner: target.owner, key: target.key, timer: null, hidden: false };
+  state.expiryWatch = watch;
+  const epoch = state.epoch;
+  const active = () => {
+    if (state.expiryWatch !== watch || state.epoch !== epoch) return false;
+    const current = expiryTarget(state);
+    return !!current && sameProgress(watch, current);
+  };
+  const schedule = (now: number) => {
+    if (!active()) return;
+    const delay = Math.min(2_147_483_647, Math.max(0, target.deadline - now));
+    watch.timer = $.clock.after(delay, async () => {
+      watch.timer = null;
+      if (!active()) return;
+      try {
+        if (!await editorPaneShown($)) { watch.hidden = true; return; }
+        const now = await $.clock.now();
+        if (!active()) return;
+        if (now < target.deadline) schedule(now);
+        else {
+          state.expiryWatch = null;
+          if (target.expire(now)) $.ui.invalidate('ui.render');
+        }
+      } catch { watch.hidden = true; }
+    });
+  };
+  void $.clock.now().then(schedule, () => { watch.hidden = true; });
 }
 
 function beginClose(state: Session): NonNullable<Session['closing']> {
   if (state.closing) return state.closing;
+  suspendProgress(state);
   let finish!: () => void;
   const decided = new Promise<void>(resolve => { finish = resolve; });
   return state.closing = { epoch: state.epoch, decided, finish };
@@ -205,13 +294,23 @@ function finishClose(state: Session, decision: NonNullable<Session['closing']>):
   decision.finish();
 }
 
-function clearPreview(state: Session): void {
+function suspendPreview(state: Session): void {
   state.previewTimer?.cancel();
   state.previewTimer = null;
-  state.previewKey = '';
-  state.view.preview = null;
+  state.previewRequested = null;
   state.view.previewBusy = false;
+}
+
+function clearPreview(state: Session): void {
+  suspendPreview(state);
+  state.view.previewKey = null;
+  state.view.preview = null;
   state.view.previewError = '';
+  const explanation = state.view.editor?.explanation;
+  if (explanation) {
+    explanation.result = null;
+    explanation.error = '';
+  }
 }
 
 function stopPresetRead(state: Session): void {
@@ -223,14 +322,19 @@ function discard(state: Session): void {
   clearPreview(state);
   stopPresetRead(state);
   state.diagnosisTimer?.cancel();state.diagnosisTimer=null;
-  stopSourceWatch(state);
+  suspendProgress(state);
+  state.progressReady = false;
+  state.suspendedProgress = null;
   state.epoch += 1;
   state.view = emptyView(state.uiLanguage);
   state.writing = false;
   state.ack = 0;
   state.inputChain = Promise.resolve();
   state.placed = false;
+  state.fullPane = false;
   state.closePrompt = null;
+  state.focusReturn = null;
+  state.projectionCeiling = null;
   state.clientFault = '';
   state.saveOutcome = 'none';
   if (state.closing) finishClose(state, state.closing);
@@ -270,19 +374,33 @@ async function releaseRetiredSources($: EngineInterface, state: Session, options
 
 function props(state: Session) {
   try {
-    const projected = clientProps(state.view, state.epoch, state.ack, ++state.generation, state.columns, state.rows, state.pane.columns);
-    state.displayColumns = projected.displayColumns;
-    state.displayRows = projected.displayRows;
+    const generation = ++state.generation;
+    let projected = clientProjection(state.view, state.epoch, state.ack, generation, state.columns, state.rows,
+      state.pane.columns, state.projectionCeiling ?? undefined);
+    if (state.projectionCeiling && projected.sample?.layoutKey !== state.projectionCeiling.layoutKey)
+      projected = clientProjection(state.view, state.epoch, state.ack, generation, state.columns, state.rows, state.pane.columns);
+    state.displayColumns = projected.props.displayColumns;
+    state.displayRows = projected.props.displayRows;
+    // A reply can itself enlarge this frame. Retain the fit for the same
+    // visible sample and viewport so a loading frame cannot undo it.
+    state.projectionCeiling = projected.sample && (state.displayColumns !== state.columns || state.displayRows !== state.rows)
+      ? { columns: state.displayColumns, rows: state.displayRows, layoutKey: projected.sample.layoutKey } : null;
     return projected;
   } catch (error) {
     state.clientFault = failureText(error).slice(0, 200);
+    suspendProgress(state);
+    suspendPreview(state);
     return null;
   }
 }
 
-function clientReply($: EngineInterface, state: Session) {
+function clientReply($: EngineInterface, state: Session, options: PluginOptions) {
   const projected = props(state);
-  if (projected && !state.clientFault) return { props: projected };
+  if (projected && !state.clientFault) {
+    followPreview($, state, options, projected.sample);
+    return { props: projected.props };
+  }
+  suspendPreview(state);
   $.ui.invalidate('ui.render');
   return {};
 }
@@ -293,6 +411,8 @@ async function load(
   options: PluginOptions,
 ) {
   const previous = state.epoch;
+  suspendProgress(state);
+  state.progressReady = false;
   if (state.view.editor?.packages) await closePackage(state.view.editor.packages,{request:(operation,payload)=>callBackend($,options,operation,payload),control:(control,operation,payload)=>callBackend($,options,operation,payload,control)});
   if (state.epoch !== previous) return;
   await releaseSources($, state.view.editor, options);
@@ -549,8 +669,8 @@ async function transferDraft($: EngineInterface, state: Session, options: Plugin
 /** Load the highlighted candidate without holding the Client input queue. */
 function followPreset($: EngineInterface, state: Session, options: PluginOptions, editor: Editor | null): void {
   const quick = editor?.quick;
-  if (!editor || !quick || quick.load !== 'pending' || !state.placed || state.clientFault ||
-      state.writing || state.view.uncertain || state.columns < MIN_COLUMNS || state.rows < MIN_ROWS) {
+  if (!editor || !quick || quick.load !== 'pending' || !mayReadSample(state) ||
+      state.columns < MIN_COLUMNS || state.rows < MIN_ROWS) {
     stopPresetRead(state);
     return;
   }
@@ -565,94 +685,112 @@ function followPreset($: EngineInterface, state: Session, options: PluginOptions
   const active = () => state.presetRead === read && state.epoch === read.epoch &&
     state.view.editor === editor && editor.quick === quick && quick.request === request &&
     editor.baseline === baseline && editor.mutationGeneration === mutationGeneration &&
-    !state.clientFault && !state.writing && !state.view.uncertain;
+    mayReadSample(state);
   read.timer = $.clock.after(0, async () => {
     read.timer = null;
     if (!active()) return;
     state.presetReads++;
+    let applied = false;
     try {
+      if (!await canShowSample($, active) || !active()) return;
       const result = await callBackend($, options, 'preset', { draft: copyDraft(quick.base), preset });
-      if (active()) {
+      if (await canShowSample($, active) && active()) {
         receivePreset(quick, result.draft, request);
         if (!quick.compare) clearPreview(state);
+        applied = true;
       }
     } catch (failure) {
-      if (active()) {
+      if (await canShowSample($, active) && active()) {
         failPreset(quick, request);
         setMessage(state.view, 'message', failureMessage(failure));
+        applied = true;
       }
     } finally {
       state.presetReads--;
-      if (state.presetRead === read) {
-        state.presetRead = null;
-        $.ui.invalidate('ui.render');
-      } else if (state.placed && !state.presetRead && state.view.editor?.quick?.load === 'pending') {
-        // A newer highlight may be waiting for this process slot.
-        $.ui.invalidate('ui.render');
-      }
+      if (state.presetRead === read) state.presetRead = null;
+      // A newer highlight may be waiting for this process slot.
+      if (applied || !state.presetRead && state.view.editor?.quick?.load === 'pending' &&
+          await canShowSample($, () => mayReadSample(state))) $.ui.invalidate('ui.render');
     }
   });
 }
 
-function followPreview($: EngineInterface, state: Session, options: PluginOptions, editor: Editor | null): void {
-  const { columns, rows } = state.pane;
-  if (!editor || state.clientFault || state.writing || editor.diagnosis || editor.packages || columns < MIN_COLUMNS || rows < MIN_ROWS) return;
-  const quick = editor.quick;
-  if (quick && !quick.compare && quick.load !== 'ready') return;
-  const { draft, width, scenario } = editorPreview(editor, contentColumns(columns, rows));
-  const explanation = editor.explanation;
-  const explainedItem = explanation ? explanation.scope + ':' + explanation.id : '';
-  const key = JSON.stringify([state.epoch, width, scenario, explainedItem, draft]);
-  if (state.previewKey === key) return;
-  if (quick && state.quickPreviewReads >= QUICK_READ_LIMIT) {
-    clearPreview(state);
-    state.view.previewBusy = true;
+function mayReadSample(state: Session): boolean {
+  return state.placed && !state.writing && !state.view.uncertain && !state.clientFault &&
+    !state.closing && !state.closePrompt && !state.view.editor?.packageLocked;
+}
+
+async function canShowSample($: EngineInterface, active: () => boolean): Promise<boolean> {
+  return active() && await editorPaneShown($) === true && active();
+}
+
+function followPreview($: EngineInterface, state: Session, options: PluginOptions, sample: SampleRequest | null): void {
+  const editor = state.view.editor;
+  if (!editor || !sample || !mayReadSample(state) || sample.key === state.view.previewKey) {
+    suspendPreview(state);
     return;
   }
-  state.previewKey = key;
-  const epoch = state.epoch;
-  const generation = ++state.previewGeneration;
-  const payload = { draft: copyDraft(draft), width, scenario };
-  state.previewTimer?.cancel();
-  state.view.previewBusy = true;
-  if (explanation) { explanation.result = null; explanation.error = ''; }
-  const active = () => state.epoch === epoch && state.previewKey === key &&
-    state.previewGeneration === generation && state.view.editor === editor && editor.quick === quick &&
-    editor.explanation === explanation && !state.clientFault;
+  const { key, draft, width, scenario } = sample;
+  const current = state.previewRequested;
+  if (current?.key !== key || current.epoch !== state.epoch || current.editor !== editor ||
+      current.quick !== editor.quick || current.explanation !== editor.explanation) {
+    state.previewRequested = {
+      epoch: state.epoch, editor, key, quick: editor.quick, explanation: editor.explanation,
+      payload: { draft: copyDraft(draft), width, scenario },
+    };
+    state.view.previewBusy = true;
+  }
+  startPreviewRead($, state, options);
+}
+
+function startPreviewRead($: EngineInterface, state: Session, options: PluginOptions): void {
+  if (state.previewReading || state.previewTimer || !state.previewRequested || !mayReadSample(state)) return;
   state.previewTimer = $.clock.after(0, async () => {
-    if (!active()) return;
     state.previewTimer = null;
-    if (quick) state.quickPreviewReads++;
+    const read = state.previewRequested;
+    if (!read || !mayReadSample(state)) return;
+    const { editor, quick, explanation, payload } = read;
+    const active = () => state.previewRequested === read && state.epoch === read.epoch &&
+      state.view.editor === editor && editor.quick === quick && editor.explanation === explanation && mayReadSample(state);
+    if (!active()) return;
+    state.previewReading = true;
+    let applied = false;
     try {
+      if (!await canShowSample($, active) || !active()) return;
       const explained = explanation ? await callBackend($, options, 'explain', { ...payload, scope: explanation.scope }) : null;
-      if (explained && (explained.scope !== explanation?.scope || explained.width !== width ||
-          explained.preview.scenario && explained.preview.scenario !== scenario))
+      if (explained && (explained.scope !== explanation?.scope || explained.width !== payload.width))
         throw new Error('Explanation response does not match the request');
       const preview = explained?.preview ?? await callBackend($, options, 'preview', payload);
-      if (quick && preview.scenario && preview.scenario !== scenario)
+      if (preview.scenario && preview.scenario !== payload.scenario)
         throw new Error('Preview response does not match the request');
-      if (active()) {
+      if (await canShowSample($, active) && active()) {
         if (explanation && explained) { explanation.result = explained; explanation.error = ''; }
         state.view.preview = preview;
         state.view.previewError = '';
+        applied = true;
       }
     } catch (failure) {
-      if (active()) {
+      if (await canShowSample($, active) && active()) {
         if (explanation) {
+          explanation.result = null;
           explanation.error = renderMessage(failureMessage(failure), state.view.language ?? 'en');
           explanation.scroll = 0;
         }
         state.view.preview = null;
         setMessage(state.view, 'previewError', failureMessage(failure));
+        applied = true;
       }
     } finally {
-      if (quick) state.quickPreviewReads--;
-      if (active()) {
+      state.previewReading = false;
+      if (state.previewRequested === read) {
+        state.previewRequested = null;
         state.view.previewBusy = false;
-        $.ui.invalidate('ui.render');
-      } else if (quick && state.placed && state.view.editor?.quick && !state.previewKey) {
-        $.ui.invalidate('ui.render');
+        if (applied) {
+          state.view.previewKey = read.key;
+          $.ui.invalidate('ui.render');
+        }
       }
+      startPreviewRead($, state, options);
     }
   });
 }
@@ -803,15 +941,19 @@ function allowClose($: EngineInterface, state: Session, confirmation?: CloseProm
   if (confirmation || !pendingCloseParts(state.view).length) return true;
   if (!state.closePrompt) {
     const prompt: ClosePrompt = { focus: null, keyboardReady: false };
+    state.focusReturn = null;
+    suspendPreview(state);
+    stopPresetRead(state);
     state.closePrompt = prompt;
+    suspendProgress(state);
     // Removing the Client can hand keyboard focus back to Claude. Take it
     // after the new host buttons have replaced the previous frame.
     $.clock.after(0, async () => {
       if (state.closePrompt !== prompt || !state.placed) return;
       prompt.focus = (async () => {
         try {
-          const pane = await editorPane($, state);
-          if (pane.isPlaced && state.closePrompt === prompt && !state.closing) {
+          const placed = state.fullPane || (await editorPane($, state)).isPlaced;
+          if (placed && state.closePrompt === prompt && !state.closing) {
             const focused = await $.ui.focus({ requestId: PANE, key: 'keep-editing' });
             if (!focused.deny && state.closePrompt === prompt) {
               prompt.keyboardReady = true;
@@ -827,6 +969,37 @@ function allowClose($: EngineInterface, state: Session, confirmation?: CloseProm
   }
   $.ui.invalidate('ui.render');
   return false;
+}
+
+async function keepEditorOpen($: EngineInterface, state: Session, prompt: ClosePrompt): Promise<void> {
+  if (state.closePrompt !== prompt || state.closing) return;
+  const epoch = state.epoch;
+  state.closePrompt = null;
+  state.focusReturn = prompt;
+  state.projectionCeiling = null;
+  state.view.resumeFocus = true;
+  $.ui.invalidate('ui.render');
+  const active = () => state.epoch === epoch && state.focusReturn === prompt &&
+    state.placed && !state.closePrompt && !state.closing && !state.clientFault;
+  try {
+    await prompt.focus;
+    if (!active()) return;
+    if (!state.fullPane) {
+      // Docked and inline Clients can take keys by a person clicking them.
+      // Restore the pane's focus once in response to Keep editing.
+      await editorPane($, state);
+      return;
+    }
+    const focused = await $.ui.focus({ requestId: PANE, key: 'statusline-client-' + epoch });
+    if (!focused.deny && active()) {
+      state.view.resumeFocus = false;
+      $.ui.invalidate('ui.render');
+    }
+  } catch (failure) {
+    if (active()) $.ui.log(failureText(failure), { to: 'debug' });
+  } finally {
+    if (state.focusReturn === prompt) state.focusReturn = null;
+  }
 }
 
 async function close($: EngineInterface, state: Session, options: PluginOptions, confirmation?: ClosePrompt) {
@@ -873,6 +1046,7 @@ async function placeEditor($: EngineInterface, state: Session, options: PluginOp
     if (state.epoch !== opening) return {};
   }
   const epoch = state.epoch;
+  const wasPlaced = state.placed;
   const opened = await editorPane($, state);
   if (state.epoch !== epoch) return {};
   state.placed = opened.isPlaced;
@@ -881,248 +1055,8 @@ async function placeEditor($: EngineInterface, state: Session, options: PluginOp
       || tr('native.hooks.register.open_this_editor_in_the_claude_code_terminal');
     return { text: tr('slash.native_open_failed', { detail }) };
   }
+  if (!wasPlaced) $.ui.invalidate('ui.render');
   return {};
-}
-
-/** Task host calls stay in this statically inspected entry; presentation is shared in core. */
-const TASK_COMMAND = 'statusline-task', TASK_PANE = 'statusline-task-details';
-export interface TaskPaneState extends TaskViewer {
-  owned: boolean; epoch: number; ack: number; frameGeneration: number; form: number; fromClient: boolean; focusDenied: boolean; chain: Promise<void>;
-}
-export function taskPaneState(): TaskPaneState {
-  return {...taskViewer(),input:null,owned:false,epoch:0,ack:0,frameGeneration:0,form:0,fromClient:false,focusDenied:false,chain:Promise.resolve()};
-}
-
-async function taskLanguage($: EngineInterface, options: PluginOptions, state: TaskPaneState, epoch: number): Promise<boolean> {
-  try {
-    const preference=await callBackend($,options,'read_ui_preferences');
-    if(state.generation!==epoch)return false;
-    state.language=preference.ui_language;state.warning=preference.warning;
-  }catch {
-    if(state.generation!==epoch)return false;
-    state.language='en';state.warning=localizedText('task.language_unavailable');
-  }
-  return true;
-}
-async function taskCommand($: EngineInterface, state: TaskPaneState, epoch: number): Promise<boolean> {
-  const commands=await $.command.list();
-  if(state.generation!==epoch)return false;
-  state.owned=!commands.some(c=>c.name===TASK_COMMAND && c.plugin!=='statusline-native');
-  if(state.owned)await $.command.register({name:TASK_COMMAND,description:t('slash.task_description',state.language)});
-  else $.ui.log(t('slash.command_conflict', state.language, { command: '/' + TASK_COMMAND }));
-  return state.owned && state.generation===epoch;
-}
-export async function startTaskDetails($: EngineInterface, state: TaskPaneState, options: PluginOptions): Promise<void> {
-  const generation=state.generation+1,epoch=state.epoch+1;
-  Object.assign(state,taskPaneState(),{generation,epoch});
-  if(await taskLanguage($,options,state,generation))await taskCommand($,state,generation);
-}
-async function refreshTaskDetails($: EngineInterface, options: PluginOptions, state: TaskPaneState, readLanguage=true): Promise<void> {
-  if(state.busy||state.closed)return;
-  state.busy=true;const generation=state.generation;
-  $.ui.invalidate('ui.render');
-  try {
-    if(readLanguage) {
-      const previous=state.language;
-      if(!await taskLanguage($,options,state,generation)||!await taskCommand($,state,generation))return;
-      if(previous!==state.language)await $.ui.open({id:TASK_PANE,title:t('task.title',state.language),closeOnEscape:true,rows:24,columns:88});
-    }
-    const session=await $.session.id();
-    if(!state.session)state.session=session;
-    let host_agents: { observed_at:number; agents:{id:string;name:string|null}[] } | undefined;
-    if(state.session===session)try {
-      const agents=await $.agent.list();
-      host_agents={observed_at:await $.clock.now(),agents:agents.slice(0,256).map(a=>({id:a.id,name:[...(a.name ?? a.description ?? '').replace(/[\p{Cc}\p{Cs}]/gu,'')].slice(0,256).join('') || null}))};
-    }catch { /* Published evidence remains usable without a host snapshot. */ }
-    if(state.generation!==generation)return;
-    const result=await callBackend($,options,'task_details',{session_id:state.session,prompt_id:state.prompt,...(host_agents?{host_agents}:{})});
-    if(state.generation!==generation)return;
-    receiveTask(state,result);
-  }catch(failure) {
-    if(state.generation===generation)state.error=taskReadFailure(state,failure,failureMessage(failure));
-  }finally {
-    if(state.generation===generation){state.busy=false;$.ui.invalidate('ui.render');}
-  }
-}
-
-type TaskField = NonNullable<TaskViewer['input']>;
-const fieldInfo = {
-  session: { label: 'task.viewer.session_required', buffer: 'sessionInput' },
-  prompt: { label: 'task.viewer.prompt_optional', buffer: 'promptInput' },
-  search: { label: 'ui.hints.search', buffer: 'searchInput' },
-} as const;
-const taskAliases = new Map([['g', '/'], ['n', 'down'], ['p', 'up'], ['z', 'enter']]);
-function fieldKey(field: TaskField) { return 'task-field-' + field; }
-async function focusTaskField($: EngineInterface, state: TaskPaneState, key: string) {
-  const epoch = state.epoch, form = state.form;
-  // The host can wait for the next drawing from an action, never from the
-  // drawing hook itself. It may also keep focus in the person's composer.
-  let denied: boolean;
-  try { denied = !!(await $.ui.focus({requestId: TASK_PANE, key})).deny; }
-  catch { denied = true; }
-  if (epoch !== state.epoch || form !== state.form || state.closed) return;
-  state.focusDenied = denied;
-  if (state.focusDenied) $.ui.invalidate('ui.render');
-}
-async function handleTaskKey($: EngineInterface, options: PluginOptions, state: TaskPaneState, event: Parameters<typeof taskViewerKey>[1], fromClient=false) {
-  if (state.closed) return;
-  const previous = state.input;
-  const name = !previous && !event.ctrl && !event.meta && !event.text
-    ? taskAliases.get(event.key.toLowerCase()) ?? event.key : event.key;
-  const action = taskViewerKey(state, {...event, key: name});
-  if (action === 'close') { await $.ui.close({id:TASK_PANE}); return; }
-  const generation = state.generation;
-  const changed = state.input !== previous;
-  if (changed) {
-    state.form++;
-    state.fromClient = !!state.input && fromClient;
-    state.focusDenied = false;
-  }
-  $.ui.invalidate('ui.render');
-  // Client focus and the pane's keyboard ring are separate. Reopen the same
-  // pane to request the ring for a field, respecting refusals over chat text.
-  if (changed && state.fromClient) {
-    await $.ui.open({id:TASK_PANE,title:t('task.title',state.language),focus:true,closeOnEscape:true,rows:24,columns:88});
-    if (generation !== state.generation || state.closed) return;
-  }
-  if (changed) await focusTaskField($, state, state.input ? fieldKey(state.input) : 'task-search');
-  if (action === 'read' && generation === state.generation) await refreshTaskDetails($,options,state);
-}
-
-export function registerTaskDetails(on: On, options: PluginOptions, state: TaskPaneState): void {
-  const tr=(key:string)=>t(key,state.language);
-  on('command.run',{command:'statusline-task'},async($,e,next)=>{
-    if(!state.owned)return next(e);
-    const help = noArgumentCommandText(e.args, 'slash.task_usage', state.language);
-    if (help !== undefined) return { text: help };
-    await startTaskDetails($,state,options);
-    if(!state.owned)return next(e);
-    const opened=await $.ui.open({id:TASK_PANE,title:tr('task.title'),focus:true,closeOnEscape:true,rows:24,columns:88});
-    if(!opened.isPlaced)return {text:tr('task.fallback')};
-    await refreshTaskDetails($,options,state,false);return {};
-  });
-  on('ui.close',{id:'statusline-task-details'},async($,e,next)=>{
-    state.generation++;state.epoch++;state.closed=true;state.busy=false;state.report=null;return next(e);
-  });
-  on('ui.focus',{component:'Pane',requestId:'statusline-task-details'},async($,e,next)=>{
-    const epoch=state.epoch, form=state.form;
-    const result=await next(e);
-    if (!result.deny && state.input && state.focusDenied && epoch===state.epoch && form===state.form &&
-        e.element?.startsWith('task-field-')) {
-      state.focusDenied=false;
-      $.ui.invalidate('ui.render');
-    }
-    return result;
-  });
-  on('ui.message',{component:'Pane'},async($,e,next)=>{
-    if(e.requestId!==TASK_PANE||e.element!=='task-client-'+state.epoch||e.module!=='ui/client/surface.ts'||e.surface!=='terminal'||!state.owned||state.closed)return next(e);
-    const batch=parseBatch(e.data);
-    if(!batch){state.error=localizedText('task.input_unavailable');$.ui.invalidate('ui.render');return {};}
-    const run=state.chain.then(async()=>{
-      if(batch.epoch!==state.epoch||state.closed)return {};
-      for(const message of batch.events){
-        if(message.seq<=state.ack)continue;
-        if(message.seq!==state.ack+1){state.error=localizedText('task.input_unavailable');break;}
-        state.ack=message.seq;
-        // Once an actual host text field opens it exclusively owns new input;
-        // a late batch from the unmounted reading region cannot edit the field.
-        if (!state.input) await handleTaskKey($,options,state,message.event,true);
-        if (state.closed) break;
-      }
-      $.ui.invalidate('ui.render');return {};
-    });
-    state.chain=run.then(()=>{},()=>{});return run;
-  });
-  on('ui.render',{component:'Pane',requestId:'statusline-task-details'},async($,e,next)=>{
-    if(!state.owned)return next(e);
-    if(e.surface!=='terminal')return $.ui.resolve(e).Text({...styles.text,children:[tr('task.fallback')]});
-    const ui=$.ui.resolve(e), {Box,Text,Button,Input,Client}=ui;
-    const widthLimit=Math.max(1,Math.min(10000,e.props.bodyColumns)), heightLimit=Math.max(1,Math.min(10000,e.props.scroll.bodyRows));
-    const activeEpoch=state.epoch, activeForm=state.form;
-    const active=()=>!state.closed && activeEpoch===state.epoch && activeForm===state.form;
-    const textLine=(value:string,width:number)=>Text({...styles.text,wrap:'truncate',children:[taskNotice(value,width)]});
-    const needsFocus=!e.props.isFocused||state.focusDenied;
-    let width=widthLimit,height=heightLimit;
-    const title=(reduced=false)=>Text({...styles.accent,bold:true,wrap:'truncate',children:[clip(
-      (reduced?t('native.capacity.reduced',state.language,{columns:width,rows:height})+' · ':'')+
-      tr('task.title')+' · '+(state.busy?tr('profiles.loading'):tr('task.readonly')),width)]});
-    const notice = state.error ? renderMessage(state.error,state.language) :
-      state.warning ? renderMessage(state.warning,state.language) : '';
-    const fallback = () => {
-      const edit = !!state.input;
-      const pane = Box({flexDirection:'column',children:[
-        textLine(notice || tr('task.fallback'),width),
-        Button({...recoveryButton,key:edit?'task-cancel':'task-identity',hotkey:edit?'c':'s',
-          label:tr(edit?'profiles.cancel':'task.controls.identity'),onPress:()=>handleTaskKey($,options,state,edit?{key:'g',ctrl:true}:{key:'s'})}),
-        Button({...recoveryButton,key:'task-close',label:tr('task.close'),hotkey:'q',onPress:()=>$.ui.close({id:TASK_PANE})}),
-      ]});
-      if (!withinBudget(pane)) throw new CapacityError();
-      return pane;
-    };
-    if (state.input) {
-      const fields: TaskField[] = state.input === 'search' ? ['search'] : ['session','prompt'];
-      const inputs=fields.map(field=>{
-        const replace=(value:string)=>{
-          if(!active() || !state.input)return false;
-          const wasDenied=state.focusDenied, previousError=state.error;
-          state.focusDenied=false;
-          const ok=replaceTaskField(state,field,value);
-          if(previousError!==state.error || wasDenied)$.ui.invalidate('ui.render');
-          return ok;
-        };
-        return Input({key:fieldKey(field),label:tr(fieldInfo[field].label),value:state[fieldInfo[field].buffer].value,
-          ...(field===state.input?{autoFocus:true}:{}),submitLabel:tr(field === 'search' ? 'ui.hints.accept' : 'ui.refresh.read_now'),onInput:(value)=>{replace(value);},
-          onSubmit:async(value)=>{if(replace(value))await handleTaskKey($,options,state,{key:'return'});}});
-      });
-      const cancel=Button({...recoveryButton,key:'task-cancel',label:tr('profiles.cancel'),onPress:()=>active()&&handleTaskKey($,options,state,{key:'g',ctrl:true})});
-      const note=needsFocus?tr('task.controls.focus_field'):tr('task.controls.field_help');
-      let instructions = textLine(note,width);
-      if (state.fromClient) {
-        // Keep the clicked instance across the transfer. If the host declines
-        // focus, ordinary keys stay in that region until the person chooses
-        // the actual field. The native Input alone owns text and paste.
-        const {elements,frame}=frameElements();
-        elements.Text({...styles.muted,wrap:'truncate',children:[clip(note,width)]});
-        const props={epoch:state.epoch,ack:state.ack,generation:++state.frameGeneration,columns:width,rows:1,
-          displayColumns:width,displayRows:1,language:state.language,busy:true,frame};
-        if (!withinBudget(props) || !withinBudget(frameTree(frame))) return fallback();
-        instructions=Client({key:'task-client-'+state.epoch,module:'../ui/client/surface.ts',width,height:1,props});
-      }
-      const identityHelp = state.input !== 'search' ? taskIdentityHelp(state.language, width).slice(0, Math.max(0, height - 6)) : [];
-      const pane = Box({width,flexDirection:'column',children:[title(),instructions,...inputs,cancel,
-        ...identityHelp.map(value => textLine(value, width)),
-        ...(notice?[textLine(notice,width)]:[])]});
-      return withinBudget(pane) ? pane : fallback();
-    }
-    for(;;) {
-      if(width<28||height<4)return fallback();
-      const reportRows=height-3;
-      const lines=taskViewerView(state,width,reportRows);
-      try {
-        const {elements,frame}=frameElements();
-        elements.Box({width,flexDirection:'column',children:lines.map(row=>elements.Text({
-          ...styles.text,bold:row.selected || row.heading,wrap:'truncate',children:[
-            row.key==='error'||row.key==='warning'?taskNotice(row.text,width):row.text,
-          ],
-        }))});
-        const reduced=width<widthLimit||height<heightLimit;
-        const buttons=taskControls(ui,state.language,width,(name)=>{if(active()&&!state.input)return handleTaskKey($,options,state,{key:name});});
-        const props={epoch:state.epoch,ack:state.ack,generation:++state.frameGeneration,
-          columns:width,rows:reportRows,displayColumns:width,displayRows:reportRows,language:state.language,busy:false,frame};
-        if(!withinBudget(props)||!withinBudget(frameTree(frame)))throw new CapacityError();
-        const heading=needsFocus?tr('task.title')+' · '+tr('task.controls.focus'):reportRows===1?notice:'';
-        const pane=Box({width,height,flexDirection:'column',children:[
-          heading?textLine(heading,width):title(reduced),
-          Client({key:'task-client-'+state.epoch,module:'../ui/client/surface.ts',width,height:reportRows,props}),
-          ...buttons,
-        ]});
-        if(withinBudget(pane))return pane;
-      } catch(error) { if(!(error instanceof CapacityError))throw error; }
-      if(height>4)height=Math.max(4,Math.floor(height*.75));
-      else if(width>28)width=Math.max(28,Math.floor(width*.75));
-      else return fallback();
-    }
-  });
 }
 
 export const register: Register = (on, options) => {
@@ -1141,6 +1075,8 @@ export const register: Register = (on, options) => {
     columns: 72,
     rows: 24,
     pane: { columns: 72, rows: 24 },
+    fullPane: false,
+    projectionCeiling: null,
     displayColumns: 72,
     displayRows: 24,
     saveOutcome: 'none',
@@ -1150,19 +1086,25 @@ export const register: Register = (on, options) => {
     opening: null,
     closing: null,
     closePrompt: null,
+    focusReturn: null,
     unreleased: new Set(),
-    previewKey: '',
-    previewGeneration: 0,
+    previewRequested: null,
+    previewReading: false,
     previewTimer: null,
     presetRead: null,
     presetReads: 0,
-    quickPreviewReads: 0,
     diagnosisTimer:null,
-    sourceWatch: null,
+    progressReady: false,
+    progressWatch: null,
+    progressRead: null,
+    suspendedProgress: null,
+    expiryWatch: null,
     writing: false,
   };
 
   on('session.start', async ($, e, next) => {
+    suspendProgress(state);
+    state.progressReady = false;
     await startTaskDetails($, taskDetails, options);
     // Both command descriptions use the same saved language read at session start.
     state.uiLanguage = taskDetails.language;
@@ -1215,11 +1157,15 @@ export const register: Register = (on, options) => {
   });
 
   // Namespace registration remains valid on hosts predating ui.fault.
-  on('ui.*', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
-    if (String(next.event) === 'ui.fault' && state.ownsCommand) {
+  on('ui.*', { component: 'Pane' }, async ($, e, next) => {
+    if (String(next.event) !== 'ui.fault') return next(e);
+    handleTaskClientFault(taskDetails, e);
+    if (state.ownsCommand) {
       const fault = e as unknown as { component?: string; requestId?: string; element?: string; module?: string; surface?: string; reason?: unknown };
       if (fault.component === 'Pane' && fault.requestId === PANE && fault.element === 'statusline-client-' + state.epoch && fault.module === 'ui/client/surface.ts' && fault.surface === 'terminal') {
         state.clientFault = failureText(fault.reason).slice(0, 200);
+        suspendPreview(state);
+        suspendProgress(state);
       }
     }
     return next(e);
@@ -1245,13 +1191,15 @@ export const register: Register = (on, options) => {
       fault.fault.length <= 200
     ) {
       state.clientFault = failureText(fault.fault);
+      suspendPreview(state);
+      suspendProgress(state);
       $.ui.invalidate('ui.render');
       return {};
     }
     const batch = parseBatch(e.data);
     if (!batch) {
       setMessage(state.view, "error", localizedText("native.hooks.register.invalid_client_input_retry_the_client_region"));
-      return clientReply($, state);
+      return clientReply($, state, options);
     }
     const run = state.inputChain.then(async () => {
       if (batch.epoch !== state.epoch || !state.placed || state.closePrompt) return {};
@@ -1263,6 +1211,7 @@ export const register: Register = (on, options) => {
       if (state.columns !== columns || state.rows !== rows) {
         state.columns = columns;
         state.rows = rows;
+        state.projectionCeiling = null;
         props(state);
       }
       for (const message of batch.events) {
@@ -1272,6 +1221,8 @@ export const register: Register = (on, options) => {
           break;
         }
         state.ack = message.seq;
+        state.focusReturn = null;
+        state.view.resumeFocus = false;
         state.view.message = '';
         const editor = state.view.editor;
         const quick = editor?.quick;
@@ -1283,6 +1234,7 @@ export const register: Register = (on, options) => {
           state.displayColumns,
           state.displayRows,
         );
+        if (!effect) followProgress($, state, options);
         const nextQuick = editor?.quick;
         if (quick !== nextQuick || quick && (quick.request !== request || quick.compare !== compared ||
             quick.candidate !== candidate || editor?.previewScenario !== scenario || editor?.previewWidth !== width)) {
@@ -1304,7 +1256,7 @@ export const register: Register = (on, options) => {
           try {
             if (effect === 'changes') await performToolChanges($, state, options, editor);
             else await performReuse(editor, { request: (operation, payload) => callBackend($, options, operation, payload) });
-          } finally { state.writing = false; state.previewKey = ''; }
+          } finally { state.writing = false; clearPreview(state); }
         } else if (effect === 'close') await close($, state, options);
         else if (effect === 'reloadPreference') await reloadPreference($, state);
         else if (effect === 'reload') {
@@ -1316,7 +1268,7 @@ export const register: Register = (on, options) => {
               editor.changeReview!.effect = 'reload';
               state.writing = true;
               try { await performToolChanges($, state, options, editor); }
-              finally { state.writing = false; state.previewKey = ''; }
+              finally { state.writing = false; clearPreview(state); }
             }
           } else {
             await load($, state, options);
@@ -1340,29 +1292,53 @@ export const register: Register = (on, options) => {
           });
           state.diagnosisTimer=timer;
         }
-        else if (effect === 'packages' && state.view.editor?.packages) {
-          const view=state.view.editor.packages;state.writing=true;
-          try{await performPackage(view,{request:(operation,payload)=>callBackend($,options,operation,payload),control:(control,operation,payload)=>callBackend($,options,operation,payload,control)},state.view.editor,
-            ()=>$.ui.invalidate('ui.render'));}
-          finally{state.writing=false;state.view.uncertain=state.view.editor.saveState==='unknown';if(state.view.uncertain)state.saveOutcome='unknown';}
-          if(view.closed)state.view.editor.packages=null;
-        }
-        else if (effect === 'sources' && state.view.editor) {
-          stopSourceWatch(state);
-          state.writing=true;
-          try { await performSourceAction(state.view.editor,{request:async(operation,payload)=>{
-            if(operation==='source_context'){
-              const context=payload as {project:string|null;session:string|null;agent:string|null};
-              try{payload={...context,project:context.project??await $.session.cwd(),session:context.session??await $.session.id()};}catch{/* Preserve unknown ownership when host context is unavailable. */}
+        else if (effect === 'packages' && editor?.packages) {
+          const view = editor.packages;
+          if (view.effect === 'status') {
+            view.effect = null;
+            followProgress($, state, options, 'manual');
+          } else {
+            suspendProgress(state);
+            state.writing = true;
+            try {
+              await performPackage(view, {
+                request: (operation, payload) => callBackend($, options, operation, payload),
+                control: (control, operation, payload) => callBackend($, options, operation, payload, control),
+              }, editor, () => $.ui.invalidate('ui.render'));
+            } finally {
+              if (state.epoch === currentEpoch) {
+                state.writing = false;
+                state.view.uncertain = editor.saveState === 'unknown';
+                if (state.view.uncertain) state.saveOutcome = 'unknown';
+              }
             }
-            return callBackend($,options,operation,payload);
-          }}); }
-          finally {state.writing=false;state.previewKey='';}
+            if (view.closed && editor.packages === view) editor.packages = null;
+          }
+        }
+        else if (effect === 'sources' && editor) {
+          const view = editor.sources;
+          if (view?.effect === 'observe-job' && followProgress($, state, options, 'manual')) view.effect = null;
+          else {
+            suspendProgress(state);
+            state.writing = true;
+            try {
+              await performSourceAction(editor, { request: async (operation, payload) => {
+                if (operation === 'source_context') {
+                  const context = payload as { project: string | null; session: string | null; agent: string | null };
+                  try { payload = { ...context, project: context.project ?? await $.session.cwd(), session: context.session ?? await $.session.id() }; }
+                  catch { /* Preserve unknown ownership when host context is unavailable. */ }
+                }
+                return callBackend($, options, operation, payload);
+              } });
+            } finally {
+              if (state.epoch === currentEpoch) state.writing = false;
+            }
+          }
         }
         else if (effect === 'profiles' && state.view.editor) {
           state.writing = true;
           try { await performProfileAction(state.view.editor, { request: (operation, payload) => callBackend($, options, operation, payload) }); }
-          finally { state.writing = false; state.previewKey = ''; state.view.uncertain = state.view.editor?.saveState === 'unknown'; if(state.view.uncertain)state.saveOutcome='unknown'; }
+          finally { state.writing = false; clearPreview(state); state.view.uncertain = state.view.editor?.saveState === 'unknown'; if(state.view.uncertain)state.saveOutcome='unknown'; }
         }
         else if (effect === 'applyPreferences')
           await applyPreferences($, state);
@@ -1406,9 +1382,9 @@ export const register: Register = (on, options) => {
         if (state.epoch !== currentEpoch || state.closePrompt) break;
       }
       $.ui.invalidate('ui.render');
-      if (state.epoch !== currentEpoch) return {};
-      followSource($, state, options);
-      return clientReply($, state);
+      if (state.epoch !== currentEpoch || state.closePrompt) return {};
+      followProgress($, state, options);
+      return clientReply($, state, options);
     });
     state.inputChain = run.then(
       () => {},
@@ -1419,6 +1395,8 @@ export const register: Register = (on, options) => {
     if (e.requestId !== PANE || !state.ownsCommand) return next(e);
     if (e.element !== 'statusline-client-' + state.epoch) return {};
     state.clientFault = failureText(next.error.message ?? 'Client reply failed').slice(0, 200);
+    suspendPreview(state);
+    suspendProgress(state);
     $.ui.invalidate('ui.render');
     return {};
   });
@@ -1434,23 +1412,21 @@ export const register: Register = (on, options) => {
     const { Box, Text, Button, Client } = $.ui.resolve(e);
     const width = Math.max(2, Math.min(10000, e.props.bodyColumns));
     const height = Math.max(0, Math.min(10000, e.props.scroll.bodyRows));
+    if (state.pane.columns !== width || state.pane.rows !== height || state.columns !== width || state.rows !== height)
+      state.projectionCeiling = null;
+    // Older or ordinary panes never report the full-seat Client focus ring.
+    state.fullPane = String(e.props.placement) === 'full';
     state.pane = { columns: width, rows: height };
     state.columns = width;
     state.rows = height;
     const closePrompt = state.closePrompt;
     if (closePrompt) return drawClosePrompt(
       { Box, Text, Button }, state.view, width, height, closePrompt.keyboardReady && e.props.isFocused,
-      () => {
-        if (state.closePrompt !== closePrompt || state.closing) return;
-        state.closePrompt = null;
-        $.ui.invalidate('ui.render');
-      },
+      () => keepEditorOpen($, state, closePrompt),
       () => close($, state, options, closePrompt),
     );
-    followSource($, state, options);
     const editor = state.view.editor;
     followPreset($, state, options, editor);
-    followPreview($, state, options, editor);
     const retry = async () => {
       if (state.writing || state.view.uncertain) return;
       if (!state.view.editor) {
@@ -1463,6 +1439,8 @@ export const register: Register = (on, options) => {
         state.ack = 0;
         state.clientFault = '';
         state.view.error = '';
+        clearPreview(state);
+        state.projectionCeiling = null;
       }
       state.placed = true;
       $.ui.invalidate('ui.render');
@@ -1486,7 +1464,7 @@ export const register: Register = (on, options) => {
             module: '../ui/client/surface.ts',
             width,
             height,
-            props: projected,
+            props: projected.props,
           }),
           Box({
             position: 'absolute',
@@ -1508,9 +1486,16 @@ export const register: Register = (on, options) => {
           }),
         ],
       }) : null;
-      if (tree && withinBudget(tree)) return tree;
+      if (tree && projected && withinBudget(tree)) {
+        followPreview($, state, options, projected.sample);
+        followProgress($, state, options, 'render');
+        return tree;
+      }
       state.clientFault ||= tr('native.capacity.failed');
     }
+    suspendPreview(state);
+    state.progressReady = false;
+    suspendProgress(state);
     const summary = width < MIN_COLUMNS || height < MIN_ROWS
       ? editorBodySizeLines(width, height, state.view.language ?? 'en')
       : [state.clientFault
@@ -1573,6 +1558,8 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => {
     if (e.requestId !== PANE || !state.ownsCommand || e.surface !== 'terminal') return next(e);
     state.clientFault = failureText(next.error.message ?? 'Pane rendering failed').slice(0, 200);
+    suspendPreview(state);
+    suspendProgress(state);
     $.ui.invalidate('ui.render');
     const { Box, Text, Button } = $.ui.resolve(e);
     return Box({ flexDirection: 'column', children: [
@@ -1581,6 +1568,8 @@ export const register: Register = (on, options) => {
       Button({ ...recoveryButton, key: 'retry-client', label: tr('native.hooks.register.retry_client'), onPress: () => {
         if (state.writing || state.view.uncertain) return;
         state.epoch++; state.ack = 0; state.clientFault = '';
+        clearPreview(state);
+        state.projectionCeiling = null;
         $.ui.invalidate('ui.render');
       } }),
       ...(state.view.uncertain ? [Button({ ...recoveryButton, key: 'reconcile', label: tr('native.hooks.register.check_saved_state'), onPress: () => reconcile($, state, options) })] : []),

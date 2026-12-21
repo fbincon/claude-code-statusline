@@ -5,11 +5,12 @@ import { Editor } from '@fbincon/statusline-core/editor/draft';
 import { readShortcutBindings } from '@fbincon/statusline-core/editor/shortcut-map';
 import { openProfiles, performProfileAction, profilesKey } from '@fbincon/statusline-core/editor/profile-manager';
 import { closeSources, openSources, performSourceAction, sourceActions, sourcesKey, sourcesView } from '@fbincon/statusline-core/editor/source-manager';
-import { sourceObservationJob } from '@fbincon/statusline-core/editor/source-observation';
+import { sourceFreshnessExpired, sourceObservationJob } from '@fbincon/statusline-core/editor/source-observation';
 import { fixture } from './fixtures.js';
 import { footer } from '../src/drawing/shortcuts.js';
 import type { Backend } from '../src/session.js';
-import { managerRefresh, manualManagerRefresh } from '../src/manager-refresh.js';
+import { listObservationTarget } from '../src/list-observation.js';
+import { managerRefresh, manualManagerRefresh, observeSourceExpiry } from '../src/manager-refresh.js';
 
 const context: SourceContext = { project: '/project', branch: 'main', head: 'a'.repeat(40), session: null, agent: null };
 const definition: SourceDefinition = { id: 'ci', name: 'CI', revision: 'rev', kind: 'github', enabled: true, ttl_seconds: 60,
@@ -18,7 +19,7 @@ const library: SourcesResult = { version: 4, sources: [definition], automatic: [
 const job: SourceJob = { version: 4, id: 'job', source_id: definition.id, source_revision: definition.revision, identity: 'a'.repeat(64),
     owner: 'other-creator', trigger: 'automatic', consumers: [], context, started_at: '2026-01-01T10:00:00Z', deadline_at: '2026-01-01T10:00:30Z',
     state: 'running', reason: 'running', result: null };
-const report = (jobs: SourceJob[], offset = 0): SourceInspection => ({ source: definition, jobs, checks: [], offset, total: offset,
+const report = (jobs: SourceJob[], offset = 0): SourceInspection => ({ source: definition, jobs, checks: [], offset, total: offset ? offset + 1 : 0,
     checks_context: null, checks_observed_at: null, last_success: null,
     automatic: { state: 'off', reason: 'off', next_at: null, last_attempt: null, last_success: null, interval_seconds: 60 },
     view: { source_id: 'ci', name: 'CI', state: 'missing', reason: 'not_observed', observed_at: null, freshness: 'unknown', value: null, unit: null } });
@@ -103,6 +104,35 @@ test('profile list reads preserve binding and profile identities and never adopt
     assert.deepEqual(view.effect, { kind: 'load' });
 });
 
+test('a failed explicit list read keeps the displayed library observable and allows a later retry', async () => {
+    const editor = fixture().editor;
+    openSources(editor);
+    const view = editor.sources!;
+    view.library = library;
+    view.effect = null;
+    let missing = true;
+    const failure = new Error('Registry is temporarily unavailable');
+    const backend = backendFor(op => {
+        assert.equal(op, 'sources_read');
+        if (missing) throw failure;
+        return library;
+    });
+    const manual = () => {
+        sourcesKey(editor, { key: 'r' });
+        assert(manualManagerRefresh(editor));
+        return managerRefresh(editor, backend)!;
+    };
+    const target = manual();
+    await assert.rejects(target.read(signal(), 'manual'), failure);
+    assert.equal(target.failed(failure), true);
+    assert.equal(view.library, library);
+    assert.equal(managerRefresh(editor, backend), null);
+    assert(listObservationTarget(editor, backend));
+    missing = false;
+    assert.equal((await manual().read(signal(), 'manual'))(), true);
+    assert.equal(view.message, null);
+});
+
 test('job observation follows the selected context through provisional expiry and refreshes the final inspection in place', async () => {
     const editor = fixture().editor, calls: Operation[] = [];
     openSources(editor);
@@ -132,6 +162,76 @@ test('job observation follows the selected context through provisional expiry an
     assert.equal(managerRefresh(editor, backend)!.interval, null);
     await closeSources(editor, backend);
     assert(!calls.includes('source_release'), 'an observed job does not acquire a consumer');
+});
+
+test('a paused source accepts one explicit read and rejects an automatic result prepared before the pause', async () => {
+    const editor = fixture().editor, calls: Operation[] = [];
+    openSources(editor);
+    const view = editor.sources!;
+    view.library = library;
+    view.page = 'diagnose';
+    view.selected = definition.id;
+    view.observation = { id: definition.id, revision: definition.revision, context, job };
+    view.inspection = report([job]);
+    view.effect = null;
+    const backend = backendFor(op => {
+        calls.push(op);
+        assert.equal(op, 'source_status');
+        return job;
+    });
+    const apply = await managerRefresh(editor, backend)!.read(signal(), 'automatic');
+    sourcesKey(editor, { key: 'u' });
+    assert.equal(apply(), false);
+    const paused = managerRefresh(editor, backend)!;
+    assert.equal(paused.paused, true);
+    assert.equal((await paused.read(signal(), 'automatic'))(), false);
+    assert.deepEqual(calls, ['source_status']);
+    sourcesKey(editor, { key: 'r' });
+    assert(manualManagerRefresh(editor, { key: 'r' }));
+    (await managerRefresh(editor, backend)!.read(signal(), 'manual'))();
+    assert.deepEqual(calls, ['source_status', 'source_status']);
+    assert.equal(view.paused, true);
+    assert.equal(view.observation.job, job);
+});
+
+test('the terminal queues a visible source expiration once and preserves it during a pause', () => {
+    const editor = fixture().editor;
+    openSources(editor);
+    const view = editor.sources!, inspection = report([]);
+    inspection.view = { ...inspection.view, value: 'healthy', state: 'valid', reason: 'observed',
+        observed_at: new Date(0).toISOString(), freshness: 'current' };
+    view.library = library;
+    view.selected = definition.id;
+    view.page = 'diagnose';
+    view.observation = { id: definition.id, revision: definition.revision, context };
+    view.inspection = inspection;
+    view.inspectedAt = 0;
+    let now = definition.ttl_seconds * 1000, visible = true;
+    const queue: (() => boolean)[] = [];
+    const observe = () => observeSourceExpiry(editor, apply => queue.push(apply), () => visible, () => now);
+    observe();
+    assert.equal(queue.length, 0);
+    now++;
+    visible = false;
+    observe();
+    assert.equal(queue.length, 0);
+    visible = true;
+    observe();
+    observe();
+    assert.equal(queue.length, 1);
+    view.paused = true;
+    assert.equal(queue.shift()!(), false);
+    observe();
+    assert.equal(queue.length, 0);
+    assert.equal(sourceFreshnessExpired(view), false);
+    view.paused = false;
+    observe();
+    assert.equal(queue.shift()!(), true);
+    assert.equal(sourceFreshnessExpired(view), true);
+    assert.equal(view.inspection, inspection);
+    assert.equal(view.inspection.view.observed_at, new Date(0).toISOString());
+    observe();
+    assert.equal(queue.length, 0);
 });
 
 test('fixed source arrows read both saved check pages in each editor after loading an old binding', async () => {

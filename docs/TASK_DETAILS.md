@@ -39,13 +39,16 @@ Command descriptions and initial titles use the loaded interface language. A tas
 | Page up/down | K/J | Page Up/Down or K/J |
 | Expand/collapse an agent | Z | ←/→ or Enter |
 | Read published state immediately | R | R |
+| Pause/resume automatic reads | U | U |
 | Close | Q; Esc returns focus to Claude | Q; outside field editing, Esc or Ctrl+G closes; while editing a field, Esc or Ctrl+G cancels the field |
 
 Native letter controls need pane focus; report-reading keys need body focus. After opening a native field, click it or press Ctrl+X then Tab. When the ⏎ submit hint appears, type or paste the complete value, including spaces, and press Enter. Tab to **Cancel**, then Enter, restores the previous value. Active fields handle their own input keys.
 
-An empty prompt field shows **Following current task**. The report follows the published task pointer and shows the task it resolves to on each read. A supplied prompt ID shows **Fixed task ID**. If that ID is an alias, the report also shows the resolved ID. In the external editor’s **Task details** page and in `task view`, leave the report open to follow changes. Both reread running tasks every two seconds. After a task finishes or when its status or identity is unavailable, they check every ten seconds. For an immediate read, press R in standalone `task view` or your current refresh shortcut in **Settings → Task details** (default R). The native pane reads on demand.
+An empty prompt field shows **Following current task**. The report follows the published task pointer and shows the task it resolves to on each read. A supplied prompt ID shows **Fixed task ID**. If that ID is an alias, the report also shows the resolved ID. Leave the report visible to follow updates in either editor or in standalone `task view`. Running tasks update about every 2 seconds in the terminal and every 2.5 seconds in the native pane. Completed tasks and unavailable statuses are checked about every 10 seconds.
 
-Automatic reads pause while you edit a field. Search is case-insensitive, and matching children retain their parents as context. The initial view shows the summary and all statuses. The external viewer uses the agent names present in the published report.
+In **Settings → Task details**, use the displayed bindings for pausing and reading. The native pane and standalone `task view` use U and R. Automatic reads pause while you edit a field. When paused, use the read key for a single update. See [follow task and job progress](EDITORS.md#follow-task-and-job-progress).
+
+Search is case-insensitive, and matching children retain their parents as context. The initial view shows the summary and all statuses. The external viewer uses the agent names present in the published report.
 
 Short panes reserve space for the selected report row and page by the actual body height. Use S to inspect identities when the heading is compact. Refresh and resizing retain a selected row that still exists. Selecting another task resets task-specific reading state.
 
@@ -61,7 +64,7 @@ If there is no current task or its pointers disagree, the report opens with that
 - **Agents** includes only identities attributable to the selected task. Known parent relationships are shown; unknown parents and inconsistent cycles are disclosed.
 - **Evidence** identifies each source, scope, observation time and freshness. The pane's read time is not substituted for a source observation time.
 
-The native pane may read current agent names from the host on demand. Those names are joined only to already-attributed IDs, are identified as a supplied snapshot, and are not persisted. The CLI may therefore display IDs where the pane displays names. Stale states remain visibly stale; a heartbeat for another task does not refresh an older running record or advance its elapsed time. Completed tasks retain their frozen durations. A terminal state does not prove that all historical events were observed.
+When you open or explicitly refresh a report for the current Claude session, the native pane may read current agent names from the host. Automatic refresh reuses that snapshot with its original observation time. Those names are joined only to already-attributed IDs, are identified as a supplied snapshot, and are not persisted. The CLI may therefore display IDs where the pane displays names. Stale states remain visibly stale; a heartbeat for another task does not refresh an older running record or advance its elapsed time. Completed tasks retain their frozen durations. A terminal state does not prove that all historical events were observed.
 
 Heartbeats are labelled with session scope. Agent and checklist evidence retain their own timestamps and ages; future checklist counts are unavailable. Future native prompt or turn observations cannot supply current status or refresh task timing. Independently valid frozen history remains available. An observed terminal lifecycle event takes precedence over agent-list snapshots.
 

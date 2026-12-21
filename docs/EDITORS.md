@@ -8,6 +8,7 @@ Use the terminal editor or in-session Client to edit the same display configurat
 
 - [Open an editor](#open-an-editor)
 - [Pages and navigation](#pages-and-navigation)
+- [Follow task and job progress](#follow-task-and-job-progress)
 - [Settings groups](#settings-groups)
 - [Keyboard controls](#keyboard-controls)
 - [Customize keyboard shortcuts](#customize-keyboard-shortcuts)
@@ -31,7 +32,7 @@ Use the terminal editor or in-session Client to edit the same display configurat
 
 On Windows, run `claude-statusline.cmd configure` in a terminal. The external launcher uses tmux or GNOME Terminal on Linux, tmux or Terminal.app on macOS, and a new system console on Windows. When no supported launcher is available, run `configure` directly. The slash-launched editor times out after 30 minutes. A timeout does not submit the draft. Standalone `configure` has no automatic timeout. Save, cancellation and errors return a short result to the original conversation. The slash command `/statusline-configure` accepts `help`, `-h` and `--help`, rejecting other arguments; the standalone `claude-statusline configure` command does not accept `help`. A terminal below the minimum size waits for resizing and still permits cancellation.
 
-After integration changes, restart Claude Code in a trusted terminal. Click the editor body before pressing a shortcut. Running the native command again returns to the existing pane and keeps its draft. Esc returns focus to Claude and may then close the pane. Use Ctrl+G to cancel Client input. If the pane is too small, compare its reported body size with 32×12 and enlarge the terminal to continue the same draft. On macOS, Client interaction remains unverified. See [focus checks and alternatives](USER_GUIDE.md#macos-mouse-reporting-and-client-focus).
+After integration changes, restart Claude Code in a trusted terminal. Click the editor body if Claude still has keyboard focus. Running the native command again returns to the existing pane and keeps its draft. Esc returns focus to Claude and may then close the pane. Use Ctrl+G to cancel Client input. If the pane is too small, compare its reported body size with 32×12 and enlarge the terminal to continue the same draft. On macOS, Client interaction remains unverified. See [focus checks and alternatives](USER_GUIDE.md#macos-mouse-reporting-and-client-focus).
 
 Confirm the editing target in the header. Use **Settings → Display schemes and projects** or Ctrl+O to choose a user default, named profile or project target; terminal `configure` also accepts explicit target options. See [profiles and project bindings](PROFILES.md). [Installation combinations and host compatibility](USER_GUIDE.md#editor-installation-combinations-and-compatibility) explain independent enablement of the two integrations.
 
@@ -46,7 +47,7 @@ Confirm the editing target in the header. Use **Settings → Display schemes and
 | Settings | Display options, profiles and files, tools, sample preview and interface preferences. Client also offers independent Claude preferences. |
 | Item details (Ctrl+E) | Sources and requirements, labels/icons, formatting, width, priority and other supported component controls |
 
-Use Tab / Shift+Tab to switch tabs from the main editor. Layout and Settings each remember the selected field. Resizing keeps the draft, filters, selection and input buffer, and recomputes which entries fit on the page.
+Use Tab / Shift+Tab to switch tabs from the main editor. Layout and Settings each remember the selected field. Resizing recomputes what fits on the page and keeps the draft, filter, selection, input and any field error.
 
 Component lists, search results, the catalog, category selection and grouped forms display one fixed page at a time. The arrows move through entries on that page and switch pages when the selection crosses a boundary. PgUp / PgDn go to the preceding or following page, keeping the position within the page where possible. Home / End select the first or last entry. Headings in Settings, Layout and item forms take up space and stay with their fields. Long reports and component explanations still support line-by-line reading.
 
@@ -54,15 +55,13 @@ Component lists, search results, the catalog, category selection and grouped for
 
 ### Terminal page regions and footer
 
-Display-editing pages show the draft and `Preview (sample data)` in separate regions, using frames at 64×20 and above and compact separators at 64×18–19. Main, Subagents and the component catalog show `ON`, `ITEM` and `DESCRIPTION`, with a single line below the list for the selected component’s catalog example. Settings and forms show `OPTION` and `VALUE`. Data sources, task details, version management and file or configuration confirmations use the full content area where applicable. A file diagnosis shows rendered output in its own area. Tab switches between the report and output when there are rows to read.
+Display-editing pages show the draft and `Preview (sample data)` in separate regions, using frames at 64×20 and above and compact separators at 64×18–19. Main, Subagents and the component catalog show `ON`, `ITEM` and `DESCRIPTION`, with a single line below the list for the selected component’s catalog example. Settings and forms show `OPTION` and `VALUE`. Data sources, task details, version management and file or configuration confirmations use the full content area where applicable. A file diagnosis shows rendered output in its own area. Tab switches between the report and multi-line output.
 
 Main, Subagents and the component catalog show a labeled **Search** field above the list. Brackets mark the query area. Press the displayed shortcut to edit the query. A reverse-video caret marks focus. The filtered counts describe the same matches, including how many of them are enabled.
 
 In both editors, horizontal dividers mark the groups in **Version and installation**. Enter opens the marked actions and the channel chooser. Going back from details, a review or a confirmation restores the originating row. [Package management](PACKAGE_MANAGEMENT.md#review-from-either-editor)
 
 The footer changes with the current operation. Available keys appear in bold in the footer and in panel instructions. Component lists show controls for switching tabs, moving through entries and toggling a component. Use the active Save key to save to the selected target and exit the terminal editor. If your draft is waiting for a save target, that key opens the target choices and keeps the draft open. Filtered lists offer a way to clear filters and hide ordering hints. Input fields show accept/cancel and cursor/delete controls, while pickers show selection controls. Opening a field or editing a file path alone does not modify the display draft. Changed configuration text can mark the title before it is accepted.
-
-Leave a task report or a running job’s status open to follow changes. The active refresh key requests an immediate update. Automatic reads pause during input and confirmation, and stop when you leave the view. The **Refresh interval** setting controls Claude’s status line independently. See [task details](TASK_DETAILS.md), [package progress](PACKAGE_MANAGEMENT.md) and [source jobs](EXTENSIONS.md#configure-with-either-editor).
 
 <a id="client-pagination-and-footer"></a>
 
@@ -71,6 +70,14 @@ Leave a task report or a running job’s status open to follow changes. The acti
 At 64×20 and above, frames separate content and preview. Compact panes use titled separators. Active tabs, group headings and selected fields have distinct styles. Save and close controls form a separate group from page controls. Component lists show the catalog shortcut and the selected component's format shortcut. Settings shows H for Claude preferences and A when those preferences are expanded.
 
 While editing a component query, the footer shows how to keep the filter and return to the list or move to a result. Other input fields show accept, cancel, clear and delete controls. Busy operations and unknown saves show their applicable controls. Hints wrap as complete key/action pairs. At 32×12, compact descriptions and fewer detail rows preserve the selection, basic operations and a sample preview.
+
+<a id="follow-task-and-job-progress"></a>
+
+### Follow task and job progress
+
+Leave a task report or a job status view open to follow published progress. Use the displayed pause or resume control, usually U. While paused, the active read key, usually R, reads the current state once and leaves the view paused. Resume checks the latest state. Reopening the view starts automatic reads.
+
+The editors suspend automatic reads during input and confirmation and stop reading when you leave the view. Pausing affects the view only. Start and cancel a job through its own controls. **Refresh interval** in Settings controls the actual Claude status line separately. See [task details](TASK_DETAILS.md), [package progress](PACKAGE_MANAGEMENT.md#review-from-either-editor) and [source jobs](EXTENSIONS.md#configure-with-either-editor).
 
 <a id="settings-groups"></a>
 
@@ -172,6 +179,8 @@ Choose an ASCII letter, digit, symbol, or a distinguishable Ctrl+letter. Letter 
 
 Invalid preferences trigger a warning and load the presets. The editors retain usable overrides from supported older maps. If an older map uses Left/Right to refresh sources or Enter for event-only refresh, those actions use their R or E presets. Choose **Save shortcuts** to store the resulting map.
 
+If a saved action already uses U on a progress page, it keeps that key. The footer shows an available pause key for that page. To use the same key across the editor's progress pages, assign **Pause or resume progress updates** in the shortcut panel. The separate `task view` and `/statusline-task` windows use U.
+
 Rebinding Save replaces its preset keys, and Enter continues to confirm menu choices. Rebinding terminal Close adds the chosen key alongside Esc. See [component search](#find-items-and-inspect-requirements) for using the active Search and item details keys.
 
 The shortcut list shows the effective binding for the color picker when it differs from the general binding. Assigning **Apply color candidate** to **Ctrl+N** makes **Ctrl+P** the next-row key in that picker. The preview footer shows the effective key for the current page.
@@ -267,11 +276,11 @@ Client controls follow Claude's applied theme. In **Settings → Sample preview*
 
 | Operation | Terminal editor | Client |
 | --- | --- | --- |
-| Save display to the selected target | Ctrl+S saves and exits outside input editing. | S saves and continues. F saves successfully before closing. If Claude preferences have pending changes, the panel remains for a separate Apply. |
+| Save display to the selected target | Ctrl+S saves and exits outside input editing. | S saves and continues on the current field if it is still available. F saves successfully before closing. If Claude preferences have pending changes, the panel remains for a separate Apply. |
 | Close and discard pending edits | Top-level Esc opens confirmation when modified. | Q, Close or a close request forwarded by the host opens confirmation when there are pending edits. |
 | Unknown save outcome | Ctrl+K checks the submitted snapshot | K checks the submitted snapshot |
 
-Review the edits listed in the Client's close confirmation. It identifies the statusline draft, Claude preferences, staged shortcuts, unsubmitted source fields and unapplied color candidates. Choose **Keep editing** to return or **Discard and close** to leave. When the pane has keyboard focus, it shows `C` and `D` and starts on **Keep editing**. Enlarge the body if prompted to review all pending changes. The host can remove the pane when it unloads the extension.
+Review the edits listed in the Client's close confirmation. It identifies the statusline draft, Claude preferences, staged shortcuts, unsubmitted source fields and unapplied color candidates. Choose **Keep editing** to return to your selection or **Discard and close** to leave. When the pane has keyboard focus, it shows `C` and `D` and starts on **Keep editing**. If you see **Click editor to keep editing** after returning, click the editor body to restore keyboard input. Enlarge the body if prompted to review all pending changes. The host can remove the pane when it unloads the extension.
 
 If the external editor closes before it can confirm a save, reopen the same user default, named scheme or project and check the saved values before retrying. Closing the editor cannot establish whether an earlier save completed. Ctrl+K checks the submitted target only while the editor is still open.
 

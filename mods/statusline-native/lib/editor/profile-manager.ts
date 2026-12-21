@@ -18,6 +18,7 @@ type Action = 'edit' | 'activate' | 'save' | 'save_bind' | 'rename' | 'delete' |
 type Switch = { target: ConfigTarget; display?: DisplayDraft; from?: string; project?: { root: string | null; profile_id: string | null };
     revision?: string; reviewedName?: string | null; sharedCount?: number; keepDisplay?: boolean; comparison?: ReviewState };
 type Mutation = { kind: 'mutation'; payload: Record<string, unknown>; reviewedRoot?: string };
+type ListSelection = { key: string; label: string; raw?: boolean };
 type Effect = { kind: 'load' } | { kind: 'switch'; next: Switch; save: boolean } | { kind: 'resolve'; choice: 'saved' | 'retry' | 'project' | 'continue' | 'recheck' } |
     { kind: 'destination'; choice: 'copy' | 'choose' } |
     Mutation | { kind: 'review-project'; path: string; action: 'bind' | 'unbind'; mutation: Mutation } |
@@ -30,6 +31,8 @@ export interface ProfileManager {
     projectRoot: string | null;
     cursor: number;
     listCursor: number;
+    listSelection?: ListSelection;
+    removedSelection?: string;
     refreshList: boolean;
     detailScroll: number;
     action: Action | null;
@@ -92,6 +95,7 @@ function currentRow(e: Editor, m: ProfileManager): string | null {
     return current?.profile_id ? 'profile:' + current.profile_id : 'user';
 }
 function selectedPathDetails(e: Editor, m: ProfileManager): ProfileManager['pathDetails'] {
+    if (m.page === 'list' && m.removedSelection) return undefined;
     const current = e.baseline.configuration;
     const row = m.page === 'list' ? entries(m)[m.cursor] : null;
     if (row?.key === 'user' && current?.target.kind === 'project' && currentRow(e, m) === 'user')
@@ -103,17 +107,33 @@ function selectedPathDetails(e: Editor, m: ProfileManager): ProfileManager['path
         ? current.target.path : undefined;
     return { root, name, back: m.page === 'actions' ? 'actions' : 'list', requested };
 }
+
+function selectListEntry(m: ProfileManager, selection?: ListSelection): void {
+    const index = entries(m, 'list').findIndex(row => row.key === selection?.key);
+    m.cursor = Math.max(0, index);
+    if (index < 0 && selection?.raw) m.removedSelection = selection.label;
+}
+
 /** A list read can reorder profiles, bindings and commands while the user navigates. */
 export function receiveProfileList(m: ProfileManager, result: ProfilesResult): void {
-    const key = entries(m)[m.cursor]?.key;
+    const selected = entries(m)[m.cursor];
     m.library = result;
-    m.cursor = Math.max(0, entries(m).findIndex(row => row.key === key));
+    selectListEntry(m, selected);
 }
+
+function reloadReturnedList(e: Editor, m: ProfileManager): void {
+    if (!m.library || m.uncertain) return;
+    if (e.shortcuts.surface === 'terminal') m.refreshList = true;
+    else m.effect = { kind: 'load' };
+}
+
 function returnToList(e: Editor, restoreSelection = true): void {
     const m = e.profiles!;
     m.page = 'list';
-    m.refreshList = e.shortcuts.surface === 'terminal';
-    m.cursor = restoreSelection ? m.listCursor : Math.max(0, entries(m).findIndex(row => row.key === currentRow(e, m)));
+    m.refreshList = false;
+    m.removedSelection = undefined;
+    if (restoreSelection) selectListEntry(m, m.listSelection ?? entries(m)[m.listCursor]);
+    else m.cursor = Math.max(0, entries(m).findIndex(row => row.key === currentRow(e, m)));
     m.detailScroll = 0;
     m.candidate = null;
     m.copyPreset = undefined;
@@ -200,7 +220,7 @@ export function profileControls(e: Editor): {
     if (m.page === 'target' && !m.library)
         return { input: false, enter: 'select', select: false, scroll: true, refresh: 'R', back: true, nextField: false };
     const row = m.page === 'list' ? entries(m)[m.cursor] : undefined;
-    return { input: false, enter: !m.library ? null : decision ? 'confirm' :
+    return { input: false, enter: !m.library || m.page === 'list' && m.removedSelection ? null : decision ? 'confirm' :
         row?.key === 'user' ? currentRow(e, m) === 'user' ? 'return' : 'open-default' : row?.raw ? 'actions' : 'select', select: !!m.library,
         scroll: decision, refresh: decision ? null : e.shortcuts.hint('profiles', 'reload-profiles'), back: true, nextField: false,
         path: !!selectedPathDetails(e, m) };
@@ -219,7 +239,8 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
         else if (m.page === 'list' || m.page === 'target') e.profiles = null;
         else if (e.profileDecision && (m.saveForTarget || m.page === 'dirty')) showTarget(m);
         else returnToList(e);
-        return null;
+        if (e.profiles && m.page === 'list') reloadReturnedList(e, m);
+        return e.profiles && m.effect ? 'profiles' : null;
     }
     if (m.page === 'path') {
         if (plain) m.detailScroll = profilePathView(m, language, width, height, key).start;
@@ -288,7 +309,7 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
         if (key === 'enter') {
             if (choices[m.cursor] === 'cancel') {
                 if (e.profileDecision) showTarget(m);
-                else returnToList(e, false);
+                else { returnToList(e, false); reloadReturnedList(e, m); }
             }
             else m.effect = { kind: 'switch', next: m.next!, save: choices[m.cursor] === 'save' };
         }
@@ -299,14 +320,15 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
         if (key === 'enter') {
             if (m.cursor === 1) {
                 if (m.saveForTarget) showTarget(m);
-                else returnToList(e, false);
+                else { returnToList(e, false); reloadReturnedList(e, m); }
             }
             else { m.effect = m.confirmation; return 'profiles'; }
         }
-        return null;
+        return m.effect ? 'profiles' : null;
     }
     if (!m.library) return null;
     const rows = entries(m);
+    if (m.page === 'list' && ['up', 'down', 'home', 'end', 'pageup', 'pagedown'].includes(key)) m.removedSelection = undefined;
     if (key === 'up') m.cursor = Math.max(0, m.cursor - 1);
     if (key === 'down') m.cursor = Math.min(rows.length - 1, m.cursor + 1);
     if (key === 'home') m.cursor = 0;
@@ -314,9 +336,11 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
     if (key === 'pageup') m.cursor = Math.max(0, m.cursor - Math.max(1, height - 2));
     if (key === 'pagedown') m.cursor = Math.min(rows.length - 1, m.cursor + Math.max(1, height - 2));
     if (key === 'enter') {
+        if (m.page === 'list' && m.removedSelection) return null;
         const row = rows[m.cursor]!;
         if (m.page === 'list') {
             m.listCursor = m.cursor;
+            m.listSelection = row;
             if (row.key === 'user') {
                 if (currentRow(e, m) === 'user') e.profiles = null;
                 else switching(e, { target: { kind: 'user' } });
@@ -364,7 +388,7 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
     const openingBaseline = e.baseline, openingDecision = e.profileDecision;
     const verifyBinding = effect.kind === 'load' && m.uncertain && (m.action === 'bind' || m.action === 'unbind') &&
         openingBaseline.configuration?.target.kind === 'project' ? openingBaseline.configuration.target : null;
-    const origin = e.shortcuts.surface === 'terminal' ? entries(m, 'list')[m.listCursor] : null;
+    const origin = m.listSelection ?? entries(m, 'list')[m.listCursor];
     const complete = (message: LocalizedText, refresh = false, pendingSave?: ProfileManager['pendingSave']) => {
         if (e.profiles !== m) return;
         const copy = !!m.copyPreset;
@@ -375,7 +399,7 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
         }
         returnToList(e, false);
         m.refreshList = refresh;
-        if (origin?.raw) m.cursor = Math.max(0, entries(m).findIndex(row => row.key === origin.key));
+        if (origin?.raw) selectListEntry(m, origin);
         m.message = copy && !pendingSave && !e.profileDecision && message.key.startsWith('quick.copy_')
             ? text('quick.copy_clean', { result: message }) : message;
         m.pendingSave = pendingSave;
@@ -395,9 +419,17 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
         if (!['load','export'].includes(effect.kind) && !e.canMutateDraft()) { m.message=e.compositionError;return; }
         if (effect.kind === 'load') {
             const copy = m.action === 'save' && m.candidate !== null;
-            const initial = !m.library;
+            const old = m.library, page = m.page;
+            const initial = !old;
             const library = await backend.request('profiles_read');
-            receiveProfileList(m, library);
+            if (e.profiles !== m || m.library !== old || m.page !== page) return;
+            if (page === 'list' && !initial && !m.uncertain) {
+                receiveProfileList(m, library);
+                m.refreshList = false;
+                m.message = null;
+                return;
+            }
+            m.library = library;
             const target = e.baseline.configuration;
             if (verifyBinding) {
                 const current = await backend.request('read', { target: verifyBinding });
@@ -413,10 +445,10 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
             }
             if (m.uncertain && m.action === 'delete' && target?.target.kind === 'profile' && !library.profiles.some(p => p.id === target.profile_id))
                 e.retainProfileDraft({ kind: 'deleted', name: target.profile_name ?? target.target.id });
-            const wasList = m.page === 'list';
             m.page = e.profileDecision ? 'target' : 'list';
             if (m.page === 'target') m.cursor = 0;
-            else if (initial || !wasList) m.cursor = Math.max(0, entries(m).findIndex(row => row.key === currentRow(e, m)));
+            else if (!initial && origin?.raw) selectListEntry(m, origin);
+            else m.cursor = Math.max(0, entries(m).findIndex(row => row.key === currentRow(e, m)));
             m.listCursor = m.cursor;
             m.refreshList = false;
             if (copy) startForm(e, 'save');
@@ -904,6 +936,8 @@ export function profilesView(e: Editor, language: Language, width: number, heigh
     const target = e.baseline.configuration?.target;
     return [...lines.slice(0, Math.max(0, height - 1)), ...rows.slice(start, start + capacity).map((row, index) => {
         const selected = start + index === m.cursor;
+        if (selected && m.page === 'list' && m.removedSelection)
+            return profileRow(clip('› ' + tr('error.missing', { value: m.removedSelection }), width), true);
         const prefix = (selected ? '› ' : '  ') + (row.key === current ? tr('current_row') + ' · ' : '');
         let label = row.raw ? row.label : t(row.label, language);
         const root = row.root ?? (row.key === 'user' && current === 'user' && target?.kind === 'project' ? target.path : null);

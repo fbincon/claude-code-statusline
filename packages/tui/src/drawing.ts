@@ -159,6 +159,11 @@ export function frame(state: State, columns: number, rows: number): Frame {
         diagnostic.rows.forEach((row, index) => canvas.content(size.preview, index, row));
         return canvas.frame();
     }
+    if (e.diagnosis) {
+        canvas.panel(size.preview, tr('diagnosis.output'));
+        canvas.content(size.preview, 0, [paint(tr('diagnosis.read_only'))]);
+        return canvas.frame();
+    }
 
     const preview = editorPreview(e, size.preview.innerWidth);
     const { display } = preview.draft;

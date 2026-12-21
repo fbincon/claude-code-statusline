@@ -20728,6 +20728,55 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "6959527657e7d9e1da636c3a18dc42fdb562fff436ed2963a77b5b78b29ff28c"
+    },
+    "shortcuts.action.pause-progress": {
+      "source": "cae0d211df3bd3691cbb3f7b47e0932d29a0b5cf24c8a87ea011c608a07c7dcb",
+      "translation": "dcb713e5a74fba59b23df9f9e67361fccebc176a8cdd9d94b6c8b663cc4c9beb",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "4b2fc3dc690137b766372f742b607c07e05075e3f80c76974ce961a2cdd9ea16"
+    },
+    "ui.refresh.changed": {
+      "source": "a769915e3a519b79a8ac118c82567c058e8b65277ec492dc7ad0a9ca27b1343f",
+      "translation": "bb829cce1551138a465a1c9e2f1d4fe08c1dfcf34f33cc7207600b259421a136",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "4b2fc3dc690137b766372f742b607c07e05075e3f80c76974ce961a2cdd9ea16"
+    },
+    "ui.refresh.pause": {
+      "source": "c439d59a7eb67244bcc6620e3c075568476aa051d57c120db6c150b828a3bd32",
+      "translation": "858e4ba7a29fd38b630ed73a79e2738333b3fc6778fafa90252f5556c1262fdc",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "4b2fc3dc690137b766372f742b607c07e05075e3f80c76974ce961a2cdd9ea16"
+    },
+    "ui.refresh.paused": {
+      "source": "b5bb7b837761ec7c4969a8ecfba5627f13d9885be8d46b2ce85126bea3d78be8",
+      "translation": "239c064e0d40ac4a4f71faffad317f0e7b3942eb3d22bede63fa5ab47369526d",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "4b2fc3dc690137b766372f742b607c07e05075e3f80c76974ce961a2cdd9ea16"
+    },
+    "ui.refresh.resume": {
+      "source": "ac541ea7ae445215c7de73eb8ce50dac989543e8d8da9e32c9f725b7714add5f",
+      "translation": "ddd913203fe2d9939f3e7841db2a2dd215eff3d80eac5d090fef344c16ee54e7",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "4b2fc3dc690137b766372f742b607c07e05075e3f80c76974ce961a2cdd9ea16"
+    },
+    "native.close.resume_keys": {
+      "source": "58316ab5387ae37eecdf849025cc8fb69403d0ed8a96a5245ed90f960462e7bb",
+      "translation": "3ae3d8c2dca97b1a8cf7befe82460f362638f21ce5e58881f3a81442bacb78f6",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "2c01cc2748d4b6dced1dd3bdd7c42bf77ffae4997dca0ef06e653c3668ac8e7b"
+    },
+    "sources.action_unavailable": {
+      "source": "8a2dfed751bda7044487a6bbb9657af11f8fa6ecff16a9c2e318369a84ef7c50",
+      "translation": "0f931267b994c927caaed46a3ccc30cd5de5a57ff83dbc5882341ea3778c7f92",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "301e3517dda035b9ccd9695b8cd5ea7ca273cca044604eee2fc81ae72cd13057"
     }
   }
 }

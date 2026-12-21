@@ -24,6 +24,7 @@ export function itemExample(item: CatalogItem, language: Language): string {
 
 export function taskReportStatus(view: TaskViewer): string {
     const readOnly = t('ui.refresh.read_only', view.language);
+    if (view.paused && !view.input) return readOnly + ' · ' + t('ui.refresh.paused', view.language);
     return taskRefreshInterval(view) === null ? readOnly : readOnly + ' · ' + t('ui.refresh.auto', view.language);
 }
 

@@ -45,6 +45,86 @@ test('Settings and Layout retain independent selection and visible fields across
     assert.equal(e.setting, layoutField);
 });
 
+test('Escape and Ctrl+G close one item-format layer and leave the editor open', () => {
+    for (const back of [{ key: 'escape' }, { key: 'g', ctrl: true }]) {
+        for (const dirty of [false, true]) {
+            const state = fixture(), e = state.editor;
+            if (dirty) state.key({ key: ' ' });
+            const selected = e.selected.main;
+            const draft = structuredClone(e.draft), history = structuredClone(e.history);
+            state.key({ key: 'e', ctrl: true });
+            assert.deepEqual(e.detail, { scope: 'main', id: selected });
+            const footer = plain(state, 64, 18).slice(-2);
+            assert.ok(footer[1]!.includes('Esc/Ctrl+G ' + t('ui.hints.back', 'en')));
+            assert.ok(!footer[0]!.includes('Esc ' + t('ui.hints.close', 'en')));
+            state.key({ key: 'return' });
+            state.key({ key: 'x' });
+            assert.equal(state.input?.kind, 'field');
+            assert.equal(state.key(back), null);
+            assert.equal(state.input, null);
+            assert.deepEqual(e.detail, { scope: 'main', id: selected });
+            assert.equal(state.key(back), null);
+            assert.equal(e.detail, null);
+            assert.equal(e.selected.main, selected);
+            assert.equal(state.exitChoice, null);
+            assert.deepEqual(e.draft, draft);
+            assert.deepEqual(e.history, history);
+            assert.equal(state.key({ key: 'escape' }), dirty ? null : 'cancel');
+            assert.equal(state.exitChoice, dirty ? 'keep' : null);
+        }
+    }
+});
+
+test('a separate remapped close key remains available in the item details', () => {
+    const state = fixture();
+    state.editor.shortcuts.snapshot.bindings = { close: 'M' };
+    state.key({ key: 'e', ctrl: true });
+    const footer = plain(state, 80, 24).at(-2)!;
+    assert.ok(footer.includes('M ' + t('ui.hints.close', 'en')));
+    assert.ok(!footer.includes('M/Esc'));
+    assert.equal(state.key({ key: 'm' }), 'cancel');
+});
+
+test('undo and redo in the item format preserve its focused field', () => {
+    const state = fixture(), e = state.editor;
+    const id = e.selected.main;
+    state.key({ key: 'e', ctrl: true });
+    assert.equal(e.setting, 'item:label');
+    state.key({ key: 'return' });
+    state.key({ key: 'u', ctrl: true });
+    state.key({ key: 'A new label', paste: true });
+    state.key({ key: 'return' });
+    assert.equal(e.instance('main', id)?.options.label, 'A new label');
+    assert.equal(e.history.undo.length, 1);
+    for (const [key, label] of [['z', null], ['r', 'A new label']] as const) {
+        state.key({ key, ctrl: true });
+        assert.deepEqual(e.detail, { scope: 'main', id });
+        assert.equal(e.setting, 'item:label');
+        assert.equal(e.instance('main', id)?.options.label, label);
+    }
+    state.key({ key: 't', ctrl: true });
+    state.key({ key: 'u' });
+    assert.ok(e.changeReview);
+    state.key({ key: 'escape' });
+    assert.equal(e.changeReview, null);
+    assert.deepEqual(e.detail, { scope: 'main', id });
+    assert.equal(e.setting, 'item:label');
+});
+
+test('undoing a component addition selects a surviving layout field before repaint', () => {
+    const state = fixture(), e = state.editor;
+    state.key({ key: 'd', ctrl: true });
+    const id = e.selected.main;
+    state.key({ key: 'tab' });
+    state.key({ key: 'tab' });
+    assert.equal(e.page, 'layout');
+    e.setting = `fit:${id}:max_width`;
+    assert.equal(state.selectedRow().key, e.setting);
+    state.key({ key: 'z', ctrl: true });
+    assert.equal(e.instance('main', id), undefined);
+    assert.equal(e.setting, 'layout-mode');
+});
+
 test('resizing preserves focus and pending input; removed layout fields safely fall back', () => {
     const state = fixture(), e = state.editor;
     e.page = 'settings';

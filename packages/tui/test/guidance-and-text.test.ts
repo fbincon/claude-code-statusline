@@ -278,20 +278,33 @@ test('external terminal draws live draft identity before explain returns and ign
     const run = new Session(state, backend).run({ input: input as unknown as ReadStream, output: output as unknown as WriteStream, term: 'xterm' });
     const turn = () => new Promise<void>(resolve => setImmediate(resolve));
     const key = async (value: string) => { input.write(value); await turn(); };
+    const waitForRead = async (count: number) => {
+        for (let attempt = 0; pending.length < count && attempt < 30; attempt++) await turn();
+        assert.equal(pending.length, count);
+    };
     await turn();
     await key('\x05\x1b[H\r');
-    assert.equal(pending.length, 1);
+    await waitForRead(1);
     assert.match(frames.at(-1)!, /Draft instance #1 · off/);
     assert.match(frames.at(-1)!, /Loading read-only explanation/);
     await key('\x07\r');
-    assert.equal(pending.length, 2);
+    assert.equal(pending.length, 1);
     pending[0]!.reject(new Error('Old request returned late'));
-    await turn();
+    await waitForRead(2);
     assert.ok(!frames.some(frame => frame.includes('Old request returned late')));
     pending[1]!.reject(new Error('Current sample failed'));
     await turn();
     assert.match(frames.at(-1)!, /Draft instance #1 · off/);
     assert.match(frames.at(-1)!, /Current sample failed/);
+    const explanation = editor.explanation;
+    await key('\x1b[B');
+    await waitForRead(3);
+    assert.equal(editor.explanation, explanation);
+    pending[2]!.resolve({ sample: true, scope: 'main', width: 62, actual_availability: 'not_observed',
+        preview: sample, instances: [] });
+    await turn();
+    assert.ok(explanation?.result);
+    assert.equal(explanation.error, '');
     await key('\x07\x07');
     assert.equal(editor.detail, null);
     assert.equal(editor.selected.main, id);

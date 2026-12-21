@@ -1,10 +1,8 @@
 import { performChanges, openSaveConflict } from '@fbincon/statusline-core/editor/change-review';
 import { performReuse } from '@fbincon/statusline-core/editor/reuse-manager';
 import { performPackage, closePackage } from '@fbincon/statusline-core/editor/package-manager';
-import { diagnosisRequest, receiveDiagnosis, receiveDiagnosisFailure } from '@fbincon/statusline-core/editor/diagnosis-view';
+import { diagnosisRequest, receiveDiagnosis, receiveDiagnosisFailure, type DiagnosisView } from '@fbincon/statusline-core/editor/diagnosis-view';
 import { previewWidth } from '@fbincon/statusline-core/editor/preview-settings';
-import { editorPreview } from '@fbincon/statusline-core/editor/preview-view';
-import type { ExplanationView } from '@fbincon/statusline-core/editor/explanation';
 import { performSourceAction, closeSources, closeSourceDraft } from '@fbincon/statusline-core/editor/source-manager';
 import { chooseProfileSaveTarget, performProfileAction } from '@fbincon/statusline-core/editor/profile-manager';
 import type { Operation, ResultFor, PackageControl } from '@fbincon/statusline-core/contracts/ui';
@@ -22,15 +20,18 @@ import { frame, ansiFrame } from './drawing.js';
 import { dimensions } from './layout.js';
 import { colorCapability } from '@fbincon/statusline-platform/terminal/capabilities';
 import { ForegroundRefresh, type RefreshTarget } from './foreground-refresh.js';
-import { managerRefresh, manualManagerRefresh } from './manager-refresh.js';
+import { managerRefresh, manualManagerRefresh, observeSourceExpiry } from './manager-refresh.js';
+import { listObservationTarget } from './list-observation.js';
 import { packageRefresh, taskRefresh } from './report-refresh.js';
-import { QuickPreviewReader } from './quick-preview.js';
-import type { ObserveOperation } from './observation-backend.js';
-export type { ObserveOperation } from './observation-backend.js';
+import { EditorPreviewReader, type SubmitEditorUpdate } from './preview-reader.js';
+import { observeBackend, type ObserveOperation, type ObserveOptions } from './observation-backend.js';
+export type { ObserveOperation, ObserveOptions } from './observation-backend.js';
 export interface Backend {
     control?<O extends Operation>(control:PackageControl,operation:O,payload?:unknown):ResultFor<O>|Promise<ResultFor<O>>;
     request<O extends Operation>(operation: O, payload?: unknown): ResultFor<O> | Promise<ResultFor<O>>;
-    observe?<O extends ObserveOperation>(operation: O, payload: unknown, signal: AbortSignal, control?: PackageControl): Promise<ResultFor<O>>;
+    observe?<O extends ObserveOperation>(operation: O, payload: unknown, signal: AbortSignal, control?: PackageControl,
+        options?: ObserveOptions): Promise<ResultFor<O>>;
+    watchList?(kind: 'sources' | 'profiles', hint: () => void): () => void;
 }
 export type Outcome = EditorOutcome;
 export const outcome = (kind: Outcome['outcome'], language: Language, exit_code = 0, detail?: string): Outcome => ({
@@ -44,12 +45,12 @@ const localFailure = (error: unknown) => error instanceof BackendError && error.
     ? error.localization : error instanceof Error ? error.message : String(error);
 
 export class Session {
-    private previewKey = '';
-    private explanationKey = '';
-    private observedExplanation: { view: ExplanationView; key: string } | null = null;
-    private readonly quickPreview: QuickPreviewReader;
+    private previewSize: readonly [number, number] = [80, 24];
+    private readonly previews: EditorPreviewReader;
+    private submitTerminal: SubmitEditorUpdate | null = null;
+    private diagnosisRead: { view: DiagnosisView; generation: number; controller: AbortController } | null = null;
     constructor(public readonly state: State, public readonly backend: Backend, public readonly guard: () => void = () => { }, public languageOverride?: Language) {
-        this.quickPreview = new QuickPreviewReader(state, backend, localFailure);
+        this.previews = new EditorPreviewReader(state, backend, localFailure);
     }
     static async open(backend: Backend, language?: Language, guard?: () => void, languageOverride?: Language): Promise<Session> {
         const description = await backend.request('describe'), current = await backend.request('read'), preference = await backend.request('read_ui_preferences');
@@ -64,87 +65,66 @@ export class Session {
         if (warning) state.notice(warning);
         return new Session(state, backend, guard, languageOverride);
     }
-    async preview(columns: number, rows: number): Promise<void> {
-        const state = this.state, e = state.editor;
-        if (e.quick) {
-            this.previewKey = '';
-            await this.quickPreview.read(columns, rows);
-            return;
-        }
-        this.quickPreview.close();
-        if (e.diagnosis || e.taskViewer || e.packages || e.shortcuts.panel) return;
-        const { draft, scenario, width } = editorPreview(e, dimensions(columns, rows).preview.innerWidth);
-        const view = e.explanation;
-        const key = JSON.stringify([draft, width, scenario]);
-        try {
-            if (view) {
-                const identity = JSON.stringify([key, view.scope, view.id]);
-                if (identity !== this.explanationKey || !view.result) {
-                    const result = await this.readExplanation(view, { draft, width, scenario });
-                    if (state.editor !== e || e.explanation !== view) return;
-                    view.result = result;
-                    view.error = '';
-                    this.explanationKey = identity;
-                }
-                state.preview = view.result.preview;
-            } else if (key !== this.previewKey) {
-                state.preview = await this.backend.request('preview', { draft, width, scenario });
+    async preview(columns: number, rows: number, retryFailed = true): Promise<void> {
+        this.previewSize = [columns, rows];
+        await this.previews.read(columns, rows, retryFailed);
+    }
+    private stopDiagnosis(): void {
+        const read = this.diagnosisRead;
+        this.diagnosisRead = null;
+        if (!read) return;
+        read.controller.abort();
+        read.view.request = null;
+        read.view.busy = false;
+    }
+    private async diagnose(columns: number, rows: number): Promise<void> {
+        const editor = this.state.editor, view = editor.diagnosis!;
+        const width = previewWidth(dimensions(columns, rows).preview.innerWidth, editor.previewWidth);
+        this.stopDiagnosis();
+        const payload = diagnosisRequest(editor, width);
+        const read = this.diagnosisRead = { view, generation: view.generation, controller: new AbortController() };
+        view.busy = true;
+        const current = () => this.diagnosisRead === read && this.state.editor === editor &&
+            editor.diagnosis === view && view.generation === read.generation;
+        const perform = async (): Promise<() => boolean> => {
+            let apply: () => void;
+            try {
+                const result = await observeBackend(this.backend, 'diagnose_file', payload, read.controller.signal);
+                if (result.scope !== payload.scope || result.width !== payload.width)
+                    throw new BackendError('invalid_response', text('diagnose.error.read'));
+                apply = () => receiveDiagnosis(view, result);
+            } catch (error) {
+                apply = () => receiveDiagnosisFailure(view, localFailure(error));
             }
-            state.previewError = null;
-            this.previewKey = key;
-        } catch (error) {
-            if (view && (state.editor !== e || e.explanation !== view)) return;
-            state.preview = null;
-            state.previewError = localFailure(error);
-            this.previewKey = '';
-            if (view) { view.error = renderMessage(state.previewError, state.language); view.scroll = 0; }
-        }
+            return () => {
+                if (!current()) return false;
+                this.diagnosisRead = null;
+                view.busy = false;
+                apply();
+                return true;
+            };
+        };
+        const submit = this.submitTerminal;
+        if (submit) setImmediate(() => { if (current()) void perform().then(submit); });
+        else (await perform())();
     }
-    private async readExplanation(view: ExplanationView, request: Pick<ReturnType<typeof editorPreview>, 'draft' | 'width' | 'scenario'>) {
-        const result = await this.backend.request('explain', { ...request, scope: view.scope });
-        if (result.scope !== view.scope || result.width !== request.width ||
-            result.preview.scenario && result.preview.scenario !== request.scenario) throw new Error('Explanation response does not match the request');
-        return result;
+    private reportVisible(columns: number, rows: number): boolean {
+        const state = this.state, e = state.editor;
+        return dimensions(columns, rows).available && !state.exitChoice && !state.input && !e.shortcuts.panel &&
+            !e.changeReview && !e.reuse && !e.itemInspection && e.saveState !== 'pending';
     }
-    private observeExplanation(submit: (apply: () => boolean) => void, columns: number, rows: number): void {
-        const state = this.state, editor = state.editor, view = editor.explanation;
-        const size = dimensions(columns, rows);
-        if (!view || !size.available) { this.observedExplanation = null; return; }
-        const { draft, width, scenario } = editorPreview(editor, size.preview.innerWidth);
-        const key = JSON.stringify([editor.mutationGeneration, width, scenario]);
-        if (view === this.observedExplanation?.view && key === this.observedExplanation.key) return;
-        const previewKey = JSON.stringify([draft, width, scenario]);
-        const pending = this.observedExplanation = { view, key };
-        view.result = null;
-        view.error = '';
-        state.preview = null;
-        state.previewError = null;
-        this.previewKey = '';
-        const publish = (apply: () => void) => submit(() => {
-            if (this.observedExplanation !== pending || state.editor !== editor || editor.explanation !== view) return false;
-            apply();
-            return true;
-        });
-        void this.readExplanation(view, { draft: copyDraft(draft), width, scenario }).then(result => publish(() => {
-            view.result = result;
-            state.preview = result.preview;
-            this.previewKey = previewKey;
-        }), error => publish(() => {
-            state.previewError = localFailure(error);
-            view.error = renderMessage(state.previewError, state.language);
-            view.scroll = 0;
-        }));
+    private managersVisible(): boolean {
+        const e = this.state.editor;
+        return !e.packages && !e.taskViewer && !e.packageLocked && !e.diagnosis && !e.colors && !e.alignmentManager && !e.groupManager;
     }
     private refreshTarget(columns: number, rows: number): RefreshTarget | null {
-        const state = this.state, e = state.editor;
-        if (!e.packages && !e.taskViewer && !e.sources && !e.profiles) return null;
-        if (!dimensions(columns, rows).available || state.exitChoice || state.input || e.shortcuts.panel ||
-            e.changeReview || e.reuse || e.saveState === 'pending') return null;
+        const e = this.state.editor;
+        if ((!e.packages && !e.taskViewer && !e.sources && !e.profiles) || !this.reportVisible(columns, rows)) return null;
         if (e.packages) return packageRefresh(e.packages, this.backend);
         if (e.packageLocked) return null;
         if (e.taskViewer) return taskRefresh(e.taskViewer, this.backend, this.languageOverride);
-        if (e.diagnosis || e.colors || e.alignmentManager || e.groupManager) return null;
-        return managerRefresh(e, this.backend);
+        if (!this.managersVisible()) return null;
+        return managerRefresh(e, this.backend) ?? listObservationTarget(e, this.backend);
     }
     private async readNow(columns: number, rows: number, refresh?: ForegroundRefresh): Promise<void> {
         if (refresh) { refresh.immediate(); return; }
@@ -165,13 +145,15 @@ export class Session {
     async key(key: Key, columns = 80, rows = 24, refresh?: ForegroundRefresh, redraw?: () => Promise<void>): Promise<'save' | Outcome | null> {
         const state = this.state, e = state.editor;
         const effect = state.key(key, columns, rows);
+        if (this.diagnosisRead && (e.diagnosis !== this.diagnosisRead.view || e.diagnosis.generation !== this.diagnosisRead.generation))
+            this.stopDiagnosis();
         const transferInput = effect === 'transfer' && state.input?.kind === 'path' ? state.input : null;
         const hasTransferInput = () => state.editor === e && state.input === transferInput;
-        if (effect === 'save' && !e.profileDecision) return 'save';
         if (effect === 'cancel' || effect === 'interrupt')
             return effect === 'cancel' ? this.exitResult('cancelled') : this.exitResult('interrupted', 130);
         try {
             if (effect === 'save') {
+                if (!e.profileDecision) return 'save';
                 this.guard(); await chooseProfileSaveTarget(e, this.backend); return null;
             }
             if (effect === 'reconcile') { await this.reconcile(); return null; }
@@ -201,17 +183,7 @@ export class Session {
                 return null;
             }
             if (effect === 'diagnoseFile') {
-                const view = e.diagnosis!, generation = view.generation;
-                const width = previewWidth(dimensions(columns, rows).preview.innerWidth, e.previewWidth);
-                view.busy = true;
-                try {
-                    const result = await this.backend.request('diagnose_file', diagnosisRequest(e, width));
-                    if (e.diagnosis === view && view.generation === generation) receiveDiagnosis(view, result);
-                } catch (error) {
-                    if (e.diagnosis === view && view.generation === generation) receiveDiagnosisFailure(view, localFailure(error));
-                } finally {
-                    view.busy = false;
-                }
+                await this.diagnose(columns, rows);
                 return null;
             }
             if (effect === 'changes') {
@@ -248,7 +220,6 @@ export class Session {
                     state.notice(text('ui.session.exported_current_draft_may_be_unsaved', { value0: result.path }));
                 }
             }
-            if (!refresh || !e.explanation && !e.quick) await this.preview(columns, rows);
         }
         catch (error) {
             if (transferInput && !hasTransferInput()) return null;
@@ -256,6 +227,8 @@ export class Session {
             e.pendingTransfer = null;
             this.failure(error);
             if(this.state.editor.explanation) this.state.editor.explanation.error=this.state.message;
+        } finally {
+            if (!refresh) await this.preview(columns, rows, key.key !== 'resize');
         }
         return null;
     }
@@ -285,6 +258,7 @@ export class Session {
             throw new BackendError('invalid_draft', Object.values(e.fieldErrors).join('; '));
         const before = e.baseline.draft;
         const submitted=e.beginSave();
+        this.previews.close();
         let result: ResultFor<'apply'>;
         try {
             result = await this.backend.request('apply', { draft: submitted.draft, expected_revision: submitted.revision,
@@ -297,6 +271,7 @@ export class Session {
             if (isSaveConflict(code)) {
                 openSaveConflict(e);
                 await performChanges(e, this.backend);
+                if (!this.submitTerminal) await this.preview(...this.previewSize);
             }
             throw error;
         }
@@ -332,26 +307,35 @@ export class Session {
     private async runTerminal(options: TerminalOptions, colors?: number): Promise<Outcome> {
         const output = options.output ?? process.stdout;
         let selectedColors = colors ?? 16;
-        if (!this.state.editor.quick) await this.preview(output.columns || 80, output.rows || 24);
-        const refresh = new ForegroundRefresh(
-            () => this.refreshTarget(output.columns || 80, output.rows || 24), options.now,
-        );
+        const size = () => [output.columns || 80, output.rows || 24] as const;
+        let previewChange: 'open' | 'key' | 'resize' | null = 'open';
+        const refresh = new ForegroundRefresh(() => this.refreshTarget(...size()), options.now);
         let result: 'save' | Outcome;
         try {
             result = await terminal<'save' | Outcome>({
                 ready: capability => { selectedColors = colors ?? capability.colors; },
                 draw: (columns, rows) => ansiFrame(frame(this.state, columns, rows), selectedColors),
                 observe: (submit, columns, rows) => {
-                    if (this.state.editor.quick) {
-                        this.previewKey = '';
-                        this.quickPreview.observe(submit, () => [output.columns || 80, output.rows || 24]);
-                    } else this.quickPreview.close();
-                    this.observeExplanation(submit, columns, rows);
+                    this.submitTerminal = submit;
+                    if (previewChange || columns !== this.previewSize[0] || rows !== this.previewSize[1]) {
+                        this.previewSize = [columns, rows];
+                        this.previews.observe(submit, size, previewChange === 'key');
+                        previewChange = null;
+                    }
                     refresh.bind(submit);
                     refresh.tick();
+                    const editor = this.state.editor;
+                    if (editor.sources) observeSourceExpiry(editor, submit, () => this.state.editor === editor &&
+                        this.managersVisible() && this.reportVisible(...size()));
                 },
-                closing: () => { this.observedExplanation = null; this.quickPreview.close(); refresh.close(); },
+                closing: () => {
+                    this.submitTerminal = null;
+                    this.previews.close();
+                    this.stopDiagnosis();
+                    refresh.close();
+                },
                 key: async (key, columns, rows, redraw) => {
+                    previewChange = key.key === 'resize' ? 'resize' : 'key';
                     const action=await this.key(key,columns,rows,refresh,redraw);
                     if(action!=='save') return action;
                     try { return await this.save(); }

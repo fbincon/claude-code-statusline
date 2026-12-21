@@ -8,7 +8,7 @@ export const SHORTCUT_GROUPS = {
   components: ['add-item', 'copy-item', 'remove-item', 'toggle-item', 'move-left', 'move-right', 'item-details', 'search', 'category', 'close-picker'],
   tools: ['quick-setup', 'profiles', 'groups', 'sources', 'diagnose', 'preview-scenario', 'preview-width', 'preview-row', 'show-host-preferences', 'apply-host-preferences', 'event-refresh'],
   review: ['close-history', 'compare-saved', 'export-draft', 'discard-to-saved', 'accept-repair', 'accept-import', 'cancel-import', 'select-import', 'full-import'],
-  managers: ['apply-color', 'reload-profiles', 'reload-sources', 'save-source', 'close-reuse', 'accept-reuse', 'reuse-references', 'reuse-layout', 'reuse-sources', 'close-packages', 'refresh-package', 'reload-packages', 'cancel-package-review'],
+  managers: ['apply-color', 'reload-profiles', 'reload-sources', 'save-source', 'close-reuse', 'accept-reuse', 'reuse-references', 'reuse-layout', 'reuse-sources', 'close-packages', 'refresh-package', 'reload-packages', 'cancel-package-review', 'pause-progress'],
   tasks: ['close-tasks', 'reload-tasks', 'task-identity', 'task-search', 'task-evidence', 'task-filter'],
 } as const;
 
@@ -54,6 +54,7 @@ function editorScenarios(surface: EditorSurface, legacyNativeAliases = false) {
   const numericKeys = [...formKeys, ...'0123456789'];
   const importActions = { ...preview, 'cancel-import': ['Q'] };
   const reuse = { 'close-reuse': ['Q'] };
+  const progress = { 'pause-progress': ['U'] };
   return {
     list: scenario({ ...root, ...pageTools, ...listSelection,
       'add-item': native ? ['A', 'Ctrl+A'] : ['Ctrl+A'],
@@ -80,14 +81,14 @@ function editorScenarios(surface: EditorSurface, legacyNativeAliases = false) {
     groups: scenario(nextRow, ['Enter', 'Left', 'Right']),
     colors: scenario({ 'apply-color': ['Ctrl+S'], ...nextRow }, ['Enter', 'Left', 'Right']),
     profiles: scenario({ 'reload-profiles': ['R'] }, ['Enter']),
-    sources: scenario({ 'reload-sources': ['R'] }, ['Enter', 'Left', 'Right']),
+    sources: scenario({ 'reload-sources': ['R'], ...progress }, ['Enter', 'Left', 'Right']),
     'source-form': scenario({ 'save-source': ['Ctrl+S'] }, ['Enter', 'Left', 'Right', 'Space']),
     reuse: scenario(reuse, ['Enter', 'Space', 'Left', 'Right']),
     'reuse-review': scenario({ ...reuse, 'accept-reuse': ['A'] }, ['Enter']),
     'reuse-groups': scenario({ ...reuse, 'accept-reuse': ['A'], 'reuse-references': ['X'], 'reuse-layout': ['L'] }, ['Enter']),
     'reuse-complete': scenario({ ...reuse, 'reuse-sources': ['B'] }),
-    packages: scenario({ 'close-packages': ['Q'], 'refresh-package': ['R'], 'reload-packages': ['L'], 'cancel-package-review': ['C'] }, ['Enter']),
-    tasks: scenario(native ? {} : { 'close-tasks': ['Q'], 'reload-tasks': ['R'], 'task-identity': ['S'], 'task-search': ['/'], 'task-evidence': ['E'], 'task-filter': ['F'] }, ['Enter', 'Left', 'Right', 'J', 'K']),
+    packages: scenario({ 'close-packages': ['Q'], 'refresh-package': ['R'], 'reload-packages': ['L'], 'cancel-package-review': ['C'], ...progress }, ['Enter']),
+    tasks: scenario(native ? {} : { 'close-tasks': ['Q'], 'reload-tasks': ['R'], 'task-identity': ['S'], 'task-search': ['/'], 'task-evidence': ['E'], 'task-filter': ['F'], ...progress }, ['Enter', 'Left', 'Right', 'J', 'K']),
   };
 }
 
@@ -175,6 +176,15 @@ const pickerHistoryAlternatives = ['Ctrl+T', 'Ctrl+N', 'Ctrl+W', 'Ctrl+V', 'Ctrl
 function effectiveKeys(defaults: Defaults, bindings: ShortcutBindings, action: ShortcutAction): readonly string[] {
   const keys = configuredKeys(defaults, bindings, action);
   if (!keys.length) return keys;
+  // Older maps could already assign U. Respect those bindings, including
+  // Save exposed on the source actions page. Explicit overrides still conflict.
+  if (action === 'pause-progress' && bindings[action] === undefined) {
+    const occupied = new Set((Object.keys(defaults) as ShortcutAction[])
+      .filter(other => other !== action).flatMap(other => configuredKeys(defaults, bindings, other)));
+    if (defaults['reload-sources']) occupied.add(bindings.save ?? 'S');
+    const available = ['U', 'P', 'T', 'B', 'V', 'W', 'Y'].find(key => !occupied.has(key));
+    if (available) return [available];
+  }
   // Previously these actions had disjoint contexts. Retain any saved Apply key
   // and use a free paging key in the color picker only.
   if (action === 'preview-row' && defaults['apply-color']) {
@@ -204,6 +214,13 @@ function findConflict(bindings: ShortcutBindings, registry: typeof scenarios): S
   for (const surface of surfaces) {
     for (const context of Object.keys(registry[surface]) as ShortcutContext[]) {
       const { defaults } = registry[surface][context], used = new Map<string, ShortcutAction>();
+      // A modified source binding can expose Save on this page. Its key
+      // remains available even while progress is being observed.
+      if (context === 'sources' && bindings['pause-progress'] !== undefined) {
+        const save = configuredKeys(registry[surface].list.defaults, bindings, 'save')[0];
+        if (save && bindings['pause-progress'] === save)
+          return { surface, context, key: save, first: 'save', second: 'pause-progress' };
+      }
       for (const action of Object.keys(defaults) as ShortcutAction[]) {
         for (const key of effectiveKeys(defaults, bindings, action)) {
           const first = used.get(key);

@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sha256 } from '@fbincon/statusline-platform/hash';
-import type { TaskDetails } from '@fbincon/statusline-core/contracts/ui';
+import { atomicWrite } from '@fbincon/statusline-platform/files';
+import { EDITOR_SHORTCUTS_FILENAME, type TaskDetails } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
+import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { empty } from '@fbincon/statusline-core/runtime/live/state';
+import { mirrorState, newRecord, type TaskStore } from '@fbincon/statusline-core/runtime/tasks/model';
+import { applyPrompt, finishRecord } from '@fbincon/statusline-core/runtime/tasks/transitions';
 import { taskFixture } from '../task-fixture.js';
 import { clear, down, enter, home, snapshot, type EditorJourney } from './terminal.js';
 
-export async function taskDetailsJourney(j: EditorJourney): Promise<void> {
+export async function taskDetailsJourney(j: EditorJourney, selectedReportRow: (label: string) => boolean): Promise<void> {
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, j.language, params);
     const session = 'audit-task-records', missing = 'missing-audit-task';
     const turns = taskFixture(j.config, session);
@@ -18,6 +22,10 @@ export async function taskDetailsJourney(j: EditorJourney): Promise<void> {
     writeFileSync(live, '{', { flag: 'wx', mode: 0o600 });
     writeFileSync(turns.path, '{');
     const files = () => [join(j.config, 'claude-statusline.json'), turns.path, live].map(snapshot);
+    const preferences = () => ['settings.json', 'statusline-ui.json', EDITOR_SHORTCUTS_FILENAME]
+        .map(name => snapshot(join(j.config, name)));
+    const originalPreferences = preferences();
+    const originalDisplay = snapshot(join(j.config, 'claude-statusline.json'));
     const sessionField = () => j.until(screen => j.external
         ? screen.includes(tr('task.viewer.session_help').slice(0, 16))
         : screen.includes('⏎') && screen.includes(tr('task.viewer.session_required')), 'task identity field is ready');
@@ -39,6 +47,7 @@ export async function taskDetailsJourney(j: EditorJourney): Promise<void> {
         return { screen, wire };
     };
     const refresh = () => j.key('r', 'reread the selected task');
+    const automatic = tr('ui.refresh.auto'), paused = tr('ui.refresh.paused');
     if (j.external) {
         j.resize(64, 18);
         await j.key('\t\t\t', 'open settings');
@@ -65,6 +74,9 @@ export async function taskDetailsJourney(j: EditorJourney): Promise<void> {
         await j.key(enter, 'read the two unreadable records');
     }, firstFailure);
     assert.deepEqual(first.wire.evidence.map(source => source.status), ['source_unavailable', 'source_unavailable']);
+    await j.until(screen => screen.includes(automatic), 'task details initially offers automatic refresh');
+    await j.key('u', 'pause automatic refresh for the manual reads');
+    await j.until(screen => screen.includes(paused), 'manual stages start with automatic refresh paused');
     await inspect('task-repeat-unreadable', refresh, firstFailure);
 
     writeFileSync(turns.path, turns.bytes);
@@ -116,7 +128,89 @@ export async function taskDetailsJourney(j: EditorJourney): Promise<void> {
     const followed = await inspect('task-follow-after-pointer', changeSelection('captured-task'),
         screen => screen.includes(tr('task.viewer.following', { value: 'next-task' })));
     assert.equal(followed.wire.prompt_id, 'next-task');
+    await j.until(screen => screen.includes(paused), 'editing task identity kept the pause for this page');
+
+    const now = () => BigInt(Date.now()) * 1_000_000n;
+    const initial = now(), runningId = 'audit-running', nextId = 'audit-next';
+    const turn = newRecord(runningId, { wall_ns: initial - 2_000_000_000n, boot_ns: null, boot_id: null });
+    const store: TaskStore = { schema: 4, session_id: session, current_prompt_id: runningId, turns: [turn], updated_wall_ns: initial };
+    let publishedFiles = files();
+    const publish = () => {
+        assert.deepEqual(files(), publishedFiles);
+        store.updated_wall_ns = now();
+        atomicWrite(turns.path, pythonJson(mirrorState(session, store)));
+        publishedFiles = files();
+    };
+    const statusRow = (state: string, phase: string) =>
+        tr('task.status', { value: tr('task.value.' + state), phase: tr('task.value.' + phase) });
+    const following = (prompt: string) => tr('task.viewer.following', { value: prompt });
+    const running = statusRow('running', 'main'), wrapUp = statusRow('running', 'resuming_main');
+    const completed = statusRow('completed', 'main');
+    const observed: Record<string, unknown>[] = [];
+    const observe = async (name: string, prompt: string, state: string, phase: string, mode: string, count: number) => {
+        await j.until(screen => reads() > count && [session, following(prompt), mode, statusRow(state, phase)]
+            .every(label => screen.includes(label)), name, 20000);
+        const records = j.requests().filter(event => event.operation === 'task_details');
+        const request = records.findLast(event => event.phase === 'request')?.payload;
+        const report = records.findLast(event => event.phase === 'complete' && event.status === 0)?.result as TaskDetails;
+        assert.equal(request?.session_id, session);
+        assert.equal(request?.prompt_id ?? null, null, 'Automatic reads still follow the current task');
+        assert.equal(report.prompt_id, prompt);
+        assert.equal(report.status, state);
+        assert.equal(report.phase, phase);
+        assert.deepEqual(files(), publishedFiles);
+        observed.push({ name, prompt, state, phase, completed_reads: reads() - count });
+        j.frame(name);
+    };
+    publish();
+    const beforeRunning = reads();
+    await j.key('u', 'resume automatic refresh of the current task');
+    await observe('task-auto-running', runningId, 'running', 'main', automatic, beforeRunning);
+    await j.key(j.external ? down : 'n', 'select the task status row');
+    await j.until(() => selectedReportRow(running), 'the task status row is selected');
+
+    await j.key('u', 'pause automatic refresh while the task is running');
+    await j.until(screen => screen.includes(paused), 'task status shows paused refresh');
+    const beforePause = j.requestCount('task_details');
+    turn.phase = 'resuming_main';
+    turn.updated_wall_ns = now();
+    publish();
+    const pauseStarted = performance.now();
+    await j.until(screen => {
+        assert.equal(j.requestCount('task_details'), beforePause, 'Paused view issued an automatic read');
+        assert(screen.includes(paused) && screen.includes(following(runningId)) && selectedReportRow(running));
+        return performance.now() - pauseStarted >= 4000;
+    }, 'paused view kept its task and selection through the active polling interval');
+    assert.deepEqual(files(), publishedFiles);
+    j.frame('task-auto-paused');
+
+    const beforeManual = reads();
+    await refresh();
+    await observe('task-paused-manual-read', runningId, 'running', 'resuming_main', paused, beforeManual);
+    assert.equal(j.requestCount('task_details'), beforePause + 1);
+    assert(selectedReportRow(wrapUp), 'The manual read kept the same task status row selected');
+
+    const beforeResume = reads();
+    await j.key('u', 'resume while retaining the selected task row');
+    await observe('task-auto-resumed', runningId, 'running', 'resuming_main', automatic, beforeResume);
+    assert(selectedReportRow(wrapUp), 'Resuming kept the same task status row selected');
+
+    // From completion through the next prompt the fixture is the only input.
+    const beforeCompletion = reads();
+    assert(finishRecord(turn, 'completed', now(), null, null, 'hook_stop', 'stop'));
+    publish();
+    await observe('task-auto-completed', runningId, 'completed', 'main', automatic, beforeCompletion);
+    assert(selectedReportRow(completed), 'Completion kept the same task status row selected');
+    const beforePointer = reads();
+    assert(applyPrompt(store, nextId, now()));
+    publish();
+    await observe('task-auto-next-prompt', nextId, 'running', 'main', automatic, beforePointer);
+    assert(selectedReportRow(tr('task.captured', { value: '' }).trim()), 'Following a new task selected its first report row');
     await j.key('q', 'close task details');
     assert.equal(j.requestCount('apply'), writes);
+    assert.deepEqual(snapshot(join(j.config, 'claude-statusline.json')), originalDisplay);
+    assert.deepEqual(preferences(), originalPreferences);
     j.evidence('task-reads', { stages, display_writes: 0 });
+    j.evidence('task-auto-refresh', { observed, paused_automatic_requests: 0, paused_manual_requests: 1,
+        preferences_preserved: true });
 }

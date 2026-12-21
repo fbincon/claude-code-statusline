@@ -1,8 +1,8 @@
 import { canAcceptImport, importShortcutHelp, reviewShortcutContext } from '@fbincon/statusline-core/editor/import-review';
 import { reviewedSaveNotice } from '@fbincon/statusline-core/editor/change-review';
-import { packageControls } from '@fbincon/statusline-core/editor/package-manager';
+import { packageCanPause, packageControls } from '@fbincon/statusline-core/editor/package-manager';
 import { diagnosisControls } from '@fbincon/statusline-core/editor/diagnosis-view';
-import { sourcesControls } from '@fbincon/statusline-core/editor/source-manager';
+import { sourceCanPause, sourcesControls } from '@fbincon/statusline-core/editor/source-manager';
 import { profileControls } from '@fbincon/statusline-core/editor/profile-manager';
 import { shortcutHint, type ShortcutAction } from '@fbincon/statusline-core/editor/shortcut-map';
 import { automaticRowBoundary, itemDecorationKind, itemDecorationNotice, layoutFormNotice } from '@fbincon/statusline-core/editor/forms';
@@ -40,8 +40,10 @@ export function taskFooter(view: TaskViewer, keys?: EditorShortcuts): { actions:
     if (!view.session) return { actions: [editId, close], help: [] };
     const scroll: Hint = ['↑↓ PgUp/PgDn', tr('ui.hints.scroll')];
     const evidence: Hint = [binding('task-evidence'), tr('task.controls.evidence')];
-    if (!view.report) return { actions: [read, close], help: [editId, ...(view.failedSources.length ? [evidence] : []), scroll] };
-    return { actions: [read, close], help: [
+    const pause: Hint = [binding('pause-progress'), tr(view.paused ? 'ui.refresh.resume' : 'ui.refresh.pause')];
+    const actions = [read, close, pause];
+    if (!view.report) return { actions, help: [editId, ...(view.failedSources.length ? [evidence] : []), scroll] };
+    return { actions, help: [
         scroll, editId, evidence,
         [binding('task-search'), tr('ui.hints.search')], [binding('task-filter'), tr('statusline.short.subagent.status')],
         ['←→', tr('task.controls.fold')],
@@ -118,12 +120,15 @@ function pageFooter(state: State): EditorFooter {
             help: [hint('←→', 'move_cursor'), hint('Ctrl+U', 'clear'), ...(e.packages.message ? [hint('PgUp/PgDn', 'scroll')] : [])],
         };
         const { pick, pickLabel, refresh, reload, cancel, scroll } = packageControls(e.packages);
+        const progress = packageCanPause(e.packages);
         const actions: Hint[] = [
-            ...(pick ? [hint('Enter', pickLabel)] : []),
+            ...(pick && !progress ? [hint('Enter', pickLabel)] : []),
             hint(keys.hint('packages', 'close-packages') + '/Esc', e.packages.mode === 'status' ? 'close' : 'back'),
         ];
         if (refresh) actions.push([keys.hint('packages', 'refresh-package'), t('ui.refresh.read_now', state.language)]);
-        const help = [];
+        if (progress)
+            actions.push([keys.hint('packages', 'pause-progress'), t(e.packages.paused ? 'ui.refresh.resume' : 'ui.refresh.pause', state.language)]);
+        const help = pick && progress ? [hint('Enter', pickLabel)] : [];
         if (cancel) help.push(hint(keys.hint('packages', 'cancel-package-review'), 'cancel'));
         if (reload) help.push(hint(keys.hint('packages', 'reload-packages'), 'reload'));
         if (pick || scroll) help.push(hint('↑↓ PgUp/PgDn', e.packages.mode === 'channel' ? 'select' : 'scroll'));
@@ -141,9 +146,10 @@ function pageFooter(state: State): EditorFooter {
         };
     }
     if (e.diagnosis) {
-        const { enter, tab } = diagnosisControls(e.diagnosis);
+        const { enter, tab, refresh } = diagnosisControls(e.diagnosis);
         if (e.diagnosis.report) return {
-            actions: [hint('Esc/Ctrl+G', 'back'), ...(tab ? [hint('Tab', tab.replaceAll(' ', '_'))] : [])],
+            actions: [hint('Esc/Ctrl+G', 'back'), ...(refresh ? [['R', t('ui.refresh.read_now', state.language)] as Hint] : []),
+                ...(tab ? [hint('Tab', tab.replaceAll(' ', '_'))] : [])],
             help: [hint('↑↓ PgUp/PgDn', 'scroll'), hint('Home/End', 'scroll')],
         };
         return { actions: [...(enter ? [hint('Enter', enter.replaceAll(' ', '_'))] : []), hint('Esc/Ctrl+G', 'back')],
@@ -167,6 +173,8 @@ function pageFooter(state: State): EditorFooter {
             : control.enter === 'sources.form_continue' ? 'ui.hints.edit' : 'ui.hints.select', state.language)]);
         if (control.reload === 'form') actions.unshift([keys.hint('sources', 'reload-sources'), t('sources.form_read', state.language), t('ui.hints.reload', state.language)]);
         if (control.movement === 'fields') actions.push([keys.hint('source-form', 'save-source'), t('sources.save', state.language)]);
+        if (sourceCanPause(e))
+            actions.push([keys.hint('sources', 'pause-progress'), t(e.sources.paused ? 'ui.refresh.resume' : 'ui.refresh.pause', state.language)]);
         const help: Hint[] = [];
         if (control.movement === 'select') help.push(hint('↑↓', 'select'));
         if (control.details) help.push(hint('Tab', 'details'));
@@ -293,7 +301,8 @@ function pageFooter(state: State): EditorFooter {
     const context = state.shortcutContext;
     const actions: Hint[] = [saveAndExit(context)];
     if (retry) actions.push([keys.hint(context, 'history'), t('history.overwrite_details', state.language)]);
-    actions.push(hint(keys.aliases(context, 'close'), 'close'));
+    const close = e.detail ? keys.hint(context, 'close') : keys.aliases(context, 'close');
+    if (close !== 'Esc' || !e.detail) actions.push(hint(close, 'close'));
     if (!e.detail) actions.push([
         keys.hint(context, 'quick-setup'), t('quick.title', state.language), t('ui.hints.quick_setup', state.language),
     ]);
@@ -306,7 +315,7 @@ function pageFooter(state: State): EditorFooter {
     if (e.detail) {
         const kind = itemDecorationKind(e.setting);
         const control = kind === 'preset' ? [hint('←→/Enter', 'switch_preset')] : kind === 'custom' ? [hint('Enter', 'edit')] : [hint('←→', 'adjust'), hint('Enter', 'edit')];
-        return { actions, primaryActions, help: [hint('↑↓', 'select'), ...control, hint('Ctrl+G', 'back'), page] };
+        return { actions, primaryActions, help: [hint('Esc/Ctrl+G', 'back'), hint('↑↓', 'select'), ...control, page] };
     }
     if (state.form) {
         const row = state.selectedRow();

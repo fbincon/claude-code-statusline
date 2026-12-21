@@ -4,6 +4,7 @@ import { expect, test } from 'claude-code/testing';
 import { t } from '../../lib/i18n/index.ts';
 import type { ProcessRunResult } from 'claude-code';
 import type { ClientProps } from '../../lib/session.ts';
+import { contentColumns } from '../../ui/layout.ts';
 import {
   BASE,
   START,
@@ -23,6 +24,16 @@ import {
 } from '../fixtures.ts';
 
 const REGION = 'statusline-client';
+
+async function waitForPreviewText(ui: { redraw(): Promise<unknown> }, expected: string): Promise<string> {
+  let screen = '';
+  for (let attempt = 0; attempt < 12; attempt++) {
+    await ui.redraw();
+    screen = await visibleText(ui);
+    if (screen.includes(expected)) return screen;
+  }
+  throw new Error(`Expected visible preview text "${expected}". Frame: ${screen}`);
+}
 
 function expectColorSetting({frame}: ClientProps, value: 'on' | 'off') {
   const index = frame.findIndex(([, props]) => props.key === 'setting-colors');
@@ -138,13 +149,18 @@ test('native Layout alignment form renders through the Client and persists only 
   await $.session.start(START); await $.command.run(RUN);
   const ui = await $.ui.mount(PANE);
   await keys(ui, '3'); await selectSetting(ui, 'row-alignment');
-  await keys(ui, 'return', 'return', 'down', 'right', 'down', 'right', 'end', 'return');
-  const alignment = previewDraft(fixture).display.layout.alignments![0]!;
-  expect(alignment.columns).toEqual([[{kind:'instance',id:'a'},{kind:'instance',id:'b'}]]);
+  await keys(ui, 'return');
+  const previews = () => fixture.calls.filter(call => call.operation === 'preview').length;
+  const before = previews();
+  await keys(ui, 'return', 'down', 'right', 'down', 'right', 'end', 'return');
+  const staged = await visibleText(ui);
+  expect(previews()).toBe(before);
   expect(fixture.calls.some(call => call.operation === 'apply')).toBe(false);
-  expect(await ui.find({ in: await clientKey(ui), type: 'Text', text: new RegExp(alignment.id) })).toBeDefined();
   await keys(ui, {key:'g',ctrl:true}, 's');
   expect(fixture.store.draft.display.layout.alignments!.length).toBe(1);
+  const alignment = fixture.store.draft.display.layout.alignments![0]!;
+  expect(alignment.columns).toEqual([[{kind:'instance',id:'a'},{kind:'instance',id:'b'}]]);
+  expect(staged).toContain(alignment.id);
   await ui.unmount();
 });
 const error = (code: string) =>
@@ -754,30 +770,25 @@ test('pending apply blocks input, close and reopening until the result arrives',
 test('preview errors can retry; height-only redraws reuse the cached sample', {timeoutMs: 20000}, async ($, on) => {
   const fixture = setup(on);
   let previews = 0;
-  fixture.behavior.process = (request, next) =>
-    request.operation === 'preview'
-      ? ++previews === 1
-        ? { deny: 'Preview timed out' }
-        : { value: reply(sample('recovered sample')) }
-      : next();
+  fixture.behavior.process = (request, next) => {
+    if (request.operation !== 'preview' || request.payload.width !== 118) return next();
+    return ++previews === 1 ? { deny: 'Preview timed out' } : { value: reply(sample('recovered sample')) };
+  };
   await $.session.start(START);
   await $.command.run(RUN);
-  const ui = await $.ui.mount({...PANE, props: {...PANE.props, bodyColumns: 120}});
-  expect(
-    await ui.find({ in: await clientKey(ui), type: 'Text', text: 'Preview timed out' }),
-  ).toBeDefined();
+  const ui = await $.ui.mount({ ...PANE, viewport: { columns: 160, rows: 40 }, props: { ...PANE.props, bodyColumns: 120 } });
+  await waitForPreviewText(ui, 'Preview timed out');
   await keys(ui, 'v');
-  expect(
-    await ui.find({ in: await clientKey(ui), type: 'Text', text: 'recovered sample' }),
-  ).toBeDefined();
+  await waitForPreviewText(ui, 'recovered sample');
   const count = previews;
+  expect(count).toBe(2);
   await ui.redraw({ ...PANE.props, bodyColumns: 120, scroll: { offset: 0, bodyRows: 30 } });
   expect(previews).toBe(count);
   expect(fixture.calls.some((c) => c.operation === 'apply')).toBe(false);
   await ui.unmount();
 });
 
-test('late sample responses cannot replace a newer resized preview', {timeoutMs: 20000}, async ($, on) => {
+test('resize keeps one preview in flight and reads only the latest pending width', {timeoutMs: 20000}, async ($, on) => {
   const fixture = setup(on);
   let resolveOld!: (value: ProcessRunResult) => void;
   let started!: () => void;
@@ -798,16 +809,117 @@ test('late sample responses cannot replace a newer resized preview', {timeoutMs:
   await $.session.start(START);
   await $.command.run(RUN);
   const ui = await $.ui.mount(PANE);
-  await begun;
-  await ui.redraw({ ...PANE.props, bodyColumns: 72 });
-  resolveOld(reply(sample('stale sample')));
-  await ui.redraw();
-  expect(
-    await ui.find({ in: await clientKey(ui), type: 'Text', text: 'new width sample' }),
-  ).toBeDefined();
-  expect(
-    await ui.find({ in: await clientKey(ui), type: 'Text', text: 'stale sample' }),
-  ).toBeUndefined();
+  const widths = () => fixture.calls.filter(call => call.operation === 'preview').map(call => call.payload.width);
+  const stale = reply(sample('stale sample'));
+  try {
+    await begun;
+    await ui.redraw({ ...PANE.props, bodyColumns: 72 });
+    await ui.redraw({ ...PANE.props, bodyColumns: 82 });
+    expect(widths()).toEqual([60]);
+    resolveOld(stale);
+    expect(await waitForPreviewText(ui, 'new width sample')).not.toContain('stale sample');
+    expect(widths()).toEqual([60, 80]);
+  } finally {
+    resolveOld(stale);
+    await ui.unmount();
+  }
+});
+
+test('a hidden Native pane discards a finished sample and defers its latest width', {timeoutMs: 20000}, async ($, on) => {
+  const fixture = setup(on);
+  let shown = true, first = true;
+  fixture.behavior.panes = () => [{ id: PANE.requestId, title: 'Editor', isPlaced: true, isShown: shown, isFocused: false }];
+  let resolveOld!: (value: ProcessRunResult) => void;
+  let started!: () => void;
+  const startedOld = new Promise<void>(resolve => { started = resolve; });
+  const pending = new Promise<ProcessRunResult>(resolve => { resolveOld = resolve; });
+  fixture.behavior.process = async (request, next) => {
+    if (request.operation !== 'preview') return next();
+    if (first) { first = false; started(); return { value: await pending }; }
+    return { value: reply(sample(`visible width ${request.payload.width}`)) };
+  };
+  // No pane is open when the plugin starts.
+  const panes = fixture.behavior.panes;
+  fixture.behavior.panes = () => [];
+  await $.session.start(START);
+  await $.command.run(RUN);
+  fixture.behavior.panes = panes;
+  const ui = await $.ui.mount(PANE);
+  const widths = () => fixture.calls.filter(call => call.operation === 'preview').map(call => call.payload.width);
+  const stale = reply(sample('hidden sample'));
+  try {
+    await startedOld;
+    await ui.redraw({ ...PANE.props, bodyColumns: 82 });
+    shown = false;
+    resolveOld(stale);
+    for (let index = 0; index < 3; index++) await ui.redraw();
+    expect(widths()).toEqual([60]);
+    expect(await visibleText(ui)).not.toContain('hidden sample');
+    shown = true;
+    expect(await waitForPreviewText(ui, 'visible width 80')).not.toContain('hidden sample');
+    expect(widths()).toEqual([60, 80]);
+  } finally {
+    resolveOld(stale);
+    await ui.unmount();
+  }
+});
+
+test('a hidden sample view does not request a preview while resized', {timeoutMs: 20000}, async ($, on) => {
+  const fixture = setup(on);
+  await $.session.start(START);
+  await $.command.run(RUN);
+  const ui = await $.ui.mount(PANE);
+  await keys(ui, '4');
+  await selectSetting(ui, 'keyboard-shortcuts');
+  await keys(ui, 'return');
+  expect(await visibleText(ui)).toContain(t('shortcuts.title', 'en'));
+  const widths = () => fixture.calls.filter(call => call.operation === 'preview').map(call => call.payload.width);
+  const before = widths();
+  await ui.redraw({ ...PANE.props, bodyColumns: 82 });
+  expect(widths()).toEqual(before);
+  await keys(ui, { key: 'g', ctrl: true });
+  expect(widths()).toEqual([...before, 80]);
+  await ui.unmount();
+});
+
+test('the sample follows the fitted width and stops refitting a settled frame', {timeoutMs: 20000}, async ($, on) => {
+  const fixture = setup(on);
+  fixture.behavior.process = (request, next) => {
+    if (request.operation !== 'preview') return next();
+    const { width, scenario } = request.payload;
+    const marker = `${width} fitted cells`;
+    const sampleRow = [{ text: marker, bold: false, background: null, foreground: null },
+      ...Array.from({ length: width - marker.length }, (_, index) => ({
+        text: '*', bold: index % 2 === 0, background: { kind: 'rgb', value: '#012345' },
+        foreground: { kind: 'rgb', value: index % 2 === 0 ? '#223344' : '#554433' },
+      }))];
+    return { value: reply({ sample: true, scenario, main: [sampleRow], subagents: [] }) };
+  };
+  const geometry = { ...PANE.props, bodyColumns: 640, scroll: { offset: 0, bodyRows: 40 } };
+  await $.session.start(START);
+  await $.command.run(RUN);
+  const ui = await $.ui.mount({ ...PANE, viewport: { columns: 680, rows: 48 }, props: geometry });
+  let frame = await presentation(ui);
+  let shown = await visibleText(ui);
+  for (let index = 0; index < 12; index++) {
+    const width = contentColumns(frame.displayColumns, frame.displayRows);
+    if (frame.displayColumns < geometry.bodyColumns && shown.includes(`${width} fitted cells`)) break;
+    await ui.redraw();
+    frame = await presentation(ui);
+    shown = await visibleText(ui);
+  }
+  expect(frame.displayColumns < geometry.bodyColumns).toBe(true);
+  const width = contentColumns(frame.displayColumns, frame.displayRows);
+  expect(shown).toContain(`${width} fitted cells`);
+  expect(shown).toContain(`${width}c`);
+  const widths = () => fixture.calls.filter(call => call.operation === 'preview').map(call => call.payload.width);
+  const settledWidths = widths();
+  expect(settledWidths[0]).toBe(638);
+  expect(settledWidths.at(-1)).toBe(width);
+  for (let index = 0; index < 3; index++) await ui.redraw();
+  await keys(ui, 'down');
+  expect(widths()).toEqual(settledWidths);
+  expect((await presentation(ui)).displayColumns).toBe(frame.displayColumns);
   await ui.unmount();
 });
 
