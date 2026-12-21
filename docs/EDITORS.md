@@ -201,7 +201,7 @@ Layout chooses auto/explicit and sets **New row before** boundaries for all conf
 
 ## Presets, import review and export
 
-In Settings, choose **Preset to expand**, then activate **Expand selected preset**. If it differs, the preset replaces the display draft and remains editable before Save. If it matches the draft, only earlier draft edits may still need saving. Ctrl+P opens [Quick setup](SCHEMES.md#editor-quick-setup), where you choose a use case, generate a candidate and review it before accepting it or writing a named copy.
+In Settings, choose **Built-in presets · Quick setup** or press the default shortcut **Ctrl+P**. Highlight a scheme to preview it and press Enter to review. The [scheme guide](SCHEMES.md#editor-quick-setup) explains how to compare with your draft, adjust the appearance, save to the editing target or keep a named copy.
 
 Import identifies the file and compares it with the **current unsaved draft**. Check the full or selective mode and the selected settings before accepting. In the field selection list, Space toggles a field and Enter returns to the review. On the review page, Enter expands differences and Tab switches the candidate sample between Main and Subagents. Check the instance label and ID for individual item changes. **A accepts the reviewed candidate into the draft.** Return to the editor and use its Save key to write the display. Ctrl+G or Q cancels the Client review. Esc or Ctrl+G cancels the terminal review.
 

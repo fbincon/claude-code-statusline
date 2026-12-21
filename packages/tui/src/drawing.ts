@@ -40,7 +40,7 @@ export function frame(state: State, columns: number, rows: number): Frame {
     const canvas = new Canvas(columns, rows);
     const e = state.editor;
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, state.language, params);
-    const size = dimensions(canvas.columns, canvas.rows);
+    const size = dimensions(canvas.columns, canvas.rows, Boolean(e.quick));
     const reportPage = usesFullEditorBody(e, rows);
     const panel = reportPage ? size.report : size.content;
 
@@ -105,7 +105,8 @@ export function frame(state: State, columns: number, rows: number): Frame {
     canvas.panel(panel, contentTitle(state, panel.innerWidth - 4));
     const summary = drawPage(canvas, state, size, panel);
     const pickerNotice = !state.input && !e.detail && !e.changeReview ? e.picker?.notice : null;
-    const description = pickerNotice ? renderMessage(pickerNotice, state.language)
+    const description = e.quick ? tr('quick.steps')
+        : pickerNotice ? renderMessage(pickerNotice, state.language)
         : e.explanation || e.guidanceScroll !== null
             ? componentDetailPending(e, state.language) || tr('ui.refresh.read_only')
         : e.detail ? tr('ui.drawing.edit_item_format') + state.detailLabel
@@ -117,6 +118,8 @@ export function frame(state: State, columns: number, rows: number): Frame {
     const { actions, help, primaryActions } = footer(state);
     const visibleHelp = shortcuts(help, canvas.columns);
     const status = notice(state, canvas.columns);
+    const remainingHelp = e.quick && !status.length
+        ? shortcuts(help.slice(visibleHelp.filter(span => span.bold).length), canvas.columns) : [];
     const search = !reportPage && catalogSearchRow(state, canvas.columns, visibleHelp);
     if (!reportPage) {
         const message = search && status.length ? status : pickerNotice ? [paint(description)] : [];
@@ -130,22 +133,22 @@ export function frame(state: State, columns: number, rows: number): Frame {
             ? [...clipSpans(message, canvas.columns - displayWidth(controls.map(span => span.text).join('')) - gap), paint(separator), ...controls]
             : [...message, ...controls];
         canvas.put(1, 0, top.length ? top : [paint(description)]);
-        drawTabs(canvas, state.language, e.page, 2);
+        if (!e.quick) drawTabs(canvas, state.language, e.page, 2);
     }
-    canvas.put(reportPage ? 1 : 3, 0, search ? search.spans : status);
+    canvas.put(reportPage ? 1 : panel.y - 1, 0, search ? search.spans : status.length ? status : remainingHelp);
     const summaryLine = typeof summary === 'string' ? { text: summary } : summary;
     const summaryHints = state.form && !e.diagnosis && !e.packages && !e.taskViewer && !e.profiles && !e.sources && !e.groupManager && !e.alignmentManager && !e.explanation && !e.quick && !e.review && e.guidanceScroll === null
         ? shortcuts([['↑↓', tr('ui.hints.select')]], panel.innerWidth - displayWidth(summaryLine.text + ' · '))
         : [];
-    canvas.content(panel, panel.innerHeight - 1, [
+    if (!e.quick) canvas.content(panel, panel.innerHeight - 1, [
         ...paintLine(summaryLine, panel.innerWidth), ...(summaryHints.length ? [paint(' · '), ...summaryHints] : []),
     ]);
     canvas.put(size.actionsY, 0, shortcuts(actions, canvas.columns, primaryActions));
     canvas.put(size.helpY, 0, visibleHelp);
     if (reportPage) return canvas.frame();
 
-    const capacity = size.preview.innerHeight;
-    const diagnostic = diagnosisOutput(e.diagnosis, state.language, canvas.columns - (size.preview.framed ? 6 : 4), capacity);
+    const previewHeight = size.preview.innerHeight;
+    const diagnostic = diagnosisOutput(e.diagnosis, state.language, canvas.columns - (size.preview.framed ? 6 : 4), previewHeight);
     if (diagnostic) {
         canvas.panel(size.preview, diagnostic.title);
         if (!diagnostic.rows.length) canvas.content(size.preview, 0, [paint(diagnostic.empty)]);
@@ -155,10 +158,17 @@ export function frame(state: State, columns: number, rows: number): Frame {
 
     const preview = editorPreview(e, size.preview.innerWidth);
     const { display } = preview.draft;
-    const sample = samplePreview(e, display, state.preview, state.language, { error: renderMessage(state.previewError ?? '', state.language) });
+    const error = renderMessage(state.previewError ?? '', state.language);
+    const sample = samplePreview(e, display, state.preview, state.language, { error });
+    const otherScope = preview.scope === 'main' ? 'subagent' : 'main';
+    const other = size.secondaryPreview && e.quick && (e.quick.load === 'ready' || e.quick.compare) && state.preview && !error
+        ? samplePreview(e, display, state.preview, state.language, { scope: otherScope }) : null;
+    const capacity = previewHeight - (other ? 2 : 0);
     const overflow = sample.rows.length > capacity && capacity > 1;
     const next = !state.input && sample.rows.length ? previewRowHint(e, state.preview, state.language, state.shortcutContext) : '';
-    const palette = display.use_colors ? tr('native.preview.palette', { palette: display.palette }) : tr('ui.drawing.colors_off');
+    const palette = display.use_colors
+        ? tr('native.preview.palette', { palette: e.quick ? tr('values.' + display.palette) : display.palette })
+        : tr('ui.drawing.colors_off');
     const caption = previewCaption(preview, state.language, size.preview.width - (size.preview.framed ? 6 : 4), [overflow ? '' : next, palette]);
     canvas.panel(size.preview, caption);
     const count = overflow ? capacity - 1 : capacity;
@@ -169,5 +179,9 @@ export function frame(state: State, columns: number, rows: number): Frame {
         const more = tr(remaining === 1 ? 'ui.drawing.more_line' : 'ui.drawing.more_lines', { remaining });
         canvas.content(size.preview, count, [paint(next ? next + ' · ' + more : more)]);
     } else if (next && sample.rows.length < capacity && !caption.includes(next)) canvas.content(size.preview, sample.rows.length, [paint(next)]);
+    if (other) {
+        canvas.content(size.preview, capacity, [heading(tr('preview.scope.' + otherScope))]);
+        canvas.content(size.preview, capacity + 1, other.rows[0] ?? [paint(other.empty)]);
+    }
     return canvas.frame();
 }

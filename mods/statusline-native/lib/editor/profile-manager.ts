@@ -371,12 +371,13 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
         if (copy && e.modified && !pendingSave) {
             const displayPending = semantic(e.draft.display) !== semantic(e.baseline.draft.display);
             const hostPending = semantic(e.draft.host) !== semantic(e.baseline.draft.host);
-            pendingSave = displayPending ? (hostPending ? 'both' : 'display') : 'host';
+            pendingSave = displayPending ? (hostPending ? 'both' : 'display') : hostPending ? 'host' : undefined;
         }
         returnToList(e, false);
         m.refreshList = refresh;
         if (origin?.raw) m.cursor = Math.max(0, entries(m).findIndex(row => row.key === origin.key));
-        m.message = copy && !pendingSave && message.key.startsWith('quick.copy_') ? text('quick.copy_clean', { result: message }) : message;
+        m.message = copy && !pendingSave && !e.profileDecision && message.key.startsWith('quick.copy_')
+            ? text('quick.copy_clean', { result: message }) : message;
         m.pendingSave = pendingSave;
     };
     const retain = (decision: ProfileTargetDecision, message: LocalizedText | null = null) => {
@@ -568,7 +569,7 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
             writing = false;
             const name = typeof effect.payload.name === 'string' ? effect.payload.name.trim().normalize('NFC') : null;
             saved = m.copyPreset && name ? text(m.library.changed === false ? 'quick.copy_already_saved' : 'quick.copy_saved', {
-                name, preset: text('quick.purpose.' + m.copyPreset),
+                name, preset: text('presets.' + m.copyPreset),
             }) : text(m.library.changed === false ? 'profiles.unchanged'
                 : m.action === 'save_bind' ? 'profiles.saved_bound'
                 : m.action === 'bind' ? 'profiles.binding_saved'
@@ -767,7 +768,7 @@ function profileFormView(m: ProfileManager, language: Language, width: number, h
             : profileRow(clip(label + field.input.value, width));
     });
     const options: ItemDetailBlock[] = m.copyPreset ? [{ kind: 'body', text: t('quick.candidate_heading', language, {
-        preset: t('quick.purpose.' + m.copyPreset, language),
+        preset: t('presets.' + m.copyPreset, language),
     }) }] : [];
     if (m.message) options.push({ kind: 'error', text: renderMessage(m.message, language) });
     const details = wrapItemDetailRows(options, width);
@@ -820,7 +821,7 @@ function confirmationDetails(e: Editor, language: Language): { facts: string[]; 
     const roots = projectRoots(m, existing?.id);
     const facts = [
         ...(name ? [tr('confirm_scheme', { name })] : []),
-        ...(m.copyPreset ? [t('quick.candidate_heading', language, { preset: t('quick.purpose.' + m.copyPreset, language) })] : []),
+        ...(m.copyPreset ? [t('quick.candidate_heading', language, { preset: t('presets.' + m.copyPreset, language) })] : []),
         ...(typeof path === 'string' ? [tr('confirm_project', { path })] : []),
     ];
     if (typeof path === 'string') {
@@ -878,9 +879,11 @@ export function profilesView(e: Editor, language: Language, width: number, heigh
     if (m.page === 'confirm' || m.page === 'dirty' || m.page === 'target') return profileDecisionView(e, language, width, height).rows;
     const tr = (key: string, params: Record<string, unknown> = {}) => t('profiles.' + key, language, params);
     const status = m.message ? [renderMessage(m.message, language)] : [];
+    const needsTarget = e.profileDecision && (m.pendingSave || m.message?.key.startsWith('quick.copy_'));
+    if (needsTarget) status.push(targetLabel(e, language));
     if (m.pendingSave) {
         status.push(tr('display_saved_pending.' + m.pendingSave));
-        if (saveKey) status.push(tr('return_to_save', { key: saveKey }));
+        if (saveKey && !needsTarget) status.push(tr('return_to_save', { key: saveKey }));
     }
     const lines = wrapItemDetailRows(status.map(text => ({ kind: 'body', text })), width)
         .map(row => profileRow(row.text)).slice(0, Math.max(1, height - 1));

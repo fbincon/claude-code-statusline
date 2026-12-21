@@ -68,6 +68,14 @@ In PowerShell, assign absolute paths to the equivalent variables and invoke the 
 
 New candidates carry `dependency_manifests: "sanitized"`. Both verifiers reject scripts in all ten bundled dependency manifests on marked artifacts. Historical packages without the marker retain their original verification rules. The release smoke runs the verified tarball through real `npx` with lifecycle scripts enabled and an empty cache and prefix. It confirms the first-entry review, opens setup, cancels without writing user settings, removes the cache and renders through the persistent bin. On Windows, PowerShell 5.1 invokes the selected runtime’s npx CLI in a real console. The published exact-version and channel checks also run a read-only `npx` review with scripts enabled for marked packages.
 
+For full installed acceptance, build a local archive with the product name. First entry through npm and upgrades from historical versions both depend on that identity. The `public` option selects the local package name and version without publishing anything.
+
+```bash
+npm run candidate:build -- --channel public --commit "$SOURCE_COMMIT" --output "$CHECK_ROOT/product"
+CANDIDATE_TGZ=$(find "$CHECK_ROOT/product" -name '*.tgz' -type f)
+npm run candidate:verify -- --artifact "$CANDIDATE_TGZ" --commit "$SOURCE_COMMIT"
+```
+
 For acceptance, pass the same artifact and commit to each runner, with a fresh report path for each platform and fixed host. Replace the example host path with the selected Claude executable. The installed runner uses an isolated prefix and configuration with lifecycle scripts disabled. Official-host checks record the exact host and the availability of matching declarations.
 
 ```bash
@@ -76,6 +84,13 @@ npm run test:installed -- --artifact "$CANDIDATE_TGZ" --commit "$SOURCE_COMMIT" 
 CLAUDE_HOST="/absolute/path/to/fixed-claude"
 npm run test:mods -- --artifact "$CANDIDATE_TGZ" --commit "$SOURCE_COMMIT" \
   --report "$CHECK_ROOT/mods.json" --claude "$CLAUDE_HOST"
+```
+
+On Linux, the preset journey checks both installed editors in English and Simplified Chinese, including changes to the preview width, staging, undo, saving a separate copy and reopening the saved target.
+
+```bash
+npm run capture:native-capacity -- --editor-usability presets --artifact "$CANDIDATE_TGZ" \
+  --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/presets"
 ```
 
 Use the [source-bound CI rules](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag) for matrix selection and evidence reuse. Record actual checks, platform and runtime identity, package hash, limitations and any intentional skips. A local candidate report provides evidence for its own execution.

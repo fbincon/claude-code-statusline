@@ -4,7 +4,7 @@ import { draftContextLine } from '../../lib/client/draft-context.ts';
 import { clip, contentColumns, dimensions, displayWidth, headerColumns } from '../layout.ts';
 import { shortcutRows } from '../components/shortcuts.ts';
 import type { Shortcut } from '../components/shortcuts.ts';
-import { translatedShortcuts } from '../../lib/i18n/presentation.ts';
+import { translatedShortcuts, noticeShortcuts } from '../../lib/i18n/presentation.ts';
 
 import { shortcutContext } from '../../lib/client/settings.ts';
 import { canAcceptImport, reviewShortcutContext } from '../../lib/editor/import-review.ts';
@@ -19,7 +19,7 @@ import { diagnosisControls } from '../../lib/editor/diagnosis-view.ts';
 import { profileControls, targetLabel } from '../../lib/editor/profile-manager.ts';
 import { sourcesControls } from '../../lib/editor/source-manager.ts';
 import { searchDetailsKey, usesFullEditorBody } from '../../lib/editor/navigation.ts';
-import { quickAction, quickAdjusts } from '../../lib/editor/quick-setup.ts';
+import { quickAction, quickAdjusts, quickContext, quickKeys } from '../../lib/editor/quick-setup.ts';
 import { previewRowBinding } from '../../lib/editor/preview-view.ts';
 import type { ShortcutContext } from '../../lib/editor/shortcut-map.ts';
 import { t } from '../../lib/i18n/index.ts';
@@ -145,10 +145,38 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
       ...(control.scroll ? [{ key: e.profiles.page === 'path' ? '↑↓ PgUp/PgDn' : 'PgUp/PgDn', label: 'scroll' }] : []),
     ]];
   }
-  if (e.quick) return [[{key:'Enter',label:t(quickAction(e.quick), view.language),short:'accept'},{key:'Ctrl+G',label:'cancel'},focus],
-    [{key:'↑↓',label:'select'}, ...(quickAdjusts(e.quick) ? [{key:'←→',label:'adjust'}] : []),
-      {key:'Tab',label:'preview'},{key:'PgUp/PgDn',label:'scroll'},{key:'Backspace',label:e.quick.step === 'scenario' ? 'cancel' : 'back',optional:7}],
-    [{key: keys.hint('quick', 'preview-scenario', 'preview-width', 'preview-row'), label:'preview', optional: 0}]];
+  if (e.quick) {
+    const quick = e.quick, language = view.language ?? 'en';
+    const browse = quick.step === 'scenario';
+    if (quick.stale) return [[{ key: 'Enter', label: 'close' }, { key: 'Ctrl+G', label: 'cancel' }, focus]];
+    const { appearance, compare } = quickKeys(e);
+    const saving = quick.step === 'review' && quick.selected === 1;
+    const label = saving ? quickContext(e, language, 'native').saveAction : t(quickAction(quick), language);
+    const short = quick.step === 'review' ? ['to draft', e.profileDecision ? undefined : 'save', undefined, 'back'][quick.selected] : undefined;
+    const controls: Shortcut[] = [
+      { key: 'Enter', label, short },
+      { key: 'Ctrl+G', label: 'cancel' },
+      focus,
+    ];
+    if (view.previewError && (quick.load === 'ready' || quick.compare)) {
+      controls.push({ key: keys.hint('quick', 'retry-preview'), label: 'reload' });
+    }
+    const navigate: Shortcut[] = [{ key: '↑↓', label: 'select' }];
+    if (browse) {
+      navigate.push({ key: '←→', label: 'group', labelKey: 'quick.group' });
+      if (appearance && quick.load !== 'error') navigate.push({ key: appearance, label: 'appearance', labelKey: 'quick.appearance' });
+      if (compare) navigate.push({ key: compare, label: 'preview', labelKey: quick.compare ? 'quick.candidate' : 'quick.compare' });
+    } else if (quickAdjusts(quick)) navigate.push({ key: '←→', label: 'adjust' });
+    const next = narrowNextRow('quick');
+    const row = !next.length && !view.previewBusy && !view.previewError && previewRowBinding(e, view.preview, 'quick');
+    const previewTools = keys.hint('quick', 'preview-scenario', 'preview-width', ...(row ? ['preview-row'] as const : []));
+    return [controls, navigate, [
+      { key: 'Tab', label: 'preview' },
+      { key: 'PgUp/PgDn', label: 'scroll' },
+      ...next,
+      ...(!browse ? [{ key: 'Backspace', label: 'back', optional: 7 }] : []),
+    ], [{ key: previewTools, label: 'preview', optional: 0 }]];
+  }
   if (e.review) {
     const review = e.review, context = reviewShortcutContext(review);
     const reviewActions: Shortcut[] = review.choosing ? [{ key: 'Space', label: 'toggle' }, { key: 'Enter', label: t('ui.hints.review', view.language) }]
@@ -224,6 +252,8 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
   const actions: Shortcut[] = [
     ...saveActions,
     { key: keys.hint(context, 'close'), label: 'close' },
+    // The same action is always available in Settings. Keep primary list commands legible at 32×12.
+    ...(!e.detail ? [{ key: keys.hint(context, 'quick-setup'), label: 'quick setup', short: 'browse', optional: 12 }] : []),
     { key: keys.hint(context, 'retry-preview'), label: 'preview', optional: 4 },
     focus,
   ];
@@ -258,7 +288,8 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
       }
     } else if (e.detail && ['item-explain', 'item-guidance', 'diagnose-file', 'reuse-style'].includes(e.setting)) {
       contextual.push({ key: 'Enter', label: 'details' });
-    } else if (automaticRowBoundary(view)) contextual.push({ key: 'Enter', label: 'review layout' });
+    } else if (e.setting === 'quick-setup') contextual.push({ key: 'Enter', label: 'browse' });
+    else if (automaticRowBoundary(view)) contextual.push({ key: 'Enter', label: 'review layout' });
     else if (decoration === 'preset') contextual.push({ key: '←→/Enter', label: 'switch preset', short: 'adjust' });
     else {
       if (decoration !== 'custom') contextual.push({ key: '←→', label: 'adjust', optional: 8 });
@@ -281,9 +312,7 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
     {key: keys.hint(context,'redo'),label:'redo',optional:2}, ...(!retry ? [{key: keys.hint(context,'history'),label:'changes',optional:3}] : []),
     { key: keys.hint(context, 'preview-scenario', 'preview-width', ...(next.length ? [] : ['preview-row'] as const)), label: 'preview', optional: 0 },
   ];
-  if (!e.detail) tools.push({ key: keys.hint(context, 'quick-setup'), label: 'quick setup', optional: 0 });
-  const notice = view.localized?.message;
-  if (retry || e.profileDecision || notice && notice.fallback === view.message && (notice.key === 'shortcuts.native-preset-applied' || notice.key === 'shortcuts.host-preferences-pending')) {
+  if (retry || e.profileDecision || noticeShortcuts(view).length) {
     // A clipped notice leaves its save, discard and apply instructions to the footer.
     // Drop navigation before shortening those action labels on small panes.
     for (const hint of contextual) {
@@ -337,7 +366,7 @@ export function editorLayout(view: View, columns: number, rows: number) {
     footer = shortcutRows(bounded, columns);
   }
   const componentPage = !!e && (e.explanation !== null || e.guidanceScroll !== null || e.colors?.key.startsWith('item:'));
-  const layout = dimensions(columns, rows, footer.length + retainedRows, fullBody, !fullBody && !componentPage);
+  const layout = dimensions(columns, rows, footer.length + retainedRows, fullBody, !fullBody && !componentPage && !e?.quick);
   const hostRows = hostField ? Math.min(3, layout.bodyRows - 1) : 0;
   return { ...layout, footerRows: footer.length, footer, hostRows, retainedTarget, ...(hostRows && {
     formHeight: layout.bodyRows - hostRows,

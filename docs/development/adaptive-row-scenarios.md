@@ -8,25 +8,25 @@ This page describes adaptive indicator fitting, continuous row backgrounds and t
 
 Display schema 17 adds `presentation=adaptive` and optional `powerline.row_background_gradient`; the editor protocol carries the corresponding descriptors. Portable/profile envelopes remain version 1. Old files normalize in memory without writes; neither feature is enabled by reading old data. Earlier schemas reject the new options. Explicit writes retain revision checks, locks, backups and atomic publication.
 
-Adaptive indicators retain structured percentages and used/remaining phrases. Fixed rows shorten eligible built-in labels, reduce bars to four cells, then use numeric presentation before existing priority omission. Lower-priority indicators degrade first within each stage. Custom labels and icons remain whole. A numeric representation that cannot fit is omitted. `max_width`, groups and both scopes use this rule. Automatic layout retains ordinary wrapping and adapts only units wider than a complete row. Diagnosis and sample explanations record the same adaptation transitions for an item's own width bound; complete omission is reported as `width_omitted` rather than empty data.
+Adaptive indicators retain structured percentages and used/remaining phrases. Fixed rows shorten eligible built-in labels, reduce bars to four cells, then use numeric presentation before existing priority omission. Lower-priority indicators adapt first within each stage. With labels enabled, adaptive quotas retain the localized short window name through numeric fallback and drop the whole metric if it cannot fit. Custom labels and icons remain whole, and explicit label hiding still applies. `max_width`, groups and both scopes use this rule. Automatic layout retains ordinary wrapping and adapts only units wider than a complete row. Diagnosis and sample explanations record the same adaptation transitions for an item's own width bound and report complete omission as `width_omitted`.
 
 The row gradient is opt-in and only active in colored Powerline output. Existing `color_mode=continuous` retains palette-sequence meaning. Final bodies are painted after visibility, fitting, grouping and wrapping. Shared-background groups form one block. Explicit component/primary backgrounds and independent background gradients override the row gradient and break its run. Spacers break runs; alignment padding remains uncolored and consumes no gradient cells. Aligned units retain body metadata until the complete row is painted. Separators and caps use actual edge colors. Warning foregrounds retain priority and contrast protection; links and complete graphemes survive.
 
 ## Display scenarios
 
-Five new stable identities extend the original nine choices to fourteen:
+The following five schemes exercise adaptive indicators and continuous backgrounds. For all fourteen entries in display order, see the [scheme catalog](../SCHEMES.md).
 
 | ID | Display intent |
 | --- | --- |
 | `powerline-daily` | Ocean daily work, continuous background and adaptive context |
 | `agent-workbench` | Slate task/activity groups and agent rows |
 | `quota-cost` | Ember quota/reset alignment, grouped context/spend and cost rate |
-| `narrow-terminal` | Compact ASCII presentation, ordinary wrapping and four-cell adaptive bars |
+| `narrow-terminal` | Compact separators, ordinary wrapping and four-cell adaptive bars |
 | `light-readable` | Light theme, pale continuous background and protected risk colors |
 
-Core definitions drive setup, both editors, CLI and [portable examples](../../examples/schemes/). Selection previews a candidate; acceptance is one draft-history transition. Current display language and subagent enablement are retained. No scenario installs tools, imports credentials, binds local sources or enables collection. Missing observations remain missing. Existing three complete schemes retain their identities and rendering choices.
+Core definitions drive setup, both editors, CLI and [portable examples](../../examples/schemes/). Highlighting previews a candidate. Accepting a changed candidate is one draft-history transition. The candidate retains display language and subagent enablement. Expanding a scheme leaves installation, credentials, source bindings and collection choices alone. Missing observations follow each component's unavailable-data rules.
 
-[Installed-renderer samples](../images/adaptive-row-scenarios/README.md) show all five scenes. The narrow scene uses compact ASCII identifiers without additional labels, keeping the actual directory value visible at 40 columns; the four-cell adaptive bar still retains its complete percentage and remaining meaning.
+The [adaptive-scenario gallery](../images/adaptive-row-scenarios/README.md) shows these five scenes as rendered by the original installed artifact. Use the [current Quick setup workflow](../SCHEMES.md#editor-quick-setup) to compare current samples at the same width and with the same observations.
 
 ## Native presentation and localization
 

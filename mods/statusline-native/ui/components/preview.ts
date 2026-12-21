@@ -41,7 +41,8 @@ export function previewText(ui: ClientElements, text: string, width: number, bac
   return previewLine(ui, [{ text, bold: false, foreground: null, background: null }], width, background);
 }
 
-export function previewAppearance(display: Draft['display'], background: PreviewBackground, language: Language): string[] {
-  return [display.use_colors ? t('native.preview.palette', language, { palette: display.palette }) : t('ui.drawing.colors_off', language),
+export function previewAppearance(display: Draft['display'], background: PreviewBackground, language: Language, localizedPalette = false): string[] {
+  const palette = localizedPalette ? t('values.' + display.palette, language) : display.palette;
+  return [display.use_colors ? t('native.preview.palette', language, { palette }) : t('ui.drawing.colors_off', language),
     t('preview.appearance.background', language, { background: t('values.' + background, language) })];
 }

@@ -116,9 +116,8 @@ export class Editor {
   groupManager: GroupManager | null = null;
   alignmentManager: AlignmentManager | null = null;
   compositionError: LocalizedText = text('composition.invalid');
-  preset = 'minimal';
   transferPaths = { import: 'statusline.json', export: 'statusline-draft.json' };
-  pendingTransfer: 'import' | 'export' | 'preset' | null = null;
+  pendingTransfer: 'import' | 'export' | null = null;
   setting = 'colors';
   activeNumeric: NumericField | null = null;
   selected: Record<Scope, string>;

@@ -27,7 +27,7 @@ test('native Quick setup Save as preserves the original dirty draft',async()=>{
     const e=new Editor(description(),readResult());e.draft.display.use_colors=false;
     const original=JSON.stringify(e.draft);e.quick=openQuick(e.draft,'daily-development');
     const candidate=JSON.parse(JSON.stringify(e.draft));candidate.display.theme='terminal';
-    receivePreset(e.quick,candidate);controlQuick(e,'end');controlQuick(e,'return');controlQuick(e,'down');controlQuick(e,'down');
+    receivePreset(e.quick,candidate);controlQuick(e,'return');controlQuick(e,'down');controlQuick(e,'down');
     expect(controlQuick(e,'return')).toBe('profiles');
     await performProfileAction(e,{request:async()=>({version:1,revision:'1'.repeat(64),profiles:[],bindings:[]}) as never});
     expect(e.profiles?.page).toBe('form');expect(e.profiles?.candidate?.theme).toBe('terminal');

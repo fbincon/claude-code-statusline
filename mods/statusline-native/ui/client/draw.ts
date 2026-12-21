@@ -9,12 +9,12 @@ import { alignmentsView } from '../../lib/editor/alignment-manager.ts';
 import { groupsTitle, groupsView } from '../../lib/editor/group-manager.ts';
 import { sourcesTitle, sourcesView } from '../../lib/editor/source-manager.ts';
 import { compactLayoutField, componentDetailPage, componentDetailPending, layoutTargetCaption } from '../../lib/editor/component-detail.ts';
-import { quickHeading, quickNextHelp, quickView } from '../../lib/editor/quick-setup.ts';
+import { quickContext, quickHeading, quickView } from '../../lib/editor/quick-setup.ts';
 import { inputView, textInput } from '../../lib/editor/text-input.ts';
 import type { ClientElements, RenderElement, TextProps } from 'claude-code';
 import type { View } from '../../lib/session.ts';
 import { preferenceForKey } from '../../lib/preferences.ts';
-import { pendingCloseParts } from '../../lib/client/draft-context.ts';
+import { draftContextLine, pendingCloseParts } from '../../lib/client/draft-context.ts';
 import { settingRows, shortcutContext } from '../../lib/client/settings.ts';
 import { catalogEmptyLine, formWindow, pageWindow, searchMatchSummary } from '../../lib/editor/navigation.ts';
 import { clip, column, displayWidth, contentColumns, editorBodySizeLines, headerColumns, MIN_COLUMNS, MIN_ROWS } from '../layout.ts';
@@ -26,7 +26,7 @@ import { editorLine, inputSpans, shortcuts, spanLine } from '../components/short
 import type { TextSpan } from '../components/shortcuts.ts';
 import { t, renderMessage } from '../../lib/i18n/index.ts';
 import { viewMessage, preferenceResult } from '../../lib/i18n/messages.ts';
-import { settingPresentation, preferenceLabel } from '../../lib/i18n/presentation.ts';
+import { settingPresentation, preferenceLabel, noticeShortcuts } from '../../lib/i18n/presentation.ts';
 import { itemSpans } from '../components/catalog.ts';
 import { catalogMarker, compactInstanceName, instanceName } from '../../lib/editor/instances.ts';
 import type { ItemDetailRow } from '../../lib/editor/item-detail.ts';
@@ -134,10 +134,9 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
   const selectedPreference = preferenceForKey(view.preferences, e.setting);
   const pickerNotice = !view.input && !e.detail && !e.changeReview ? e.picker?.notice : null;
   const message = view.localized?.message;
-  const messageBindings = message?.fallback === view.message && message.key === 'shortcuts.native-preset-applied' ? ['save', 'close']
-    : message?.fallback === view.message && message.key === 'shortcuts.host-preferences-pending' ? ['apply', 'finish', 'close'] : [];
+  const messageBindings = noticeShortcuts(view);
   const editorMessage = messageBindings.length && message
-    ? hintLine(message.key, language, Object.fromEntries(messageBindings.map(key => [key, String(message.params[key])])))
+    ? hintLine(message.key, language, Object.fromEntries(messageBindings.map(key => [key, String(message.params[key])])), message.params)
     : message && message.fallback === view.message && isColorResult(message.key)
       ? (!view.input && colorResultNotice(e, message.key, shortcutContext(view), language)) || ''
       : message?.key === 'editor.readback_project_changed' && message.fallback === view.message && !e.profileDecision
@@ -217,10 +216,16 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
       : ui.Box({ height: 1, flexShrink: 0, children: [] })));
     if (page.summary && layout.bodyRows > 1) content.push(line(page.summary, itemDetailStyles.note));
   } else if (e.quick) {
-    title = (layout.bodyRows < 3 && quickHeading(e.quick, language, titleColumns)) || tr('quick.title') + ' · ' + tr('quick.' + e.quick.step);
-    if (e.quick.step === 'appearance' && (!notice || notice === editorMessage && message?.fallback === view.message && message?.key === 'quick.preset-ready'))
-      notice = quickNextHelp(language);
-    content.push(...quickView(e.quick,language,inner,layout.bodyRows,e.baseline.configuration?.shared_projects).map(row=>line(row,rowStyle(row.selected))));
+    const quick = e.quick;
+    const label = columns < 48 && quick.step === 'scenario'
+      ? quick.compare ? 'preview.subject.opening-draft.short' : quick.load === 'ready' ? 'quick.only'
+        : quick.load === 'pending' ? 'quick.wait' : 'quick.failed'
+      : 'quick.' + quick.step;
+    title = (layout.bodyRows < 3 && quickHeading(quick, language, titleColumns)) || tr('quick.title') + ' · ' + tr(label);
+    if (columns < 64) notice ||= draftContextLine(view, columns);
+    content.push(...quickView(quick, language, inner, layout.bodyRows,
+      quickContext(e, language, 'native')).map(row => line(row, row.kind === 'heading'
+        ? { ...styles.accent, bold: true } : rowStyle(row.selected, row.kind !== 'detail'))));
   } else if (e.review) {
     const review = e.review;
     const metadata = importReviewHeading(review, language, inner);
@@ -286,7 +291,8 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
         }));
         continue;
       }
-      const field = compactLayoutField(e, row.key, language, labelWidth - 1) ?? row.label;
+      const field = row.key === 'quick-setup' && displayWidth(row.label) >= labelWidth ? tr('quick.title')
+        : compactLayoutField(e, row.key, language, labelWidth - 1) ?? row.label;
       const label = `${e.setting === row.key ? '›' : ' '} ${column(field + ':', labelWidth)}`;
       const valueWidth = Math.max(1, inner - displayWidth(label + ' '));
       const valueSpans = editing ? inputSpans(inputDisplay(valueWidth), valueWidth)
@@ -357,12 +363,13 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
   const diagnostic = diagnosisOutput(e.diagnosis, language, columns - 5, layout.previewRows);
   const previewRequest = editorPreview(e, inner);
   const { display } = previewRequest.draft;
-  const sample = diagnostic ?? samplePreview(e, display, view.preview, language, { busy: view.previewBusy, error: viewMessage(view, 'previewError') });
+  const previewStatus = { busy: view.previewBusy, error: viewMessage(view, 'previewError') };
+  const sample = diagnostic ?? samplePreview(e, display, view.preview, language, previewStatus);
   const overflow = !diagnostic && layout.previewRows > 1 && sample.rows.length > layout.previewRows;
   const next = !diagnostic && !view.input && !view.busy && sample.rows.length
     ? previewRowHint(e, view.preview, language, shortcutContext(view)) : '';
   const caption = diagnostic?.title ?? previewCaption(previewRequest, language, titleColumns,
-    [overflow ? '' : next, ...previewAppearance(display, background, language)]);
+    [overflow ? '' : next, ...previewAppearance(display, background, language, !!e.quick)]);
   const shown = sample.rows.slice(0, overflow ? layout.previewRows - 1 : layout.previewRows);
   const preview: RenderElement[] = shown.map((row) => previewLine(ui, row, inner, background));
   if (overflow) {
@@ -370,7 +377,12 @@ export function draw(ui: ClientElements, view: View, columns: number, rows: numb
     preview.push(previewText(ui, next ? next + ' · ' + more : more, inner, background));
   }
   if (!sample.rows.length) preview.push(previewText(ui, sample.empty, inner, background));
-  else if (next && !overflow && preview.length < layout.previewRows && !caption.includes(next)) {
+  else if (e.quick && layout.previewRows === 3 && columns >= 96 && sample.rows.length === 1) {
+    const scope = e.quick.previewScope === 'main' ? 'subagent' : 'main';
+    const other = samplePreview(e, display, view.preview, language, { ...previewStatus, scope });
+    preview.push(previewText(ui, tr('preview.scope.' + scope), inner, background));
+    preview.push(other.rows[0] ? previewLine(ui, other.rows[0], inner, background) : previewText(ui, other.empty, inner, background));
+  } else if (next && !overflow && preview.length < layout.previewRows && !caption.includes(next)) {
     preview.push(previewText(ui, next, inner, background));
   }
   while (preview.length < layout.previewRows) preview.push(previewText(ui, '', inner, background));

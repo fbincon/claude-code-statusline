@@ -667,13 +667,30 @@ test('installed setup checks, previews, cancels, saves and integrates in a real 
         } else {
             const pty=openPty(config,100,30,installed.env,'en',{executable:installed.node,args:[driver,installed.modules,'setup-console',config],cwd:installed.directory});
             try {
+                const press = async (keys: string, label: string) => {
+                    pty.send(keys);
+                    await pty.wait(output => strip(output.slice(output.lastIndexOf('\x1b[H'))).includes(t(label, 'en')));
+                };
                 await pty.wait(text=>text.includes('Environment and configuration checks'));
                 if(choice==='cancel') pty.send('\x1b');
                 else {
-                    pty.send('\r');await pty.wait(text=>text.includes('2. Choose a display'));
-                    pty.send('\r');await pty.wait(text=>text.includes('Daily development'));
-                    pty.send('\r');await pty.wait(text=>text.includes('Statusline theme'));
-                    pty.send('\x1b[F\r');await pty.wait(text=>text.includes('4. Review before applying'));
+                    const files = fs.readdirSync(config).sort().map(name => {
+                        const path = join(config, name);
+                        return [name, fs.readFileSync(path), fs.statSync(path).mode] as const;
+                    });
+                    await press('\r', 'setup.choice');
+                    await press('\r', 'preview.subject.preset');
+                    await press('a', 'fields.global.theme.label');
+                    await press('\x7f', 'quick.scenario');
+                    await press('c', 'preview.subject.opening-draft');
+                    await press('c', 'preview.subject.preset');
+                    await press('\r', 'setup.review');
+                    assert.deepEqual(fs.readdirSync(config).sort(), files.map(([name]) => name));
+                    for (const [name, bytes, mode] of files) {
+                        const path = join(config, name);
+                        assert.deepEqual(fs.readFileSync(path), bytes);
+                        assert.equal(fs.statSync(path).mode, mode);
+                    }
                     pty.send((choice==='save'?'\x1b[B':'')+'\r');
                 }
                 await pty.exited();assert.equal(pty.child.exitCode,0,pty.captured().toString('utf8').slice(-3000));

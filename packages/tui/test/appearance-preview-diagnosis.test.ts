@@ -5,6 +5,7 @@ import { LANGUAGES, t, text } from '@fbincon/statusline-core/i18n/messages';
 import type { DiagnoseResult } from '@fbincon/statusline-core/contracts/ui';
 import { BackendError } from '@fbincon/statusline-core/editor/backend';
 import { openColors, colorsKey, colorDraft } from '@fbincon/statusline-core/editor/color-manager';
+import { receivePreset } from '@fbincon/statusline-core/editor/quick-setup';
 import { openDiagnosis, diagnosisKey, diagnosisRequest, receiveDiagnosis, diagnosisControls, diagnosisOutput } from '@fbincon/statusline-core/editor/diagnosis-view';
 import { THEME_IDS } from '@fbincon/statusline-core/editor/themes';
 import { SetupState } from '@fbincon/statusline-core/editor/setup';
@@ -200,6 +201,8 @@ test('sample preview positions follow scope and workflow, while empty states fol
         assert(screen().includes('agent A'));
         state.key({ key: 'p', ctrl: true }, 64, 18);
         assert(editor.quick);
+        assert(!screen().includes('main A') && !screen().includes('agent A'));
+        receivePreset(editor.quick, editor.draft);
         assert(screen().includes('main A'));
         state.key({ key: 'g', ctrl: true }, 64, 18);
         assert.equal(JSON.stringify(editor.draft), before);

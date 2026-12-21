@@ -69,12 +69,17 @@ test('Native compact Quick setup, groups and layout show the action for the sele
     const candidate = structuredClone(e.draft);
     candidate.display.subagents.enabled = false;
     receivePreset(quick, candidate);
-    expect(screen()).toContain(t('quick.next', language));
+    expect(screen()).toContain(t('presets.agent-focus', language));
+    expect(screen()).toContain('PgUp/PgDn');
     for (let index = 0; index < 20; index++) key('pagedown');
     const last = screen();
     key('pageup');
     expect(screen() === last).toBe(false);
+    key('a');
+    expect(quick.step).toBe('appearance');
     key('end'); key('return');
+    expect(quick.step).toBe('scenario');
+    key('return');
     expect(quick.step).toBe('review');
     key('g', true);
 
@@ -106,6 +111,45 @@ test('Native compact Quick setup, groups and layout show the action for the sele
     key('g', true);
     expect(e.draft.display.layout.mode).toBe('explicit');
   }
+});
+
+test('the minimum quick preview keeps scope and cell budget during comparison in every language', () => {
+  for (const language of LANGUAGES) {
+    const state = view(), e = state.editor = new Editor(description(), readResult());
+    state.language = language;
+    const quick = e.quick = openQuick(e.draft);
+    receivePreset(quick, e.draft);
+    handleKey(state, { key: 'c' }, 32, 12);
+    expect(quick.compare).toBe(true);
+    for (const scope of ['main','subagent'] as const) {
+      if (scope === 'subagent') handleKey(state, { key: 'tab' }, 32, 12);
+      expect(quick.previewScope).toBe(scope);
+      const output = render(draw(elements, state, 32, 12) as unknown as Node);
+      const header = output.find(row => row.includes('32c')) ?? '';
+      expect(header).toContain(t('preview.scope.' + scope + '.short', language));
+      expect(displayWidth(header) <= 32).toBe(true);
+    }
+  }
+});
+
+test('the wide quick preview fits a labelled sample of the other scope when there is space', () => {
+  const state = view(), e = state.editor!;
+  const quick = e.quick = openQuick(e.draft);
+  receivePreset(quick, e.draft);
+  state.preview = {
+    ...sample('project sample'),
+    subagents: sample('agent sample').main,
+  } as View['preview'];
+  const preview = (columns: number, rows: number) =>
+    render(keyedRegion(draw(elements, state, columns, rows) as unknown as Node, 'preview-region')).join('\n');
+  expect(preview(120, 32)).toContain(t('preview.scope.subagent', 'en'));
+  expect(preview(120, 32)).toContain('project sample');
+  expect(preview(120, 32)).toContain('agent sample');
+  expect(preview(32, 12)).not.toContain('agent sample');
+  handleKey(state, { key: 'tab' }, 32, 12);
+  expect(preview(32, 12)).toContain('agent sample');
+  state.language = 'zh-CN';
+  expect(preview(120, 32)).toContain(t('native.preview.palette', 'zh-CN', { palette: t('values.default', 'zh-CN') }));
 });
 
 test('all editor pages fit the viewport and frame titles stay on its top edge', () => {
@@ -373,7 +417,7 @@ test('the theme accent heading and footer keep page controls ordered and out of 
       : page === 'settings' ? ['Tab', '↑↓', '←→', 'Enter', 'H', 'R']
       : page === 'detail' ? ['Tab', '↑↓', '←→', 'Enter', 'Ctrl+G'] : ['Tab', '↑↓', '←→', 'Enter'];
     expect(groups[1]!.map((hint) => hint.key)).toEqual(expected);
-    expect(groups[2]!.some((hint) => hint.key === 'Ctrl+P')).toBe(page !== 'detail');
+    expect(groups[0]!.some((hint) => hint.key === 'Ctrl+P')).toBe(page !== 'detail');
     expect(groups.flat().every((hint) => hint.label === hint.label.toLowerCase())).toBe(true);
     const tree = draw(elements, state, 120, 30) as unknown as Node;
     const heading = (tree.children[0] as Node).children[0] as Node;
@@ -389,6 +433,19 @@ test('the theme accent heading and footer keep page controls ordered and out of 
     expect(text(footer)).toContain('S save and continue');
     expect(text(footer)).toContain('F save and exit');
     expect(text(footer)).toContain('Esc focus');
+  }
+});
+
+test('discoverable Quick setup leaves the Add and item format keys legible at minimum size', () => {
+  for (const language of ['en','zh-CN'] as const) {
+    const state = view();
+    state.language = language;
+    const screen = (columns: number, rows: number) =>
+      render(draw(elements, state, columns, rows) as unknown as Node).join('\n');
+    const home = screen(32, 12);
+    expect(home).toContain('A ' + t('ui.hints.add', language));
+    expect(home).toContain('Ctrl+E');
+    expect(screen(120, 32)).toContain('Ctrl+P');
   }
 });
 
@@ -604,7 +661,7 @@ test('32×12 keeps save, finish, close and separate apply legible when a preset 
     for (const advanced of [false, true]) {
       e.advanced = advanced;
       const message = advanced ? localizedText('shortcuts.host-preferences-pending', { apply: 'Ctrl+A', finish: 'Ctrl+Q', close: 'Ctrl+S' })
-        : localizedText('shortcuts.native-preset-applied', { save: 'Q', close: 'Ctrl+S' });
+        : localizedText('preset.staged', { preset: localizedText('presets.daily-development'), save: 'Q' });
       setMessage(state, 'message', message);
       const screen = render(draw(elements, state, 32, 12) as unknown as Node).join('\n');
       expect(screen).toContain('Q ' + t('ui.hints.save', language));

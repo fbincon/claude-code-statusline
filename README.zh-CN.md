@@ -93,7 +93,7 @@ Windows 使用 `claude-statusline.cmd`，或用 Node 调用安装后的 JavaScri
 | `/statusline-config` | 使用 Claude 问答向导，或在本地执行受支持的带参数命令 | [问答向导](docs/USER_GUIDE.zh-CN.md#statusline-config-问答向导) |
 | `claude-statusline config ...` | 检查设置或通过脚本指定准确值 | [CLI 配置配方](docs/USER_GUIDE.zh-CN.md#常用配置配方) |
 
-在会话内编辑器使用键盘前，先单击 Client 区域。在任一编辑器按 **Ctrl+P** 打开快速配置，选择方案并预览草稿。保存会将草稿应用到当前显示的用户、方案或项目。[快速配置](docs/USER_GUIDE.zh-CN.md#快速配置文本编辑与说明) · [全部方案](docs/SCHEMES.zh-CN.md)。
+在会话内编辑器使用键盘前，先单击 Client 区域。在任一编辑器按 **Ctrl+P** 打开快速配置，按用途浏览并预览高亮方案。查看改动后可保存到当前显示的目标。[快速配置](docs/USER_GUIDE.zh-CN.md#快速配置文本编辑与说明) · [全部方案](docs/SCHEMES.zh-CN.md)。
 
 ### 语言设置
 

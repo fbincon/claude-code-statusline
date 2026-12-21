@@ -6,7 +6,6 @@ import { previewWidth } from '@fbincon/statusline-core/editor/preview-settings';
 import { editorPreview } from '@fbincon/statusline-core/editor/preview-view';
 import type { ExplanationView } from '@fbincon/statusline-core/editor/explanation';
 import { performSourceAction, closeSources, closeSourceDraft } from '@fbincon/statusline-core/editor/source-manager';
-import { expandPresetDraft, receivePreset } from '@fbincon/statusline-core/editor/quick-setup';
 import { chooseProfileSaveTarget, performProfileAction } from '@fbincon/statusline-core/editor/profile-manager';
 import type { Operation, ResultFor, PackageControl } from '@fbincon/statusline-core/contracts/ui';
 import { createReview } from '@fbincon/statusline-core/editor/import-review';
@@ -24,6 +23,7 @@ import { colorCapability } from '@fbincon/statusline-platform/terminal/capabilit
 import { ForegroundRefresh, type RefreshTarget } from './foreground-refresh.js';
 import { managerRefresh, manualManagerRefresh } from './manager-refresh.js';
 import { packageRefresh, taskRefresh } from './report-refresh.js';
+import { QuickPreviewReader } from './quick-preview.js';
 import type { ObserveOperation } from './observation-backend.js';
 export type { ObserveOperation } from './observation-backend.js';
 export interface Backend {
@@ -49,7 +49,10 @@ export class Session {
     private previewKey = '';
     private explanationKey = '';
     private observedExplanation: { view: ExplanationView; key: string } | null = null;
-    constructor(public readonly state: State, public readonly backend: Backend, public readonly guard: () => void = () => { }, public languageOverride?: Language) { }
+    private readonly quickPreview: QuickPreviewReader;
+    constructor(public readonly state: State, public readonly backend: Backend, public readonly guard: () => void = () => { }, public languageOverride?: Language) {
+        this.quickPreview = new QuickPreviewReader(state, backend, localFailure);
+    }
     static async open(backend: Backend, language?: Language, guard?: () => void, languageOverride?: Language): Promise<Session> {
         const description = await backend.request('describe'), current = await backend.request('read'), preference = await backend.request('read_ui_preferences');
         if (description.backend_version !== current.backend_version)
@@ -65,6 +68,12 @@ export class Session {
     }
     async preview(columns: number, rows: number): Promise<void> {
         const state = this.state, e = state.editor;
+        if (e.quick) {
+            this.previewKey = '';
+            await this.quickPreview.read(columns, rows);
+            return;
+        }
+        this.quickPreview.close();
         if (e.diagnosis || e.taskViewer || e.packages || e.shortcuts.panel) return;
         const { draft, scenario, width } = editorPreview(e, dimensions(columns, rows).preview.innerWidth);
         const view = e.explanation;
@@ -219,18 +228,7 @@ export class Session {
             else if (effect === 'transfer') {
                 const action = e.pendingTransfer;
                 e.pendingTransfer = null;
-                if (action === 'preset') {
-                    const quick = e.quick;
-                    const result = await this.backend.request('preset', { draft: copyDraft(quick?.base ?? e.draft), preset: quick?.preset ?? e.preset });
-                    if (e.quick !== quick) return null;
-                    if (quick) {
-                        receivePreset(quick, result.draft);
-                        state.notice('');
-                    } else {
-                        state.notice(expandPresetDraft(e, result.draft, () => e.shortcuts.hint(state.shortcutContext, 'save')));
-                    }
-                }
-                else if (action === 'import') {
+                if (action === 'import') {
                     const draft = copyDraft(e.draft);
                     const path = e.transferPaths.import;
                     const result = await this.backend.request('review_import', { draft, path });
@@ -246,7 +244,7 @@ export class Session {
                     state.notice(text('ui.session.exported_current_draft_may_be_unsaved', { value0: result.path }));
                 }
             }
-            if (!refresh || !e.explanation) await this.preview(columns, rows);
+            if (!refresh || !e.explanation && !e.quick) await this.preview(columns, rows);
         }
         catch (error) {
             if (transferInput && !hasTransferInput()) return null;
@@ -299,8 +297,11 @@ export class Session {
             throw error;
         }
         const saved = result.changed && sharedHostSaved(before, result);
-        const value = outcome(result.changed ? 'updated' : 'already-current', this.state.language, 0,
-            saved ? renderMessage(saved, this.state.language) : undefined);
+        const language = this.state.language;
+        const value = outcome(result.changed ? 'updated' : 'already-current', language, 0,
+            saved ? renderMessage(saved, language) : undefined);
+        if (!saved && result.configuration)
+            value.message += ' · ' + (result.configuration.profile_name ?? t('profiles.user', language));
         if (result.backup_dir)
             value.message += t('ui.session.backup', this.state.language, { backup_dir: result.backup_dir });
         return value;
@@ -308,7 +309,7 @@ export class Session {
     async run(options: TerminalOptions = {}, colors?: number): Promise<Outcome> {
         const output = options.output ?? process.stdout;
         let selectedColors = colors ?? 16;
-        await this.preview(output.columns || 80, output.rows || 24);
+        if (!this.state.editor.quick) await this.preview(output.columns || 80, output.rows || 24);
         const refresh = new ForegroundRefresh(
             () => this.refreshTarget(output.columns || 80, output.rows || 24), options.now,
         );
@@ -318,11 +319,15 @@ export class Session {
                 ready: capability => { selectedColors = colors ?? capability.colors; },
                 draw: (columns, rows) => ansiFrame(frame(this.state, columns, rows), selectedColors),
                 observe: (submit, columns, rows) => {
+                    if (this.state.editor.quick) {
+                        this.previewKey = '';
+                        this.quickPreview.observe(submit, () => [output.columns || 80, output.rows || 24]);
+                    } else this.quickPreview.close();
                     this.observeExplanation(submit, columns, rows);
                     refresh.bind(submit);
                     refresh.tick();
                 },
-                closing: () => { this.observedExplanation = null; refresh.close(); },
+                closing: () => { this.observedExplanation = null; this.quickPreview.close(); refresh.close(); },
                 key: async (key, columns, rows, redraw) => {
                     const action=await this.key(key,columns,rows,refresh,redraw);
                     if(action!=='save') return action;

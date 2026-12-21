@@ -74,7 +74,7 @@ Check setup's integration result, **restart Claude Code in a trusted terminal**,
 claude-statusline doctor
 ```
 
-For later display changes, open `/statusline-configure-native` in Claude or run `claude-statusline configure` in a terminal. Press Ctrl+P to choose a scheme or preset, inspect the sample preview, then Save. See [editor operations](EDITORS.md).
+For later display changes, open `/statusline-configure-native` in Claude or run `claude-statusline configure` in a terminal. Press Ctrl+P to browse built-in schemes. Highlight a scheme to see its sample, then press Enter to review and choose how to save. See [editor operations](EDITORS.md).
 
 [First-use setup](SETUP.md) covers TTY conditions, dry runs, separate commits and recovery. For offline installation, direct `install` or existing integration conflicts, see [installation and integration](#installation-and-integration).
 
@@ -457,7 +457,7 @@ claude-statusline config set number-format grouped
 claude-statusline config set threshold-colors on
 ```
 
-Risk colors default off, with warning 70% and critical 90%. Colors use actual utilization even when an allowance displays remaining balance. Missing observations stay unavailable, zero remains zero, and expired allowance/reset data is suppressed. Preset fields become normal editable configuration; colors, palette, directory/separator style, refresh and current subagent enablement are retained.
+Risk colors default off, with warning 70% and critical 90%. Colors use actual utilization even when an allowance displays remaining balance. Missing observations stay unavailable, zero remains zero, and expired allowance/reset data is suppressed.
 
 ### Explicit layout and subagent visibility
 
@@ -479,11 +479,9 @@ With a positive limit, the AgentRow Mod gives eligible top-level tasks priority 
 
 ### Presets and portable configuration
 
-The six original presets and their layouts are summarized in [original presets](SCHEMES.md#original-presets). The [eight complete schemes](SCHEMES.md) also set global appearance. Both expand into editable configuration; optional data may remain unavailable.
+The [scheme catalog](SCHEMES.md) lists the eight complete schemes and the six original presets. Both rebuild display components, layouts and individual overrides. Each assigns priorities to keep the information most useful for its purpose. Complete schemes also set global appearance. The original presets keep the current theme, colors, palette, directory and separator settings.
 
-Presets change display drafts, not collector enablement. They preserve output/interface language and host settings, rebuild item overrides, and remain editable before saving.
-
-Presets minimal/developer/monitoring/multi-agent expand to editable drafts. They use short models and compact numbers, preserve colors/palette/directory style and refresh options, and rebuild item overrides with descending priorities in preset order. `--dry-run` prints a validated draft without saving. Imports accept portable envelopes or compatible display-only files; display-only files retain current refresh options.
+All presets retain output language, interface language, host settings and collector choices. You can edit the resulting display before saving. `--dry-run` prints a validated draft. Imports accept portable envelopes and compatible display-only files. Display-only files retain the current refresh options.
 
 Real `config preset` and `config import` writes save host settings as part of the draft, so they require this tool to own the installed status line; run `claude-statusline install` first. `--dry-run` variants and `config export` do not require ownership.
 
@@ -521,7 +519,7 @@ Claude preferences are applied separately in Client Settings. Display Save/Finis
 
 ### Quick setup
 
-In `/statusline-configure-native` or `claude-statusline configure`, choose **Settings → Quick setup**. The [scheme guide](SCHEMES.md#editor-quick-setup) covers choosing, previewing, saving and cancelling a candidate.
+In `/statusline-configure-native` or `claude-statusline configure`, choose **Built-in presets · Quick setup** in Settings or press the default **Ctrl+P**. The preview follows the highlighted scheme. You can compare it with the opening draft before choosing a save action. See [Quick setup](SCHEMES.md#editor-quick-setup).
 
 ### Text input
 

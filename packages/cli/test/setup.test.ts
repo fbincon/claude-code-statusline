@@ -6,12 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
-import { applyPreset, COMPLETE_SCHEMES } from '@fbincon/statusline-core/config/presets';
+import { applyPreset, ROWS } from '@fbincon/statusline-core/config/presets';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { t as translated } from '@fbincon/statusline-core/i18n/messages';
-import { samplePreviewData, SampleRenderState, SAMPLE_NOW } from '@fbincon/statusline-core/rendering/preview';
+import { previewRows, samplePreviewData, SampleRenderState, SAMPLE_NOW } from '@fbincon/statusline-core/rendering/preview';
 import { configuredRows } from '@fbincon/statusline-core/rendering/items';
-import { renderPayload } from '@fbincon/statusline-core/rendering/subagents';
+import { previewRows as agentPreview, renderPayload } from '@fbincon/statusline-core/rendering/subagents';
 import { displayWidth, strip } from '@fbincon/statusline-core/rendering/layout';
 import { baseEnvironment, presentation } from '../src/rendering/environment.js';
 import { installContext } from '../src/integration/install.js';
@@ -193,27 +193,118 @@ test('a pending transaction blocks setup without recovery writes; explicit recov
     recover(f.context);
     const next=inspectSetup(f.context);assert(next.canSave);assert.equal(applySetup(f.context,next,next.draft!,false).error,null);
 });
-test('all schemes render at 40/80/120 columns in six languages; unavailable quota and failed agents remain truthful', async () => {
-    for(const language of LANGUAGES) {
-        const env=baseEnvironment(await presentation(language),{now:()=>SAMPLE_NOW,home:'/sample'});
-        for(const name of COMPLETE_SCHEMES) for(const width of [40,80,120]) {
-            const scheme=applyPreset(defaultDisplay(),name,()=> 'new');scheme.statusline_language=language;
-            const data=samplePreviewData('/sample');
-            for(const separator of ['compact','powerline'] as const) {
-                scheme.separator_style=separator;
-                for(const line of configuredRows(data,scheme,width,env,(...args)=>new SampleRenderState(...args))) assert(displayWidth(line)<=width);
+const sampleHome = '/sample';
+test('all 14 presets fit their actual layout and agent rows under the registered output languages', async () => {
+    for (const language of LANGUAGES) {
+        const env = baseEnvironment(await presentation(language), { now: () => SAMPLE_NOW, home: sampleHome });
+        for (const id of Object.keys(ROWS)) {
+            const scheme = applyPreset({ ...defaultDisplay(), statusline_language: language }, id, () => 'compact-input');
+            const check = (lines: readonly string[], width: number, state: string) => {
+                for (const line of lines) assert(displayWidth(line) <= width && !line.includes('\uFFFD'),
+                    `${id}/${language}/${width}/${state}: ${strip(line)}`);
+            };
+            for (const width of [40, 80, 120]) {
+                for (const separator_style of new Set([scheme.separator_style, 'compact', 'powerline'] as const)) {
+                    const draft = { ...scheme, separator_style };
+                    check(previewRows(draft, width, env, sampleHome), width, separator_style);
+                    check(agentPreview(draft, width, env), width, separator_style);
+                }
             }
-            if(name==='quota-watch') {
-                data.rate_limits={};const lines=configuredRows(data,scheme,width,env,(...args)=>new SampleRenderState(...args));
-                data.rate_limits={five_hour:{used_percentage:0,resets_at:SAMPLE_NOW-1},seven_day:{used_percentage:0,resets_at:SAMPLE_NOW-1}};
-                assert.deepEqual(configuredRows(data,scheme,width,env,(...args)=>new SampleRenderState(...args)),lines);
+            if (['en', 'zh-CN', 'de'].includes(language)) {
+                for (const scene of ['zero', 'missing', 'critical', 'long-content', 'no-agents'] as const) {
+                    check(previewRows(scheme, 40, env, sampleHome, 0, scene), 40, scene);
+                    const agents = agentPreview(scheme, 40, env, scene);
+                    check(agents, 40, scene);
+                    if (scene === 'no-agents' || scene === 'missing') assert.deepEqual(agents, []);
+                }
             }
-            if(name==='agent-focus') {
-                const tasks=['running','completed','failed'].map((status,i)=>({id:status,status,name:status,startTime:0,_frozen_duration_ms:1000,model:'claude-sonnet',tokenCount:20,contextWindowSize:100,label:'Task '+i}));
-                const output=renderPayload({columns:width,tasks},scheme,env,SAMPLE_NOW*1000);
-                assert(output.find(row=>row.id==='failed')!.content); assert.equal(output.find(row=>row.id==='completed')!.content,'');
-                assert.notEqual(strip(output[0]!.content),strip(output[2]!.content));
+        }
+    }
+});
+
+test('presets retain the fields that distinguish their purpose at narrow widths', async () => {
+    for (const lang of ['en', 'zh-CN'] as const) {
+        const language = await presentation(lang), env = baseEnvironment(language, { home: sampleHome });
+        const scheme = (id: string) => applyPreset({ ...defaultDisplay(), statusline_language: lang }, id, () => 'compact-input');
+        const main = (id: string, width: number) => previewRows(scheme(id), width, env, sampleHome).map(strip);
+        const context = language.text('context.remaining', { percentage: 73 });
+        const cost = language.text('cost.session', { value: '0.12' });
+
+        const daily = main('daily-development', 64);
+        assert.equal(daily.length, 1);
+        for (const value of ['Opus', 'src', 'feature/', context, '1m 42s'])
+            assert(daily[0]!.includes(value), daily[0]);
+        assert(!daily[0]!.includes(cost));
+        for (const id of ['powerline-daily', 'light-readable']) {
+            const rows = main(id, 40);
+            assert(rows[0]?.includes('Opus') && rows[0].includes('src') && rows[0].includes('feature/'));
+            assert(rows[1]?.includes('73%') && rows[1].includes('1m 42s') && rows[1].includes(cost));
+        }
+        const narrow = main('narrow-terminal', 40);
+        assert(narrow.length > 1);
+        for (const value of ['Opus', 'src', '73%', '1m 42s'])
+            assert(narrow.some(row => row.includes(value)), narrow.join('\n'));
+
+        const leftRight = main('left-right', 40)[0]!;
+        assert(leftRight.includes('Opus') && / {2,}/u.test(leftRight) && leftRight.endsWith(context), leftRight);
+        const repeated = main('repeated-metrics', 80)[0]!;
+        assert(repeated.endsWith(language.text('tokens.in', { value: 1287500 }) + ' · 1.29M'), repeated);
+    }
+});
+
+test('retained quota percentages identify their windows and distinguish stale or missing data from zero use', async () => {
+    for (const lang of ['en', 'zh-CN'] as const) {
+        const language = await presentation(lang), env = baseEnvironment(language, { now: () => SAMPLE_NOW, home: sampleHome });
+        for (const id of ['monitoring', 'quota-watch', 'quota-cost']) {
+            const scheme = applyPreset({ ...defaultDisplay(), statusline_language: lang }, id, () => assert.fail('duplicate built-in instance'));
+            const quotaLabels = [language.text('limit.five_hour'), language.text('limit.weekly')];
+            const plain = (width: number) => previewRows(scheme, width, env, sampleHome).map(strip)[0] ?? '';
+            for (const [index, value] of [82, 64].entries()) {
+                const named = language.text('limit.remaining', { label: quotaLabels[index], value });
+                const phrase = language.text('indicator.remaining', { percentage: value });
+                assert(plain(40).includes(named), `${lang}/${id}: ${plain(40)}`);
+                for (const width of [16, 24, 32, 64, 80, 120]) {
+                    const row = plain(width);
+                    if (row.includes(phrase)) assert(row.includes(named), `${lang}/${id}/${width}: ${row}`);
+                }
             }
+            const data = samplePreviewData(sampleHome);
+            const render = () => configuredRows(data, scheme, 40, env, (...args) => new SampleRenderState(...args));
+            data.rate_limits = {};
+            const unavailable = render();
+            const at = (resets_at: number) => ({ used_percentage: 0, resets_at });
+            data.rate_limits = { five_hour: at(SAMPLE_NOW - 1), seven_day: at(SAMPLE_NOW - 1) };
+            assert.deepEqual(render(), unavailable);
+            data.rate_limits = { five_hour: at(SAMPLE_NOW + 60), seven_day: at(SAMPLE_NOW + 60) };
+            const zero = render().map(strip).join('\n');
+            for (const label of quotaLabels) assert(zero.includes(language.text('limit.remaining', { label, value: 100 })), zero);
+        }
+    }
+});
+
+test('agent schemes keep task identity, time and content in a 40-cell row and retain failures', async () => {
+    for (const lang of ['en', 'zh-CN'] as const) {
+        const env = baseEnvironment(await presentation(lang), { now: () => SAMPLE_NOW, home: sampleHome });
+        for (const id of ['agent-focus', 'agent-workbench']) {
+            const scheme = applyPreset({ ...defaultDisplay(), statusline_language: lang }, id, () => assert.fail('duplicate built-in instance'));
+            const first = strip(agentPreview(scheme, 40, env)[0]!);
+            for (const field of ['⏱', 'Explore', '1m 18s', 'searching auth flow'])
+                assert(first.includes(field), `${id}/${lang}: ${first}`);
+
+            const tasks = ['running', 'completed', 'failed'].map(status => ({
+                id: status, status, name: status, startTime: SAMPLE_NOW * 1000 - 1000,
+                _frozen_duration_ms: 1000, model: 'claude-sonnet', label: 'Sample task',
+            }));
+            const preview = (icons: 'legacy' | 'ascii') => {
+                const display = { ...scheme, formatting: { ...scheme.formatting, icons } };
+                return Object.fromEntries(renderPayload({ columns: 80, tasks }, display, env, SAMPLE_NOW * 1000)
+                    .map(row => [row.id, strip(row.content)]));
+            };
+            const legacy = preview('legacy'), ascii = preview('ascii');
+            assert(legacy.failed?.includes('✗'));
+            assert(ascii.failed?.trimStart().startsWith('fail'));
+            assert.equal(legacy.completed, '');
+            assert.equal(ascii.completed, '');
         }
     }
 });

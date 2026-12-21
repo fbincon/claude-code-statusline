@@ -178,7 +178,12 @@ export function outputs(root = ROOT): Map<string, string> {
   const codes = languageSource.registry.map(entry => entry.code);
   const mainIds = catalogData.filter(item => item.scope === 'main').map(item => item.id);
   const subagentIds = catalogData.filter(item => item.scope === 'subagent').map(item => item.id);
-  const presets = PRESET_PRESENTATION.map(meta => ({ ...meta, label: meta.id.replaceAll('-', ' ').replace(/\b\w/gu, letter => letter.toUpperCase()), rows: ROWS[meta.id as keyof typeof ROWS], layout_mode: meta.id === 'minimal' ? 'auto' : 'explicit' }));
+  const presets = PRESET_PRESENTATION.map(meta => ({
+    ...meta,
+    label: meta.id.replaceAll('-', ' ').replace(/\b\w/gu, letter => letter.toUpperCase()),
+    rows: ROWS[meta.id as keyof typeof ROWS],
+    layout_mode: applyPreset(defaultDisplay(), meta.id, () => 'duplicate').layout.mode,
+  }));
   for (const id of COMPLETE_SCHEMES) result.set('examples/schemes/' + id + '.json', json({
     format: PROFILE_FORMAT, version: PROFILE_VERSION, name: id,
     display: applyPreset(defaultDisplay(), id, () => { throw new Error('Built-in schemes require deterministic instance identities'); }),

@@ -1,61 +1,251 @@
-import { PRESETS } from '../src/contracts/ui.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openQuick, quickHeading, quickKey, receivePreset, quickView } from '../src/editor/quick-setup.js';
+import { ITEMS } from '../src/config/catalog.js';
 import { defaultDisplay } from '../src/config/display.js';
 import { DEFAULT_HOST } from '../src/config/draft.js';
-import { applyPreset } from '../src/config/presets.js';
-import { LANGUAGES } from '../src/i18n/registry.js';
-import { t } from '../src/i18n/messages.js';
+import { applyPreset, COMPLETE_SCHEMES, ROWS } from '../src/config/presets.js';
+import { PRESETS, THEME_VALUES, type DescribeResult, type Draft, type ReadResult } from '../src/contracts/ui.js';
+import { copyDraft, Editor } from '../src/editor/draft.js';
+import { GRADIENT_PRESETS } from '../src/editor/gradients.js';
+import { schemeGradient } from '../src/editor/quick-appearance.js';
+import {
+  controlQuick, failPreset, openEditorQuick, openQuick, quickAction, quickContext, quickHeading, quickKey,
+  quickKeys, quickPreviewDraft, quickView, receivePreset, QUICK_GROUPS, QUICK_ORDER, type QuickSetup,
+} from '../src/editor/quick-setup.js';
+import { LANGUAGES, t } from '../src/i18n/messages.js';
+import { displayWidth } from '../src/unicode/index.js';
 
-test('quick setup isolates candidates, retains opt-outs and returns through each step', () => {
-  const draft={display:defaultDisplay(),host:{...DEFAULT_HOST}};
-  draft.display.subagents.enabled=false; draft.display.statusline_language='ja';
-  const original=JSON.stringify(draft), quick=openQuick(draft);
-  quickKey(quick,'down'); quickKey(quick,'down'); quickKey(quick,'down');
-  assert.equal(quickKey(quick,'return'),'preset'); assert.equal(quick.preset,'multi-agent');
-  receivePreset(quick,{display:applyPreset(quick.base.display,quick.preset,()=> 'copy'),host:quick.base.host});
-  quickKey(quick,'right');
-  assert.notEqual(quick.candidate.display.theme,draft.display.theme);
-  assert.equal(quick.candidate.display.subagents.enabled,false);
-  assert.equal(quick.candidate.display.statusline_language,'ja');
-  quickKey(quick,'end'); quickKey(quick,'return');
-  assert.equal(quick.step,'review'); assert.equal(quickKey(quick,'return'),'accept');
-  quickKey(quick,'backspace'); assert.equal(quick.step,'appearance');
-  quickKey(quick,'backspace'); assert.equal(quick.step,'scenario');
-  assert.equal(quickKey(quick,'cancel'),'cancel'); assert.equal(JSON.stringify(draft),original);
-});
-test('all scenarios have localized scrollable requirements at narrow sizes', () => {
-  for(const language of LANGUAGES) for(let selected=0; selected<PRESETS.length; selected++) {
-    const q=openQuick({display:defaultDisplay(),host:{...DEFAULT_HOST}});q.selected=selected;
-    const lines=quickView(q,language,30,3);
-    assert.equal(lines.length,3); assert.equal(lines.filter(line=>line.selected).length,1);
-    assert.ok(!lines.some(line=>line.text.includes('quick.')));
-    const viewport = { language, width: 30, height: 3 };
-    for (let press = 0; press < 20; press++) quickKey(q, 'pagedown', viewport);
-    const last = q.detailScroll;
-    assert(last > 0);
-    quickKey(q, 'pagedown', viewport); assert.equal(q.detailScroll, last);
-    quickKey(q, 'pageup', viewport); assert(q.detailScroll < last);
+const draft = (): Draft => ({ display: defaultDisplay(), host: { ...DEFAULT_HOST } });
+function expand(q: QuickSetup): Draft {
+  return { ...q.base, display: applyPreset(q.base.display, q.preset, () => 'second-instance') };
+}
+function editor(): Editor {
+  const current: ReadResult = {
+    draft: draft(), revision: '0'.repeat(64), installed: true, installation: {}, backend_version: 'test',
+    capabilities: { host_version: null, subagent_rows: 'unknown', native_mod: 'unknown', native_mod_loaded: null, data_observation: 'not_observed' },
+  };
+  return new Editor({ catalog: [...ITEMS] } as DescribeResult, current);
+}
+
+test('the five browsing groups cover the stable preset IDs once and describe the actual layouts', () => {
+  assert.equal(QUICK_GROUPS.length, 5);
+  assert.equal(QUICK_ORDER.length, 14);
+  assert.deepEqual([...QUICK_ORDER].sort(), Object.keys(ROWS).sort());
+  assert.deepEqual(QUICK_ORDER.slice(0, 8).sort(), [...COMPLETE_SCHEMES].sort());
+  for (const meta of PRESETS) {
+    const d = applyPreset(defaultDisplay(), meta.id, () => 'second-instance');
+    assert.equal(meta.layout_mode, d.layout.mode, meta.id);
+    for (const language of LANGUAGES) {
+      for (const key of ['presets.' + meta.id, meta.purpose_key, meta.requirements_key]) {
+        assert.notEqual(t(key, language), key, language + ' ' + key);
+      }
+    }
   }
 });
 
-test('quick setup keeps the preset name at a compact heading width and on scrollable detail lines', () => {
-  const draft = { display: defaultDisplay(), host: { ...DEFAULT_HOST } };
-  const quick = openQuick(draft, 'minimal');
-  assert.equal(quickHeading(quick, 'en', 27), '');
-  receivePreset(quick, draft);
-  assert.equal(quickHeading(quick, 'en', 27), 'Preset · ' + t('quick.purpose.minimal', 'en'));
-  for (const height of [2, 3]) {
-    const long = openQuick(draft, 'daily-development');
-    receivePreset(long, draft);
-    const viewport = { language: 'en', width: 30, height } as const;
-    let lines = quickView(long, viewport.language, viewport.width, viewport.height);
-    for (let page = 0; page < 16 && !lines.some(line => line.text.includes('compact scheme')); page++) {
-      quickKey(long, 'pagedown', viewport);
-      lines = quickView(long, viewport.language, viewport.width, viewport.height);
+test('each arrow selection owns its request, pending action and preview identity', () => {
+  const q = openQuick(draft());
+  assert.equal(q.preset, 'daily-development');
+  const opening = expand(q);
+  quickKey(q, 'return');
+  assert.equal(q.step, 'scenario');
+  quickKey(q, 'down');
+  quickKey(q, 'up');
+  receivePreset(q, opening, 0);
+  failPreset(q, 1);
+  assert.equal(q.load, 'pending');
+  assert.equal(q.intent, null);
+  failPreset(q, 2);
+  assert.equal(quickAction(q), 'quick.retry');
+  quickKey(q, 'return');
+  assert.equal(q.request, 3);
+  quickKey(q, 'c');
+  receivePreset(q, expand(q), 3);
+  assert.equal(q.step, 'scenario');
+  assert.equal(quickPreviewDraft(q), q.base);
+  quickKey(q, 'return');
+  assert.equal(quickPreviewDraft(q), q.candidate);
+  assert.notDeepEqual(q.candidate, q.base);
+  quickKey(q, 'right');
+  assert.equal(q.preset, 'agent-focus');
+  quickKey(q, 'return');
+  receivePreset(q, expand(q));
+  assert.equal(q.step, 'review');
+  quickKey(q, 'backspace');
+  assert.equal(q.step, 'scenario');
+  assert.equal(q.preset, 'agent-focus');
+  quickKey(q, 'left');
+  assert.equal(q.preset, 'daily-development');
+  quickKey(q, 'end');
+  assert.equal(q.preset, 'repeated-metrics');
+  quickKey(q, 'home');
+  assert.equal(q.selected, 0);
+});
+
+test('only manual appearance choices follow an ID change, and resetting uses the new preset', () => {
+  const base = draft();
+  base.display.subagents.enabled = false;
+  base.display.statusline_language = 'ja';
+  const original = copyDraft(base), q = openQuick(base, 'powerline-daily');
+  quickKey(q, 'a');
+  receivePreset(q, expand(q));
+  assert.equal(q.step, 'appearance');
+  assert.deepEqual(q.candidate.display.powerline.row_background_gradient, GRADIENT_PRESETS.lagoon);
+  const firstCandidate = q.candidate;
+  quickKey(q, 'left'); quickKey(q, 'left');
+  assert.equal(q.candidate.display.theme, 'light');
+  assert.notEqual(q.candidate, firstCandidate);
+  assert.equal(firstCandidate.display.theme, 'ocean');
+  assert.deepEqual(q.candidate.display.powerline.row_background_gradient, GRADIENT_PRESETS.petal);
+  quickKey(q, 'down'); quickKey(q, 'return');
+  quickKey(q, 'down'); quickKey(q, 'right');
+  quickKey(q, 'down'); quickKey(q, 'left');
+  assert.equal(q.candidate.display.separator_style, 'compact');
+  quickKey(q, 'end'); quickKey(q, 'return');
+  quickKey(q, 'right'); quickKey(q, 'down');
+  receivePreset(q, expand(q));
+  assert.equal(q.preset, 'agent-workbench');
+  const d = q.candidate.display;
+  assert.deepEqual([d.theme, d.use_colors, d.palette, d.separator_style], ['light', false, 'ansi', 'compact']);
+  assert.deepEqual(d.powerline.row_background_gradient, GRADIENT_PRESETS.petal);
+  assert.equal(d.subagents.row_limit, 6);
+  assert.equal(d.subagents.enabled, false);
+  assert.equal(d.statusline_language, 'ja');
+  assert.ok(d.groups.some(g => g.id === 'agent-activity'));
+  quickKey(q, 'a'); quickKey(q, 'end'); quickKey(q, 'up');
+  assert.equal(quickAction(q), 'quick.reset');
+  quickKey(q, 'return');
+  assert.deepEqual(q.adjustments, {});
+  assert.deepEqual(q.candidate, expand(q));
+  assert.deepEqual(q.candidate.display.powerline.row_background_gradient, GRADIENT_PRESETS.sage);
+  quickKey(q, 'backspace');
+  assert.equal(quickKey(q, 'cancel'), 'cancel');
+  assert.deepEqual(q.base, original); assert.deepEqual(base, original);
+});
+
+test('theme changes keep inherited custom, disabled and absent backgrounds out of automatic matching', () => {
+  for (const theme of THEME_VALUES) {
+    const stops = schemeGradient(theme);
+    assert.ok(stops.length >= 2 && stops.length <= 5);
+    assert.ok(stops.every(value => /^#[0-9a-f]{6}$/.test(value)));
+    assert.notEqual(schemeGradient(theme), stops);
+  }
+  for (const inherited of [null, undefined, ['#234567', '#abcdef'], [...GRADIENT_PRESETS.lagoon]]) {
+    const base = draft();
+    if (inherited !== undefined) base.display.powerline.row_background_gradient = inherited;
+    const q = openQuick(base, 'quota-cost');
+    receivePreset(q, expand(q));
+    quickKey(q, 'a'); quickKey(q, 'left');
+    assert.equal(q.candidate.display.theme, 'ocean');
+    assert.deepEqual(q.candidate.display.powerline.row_background_gradient, GRADIENT_PRESETS.lagoon);
+    quickKey(q, 'backspace'); quickKey(q, 'right');
+    receivePreset(q, expand(q));
+    assert.equal(q.preset, 'minimal');
+    assert.equal(q.candidate.display.theme, 'ocean');
+    assert.deepEqual(q.candidate.display.powerline.row_background_gradient, inherited);
+    quickKey(q, 'home');
+    receivePreset(q, expand(q));
+    assert.equal(q.candidate.display.powerline.row_background_gradient, undefined);
+  }
+});
+
+test('review consumes the displayed instance IDs, records one edit, and refuses an outdated draft or target', () => {
+  const e = editor(), initial = copyDraft(e.draft);
+  e.previewOffsets = { 'quick:main': 5, 'quick:subagent': 2, 'editor:main': 1 };
+  const q = e.quick = openEditorQuick(e);
+  assert.deepEqual(e.previewOffsets, { 'editor:main': 1 });
+  controlQuick(e, 'end');
+  receivePreset(q, expand(q));
+  assert.equal(e.history.undo.length, 0);
+  controlQuick(e, 'return');
+  assert.equal(controlQuick(e, 'return'), 'accepted');
+  assert.equal(e.draft.display.instances[1]?.id, 'second-instance');
+  assert.equal(e.history.undo.length, 1);
+  assert.ok(e.undo()); assert.deepEqual(e.draft, initial);
+  for (const mode of ['stage','save','copy']) {
+    const current = e.quick = openEditorQuick(e);
+    receivePreset(current, expand(current)); controlQuick(e, 'return');
+    if (mode !== 'stage') controlQuick(e, 'down');
+    if (mode === 'copy') controlQuick(e, 'down');
+    if (mode === 'stage') { assert.ok(e.commitDraft({ ...initial, host: { ...initial.host, padding: 1 } })); assert.ok(e.undo()); }
+    else e.baseline.revision = mode;
+    assert.equal(controlQuick(e, 'return'), null);
+    assert.equal(current.stale, true);
+    assert.equal(e.profiles, null);
+    assert.deepEqual(e.draft, initial);
+    controlQuick(e, 'cancel');
+  }
+});
+
+test('comparison and appearance keys avoid active preview bindings and review shows target impact', () => {
+  const e = editor();
+  e.shortcuts.snapshot.bindings = { 'preview-width': 'C' };
+  const q = e.quick = openEditorQuick(e);
+  receivePreset(q, expand(q));
+  assert.notEqual(quickKeys(e).compare, 'C');
+  controlQuick(e, quickKeys(e).compare);
+  assert.equal(q.compare, true);
+  controlQuick(e, 'return');
+  controlQuick(e, 'return');
+  controlQuick(e, 'down');
+  for (const surface of ['native', 'terminal'] as const) {
+    const context = quickContext(e, 'en', surface);
+    const screen = quickView(q, 'en', 80, 40, { ...context, sharedProjects: ['/one','/two'] }).map(r => r.text).join(' ');
+    assert(screen.includes(t('quick.' + (surface === 'native' ? 'save_stay' : 'save_exit'), 'en')));
+    assert(screen.includes(t('profiles.user', 'en')));
+    assert(screen.includes('/one') && screen.includes('/two'));
+    assert(screen.includes(t('review.sections.layout', 'en')));
+  }
+});
+
+test('a detached draft stages before target choice without claiming the old target or its saved state', () => {
+  const e = editor();
+  e.retainProfileDraft({ kind: 'deleted', name: 'Previous' });
+  const q = e.quick = openEditorQuick(e);
+  receivePreset(q, expand(q));
+  controlQuick(e, 'return');
+  controlQuick(e, 'down');
+  const context = quickContext(e, 'en', 'terminal');
+  assert.equal(context.saved, null);
+  assert.deepEqual(context.sharedProjects, []);
+  const screen = quickView(q, 'en', 100, 30, context).map(r => r.text).join('\n');
+  assert(screen.includes(t('quick.fine_tune', 'en') + ' → ' + t('quick.choose_target', 'en')));
+  assert(screen.includes(t('quick.stage_note', 'en')));
+  assert(!screen.includes(t('quick.saved', 'en')));
+  assert.equal(controlQuick(e, 'return'), 'save');
+  assert.ok(e.undo());
+  assert.deepEqual(e.draft, q.base);
+  assert.equal(e.profileDecision?.name, 'Previous');
+});
+
+test('all languages keep one visible focus and support paging through compact preset descriptions', () => {
+  for (const language of LANGUAGES) for (const id of QUICK_ORDER) {
+    const q = openQuick(draft(), id);
+    receivePreset(q, expand(q));
+    const wide = quickView(q, language, 150, 40).map(row => row.text).join('\n');
+    assert(!/items\.|gradients\.preset\.|quick\.|presets\./u.test(wide), language + ' ' + id + '\n' + wide);
+    if (id === 'light-readable') assert(wide.includes(t('gradients.preset.petal', language)));
+    if (language === 'zh-CN') {
+      assert(QUICK_GROUPS.every(group => wide.includes(t('quick.group.' + group.id, language))));
+      assert(wide.includes(t('review.sections.main', language)));
     }
-    assert(lines.some(line => line.text.includes('compact scheme')));
-    assert.equal(lines.filter(line => line.selected).length, 1);
+    const viewport = { language, width: 30, height: 3 };
+    const seen: string[] = [];
+    for (let press = 0; press < 40; press++) {
+      const rows = quickView(q, language, viewport.width, viewport.height);
+      assert.equal(rows.length, 3);
+      assert.equal(rows.filter(r => r.selected).length, 1);
+      assert(rows.every(r => displayWidth(r.text) <= viewport.width && !/quick\.|presets\./u.test(r.text)));
+      seen.push(rows.at(-1)!.text);
+      const last = q.detailScroll;
+      quickKey(q, 'pagedown', viewport);
+      if (q.detailScroll === last) break;
+    }
+    assert(q.detailScroll > 0);
+    assert(seen.join('').replaceAll(' ', '').includes(t('quick.requirements.' + id, language).replaceAll(' ', '')));
+    const last = q.detailScroll;
+    quickKey(q, 'pageup', viewport);
+    assert(q.detailScroll < last);
+    assert(quickHeading(q, language, 30).includes(t('presets.' + id, language)));
   }
 });

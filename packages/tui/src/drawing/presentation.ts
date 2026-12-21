@@ -53,9 +53,7 @@ export function fieldValue(row: Row, state: State): string {
     if (row.key === 'ui-language') {
         return LANGUAGE_NAMES[language];
     }
-    if (row.key === 'preset-select') {
-        return t('presets.' + row.value, language);
-    }
+    if (row.key === 'quick-setup') return editor.shortcuts.hint(state.shortcutContext, 'quick-setup');
     if (row.key === 'keyboard-shortcuts') return '';
     if (row.kind === 'action') {
         return t('ui.actions.' + row.key, language);

@@ -14,7 +14,7 @@ import { openProfiles, profilesKey } from '@fbincon/statusline-core/editor/profi
 import { openExplanation } from '@fbincon/statusline-core/editor/explanation';
 import { componentDetailPage, openItemInspection } from '@fbincon/statusline-core/editor/component-detail';
 import { initialItemSetting, pickerInstanceSelection, searchHandoff, usesFullEditorBody } from '@fbincon/statusline-core/editor/navigation';
-import { openQuick, controlQuick, presetDraftResult } from '@fbincon/statusline-core/editor/quick-setup';
+import { openEditorQuick, controlQuick, presetDraftResult, quickContext } from '@fbincon/statusline-core/editor/quick-setup';
 import { inputKey, inputView, textInput, type TextInput } from '@fbincon/statusline-core/editor/text-input';
 import type { EditorLine } from '@fbincon/statusline-core/editor/hints';
 import { Editor, copyDraft, cycleEditorPage, SHARED_HOST_SETTINGS_GROUP, type NumericField, type Page } from '@fbincon/statusline-core/editor/draft';
@@ -122,8 +122,8 @@ export class State {
             row('custom-subagent-rows', 'Custom subagent rows', d.subagents.enabled ? 'on' : 'off', 'Refresh / behavior', 'boolean'),
             ...fields,
             row('preview-scenario','Sample scenario',e.previewScenario,'Preview','choice'),row('preview-width','Preview width',e.previewWidth,'Preview','choice'),
-            row('preset-select', 'Preset', e.preset, 'Presets / portable files', 'choice'),
-            ...['change-history','reuse-groups','diagnose-file','component-groups', 'sources', 'profiles', 'quick-setup', 'preset-apply', 'import-file', 'export-file'].map(key => row(key, key, '', 'Presets / portable files', 'action')),
+            ...['quick-setup', 'profiles', 'import-file', 'export-file', 'change-history', 'reuse-groups', 'diagnose-file', 'component-groups', 'sources']
+                .map(key => row(key, key, '', 'Presets / portable files', 'action')),
             ...['task-details','package-management'].map(key=>row(key,key,'','Inspection','action')),
             row('ui-language', 'UI language', LANGUAGE_NAMES[this.language], 'Interface', 'choice'),
             row('keyboard-shortcuts', t('shortcuts.title', this.language), '', 'Interface', 'action'),
@@ -177,9 +177,6 @@ export class State {
             case 'ui-language':
                 this.pendingLanguage = cycle(LANGUAGES, this.language);
                 return 'language';
-            case 'preset-select':
-                e.preset = cycle(e.description.presets.map(p => p.id), e.preset);
-                break;
             case 'colors':
                 d.use_colors = !d.use_colors;
                 break;
@@ -229,9 +226,15 @@ export class State {
         else
             this.notice(e.fieldErrorMessages[field] ?? e.fieldErrors[field] ?? '');
     }
+    private openQuick(): void {
+        const e = this.editor;
+        if (!e.acceptNumeric()) return;
+        e.quick = openEditorQuick(e);
+        this.notice('');
+    }
     key(event: Key, columns = 80, rows = 24): Effect {
         const e = this.editor, k = event.key, ctrl = event.ctrl === true, cancel = !event.paste && !event.text && !event.meta && (k === 'escape' || (ctrl && k === 'g'));
-        const size = dimensions(columns, rows), height = this.form ? size.formHeight : size.listHeight;
+        const size = dimensions(columns, rows, Boolean(e.quick)), height = this.form ? size.formHeight : size.listHeight;
         if (isDraftHistoryNotice(this.localized.message)) this.notice('');
         if (ctrl && k === 'c' && !event.paste && !event.text && !event.meta && !e.shortcuts.panel?.capture)
             return 'interrupt';
@@ -323,21 +326,21 @@ export class State {
         if (e.quick) {
             const quick = e.quick;
             const generation = e.mutationGeneration;
-            const effect = controlQuick(e, cancel ? 'cancel' : ctrl || event.meta ? '' : k, {
-                language: this.language, width: size.content.innerWidth, height: size.content.innerHeight - 1,
-                sharedProjects: e.baseline.configuration?.shared_projects,
+            const effect = controlQuick(e, cancel ? 'cancel' : ctrl || event.meta ? '' : k.toLowerCase(), {
+                language: this.language, width: size.content.innerWidth, height: size.content.innerHeight,
+                ...quickContext(e, this.language, 'terminal'),
             });
             if (effect === 'accepted') {
-                this.notice(presetDraftResult(e, text('quick.purpose.' + quick.preset), e.mutationGeneration !== generation,
+                this.notice(presetDraftResult(e, text('presets.' + quick.preset), e.mutationGeneration !== generation,
                     e.shortcuts.hint(this.shortcutContext, 'save')));
                 return null;
             }
-            if (!e.quick || effect === 'transfer') this.notice('');
+            if (!e.quick) this.notice('');
             return effect;
         }
         if (e.saveState === 'unknown') return null;
         if (action === 'quick-setup' && e.inDraftView) {
-            if (e.acceptNumeric()) { e.quick = openQuick(e.draft); this.notice(''); }
+            this.openQuick();
             return null;
         }
         if (e.review) {
@@ -505,14 +508,10 @@ export class State {
             if (row.key === 'component-groups') { openGroups(e); return null; }
             if (row.key === 'sources') { openSources(e); return 'sources'; }
             if (row.key === 'profiles') { if (e.acceptNumeric()) { openProfiles(e); return 'profiles'; } }
-            else if (row.key === 'quick-setup') { if (e.acceptNumeric()) { e.quick=openQuick(e.draft); this.notice(''); } }
+            else if (row.key === 'quick-setup') this.openQuick();
             else if (row.key === 'item-explain' && e.detail) { e.explanation=openExplanation(e.detail.scope,e.detail.id); return 'explain'; }
             else if (row.key === 'item-guidance')
                 e.guidanceScroll = 0;
-            else if (row.key === 'preset-apply') {
-                e.pendingTransfer = 'preset';
-                return 'transfer';
-            }
             else if (row.key === 'import-file' || row.key === 'export-file')
                 this.input = { kind: 'path', key: row.key, buffer: e.transferPaths[row.key === 'import-file' ? 'import' : 'export'] };
             else if (row.kind === 'integer' || row.kind === 'text')

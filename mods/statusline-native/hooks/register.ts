@@ -9,7 +9,7 @@ import { defaultShortcuts } from '../lib/editor/shortcut-settings.ts';
 import { performSourceAction, closeSources, closeSourceDraft, type SourceBackend } from '../lib/editor/source-manager.ts';
 import { SOURCE_MAX_BACKOFF_MS, sourceObservationTarget } from '../lib/editor/source-observation.ts';
 import { taskViewer, taskViewerView, taskViewerKey, replaceTaskField, receiveTask, taskReadFailure, taskIdentityHelp, type TaskViewer } from '../lib/editor/task-viewer.ts';
-import { expandPresetDraft, receivePreset } from '../lib/editor/quick-setup.ts';
+import { failPreset, receivePreset, type QuickSetup } from '../lib/editor/quick-setup.ts';
 import { chooseProfileSaveTarget, performProfileAction } from '../lib/editor/profile-manager.ts';
 import type {
   Register,
@@ -40,7 +40,6 @@ import type { View } from '../lib/session.ts';
 import { withinBudget, frameElements, frameTree, CapacityError } from '../ui/frame.ts';
 import { parseBatch } from '../lib/client/messages.ts';
 import { handleKey } from '../lib/client/keys.ts';
-import { shortcutContext } from '../lib/client/settings.ts';
 import { DEFAULT_PREVIEW_BACKGROUND, PREVIEW_BACKGROUND_KEY, previewBackground } from '../lib/preview-preferences.ts';
 import type { PreviewBackground } from '../lib/preview-preferences.ts';
 import { text as localizedText, t } from '../lib/i18n/index.ts';
@@ -52,6 +51,7 @@ import { drawClosePrompt } from '../ui/close.ts';
 
 const PANE = 'statusline-native';
 const COMMAND = 'statusline-configure-native';
+const QUICK_READ_LIMIT = 2;
 
 
 async function callBackend<O extends Operation>(
@@ -140,7 +140,11 @@ interface Session {
   unreleased: Set<Editor>;
   epoch: number;
   previewKey: string;
+  previewGeneration: number;
   previewTimer: Timer | null;
+  presetRead: { quick: QuickSetup; request: number; epoch: number; timer: Timer | null } | null;
+  presetReads: number;
+  quickPreviewReads: number;
   diagnosisTimer:Timer|null;
   sourceWatch: { owner: object; key: string; timer: Timer | null } | null;
   writing: boolean;
@@ -194,14 +198,27 @@ function finishClose(state: Session, decision: NonNullable<Session['closing']>):
   decision.finish();
 }
 
-function discard(state: Session): void {
+function clearPreview(state: Session): void {
   state.previewTimer?.cancel();
   state.previewTimer = null;
+  state.previewKey = '';
+  state.view.preview = null;
+  state.view.previewBusy = false;
+  state.view.previewError = '';
+}
+
+function stopPresetRead(state: Session): void {
+  state.presetRead?.timer?.cancel();
+  state.presetRead = null;
+}
+
+function discard(state: Session): void {
+  clearPreview(state);
+  stopPresetRead(state);
   state.diagnosisTimer?.cancel();state.diagnosisTimer=null;
   stopSourceWatch(state);
   state.epoch += 1;
   state.view = emptyView();
-  state.previewKey = '';
   state.writing = false;
   state.ack = 0;
   state.inputChain = Promise.resolve();
@@ -398,6 +415,7 @@ async function save(
   state: Session,
   options: PluginOptions,
   finish = false,
+  chosenPreset = false,
 ) {
   const editor = state.view.editor;
   if (!editor || state.writing || state.view.uncertain) return;
@@ -437,9 +455,12 @@ async function save(
     editor.committed(result);
       saved = true;
     state.saveOutcome = 'saved';
+    const name = result.configuration?.profile_name ?? localizedText('profiles.user');
     setMessage(state.view, 'message', result.changed
-      ? sharedHostSaved(before, result) ?? localizedText('native.hooks.register.tool_configuration_saved_later_statusline_refreshes_use_these')
-      : localizedText('native.hooks.register.tool_configuration_is_already_current'));
+      ? sharedHostSaved(before, result) ?? (chosenPreset ? localizedText('profiles.saved_named', { name })
+        : localizedText('native.hooks.register.tool_configuration_saved_later_statusline_refreshes_use_these'))
+      : chosenPreset ? localizedText('profiles.already_saved_named', { name })
+        : localizedText('native.hooks.register.tool_configuration_is_already_current'));
   } catch (failure) {
     if (state.epoch !== saving) return;
     const error = processFailure(failure);
@@ -489,39 +510,27 @@ async function transferDraft($: EngineInterface, state: Session, options: Plugin
   setMessage(state.view, "busy", (action === 'export' ? localizedText("native.hooks.register.exporting_current_draft_may_be_unsaved") : localizedText("native.hooks.register.loading_draft")));
   $.ui.invalidate('ui.render');
   try {
-    if (action !== 'preset') {
-      const original = copyDraft(e.draft);
-      const candidate = new Editor(e.description, {...e.baseline, draft:original});
-      candidate.buffers = {...e.buffers};
-      if (!candidate.acceptNumeric()) { setMessage(state.view, 'message', localizedText('native.hooks.register.correct_numeric_fields_first')); return; }
-      const draft = copyDraft(candidate.draft), path = e.transferPaths[action];
-      if (action === 'import') {
-        const result = await callBackend($, options, 'review_import', { draft, path });
-        if (!active()) return;
-        if (!sameDraft(e.draft, original)) { setMessage(state.view, 'message', localizedText('review.stale')); return; }
-        e.review = createReview(result, candidate.draft, path);
-        state.view.preview = null;
-        state.previewKey = '';
-        state.view.message = '';
-      } else {
-        const result = await callBackend($, options, 'export', { draft, path, overwrite: false });
-        if (!active()) return;
-        setMessage(state.view, 'message', localizedText('native.hooks.register.exported_current_draft_may_be_unsaved', {path: result.path}));
-      }
-      state.view.input = null;
+    const original = copyDraft(e.draft);
+    const candidate = new Editor(e.description, {...e.baseline, draft:original});
+    candidate.buffers = {...e.buffers};
+    if (!candidate.acceptNumeric()) {
+      setMessage(state.view, 'message', localizedText('native.hooks.register.correct_numeric_fields_first'));
       return;
     }
-    if (!e.acceptNumeric()) { setMessage(state.view, "message", localizedText("native.hooks.register.correct_numeric_fields_first")); return; }
-    const quick = e.quick;
-    const result = await callBackend($, options, 'preset', { draft: copyDraft(quick?.base ?? e.draft), preset: quick?.preset ?? e.preset });
-    if (!active() || e.quick !== quick) return;
-    if (quick) {
-      receivePreset(quick, result.draft);
-      setMessage(state.view, 'message', localizedText('quick.preset-ready'));
+    const draft = copyDraft(candidate.draft), path = e.transferPaths[action];
+    if (action === 'import') {
+      const result = await callBackend($, options, 'review_import', { draft, path });
+      if (!active()) return;
+      if (!sameDraft(e.draft, original)) { setMessage(state.view, 'message', localizedText('review.stale')); return; }
+      e.review = createReview(result, candidate.draft, path);
+      clearPreview(state);
+      state.view.message = '';
     } else {
-      setMessage(state.view, 'message', expandPresetDraft(e, result.draft, () => e.shortcuts.hint(shortcutContext(state.view), 'save')));
+      const result = await callBackend($, options, 'export', { draft, path, overwrite: false });
+      if (!active()) return;
+      setMessage(state.view, 'message', localizedText('native.hooks.register.exported_current_draft_may_be_unsaved', {path: result.path}));
     }
-    state.previewKey = '';
+    state.view.input = null;
   } catch (failure) {
     if (active()) setMessage(state.view, 'message', failureMessage(failure));
   } finally {
@@ -530,6 +539,117 @@ async function transferDraft($: EngineInterface, state: Session, options: Plugin
       state.view.busy = '';
     }
   }
+}
+
+/** Load the highlighted candidate without holding the Client input queue. */
+function followPreset($: EngineInterface, state: Session, options: PluginOptions, editor: Editor | null): void {
+  const quick = editor?.quick;
+  if (!editor || !quick || quick.load !== 'pending' || !state.placed || state.clientFault ||
+      state.writing || state.view.uncertain || state.columns < MIN_COLUMNS || state.rows < MIN_ROWS) {
+    stopPresetRead(state);
+    return;
+  }
+  const { request, preset } = quick;
+  const pending = state.presetRead;
+  if (pending?.quick === quick && pending.request === request && pending.epoch === state.epoch) return;
+  stopPresetRead(state);
+  if (state.presetReads >= QUICK_READ_LIMIT) return;
+  const read: NonNullable<Session['presetRead']> = { quick, request, epoch: state.epoch, timer: null };
+  state.presetRead = read;
+  const { baseline, mutationGeneration } = editor;
+  const active = () => state.presetRead === read && state.epoch === read.epoch &&
+    state.view.editor === editor && editor.quick === quick && quick.request === request &&
+    editor.baseline === baseline && editor.mutationGeneration === mutationGeneration &&
+    !state.clientFault && !state.writing && !state.view.uncertain;
+  read.timer = $.clock.after(0, async () => {
+    read.timer = null;
+    if (!active()) return;
+    state.presetReads++;
+    try {
+      const result = await callBackend($, options, 'preset', { draft: copyDraft(quick.base), preset });
+      if (active()) {
+        receivePreset(quick, result.draft, request);
+        if (!quick.compare) clearPreview(state);
+      }
+    } catch (failure) {
+      if (active()) {
+        failPreset(quick, request);
+        setMessage(state.view, 'message', failureMessage(failure));
+      }
+    } finally {
+      state.presetReads--;
+      if (state.presetRead === read) {
+        state.presetRead = null;
+        $.ui.invalidate('ui.render');
+      } else if (state.placed && !state.presetRead && state.view.editor?.quick?.load === 'pending') {
+        // A newer highlight may be waiting for this process slot.
+        $.ui.invalidate('ui.render');
+      }
+    }
+  });
+}
+
+function followPreview($: EngineInterface, state: Session, options: PluginOptions, editor: Editor | null): void {
+  const { columns, rows } = state.pane;
+  if (!editor || state.clientFault || state.writing || editor.diagnosis || editor.packages || columns < MIN_COLUMNS || rows < MIN_ROWS) return;
+  const quick = editor.quick;
+  if (quick && !quick.compare && quick.load !== 'ready') return;
+  const { draft, width, scenario } = editorPreview(editor, contentColumns(columns, rows));
+  const explanation = editor.explanation;
+  const explainedItem = explanation ? explanation.scope + ':' + explanation.id : '';
+  const key = JSON.stringify([state.epoch, width, scenario, explainedItem, draft]);
+  if (state.previewKey === key) return;
+  if (quick && state.quickPreviewReads >= QUICK_READ_LIMIT) {
+    clearPreview(state);
+    state.view.previewBusy = true;
+    return;
+  }
+  state.previewKey = key;
+  const epoch = state.epoch;
+  const generation = ++state.previewGeneration;
+  const payload = { draft: copyDraft(draft), width, scenario };
+  state.previewTimer?.cancel();
+  state.view.previewBusy = true;
+  if (explanation) { explanation.result = null; explanation.error = ''; }
+  const active = () => state.epoch === epoch && state.previewKey === key &&
+    state.previewGeneration === generation && state.view.editor === editor && editor.quick === quick &&
+    editor.explanation === explanation && !state.clientFault;
+  state.previewTimer = $.clock.after(0, async () => {
+    if (!active()) return;
+    state.previewTimer = null;
+    if (quick) state.quickPreviewReads++;
+    try {
+      const explained = explanation ? await callBackend($, options, 'explain', { ...payload, scope: explanation.scope }) : null;
+      if (explained && (explained.scope !== explanation?.scope || explained.width !== width ||
+          explained.preview.scenario && explained.preview.scenario !== scenario))
+        throw new Error('Explanation response does not match the request');
+      const preview = explained?.preview ?? await callBackend($, options, 'preview', payload);
+      if (quick && preview.scenario && preview.scenario !== scenario)
+        throw new Error('Preview response does not match the request');
+      if (active()) {
+        if (explanation && explained) { explanation.result = explained; explanation.error = ''; }
+        state.view.preview = preview;
+        state.view.previewError = '';
+      }
+    } catch (failure) {
+      if (active()) {
+        if (explanation) {
+          explanation.error = renderMessage(failureMessage(failure), state.view.language ?? 'en');
+          explanation.scroll = 0;
+        }
+        state.view.preview = null;
+        setMessage(state.view, 'previewError', failureMessage(failure));
+      }
+    } finally {
+      if (quick) state.quickPreviewReads--;
+      if (active()) {
+        state.view.previewBusy = false;
+        $.ui.invalidate('ui.render');
+      } else if (quick && state.placed && state.view.editor?.quick && !state.previewKey) {
+        $.ui.invalidate('ui.render');
+      }
+    }
+  });
 }
 
 async function applyPreferences(
@@ -1020,7 +1140,11 @@ export const register: Register = (on, options) => {
     closePrompt: null,
     unreleased: new Set(),
     previewKey: '',
+    previewGeneration: 0,
     previewTimer: null,
+    presetRead: null,
+    presetReads: 0,
+    quickPreviewReads: 0,
     diagnosisTimer:null,
     sourceWatch: null,
     writing: false,
@@ -1135,14 +1259,24 @@ export const register: Register = (on, options) => {
         }
         state.ack = message.seq;
         state.view.message = '';
+        const editor = state.view.editor;
+        const quick = editor?.quick;
+        const request = quick?.request, compared = quick?.compare, candidate = quick?.candidate;
+        const scenario = editor?.previewScenario, width = editor?.previewWidth;
         const effect = handleKey(
           state.view,
           message.event,
           state.displayColumns,
           state.displayRows,
         );
+        const nextQuick = editor?.quick;
+        if (quick !== nextQuick || quick && (quick.request !== request || quick.compare !== compared ||
+            quick.candidate !== candidate || editor?.previewScenario !== scenario || editor?.previewWidth !== width)) {
+          if (quick !== nextQuick || request !== nextQuick?.request) stopPresetRead(state);
+          clearPreview(state);
+        }
         if (effect === 'save' || effect === 'finish') {
-          await save($, state, options, effect === 'finish');
+          await save($, state, options, effect === 'finish', !!quick);
         } else if ((effect === 'read-shortcuts' || effect === 'save-shortcuts') && state.view.editor) {
           const editor = state.view.editor;
           state.writing = true;
@@ -1218,12 +1352,9 @@ export const register: Register = (on, options) => {
         }
         else if (effect === 'applyPreferences')
           await applyPreferences($, state);
-        else if (effect === 'retry') state.previewKey = '';
+        else if (effect === 'retry') clearPreview(state);
         else if (effect === 'reviewPreview' || effect === 'explain') {
-          state.previewTimer?.cancel();
-          state.previewKey = '';
-          state.view.preview = null;
-          state.view.previewError = '';
+          clearPreview(state);
         }
         else if (effect === 'uiLanguage') {
           const requested = state.view.language ?? 'en';
@@ -1304,54 +1435,8 @@ export const register: Register = (on, options) => {
     );
     followSource($, state, options);
     const editor = state.view.editor;
-    const previewRequest = editor ? editorPreview(editor, contentColumns(width, height)) : null;
-    const explanation=editor?.explanation;
-    const key = `${state.epoch}:${previewRequest?.width}:${previewRequest?.scenario}:${explanation ? explanation.scope+':'+explanation.id : ''}:${previewRequest ? JSON.stringify(previewRequest.draft) : ''}`;
-    if (
-      editor && previewRequest &&
-      width >= MIN_COLUMNS &&
-      height >= MIN_ROWS &&
-      !state.writing &&
-      !editor?.diagnosis && !editor?.packages && state.previewKey !== key
-    ) {
-      state.previewKey = key;
-      const requestedEpoch = state.epoch;
-      const draft = copyDraft(previewRequest.draft);
-      const { width: previewColumns, scenario } = previewRequest;
-      state.previewTimer?.cancel();
-      state.view.previewBusy = true;
-      if (explanation) { explanation.result = null; explanation.error = ''; }
-      const active = () => state.epoch === requestedEpoch && state.previewKey === key &&
-        state.view.editor === editor && editor.explanation === explanation;
-      state.previewTimer = $.clock.after(0, async () => {
-        try {
-          const explained=explanation ? await callBackend($,options,'explain',{draft,scope:explanation.scope,width:previewColumns,scenario}) : null;
-          if (explained && (explained.scope !== explanation!.scope || explained.width !== previewColumns ||
-            explained.preview.scenario && explained.preview.scenario !== scenario)) throw new Error('Explanation response does not match the request');
-          const preview=explained?.preview ?? await callBackend($, options, 'preview', {draft,width:previewColumns,scenario});
-          if (active()) {
-            if(explanation && explained) { explanation.result=explained;explanation.error=''; }
-            state.view.preview = preview;
-            state.view.previewError = '';
-          }
-        } catch (failure) {
-          if (active()) {
-            if (explanation) {
-              explanation.error = renderMessage(failureMessage(failure), state.view.language ?? 'en');
-              explanation.scroll = 0;
-            }
-            state.view.preview = null;
-            setMessage(state.view, "previewError", failureMessage(failure));
-          }
-        } finally {
-          if (active()) {
-            state.view.previewBusy = false;
-            state.previewTimer = null;
-            $.ui.invalidate('ui.render');
-          }
-        }
-      });
-    }
+    followPreset($, state, options, editor);
+    followPreview($, state, options, editor);
     const retry = async () => {
       if (state.writing || state.view.uncertain) return;
       if (!state.view.editor) {

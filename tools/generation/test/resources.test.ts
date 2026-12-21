@@ -8,6 +8,8 @@ import ts from 'typescript';
 import { ROOT, outputs, languages, languageOutputs, languageCoverage, obsoleteOutputs, generateResources } from '../resources.js';
 import { ITEMS } from '@fbincon/statusline-core/config/catalog';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
+import { PRESETS } from '@fbincon/statusline-core/contracts/ui';
+import { QUICK_ORDER, type QuickSetup } from '@fbincon/statusline-core/editor/quick-setup';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { nativeCapacityData } from '../native-capacity.js';
 import { t } from '@fbincon/statusline-core/i18n/messages';
@@ -31,6 +33,14 @@ test('capacity scenarios cover every registered language and render the selected
   const { cases, values } = nativeCapacityData();
   assert.equal(cases.length, 313);
   assert.equal(new Set(cases.map(row => row.name)).size, cases.length);
+  const appearance = cases.filter(row => row.name.startsWith('quick-preset-'));
+  assert.deepEqual(appearance.map(row => row.name), PRESETS.slice(0, 9).map(preset => 'quick-preset-' + preset.id));
+  for (const row of appearance) {
+    const quick = values[row.editor.quick!] as QuickSetup;
+    assert.equal(quick.step, 'appearance', row.name);
+    assert.equal(quick.load, 'ready', row.name);
+    assert.equal(quick.preset, row.name.slice('quick-preset-'.length), row.name);
+  }
   for (const language of LANGUAGES) {
     for (const prefix of ['appearance-adaptive-', 'appearance-row-colors-', 'appearance-quick-last-', 'i18n-long-narrow-', 'i18n-long-tall-']) {
       const row = cases.find(value => value.name === prefix + language);
@@ -39,6 +49,12 @@ test('capacity scenarios cover every registered language and render the selected
       assert.equal(draft.display.statusline_language, language);
     }
     const row = cases.find(value => value.name === 'appearance-quick-last-' + language)!;
+    const quick = values[row.editor.quick!] as QuickSetup;
+    const reviewing = language === 'zh-CN' || language === 'fr';
+    assert.equal(quick.step, reviewing ? 'review' : 'scenario', row.name);
+    assert.equal(quick.selected, reviewing ? 1 : QUICK_ORDER.length - 1, row.name);
+    assert.equal(quick.preset, QUICK_ORDER.at(-1));
+    assert.equal(quick.load, 'ready');
     const preview = values[row.preview] as { main: {text: string}[][] };
     const text = preview.main.flat().map(span => span.text).join('');
     assert(text.includes(t('statusline.scope.main', language)), text);
