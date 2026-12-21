@@ -107,7 +107,7 @@ export default function StatuslineClient(
       })),
     });
   };
-  surface.onKey((event) => {
+  const stopKeys = surface.onKey((event) => {
     if (active.latest.busy) return;
     if (active.pending.length >= MAX_PENDING ||
         active.pending.reduce((sum, item) => sum + item.event.key.length, 0) + event.key.length > MAX_PENDING_TEXT) {
@@ -122,14 +122,13 @@ export default function StatuslineClient(
     }
     post(!isArrow(event));
   });
-  // A post supersedes the previous one in the same frame. Each carries all
-  // unacknowledged events; a fresh acknowledgement sends the next bounded batch.
-  post();
+  let tree: RenderElement;
   try {
-    const tree = drawFrame(surface.elements, active.latest.frame);
+    tree = drawFrame(surface.elements, active.latest.frame);
     if (!withinBudget(tree)) throw new CapacityError();
-    return tree;
   } catch (error) {
+    // A later post in the same frame would replace the fault with input.
+    stopKeys();
     finishArrows(active);
     surface.post({
       epoch: active.epoch,
@@ -140,4 +139,7 @@ export default function StatuslineClient(
       children: [tr("native.ui.client.surface.client_failed_use_retry_or_close_received_draft")],
     });
   }
+  // A fresh acknowledgement sends the next bounded batch of pending events.
+  post();
+  return tree;
 }

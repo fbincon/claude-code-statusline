@@ -95,7 +95,7 @@ function client() {
     } as any,
     onKey: (next) => {
       listener = next;
-      return () => {};
+      return () => { if (listener === next) listener = () => {}; };
     },
     onPointer: () => () => {},
     every: (_ms, tick) => {
@@ -222,17 +222,22 @@ test('a lost arrow post retries the same sequence and cannot block subsequent in
   expect(timers.size).toBe(0);
 });
 
-test('a Client drawing failure cancels the arrow retry before reporting the fault', () => {
+for (const ack of [0, 1]) test('a drawing fault survives retries and same-frame keys at acknowledgement ' + ack, () => {
   const { surface, sent, listener, timers } = client();
   const first = clientProps(view(), 1, 0, 1, 60, 24);
   StatuslineClient(first, surface);
   listener({ key: 'down' });
   const retry = [...timers][0]!;
-  StatuslineClient({ ...first, generation: 2, frame: [] }, surface);
+  listener({ key: 'up' });
+  StatuslineClient({ ...first, ack, generation: 2, frame: [] }, surface);
   expect(timers.size).toBe(0);
   retry();
+  listener({ key: 'return' });
   expect(sent).toHaveLength(2);
   expect(sent.at(-1).fault).toContain('Empty presentation frame');
+  StatuslineClient({ ...first, epoch: 2, generation: 3 }, surface);
+  listener({ key: 'down' });
+  expect(sent.at(-1).events).toEqual([{ seq: 1, event: { key: 'down' } }]);
 });
 
 test('an indivisible oversized grapheme fails projection without changing its host draft', () => {
