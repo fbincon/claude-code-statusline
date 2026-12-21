@@ -31,7 +31,7 @@ Press Enter on the candidate to **Review changes**. The review identifies the di
 On the review page, choose an action.
 
 - **Stage for editing** places the candidate in the display draft. A changed draft can be undone. The result shows whether Save is still needed and which key to press.
-- **Save and continue** in the in-session editor or **Save and exit** in the terminal editor checks the revision and saves to the target shown above. If the previous target is unavailable, **Stage for editing → Choose save target** keeps the candidate in the draft while you choose. Cancelling the chooser leaves the draft unsaved. Undo restores your earlier edits.
+- **Save and continue** in the in-session editor or **Save and exit** in the terminal editor checks the revision and saves to the target shown above. If the previous target is unavailable, **Stage for editing** → **Choose save target** keeps the candidate in the draft while you choose. Cancelling the chooser leaves the draft unsaved. Undo restores your earlier edits.
 - **Save as a named scheme** saves a new copy and keeps the original target and draft. The result identifies the copy and any edits you still have to save. Reusing a name requires confirming the replacement and reviewing the affected projects. If you overwrite the profile you are editing, a clean draft follows the newly saved profile. Different unsaved edits stay in the draft.
 
 Backspace returns to browsing from the appearance or review page. Ctrl+G cancels and keeps the draft from before Quick setup. Esc also cancels in the external editor. Use the separate [first-use setup](SETUP.md) wizard to review and apply Claude integration.
