@@ -12,6 +12,8 @@
 
 原生编辑器 Mod 源码位于 `mods/statusline-native`，安装身份为 `statusline-native@claude-statusline-local`。`hooks/register.ts` 注册宿主 hooks，负责配置编辑器生命周期、保存、关闭和输入批次串行处理。`hooks/task-details.ts` 负责任务窗格、任务观测和输入。`hooks/host.ts` 处理共用的后端请求及进程错误。
 
+2.1.289 和 2.1.294 等旧版宿主会在加载模块时检查钩子如何使用 `$`。将 `$.env.get`、`$.process.run` 等调用保留在钩子所在的文件内，向共享后端提供对应操作的回调。即使 TypeScript 检查通过，把 `$` 传给导入的函数也可能导致两个命令都无法加载。
+
 `lib/editor/` 负责草稿、排序及数值规则。`lib/client/` 负责消息校验、按键和设置。`lib/session.ts` 生成独立的有界可见帧。`ui/client/` 负责 Client 输入和绘制，`ui/components/` 提供共享板块，`ui/layout.ts` 计算单元格预算。测试对应 backend、client、editor、integration、UI。外部 TypeScript 界面位于 `packages/tui`，平台启动器独立维护，双编辑器共用 CLI 配置服务。
 
 `ui/client/help.ts` 根据状态选择底部快捷键并计算换行预算。绘制与键盘分页共同使用 `editorLayout`。完整提示组换行放在 `ui/components/shortcuts.ts`。大标题 **Configure Status Line** 使用宿主主题强调色。Main/Subagents 优先显示 Tab、选择方向键和当前切换键，随后显示搜索或清筛，再显示 A/D/X（添加／复制／移除）等组件操作。Settings 用 H 展开或收起偏好，展开后显示 A。逐项格式用 Ctrl+G 返回。普通字母快捷键在非编辑且无 Ctrl/Meta 时兼容 ASCII 大小写。Esc 仍由宿主管理。

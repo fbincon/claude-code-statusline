@@ -12,21 +12,28 @@ export function noArgumentCommandText(raw: unknown, usageKey: string, language: 
   return t('slash.no_arguments', language, { usage: localizedText(usageKey) });
 }
 
-export async function callBackend<O extends Operation>(
-  $: EngineInterface,
+/** Keep direct host calls in the file where the hook was declared. */
+interface BackendHost {
+  executableOverride: () => Promise<string | undefined>;
+  configDirectory: () => Promise<string | undefined>;
+  run: EngineInterface['process']['run'];
+}
+
+export async function requestBackend<O extends Operation>(
+  host: BackendHost,
   options: PluginOptions,
   operation: O,
   payload: unknown = {},
   control?: PackageControl,
 ): Promise<ResultFor<O>> {
   try {
-    const launch = control ?? binding(options, await $.env.get('CLAUDE_STATUSLINE_NATIVE_EXECUTABLE') || undefined);
-    const directory = control?.config_dir ?? ((await $.env.get('CLAUDE_CONFIG_DIR')) ||
+    const launch = control ?? binding(options, await host.executableOverride() || undefined);
+    const directory = control?.config_dir ?? ((await host.configDirectory()) ||
       (typeof options.configDir === 'string' ? options.configDir : undefined));
     const argv = directory
       ? [launch.executable, ...launch.args, 'ui', '--config-dir', directory]
       : [launch.executable, ...launch.args, 'ui'];
-    const output = await $.process.run(argv, {
+    const output = await host.run(argv, {
       stdin: requestText(operation, payload),
       timeoutMs: 30000,
     });

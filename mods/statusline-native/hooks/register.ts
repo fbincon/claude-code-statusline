@@ -32,12 +32,22 @@ import { text as localizedText, t, renderMessage, type Language } from '../lib/i
 import { setMessage, failureMessage, setResult, viewMessage } from '../lib/i18n/messages.ts';
 import { pendingCloseParts } from '../lib/client/draft-context.ts';
 import { drawClosePrompt } from '../ui/close.ts';
-import { callBackend, noArgumentCommandText } from './host.ts';
+import { requestBackend, noArgumentCommandText } from './host.ts';
 import { handleTaskClientFault, registerTaskDetails, startTaskDetails, taskPaneState } from './task-details.ts';
 
 const PANE = 'statusline-native';
 const COMMAND = 'statusline-configure-native';
 const QUICK_READ_LIMIT = 2;
+
+function callBackend<O extends Operation>(
+  $: EngineInterface, options: PluginOptions, operation: O, payload?: unknown, control?: PackageControl,
+) {
+  return requestBackend({
+    executableOverride: () => $.env.get('CLAUDE_STATUSLINE_NATIVE_EXECUTABLE'),
+    configDirectory: () => $.env.get('CLAUDE_CONFIG_DIR'),
+    run: (argv, init) => $.process.run(argv, init),
+  }, options, operation, payload, control);
+}
 
 function emptyView(language: Language = 'en'): View {
   return {
@@ -1105,7 +1115,12 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     suspendProgress(state);
     state.progressReady = false;
-    await startTaskDetails($, taskDetails, options);
+    await startTaskDetails(taskDetails, {
+      readPreferences: () => callBackend($, options, 'read_ui_preferences'),
+      listCommands: () => $.command.list(),
+      registerCommand: (command) => $.command.register(command),
+      log: (message) => $.ui.log(message),
+    });
     // Both command descriptions use the same saved language read at session start.
     state.uiLanguage = taskDetails.language;
     state.ownsCommand = false;
