@@ -29,3 +29,30 @@ test('tests.rendering.test_graphemes.GraphemeTests.test_long_combining_cluster_i
   const cluster = 'e' + '\u0301'.repeat(4096);
   assert.equal(clip(cluster + 'X', 1, ''), cluster); assert.equal(displayWidth(cluster), 1);
 });
+
+test('repeated widths survive cache turnover and returned graphemes remain independent', () => {
+  const label = '设置 e\u0301 👩🏽‍💻';
+  const expected = ['设', '置', ' ', 'e\u0301', ' ', '👩🏽‍💻'];
+  assert.equal(displayWidth(label), 9);
+  const clusters = graphemes(label);
+  clusters.splice(0, clusters.length, 'overwritten');
+  assert.deepEqual(graphemes(label), expected);
+  for (let offset = 0; offset < 700; offset++) {
+    const cluster = String.fromCodePoint(0x4e00 + offset) + '\u0301';
+    assert.equal(displayWidth(cluster + 'X'), 3);
+  }
+  assert.equal(displayWidth(label), 9);
+  assert.deepEqual(graphemes(label), expected);
+  const long = '文'.repeat(200);
+  assert.equal(displayWidth(long + 'X'), 401);
+  assert.equal(displayWidth(long + '尾'), 402);
+  assert.equal(displayWidth('\u0301'), 0);
+  assert.equal(displayWidth('\u0301'), 0);
+});
+
+test('clipping printable text allows suffixes with terminal widths other than one', () => {
+  assert.equal(clip('abcd', 3, '界'), 'a界');
+  assert.equal(clip('abcd', 1, '界'), 'a');
+  assert.equal(clip('abcd', 2, '\u0301'), 'ab\u0301');
+  assert.equal(clip('abcd', 2, ''), 'ab');
+});
