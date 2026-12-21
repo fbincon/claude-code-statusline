@@ -205,15 +205,15 @@ export async function navigationLatencyJourney(journey: EditorJourney, pty: Pty,
             if (!scenario.keys.includes('enter')) {
                 assert.equal(observed.additional_preview_requests, 0, scenario.name + ' reread an unchanged sample');
             } else {
-                const expected = structuredClone(opening);
-                const item = expected.display.instances[result.expected.row - 1]!;
+                const toggled: Draft = structuredClone(opening);
+                const item = toggled.display.instances[result.expected.row - 1]!;
                 item.enabled = !item.enabled;
                 await journey.until(() => journey.requestCount('preview') > previews &&
                     latestPreview()?.display.instances[result.expected.row - 1]?.enabled === item.enabled,
                     'the preview received the toggle on the final selected item');
                 observed.additional_preview_requests = journey.requestCount('preview') - previews;
                 assert.equal(observed.additional_preview_requests, 1, 'Enter must request one changed sample');
-                assert.deepEqual(latestPreview(), expected, 'Enter changed more than the final selected item');
+                assert.deepEqual(latestPreview(), toggled, 'Enter changed more than the final selected item');
             }
         }
         assert.equal(journey.requestCount('apply'), 0, 'Navigation requested a configuration write');
