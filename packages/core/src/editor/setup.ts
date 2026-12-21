@@ -2,7 +2,7 @@ import { SCENARIO_IDS, PREVIEW_WIDTHS, cyclePreview, type PreviewScenario } from
 import type { Draft } from '../contracts/ui.js';
 import { LANGUAGES, type Language, type LocalizedText } from '../i18n/messages.js';
 import { copyDraft } from './draft.js';
-import { openQuick, quickKey, receivePreset, type QuickSetup, type QuickViewport } from './quick-setup.js';
+import { failPreset, openQuick, quickKey, quickPreviewDraft, receivePreset, type QuickSetup, type QuickViewport } from './quick-setup.js';
 
 export type SetupConnection = 'absent' | 'owned' | 'foreign' | 'unknown';
 
@@ -34,7 +34,22 @@ export class SetupState {
     candidate: Draft | null;
     message: LocalizedText | null = null;
     constructor(readonly facts: SetupFacts, public language: Language) { this.candidate = facts.draft ? copyDraft(facts.draft) : null; }
-    receive(draft: Draft): void { receivePreset(this.quick!, draft); }
+    receive(draft: Draft): void {
+        const quick = this.quick;
+        if (this.phase !== 'quick' || quick?.load !== 'pending') return;
+        receivePreset(quick, draft);
+        this.previewOffset = 0;
+        this.openReview(quick);
+    }
+    presetFailed(): void {
+        if (this.phase === 'quick' && this.quick?.load === 'pending') failPreset(this.quick);
+    }
+    private openReview(quick: QuickSetup): void {
+        if (quick.step !== 'review' || quick.load !== 'ready') return;
+        this.candidate = copyDraft(quick.candidate);
+        this.phase = 'review';
+        this.selected = this.scroll = this.previewOffset = 0;
+    }
     get choices(): readonly SetupChoice[] {
         if (this.phase === 'checks') return [this.facts.canSave ? 'continue' : 'cancel'];
         if (this.phase === 'choice') return ['keep', 'choose'];
@@ -52,16 +67,23 @@ export class SetupState {
         if (key === 'interrupt') return 'interrupt';
         if (key === 'escape' || key === 'cancel') return 'cancel';
         if (key.toLowerCase() === 'l') { this.language = LANGUAGES[(LANGUAGES.indexOf(this.language) + 1) % LANGUAGES.length]!; return 'language'; }
-        if (this.phase === 'quick') {
-            if (key === 'backspace' && this.quick!.step === 'scenario') {
-                this.phase = 'choice'; this.quick = null; this.selected = 1; this.scroll = 0;
+        if (this.phase === 'quick' && this.quick) {
+            const quick = this.quick;
+            const preview = quickPreviewDraft(quick);
+            const { request, compare, previewScope } = quick;
+            const result = quickKey(quick, key.toLowerCase(), viewport);
+            if (result === 'cancel') {
+                this.phase = 'choice';
+                this.quick = null;
+                this.candidate = copyDraft(this.facts.draft!);
+                this.selected = 1;
+                this.scroll = this.previewOffset = 0;
                 return null;
             }
-            if (key === 'tab') this.previewOffset = 0;
-            const result = quickKey(this.quick!, key, viewport);
-            if (result === 'preset') return 'preset';
-            if (this.quick!.step === 'review') { this.candidate = copyDraft(this.quick!.candidate); this.phase = 'review'; this.selected = 0; this.scroll = 0; }
-            return null;
+            if (request !== quick.request || compare !== quick.compare || previewScope !== quick.previewScope ||
+                preview !== quickPreviewDraft(quick)) this.previewOffset = 0;
+            this.openReview(quick);
+            return quick.load === 'pending' ? 'preset' : null;
         }
         if (key === 'pageup' || key === 'pagedown') {
             if (viewport) {
@@ -74,11 +96,9 @@ export class SetupState {
         }
         if (key === 'backspace' && this.phase !== 'checks') {
             this.phase = this.phase === 'choice' ? 'checks' : this.quick ? 'quick' : 'choice';
-            if (this.phase === 'quick') {
-                quickKey(this.quick!, 'backspace');
-                quickKey(this.quick!, 'end');
-            }
-            this.scroll = 0; this.selected = 0; return null;
+            if (this.phase === 'quick') quickKey(this.quick!, 'backspace');
+            this.selected = this.scroll = this.previewOffset = 0;
+            return null;
         }
         const choices = this.choices;
         const count = choices.length;
@@ -94,9 +114,15 @@ export class SetupState {
                 this.phase = 'choice'; this.selected = this.facts.hasDisplay ? 0 : 1; this.scroll = 0; break;
             case 'keep':
                 this.candidate = copyDraft(this.facts.draft!);
-                this.quick = null; this.phase = 'review'; this.selected = 0; this.scroll = 0; break;
+                this.quick = null;
+                this.phase = 'review';
+                this.selected = this.scroll = this.previewOffset = 0;
+                break;
             case 'choose':
-                this.quick = openQuick(this.facts.draft!, 'daily-development'); this.phase = 'quick'; this.scroll = 0; break;
+                this.quick = openQuick(this.facts.draft!, 'daily-development');
+                this.phase = 'quick';
+                this.scroll = this.previewOffset = 0;
+                return 'preset';
             case 'cancel': return 'cancel';
             case 'save': return 'save';
             case 'integrate': return 'integrate';

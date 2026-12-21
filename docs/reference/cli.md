@@ -496,7 +496,7 @@ Because `apply` includes host settings, run `claude-statusline install` first.
 
 ### `config preset NAME [--dry-run]`
 
-The six original presets are `minimal`, `developer`, `monitoring`, `multi-agent`, `left-right`, and `repeated-metrics`. These presets replace the selected items, layout, subagent item defaults and item overrides, set short model/compact number formats, and assign descending item priorities. They preserve colors, palette, theme, Powerline glyph, directory/separator styles, scope labels, refresh/host choices, and current subagent enablement. Multi-agent also hides completed rows, limits rows to six, and task width to 48.
+The six original presets are `minimal`, `developer`, `monitoring`, `multi-agent`, `left-right`, and `repeated-metrics`. They replace the selected items, layout, subagent item defaults and item overrides. They use short model names and compact numbers, and prioritize the information relevant to each preset's purpose. They preserve colors, palette, theme, Powerline glyph, directory and separator styles, scope labels, host settings and current subagent enablement. `multi-agent` hides completed rows, limits custom subagent rows to six and sets the task label width limit to 48 cells.
 
 ```text
 claude-statusline config preset developer --dry-run

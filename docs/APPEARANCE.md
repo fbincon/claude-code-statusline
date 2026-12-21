@@ -81,7 +81,7 @@ Copies, profiles and portable exports retain these display options without enabl
 
 ### Adaptive indicators
 
-Choose `presentation adaptive` to let fixed rows shorten built-in labels, reduce bars to four cells, then fall back to numbers before ordinary priority omission. Custom labels and icons remain whole; a numeric representation that cannot fit is omitted. Per-instance `max_width`, groups and both scopes use the same rule. Automatic layout retains normal wrapping and adapts only units wider than a complete row.
+Choose `presentation adaptive` to let fixed rows shorten built-in labels, reduce bars to four cells and fall back to numbers before ordinary priority omission. An adaptive quota with an enabled label keeps the short name of its window, such as five-hour or weekly, even when it falls back to a number. If that representation is still too wide, the renderer omits the whole metric. Custom labels and icons remain whole. A label you've explicitly turned off stays hidden. Per-instance `max_width`, groups and both scopes use the same rule. Automatic layout retains normal wrapping and adapts only units wider than a complete row.
 
 Adaptive bars and their numeric fallbacks keep the same palette and warning or critical colors as regular bars.
 
@@ -162,7 +162,7 @@ The option accepts a preset name or 2–5 comma-separated `#RRGGBB` stops.
 
 Painting follows visibility, fitting, grouping and wrapping. Shared-background groups form one block. Explicit component/primary backgrounds and independent background gradients override the row gradient and break its run. Spacers also break runs; alignment padding keeps the terminal default background and consumes no gradient cells. Separators and caps use final edge colors. Warning foregrounds and contrast protection still apply, with links and complete graphemes retained.
 
-Use the [complete schemes](SCHEMES.md) to preview adaptive indicators and continuous backgrounds; selecting a scheme grants no source permissions.
+The [complete schemes](SCHEMES.md#editor-quick-setup) let you compare adaptive indicators and continuous backgrounds. When you pick a theme in Quick setup, built-in row gradients follow the chosen theme. **Reset appearance** returns each scheme to its original colors. Switching off color or moving away from Powerline pauses the gradient. The regular theme and row-background fields in Settings and the CLI are independent.
 
 ## Visual color selection and sample scenarios
 

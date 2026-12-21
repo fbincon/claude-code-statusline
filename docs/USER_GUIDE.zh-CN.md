@@ -74,7 +74,7 @@ claude-statusline setup
 claude-statusline doctor
 ```
 
-后续调整显示时，在 Claude 中打开 `/statusline-configure-native`，或在终端运行 `claude-statusline configure`。按 Ctrl+P 选择方案或预设，检查样例预览，再保存。详见[编辑器操作](EDITORS.zh-CN.md)。
+后续调整显示时，在 Claude 中打开 `/statusline-configure-native`，或在终端运行 `claude-statusline configure`。按 Ctrl+P 浏览内置方案，高亮即可查看样例，再按 Enter 查看改动并选择保存方式。详见[编辑器操作](EDITORS.zh-CN.md)。
 
 首次设置的 TTY 条件、预演、分阶段保存与恢复见[首次设置](SETUP.zh-CN.md)；离线安装、直接 `install` 及已有接入冲突见[安装与接入](#安装与接入)。
 
@@ -451,7 +451,7 @@ claude-statusline config set number-format grouped
 claude-statusline config set threshold-colors on
 ```
 
-风险颜色默认关闭，警告 70%、严重 90%，始终按实际使用比例判断，包括显示剩余额度时。缺失观测保持不可用，零值保留，过期额度／重置数据隐藏。预设展开为普通可编辑配置，保留颜色、调色板、目录／分隔符风格、刷新选项及当前子代理启用状态。
+风险颜色默认关闭，警告 70%、严重 90%，始终按实际使用比例判断，包括显示剩余额度时。缺失观测保持不可用，零值保留，过期额度及重置数据会隐藏。
 
 <a id="显式布局与子-agent-显示条件"></a>
 
@@ -475,11 +475,9 @@ claude-statusline config set subagent-task-max-width 48
 
 ### 预设与可移植配置
 
-六种原始预设及其布局汇总见[原有预设](SCHEMES.zh-CN.md#原有预设)。另有同时设置全局外观的[八套完整方案](SCHEMES.zh-CN.md)。展开后都可继续编辑，可选数据仍可能不可用。
+[方案目录](SCHEMES.zh-CN.md)收录八套完整方案和六种原有预设。两者都会重建显示组件、布局和逐项覆盖，并按用途优先保留关键信息。完整方案还会设置全局外观，原有预设沿用当前主题、颜色、调色板、目录和分隔符设置。
 
-预设改变显示草稿，不开启采集；保留输出／界面语言和宿主设置，重建逐项覆盖，保存前可继续编辑。
-
-minimal/developer/monitoring/multi-agent 预设展开为可编辑草稿，使用模型简称与紧凑数字，保留颜色／调色板／目录样式和刷新选项，重建逐项覆盖，并按预设顺序分配递减的保留优先级。`--dry-run` 输出已验证草稿，不保存。导入接受可移植文件或兼容的仅显示配置文件；仅显示文件保留当前刷新选项。
+所有预设都保留输出语言、界面语言、宿主设置和采集选择，保存前可继续编辑。`--dry-run` 只输出已验证的草稿。导入接受可移植文件和兼容的仅显示配置文件。仅显示文件会保留当前刷新选项。
 
 实际的 `config preset` 与 `config import` 写入会随草稿保存宿主设置，因此要求本工具接管已安装状态栏；请先运行 `claude-statusline install`。`--dry-run` 与 `config export` 不需要归属。
 
@@ -517,7 +515,7 @@ Client Settings 中 Claude 偏好独立 Apply；显示 Save/Finish 不隐式应�
 
 ### 快速配置
 
-在 `/statusline-configure-native` 或 `claude-statusline configure` 中，选择设置页的“快速配置”。选择、预览、保存或取消候选的步骤见[方案指南](SCHEMES.zh-CN.md#editor-quick-setup)。
+在 `/statusline-configure-native` 或 `claude-statusline configure` 的设置页选择**内置方案 · 快速配置**，也可按默认快捷键 **Ctrl+P**。预览随高亮方案更新，选择保存方式前可以对照进入前的草稿。参见[快速配置](SCHEMES.zh-CN.md#editor-quick-setup)。
 
 ### 文本输入
 

@@ -282,7 +282,7 @@ else if (operation === 'windows-editor' || operation === 'windows-setup') {
         if (!scheduled && stripVTControlCharacters(output).includes(operation === 'windows-setup' ? 'Environment and configuration checks' : draftSample)) {
             scheduled = true;
             setTimeout(() => {
-                const keys = operation === 'windows-setup' ? choice === 'cancel' ? '\x1b' : choice === 'preview-cancel' ? '\r\r\r' : '\r\r\r\x1b[F\r' + (choice === 'save' ? '\x1b[B' : '') + '\r'
+                const keys = operation === 'windows-setup' ? choice === 'cancel' ? '\x1b' : choice === 'preview-cancel' ? '\r\ra' : '\r\r\r' + (choice === 'save' ? '\x1b[B' : '') + '\r'
                     : ' \x1b';
                 sendKeys(keys);
             }, 50);

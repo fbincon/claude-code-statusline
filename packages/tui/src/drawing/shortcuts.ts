@@ -10,7 +10,7 @@ import { inspectItemKey } from '@fbincon/statusline-core/editor/component-detail
 import { colorControls, colorResultNotice, isColorResult } from '@fbincon/statusline-core/editor/color-manager';
 import { hintLine } from '@fbincon/statusline-core/editor/hints';
 import { searchDetailsKey } from '@fbincon/statusline-core/editor/navigation';
-import { quickAction, quickAdjusts, quickSampleHelp } from '@fbincon/statusline-core/editor/quick-setup';
+import { quickAction, quickAdjusts, quickContext, quickKeys } from '@fbincon/statusline-core/editor/quick-setup';
 import { groupControls } from '@fbincon/statusline-core/editor/group-manager';
 import { alignmentControls } from '@fbincon/statusline-core/editor/alignment-manager';
 import type { EditorShortcuts } from '@fbincon/statusline-core/editor/shortcut-settings';
@@ -196,12 +196,28 @@ function pageFooter(state: State): EditorFooter {
             ...(control.scroll ? [hint(e.profiles.page === 'path' ? '↑↓ PgUp/PgDn' : 'PgUp/PgDn', 'scroll')] : []),
         ] };
     }
-    if (e.quick) return {
-        actions: [['Enter', t(quickAction(e.quick), state.language), t('ui.hints.accept', state.language)],
-            hint('Esc/Ctrl+G','cancel'), hint('Backspace', e.quick.step === 'scenario' ? 'cancel' : 'back')],
-        help: [hint('↑↓','select'), ...(quickAdjusts(e.quick) ? [hint('←→','adjust')] : []), hint('Tab','preview'),hint('PgUp/PgDn','scroll'),
-            [keys.hint('quick', 'preview-scenario', 'preview-width', 'preview-row'),t('preview.controls',state.language)]],
-    };
+    if (e.quick) {
+        const quick = e.quick, browse = quick.step === 'scenario';
+        const quickBindings = quickKeys(e);
+        const enter = quick.step === 'review' && quick.selected === 1
+            ? quickContext(e, state.language, 'terminal').saveAction : t(quickAction(quick), state.language);
+        if (quick.stale) return { actions: [hint('Enter', 'close'), hint('Esc/Ctrl+G', 'cancel')], help: [] };
+        const actions: Hint[] = [['Enter', enter, t('ui.hints.accept', state.language)], hint('Esc/Ctrl+G', 'cancel')];
+        if (!browse) actions.push(hint('Backspace', 'back'));
+        else if (quick.load !== 'error') actions.push([quickBindings.appearance, t('quick.appearance', state.language)]);
+        return {
+            actions,
+            help: [
+                hint('↑↓', 'select'),
+                ...(browse ? [
+                    ['←→', t('quick.group', state.language)] as Hint,
+                    [quickBindings.compare, t(quick.compare ? 'quick.candidate' : 'quick.compare', state.language)] as Hint,
+                ] : quickAdjusts(quick) ? [hint('←→', 'adjust')] : []),
+                hint('Tab', 'preview'), hint('PgUp/PgDn', 'scroll'),
+                [keys.hint('quick', 'preview-scenario', 'preview-width', 'preview-row'), t('preview.controls', state.language)],
+            ],
+        };
+    }
     if (e.review) {
         const review = e.review, context = reviewShortcutContext(review);
         const setup: Hint[] = review.choosing ? [hint('Space', 'toggle'), hint('Enter', 'review')]
@@ -274,11 +290,14 @@ function pageFooter(state: State): EditorFooter {
     const context = state.shortcutContext;
     const actions: Hint[] = [saveAndExit(context)];
     if (retry) actions.push([keys.hint(context, 'history'), t('history.overwrite_details', state.language)]);
-    actions.push(hint(keys.aliases(context, 'close'), 'close'), hint('Ctrl+C', 'interrupt'));
+    actions.push(hint(keys.aliases(context, 'close'), 'close'));
+    if (!e.detail) actions.push([
+        keys.hint(context, 'quick-setup'), t('quick.title', state.language), t('ui.hints.quick_setup', state.language),
+    ]);
+    actions.push(hint('Ctrl+C', 'interrupt'));
     const primaryActions = actions.length;
     actions.push([keys.hint(context, 'undo', 'redo'), t('history.undo_redo', state.language)]);
     if (!retry) actions.push([keys.hint(context, 'history'), t('history.title', state.language)]);
-    if(!e.detail) actions.push([keys.hint(context, 'quick-setup'),t('quick.title',state.language)]);
     actions.push([keys.hint(context, 'preview-scenario', 'preview-width', 'preview-row'),t('preview.controls',state.language)]);
     if (e.detail) {
         const kind = itemDecorationKind(e.setting);
@@ -287,6 +306,10 @@ function pageFooter(state: State): EditorFooter {
     }
     if (state.form) {
         const row = state.selectedRow();
+        if (row.key === 'quick-setup') return { actions, primaryActions, help: [
+            ['Enter', t('quick.title', state.language), t('ui.hints.quick_setup', state.language)],
+            hint('Tab', 'page'), hint('↑↓', 'select'),
+        ] };
         const activate = row.kind === 'boolean' ? 'toggle' : row.kind === 'choice' && !row.form ? 'adjust' : 'edit';
         if (automaticRowBoundary(state)) return { actions, primaryActions, help: [
             ['Enter', t('ui.hints.review_layout', state.language)], ...inspect, hint('↑↓', 'select'), hint('Tab', 'page'),
@@ -380,8 +403,7 @@ export function notice(state: State, width: number): Paint[] {
         ? reviewedSaveNotice(e, state.language) : '';
     if (reviewed) return [paint(reviewed, true)];
     if (e.sources || e.profiles || e.reuse || e.changeReview) return [];
-    if (e.quick) return message ? paintLine({ text: message }, width)
-        : e.quick.step === 'appearance' ? [paint(tr('quick.preset-ready'))] : paintLine(quickSampleHelp(state.language), width);
+    if (e.quick) return message ? paintLine({ text: message }, width) : [];
     const localized = state.localized.message;
     if (localized?.key === 'shortcuts.preset-expanded' && typeof localized.params.key === 'string')
         return paintLine(hintLine(localized.key, state.language, { key: localized.params.key }), width);

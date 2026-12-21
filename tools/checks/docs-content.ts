@@ -4,10 +4,11 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BY_SCOPE, ITEMS, NODE_TYPES } from '@fbincon/statusline-core/config/catalog';
 import { SCHEMA_VERSION, defaultDisplay, isSchema, validateDisplay } from '@fbincon/statusline-core/config/display';
-import { COMPLETE_SCHEMES, PRESET_PRESENTATION } from '@fbincon/statusline-core/config/presets';
+import { applyPreset, COMPLETE_SCHEMES, PRESET_PRESENTATION } from '@fbincon/statusline-core/config/presets';
 import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, OPERATIONS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { PROTOCOL_VERSION as RUNTIME_PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/runtime';
 import { EDITOR_PAGES } from '@fbincon/statusline-core/editor/draft';
+import { QUICK_GROUPS } from '@fbincon/statusline-core/editor/quick-catalog';
 import { reservedNativeKeys, shortcutAliases } from '@fbincon/statusline-core/editor/shortcut-map';
 import { definition } from '@fbincon/statusline-core/extensions/model';
 import { LANGUAGES, LANGUAGE_NAMES } from '@fbincon/statusline-core/i18n/registry';
@@ -81,6 +82,18 @@ const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'e
 const han = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十'];
 function count(value: string): number { return /^\d+$/u.test(value) ? Number(value) : Math.max(words.indexOf(value.toLowerCase()), han.indexOf(value)); }
 
+function presetTable(body: string, heading: string): string[][] {
+    const section = body.replaceAll('\r\n', '\n').split('\n' + heading + '\n')[1]?.split(/\n(?:#{1,6} |<a id=)/u)[0];
+    assert(section, 'Missing scheme catalog section ' + heading);
+    const lines = section.split('\n').filter(line => line.startsWith('| '));
+    assert(lines.length >= 3, 'Missing scheme catalog table ' + heading);
+    return lines.slice(2).map(line => {
+        const cells = line.split('|').slice(1, -1).map(cell => cell.trim());
+        assert.equal(cells.length, 5, 'Expected group, localized name, ID, layout and description');
+        return cells.slice(0, 4);
+    });
+}
+
 export function contentErrors(pages: Documents, root = process.cwd(), readSource: SourceReader = sourceReader(root)): string[] {
     const errors: string[] = [];
     const page = (path: string) => { const value = pages.get(path); assert(value !== undefined, 'Missing page'); return value; };
@@ -90,7 +103,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
     const metricCounts = ['main', 'subagent'].map(scope => ITEMS.filter(item => item.scope === scope && !(NODE_TYPES as readonly string[]).includes(item.id)).length);
     const defaults = defaultDisplay();
     const defaultCounts = [defaults.instances, defaults.subagents.instances].map(instances => instances.filter(item => item.enabled && !(NODE_TYPES as readonly string[]).includes(item.type_id)).length);
-    const originals = PRESET_PRESENTATION.filter(preset => !(COMPLETE_SCHEMES as readonly string[]).includes(preset.id));
+    const complete = new Set<string>(COMPLETE_SCHEMES);
+    const originals = PRESET_PRESENTATION.filter(preset => !complete.has(preset.id));
     const scripts = new Set(Object.keys(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts as Record<string, string>));
     const skillActions = readFileSync(join(root, 'packages/cli/resources/statusline-config/SKILL.md'), 'utf8')
         .match(/argument-hint: "\[([^\]]+)\]"/u)?.[1]?.split('|') ?? [];
@@ -123,6 +137,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
         });
         check(guide, body => {
             assert(body.includes(tabOrder), 'Editor page order differs from the shared editor');
+            const browser = t('settings.quick-setup', suffix ? 'zh-CN' : 'en');
+            assert(body.includes('**' + browser + '**'), 'Missing the built-in scheme browser entry ' + browser);
             const declaration = body.match(/^(?:Supported codes are|语言代码为) (.+)$/mu)?.[1]?.split(/[.。]/u)[0];
             assert(declaration, 'Missing supported language declaration');
             assert.deepEqual([...declaration.matchAll(/`([^`]+)`/gu)].map(match => match[1]), [...LANGUAGES], 'Supported language codes differ from registry');
@@ -221,9 +237,13 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             const saveSection = body.split('<a id="save-cancel-and-recover"></a>')[1]?.split('<a id=')[0];
             assert(saveSection?.includes(`**${close}**`), 'Missing the Client close confirmation default ' + close);
             const presets = body.split('<a id="presets-import-review-and-export"></a>')[1]?.split('<a id=')[0];
-            for (const key of ['settings.preset-select', 'native.settings.preset-select', 'settings.preset-apply', 'native.settings.preset-apply']) {
+            for (const key of ['settings.quick-setup', 'native.settings.quick-setup']) {
                 const label = t(key, language);
-                assert(presets?.includes(`**${label}**`), 'Missing editor preset action ' + label);
+                assert(presets?.includes('**' + label + '**'), 'Missing the unified editor preset entry ' + label);
+            }
+            for (const surface of ['terminal', 'native'] as const) {
+                const binding = shortcutAliases(surface, 'settings', {}, 'quick-setup');
+                assert(presets?.includes('**' + binding + '**'), 'Missing the quick setup shortcut for ' + surface);
             }
         });
         check(`docs/DRAFT_HISTORY${suffix}.md`, body => {
@@ -238,19 +258,38 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             }
         });
         check(schemes, body => {
-            const copy = t('quick.copy', suffix ? 'zh-CN' : 'en');
-            const quick = body.split('<a id="editor-quick-setup"></a>')[1]?.split('<a id=')[0];
-            assert(quick?.includes(`**${copy}**`), 'Missing Quick setup candidate copy action ' + copy);
+            const language = suffix ? 'zh-CN' : 'en';
+            const quick = body.split('<a id="editor-quick-setup"></a>')[1]?.split(/\r?\n## /u)[1];
+            for (const key of ['settings.quick-setup', 'native.settings.quick-setup', 'quick.reset', 'quick.back', 'quick.review', 'quick.fine_tune',
+                'quick.save_stay', 'quick.save_exit', 'quick.choose_target', 'quick.copy']) {
+                const label = t(key, language);
+                assert(quick?.includes('**' + label + '**'), 'Missing Quick setup control ' + label);
+            }
             const counts = body.match(suffix ? /下方([^\s]+?)套完整方案/u : /The (\w+) complete schemes below/u);
             assert.equal(count(counts?.[1] ?? ''), COMPLETE_SCHEMES.length, 'Scheme count differs from registry');
-            const ids = [...body.matchAll(/^\| \[`([^`]+)`\]\(\.\.\/examples\/schemes\/[^)]+\)/gmu)].map(match => match[1]);
-            assert.deepEqual(ids, [...COMPLETE_SCHEMES], 'Scheme IDs differ from registry');
-            const originalLine = body.split('\n').find(line => /original preset IDs|种原有预设也继续可用/u.test(line));
-            assert(originalLine, 'Missing original preset IDs');
-            const originalCount = originalLine.match(suffix ? /^([^\s]+?)种原有预设/u : /^The (\w+) original preset IDs/u);
+            const originalCount = body.match(suffix ? /^这([^\s]+?)种预设沿用/mu : /^These (\w+) presets use/mu);
             assert.equal(count(originalCount?.[1] ?? ''), originals.length, 'Original preset count differs from registry');
-            const declared = [...originalLine.matchAll(/`([^`]+)`/gu)].map(match => match[1]);
-            assert.deepEqual(declared.sort(), originals.map(preset => preset.id).sort(), 'Original preset IDs differ from registry');
+            const groupedPresets = QUICK_GROUPS.flatMap(group => group.ids.map(id => ({ id, group: group.id })));
+            assert.deepEqual(groupedPresets.map(preset => preset.id).sort(), PRESET_PRESENTATION.map(preset => preset.id).sort(),
+                'Quick setup groups differ from the preset registry');
+            for (const isComplete of [true, false]) {
+                const heading = isComplete
+                    ? (suffix ? '## 内置方案' : '## Built-in schemes')
+                    : (suffix ? '### 原有预设' : '### Original presets');
+                const expected = groupedPresets.filter(({ id }) => complete.has(id) === isComplete).map(({ group, id }) => {
+                    let sequence = 0;
+                    const layout = applyPreset(defaults, id, () => 'docs-item-' + ++sequence).layout;
+                    const rows = layout.rows.length;
+                    const shownLayout = layout.mode === 'auto' ? (suffix ? '自动' : 'Automatic') : rows + (suffix ? ' 行' : rows === 1 ? ' row' : ' rows');
+                    return [
+                        t('quick.group.' + group, language),
+                        '**' + t('presets.' + id, language) + '**',
+                        isComplete ? '[`' + id + '`](../examples/schemes/' + id + '.json)' : '`' + id + '`',
+                        shownLayout,
+                    ];
+                });
+                assert.deepEqual(presetTable(body, heading), expected, 'Scheme groups, IDs, localized names or layouts differ from the browser');
+            }
         });
         for (const base of ['docs/COMPOSITION', 'docs/EXTENSIONS', 'docs/SCHEMES', 'docs/reference/cli', 'docs/USER_GUIDE', 'docs/DISPLAY_ITEMS']) check(base + suffix + '.md', body => {
             // A compatibility range such as v1–v17 is not a current-version claim.
@@ -277,6 +316,11 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
         });
         for (const base of ['docs/COMPOSITION', 'docs/DRAFT_HISTORY']) check(base + suffix + '.md', body => { example(body, 'alignment-review', 'text'); });
         check(`docs/SETUP${suffix}.md`, body => {
+            const language = suffix ? 'zh-CN' : 'en';
+            for (const key of ['setup.keep', 'setup.keep_defaults', 'setup.choose', 'setup.save', 'setup.integrate']) {
+                const label = t(key, language);
+                assert(body.includes('**' + label + '**'), 'Missing first-use setup option ' + label);
+            }
             example(body, 'setup-powershell', 'powershell');
             setupReplacementPreview(body);
         });

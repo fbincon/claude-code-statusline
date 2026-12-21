@@ -16,11 +16,12 @@ import { Capture, TERMINAL_THEMES, cellColumn, showsInputCaret, verifyColors } f
 import { renderCapture } from './render-capture.js';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { t } from '@fbincon/statusline-core/i18n/messages';
+import { COMPLETE_SCHEMES } from '@fbincon/statusline-core/config/presets';
 import { EDITOR_PAGES } from '@fbincon/statusline-core/editor/draft';
+import { QUICK_ORDER } from '@fbincon/statusline-core/editor/quick-setup';
 import { dimensions } from '@fbincon/statusline-tui/layout';
 import { Canvas, ansiFrame } from '@fbincon/statusline-tui/drawing/canvas';
-import type { Span } from '@fbincon/statusline-core/contracts/ui';
-import { PRESETS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
+import { PROTOCOL_VERSION, type PreviewResult } from '@fbincon/statusline-core/contracts/ui';
 
 const { values } = parseArgs({ options: { artifact: { type: 'string' }, commit: { type: 'string' }, output: { type: 'string' }, font: { type: 'string', multiple: true }, extended: { type: 'boolean' } } });
 if (!values.artifact || !values.commit || !values.output || !values.font?.length)
@@ -117,24 +118,31 @@ try {
                 });
                 return location!;
             };
-            const schemePreview = async (id: string): Promise<Capture['buffer'] | undefined> => {
-                if (!['powerline-daily','agent-workbench','quota-cost','narrow-terminal','light-readable'].includes(id)) return;
+            const schemePreview = async (id: string, browsing = true): Promise<Capture['buffer']> => {
                 const request=(operation:string,payload:unknown={})=>JSON.parse(run(['ui'],JSON.stringify({protocol_version:PROTOCOL_VERSION,operation,payload})).toString()).result;
                 const candidate=request('preset',{preset:id,draft:request('read').draft}).draft;
                 assert(candidate,'Preset must return a candidate draft');
                 const panel=dimensions(columns,rows).preview;
-                const sample=request('preview',{draft:candidate,width:panel.innerWidth}).main as Span[][];
-                const canvas=new Canvas(columns,rows),overflow=sample.length>panel.innerHeight;
-                const count=overflow&&panel.innerHeight>1?panel.innerHeight-1:panel.innerHeight;
-                for(let index=0;index<count;index++)canvas.content(panel,index,(sample[index]??[]).map(span=>({...span,reverse:false})));
+                const { main, subagents } = request('preview', { draft: candidate, width: panel.innerWidth }) as PreviewResult;
+                const split = browsing && columns >= 100 && panel.innerHeight >= 4;
+                const capacity = panel.innerHeight - (split ? 2 : 0);
+                const primary = main.slice(0, main.length > capacity && capacity > 1 ? capacity - 1 : capacity);
+                assert(primary.length, 'No production sample for ' + id);
+                const samples = primary.map((spans, index) => ({ index, spans }));
+                if (split && subagents[0]) samples.push({ index: capacity + 1, spans: subagents[0] });
+                const canvas = new Canvas(columns, rows);
+                for (const { index, spans } of samples) canvas.content(panel, index, spans.map(span => ({ ...span, reverse: false })));
                 const expected=new Capture(columns,rows);expected.feed(ansiFrame(canvas.frame()));
                 await pty.wait(raw=>{
-                    const actual=new Capture(columns,rows);actual.feed(raw.slice(raw.lastIndexOf('\x1b[H')));
-                    for(let y=panel.innerY;y<panel.innerY+count;y++)for(let x=panel.innerX;x<panel.innerX+panel.innerWidth;x++){
-                        const a=actual.buffer[y]![x]!,e=expected.buffer[y]![x]!;
-                        if(a.data!==e.data||a.bg!==e.bg)return false;
-                    }
-                    return true;
+                    const actual = latestScreen(raw);
+                    return samples.every(({ index }) => {
+                        const y = panel.innerY + index;
+                        const first = panel.innerX, last = first + panel.innerWidth;
+                        return actual.buffer[y]!.slice(first, last).every((cell, i) => {
+                            const wanted = expected.buffer[y]![first + i]!;
+                            return cell.data === wanted.data && cell.bg === wanted.bg;
+                        });
+                    });
                 });
                 return expected.buffer;
             };
@@ -208,25 +216,34 @@ try {
                 await key('\x1b[B\x1b[B\r');
                 capture('sources-command');
                 await key('\x07'); await key('\x07');
-                for (const id of ['daily-development', 'agent-focus', 'quota-watch', 'powerline-daily', 'agent-workbench', 'quota-cost', 'narrow-terminal', 'light-readable']) {
-                    await key('\x10', t('quick.title', language));
+                const browsePreset = async (id: string) => {
                     await key('\x1b[H');
-                    for (let index = 0; index < PRESETS.findIndex(preset => preset.id === id); index++) await key('\x1b[B');
-                    await key('\r', t('quick.appearance', language));
-                    const expected=await schemePreview(id);
-                    capture('scheme-' + id,columns,rows,expected);
-                    await key('\x1b[F\r', t('quick.review', language));
+                    const index = QUICK_ORDER.indexOf(id);
+                    assert(index >= 0, 'Missing built-in scheme in browser: ' + id);
+                    for (let step = 0; step < index; step++) await key('\x1b[B');
+                    const label = t('presets.' + id, language);
+                    await pty.wait(raw => latestScreen(raw).buffer.some(row => cellColumn(row, '› ' + label) >= 0));
+                };
+                for (const id of COMPLETE_SCHEMES) {
+                    await key('\x10', t('quick.title', language));
+                    await browsePreset(id);
+                    const expected = await schemePreview(id);
+                    capture('scheme-' + id, columns, rows, expected);
+                    await key('\r', t('quick.title', language) + ' · ' + t('quick.review', language));
                     await key('\x1b[B\x1b[B\r', t('profiles.field.name', language));
-                    await schemePreview(id);
-                    capture('scheme-copy-' + id,columns,rows,expected);
+                    const copy = await schemePreview(id, false);
+                    capture('scheme-copy-' + id, columns, rows, copy);
                     await key('\x07'); await key('\x07');
                 }
-                await key('\x10',t('quick.title',language));
-                capture('quick-scenario');
-                await key('\r',t('quick.appearance',language));
-                capture('quick-appearance');
-                await key('\x1b[F\r',t('quick.review',language));
-                capture('quick-review');
+                await key('\x10', t('quick.title', language));
+                await browsePreset('daily-development');
+                const expected = await schemePreview('daily-development');
+                capture('quick-scenario', columns, rows, expected);
+                await key('a', t('fields.global.theme.label', language));
+                capture('quick-appearance', columns, rows, expected);
+                await key('\x7f');
+                await key('\r', t('quick.title', language) + ' · ' + t('quick.review', language));
+                capture('quick-review', columns, rows, expected);
                 await key('\x07');
                 await key('\x0f',t('profiles.title',language));
                 capture('profiles-list');

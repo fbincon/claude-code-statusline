@@ -10,7 +10,7 @@ import { openGroups, groupsKey } from '../editor/group-manager.ts';
 import { openSources, sourcesKey } from '../editor/source-manager.ts';
 import { openExplanation } from '../editor/explanation.ts';
 import { componentDetailPage, openItemInspection } from '../editor/component-detail.ts';
-import { openQuick, controlQuick, presetDraftResult } from '../editor/quick-setup.ts';
+import { openEditorQuick, controlQuick, presetDraftResult, quickContext } from '../editor/quick-setup.ts';
 import { openProfiles, profilesKey } from '../editor/profile-manager.ts';
 import { inputKey } from '../editor/text-input.ts';
 import { cycleEditorPage, EDITOR_PAGES } from '../editor/draft.ts';
@@ -151,21 +151,25 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
   }
   if (e.quick) {
     const quick = e.quick;
+    const cancel = event.ctrl && !event.meta && shortcut === 'g';
+    if (!available && !cancel) return null;
+    if (action === 'retry-preview' && view.previewError && (quick.load === 'ready' || quick.compare)) return 'retry';
     const generation = e.mutationGeneration;
-    const effect = controlQuick(e, event.ctrl && shortcut === 'g' ? 'cancel' : event.ctrl || event.meta ? '' : key, {
-      language: view.language ?? 'en', width: contentColumns(columns, rows), height: editorLayout(view, columns, rows).bodyRows,
+    const language = view.language ?? 'en';
+    const effect = controlQuick(e, cancel ? 'cancel' : event.ctrl || event.meta ? '' : shortcut, {
+      ...quickContext(e, language, 'native'),
+      language, width: contentColumns(columns, rows), height: editorLayout(view, columns, rows).bodyRows,
       sharedProjects: e.baseline.configuration?.shared_projects,
     });
     if (effect === 'accepted') {
-      setMessage(view, 'message', presetDraftResult(e, localizedText('quick.purpose.' + quick.preset), e.mutationGeneration !== generation,
+      setMessage(view, 'message', presetDraftResult(e, localizedText('presets.' + quick.preset), e.mutationGeneration !== generation,
         e.shortcuts.hint(shortcutContext(view), 'save')));
       return null;
     }
-    if (!e.quick || effect === 'transfer') view.message = '';
     return effect;
   }
-  if (action === 'quick-setup' && !view.uncertain && e.inDraftView) {
-    if (e.acceptNumeric()) e.quick = openQuick(e.draft);
+  if (action === 'quick-setup' && available && !view.uncertain && e.inDraftView) {
+    if (e.acceptNumeric()) e.quick = openEditorQuick(e);
     return null;
   }
   if (event.ctrl && shortcut === 'g') { const reviewing = !!e.review; cancelInput(view); return reviewing ? 'reviewPreview' : null; }
@@ -366,10 +370,9 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     else if (e.setting === 'sources') {openSources(e);return 'sources';}
     else if (e.setting === 'package-management') {e.packages=packageManager();return 'packages';}
     else if (e.setting === 'profiles') { if (e.acceptNumeric()) { openProfiles(e); return 'profiles'; } }
-    else if (e.setting === 'quick-setup') { if (e.acceptNumeric()) e.quick=openQuick(e.draft); }
+    else if (e.setting === 'quick-setup') { if (e.acceptNumeric()) e.quick = openEditorQuick(e); }
     else if(e.setting==='item-explain' && e.detail) { e.explanation=openExplanation(e.detail.scope,e.detail.id); return 'explain'; }
     else if (e.setting === 'item-guidance') e.guidanceScroll = 0;
-    else if (e.setting === 'preset-apply') { e.pendingTransfer = 'preset'; return 'transfer'; }
     else if (e.setting === 'import-file' || e.setting === 'export-file') {
       const action = e.setting === 'import-file' ? 'import' : 'export';
       view.input = { kind: 'path', action, buffer: e.transferPaths[action] };

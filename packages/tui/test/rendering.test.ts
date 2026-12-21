@@ -265,10 +265,10 @@ test('actions contain one bold Enter and item format identifies its scope and re
             state.key({ key: 'g', ctrl: true });
         }
         state.editor.page = 'settings';
-        for (const key of ['preset-apply', 'import-file', 'export-file', 'keyboard-shortcuts']) {
+        for (const key of ['quick-setup', 'import-file', 'export-file', 'keyboard-shortcuts']) {
             state.editor.setting = key;
             const value = frame(state, 120, 30);
-            const label = t('settings.' + key, language);
+            const label = t(key === 'quick-setup' ? 'quick.title' : 'settings.' + key, language);
             const row = value.rows.find(row => row.some(span => span.reverse && span.text.includes(label)))!;
             assert.equal(row.map(span => span.text).join('').match(/Enter/gu)?.length, 1);
             assert.ok(row.some(span => span.text === 'Enter' && span.bold && span.reverse));
@@ -375,7 +375,7 @@ test('the search field and essential list controls stay visible in every languag
                         assert.ok(keys(17).includes('↑↓'), label);
                         assert.ok(keys(17).includes('Enter/Space'), label);
                     }
-                    assert.deepEqual(keys(16).slice(0, 3), ['Ctrl+S', 'Esc', 'Ctrl+C'], label);
+                    assert.deepEqual(keys(16).slice(0, 3), ['Ctrl+S', 'Esc', 'Ctrl+P'], label);
                     const controls = [1, 3, 16, 17].flatMap(keys);
                     assert.ok(controls.includes('Ctrl+F'), label);
                     if (e.listContext(state.scope).selected) assert.ok(controls.includes('Ctrl+E'), label);
@@ -472,7 +472,8 @@ test('list hints show active remaps while the catalog retains its own activation
     e.shortcuts.snapshot.bindings = { save: 'Z', close: 'M', 'toggle-item': 'T', search: '?', category: 'Ctrl+Q', 'add-item': 'O' };
     e.chooseCategory(state.scope, 'model');
     const output = plain(state, 64, 18);
-    assert.match(output.at(-2)!, /^Z save and exit · M\/Esc close · Ctrl\+C interrupt/u);
+    assert.match(output.at(-2)!, /^Z save · M\/Esc close · Ctrl\+P .+ · Ctrl\+C interrupt/u);
+    assert.match(plain(state, 96, 24).at(-2)!, /^Z save and exit · M\/Esc close · Ctrl\+P /u);
     assert.match(output.at(-1)!, /Tab page · ↑↓ select · T toggle/u);
     assert.match(output[3]!, /\? edit/u);
     assert.ok(output.some(row => row.includes('Ctrl+Q ')));

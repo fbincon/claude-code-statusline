@@ -28,6 +28,7 @@ import { prepareSaveReadback, saveReadbackJourney, saveReadbackScenarios } from 
 import { prepareSourceFeedback, sourceFeedbackJourney } from './editor-usability/source-feedback.js';
 import { taskDetailsJourney } from './editor-usability/tasks.js';
 import { itemIdentitiesJourney, prepareItemIdentities } from './editor-usability/item-identities.js';
+import { openPresetSettings, preparePresetTarget, presetJourney } from './editor-usability/presets.js';
 
 const { values } = parseArgs({ options: {
     artifact: { type: 'string' }, commit: { type: 'string' }, output: { type: 'string' },
@@ -37,7 +38,7 @@ const { values } = parseArgs({ options: {
 } });
 if (!values.artifact || !values.commit || !values.output) throw new Error('Require --artifact TGZ --commit SHA --output NEW_DIRECTORY [--claude EXECUTABLE] [--component-picker | --header-controls | --editor-shortcuts | --version-installation | --item-details | --editor-usability SUITE [--only-case NAME]]');
 const usability = values['editor-usability'];
-const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities'];
+const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities', 'presets'];
 assert(usability === undefined || ['sources', 'workflow', 'diagnosis', ...installedSuites].includes(usability), 'Unknown editor usability suite: ' + usability);
 assert(!values['only-case'] || usability, '--only-case requires an editor usability suite');
 const probeInstalled = !!usability && installedSuites.includes(usability);
@@ -235,6 +236,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const profileTargets = action === 'usability-profile-targets';
     const taskDetails = action === 'usability-tasks';
     const itemIdentities = action === 'usability-item-identities';
+    const presets = action === 'usability-presets';
     const readback = saveReadbackScenarios.find(scenario => action === 'usability-save-readback-' + scenario);
     const audit = sourceJourney || workflow || diagnosis || probeInstalled;
     if (sourceJourney) prepareSourceJourney(draft, project, action === 'usability-source-disabled', args =>
@@ -250,6 +252,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         draft.display.formatting.model_name = 'short';
     }
     record(join(config, '.claude.json'), { hasCompletedOnboarding: true, theme: 'dark', projects: { [project]: { hasTrustDialogAccepted: true } } });
+    if (presets) draft.display.statusline_language = language;
     record(join(config, 'claude-statusline.json'), draft.display);
     record(join(config, 'statusline-ui.json'), { schema_version: 1, ui_language: language });
     const shortcutPath = join(config, EDITOR_SHORTCUTS_FILENAME);
@@ -267,6 +270,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     if (data.sources?.library) { const { revision: _, ...library } = data.sources.library; record(join(config, 'claude-statusline-sources.json'), library); }
     if (readback) prepareSaveReadback(config, project, readback, cli);
     if (profileTargets) prepareProfileTargets(config, cli);
+    if (presets) preparePresetTarget(config, project, language, cli);
     const importPath = join(config, 'identical-display.json');const imported=structuredClone(draft.display);if(action==='style-reuse'){imported.instances[0]!.options.foreground='#abcdef';imported.instances[0]!.options.label='Copied style';}record(importPath, imported);
     const diagnosticPath=join(config,'explicit input 中文.json');record(diagnosticPath,{session_id:'explicit-file',version:'2.1.310',model:{id:'File-input-model'},context_window:{used_percentage:95,remaining_percentage:5}});
     const taskEvidence=taskFixture(config,'task-pty');
@@ -289,6 +293,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     fs.writeFileSync(join(config, 'backend.jsonl'), '');
     const hostLog = join(directory, 'host.log'), environment = { ...env, CLAUDE_CONFIG_DIR: config, COLORTERM: 'truecolor',
         ...(audit ? { STATUSLINE_EDITOR_USABILITY: '1' } : {}),
+        ...(presets ? { STATUSLINE_EDITOR_PROBE_PRESETS: '1' } : {}),
         ...(probeInstalled ? { STATUSLINE_EDITOR_PROBE_ENTRY: installed.entry, STATUSLINE_EDITOR_PROBE_BIN: publicBin,
             NODE_OPTIONS: '--import=' + pathToFileURL(probe).href } : {}) };
     const nativeTask = action === 'native-task' || !external && taskDetails;
@@ -426,6 +431,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await taskDetailsJourney(journey);
         } else if (itemIdentities) {
             await itemIdentitiesJourney(journey);
+        } else if (presets) {
+            await presetJourney(journey, initialColumns, initialRows);
         } else if (header) {
             const retry = '[ ' + t('native.hooks.register.retry', language) + ' ]';
             const close = '[ ' + t('native.hooks.register.close', language) + ' ]';
@@ -1170,19 +1177,20 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             });
             assert.deepEqual(fs.readFileSync(settingsPath), savedSettings);
         } else if (action === 'shortcut-preset') {
-            await key('4', 'open native Settings');
-            await key('\x1b[F', 'start at the last setting');
-            const selected = (text: string) => text.split('\n').some(line => /›.*Expand selected preset/u.test(line));
-            for (let i = 0; i < 16 && !selected(read()); i++) await key('\x1b[A', 'find the preset action');
-            await until(selected, 'native preset action selected');
-            await key('\r', 'expand the selected preset into the draft');
-            const notice = t('preset.staged', 'en', { save: 'Q', preset: t('presets.minimal', 'en') });
+            await openPresetSettings(journey);
+            await until(text => text.includes(t('quick.title', 'en')) && completed('preset'), 'the default preset is ready');
+            await key('\r', 'review the highlighted preset');
+            await until(() => journey.selected(t('quick.fine_tune', 'en')), 'the draft action is selected');
+            await key('\r', 'put the preset in the draft');
+            const notice = t('preset.staged', 'en', { save: 'Q', preset: t('presets.daily-development', 'en') });
             await until(text => text.includes(notice) && text.includes('Configure Status Line *') && completed('preset'), 'dirty preset shows the current Q save key');
             assert.equal(applyRequests(), 0);
             capture('remapped-preset');
         } else if (action === 'quick') {
             await key('\x10', 'quick setup'); await until(text => text.includes(t('quick.title', 'en')) && text.includes(t('quick.scenario', 'en')), 'quick setup visible');
-            await key('\r', 'choose scenario'); await until(text => /appearance/iu.test(text), 'candidate appearance visible'); capture('after');
+            await key('a', 'adjust the highlighted preset');
+            await until(text => text.includes(t('fields.global.theme.label', 'en')), 'candidate appearance visible');
+            capture('after');
             await key(external ? '\x1b' : '\x07', 'cancel quick setup');
         } else if (action === 'import') {
             await key(external ? '\t\t\t' : '4', 'settings'); await key('\x1b[F', 'last setting');
@@ -1387,7 +1395,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         }
         if (action === 'shortcut-preset') assert.equal(applyRequests(), 0, 'Discarding the native preset requested a configuration save');
         if (pickerDiscard) assert.equal(applyRequests(), 0, 'Discarding the catalog draft requested a configuration save');
-        if (action !== 'save' && action !== 'editor-shortcuts' && !pickerSave && !sourceJourney && !workflow && !readback && !profileTargets && !sourceFeedback && !itemIdentities) {
+        if (action !== 'save' && action !== 'editor-shortcuts' && !pickerSave && !sourceJourney && !workflow && !readback && !profileTargets && !sourceFeedback && !itemIdentities && !presets) {
             assert.deepEqual(fs.readFileSync(displayPath), before, 'Cancelled journey changed display configuration');
             if (pickerDiscard || header || action === 'shortcut-preset' || itemDetails) assert.equal(fs.statSync(displayPath).mode, beforeMode, 'Cancelled journey changed display file mode');
         }

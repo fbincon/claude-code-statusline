@@ -69,7 +69,7 @@ function editorScenarios(surface: EditorSurface, legacyNativeAliases = false) {
     'host-settings': scenario(native ? { ...root, ...pageTools, 'show-host-preferences': ['H'], 'apply-host-preferences': ['A'] } : {}, formKeys),
     'numeric-settings': scenario(native ? {} : { ...root, ...pageTools }, numericKeys),
     'refresh-settings': scenario(native ? {} : { ...root, ...pageTools, 'event-refresh': ['E'] }, numericKeys),
-    quick: scenario(preview, ['Enter', 'Left', 'Right']),
+    quick: scenario(native ? { ...preview, 'retry-preview': ['V'] } : preview, ['Enter', 'Left', 'Right']),
     'import-review': scenario({ ...importActions, 'accept-import': ['A'], 'select-import': ['S'], 'full-import': ['F'] }, ['Enter']),
     'import-selection': scenario({ ...importActions, 'select-import': ['S'], 'full-import': ['F'] }, ['Enter', 'Space']),
     history: scenario({ 'close-history': ['Q'], undo: ['U'], redo: ['R'], 'compare-saved': ['C'], 'export-draft': ['E'], 'discard-to-saved': ['L'] }, ['Enter', 'K']),

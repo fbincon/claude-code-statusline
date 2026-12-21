@@ -104,7 +104,7 @@ Both editors default on for compatible hosts and preserve saved choices. Native 
 | `/statusline-config` | Use the Claude wizard or run supported argument commands locally | [Question-and-answer wizard](docs/USER_GUIDE.md#statusline-config-wizard) |
 | `claude-statusline config ...` | Inspect settings or set exact values from scripts | [CLI configuration recipes](docs/USER_GUIDE.md#configuration-recipes) |
 
-Click the Client region once before using the keyboard in the in-session editor. In either editor, **Ctrl+P** opens Quick setup to select a scheme and preview the draft. Save applies the draft to the displayed user, profile or project. [Quick setup](docs/USER_GUIDE.md#quick-setup-text-editing-and-explanation) · [All schemes](docs/SCHEMES.md).
+Click the Client region once before using the keyboard in the in-session editor. In either editor, **Ctrl+P** opens Quick setup. Browse by purpose, preview the highlighted scheme and review it before saving to the displayed target. [Quick setup](docs/USER_GUIDE.md#quick-setup-text-editing-and-explanation) · [All schemes](docs/SCHEMES.md).
 
 ### Language settings
 

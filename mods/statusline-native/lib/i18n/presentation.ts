@@ -13,6 +13,19 @@ export function translatedShortcuts(groups: Shortcut[][], language: Language = '
     ...(h.short ? { short: label(h.short) } : {}) })));
 }
 
+export function noticeShortcuts(view: View): readonly string[] {
+  const notice = view.localized?.message;
+  if (!notice || notice.fallback !== view.message) return [];
+  switch (notice.key) {
+    case 'shortcuts.host-preferences-pending': return ['apply', 'finish', 'close'];
+    case 'preset.staged':
+    case 'preset.staged_choose_target':
+    case 'preset.same_pending':
+    case 'preset.same_choose_target': return ['save'];
+    default: return [];
+  }
+}
+
 export function preferenceLabel(preference: View['preferences'][number], language: Language = 'en'): string {
   const spec = specFor(preference);
   return spec ? t('preferences.' + spec.id + '.label', language, {}, preference.row.label) : preference.row.label;
@@ -73,11 +86,10 @@ export function settingPresentation(view: View, rows: SettingRow[]): SettingRow[
     else if (row.key === 'item:presentation') value = t('indicators.presentation.' + value, language);
     else if (row.key === 'field:statusline_language') {
       value = LANGUAGE_NAMES[view.editor!.draft.display.statusline_language];
-    } else if (row.key === 'preset-select') value = t('presets.' + value, language);
-    else if (row.key === 'item-guidance') {
+    } else if (row.key === 'item-guidance') {
       valueHint = hintLine('native.actions.item-guidance', language, { enter: 'Enter' });
       value = valueHint.text;
-    } else if (['preset-apply','import-file','export-file'].includes(row.key)) value = t('native.actions.' + row.key, language);
+    } else if (row.key === 'import-file' || row.key === 'export-file') value = t('native.actions.' + row.key, language);
     else if (!row.key.endsWith(':label') && !row.key.endsWith(':icon') && !row.key.endsWith(':text') && !row.key.endsWith('base_ref')) value = valueLabel(value, language);
     return {...row, label: t(label.key, language, label.params, row.label), group, value, ...(valueHint && { valueHint }), ...(host && {host})};
   });

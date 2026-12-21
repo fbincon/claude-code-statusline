@@ -8,6 +8,12 @@ import type { Presentation } from './language.js';
 import type { Representation } from './fitting.js';
 import { decorate } from './preferences.js';
 
+const quotaWindows: Readonly<Record<string, string>> = {
+  'five-hour-limit': 'five_hour',
+  'weekly-limit': 'seven_day',
+  'spend-limit': 'spend_limit',
+};
+
 function content(data: unknown, id: string, scope: Scope, options: ItemOptionsDraft, fmt: FormattingDraft, language: Presentation, now: number): { value: number; phrase: string } | null {
   if (!supportsIndicator(scope, id) || !object(data)) return null;
   let value: number | null = null;
@@ -30,8 +36,7 @@ function content(data: unknown, id: string, scope: Scope, options: ItemOptionsDr
     if (value === null || !Number.isFinite(value)) return null;
     phrase = language.text(remaining ? 'indicator.remaining' : 'indicator.used', { percentage: agentPercentage ?? roundedInteger(value) });
   } else {
-    const windows: Record<string, string> = { 'five-hour-limit': 'five_hour', 'weekly-limit': 'seven_day', 'spend-limit': 'spend_limit' };
-    const window = liveRateWindow(data, windows[id]!, now);
+    const window = liveRateWindow(data, quotaWindows[id]!, now);
     value = window ? finiteNumber(window.used_percentage) : null;
     if (value === null) return null;
     if (remaining) value = Math.max(0, 100 - value);
@@ -54,9 +59,14 @@ export function adaptiveIndicator(data: unknown, id: string, scope: Scope, optio
   if (!value) return null;
   const width = options.bar_width ?? 8, adaptive: Representation[] = [];
   let labels = fmt.labels;
-  if (options.label === null) for (const next of ['short', 'off'] as const) {
-    if (labels === 'off' || labels === next) continue;
-    labels = next; adaptive.push({ stage: 0, text: present(value, id, scope, options, { ...fmt, labels }, language, width) });
+  if (options.label === null && labels !== 'off') {
+    // A quota percentage needs its window name even at the numeric fallback.
+    const shorter = Object.hasOwn(quotaWindows, id) ? ['legacy'] as const : ['short', 'off'] as const;
+    for (const next of shorter) {
+      if (labels === next) continue;
+      labels = next;
+      adaptive.push({ stage: 0, text: present(value, id, scope, options, { ...fmt, labels }, language, width) });
+    }
   }
   const compact = { ...fmt, labels };
   for (let size = width - 1; size >= 4; size--) adaptive.push({ stage: 1, text: present(value, id, scope, options, compact, language, size) });

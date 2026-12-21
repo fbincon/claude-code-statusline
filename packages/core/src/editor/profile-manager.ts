@@ -567,7 +567,7 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
             writing = false;
             const name = typeof effect.payload.name === 'string' ? effect.payload.name.trim().normalize('NFC') : null;
             saved = m.copyPreset && name ? text(m.library.changed === false ? 'quick.copy_already_saved' : 'quick.copy_saved', {
-                name, preset: text('quick.purpose.' + m.copyPreset),
+                name, preset: text('presets.' + m.copyPreset),
             }) : text(m.library.changed === false ? 'profiles.unchanged'
                 : m.action === 'save_bind' ? 'profiles.saved_bound'
                 : m.action === 'bind' ? 'profiles.binding_saved'
@@ -766,7 +766,7 @@ function profileFormView(m: ProfileManager, language: Language, width: number, h
             : profileRow(clip(label + field.input.value, width));
     });
     const options: ItemDetailBlock[] = m.copyPreset ? [{ kind: 'body', text: t('quick.candidate_heading', language, {
-        preset: t('quick.purpose.' + m.copyPreset, language),
+        preset: t('presets.' + m.copyPreset, language),
     }) }] : [];
     if (m.message) options.push({ kind: 'error', text: renderMessage(m.message, language) });
     const details = wrapItemDetailRows(options, width);
@@ -819,7 +819,7 @@ function confirmationDetails(e: Editor, language: Language): { facts: string[]; 
     const roots = projectRoots(m, existing?.id);
     const facts = [
         ...(name ? [tr('confirm_scheme', { name })] : []),
-        ...(m.copyPreset ? [t('quick.candidate_heading', language, { preset: t('quick.purpose.' + m.copyPreset, language) })] : []),
+        ...(m.copyPreset ? [t('quick.candidate_heading', language, { preset: t('presets.' + m.copyPreset, language) })] : []),
         ...(typeof path === 'string' ? [tr('confirm_project', { path })] : []),
     ];
     if (typeof path === 'string') {

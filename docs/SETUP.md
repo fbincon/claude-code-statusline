@@ -11,7 +11,9 @@ claude-statusline setup --dry-run
 claude-statusline setup
 ```
 
-The wizard checks the environment, previews a candidate and reviews changes before saving. With a display file, it initially offers **Keep the saved display**. Without a display file, you can use the built-in defaults or choose **Daily development** or another starting point from the eight [complete schemes](SCHEMES.md) and six original presets. Arrow keys select, Enter continues, Backspace returns, Page Up/Down scroll details, Tab switches Quick setup's main and subagent preview, and Esc cancels. Resizing retains the draft. The minimum terminal size is 64 columns by 18 rows.
+The wizard checks the environment and initially offers **Keep the saved display** when you already have a display file. On a fresh setup, select **Use built-in defaults** or choose a starting point from the eight complete schemes and six original presets under **Choose and preview a scheme**. See the [scheme catalog](SCHEMES.md).
+
+Highlight a scheme to see its sample. Up/Down browses entries, Left/Right switches groups and Tab switches between main and subagent rows. While browsing, use C to compare the opening draft and A to adjust appearance. Manual appearance choices follow your selection during the wizard. When the candidate is ready, press Enter to review it and see which setup actions are available. Page Up/Down scrolls details, Backspace returns and Esc cancels. Resizing retains the draft. The minimum terminal size is 64 columns by 18 rows.
 
 Use `claude-statusline --language zh-CN setup` for an invocation language override. Pressing L inside the wizard explicitly changes and immediately saves the UI language. Statusline output language remains part of the display draft. All twelve supported languages are available; see [language choices](USER_GUIDE.md#interface-language).
 
@@ -51,7 +53,7 @@ Permission checks are read-only and cannot guarantee that a later disk write wil
 
 ## Apply and recovery
 
-The final review lists the available actions first. It offers **Save display and integrate** when the integration checks pass. If integration is blocked and the display can still be saved, **Save display only** is selected and the review shows the check that blocked integration. Use PgUp/PgDn to browse the display changes and resources for the selected action. Backspace returns to the previous step and Esc cancels.
+The final review lists the available actions first. It offers **Save display and integrate with Claude** when the integration checks pass. If integration is blocked and the display can still be saved, **Save display only** is selected and the review shows the check that blocked integration. Use PgUp/PgDn to browse the display changes and resources for the selected action. Backspace returns to the previous step and Esc cancels.
 
 If a third-party status line is active, **Save display only** keeps it in place. To see what replacing it would change, run the preview command shown in the wizard. It uses the current installation and your selected Claude configuration directory. This example uses the CLI on your PATH and a directory with spaces.
 

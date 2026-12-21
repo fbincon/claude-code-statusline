@@ -8,6 +8,7 @@ import ts from 'typescript';
 import { ROOT, outputs, languages, languageOutputs, languageCoverage, obsoleteOutputs, generateResources } from '../resources.js';
 import { ITEMS } from '@fbincon/statusline-core/config/catalog';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
+import { QUICK_ORDER, type QuickSetup } from '@fbincon/statusline-core/editor/quick-setup';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { nativeCapacityData } from '../native-capacity.js';
 import { t } from '@fbincon/statusline-core/i18n/messages';
@@ -39,6 +40,10 @@ test('capacity scenarios cover every registered language and render the selected
       assert.equal(draft.display.statusline_language, language);
     }
     const row = cases.find(value => value.name === 'appearance-quick-last-' + language)!;
+    const quick = values[row.editor.quick!] as QuickSetup;
+    assert.equal(quick.selected, QUICK_ORDER.length - 1);
+    assert.equal(quick.preset, QUICK_ORDER.at(-1));
+    assert.equal(quick.load, 'ready');
     const preview = values[row.preview] as { main: {text: string}[][] };
     const text = preview.main.flat().map(span => span.text).join('');
     assert(text.includes(t('statusline.scope.main', language)), text);

@@ -9,7 +9,7 @@ import { groupsView } from '@fbincon/statusline-core/editor/group-manager';
 import { prependLine, sectionDivider, type EditorLine } from '@fbincon/statusline-core/editor/hints';
 import { sourcesView } from '@fbincon/statusline-core/editor/source-manager';
 import { profilesView } from '@fbincon/statusline-core/editor/profile-manager';
-import { quickView } from '@fbincon/statusline-core/editor/quick-setup';
+import { quickContext, quickView } from '@fbincon/statusline-core/editor/quick-setup';
 /** Page content, using one bounded canvas and shared terminal geometry. */
 import { clip, displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { catalogMarker, compactInstanceName, instanceName } from '@fbincon/statusline-core/editor/instances';
@@ -99,8 +99,12 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
 
     if (e.explanation) return drawItemDetail();
     if (e.quick) {
-        quickView(e.quick, state.language, width, panel.innerHeight - 1, e.baseline.configuration?.shared_projects).forEach(drawRow);
-        return tr('quick.steps');
+        quickView(e.quick, state.language, width, panel.innerHeight, e.baseline.configuration?.shared_projects,
+            quickContext(e, state.language, 'terminal')).forEach((row, index) => {
+            if (row.kind === 'heading') canvas.content(panel, index, [heading(row.text)]);
+            else drawRow(row, index);
+        });
+        return '';
     }
     if (e.review) {
         const review = e.review;
@@ -162,7 +166,8 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
             }
             const row = values[entry.index]!;
             const selected = row.key === e.setting;
-            const label = compactLayoutField(e, row.key, state.language, labelWidth - 1) ?? fieldLabel(row, state);
+            let label = compactLayoutField(e, row.key, state.language, labelWidth - 1) ?? fieldLabel(row, state);
+            if (row.key === 'quick-setup' && displayWidth(label) >= labelWidth) label = tr('quick.title');
             const prefix = (selected ? '› ' : '  ') + column(label + ':', labelWidth) + '  ';
             const isInput = state.input && (state.input.kind === 'numeric' ? state.input.field === row.key : (state.input.kind === 'field' || state.input.kind === 'path') && state.input.key === row.key);
             if (isInput) {
@@ -171,7 +176,9 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
                 return;
             }
             const value = fieldValue(row, state);
-            const spans = row.kind === 'action'
+            const spans = row.key === 'quick-setup'
+                ? [paint(prefix, false, selected), paint('Enter', true, selected), paint('/', false, selected), paint(value, true, selected)]
+                : row.kind === 'action'
                 ? [paint(prefix, false, selected), paint('Enter', true, selected), paint(' ' + value, false, selected)]
                 : [paint(prefix + value, false, selected)];
             canvas.content(panel, index + 1, spans, selected);

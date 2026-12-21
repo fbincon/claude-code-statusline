@@ -7,8 +7,8 @@ This page describes the setup service, shared setup reducer, complete appearance
 ## Implementation
 
 - The CLI setup service inspects files without write probes or installation locks, fingerprints reviewed resources, and saves the user-default display before independently applying integration. `ConfigurationService.saveDisplay` neither requires existing integration nor applies host preferences. The installer rechecks reviewed resources under its file lock. Durable backups and recovery journals retain partial-commit truth.
-- A shared pure setup reducer and the existing Quick setup reducer drive the terminal wizard. Both configuration editors share Quick setup Save as and all appearance fields; native copies are generated. Host Apply stays independent. Shared-profile saves expose affected projects.
-- Three complete entries extend the existing preset registry. Their single-profile JSON examples are deterministic generator outputs, without project bindings, host preferences or collector authorization. Saved copies retain their own identities and are not refreshed from built-ins.
+- The terminal wizard uses the shared Quick setup browser for candidate selection, draft comparison and appearance adjustments. Confirming a candidate opens the wizard's separate review for saving the display and applying integration. Both configuration editors reuse the same browser, then use their normal save flow or save a named copy.
+- The preset registry drives CLI expansion and the single-profile JSON examples for complete schemes. The generator produces deterministic examples containing only display settings. Saved copies retain their identities and settings when built-in schemes are updated. See [current scheme groups and behavior](../SCHEMES.md).
 - Powerline uses common geometry for explicit rows, automatic wraps, spacers and subagents. Color sequence is assigned after fitting and scoped to one render. Legacy semantic colors and geometry remain defaults. ASCII task/agent indicators retain distinguishable states.
 
 ## Interfaces and compatibility

@@ -54,9 +54,10 @@ try {
             };
             await pty.wait(text=>text.includes(t('setup.checks',language)));save('checks');
             await key('\r',t('setup.choice',language));save('choice');
-            await key('\r',t('quick.purpose.daily-development',language));save('scenario');
-            await key('\r',t('fields.global.theme.label',language));save('appearance');
-            await key('\x1b[F\r',t('setup.review',language));save('review');
+            await key('\r',t('presets.daily-development',language));save('scenario');
+            await key('a',t('fields.global.theme.label',language));save('appearance');
+            await key('\x7f',t('quick.scenario',language));
+            await key('\r',t('setup.review',language));save('review');
             pty.send('\x1b');await pty.exited();assert.equal(pty.child.exitCode,0);assert.deepEqual(pty.attributes(),pty.before);
             assert.deepEqual(fs.readdirSync(config).sort(),original,'Cancelled wizard wrote files');
         } finally {await pty.close();}

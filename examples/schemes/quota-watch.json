@@ -34,7 +34,7 @@
           "options": {
             "label": null,
             "icon": null,
-            "priority": 50,
+            "priority": 100,
             "max_width": null,
             "formatting": {},
             "foreground": null,
@@ -51,8 +51,8 @@
           "options": {
             "label": null,
             "icon": null,
-            "priority": 50,
-            "max_width": null,
+            "priority": 99,
+            "max_width": 16,
             "formatting": {},
             "foreground": null,
             "background": null,
@@ -68,7 +68,7 @@
           "options": {
             "label": null,
             "icon": null,
-            "priority": 50,
+            "priority": 76,
             "max_width": null,
             "formatting": {},
             "foreground": null,
@@ -85,7 +85,7 @@
           "options": {
             "label": null,
             "icon": null,
-            "priority": 50,
+            "priority": 87,
             "max_width": null,
             "formatting": {},
             "foreground": null,
@@ -102,8 +102,8 @@
           "options": {
             "label": null,
             "icon": null,
-            "priority": 50,
-            "max_width": null,
+            "priority": 96,
+            "max_width": 22,
             "formatting": {},
             "foreground": null,
             "background": null,
@@ -118,8 +118,8 @@
     "formatting": {
       "model_name": "short",
       "number_format": "compact",
-      "labels": "off",
-      "icons": "ascii",
+      "labels": "legacy",
+      "icons": "legacy",
       "allowance": "remaining",
       "reset_format": "countdown",
       "reset_timezone": "local",
@@ -160,7 +160,7 @@
         "options": {
           "label": null,
           "icon": null,
-          "priority": 99,
+          "priority": 90,
           "max_width": null,
           "formatting": {},
           "foreground": null,
@@ -179,9 +179,7 @@
           "icon": null,
           "priority": 100,
           "max_width": null,
-          "formatting": {
-            "labels": "legacy"
-          },
+          "formatting": {},
           "foreground": null,
           "background": null,
           "visibility": "always",
@@ -198,9 +196,7 @@
           "icon": null,
           "priority": 98,
           "max_width": null,
-          "formatting": {
-            "labels": "legacy"
-          },
+          "formatting": {},
           "foreground": null,
           "background": null,
           "visibility": "always",
@@ -215,11 +211,9 @@
         "options": {
           "label": null,
           "icon": null,
-          "priority": 97,
+          "priority": 87,
           "max_width": null,
-          "formatting": {
-            "labels": "legacy"
-          },
+          "formatting": {},
           "foreground": null,
           "background": null,
           "visibility": "always",
@@ -234,11 +228,9 @@
         "options": {
           "label": null,
           "icon": null,
-          "priority": 96,
+          "priority": 86,
           "max_width": null,
-          "formatting": {
-            "labels": "legacy"
-          },
+          "formatting": {},
           "foreground": null,
           "background": null,
           "visibility": "always",
@@ -255,9 +247,7 @@
           "icon": null,
           "priority": 95,
           "max_width": null,
-          "formatting": {
-            "labels": "legacy"
-          },
+          "formatting": {},
           "foreground": null,
           "background": null,
           "visibility": "always",
@@ -272,11 +262,9 @@
         "options": {
           "label": null,
           "icon": null,
-          "priority": 94,
+          "priority": 76,
           "max_width": null,
-          "formatting": {
-            "labels": "legacy"
-          },
+          "formatting": {},
           "foreground": null,
           "background": null,
           "visibility": "always",
@@ -291,11 +279,9 @@
         "options": {
           "label": null,
           "icon": null,
-          "priority": 93,
+          "priority": 83,
           "max_width": null,
-          "formatting": {
-            "labels": "legacy"
-          },
+          "formatting": {},
           "foreground": null,
           "background": null,
           "visibility": "always",
@@ -310,11 +296,9 @@
         "options": {
           "label": null,
           "icon": null,
-          "priority": 92,
+          "priority": 82,
           "max_width": null,
-          "formatting": {
-            "labels": "legacy"
-          },
+          "formatting": {},
           "foreground": null,
           "background": null,
           "visibility": "always",

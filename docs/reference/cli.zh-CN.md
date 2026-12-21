@@ -492,7 +492,7 @@ claude-statusline.cmd config apply `
 
 ### `config preset NAME [--dry-run]`
 
-六种原有预设名为 `minimal`、`developer`、`monitoring`、`multi-agent`、`left-right`、`repeated-metrics`。预设替换显示选择、布局、子 Agent 默认条目和逐项覆盖，使用模型简称、紧凑数字及递减的逐项优先级；保留颜色、调色板、主题、Powerline 字形、目录及分隔符、作用域标签、刷新与宿主设置，以及当前子 Agent 启用状态。Multi-agent 另隐藏 completed，限制六行，任务宽度 48。
+六种原有预设名为 `minimal`、`developer`、`monitoring`、`multi-agent`、`left-right`、`repeated-metrics`。它们会替换当前显示条目、布局、子代理默认条目和逐项覆盖，使用模型简称和紧凑数字，并按用途优先保留关键信息。颜色、调色板、主题、Powerline 字形、目录及分隔符、作用域标签、宿主设置和子代理启用状态继续沿用。`multi-agent` 隐藏已完成的子代理行，自定义子代理最多六行，任务标签宽度上限为 48 格。
 
 ```text
 claude-statusline config preset developer --dry-run

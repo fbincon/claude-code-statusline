@@ -13,7 +13,7 @@ import { DEFAULT_HOST } from '@fbincon/statusline-core/config/draft';
 import { applyPreset } from '@fbincon/statusline-core/config/presets';
 import { PRESETS, type Draft, type DescribeResult, type ReadResult, type PreviewResult, type SourceDefinition } from '@fbincon/statusline-core/contracts/ui';
 import { Editor, copyDraft } from '@fbincon/statusline-core/editor/draft';
-import { openQuick, receivePreset } from '@fbincon/statusline-core/editor/quick-setup';
+import { openQuick, QUICK_ORDER, receivePreset } from '@fbincon/statusline-core/editor/quick-setup';
 import { openExplanation } from '@fbincon/statusline-core/editor/explanation';
 import { createReview, navigateReview } from '@fbincon/statusline-core/editor/import-review';
 import { differences } from '@fbincon/statusline-core/editor/import-differences';
@@ -203,7 +203,10 @@ export function nativeCapacityData(languageSource: CapacityLanguageSource = gene
         add('appearance-adaptive-'+language,e,72,24);
         const colors=editor();colors.draft.display.statusline_language=language;openColors(colors,'field:powerline.row_background_gradient');colors.colors!.candidate=['#112233','#445566'];
         add('appearance-row-colors-'+language,colors,32,12);
-        const q=editor();q.draft.display.statusline_language=language;q.quick=openQuick(q.draft,'light-readable');q.quick.selected=13;
+        const q = editor();
+        q.draft.display.statusline_language = language;
+        q.quick = openQuick(q.draft, QUICK_ORDER.at(-1)!);
+        receivePreset(q.quick, { ...q.draft, display: applyPreset(q.draft.display, q.quick.preset, () => 'fixture') });
         add('appearance-quick-last-'+language,q,72,213);
     }
     assert.equal(cases.length,253 + 3 * LANGUAGES.length);

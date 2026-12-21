@@ -23,7 +23,7 @@ function selectedPreview(editor: Editor): PreviewSelection {
         return { draft: editor.reuse.result.draft, subject: 'candidate' };
     if (editor.colors) return { draft: colorDraft(editor), subject: 'candidate' };
     if (editor.profiles?.candidate) return { draft: { ...editor.draft, display: editor.profiles.candidate }, subject: 'candidate' };
-    if (editor.quick) return { draft: quickPreviewDraft(editor.quick), subject: editor.quick.step === 'scenario' ? 'opening-draft' : 'preset' };
+    if (editor.quick) return { draft: quickPreviewDraft(editor.quick), subject: editor.quick.compare ? 'opening-draft' : 'preset' };
     if (editor.review) return { draft: editor.review.result.draft,
         subject: editor.review.selective && !editor.review.selection?.length ? 'draft' : 'import' };
     return { draft: editor.draft, subject: editor.explanation || editor.guidanceScroll !== null ? 'whole-draft' : 'draft' };
@@ -57,7 +57,8 @@ export function previewCaption(preview: EditorPreview, language: Language, limit
 }
 
 export function previewRowBinding(editor: Editor, preview: PreviewResult | null, page: ShortcutContext): string {
-    if (!preview || editor.packageLocked || editor.saveState === 'pending' || editor.colors?.input) return '';
+    if (!preview || editor.packageLocked || editor.saveState === 'pending' || editor.colors?.input ||
+        editor.quick && !editor.quick.compare && editor.quick.load !== 'ready') return '';
     if (preview.scenario && preview.scenario !== editor.previewScenario) return '';
     const rows = previewScope(editor) === 'main' ? preview.main : preview.subagents;
     if (rows.length < 2) return '';
@@ -72,15 +73,18 @@ export function previewRowHint(editor: Editor, preview: PreviewResult | null, la
 }
 
 export function samplePreview(editor: Editor, display: Draft['display'], preview: PreviewResult | null, language: Language,
-    status: { busy?: boolean; error?: string } = {}): { rows: Span[][]; empty: string } {
+    status: { busy?: boolean; error?: string; scope?: Scope } = {}): { rows: Span[][]; empty: string } {
     const tr = (key: string) => t(key, language);
+    if (editor.quick?.stale) return { rows: [], empty: tr('history.stale') };
+    if (editor.quick && !editor.quick.compare && editor.quick.load !== 'ready')
+        return { rows: [], empty: tr(editor.quick.load === 'pending' ? 'quick.wait' : 'quick.failed') };
     if (status.busy) return { rows: [], empty: tr('native.ui.client.draw.loading_sample_preview') };
     if (status.error) return { rows: [], empty: status.error };
     if (!preview || preview.scenario && preview.scenario !== editor.previewScenario)
         return { rows: [], empty: tr('native.ui.client.draw.loading_sample_preview') };
-    const rows = previewRows(editor, preview);
+    const rows = status.scope ? status.scope === 'main' ? preview.main : preview.subagents : previewRows(editor, preview);
     if (rows.length) return { rows, empty: '' };
-    const subagents = previewScope(editor) === 'subagent';
+    const subagents = (status.scope ?? previewScope(editor)) === 'subagent';
     if (subagents && !display.subagents.enabled) return { rows, empty: tr('preview.empty_subagents_off') };
     const instances = subagents ? display.subagents.instances : display.instances;
     if (!instances.some(item => item.enabled)) return { rows, empty: tr('ui.drawing.no_enabled_items') };

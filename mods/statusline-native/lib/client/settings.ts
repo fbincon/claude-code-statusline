@@ -125,15 +125,13 @@ export function settingRows(view: View): SettingRow[] {
   rows.push(
     {key:'preview-scenario',label:'Sample scenario',group:'Preview',value:e.previewScenario,editable:true},
     { key:'preview-width', label:'Preview width', group:'Preview', value:e.previewWidth, editable:true },
-    enterRow('diagnose-file', 'Diagnose input file', 'Presets / portable files'),
     { key: 'ui-language', label: 'UI language', group: 'Interface', value: LANGUAGE_NAMES[view.language ?? 'en'], editable: true },
     enterRow('keyboard-shortcuts', 'Keyboard shortcuts', 'Interface'),
+    enterRow('quick-setup', 'Built-in schemes', 'Presets / portable files'),
+    enterRow('profiles', 'Display schemes and projects', 'Presets / portable files'),
+    enterRow('diagnose-file', 'Diagnose input file', 'Presets / portable files'),
     enterRow('component-groups', 'Component groups', 'Presets / portable files'),
     enterRow('sources', 'Data sources', 'Presets / portable files'),
-    enterRow('profiles', 'Display schemes and projects', 'Presets / portable files'),
-    enterRow('quick-setup', 'Quick setup', 'Presets / portable files'),
-    { key: 'preset-select', label: 'Preset', group: 'Presets / portable files', value: e.preset, editable: true },
-    { key: 'preset-apply', label: 'Expand selected preset', group: 'Presets / portable files', value: 'replace draft; save later', editable: true },
     enterRow('change-history', 'Changes and history', 'Presets / portable files'),
     enterRow('reuse-groups', 'Reuse complete groups', 'Presets / portable files'),
     { key: 'import-file', label: 'Import file', group: 'Presets / portable files', value: 'file path; save later', editable: true },
@@ -171,11 +169,6 @@ export function adjustSetting(view: View, delta: -1 | 1): void {
   const candidate = copyDraft(e.draft), d = candidate.display;
   const form = formRows(view).find((row) => row.key === e.setting);
   if (form) { adjustForm(view, form, delta); return; }
-  if (e.setting === 'preset-select') {
-    const choices = e.description.presets.map((p) => p.id);
-    e.preset = choices[(choices.indexOf(e.preset) + delta + choices.length) % choices.length]!;
-    return;
-  }
   const choice = (
     key: keyof typeof e.description.options,
     current: string,

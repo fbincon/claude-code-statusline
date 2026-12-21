@@ -148,11 +148,15 @@ test('tests.ui.test_layout.DrawingTests.test_shortcut_groups_clip_at_cell_bounda
 test('tests.ui.test_layout.DrawingTests.test_portable_file_action_keys_use_the_same_styles_as_footer_keys', async (t) => {
     const f = await fixture(t);
     f.e.page = 'settings';
-    for (const key of ['preset-apply', 'import-file', 'export-file']) {
+    const size = dimensions(120, 30);
+    for (const key of ['quick-setup', 'import-file', 'export-file']) {
         f.e.setting = key;
         const output = bounded(f.state, 120, 30);
-        const cell = output.rows.flat().find(s => s.text === 'Enter');
-        assert.ok(cell?.bold);
+        assert.equal(f.state.selectedRow().key, key);
+        const selected = output.rows.slice(size.content.innerY, size.content.y + size.content.height - 1)
+            .find(row => row.some(span => span.reverse));
+        assert.ok(selected?.some(span => span.text === 'Enter' && span.bold && span.reverse), key);
+        assert.ok(output.rows[size.helpY]!.some(span => span.text === 'Enter' && span.bold), key);
     }
 });
 test('tests.ui.test_layout.DrawingTests.test_preview_uses_the_panel_width_and_retains_sample_styles', async (t) => {
