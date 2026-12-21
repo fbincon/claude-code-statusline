@@ -436,6 +436,19 @@ test('the theme accent heading and footer keep page controls ordered and out of 
   }
 });
 
+test('discoverable Quick setup leaves the Add and item format keys legible at minimum size', () => {
+  for (const language of ['en','zh-CN'] as const) {
+    const state = view();
+    state.language = language;
+    const screen = (columns: number, rows: number) =>
+      render(draw(elements, state, columns, rows) as unknown as Node).join('\n');
+    const home = screen(32, 12);
+    expect(home).toContain('A ' + t('ui.hints.add', language));
+    expect(home).toContain('Ctrl+E');
+    expect(screen(120, 32)).toContain('Ctrl+P');
+  }
+});
+
 test('filtered lists and the picker show their available remapped controls in order', () => {
   const state = view(), e = state.editor!;
   e.shortcuts.snapshot.bindings = { save: 'Z', 'toggle-item': 'T', search: 'Y', category: 'C', 'add-item': 'M' };

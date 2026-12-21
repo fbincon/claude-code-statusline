@@ -252,7 +252,8 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
   const actions: Shortcut[] = [
     ...saveActions,
     { key: keys.hint(context, 'close'), label: 'close' },
-    ...(!e.detail ? [{ key: keys.hint(context, 'quick-setup'), label: 'quick setup', short: 'browse' }] : []),
+    // The same action is always available in Settings. Keep primary list commands legible at 32×12.
+    ...(!e.detail ? [{ key: keys.hint(context, 'quick-setup'), label: 'quick setup', short: 'browse', optional: 12 }] : []),
     { key: keys.hint(context, 'retry-preview'), label: 'preview', optional: 4 },
     focus,
   ];
@@ -314,8 +315,6 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
   if (retry || e.profileDecision || noticeShortcuts(view).length) {
     // A clipped notice leaves its save, discard and apply instructions to the footer.
     // Drop navigation before shortening those action labels on small panes.
-    const browse = actions.find(hint => hint.label === 'quick setup');
-    if (browse) browse.optional = 14;
     for (const hint of contextual) {
       const keep = e.profileDecision && ['add', 'catalog', 'item format'].includes(hint.label);
       if (hint.optional === undefined && hint.label !== 'apply separately' && !keep) hint.optional = 14;
