@@ -17,7 +17,7 @@ import { t, renderMessage, LANGUAGE_NAMES, type Language } from '@fbincon/status
 import type { State, Row } from '../state.js';
 import { taskRefreshInterval } from '../report-refresh.js';
 import { heading, paint } from '../theme.js';
-import { paintLine } from './canvas.js';
+import { column, paintLine } from './canvas.js';
 
 export const groupKey = settingGroupKey;
 
@@ -37,7 +37,8 @@ export function taskReportStatus(view: TaskViewer, reading = false): string {
 
 export function taskRowSpans(row: TaskRow, width: number) {
     if (row.alert) return [paint(row.text, true, row.selected)];
-    if (row.heading && !row.muted) return [heading(row.text, row.selected)];
+    // A reversed heading needs the same foreground on its trailing cells.
+    if (row.heading && !row.muted) return [heading(row.selected ? column(row.text, width) : row.text, row.selected)];
     return paintLine(row, width, row.selected);
 }
 

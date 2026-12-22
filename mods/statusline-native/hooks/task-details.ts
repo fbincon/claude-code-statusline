@@ -563,7 +563,9 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
     const widthLimit=Math.max(1,Math.min(10000,e.props.bodyColumns)), heightLimit=Math.max(1,Math.min(10000,e.props.scroll.bodyRows));
     const activeEpoch=state.epoch, activeForm=state.form;
     const active=()=>!state.closed && activeEpoch===state.epoch && activeForm===state.form;
-    const textLine=(value:string,width:number)=>Text({...styles.text,wrap:'truncate',children:[taskNotice(value,width)]});
+    const textLine = (value: string, width: number, muted = false) => Text({
+      ...(muted ? styles.muted : styles.paneText), wrap: 'truncate', children: [taskNotice(value, width)],
+    });
     const needsFocus=!e.props.isFocused||state.focusDenied;
     let width=widthLimit,height=heightLimit;
     const title = (reduced = false, offerFocus = false) => Text({
@@ -663,7 +665,7 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
       ] }) : cancel;
       let instructions = error
         ? Text({...styles.error,wrap:'truncate',children:[taskNotice(error,width)]})
-        : textLine(note,width);
+        : textLine(note, width, true);
       if (state.fromClient) {
         // Keep the clicked instance across the transfer. If the host declines
         // focus, ordinary keys stay in that region until the person chooses
@@ -681,7 +683,7 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
       ].slice(0, Math.max(0, extra - 2));
       const pane = Box({width,flexDirection:'column',children:[
         ...(extra >= 2 ? [title()] : []), ...(extra >= 1 ? [instructions] : []), ...inputs, actions,
-        ...formHelp.map(value => textLine(value, width)),
+        ...formHelp.map(value => textLine(value, width, true)),
       ]});
       return withinBudget(pane) ? pane : fallback();
     }
@@ -692,7 +694,7 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
       try {
         const {elements,frame}=frameElements();
         elements.Box({width,flexDirection:'column',children:lines.map(row=>elements.Text({
-          ...(row.selected ? styles.selected : row.alert ? styles.error : row.heading ? styles.accent : row.muted ? styles.muted : styles.text),
+          ...(row.selected ? styles.selected : row.alert ? styles.error : row.heading ? styles.accent : row.muted ? styles.muted : styles.paneText),
           bold:row.selected || row.heading,wrap:'truncate',children:[row.text],
         }))});
         const reduced=width<widthLimit||height<heightLimit;

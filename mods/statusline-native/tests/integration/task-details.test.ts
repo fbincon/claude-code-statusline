@@ -538,6 +538,9 @@ test('native task input shares search, evidence and refresh position without rer
     await $.session.start(START);await $.command.run({...RUN,command:'statusline-task'});
     const ui=await $.ui.mount(languagePane);
     await ui.press({key:'task-pause'});
+    const parent = await ui.find({ in: await taskClient(ui), type: 'Text', text: /Parent.*Running/u });
+    expect(parent!.props.color).toBe('text');
+    expect(parent!.props.backgroundColor).toBeUndefined();
     const press=async(key:string)=>ui.key({in:await taskClient(ui),key});
     await press('/');await ui.input({key:await taskField(ui, 'search'),text:'child'});
     await press('end');

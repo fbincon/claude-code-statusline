@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import type { ReadStream, WriteStream } from 'node:tty';
 import { LANGUAGES, t } from '@fbincon/statusline-core/i18n/messages';
+import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import type { PackageReviewJob, PackageReviewRequest, PackageStatus, SourceContext, SourceJob, TaskDetails } from '@fbincon/statusline-core/contracts/ui';
 import { packageManager } from '@fbincon/statusline-core/editor/package-manager';
 import { packageView } from '@fbincon/statusline-core/editor/package-view';
@@ -23,6 +24,14 @@ const report: TaskDetails = {
         id: 'agent-' + index, name: null, parent_id: null, status: 'running', evidence: [],
     })), evidence: [], limitations: [],
 };
+const reviewing: PackageReviewJob = {
+    version: 1, id: 'review-example', owner: 'owner', state: 'running', started_at: report.captured_at,
+    finished_at: null, review: null, error: null, request: {
+        action: 'check', prefix: '/prefix', expected_revision: 'revision', target: null, channel: null,
+        backup_id: null, expected_integrity: null,
+    },
+};
+
 test('a four-row standalone viewer displays field errors while keeping the editable row', () => {
     const view = taskViewer();
     taskViewerKey(view, { key: 'enter' });
@@ -34,13 +43,19 @@ test('a four-row standalone viewer displays field errors while keeping the edita
     assert(line(3).includes('Tab'));
 });
 
-const reviewing: PackageReviewJob = {
-    version: 1, id: 'review-example', owner: 'owner', state: 'running', started_at: report.captured_at,
-    finished_at: null, review: null, error: null, request: {
-        action: 'check', prefix: '/prefix', expected_revision: 'revision', target: null, channel: null,
-        backup_id: null, expected_integrity: null,
-    },
-};
+test('short selected headings keep one accent across the full report row in both terminal views', () => {
+    const state = fixture('zh-CN');
+    const view = state.editor.taskViewer = taskViewer('session', null, 'zh-CN');
+    receiveTask(view, report);
+    taskViewerKey(view, { key: 'e' });
+    for (const [screen, width] of [[frame(state, 64, 18), 62], [taskFrame(view, 64, 18), 64]] as const) {
+        const row = screen.rows.find(spans => spans.some(span => span.text.includes('来源与时间')))!;
+        const selected = row.filter(span => span.reverse);
+        assert.equal(displayWidth(selected.map(span => span.text).join('')), width);
+        assert(selected.every(span => span.foreground?.kind === 'ansi' && span.foreground.value === 6));
+    }
+});
+
 for (const language of LANGUAGES)
     test(`task viewer and version page retain unsaved editor state in ${language}`, async () => {
         const state = fixture(language);
