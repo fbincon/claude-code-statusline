@@ -25,9 +25,9 @@ import { listObservationNotice } from '../list-observation.js';
 import { paint, heading } from '../theme.js';
 import type { State } from '../state.js';
 import { Canvas, column, paintLine } from './canvas.js';
-import { fieldLabel, fieldValue, groupKey, itemExample, taskReportStatus } from './presentation.js';
+import { fieldLabel, fieldValue, groupKey, itemExample, taskReportStatus, taskRowSpans } from './presentation.js';
 
-export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof dimensions>, panel: Panel): string | EditorLine {
+export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof dimensions>, panel: Panel, readingTask = false): string | EditorLine {
     const e = state.editor;
     const width = panel.innerWidth;
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, state.language, params);
@@ -57,11 +57,9 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
         return packageRefreshInterval(e.packages) === null ? '' : tr('ui.refresh.auto');
     }
     if (e.taskViewer) {
-        externalTaskRows(e.taskViewer, width, panel.innerHeight - 1).forEach((row, index) => {
-            if (row.heading) canvas.content(panel, index, [heading(row.text, row.selected)], row.selected);
-            else drawRow(row, index);
-        });
-        return taskReportStatus(e.taskViewer);
+        externalTaskRows(e.taskViewer, width, panel.innerHeight - 1).forEach((row, index) =>
+            canvas.content(panel, index, taskRowSpans(row, width), row.selected));
+        return taskReportStatus(e.taskViewer, readingTask);
     }
     if (e.diagnosis) {
         const page = diagnosisPage(e, state.language, width, panel.innerHeight - 1);

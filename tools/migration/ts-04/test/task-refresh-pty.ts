@@ -45,7 +45,7 @@ async function openEmbeddedTask(pty: Pty, session: string): Promise<void> {
         if (raw.slice(raw.lastIndexOf('\x1b[H')).includes('› Task details:')) {
             const selected = raw.length;
             pty.send('\r');
-            await waitForFrame(pty, selected, ['Tab: session/task']);
+            await waitForFrame(pty, selected, [t('task.viewer.session_required', 'en')]);
             pty.send(session + '\r');
             return;
         }
@@ -82,7 +82,7 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
         const standalone = start(['task', 'view', '--session-id', session, '--prompt-id', first]);
         ptys.push(standalone);
         await openEmbeddedTask(embedded, session);
-        const running = 'Observed state: Running', completed = 'Observed state: Completed';
+        const running = t('task.value.running', 'en'), completed = t('task.value.completed', 'en');
         const automatic = t('ui.refresh.auto', 'en'), paused = t('ui.refresh.paused', 'en');
         const identities = [t('task.viewer.following', 'en', { value: first }), t('task.viewer.fixed', 'en', { value: first })];
         await Promise.all(ptys.map((pty, index) => waitForFrame(pty, 0, [identities[index]!, running, automatic, '\x1b[18;1H'])));
@@ -97,10 +97,22 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
         const changeRefresh = (key: string, mode: string, phase: string) => Promise.all(ptys.map((pty, index) => {
             const before = mark(pty);
             pty.send(key);
-            return waitForFrame(pty, before, [identities[index]!, mode, running + '; phase: ' + phase]);
+            return waitForFrame(pty, before, [identities[index]!, mode, running + ' · ' + phase]);
         }));
         const main = t('task.value.main', 'en'), wrapUp = t('task.value.resuming_main', 'en');
         await changeRefresh('u', paused, main);
+        const sources = t('task.sources.title', 'en');
+        const captured = t('task.captured', 'en', { value: '' }).trim();
+        await Promise.all(ptys.map(async (pty, index) => {
+            let before = mark(pty);
+            pty.send('e');
+            await waitForFrame(pty, before, [sources, session, first, captured, 'task_store']);
+            before = mark(pty);
+            pty.send('e');
+            await waitForFrame(pty, before, [identities[index]!, running + ' · ' + main, paused]);
+            const overview = stripVTControlCharacters(latestFrame(pty.captured().toString('utf8')));
+            assert(!overview.includes(captured), 'The overview no longer shows the source read time');
+        }));
         assert.deepEqual(snapshot(path), evidence);
         turn.phase = 'resuming_main';
         turn.updated_wall_ns = now();
@@ -108,7 +120,7 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
         const pausedSince = performance.now();
         await Promise.all(ptys.map((pty, index) => pty.wait(output => {
             const visible = stripVTControlCharacters(latestFrame(output));
-            for (const label of [identities[index]!, paused, running + '; phase: ' + main]) assert(visible.includes(label), visible);
+            for (const label of [identities[index]!, paused, running + ' · ' + main]) assert(visible.includes(label), visible);
             return performance.now() - pausedSince >= 4000;
         })));
         await changeRefresh('r', paused, wrapUp);
@@ -134,7 +146,7 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
         };
         const completionMs = await observe(() => {
             assert(finishRecord(turn, 'completed', initial, null, null, 'hook_stop', 'stop'));
-        }, [first, completed, 'Task total time: 2.0s']);
+        }, [first, completed, t('task.overview.elapsed', 'en', { value: '2.0s' })]);
         const continuationMs = await observe(() => {
             assert(reopenForContinuation(store, turn, now()));
         }, [first, running]);

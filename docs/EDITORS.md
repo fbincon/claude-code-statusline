@@ -63,6 +63,8 @@ In both editors, horizontal dividers mark the groups in **Version and installati
 
 The footer changes with the current operation. Available keys appear in bold in the footer and in panel instructions. Component lists show controls for switching tabs, moving through entries and toggling a component. Use the active Save key to save to the selected target and exit the terminal editor. If your draft is waiting for a save target, that key opens the target choices and keeps the draft open. Filtered lists offer a way to clear filters and hide ordering hints. Input fields show accept/cancel and cursor/delete controls, while pickers show selection controls. Opening a field or editing a file path alone does not modify the display draft. Changed configuration text can mark the title before it is accepted.
 
+While reading **Settings → Task details**, press Tab when the footer offers more shortcuts. Use E by default to inspect sources for the selected agent or task and return to the overview. Closing task details returns to the selected Settings item. [Task details and controls](TASK_DETAILS.md#reading-controls)
+
 <a id="client-pagination-and-footer"></a>
 
 ### Client pagination and footer
@@ -272,7 +274,7 @@ The color picker shows the candidate and its current apply key. Applying it retu
 
 ### Terminal colors
 
-The editor uses terminal-default foreground/background, bold ANSI cyan headings and reverse selection. Preview uses the terminal background and selected Palette. If `default` looks faint on a light terminal, compare `ansi` in Settings. Display palette changes preview immediately and affect actual output after Save. [Color capability, NO_COLOR and fallback behavior](APPEARANCE.md#terminal-color-capability).
+The editor uses the terminal's default text and background colors, bold ANSI cyan titles and reverse selection. Task results and subagent failure counts use bold text in the terminal's default colors. The entire selected row reverses those colors. Preview uses the terminal background and selected Palette. If `default` looks faint on a light terminal, compare `ansi` in Settings. Display palette changes preview immediately and affect actual output after Save. [Color capability, NO_COLOR and fallback behavior](APPEARANCE.md#terminal-color-capability).
 
 <a id="client-preview-background"></a>
 

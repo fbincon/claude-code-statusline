@@ -245,7 +245,7 @@ test('external shortcuts show a top toolbar, pinned details and a compact footer
     state.key({ key: 'task-evidence', paste: true }, 120, 30);
     state.key({ key: 'return' }, 120, 30);
     const filtered = plain(state, 120, 30);
-    assert.ok(filtered.some(row => row.includes('› 切换任务证据')));
+    assert.ok(filtered.some(row => row.includes('› ' + t('shortcuts.action.task-evidence', 'zh-CN'))));
     const bottom = filtered.findIndex(row => row.startsWith('└─'));
     assert.equal(bottom, 28);
     assert.ok(filtered[bottom - 1]?.includes('外部 E [E]'));

@@ -1053,7 +1053,7 @@ test('native shortcuts show a top toolbar and keep selection details against the
   for (const event of [{ key: 'tab' }, { key: '/' }, { key: 'task-evidence', paste: true }, { key: 'return' }])
     handleKey(state, event, 120, 30);
   const filtered = render(draw(elements, state, 120, 30) as unknown as Node);
-  expect(filtered.some(row => row.includes('› 切换任务证据'))).toBe(true);
+  expect(filtered.some(row => row.includes('› ' + t('shortcuts.action.task-evidence', 'zh-CN')))).toBe(true);
   const bottom = filtered.findIndex(row => row.startsWith('╰─'));
   expect(bottom).toBe(28);
   expect(filtered[bottom - 1]).toContain('外部 E [E]');

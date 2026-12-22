@@ -680,7 +680,37 @@ test('installed task viewer is available without installation and shares registe
     assert.equal(nonTty.status,2);assert(nonTty.stderr.includes('task show'));assert(!fs.existsSync(config));
     const viewerURL=pathToFileURL(join(installed.modules,'statusline-core/dist/src/editor/task-viewer.js')).href;
     const frameURL=pathToFileURL(join(installed.modules,'statusline-tui/dist/src/task-viewer.js')).href;
-    const program=`import {taskViewer,receiveTask,taskViewerKey,taskViewerView} from ${JSON.stringify(viewerURL)};import {taskFrame} from ${JSON.stringify(frameURL)};const languages=${JSON.stringify(LANGUAGES)};for(const language of languages){const view=taskViewer('session',null,language);receiveTask(view,{version:1,session_id:'session',prompt_id:'prompt',captured_at:'2026-10-28T00:00:00Z',status:'running',phase:'main',elapsed_seconds:0,active_seconds:null,progress:{completed:0,total:1},agents:[{id:'agent',parent_id:null,name:'Agent',status:'running',evidence:[]}],evidence:[],limitations:['independent_snapshots']});taskViewerView(view,80,12);view.selected='agent:agent:0';taskViewerKey(view,{key:'e'});for(const width of [32,80,120]){const frame=taskFrame(view,width,16);if(frame.rows.length!==16||view.selected!=='agent:agent:0')throw Error('Viewer lost reading state');}}console.log(JSON.stringify({languages,views:languages.length*3}));`;
+    const program = `
+import assert from 'node:assert/strict';
+import {taskViewer,receiveTask,taskViewerKey} from ${JSON.stringify(viewerURL)};
+import {taskFrame} from ${JSON.stringify(frameURL)};
+const languages = ${JSON.stringify(LANGUAGES)};
+const captured = '2026-10-28T00:00:00Z';
+for (const language of languages) {
+    const view = taskViewer('session', null, language);
+    receiveTask(view, {
+        version: 1, session_id: 'session', prompt_id: 'prompt', captured_at: captured,
+        status: 'running', phase: 'main', elapsed_seconds: 0, active_seconds: null, progress: {completed: 0, total: 1},
+        agents: [{id: 'agent', parent_id: null, name: 'Worker', status: 'running', evidence: [
+            {source: 'live_store', scope: 'subagent:agent', status: 'observed', observed_at: captured, freshness: 'current'},
+        ]}], evidence: [], limitations: ['independent_snapshots'],
+    });
+    taskFrame(view, 80, 16);
+    taskViewerKey(view, {key: 'down'});
+    const anchor = view.selected;
+    assert.equal(view.rows.find(row => row.key === anchor)?.agent, 'agent', language);
+    taskViewerKey(view, {key: 'e'});
+    for (const width of [32, 80, 120]) {
+        const frame = taskFrame(view, width, 16);
+        assert.equal(frame.rows.length, 16);
+        assert(view.rows.some(row => row.text.includes('live_store')), language + ' lost the source identifier');
+        assert(view.rows.some(row => row.text.includes(captured)), language + ' lost the source time');
+    }
+    taskViewerKey(view, {key: 'e'});
+    taskFrame(view, 32, 16);
+    assert.equal(view.selected, anchor, language + ' lost the subagent selection after resizing and closing sources');
+}
+console.log(JSON.stringify({languages,views:languages.length*3}));`;
     admitInstalledCommand(30000);
     const result=spawnSync(installed.node,['--input-type=module','-e',program],{cwd:installed.directory,env:installed.env,encoding:'utf8',timeout:30000});
     assert.equal(result.status,0,result.stderr);assert.equal(JSON.parse(result.stdout).views,LANGUAGES.length*3);assert(!fs.existsSync(config));

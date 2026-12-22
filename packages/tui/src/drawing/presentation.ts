@@ -12,10 +12,12 @@ import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { groupsTitle } from '@fbincon/statusline-core/editor/group-manager';
 import { sourcesTitle } from '@fbincon/statusline-core/editor/source-manager';
 import { profilesTitle } from '@fbincon/statusline-core/editor/profile-manager';
-import type { TaskViewer } from '@fbincon/statusline-core/editor/task-viewer';
+import type { TaskRow, TaskViewer } from '@fbincon/statusline-core/editor/task-viewer';
 import { t, renderMessage, LANGUAGE_NAMES, type Language } from '@fbincon/statusline-core/i18n/messages';
 import type { State, Row } from '../state.js';
 import { taskRefreshInterval } from '../report-refresh.js';
+import { paint } from '../theme.js';
+import { paintLine } from './canvas.js';
 
 export const groupKey = settingGroupKey;
 
@@ -23,10 +25,21 @@ export function itemExample(item: CatalogItem, language: Language): string {
     return item.examples.length ? t('ui.drawing.item_example', language, { examples: item.examples.join(' · ') }) : '';
 }
 
-export function taskReportStatus(view: TaskViewer): string {
+export function taskReportStatus(view: TaskViewer, reading = false): string {
     const readOnly = t('ui.refresh.read_only', view.language);
-    if (view.paused && !view.input) return readOnly + ' · ' + t('ui.refresh.paused', view.language);
-    return taskRefreshInterval(view) === null ? readOnly : readOnly + ' · ' + t('ui.refresh.auto', view.language);
+    if (view.input) return readOnly;
+    const status: string[] = [];
+    if (reading) status.push(t('task.viewer.reading', view.language));
+    if (view.paused) status.push(t('ui.refresh.paused', view.language));
+    else if (!reading && taskRefreshInterval(view) !== null) status.push(t('ui.refresh.auto', view.language));
+    return [...status, readOnly].join(' · ');
+}
+
+export function taskRowSpans(row: TaskRow, width: number) {
+    // Report headings carry actual values. Keep the terminal's text contrast
+    // even on light palettes and invert the same pair across the whole row.
+    if (row.alert || row.heading && !row.muted) return [paint(row.text, true, row.selected)];
+    return paintLine(row, width, row.selected);
 }
 
 export function fieldLabel(row: Row, state: State): string {

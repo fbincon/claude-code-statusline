@@ -364,7 +364,7 @@ test('filter input matches labels and action IDs, preserves selection, and leave
     assert.equal(panel.query, 'task-evidence');
     for (const [width, height] of [[32, 12], [96, 30]] as const) {
         const view = shortcutPanelView(keys, 'zh-CN', width, height);
-        assert.ok(view.body.some(row => row.selected && row.text.includes('切换任务证据')));
+        assert.ok(view.body.some(row => row.selected && row.text.includes(t('shortcuts.action.task-evidence', 'zh-CN'))));
         assert.deepEqual(view.body.filter(row => row.kind === 'group').map(row => row.text.split(/ +/u)[1]), ['任务详情']);
     }
     press('return');
@@ -386,6 +386,21 @@ test('filter input matches labels and action IDs, preserves selection, and leave
     press('tab');
     assert.equal(press('return'), 'save-shortcuts');
     assert.deepEqual(panel.draft, { 'task-evidence': 'Z' });
+});
+
+test('Chinese task action names fit the minimum shortcut list without losing their labels', () => {
+    for (const language of ['zh-CN', 'zh-TW', 'zh-HK'] as const) {
+        for (const action of ['task-evidence', 'task-identity', 'task-filter', 'task-search'] as const) {
+            const editor = new EditorShortcuts('terminal');
+            editor.open();
+            for (const event of [{ key: '/' }, { key: action, paste: true }, { key: 'return' }])
+                editor.key(event, language, 32, 12);
+            const label = t('shortcuts.action.' + action, language);
+            const row = shortcutPanelView(editor, language, 32, 12).body.find(item => item.selected);
+            assert.equal(editor.panel!.selected, action);
+            assert.ok(row?.text.includes(label), language + ' ' + label + ' ' + row?.text);
+        }
+    }
 });
 
 test('shortcut filtering finds a page by its title and by active, default or staged key', () => {

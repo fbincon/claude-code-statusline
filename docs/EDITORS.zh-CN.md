@@ -63,6 +63,8 @@ Windows 在终端运行 `claude-statusline.cmd configure`。外部启动器在 L
 
 底部提示随当前操作变化。页脚和各面板的操作提示以粗体标出可用按键。组件列表显示切换页签、移动选择和切换组件启用状态的操作。已有保存目标时，按当前生效的保存键会写入该目标并退出终端编辑器。如果草稿还在等待选择保存目标，同一个键会先打开目标选择页，草稿继续保留。筛选时提供清除筛选的入口，隐藏排序提示。输入字段显示接受／取消及光标／删除控制，选择器显示选择控制。仅打开字段或修改文件路径不会改变显示草稿。配置文本尚未接受时，也可能在标题中标记为已修改。
 
+阅读**设置 → 任务详情**时，页脚提示 **Tab 更多**即可按 Tab 查看其他快捷键。默认按 E 查看所选子代理或任务的来源，再按一次返回概览。关闭任务详情会返回原设置项。[任务详情与控件](TASK_DETAILS.zh-CN.md#阅读控件)
+
 <a id="client-pagination-and-footer"></a>
 
 ### Client 分页与底部提示
@@ -272,7 +274,7 @@ Windows 在终端运行 `claude-statusline.cmd configure`。外部启动器在 L
 
 ### 终端颜色
 
-编辑器使用终端默认前景／背景、ANSI 青色加粗标题和反色选择。预览使用终端背景及所选 Palette；浅色终端中 `default` 过淡时，在 Settings 比较 `ansi`。显示调色板变化立即预览，保存后影响实际输出。见[颜色能力、NO_COLOR 与回退规则](APPEARANCE.zh-CN.md#terminal-color-capability)。
+编辑器使用终端默认前景色和背景色，标题以 ANSI 青色加粗显示。任务结果和子代理失败数使用终端默认配色并加粗，选中行整行反显。预览使用终端背景及所选调色板。浅色终端中 `default` 过淡时，可在设置中对比 `ansi`。更换显示调色板后，预览立即更新，保存后实际输出才会改变。见[颜色能力、NO_COLOR 与回退规则](APPEARANCE.zh-CN.md#terminal-color-capability)。
 
 <a id="client-preview-background"></a>
 

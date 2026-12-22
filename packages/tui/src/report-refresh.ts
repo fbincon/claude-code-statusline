@@ -54,6 +54,7 @@ export function taskRefresh(view: TaskViewer, backend: Backend, language?: Langu
     };
     return {
         owner: view, key: JSON.stringify([generation, session, prompt]), interval, paused, rereadOnManualJoin: true,
+        announceRead: reason => reason === 'manual' || !view.report && !view.error,
         async read(signal, reason) {
             if (signal.aborted || !current() || paused && reason !== 'manual') return () => false;
             preferences = undefined;
@@ -80,7 +81,8 @@ export function taskRefresh(view: TaskViewer, backend: Backend, language?: Langu
                         !isDeepStrictEqual(previousFailures, view.failedSources),
                     failed: true,
                 };
-                if (preferencesChanged || previousError || !previous) return true;
+                if (preferencesChanged || previousError || !previous ||
+                    Boolean(previous.agents.length) !== Boolean(result.agents.length)) return true;
                 if (reason !== 'automatic' && previous.captured_at !== result.captured_at) return true;
                 return changed && (!before || !sameTaskRows(before.rows, externalTaskRows(view, before.width, before.height)));
             };

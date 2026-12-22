@@ -314,7 +314,10 @@ export class Session {
         try {
             result = await terminal<'save' | Outcome>({
                 ready: capability => { selectedColors = colors ?? capability.colors; },
-                draw: (columns, rows) => ansiFrame(frame(this.state, columns, rows), selectedColors),
+                draw: (columns, rows) => {
+                    const view = this.state.editor.taskViewer;
+                    return ansiFrame(frame(this.state, columns, rows, view !== null && refresh.isReading(view)), selectedColors);
+                },
                 observe: (submit, columns, rows) => {
                     this.submitTerminal = submit;
                     if (previewChange || columns !== this.previewSize[0] || rows !== this.previewSize[1]) {
