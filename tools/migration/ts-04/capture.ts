@@ -205,6 +205,21 @@ export function contrast(foreground: string, background: string): number {
     const a = light(foreground), b = light(background);
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
+/** The picker draws one to six two-cell bands after a localized choice label. */
+function pickerSwatch(row: Cell[], x: number, left: number, right: number): boolean {
+    const start = row.findIndex(cell => cell.data === '█');
+    if (start < left + 2 || start > x || row[start - 1]?.data !== ' ') return false;
+    let end = start;
+    while (row[end]?.data === '█') end++;
+    if (x >= end || end > right || end - start > 12 || (end - start) % 2 !== 0) return false;
+    for (let i = start; i < end; i++) {
+        const cell = row[i]!;
+        if (cell.fg === 'default' || cell.bg !== 'default' || cell.reverse ||
+            (i - start) % 2 === 1 && cell.fg !== row[i - 1]!.fg) return false;
+    }
+    return true;
+}
+
 export function verifyColors(cells: Cell[][], columns: number, rows: number, foreground: string, background: string, colorSwatches = false, expectedPreview?: readonly (readonly Cell[])[]): number {
     const { preview, content } = dimensions(columns, rows);
     let samples = 0;
@@ -220,9 +235,8 @@ export function verifyColors(cells: Cell[][], columns: number, rows: number, for
                 if (cell.data.trim())
                     samples++;
             }
-            else if (colorSwatches && cell.data === '█' && cell.fg !== 'default' && cell.bg === 'default' && !cell.reverse &&
-                y >= content.innerY + 1 && y < content.innerY + content.innerHeight && x >= content.innerX + 2 && x < content.innerX + 14) {
-                // Only the six two-cell bands in an explicitly identified color page are samples.
+            else if (colorSwatches && cell.data === '█' && y >= content.innerY + 1 && y < content.innerY + content.innerHeight &&
+                pickerSwatch(cells[y]!, x, content.innerX, content.innerX + content.innerWidth)) {
                 samples++;
             }
             else if (cell.data.trim()) {

@@ -65,11 +65,21 @@ test('tests.integration.test_terminal_colors.TerminalColorTests.test_preview_pre
 test('color-page captures distinguish bounded swatches from labels, reversed bands and unrelated chrome', async (t) => {
     const f = await fixture(t), screen = new Capture(120, 32);
     screen.feed(ansiFrame(bounded(f.state, 120, 32)));
-    const content = dimensions(120, 32).content, y = content.innerY + 1, x = content.innerX + 2;
-    screen.buffer[y]![x] = { data: '█', fg: '112233', bg: 'default', bold: false, reverse: false };
+    const content = dimensions(120, 32).content, y = content.innerY + 1, x = content.innerX + 20;
+    const band = { data: '█', fg: '112233', bg: 'default', bold: false, reverse: false };
+    screen.buffer[y]![x - 1] = { ...band, data: ' ', fg: 'default' };
+    screen.buffer[y]![x] = { ...band };
     const check = () => verifyColors(screen.buffer, 120, 32, ...TERMINAL_THEMES.light, true);
+    assert.throws(check, /Fixed chrome/, 'unpaired band');
+    screen.buffer[y]![x + 1] = { ...band, fg: '334455' };
+    assert.throws(check, /Fixed chrome/, 'mixed color pair');
+    screen.buffer[y]![x + 1] = { ...band };
     assert.throws(() => verifyColors(screen.buffer, 120, 32, ...TERMINAL_THEMES.light), /Fixed chrome/);
     assert.doesNotThrow(check);
+    const after = screen.buffer[y]!.slice(x + 2, x + 14);
+    for (let i = 2; i < 14; i++) screen.buffer[y]![x + i] = { ...band };
+    assert.throws(check, /Fixed chrome/, 'over six bands');
+    screen.buffer[y]!.splice(x + 2, 12, ...after);
     screen.buffer[y]![x]!.reverse = true;
     assert.throws(check, /Fixed chrome/);
     screen.buffer[y]![x]!.reverse = false;
