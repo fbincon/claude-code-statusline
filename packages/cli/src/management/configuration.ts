@@ -1,14 +1,17 @@
 import * as fs from 'node:fs';
 import { join } from 'node:path';
-import { CONFIG_FORMATS, type PackageCompatibility } from '@fbincon/statusline-core/management/compatibility';
+import { CONFIG_FORMATS, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL, type PackageCompatibility } from '@fbincon/statusline-core/management/compatibility';
 import { PackageError } from '@fbincon/statusline-core/management/package';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { integer } from '@fbincon/statusline-core/json';
 import { LEGACY_DISPLAY_SCHEMA, SCHEMA_VERSION, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { validateProfiles } from '@fbincon/statusline-core/config/profiles';
+import { object } from '@fbincon/statusline-core/config/validation';
 import { registry } from '@fbincon/statusline-core/extensions/model';
 import { parseNative, parseFeature, parseRuntime } from '@fbincon/statusline-core/config/backend-preferences';
 import { resolveLanguage } from '@fbincon/statusline-core/i18n/registry';
+import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
+import { readBoundedRegularFile } from '@fbincon/statusline-platform/regular-file';
 import { safeTarget } from '../integration/paths.js';
 import { BINDING_FILE } from '../integration/ownership.js';
 import { AGENT_ROW_ROUTE_FILE } from '../integration/agent-row-paths.js';
@@ -16,16 +19,19 @@ import { routeSnapshot } from '../integration/agent-row-state.js';
 import { hash, readRegular } from '../recovery/journal.js';
 import { atomicWrite } from '@fbincon/statusline-platform/files';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
+import { EDITOR_SHORTCUTS_MAX_BYTES, parseShortcutDocument } from '../config/shortcut-document.js';
 export const CONFIG_FILES = [...Object.keys(CONFIG_FORMATS), 'settings.json', BINDING_FILE];
 // The old snapshot reader requires the original exact key set. The current
 // installation route guards package changes but is never restored from a backup.
 const REVIEW_FILES = [...CONFIG_FILES, AGENT_ROW_ROUTE_FILE];
+const PACKAGE_REVIEW_FILES = [...REVIEW_FILES, EDITOR_SHORTCUTS_FILENAME];
 export type ConfigBytes = Record<string, Buffer | null>;
 export type ConfigHashes = Record<string, string | null>;
-export function configurationBytes(directory: string): ConfigBytes {
+function readConfigurationBytes(directory: string, files: readonly string[]): ConfigBytes {
     const result: ConfigBytes = {};
+    const fileLimit = 32 * 1024 * 1024;
     let size = 0;
-    for (const name of REVIEW_FILES) {
+    for (const name of files) {
         const path = join(directory, name);
         safeTarget(directory, path);
         try {
@@ -33,11 +39,17 @@ export function configurationBytes(directory: string): ConfigBytes {
                 result[name] = routeSnapshot(directory).raw;
                 continue;
             }
-            const stat = fs.lstatSync(path);
-            if (!stat.isFile() || stat.size > 32 * 1024 * 1024)
-                throw new PackageError('configuration');
-            result[name] = fs.readFileSync(path);
-            size += result[name]!.length;
+            if (name === EDITOR_SHORTCUTS_FILENAME) {
+                // Review all retained bytes, including files the editor's hot
+                // reader deems oversized. Apply the ordinary review size cap.
+                result[name] = readBoundedRegularFile(path, fileLimit);
+            } else {
+                const stat = fs.lstatSync(path);
+                if (!stat.isFile() || stat.size > fileLimit)
+                    throw new PackageError('configuration');
+                result[name] = fs.readFileSync(path);
+            }
+            size += result[name]?.length ?? 0;
             if (size > 64 * 1024 * 1024)
                 throw new PackageError('configuration');
         }
@@ -50,16 +62,34 @@ export function configurationBytes(directory: string): ConfigBytes {
     }
     return result;
 }
-export const configurationHashes = (bytes: ConfigBytes): ConfigHashes => Object.fromEntries(REVIEW_FILES.map(name => [name, hash(bytes[name] ?? null)]));
+export function configurationBytes(directory: string): ConfigBytes {
+    return readConfigurationBytes(directory, REVIEW_FILES);
+}
+/** Shortcut preferences affect package replacement. Configuration restoration
+ * has its own fixed scope and keeps both shortcut preferences and old snapshots. */
+export function packageConfigurationBytes(directory: string): ConfigBytes {
+    return readConfigurationBytes(directory, PACKAGE_REVIEW_FILES);
+}
+function reviewedFiles(config: ConfigBytes | ConfigHashes): readonly string[] {
+    return Object.hasOwn(config, EDITOR_SHORTCUTS_FILENAME) ? PACKAGE_REVIEW_FILES : REVIEW_FILES;
+}
+export const configurationHashes = (bytes: ConfigBytes): ConfigHashes => Object.fromEntries(reviewedFiles(bytes).map(name => [name, hash(bytes[name] ?? null)]));
 export function assertConfiguration(directory: string, expected: ConfigHashes): void {
-    const actual = configurationHashes(configurationBytes(directory));
-    if (REVIEW_FILES.some(name => actual[name] !== expected[name]))
+    const read = Object.hasOwn(expected, EDITOR_SHORTCUTS_FILENAME) ? packageConfigurationBytes : configurationBytes;
+    const actual = configurationHashes(read(directory));
+    if (reviewedFiles(expected).some(name => actual[name] !== expected[name]))
+        throw new PackageError('conflict');
+}
+/** Integration can change its own settings and routes but never shortcut preferences. */
+export function assertReviewedShortcuts(directory: string, expected: ConfigHashes): void {
+    const bytes = readConfigurationBytes(directory, [EDITOR_SHORTCUTS_FILENAME]);
+    if (hash(bytes[EDITOR_SHORTCUTS_FILENAME] ?? null) !== expected[EDITOR_SHORTCUTS_FILENAME])
         throw new PackageError('conflict');
 }
 export function configurationCompatibility(bytes: ConfigBytes, target: PackageCompatibility): string[] {
     return reviewConfiguration(bytes, target).conflicts;
 }
-export function reviewConfiguration(bytes: ConfigBytes, target: PackageCompatibility): { conflicts: string[]; iconSchema: boolean } {
+export function reviewConfiguration(bytes: ConfigBytes, target: PackageCompatibility): { conflicts: string[]; iconSchema: boolean; shortcutSchema: boolean } {
     const reasons: string[] = [];
     let iconSchema = false;
     const incompatibleDisplay = (version: number) => {
@@ -104,7 +134,20 @@ export function reviewConfiguration(bytes: ConfigBytes, target: PackageCompatibi
             reasons.push(name);
         }
     }
-    return { conflicts: reasons, iconSchema };
+    const shortcutSchema = shortcutCompatibilityConflict(bytes[EDITOR_SHORTCUTS_FILENAME], target.editor_protocol);
+    if (shortcutSchema) reasons.push(EDITOR_SHORTCUTS_FILENAME);
+    return { conflicts: reasons, iconSchema, shortcutSchema };
+}
+function shortcutCompatibilityConflict(raw: Buffer | null | undefined, editorProtocol: number): boolean {
+    if (!raw || raw.length > EDITOR_SHORTCUTS_MAX_BYTES || editorProtocol >= SCOPED_SHORTCUTS_PROTOCOL) return false;
+    const document = parseShortcutDocument(raw);
+    // The check covers known formats. Future formats are kept intact, and an
+    // older shortcut writer already refuses to overwrite a future schema.
+    if (!document || document === 'future') return false;
+    // A v33 reader rejects the entire map when the stored pause action is
+    // present, even if our compatibility reader projects that binding out.
+    return document.schema_version === 2 || editorProtocol < PAUSE_PROGRESS_PROTOCOL &&
+        object(document.bindings) && Object.hasOwn(document.bindings, 'pause-progress');
 }
 export function saveSnapshot(directory: string, transaction: string, bytes: ConfigBytes): ConfigHashes {
     const hashes = Object.fromEntries(CONFIG_FILES.map(name => [name, hash(bytes[name] ?? null)]));

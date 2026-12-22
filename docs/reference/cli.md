@@ -12,6 +12,7 @@ With no subcommand, an interactive invocation opens the reviewed [persistent-ins
 - [Languages](#languages)
 - [Installation and diagnostics](#installation-and-diagnostics)
 - [Configuration command reference](#configuration-command-reference)
+- [Editor shortcut commands](#shortcut-commands)
 - [Profiles and projects](#profiles-and-projects)
 - [Import, export and reuse](#import-export-and-reuse)
 - [Source management](#source-management)
@@ -48,6 +49,7 @@ In Windows PowerShell use `claude-statusline.cmd`; command arguments and output 
 | `update / rollback / recover` | [Package management and recovery](#package-management-and-recovery) | Package review, replacement and three recovery forms |
 | `config show / list-items / set-items / enable / disable / order / subagents / set / apply / preset / reset` | [Configuration command reference](#configuration-command-reference) | User-default display and host settings |
 | `config instance / group / layout / alignment / item` | [Configuration command reference](#configuration-command-reference) | Instances, composition and scoped options |
+| `config shortcuts` | [Editor shortcut commands](#shortcut-commands) | Inspect, customize and transfer keyboard bindings |
 | `config profile / project` | [Profiles and projects](#profiles-and-projects) | Named displays and project bindings |
 | `config import / export` | [Import, export and reuse](#import-export-and-reuse) | Full/selective transfer, styles and groups |
 | `source` | [Source management](#source-management) | Local source permissions, bindings and refreshes |
@@ -72,7 +74,7 @@ claude-statusline source --config-dir "/path/to/claude config" list
 claude-statusline configure --config-dir "/path/to/claude config" --user
 ```
 
-`--help` is accepted at command paths such as `config set --help`, but the current implementation returns the shared `config` overview, not action-specific parameter help. Use the sections below for complete syntax.
+`config shortcuts --help` describes the shortcut subcommands. `config set --help` opens the shared `config` overview. The command reference below gives the full syntax.
 
 ### Targets, prerequisites and effects
 
@@ -161,15 +163,15 @@ The `/statusline-config` argument parser delegates to the shared configuration p
 
 On Claude Code 2.1.258+ with hooks enabled, these execute locally. Older/unknown hosts or a disabled hook use the skill in a model turn. The no-argument wizard always uses model turns. Pass one action's literal arguments; shell operators and arbitrary terminal commands are not a supported execution interface. A leading `--config-dir` is a terminal option, not a slash action.
 
-`config profile` and `config project` management remain terminal CLI/editor operations. Ordinary slash display changes and the wizard edit the user default; a project binding can still select a named profile instead. [Choosing an entry point](../USER_GUIDE.md#choose-a-configuration-entry-point).
+Manage `config profile`, `config project` and [`config shortcuts`](#shortcut-commands) in the terminal or editor. A slash request such as `/statusline-config shortcuts reset` returns guidance without changing your bindings. Ordinary slash display changes and the wizard edit the user default. A project binding can still select a named profile. [Choosing an entry point](../USER_GUIDE.md#choose-a-configuration-entry-point).
 
 ### Package management and recovery
 
 ```text
 claude-statusline update [--version EXACT | --channel latest|beta] [--check | --dry-run]
   [--prefix PATH] [--config-dir PATH] [--yes] [--json]
-claude-statusline rollback [--version EXACT] [--prefix PATH] [--config-dir PATH]
-  [--dry-run] [--yes] [--json]
+claude-statusline rollback [--version EXACT] [--check | --dry-run]
+  [--prefix PATH] [--config-dir PATH] [--yes] [--json]
 claude-statusline recover [--config-dir PATH] [--dry-run]
 claude-statusline recover --package [--version EXACT] [--prefix PATH] [--config-dir PATH]
   [--dry-run] [--yes] [--json]
@@ -180,7 +182,7 @@ claude-statusline recover --restore-config BACKUP_ID [--prefix PATH] [--config-d
 | Form | Purpose and restrictions |
 | --- | --- |
 | `update` | Defaults to the recorded channel or `latest`; exact versions cannot downgrade. `--check` reviews metadata only; `--dry-run` additionally stages and verifies the package. |
-| `rollback` | Selects the previous successful artifact for this prefix/config directory when version is omitted; a specified version must be older. |
+| `rollback` | Selects the previous successful artifact for this prefix and configuration directory when the version is omitted. A specified version must be older. `--check` reviews metadata without downloading the package. `--dry-run` also stages and verifies it. |
 | `recover` | Recovers unfinished file/plugin transactions; takes no package/version/JSON options. Preview before applying. |
 | `recover --package` | Reviews and resumes a retained package transaction, checking actual installed bytes and executor liveness. |
 | `recover --restore-config` | Restores a selected package backup's display/Profile configuration separately; `BACKUP_ID` is the actual `pkg-` plus UUID identifier. Rejects `--version`; source execution permissions stay current. |
@@ -198,7 +200,7 @@ This ordinary recovery preview reports retained transactions, or that none exist
 
 ## Configuration command reference
 
-The operations listed in [slash-command support](#slash-command-support) also accept `/statusline-config` in Claude Code; profile/project management uses the terminal CLI or editor. For example:
+The operations listed in [slash-command support](#slash-command-support) also accept `/statusline-config` in Claude Code. Use the terminal or an editor for profiles, projects and shortcuts. The following example switches colors off.
 
 ```bash
 claude-statusline config set colors off
@@ -528,6 +530,70 @@ This command:
 `reset` also handles corrupted `claude-statusline.json`, making it the simplest recovery when configuration JSON cannot be parsed.
 
 `reset` changes only the user-default display and applicable host fields. It preserves the Profile library, project bindings and independent source permissions. A bound project can therefore keep rendering its named Profile after a reset; inspect it with `config project resolve PATH --json`.
+
+<a id="shortcut-commands"></a>
+
+## Editor shortcut commands
+
+`config shortcuts` works with the keyboard preferences for the selected Claude configuration directory. It runs from the terminal without an owned statusline installation and leaves the display configuration and Profiles intact. To select a directory, put `--config-dir PATH` between `config` and `shortcuts`. See the [file format](#editor-shortcut-preferences) and [interactive shortcut settings](../EDITORS.md#customize-keyboard-shortcuts).
+
+<!-- docs-example: cli-shortcuts-syntax -->
+```text
+claude-statusline config shortcuts show [ACTION] [--json]
+claude-statusline config shortcuts check [PATH] [--json]
+claude-statusline config shortcuts set ACTION KEY [--scope shared|terminal|native] [--dry-run] [--expected-revision REV] [--json]
+claude-statusline config shortcuts reset [ACTION] [--scope shared|terminal|native] [--preset] [--dry-run] [--expected-revision REV] [--json]
+claude-statusline config shortcuts import PATH [--overwrite] [--dry-run] [--expected-revision REV] [--source-revision REV] [--json]
+claude-statusline config shortcuts export PATH [--overwrite] [--json]
+```
+
+| Subcommand | Operation |
+| --- | --- |
+| `show [ACTION]` | Lists action IDs and their effective keys. An action ID such as `save` limits the report to that action and shows its keys by editor and page. |
+| `check [PATH]` | Checks the saved preferences when the path is omitted. With a path, it validates the separate file as an import source. |
+| `set ACTION KEY` | Adds or replaces an override. The default scope is `shared`. Use `terminal` for the external editor or `native` for the in-session Client. |
+| `reset [ACTION]` | Removes the matching overrides. An action alone clears it from all scopes. A scope alone clears that scope. Both arguments remove the single override so it can inherit again. With neither argument, reset restores all presets. |
+| `reset ACTION --scope SCOPE --preset` | Forces that editor's preset even when a shared override exists. Give an action and use `terminal` or `native` as the scope. |
+| `import PATH` | Replaces the entire shortcut map. If the existing file would change, the replacement requires `--overwrite`. |
+| `export PATH` | Exports the saved overrides as a separate preference file after a warning-free read. An existing export destination requires `--overwrite`. |
+
+Key spelling is case-insensitive for letters and named keys. Assignments are checked against the affected editors and pages. Quote keys and paths that contain shell metacharacters or spaces.
+
+### Validate and preview
+
+For `set`, `reset` and `import`, `--dry-run` validates the complete candidate without saving. The text preview shows key changes and the target revision. With `--json`, it reports the proposed `schema_version` and `bindings`, `dry_run: true`, `changed`, `requires_overwrite` and `expected_revision`. The revision is the target file's SHA-256 in lowercase hexadecimal, or JSON `null` if the file is absent. Pass that value as `--expected-revision REV` during apply. Use the word `absent` on the command line for a missing file. `show --json` provides the same current revision as `revision`. Successful writes report the resulting `revision` alongside the pre-write `expected_revision`.
+
+Replace the example directory with an existing test directory without a shortcut preference file. After the final step, Save uses `Z` in the terminal and the Client preset `S` in the session.
+
+<!-- docs-example: cli-shortcuts-edit -->
+```text
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts show save --json
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts check --json
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts set save z --dry-run --expected-revision absent --json
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts set save z --expected-revision absent --json
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts reset save --scope native --preset --json
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts show save --json
+```
+
+### Export and import after review
+
+Use a separate UTF-8 JSON file. Import and `check PATH` accept shortcut files up to 16 KiB in supported schemas. They reject invalid maps, duplicate members and conflicting keys and validate the file without compatibility cleanup. Transfer commands protect the live shortcut file and files in the `backups` folder of the selected configuration directory. Choose a separate path even when exporting for use in another configuration directory.
+
+Export from the previous example and import into a second test directory that already has a different shortcut map. Choose a fresh export filename. Before running the final line, replace `TARGET_REV` with the preview's `expected_revision` and `SOURCE_REV` with its `source_revision`. For an absent target file, use `absent`. The source revision is the SHA-256 of the import file's bytes. `check PATH --json` also returns it. The human-readable check and import preview show the value to pass with `--source-revision`. A changed target or source revision requires a new review.
+
+<!-- docs-example: cli-shortcuts-transfer -->
+```text
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts export "./shortcut backup.json" --json
+claude-statusline config --config-dir "/path/to/target shortcut config" shortcuts check "./shortcut backup.json" --json
+claude-statusline config --config-dir "/path/to/target shortcut config" shortcuts import "./shortcut backup.json" --dry-run --json
+claude-statusline config --config-dir "/path/to/target shortcut config" shortcuts import "./shortcut backup.json" --overwrite --expected-revision TARGET_REV --source-revision SOURCE_REV --json
+```
+
+### JSON replies and exit status
+
+With `--json`, a shortcut command result is one JSON object on stdout. In `show`, `effective[ACTION][EDITOR][CONTEXT]` contains the array of accepted keys, including contextual fallbacks. Check `warning` as well as the exit status. `show` exits 0 when it can display a compatible or preset map with a warning. An unconfirmed read exits 2. `check` against saved preferences reports `valid: false` and exits 2 for any warning. An absent preference file is valid and uses presets. A successful `check PATH` also reports `valid: true` and returns the validated shortcut map.
+
+Rejected shortcut requests report `error` with `code`, `message` and `localization`, and exit 2. The localization can be `null`. A file with a compatibility warning can be replaced through a full reset or an explicit import after review. Newer schemas and unconfirmed reads block writes until resolved. A preview with `requires_overwrite: true` is a successful review. The write still requires explicit `--overwrite`.
 
 ## Profiles and projects
 
@@ -971,7 +1037,7 @@ All files below are relative to the selected Claude configuration directory. JSO
 | `claude-statusline-profiles.json` | Profile library and project bindings in the current profile format; `config profile/project` |
 | `claude-statusline-sources.json` | Local source definitions, permissions and bindings in the current source-registry format; `source` |
 | `statusline-ui.json` | UI language in the current preferences schema; `config language` |
-| `statusline-shortcuts.json` | Shortcut overrides shared by the two editors. |
+| `statusline-shortcuts.json` | Shared and per-editor shortcut overrides. |
 | `claude-statusline-features.json / claude-statusline-native.json` | Editor preferences in the current preferences schema; explicit install flags |
 | `claude-statusline-runtime.json` | Collector preferences in the current preferences schema; explicit install flags |
 | `statusline_runtime/agent-row-route.json` and `statusline_runtime/agent-row-evidence.json` | Private installation preference, selected integration and recent session verification. Use `install` to change the preference and `doctor` to inspect it. |
@@ -1117,13 +1183,27 @@ Accepted codes are `en`, `zh-CN`, `zh-TW`, `zh-HK`, `ja`, `ko`, `es`, `fr`, `de`
 
 ### Editor shortcut preferences
 
-`<CLAUDE_CONFIG_DIR>/statusline-shortcuts.json` stores overrides shared by both editors for that directory.
+`<CLAUDE_CONFIG_DIR>/statusline-shortcuts.json` stores shortcut overrides for both editors using that directory. Schema 1 stores shared action-to-key bindings.
 
+<!-- docs-example: editor-shortcuts-shared -->
 ```json
 {"schema_version": 1, "bindings": {"save": "Z"}}
 ```
 
-The shared registry defines action IDs and their contexts. Missing overrides use each editor's presets. Invalid maps return the presets and a warning. For supported older maps affected by new key reservations, reads preserve usable overrides and warn about the skipped keys. The original file stays available until an explicit save. Saving an empty map backs up and removes the file. A future schema refuses writes. A read that encounters a write in progress or an unresolved transaction affecting the shortcut file returns a warning. `doctor` reports shortcut preference warnings using the same reader. [Shortcut workflow](../EDITORS.md#customize-keyboard-shortcuts)
+This assigns `Z` to Save in both editors.
+
+Schema 2 also allows a nonempty `terminal` section, a nonempty `native` section or both inside `bindings`. A missing action inherits the shared binding if one exists, or uses the editor's preset. An explicit `null` uses that editor's preset even when the action has a shared override.
+
+<!-- docs-example: editor-shortcuts-scoped -->
+```json
+{"schema_version": 2, "bindings": {"save": "Z", "terminal": {"save": null}, "native": {"save": "J"}}}
+```
+
+This keeps `Z` as the shared binding. Save uses the terminal preset `Ctrl+S` in the external editor and `J` in the Client.
+
+An explicit save uses schema 2 for per-editor overrides, a `pause-progress` override or a binding to `Ctrl+/`, `Delete` or `F1`–`F12`. Other supported shared bindings save as schema 1. Valid schema 1 files that already bind `pause-progress` remain readable. Both editors allow `Ctrl+/` and `Delete` where they do not conflict with other controls. `F1`–`F12` are available only for external editor bindings. The source form Save key requires a Ctrl+letter binding.
+
+The shared registry defines action IDs and contexts. Invalid maps return the presets and a warning. Supported older maps affected by new key reservations retain usable overrides and report skipped keys. Reads preserve the file. Saving an empty map backs up and removes it. Editors refuse to overwrite files with a newer schema than they support. A read that encounters a write in progress or an unresolved transaction affecting the file returns a warning. `doctor` uses the same reader. [Shortcut commands](#shortcut-commands) · [Interactive settings](../EDITORS.md#customize-keyboard-shortcuts)
 
 ### Editor enablement preferences
 
@@ -1179,7 +1259,7 @@ This chapter is the current source of truth for interface and stored-format vers
 
 | Interface or format | Current version | Read and save compatibility | Specification |
 | --- | --- | --- | --- |
-| Editor UI protocol | `editor protocol 34` | Frontend and backend resources must come from the same package. Mismatches are refused. | [Shared contracts](../development/contracts.md#transport-and-response-envelopes) · `packages/core/src/contracts/ui.ts` |
+| Editor UI protocol | `editor protocol 35` | Frontend and backend resources must come from the same package. Mismatches are refused. | [Shared contracts](../development/contracts.md#transport-and-response-envelopes) · `packages/core/src/contracts/ui.ts` |
 | Private external editor result | 1 and 2 | The launcher accepts both formats. A result uses version 2 only when `save_unconfirmed: true` indicates the save still needs verification. Requests and startup receipts remain at version 1. | `packages/platform/src/terminal/bridge.ts` |
 | Display configuration | `display schema 18` | Reads schemas 1–18 without rewriting. An explicit save backs up changed files and writes schema 17 or 18 according to the saved icon styles. | `packages/core/src/config/display.ts` · [Display configuration](#display-configuration) |
 | Runtime observation protocol | 3 | Retains v1/v2 `observe`/`read`; `source_lifecycle` requires version 3. | [Live collection](../development/live.md); `packages/core/src/contracts/runtime.ts` |
@@ -1189,7 +1269,7 @@ This chapter is the current source of truth for interface and stored-format vers
 | Portable configuration envelope | 1 | Import also accepts display-only files within the current display read range. | `packages/core/src/config/transfer.ts`; [import, export and reuse](#import-export-and-reuse) |
 | Profile collection and single-profile export | 1 each | Collection and export evolve independently. | `packages/core/src/config/profiles.ts`; [Profiles and projects](../PROFILES.md#files-conflicts-and-recovery) |
 | UI preferences | 1 | Future schemas refuse overwrite. | [Shared interface preference](#shared-interface-preference) |
-| Editor shortcut preferences | 1 | Future schemas refuse writes. | [Editor shortcut preferences](#editor-shortcut-preferences) |
+| Editor shortcut preferences | 2 | Reads schemas 1–2 without rewriting. Shared bindings that use only compatible actions and keys still save as schema 1. Future schemas refuse writes. | [Editor shortcut preferences](#editor-shortcut-preferences) |
 | Native and external editor preferences | 1 each | Separate files; unsupported hosts suspend without rewriting. | [Editor enablement preferences](#editor-enablement-preferences) |
 | Runtime preferences | 2 | Missing file defaults native timing and live metrics off. | [Live-collection preference](#live-collection-preference) |
 | Source registry | 2 by default, 3 after adding command automation, 4 after saving a following GitHub source | Reads registries 1–4. Reads preserve the stored bytes and grant no new permission. | `packages/core/src/extensions/model.ts`; [source management](#source-management) |
@@ -1214,7 +1294,9 @@ The `statuslineCompatibility` record schema 1 declares these configuration read 
 | External preferences (`external_preferences`) | `[1, 1]` |
 | UI preferences (`ui_preferences`) | `[1, 1]` |
 
-The record also declares `editor_protocol` 34, `runtime_protocol` 3, `minimum_host` 2.1.205, supported Node majors and targets. Packages bundling the AgentRow Mod declare `agent_rows_protocol` 1. Earlier package records omit that optional field and retain their original plugin requirements. Protocol values match the current versions above. Canonical declarations are in `packages/core/src/management/compatibility.ts`. [Package operation diagnosis](../PACKAGE_MANAGEMENT.md#package-operation-diagnosis)
+The record also declares `editor_protocol` 35, `runtime_protocol` 3, `minimum_host` 2.1.205, supported Node majors and targets. Packages bundling the AgentRow Mod declare `agent_rows_protocol` 1. Earlier package records omit that optional field and retain their original plugin requirements. Protocol values match the current versions above. Canonical declarations are in `packages/core/src/management/compatibility.ts`. [Package operation diagnosis](../PACKAGE_MANAGEMENT.md#package-operation-diagnosis)
+
+Package replacement checks saved shortcut preferences against the target's protocol. Schema 2 requires protocol 35 or later. Earlier schema 1 files that override `pause-progress` require protocol 34 or later. A shortcut change after review requires a fresh review.
 
 ### Unversioned and host-owned interfaces
 

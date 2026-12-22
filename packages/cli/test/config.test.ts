@@ -23,6 +23,7 @@ import { installContext } from '../src/integration/install.js';
 type Reply = {
     result: {
         draft: Draft;
+        schema_version: EditorShortcutsResult['schema_version'];
         revision: string;
         installed: boolean;
         installation: Record<string, {
@@ -88,6 +89,98 @@ test('shared shortcuts validate overlapping bindings and use a separate revision
     assert.throws(() => exportFile(path, display.draft, f.root, true), ConfigError);
 });
 
+test('scoped shortcuts use schema 2 and preserve nested overrides through readback and transactions', t => {
+    const f = setup(t), path = join(f.root, EDITOR_SHORTCUTS_FILENAME);
+    const shared = { save: 'Z' };
+    const initial = f.call('set_editor_shortcuts', { bindings: shared, expected_revision: null });
+    assert.equal(initial.status, 0);
+    assert.equal(initial.response.result.schema_version, 1);
+    const original = fs.readFileSync(path);
+    const bindings = {
+        ...shared,
+        terminal: { 'remove-item': 'U', 'copy-item': 'Ctrl+X' },
+        native: { save: null, 'remove-item': 'X' },
+    };
+    const saved = f.call('set_editor_shortcuts', { bindings, expected_revision: initial.response.result.revision });
+    assert.equal(saved.status, 0, JSON.stringify(saved.response));
+    assert.equal(saved.response.result.schema_version, 2);
+    assert.deepEqual(saved.response.result.bindings, bindings);
+    assert.deepEqual(fs.readFileSync(path), jsonBytes({ schema_version: 2, bindings: {
+        native: { 'remove-item': 'X', save: null }, save: 'Z', terminal: { 'copy-item': 'Ctrl+X', 'remove-item': 'U' },
+    } }));
+    assert.deepEqual(f.call('read_editor_shortcuts').response.result, saved.response.result);
+    const prior = backups(f.root);
+    assert.equal(prior.length, 1);
+    assert.deepEqual(fs.readFileSync(join(f.root, 'backups/statusline', prior[0]!, EDITOR_SHORTCUTS_FILENAME + '.before')), original);
+
+    const raw = Buffer.from(JSON.stringify({ bindings, schema_version: 2 }));
+    fs.writeFileSync(path, raw);
+    const mode = fs.statSync(path).mode, revision = createHash('sha256').update(raw).digest('hex');
+    const reordered = { native: { 'remove-item': 'X', save: null }, terminal: { 'copy-item': 'Ctrl+X', 'remove-item': 'U' }, ...shared };
+    assert.deepEqual(f.call('set_editor_shortcuts', { bindings: reordered, expected_revision: revision }).response.result,
+        { ...saved.response.result, revision });
+    assert.equal(f.call('set_editor_shortcuts', { bindings: shared, expected_revision: initial.response.result.revision }).response.error.code, 'configuration_conflict');
+    assert.deepEqual(fs.readFileSync(path), raw);
+    assert.equal(fs.statSync(path).mode, mode);
+    assert.deepEqual(backups(f.root), prior);
+
+    const reverted = f.call('set_editor_shortcuts', { bindings: shared, expected_revision: revision });
+    assert.equal(reverted.status, 0);
+    assert.equal(reverted.response.result.schema_version, 1);
+    assert.deepEqual(fs.readFileSync(path), original);
+    const [backup] = backups(f.root).filter(name => !prior.includes(name));
+    assert.ok(backup);
+    assert.deepEqual(fs.readFileSync(join(f.root, 'backups/statusline', backup, EDITOR_SHORTCUTS_FILENAME + '.before')), raw);
+});
+
+test('a schema 1 file that saved pause-progress remains readable and upgrades on explicit save', t => {
+    const f = setup(t), path = join(f.root, EDITOR_SHORTCUTS_FILENAME);
+    const bindings = { save: 'Z', 'pause-progress': 'M' };
+    const raw = Buffer.from('{"bindings":{"save":"Z","pause-progress":"M"},"schema_version":1}');
+    fs.writeFileSync(path, raw, { mode: 0o640 });
+    const mode = fs.statSync(path).mode, revision = createHash('sha256').update(raw).digest('hex');
+    assert.deepEqual(f.call('read_editor_shortcuts').response.result, { schema_version: 1, revision, bindings, warning: null });
+    assert.deepEqual(fs.readFileSync(path), raw);
+    assert.equal(fs.statSync(path).mode, mode);
+    assert.deepEqual(backups(f.root), []);
+
+    const saved = f.call('set_editor_shortcuts', { bindings, expected_revision: revision });
+    assert.equal(saved.status, 0);
+    assert.equal(saved.response.result.schema_version, 2);
+    assert.notEqual(saved.response.result.revision, revision);
+    assert.deepEqual(f.call('read_editor_shortcuts').response.result, saved.response.result);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path, 'utf8')), { schema_version: 2, bindings });
+    const [backup] = backups(f.root);
+    assert.ok(backup);
+    assert.deepEqual(fs.readFileSync(join(f.root, 'backups/statusline', backup, EDITOR_SHORTCUTS_FILENAME + '.before')), raw);
+});
+
+test('shortcut reads reject features outside each schema without rewriting the file', t => {
+    const f = setup(t), path = join(f.root, EDITOR_SHORTCUTS_FILENAME);
+    for (const raw of [
+        jsonBytes({ schema_version: 1, bindings: { terminal: { save: 'J' } } }),
+        jsonBytes({ schema_version: 1, bindings: { save: 'F8' } }),
+        jsonBytes({ schema_version: 1, bindings: { save: 'Delete' } }),
+        jsonBytes({ schema_version: 1, bindings: { undo: 'Ctrl+/' } }),
+        jsonBytes({ schema_version: 2, bindings: { save: null } }),
+        jsonBytes({ schema_version: 2, bindings: { native: { save: 'Ctrl+X' } } }),
+        jsonBytes({ schema_version: 2, bindings: { terminal: { save: 'Ctrl+A' } } }),
+        Buffer.from('{"schema_version":2,"bindings":{"native":{"save":null,"save":"J"}}}'),
+    ]) {
+        fs.writeFileSync(path, raw, { mode: 0o640 });
+        const mode = fs.statSync(path).mode;
+        const read = f.call('read_editor_shortcuts');
+        assert.equal(read.status, 0);
+        assert.equal(read.response.result.schema_version, 1);
+        assert.equal(read.response.result.revision, createHash('sha256').update(raw).digest('hex'));
+        assert.deepEqual(read.response.result.bindings, {});
+        assert.equal((read.response.result.warning as EditorShortcutsResult['warning'])?.key, 'shortcuts.invalid');
+        assert.deepEqual(fs.readFileSync(path), raw);
+        assert.equal(fs.statSync(path).mode, mode);
+    }
+    assert.deepEqual(backups(f.root), []);
+});
+
 test('damaged shortcuts use defaults until an explicit repair, with future schemas and failed saves protected', t => {
     const f = setup(t), path = join(f.root, EDITOR_SHORTCUTS_FILENAME);
     const damaged = Buffer.from('{"schema_version":1,"bindings":{"save":"S","save":"Q"}}');
@@ -98,7 +191,7 @@ test('damaged shortcuts use defaults until an explicit repair, with future schem
     assert.deepEqual(fs.readFileSync(path), damaged);
     assert.equal(f.call('set_editor_shortcuts', { bindings: {}, expected_revision: revision }).status, 0);
     assert.equal(fs.existsSync(path), false);
-    const future = Buffer.from('{"schema_version":2,"bindings":{"save":"Z"}}');
+    const future = Buffer.from('{"schema_version":3,"bindings":{"save":"Z"}}');
     fs.writeFileSync(path, future, { mode: 0o640 });
     const next = f.call('read_editor_shortcuts').response.result;
     assert.equal((next.warning as EditorShortcutsResult['warning'])?.key, 'shortcuts.future');

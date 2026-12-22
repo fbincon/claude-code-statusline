@@ -14,6 +14,7 @@ import { componentDetailPage, openItemInspection } from '../editor/component-det
 import { openEditorQuick, controlQuick, presetDraftResult, quickContext } from '../editor/quick-setup.ts';
 import { openProfiles, profilesKey } from '../editor/profile-manager.ts';
 import { inputKey } from '../editor/text-input.ts';
+import { isUnsupportedShortcut } from '../editor/shortcut-map.ts';
 import { cycleEditorPage, EDITOR_PAGES } from '../editor/draft.ts';
 import type { NativeKeyEvent } from './messages.ts';
 import { setMessage, failureMessage } from '../i18n/messages.ts';
@@ -68,6 +69,10 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
   const paging = key === 'pageup' || key === 'pagedown';
   if (e) e.setSaveState(view.uncertain ? 'unknown' : view.busy ? 'pending' : 'idle');
   if (!e || view.busy) return null;
+  // The shortcut panel can explain these keys. Outside it, direct controls
+  // such as Enter and Ctrl+G must also ignore unsupported combinations.
+  if (isUnsupportedShortcut(event))
+    return e.shortcuts.panel ? e.shortcuts.key(event, view.language ?? 'en', columns, rows, event.shift) : null;
   if (isDraftHistoryNotice(view.localized?.message) && view.localized?.message?.fallback === view.message) view.message = '';
   if (event.overflow && !e.diagnosis?.input) { setMessage(view, 'message', localizedText('input.overflow')); return null; }
   const available = columns >= MIN_COLUMNS && rows >= MIN_ROWS;

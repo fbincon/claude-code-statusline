@@ -4,7 +4,8 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { DisplayDraft, Scope } from '@fbincon/statusline-core/contracts/ui';
+import { EDITOR_SHORTCUTS_FILENAME, type DisplayDraft, type Scope } from '@fbincon/statusline-core/contracts/ui';
+import { LANGUAGES, t as translate } from '@fbincon/statusline-core/i18n/messages';
 import { defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
@@ -108,6 +109,26 @@ test('incompatible type selection retains grouped and aligned configuration byte
         });
         assert.deepEqual(files(f.configDir), before, kind);
         assert.deepEqual(backups(f.configDir), beforeBackups, kind);
+    }
+});
+
+test('slash shortcut requests explain the terminal or editor route without forwarding user arguments', async t => {
+    const f = fixture(t);
+    const command = (process.platform === 'win32' ? 'claude-statusline.cmd' : 'claude-statusline') + ' config shortcuts --help';
+    fs.writeFileSync(join(f.configDir, EDITOR_SHORTCUTS_FILENAME), jsonBytes({ schema_version: 2, bindings: { terminal: { save: 'F5' } } }));
+    for (const language of LANGUAGES) {
+        fs.writeFileSync(join(f.configDir, 'statusline-ui.json'), jsonBytes({ schema_version: 1, ui_language: language }));
+        const before = files(f.configDir);
+        for (const command_args of ['shortcuts', 'shortcuts reset', 'shortcuts import "untrusted filename" --overwrite']) {
+            const response = await handlePayload({ hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command',
+                command_name: 'statusline-config', command_args }, f.context);
+            const result = JSON.parse(response!);
+            assert.equal(result.decision, 'block');
+            assert.ok(result.reason.includes(translate('slash.shortcuts_terminal_only', language, { command })), language);
+            assert.ok(result.reason.includes(command));
+            assert.doesNotMatch(result.reason, /untrusted filename|--overwrite/u);
+            assert.deepEqual(files(f.configDir), before);
+        }
     }
 });
 

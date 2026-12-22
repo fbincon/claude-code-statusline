@@ -17,8 +17,8 @@ test('native undo alternative and redo retain text-input and pending-save bounda
   const state=view(),e=state.editor!,count=e.draft.display.instances.length;
   handleKey(state,{key:'r',ctrl:true},80,24);expect(state.localized?.message?.key).toBe('history.no_redo');
   e.instanceAction('main','copy');
-  for (const key of ['/', '_']) {
-    handleKey(state,{key,ctrl:true},80,24);expect(e.draft.display.instances.length).toBe(count);
+  for (const event of [{ key: '/', ctrl: true }, { key: '_', ctrl: true }, { key: '_', ctrl: true, shift: true }] as const) {
+    handleKey(state,event,80,24);expect(e.draft.display.instances.length).toBe(count);
     expect(state.localized?.message?.key).toBe('history.counts');
     handleKey(state,{key:'r',ctrl:true},80,24);expect(e.draft.display.instances.length).toBe(count+1);
   }
@@ -454,6 +454,37 @@ test('ordinary controls accept both cases and Shift without consuming Ctrl or Me
     for (const key of ['h', 'H', 'a', 'A']) expect(handleKey(state, { key }, 80, 24)).toBeNull();
     expect(state.editor!.advanced).toBe(false);
   }
+});
+
+test('modified confirmation and editing keys cannot trigger their ordinary meanings', () => {
+  const state = view(), editor = state.editor!;
+  const press = (event: Parameters<typeof handleKey>[1]) => handleKey(state, event, 80, 24);
+
+  press({ key: 't', ctrl: true, shift: true });
+  expect(editor.changeReview).toBeNull();
+  for (const key of ['return', 'space']) {
+    press({ key, shift: true });
+    expect(editor.draft.display.instances[0]?.enabled).toBe(true);
+  }
+
+  const input = { kind: 'path', action: 'export', buffer: 'draft.json' } as const;
+  state.input = { ...input };
+  for (const event of [
+    { key: 'return', ctrl: true },
+    { key: 'return', shift: true },
+    { key: 'return', meta: true },
+    { key: 'g', ctrl: true, shift: true },
+    { key: 'u', ctrl: true, shift: true },
+  ] as const) {
+    expect(press(event)).toBeNull();
+    expect(state.input).toEqual(input);
+    expect(editor.pendingTransfer).toBeNull();
+  }
+
+  press({ key: ' 狀態', text: true, shift: true });
+  expect(state.input).toMatchObject({ buffer: 'draft.json 狀態' });
+  expect(press({ key: 'return' })).toBe('transfer');
+  expect(editor.transferPaths.export).toBe('draft.json 狀態');
 });
 
 test('mixed-case shortcut characters stay literal in every editing mode', () => {

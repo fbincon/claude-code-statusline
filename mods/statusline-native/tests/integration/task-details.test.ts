@@ -224,6 +224,8 @@ test('a refused task pane close preserves its report and a later close retires i
     const ui = await $.ui.mount(languagePane);
     const client = await taskClient(ui);
     await ui.press({ key: 'task-pause' });
+    await ui.key({ in: client, key: 'g', ctrl: true, shift: true });
+    expect(fixture.closes).toHaveLength(0);
     await ui.key({ in: client, key: 'q' });
     expect(fixture.closes).toHaveLength(1);
     expect(await ui.find({ type: 'Text', text: /Paused/u })).toBeDefined();

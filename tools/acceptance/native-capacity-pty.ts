@@ -33,19 +33,28 @@ import { taskDetailsJourney } from './editor-usability/tasks.js';
 import { itemIdentitiesJourney, prepareItemIdentities } from './editor-usability/item-identities.js';
 import { openPresetSettings, preparePresetTarget, presetJourney } from './editor-usability/presets.js';
 import { iconPresetsJourney } from './editor-usability/icon-presets.js';
+import { narrowShortcutConflictJourney, scopedShortcutJourney, shortcutModifierJourney } from './editor-usability/shortcut-journeys.js';
 
+const shortcutCases: readonly { name: string; action: string; external?: boolean; language?: Language }[] = [
+    { name: 'editor-shortcuts', action: 'editor-shortcuts' },
+    { name: 'native-remapped-preset', action: 'shortcut-preset' },
+    { name: 'native-shortcut-modifiers-and-catalog', action: 'shortcut-modifiers' },
+    { name: 'scoped-editor-shortcuts', action: 'shortcut-scopes' },
+    { name: 'terminal-shortcut-conflict-narrow', action: 'shortcut-conflict', external: true, language: 'zh-CN' },
+];
 const { values } = parseArgs({ options: {
     artifact: { type: 'string' }, commit: { type: 'string' }, output: { type: 'string' },
     claude: { type: 'string', default: 'claude' }, 'component-picker': { type: 'boolean' }, 'header-controls': { type: 'boolean' },
     'editor-shortcuts': { type: 'boolean' }, 'version-installation': { type: 'boolean' }, 'item-details': { type: 'boolean' },
     'editor-usability': { type: 'string' }, 'only-case': { type: 'string' },
 } });
-if (!values.artifact || !values.commit || !values.output) throw new Error('Require --artifact TGZ --commit SHA --output NEW_DIRECTORY [--claude EXECUTABLE] [--component-picker | --header-controls | --editor-shortcuts | --version-installation | --item-details | --editor-usability SUITE [--only-case NAME]]');
+if (!values.artifact || !values.commit || !values.output) throw new Error('Require --artifact TGZ --commit SHA --output NEW_DIRECTORY [--claude EXECUTABLE] [--component-picker | --header-controls | --editor-shortcuts | --version-installation | --item-details | --editor-usability SUITE] [--only-case NAME]');
 const usability = values['editor-usability'];
 const navigationLatency = usability === 'navigation-latency';
 const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities', 'presets', 'icon-presets', 'navigation-latency'];
 assert(usability === undefined || ['sources', 'workflow', 'diagnosis', ...installedSuites].includes(usability), 'Unknown editor usability suite: ' + usability);
-assert(!values['only-case'] || usability, '--only-case requires an editor usability suite');
+assert(!values['only-case'] || usability || values['editor-shortcuts'] && shortcutCases.some(item => item.name === values['only-case']),
+    '--only-case requires an editor usability suite or a named shortcut journey');
 const probeInstalled = !!usability && installedSuites.includes(usability);
 assert([values['component-picker'], values['header-controls'], values['editor-shortcuts'], values['version-installation'], values['item-details'], usability]
     .filter(Boolean).length <= 1, 'Select one focused PTY journey');
@@ -207,6 +216,19 @@ function showsText(screen: Capture, text: string, bold: boolean): boolean {
     });
 }
 
+function selectedInFrame(screen: Capture, label: string): boolean {
+    const width = displayWidth(label);
+    return screen.buffer.some(row => {
+        const start = cellColumn(row, label);
+        if (start < 0) return false;
+        const inverse = (cell: Cell) => cell.reverse || cell.bg === 'ffffff' && cell.fg === '000000';
+        const end = start + width;
+        const emptyFieldCaret = row[end]?.data === ':' && row[end + 2]?.data === ' ' && inverse(row[end + 2]!);
+        return row.slice(0, start).slice(-6).some(cell => cell.data === '›') ||
+            row.slice(start, end).filter(cell => cell.data.trim()).every(inverse) || emptyFieldCaret;
+    });
+}
+
 let currentCase: string | undefined, runError: string | undefined;
 async function runCase(name: string, fixtureName: string, action: string, external = false, language: Language = 'en') {
     if (values['only-case'] && name !== values['only-case']) return;
@@ -247,7 +269,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const presets = action === 'usability-presets';
     const iconPresets = action === 'usability-icon-presets';
     const readback = saveReadbackScenarios.find(scenario => action === 'usability-save-readback-' + scenario);
-    const audit = sourceJourney || workflow || diagnosis || probeInstalled;
+    const shortcutAudit = action === 'shortcut-modifiers' || action === 'shortcut-scopes' || action === 'shortcut-conflict';
+    const audit = sourceJourney || workflow || diagnosis || probeInstalled || shortcutAudit;
     if (sourceJourney) prepareSourceJourney(draft, project, action === 'usability-source-disabled', args =>
         command(installed.node, [installed.entry, ...args], { ...env, CLAUDE_CONFIG_DIR: config }));
     if (diagnosis) prepareDiagnosisJourney(draft, project);
@@ -281,6 +304,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         legacyShortcuts = { bytes: fs.readFileSync(shortcutPath), mode: fs.statSync(shortcutPath).mode };
     } else if (action === 'shortcut-preset') {
         record(shortcutPath, { schema_version: 1, bindings: { save: 'Q', close: 'Z', 'close-picker': 'Z' } });
+    } else if (action === 'shortcut-scopes') {
+        record(shortcutPath, { schema_version: 1, bindings: { save: 'Z' } });
     }
     if (data.profiles?.library) {
         const { revision: _, ...library } = data.profiles.library;
@@ -373,18 +398,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     let reopened = 0;
     const journey: EditorJourney = { external, language, project, config, read, key, until, frame: capture, cli, requests: records,
         evidence: (name, value) => record(join(directory, name + '.json'), value),
-        selected(label) {
-            read();
-            const width = displayWidth(label);
-            return screen.buffer.some(row => {
-                const start = cellColumn(row, label);
-                const inverse = (cell: Cell) => cell.reverse || cell.bg === 'ffffff' && cell.fg === '000000';
-                const end = start + width;
-                const emptyFieldCaret = row[end]?.data === ':' && row[end + 2]?.data === ' ' && inverse(row[end + 2]!);
-                return start >= 0 && (row.slice(0, start).slice(-6).some(cell => cell.data === '›') ||
-                    row.slice(start, end).filter(cell => cell.data.trim()).every(inverse) || emptyFieldCaret);
-            });
-        },
+        selected(label) { read(); return selectedInFrame(screen, label); },
         resize(nextColumns, nextRows) {
             columns = nextColumns;
             rows = nextRows;
@@ -424,6 +438,48 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await focusBody();
         },
         requestCount: operation => records().filter(row => row.operation === operation && row.phase === 'request').length,
+    };
+    type ExternalWait = (label: string, matches?: (text: string, screen: Capture) => boolean) => Promise<string>;
+    const runExternal = async (label: string, scenario: (
+        tty: ReturnType<typeof openPty>, wait: ExternalWait, resize: (width: number, height: number) => void,
+        view: Pick<EditorJourney, 'read' | 'selected'>,
+    ) => Promise<void>) => {
+        const child = openPty(config, 120, 30, environment, language, {
+            executable: installed.node, args: [shim, 'configure', '--config-dir', config], cwd: project,
+        });
+        let capture = new Capture(120, 30), offset = 0;
+        const screenText = () => {
+            const bytes = child.captured(offset);
+            capture.feed(bytes); offset += bytes.length;
+            return capture.buffer.map(row => row.map(cell => cell.data).join('')).join('\n');
+        };
+        const resize = (width: number, height: number) => {
+            offset = child.captured().length;
+            capture = new Capture(width, height);
+            child.resize(width, height);
+        };
+        const wait: ExternalWait = async (value, matches = text => text.includes(value)) => {
+            let frame = '';
+            await child.wait(() => {
+                frame = screenText();
+                return matches(frame, capture);
+            });
+            steps.push({ name: label + ': ' + value, elapsed_ms: Date.now() - start });
+            return frame;
+        };
+        try {
+            await scenario(child, wait, resize, {
+                read: screenText,
+                selected: value => { screenText(); return selectedInFrame(capture, value); },
+            });
+            await child.exited();
+            assert.equal(child.child.exitCode, 0);
+            assert.deepEqual(child.attributes(), child.before);
+        } finally {
+            fs.writeFileSync(join(directory, label + '.txt'), screenText());
+            fs.writeFileSync(join(directory, label + '.ansi'), child.captured());
+            await child.close();
+        }
     };
     const focusBody = async () => {
         for (let y = 0; y < screen.buffer.length; y++) {
@@ -889,6 +945,16 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await key('\r','edit file path');await key(diagnosticPath,'insert explicit input path');await key('\r','accept path');
             await key('\x1b[B'.repeat(4)+'\r','diagnose input only');await until(text=>(external||completed('diagnose_file'))&&text.includes('File diagnosis output')&&text.includes('File-input-model')&&text.includes('Evidence: supplied input only'),'file result visible');capture('after');
             await key('\x07','back to form');await key('\x07','back to retained editor');
+        } else if (action === 'shortcut-modifiers') {
+            await shortcutModifierJourney(journey);
+        } else if (action === 'shortcut-scopes') {
+            await scopedShortcutJourney(journey, (label, scenario) => runExternal(label, (tty, wait, _resize, view) => scenario({
+                ...view, external: true, language,
+                async key(bytes, step) { tty.send(bytes); steps.push({ name: label + ': ' + step, elapsed_ms: Date.now() - start }); },
+                async until(predicate, step) { await wait(step, predicate); },
+            })));
+        } else if (action === 'shortcut-conflict') {
+            await narrowShortcutConflictJourney(journey);
         } else if (action === 'editor-shortcuts') {
             const preference = shortcutPath, languageBytes = fs.readFileSync(join(config, 'statusline-ui.json'));
             const settingsPath = join(config, 'settings.json');
@@ -912,41 +978,6 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 await until(() => journey.selected(shortcutSetting), 'native shortcut setting identifies the in-panel save');
                 await key('\r', 'open native shortcut list');
                 await until(text => /›.*Save display/u.test(text), 'native save binding selected');
-            };
-            type ExternalWait = (label: string, matches?: (text: string, screen: Capture) => boolean) => Promise<string>;
-            const runExternal = async (label: string, journey: (
-                tty: ReturnType<typeof openPty>, wait: ExternalWait, resize: (width: number, height: number) => void,
-            ) => Promise<void>) => {
-                const child = openPty(config, 120, 30, environment, 'en', { executable: installed.node, args: [shim, 'configure', '--config-dir', config], cwd: project });
-                let capture = new Capture(120, 30);
-                let offset = 0;
-                const screenText = () => {
-                    const bytes = child.captured(); capture.feed(bytes.subarray(offset)); offset = bytes.length;
-                    return capture.buffer.map(row => row.map(cell => cell.data).join('')).join('\n');
-                };
-                try {
-                    const resize = (width: number, height: number) => {
-                        offset = child.captured().length;
-                        capture = new Capture(width, height);
-                        child.resize(width, height);
-                    };
-                    await journey(child, async (value, matches = text => text.includes(value)) => {
-                        let frame = '';
-                        await child.wait(() => {
-                            frame = screenText();
-                            return matches(frame, capture);
-                        });
-                        steps.push({ name: label + ': ' + value, elapsed_ms: Date.now() - start });
-                        return frame;
-                    }, resize);
-                    await child.exited();
-                    assert.equal(child.child.exitCode, 0);
-                    assert.deepEqual(child.attributes(), child.before);
-                } finally {
-                    fs.writeFileSync(join(directory, label + '.txt'), screenText());
-                    fs.writeFileSync(join(directory, label + '.ansi'), child.captured());
-                    await child.close();
-                }
             };
             await openNativeSettings();
             await until(text => text.includes('Skipped unavailable or conflicting keys'), 'incompatible legacy shortcuts reported');
@@ -1525,7 +1556,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             assert.equal(applyRequests(), 0, 'Discarding the catalog draft requested a configuration save');
             assert.deepEqual(pickerPreferences(), beforePicker, 'Discarding catalog edits changed persisted bytes or modes');
         }
-        if (action !== 'save' && action !== 'editor-shortcuts' && !pickerSave && !sourceJourney && !workflow && !readback && !profileTargets && !sourceFeedback && !itemIdentities && !presets && !iconPresets) {
+        if (action !== 'save' && action !== 'editor-shortcuts' && action !== 'shortcut-modifiers' && !pickerSave && !sourceJourney && !workflow && !readback && !profileTargets && !sourceFeedback && !itemIdentities && !presets && !iconPresets) {
             assert.deepEqual(fs.readFileSync(displayPath), before, 'Cancelled journey changed display configuration');
             if (pickerDiscard || header || action === 'shortcut-preset' || itemDetails) assert.equal(fs.statSync(displayPath).mode, beforeMode, 'Cancelled journey changed display file mode');
         }
@@ -1565,7 +1596,7 @@ function usabilityActions(suite: string): string[] {
     if (suite === 'save-readback') return saveReadbackScenarios.map(scenario => 'save-readback-' + scenario);
     return [suite];
 }
-const expectedJourneys = values['only-case'] ? 1 : usability ? (navigationLatency ? 2 : 4) * usabilityActions(usability).length : values['editor-shortcuts'] ? 2 : values['header-controls'] ? 3 :
+const expectedJourneys = values['only-case'] ? 1 : usability ? (navigationLatency ? 2 : 4) * usabilityActions(usability).length : values['editor-shortcuts'] ? shortcutCases.length : values['header-controls'] ? 3 :
     values['component-picker'] ? 2 * pickerLanguages.length * pickerActions.length :
         values['version-installation'] || values['item-details'] ? 4 : 43;
 try {
@@ -1579,8 +1610,7 @@ try {
                 await runCase(name + '-' + action, usability === 'workflow' ? 'profiles-list-2-w72' : 'plain-main-w72', 'usability-' + action, external, language);
         }
     } else if (values['editor-shortcuts']) {
-        await runCase('editor-shortcuts', 'plain-main-w72', 'editor-shortcuts');
-        await runCase('native-remapped-preset', 'plain-main-w72', 'shortcut-preset');
+        for (const item of shortcutCases) await runCase(item.name, 'plain-main-w72', item.action, item.external, item.language);
     } else if (values['header-controls']) {
         for (const language of ['de', 'pt-BR', 'en'] as const)
             await runCase('native-header-' + language, 'plain-main-w72', 'header-controls', false, language);
@@ -1620,7 +1650,8 @@ finally {
     record(join(output, 'report.json'), { status: reports.length === expectedJourneys && reports.every(row => row.status === 'pass') ? 'pass' : 'fail', commit: artifact.source.commit, tarball_sha256: artifact.sha256,
         ...(runError && { error: runError, last_case: currentCase }),
         platform: process.platform, arch: process.arch, os: release(), host: version?.join('.'),
-        ...(usability ? { usability, ...(values['only-case'] && { only_case: values['only-case'] }), node: process.version, node_sha256: sha256(fs.readFileSync(process.execPath)),
+        ...(values['only-case'] && { only_case: values['only-case'] }),
+        ...(usability ? { usability, node: process.version, node_sha256: sha256(fs.readFileSync(process.execPath)),
             host_sha256: sha256(fs.readFileSync(host.executable)), source_manifest_sha256: artifact.source.source_manifest_sha256 } : {}),
         ...(probeInstalled && { installed_package: { name: installedManifest.name, version: installedManifest.version,
             application_version: installedManifest.application_version, commit: installedManifest.commit, manifest_sha256: sha256(manifestBytes),

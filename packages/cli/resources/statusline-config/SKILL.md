@@ -34,6 +34,13 @@ below. If the only argument is `help`, `-h`, or `--help`, show usage
 turns for guided questions, and list all 19 supported actions below. Return help
 without calling any tools.
 
+<!-- statusline-shortcut-help:start -->
+If the first parsed token is `shortcuts`, direct the user to Settings → Interface
+→ Shortcuts in either editor or show `claude-statusline config shortcuts --help`
+for a terminal (`claude-statusline.cmd` on Windows). Stop without calling tools
+or forwarding any arguments.
+<!-- statusline-shortcut-help:end -->
+
 Forward arguments only when their first parsed token exactly matches a supported
 action listed below. For `profile` or `project`, give the terminal guidance below
 without calling tools. For an unparseable or unsupported action, including any

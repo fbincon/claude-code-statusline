@@ -4,8 +4,10 @@ import { contentDocuments, contentErrors, example, sourceExample } from '../docs
 import { ITEMS, NODE_TYPES } from '@fbincon/statusline-core/config/catalog';
 import { SCHEMA_VERSION, defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, OPERATIONS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
-import { PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
+import { shortcutSchema } from '@fbincon/statusline-core/editor/shortcut-map';
+import { PACKAGE_COMPATIBILITY, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL } from '@fbincon/statusline-core/management/compatibility';
 import { LANGUAGES, LANGUAGE_NAMES } from '@fbincon/statusline-core/i18n/registry';
+import { EDITOR_SHORTCUTS_MAX_BYTES } from '@fbincon/statusline-cli/config/shortcut-document';
 import { developmentFacts, sourceReader, type SourceReader } from '../docs-source-facts.js';
 
 const pages = contentDocuments(process.cwd());
@@ -169,6 +171,41 @@ test('icon documentation examples distinguish the editor protocol, read range an
         const request = example(body, 'editor-read', 'json');
         const oldRequest = { ...JSON.parse(request), protocol_version: PROTOCOL_VERSION - 1 };
         checkPage(contracts, body.replace(request, JSON.stringify(oldRequest)), 'Read example requires the current editor protocol');
+    }
+});
+test('both languages bind shortcut schemas, commands and downgrade thresholds to production', () => {
+    const sharedSchema = shortcutSchema({}), scopedSchema = EDITOR_SHORTCUTS_SCHEMA_VERSION;
+    for (const suffix of ['', '.zh-CN']) {
+        const reference = `docs/reference/cli${suffix}.md`, original = pages.get(reference)!.replaceAll('\r\n', '\n');
+        const shared = example(original, 'editor-shortcuts-shared', 'json');
+        const scoped = example(original, 'editor-shortcuts-scoped', 'json');
+        const syntax = example(original, 'cli-shortcuts-syntax', 'text');
+        const range = suffix ? `读取 ${sharedSchema}–${scopedSchema} 时保留文件原样。` : `Reads schemas ${sharedSchema}–${scopedSchema} without rewriting.`;
+        const protocol = (version: number) => suffix ? `协议 ${version} 或更新版本` : `protocol ${version} or later`;
+        const limit = (kib: number) => (suffix ? '文件上限为 ' : 'accept shortcut files up to ') + kib + ' KiB';
+        for (const [before, after, message] of [
+            [range, range.replace(`${sharedSchema}–${scopedSchema}`, `${scopedSchema}–${scopedSchema}`), 'Shortcut preference read range differs from core'],
+            [protocol(SCOPED_SHORTCUTS_PROTOCOL), protocol(SCOPED_SHORTCUTS_PROTOCOL - 1), 'Scoped shortcut protocol threshold differs from package compatibility'],
+            [protocol(PAUSE_PROGRESS_PROTOCOL), protocol(PAUSE_PROGRESS_PROTOCOL + 1), 'Legacy progress shortcut protocol threshold differs from package compatibility'],
+            [shared, JSON.stringify({ ...JSON.parse(shared), schema_version: scopedSchema }), 'Shortcut preference example uses the wrong schema'],
+            [scoped, scoped.replace(`"schema_version": ${scopedSchema}`, `"schema_version": ${scopedSchema}.0`), 'Shortcut preference example uses the wrong schema'],
+            [scoped, JSON.stringify({ ...JSON.parse(scoped), schema_version: sharedSchema }), 'Shortcut preference example uses the wrong schema'],
+            [scoped, scoped.replace('"native": {"save": "J"}', '"native": {"save": "D"}'), 'Invalid shortcut preference example'],
+            [scoped, scoped.replace('"terminal": {"save": null}', '"terminal": {"save": "Z"}'), 'Scoped example must select the terminal Save preset'],
+            ['<!-- docs-example: editor-shortcuts-scoped -->', '', 'Expected one editor-shortcuts-scoped example'],
+            [syntax, syntax.replace(' [--source-revision REV]', ''), 'Shortcut command syntax differs from CLI help'],
+            ['<!-- docs-example: cli-shortcuts-transfer -->', '', 'Expected one cli-shortcuts-transfer example'],
+            [limit(EDITOR_SHORTCUTS_MAX_BYTES / 1024), limit(64), 'Shortcut file size limit differs from the reader'],
+        ] as const) {
+            assert(original.includes(before) && before !== after, message);
+            const changed = new Map(pages).set(reference, original.replace(before, after));
+            assert(contentErrors(changed).some(error => error.startsWith(reference + ':') && error.includes(message)), message);
+        }
+        const contracts = `docs/development/contracts${suffix}.md`, history = pages.get(contracts)!;
+        const current = `| ${PROTOCOL_VERSION} | ${SCHEMA_VERSION} |`;
+        assert(history.includes(current));
+        assert(contentErrors(new Map(pages).set(contracts, history.replace(current, `| ${PROTOCOL_VERSION - 1} | ${SCHEMA_VERSION} |`)))
+            .some(error => error.startsWith(contracts + ':') && error.includes('Latest protocol history row differs from core')));
     }
 });
 test('documentation examples require unique markers and strict production-compatible JSON', () => {

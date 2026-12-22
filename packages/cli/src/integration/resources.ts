@@ -14,6 +14,7 @@ import { safeTarget } from './transaction.js';
 import { SKILL, EXTERNAL, VERSION, type ModSpec } from './model.js';
 const resourceRoot = fileURLToPath(new URL('../../../resources/', import.meta.url));
 const argumentHelp = /^<!-- statusline-argument-help:start -->\r?\n([\s\S]+?)^<!-- statusline-argument-help:end -->\r?\n(\r?\n)/mu;
+const shortcutHelp = /^<!-- statusline-shortcut-help:start -->\r?\n([\s\S]+?)^<!-- statusline-shortcut-help:end -->\r?\n(\r?\n)/mu;
 export const digest = (value: Buffer | string): string => createHash('sha256').update(value).digest('hex');
 export function wizardGroups(): string {
     const lines: string[] = [];
@@ -31,12 +32,16 @@ export function wizardGroups(): string {
 function skillTemplate(external: boolean): string {
     return fs.readFileSync(join(resourceRoot, external ? EXTERNAL : SKILL, 'SKILL.md'), 'utf8');
 }
-function renderedSkill(source: string, launch: LaunchSpec, external: boolean, legacy = false): string {
-    const help = argumentHelp.exec(source);
+function helpBlock(source: string, block: RegExp, include: boolean): string {
+    const help = block.exec(source);
     if (!help)
         throw new Error('Invalid bundled skill argument help');
-    // Restore the exact previous body before expanding potentially literal launch paths.
-    let template = source.slice(0, help.index) + (legacy ? '' : help[1]! + help[2]!) + source.slice(help.index + help[0].length);
+    return source.slice(0, help.index) + (include ? help[1]! + help[2]! : '') + source.slice(help.index + help[0].length);
+}
+function renderedSkill(source: string, launch: LaunchSpec, external: boolean, revision: 'current' | 'before-shortcuts' | 'legacy' = 'current'): string {
+    // Resolve the nested help blocks before expanding potentially literal launch paths.
+    const body = external ? source : helpBlock(source, shortcutHelp, revision === 'current');
+    let template = helpBlock(body, argumentHelp, revision !== 'legacy');
     const token = /__CLAUDE_STATUSLINE_([A-Z_]+)__/gu;
     if (template.replace(token, '').includes('__CLAUDE_STATUSLINE_') || external && template.includes('__CLAUDE_STATUSLINE_'))
         throw new Error('Unresolved bundled skill placeholder');
@@ -90,10 +95,14 @@ export function skillMenuStatus(launch: LaunchSpec, external: boolean, language:
         return 'current';
     if (LANGUAGES.some(code => code !== language && installed.equals(localizedSkill(template, external, code))))
         return 'refresh';
-    // Only the complete previous resource qualifies alongside current translations.
+    if (!external) {
+        const previous = renderedSkill(source, launch, false, 'before-shortcuts');
+        if (LANGUAGES.some(code => installed.equals(localizedSkill(previous, false, code)))) return 'refresh';
+    }
+    // The older resource predating argument help had an English-only description.
     const legacy = external ? 'Open the local external terminal status line configuration editor.'
         : 'Configure the installed claude-statusline display and Claude Code host settings.';
-    return installed.equals(withMenuDescription(renderedSkill(source, launch, external, true), () => legacy)) ? 'refresh' : 'mismatch';
+    return installed.equals(withMenuDescription(renderedSkill(source, launch, external, 'legacy'), () => legacy)) ? 'refresh' : 'mismatch';
 }
 export interface Inventory {
     schema_version: 1;

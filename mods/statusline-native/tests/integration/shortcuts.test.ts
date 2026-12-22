@@ -180,3 +180,49 @@ test('native color paging and draft application use the contextual keys shown in
   expect(saves()).toBe(1);
   await ui.unmount();
 });
+
+test('scoped shortcuts preserve a shared key and review a conflict through a filtered compact panel', { timeoutMs: 20000 }, async ($, on) => {
+  const fixture = setup(on);
+  await $.session.start(START);
+  await $.command.run(RUN);
+  const ui = await $.ui.mount(PANE);
+  const back = { key: 'g', ctrl: true } as const;
+  const screen = async () => (await visibleText(ui)).replace(/\s+/gu, ' ');
+  const writes = () => fixture.calls.filter(call => call.operation === 'set_editor_shortcuts');
+  try {
+    await keys(ui, '4');
+    await selectSetting(ui, 'keyboard-shortcuts');
+    await keys(ui, 'return', '/', 'save display', 'return');
+    await ui.resize({ columns: 32, rows: 12 });
+    await keys(ui, 'return', { key: 'a', ctrl: true });
+    expect(await screen()).toContain('Open component catalog');
+    await keys(ui, 'tab', 'return');
+    expect(writes()).toHaveLength(0);
+    expect(await screen()).toContain('Conflicts');
+    await keys(ui, 'return');
+    await ui.resize({ columns: 108, rows: 28 });
+    expect(await screen()).toMatch(/› Open component catalog/u);
+    await keys(ui, back);
+    expect(await screen()).toContain('Filter save display');
+    await keys(ui, 'return', 'z', 'right', 'return', 'delete', 'right', 'backspace');
+    expect(await screen()).toContain('[Client Preset]');
+    expect(await screen()).toContain('Delete inherit');
+    expect(await screen()).toContain('Backspace preset');
+    await keys(ui, 'tab', 'return');
+    expect(writes()).toHaveLength(1);
+    expect(fixture.store.shortcuts.schema_version).toBe(2);
+    expect(fixture.store.shortcuts.bindings).toEqual({ save: 'Z', terminal: { save: 'Delete' }, native: { save: null } });
+    await keys(ui, back, '1');
+    expect(await screen()).toContain('S save');
+    await keys(ui, '4');
+    await selectSetting(ui, 'keyboard-shortcuts');
+    await keys(ui, 'return', 'left', 'delete', 'tab', 'return');
+    expect(writes()).toHaveLength(2);
+    expect(fixture.store.shortcuts.bindings).toEqual({ save: 'Z', terminal: { save: 'Delete' } });
+    await keys(ui, back, '1');
+    expect(await screen()).toContain('Z save');
+    expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(0);
+  } finally {
+    await ui.unmount();
+  }
+});

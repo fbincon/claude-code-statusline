@@ -12,6 +12,7 @@ import { ConfigError, fail, object } from '@fbincon/statusline-core/config/valid
 import { CONFIG_FILENAME, defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import type { DisplayDraft } from '@fbincon/statusline-core/contracts/ui';
 import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
+import { EDITOR_SHORTCUTS_MAX_BYTES } from './shortcut-document.js';
 export interface Artifact {
     name: string;
     path: string;
@@ -35,7 +36,7 @@ export function timestamp(now: Date): string {
 }
 export function createStorage(now: () => Date = () => new Date()): Storage {
     return {
-        read(path) { if (basename(path) === EDITOR_SHORTCUTS_FILENAME) return readBoundedRegularFile(path, 16 * 1024); try {
+        read(path) { if (basename(path) === EDITOR_SHORTCUTS_FILENAME) return readBoundedRegularFile(path, EDITOR_SHORTCUTS_MAX_BYTES); try {
             return fs.readFileSync(path);
         }
         catch (e) {

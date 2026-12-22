@@ -10,18 +10,20 @@ import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, FORMAT_CHOI
 import { PROTOCOL_VERSION as RUNTIME_PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/runtime';
 import { EDITOR_PAGES } from '@fbincon/statusline-core/editor/draft';
 import { QUICK_GROUPS } from '@fbincon/statusline-core/editor/quick-catalog';
-import { reservedNativeKeys, shortcutAliases } from '@fbincon/statusline-core/editor/shortcut-map';
+import { isShortcutDocument, reservedNativeKeys, shortcutAliases, shortcutKeys, shortcutSchema } from '@fbincon/statusline-core/editor/shortcut-map';
 import { definition } from '@fbincon/statusline-core/extensions/model';
 import { LANGUAGES, LANGUAGE_NAMES } from '@fbincon/statusline-core/i18n/registry';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { readJson } from '@fbincon/statusline-core/json-read';
-import { PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
+import { PACKAGE_COMPATIBILITY, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL } from '@fbincon/statusline-core/management/compatibility';
 import { AGENT_ROW_MINIMUM, LEGACY_ROW_RANGES } from '@fbincon/statusline-core/integration/agent-row-capabilities';
 import { MAX_REQUESTS, MAX_TASKS, MAX_TOOLS, MAX_TURNS } from '@fbincon/statusline-core/runtime/live/model';
 import { DEVELOPMENT_CONTENT_PATHS, DOCUMENT_CONTENT_PATHS } from './impact-documentation.js';
 import { developmentFacts, sourceReader, type SourceReader } from './docs-source-facts.js';
 import { checkInterfaceVersions, checkNpmScripts, documentationProse, NUMBER, numericClaims } from './docs-markdown.js';
 import { OPTIONS } from '@fbincon/statusline-cli/config/operations';
+import { EDITOR_SHORTCUTS_MAX_BYTES, parseShortcutDocument } from '@fbincon/statusline-cli/config/shortcut-document';
+import { shortcutHelpText } from '@fbincon/statusline-cli/help';
 import { parseAdministration } from '@fbincon/statusline-cli/integration/arguments';
 import { AGENT_ROWS, NATIVE } from '@fbincon/statusline-cli/integration/model';
 import { splitCommand } from '@fbincon/statusline-platform/commands';
@@ -69,6 +71,24 @@ export function displayExample(markdown: string) {
     assert(value && typeof value === 'object' && 'schema_version' in value &&
         isSchema(value.schema_version, storageDisplay(display).schema_version), 'Example must use the storage schema required by its icon modes');
     return display;
+}
+export function shortcutPreferenceExample(markdown: string, scope: 'shared' | 'scoped') {
+    const source = example(markdown, 'editor-shortcuts-' + scope, 'json');
+    const document = parseShortcutDocument(Buffer.from(source));
+    const schema_version = scope === 'shared' ? shortcutSchema({}) : EDITOR_SHORTCUTS_SCHEMA_VERSION;
+    assert(document && document !== 'future' && document.schema_version === schema_version, 'Shortcut preference example uses the wrong schema');
+    assert(isShortcutDocument(document), 'Invalid shortcut preference example');
+    assert.equal(shortcutSchema(document.bindings), schema_version, 'Shortcut preference example differs from the required save schema');
+    assert.equal(document.bindings.save, 'Z', 'Shortcut preference example must retain the shared Save binding');
+    if (scope === 'scoped') {
+        assert.equal(document.bindings.terminal?.save, null, 'Scoped example must select the terminal Save preset');
+        assert.equal(document.bindings.native?.save, 'J', 'Scoped example must override the Client Save binding');
+    }
+    assert.deepEqual(shortcutKeys('terminal', 'list', document.bindings, 'save'),
+        scope === 'shared' ? ['Z'] : shortcutKeys('terminal', 'list', {}, 'save'), 'Terminal Save differs from the shortcut preference example');
+    assert.deepEqual(shortcutKeys('native', 'list', document.bindings, 'save'),
+        scope === 'shared' ? ['Z'] : ['J'], 'Client Save differs from the shortcut preference example');
+    return document;
 }
 export function configSetOptions(markdown: string): string[] {
     const start = '<!-- cli-set-options:start -->', end = '<!-- cli-set-options:end -->';
@@ -331,10 +351,32 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
         });
         check(`docs/reference/cli${suffix}.md`, body => {
             displayExample(body);
+            shortcutPreferenceExample(body, 'shared');
+            shortcutPreferenceExample(body, 'scoped');
+            const shortcutForms = shortcutHelpText(suffix ? 'zh-CN' : 'en').split('\n')
+                .filter(line => line.startsWith('  ')).map(line => 'claude-statusline config shortcuts ' + line.trim());
+            assert.deepEqual(example(body, 'cli-shortcuts-syntax', 'text').split('\n'), shortcutForms, 'Shortcut command syntax differs from CLI help');
+            for (const id of ['cli-shortcuts-edit', 'cli-shortcuts-transfer']) example(body, id, 'text');
             const lines = body.split(/\r?\n/u);
-            const shortcuts = lines.find(line => line.startsWith(suffix ? '| 编辑器快捷键偏好 |' : '| Editor shortcut preferences |'));
-            assert.equal(Number(shortcuts?.split('|')[2]?.trim()), EDITOR_SHORTCUTS_SCHEMA_VERSION, 'Editor shortcut preference schema differs from core');
+            const shortcuts = lines.filter(line => line.startsWith(suffix ? '| 编辑器快捷键偏好 |' : '| Editor shortcut preferences |'));
+            assert.equal(shortcuts.length, 1, 'Expected one editor shortcut preference version row');
+            const cells = shortcuts[0]!.split('|').map(cell => cell.trim());
+            const sharedSchema = shortcutSchema({});
+            assert.equal(cells[2], String(EDITOR_SHORTCUTS_SCHEMA_VERSION), 'Editor shortcut preference schema differs from core');
+            const range = (suffix ? /^读取 (\d+)–(\d+) 时保留文件原样。/u : /^Reads schemas (\d+)–(\d+) without rewriting\./u).exec(cells[3]!);
+            assert.deepEqual(range?.slice(1).map(Number), [sharedSchema, EDITOR_SHORTCUTS_SCHEMA_VERSION], 'Shortcut preference read range differs from core');
             assert(body.includes('| `' + EDITOR_SHORTCUTS_FILENAME + '` |'), 'Missing the canonical editor shortcut preference filename');
+            const prose = documentationProse(body);
+            numericClaims(prose, (suffix ? '文件上限为 ' : 'accept shortcut files up to ') + NUMBER + ' KiB',
+                [EDITOR_SHORTCUTS_MAX_BYTES / 1024], 'Shortcut file size limit differs from the reader');
+            numericClaims(prose, suffix
+                ? 'Schema ' + EDITOR_SHORTCUTS_SCHEMA_VERSION + ' 要求协议 ' + NUMBER + ' 或更新版本'
+                : 'Schema ' + EDITOR_SHORTCUTS_SCHEMA_VERSION + ' requires protocol ' + NUMBER + ' or later',
+                [SCOPED_SHORTCUTS_PROTOCOL], 'Scoped shortcut protocol threshold differs from package compatibility');
+            numericClaims(prose, suffix
+                ? '改绑了 pause-progress 的旧 schema ' + sharedSchema + ' 文件要求协议 ' + NUMBER + ' 或更新版本'
+                : 'Earlier schema ' + sharedSchema + ' files that override pause-progress require protocol ' + NUMBER + ' or later',
+                [PAUSE_PROGRESS_PROTOCOL], 'Legacy progress shortcut protocol threshold differs from package compatibility');
             for (const key of ['display', 'sources'] as const) {
                 const rows = lines.filter(row => row.startsWith('| ') && row.includes('`' + key + '`'));
                 assert.equal(rows.length, 1, 'Expected one read range for ' + key);
@@ -381,6 +423,9 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                     assert(isSchema(request.protocol_version, PROTOCOL_VERSION), 'Read example requires the current editor protocol');
                     assert.equal(request.operation, 'read', 'Expected a read operation');
                     requestObject(request.payload, [], 'read payload');
+                    const history = body.split(zh ? '<a id="功能契约演进"></a>' : '<a id="feature-contract-evolution"></a>')[1]?.split(/\r?\n### /u)[0];
+                    const latest = history?.split(/\r?\n/u).filter(row => /^\| \d+ \|/u.test(row)).at(-1);
+                    assert(latest?.startsWith(`| ${PROTOCOL_VERSION} | ${SCHEMA_VERSION} |`), 'Latest protocol history row differs from core');
                     break;
                 }
                 case 'docs/development/i18n':

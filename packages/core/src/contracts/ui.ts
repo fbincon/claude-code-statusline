@@ -3,9 +3,9 @@ import { THEME_IDS } from "../editor/themes.js";
 import { LANGUAGES } from "../i18n/registry.js";
 import type { Language } from "../i18n/registry.js";
 import { MAIN_ITEM_IDS as generatedMAIN_ITEM_IDS, SUBAGENT_ITEM_IDS as generatedSUBAGENT_ITEM_IDS, PRESETS as generatedPRESETS } from "./generated-catalog.js";
-export const PROTOCOL_VERSION = 34 as const;
+export const PROTOCOL_VERSION = 35 as const;
 export const DIAGNOSTIC_PATH_MAX_CODE_POINTS = 4096;
-export const EDITOR_SHORTCUTS_SCHEMA_VERSION = 1 as const;
+export const EDITOR_SHORTCUTS_SCHEMA_VERSION = 2 as const;
 export const EDITOR_SHORTCUTS_FILENAME = 'statusline-shortcuts.json';
 export const ITEM_DEFAULTS = {"label": null, "icon": null, "priority": 50, "max_width": null, "formatting": {}, "foreground": null, "background": null, "visibility": "always", "visibility_threshold": 70};
 export const VISIBILITY_ITEMS = {"main": {"git": "git-dirty", "git-changes": "git-dirty", "active-agents": "nonzero", "task-progress": "nonzero", "context-used": "used-at-least", "context-remaining": "used-at-least", "five-hour-limit": "used-at-least", "weekly-limit": "used-at-least", "spend-limit": "used-at-least"}, "subagent": {"context-used": "used-at-least", "context-remaining": "used-at-least"}} as const;
@@ -852,9 +852,53 @@ export interface UiPreferencesResult {
   ui_language: StatuslineLanguage;
   warning: LocalizedMessage | null;
 }
-export interface EditorShortcutsResult {
-  schema_version: typeof EDITOR_SHORTCUTS_SCHEMA_VERSION;
-  bindings: Record<string, string>;
+
+export const SHORTCUT_GROUPS = {
+  editor: [
+    'save', 'finish', 'close', 'reload',
+    'retry-preview', 'history', 'undo', 'redo',
+  ],
+  components: [
+    'add-item', 'copy-item', 'remove-item', 'toggle-item',
+    'move-left', 'move-right', 'item-details', 'search',
+    'category', 'close-picker',
+  ],
+  tools: [
+    'quick-setup', 'profiles', 'groups', 'sources',
+    'diagnose', 'preview-scenario', 'preview-width', 'preview-row',
+    'show-host-preferences', 'apply-host-preferences', 'event-refresh',
+  ],
+  review: [
+    'close-history', 'compare-saved', 'export-draft', 'discard-to-saved',
+    'accept-repair', 'accept-import', 'cancel-import', 'select-import',
+    'full-import',
+  ],
+  managers: [
+    'apply-color', 'reload-profiles', 'reload-sources', 'save-source',
+    'close-reuse', 'accept-reuse', 'reuse-references', 'reuse-layout',
+    'reuse-sources', 'close-packages', 'refresh-package', 'reload-packages',
+    'cancel-package-review', 'pause-progress',
+  ],
+  tasks: [
+    'close-tasks', 'reload-tasks', 'task-identity', 'task-search',
+    'task-evidence', 'task-filter',
+  ],
+} as const;
+
+export type EditorSurface = 'terminal' | 'native';
+export type ShortcutScope = 'shared' | EditorSurface;
+export type ShortcutAction = typeof SHORTCUT_GROUPS[keyof typeof SHORTCUT_GROUPS][number];
+export type ShortcutOverrides = Partial<Record<ShortcutAction, string | null>>;
+
+/** Top-level actions are shared. A missing per-editor entry inherits, null uses the local preset. */
+export type ShortcutBindings = Partial<Record<ShortcutAction, string>> & Partial<Record<EditorSurface, ShortcutOverrides>>;
+
+export interface ShortcutDocument {
+  schema_version: 1 | typeof EDITOR_SHORTCUTS_SCHEMA_VERSION;
+  bindings: ShortcutBindings;
+}
+
+export interface EditorShortcutsResult extends ShortcutDocument {
   revision: string | null;
   warning: LocalizedMessage | null;
 }

@@ -338,7 +338,7 @@ Windows 使用 `claude-statusline.cmd configure`。要求当前 CLI 接管安装
 
 在 Claude Code 中无参数运行 `/statusline-configure`，需 2.1.258+ 和受支持的启动器。它与会话内入口独立启用，见[安装组合](#编辑器安装组合与兼容性)。保存、取消或错误会返回原会话中的简短结果；启动器及超时条件见[打开编辑器](EDITORS.zh-CN.md#open-an-editor)。启动失败时可直接在终端运行 `claude-statusline configure`。
 
-内置和外部编辑器共用「设置 → 快捷键」。这里可以改键并恢复预设。[自定义快捷键](EDITORS.zh-CN.md#customize-keyboard-shortcuts)
+在任一编辑器打开「设置 → 界面 → 快捷键」。在列表里用左右方向键选择共用或单独为某一端改键。按 `?` 查看按键适用的页面或处理冲突。也可以直接运行 `claude-statusline config shortcuts show save` 查看各页的保存键。[自定义快捷键](EDITORS.zh-CN.md#customize-keyboard-shortcuts) · [预览或迁移快捷键](reference/cli.zh-CN.md#shortcut-commands)
 
 <a id="external-tui-sections"></a>
 <a id="外部-tui-的分组与页面层级"></a>

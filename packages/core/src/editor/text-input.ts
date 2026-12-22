@@ -4,7 +4,7 @@ import { itemDetailWindow, wrapItemDetailRows } from './item-detail.js';
 
 /** Offsets always lie on extended-grapheme boundaries; values retain their original bytes. */
 export interface TextInput { value: string; cursor: number; scroll: number }
-export interface TextKey { key: string; ctrl?: boolean; meta?: boolean; paste?: boolean; text?: boolean; overflow?: boolean }
+export interface TextKey { key: string; ctrl?: boolean; shift?: boolean; meta?: boolean; paste?: boolean; text?: boolean; overflow?: boolean }
 export type TextAction = { kind: 'insert'; value: string } | { kind: 'left' | 'right' | 'home' | 'end' | 'backspace' | 'delete' | 'clear' };
 export function textInput(value: string): TextInput { return { value, cursor: value.length, scroll: 0 }; }
 function boundaries(value: string): number[] {

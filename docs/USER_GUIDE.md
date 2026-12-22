@@ -346,7 +346,7 @@ On Windows use `claude-statusline.cmd configure`. The current CLI must own the i
 
 Run `/statusline-configure` without arguments inside Claude Code, using 2.1.258+ and a supported launcher. This entry is enabled independently of Client; see [installation combinations](#editor-installation-combinations-and-compatibility). Save, cancellation and errors return a short result to the original conversation. [Opening an editor](EDITORS.md#open-an-editor) covers launchers and timeouts. If launching fails, run `claude-statusline configure` directly in a terminal.
 
-Open **Settings → Keyboard shortcuts** in either editor to change or restore the shared bindings. [Customize keyboard shortcuts](EDITORS.md#customize-keyboard-shortcuts)
+Open **Settings → Interface → Shortcuts** in either editor. Use Left/Right in the list to edit shared keys or override them for one editor. Press `?` to check which pages use a key or resolve a conflict. To inspect Save without opening an editor, run `claude-statusline config shortcuts show save`. [Customize keyboard shortcuts](EDITORS.md#customize-keyboard-shortcuts) · [Preview or transfer shortcuts](reference/cli.md#shortcut-commands)
 
 <a id="external-tui-sections"></a>
 <a id="external-tui-sections-and-page-hierarchy"></a>
