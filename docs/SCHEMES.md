@@ -24,7 +24,7 @@ The editor header identifies the target for Save. See [editing targets, default 
 
 In `/statusline-configure-native` or `claude-statusline configure`, open Settings and choose **Built-in presets · Quick setup**. The default shortcut is **Ctrl+P**. Use Up/Down to browse schemes and Left/Right to jump between groups. The highlighted scheme loads a read-only sample. Tab switches between main and subagent rows, and PgUp/PgDn scrolls the details. Use the displayed shortcuts for sample scenario, width and row navigation (Ctrl+V, Ctrl+W and Ctrl+N by default).
 
-While browsing, use the keys shown in the footer. By default, **C** compares the candidate with the draft you brought in. Press it again or press Enter to return to the candidate. **A** opens the theme, color switch, palette and separator controls. Use Left/Right on the selected field and choose **Back to presets** when you finish. Manual adjustments follow you as you switch schemes during this visit. **Reset appearance** clears those adjustments and restores each scheme's own values. Hand-picked themes also apply a matching gradient to schemes that include a built-in Powerline row background. See [continuous row backgrounds](APPEARANCE.md#continuous-row-backgrounds).
+While browsing, use the keys shown in the footer. By default, **C** compares the candidate with the draft you brought in. Press it again or press Enter to return to the candidate. **A** opens **Appearance**. Use Left/Right to adjust the theme, color switch, palette or separator. Choose **Back to presets** when you finish. Manual adjustments follow you as you switch schemes during this visit. **Reset appearance** clears those adjustments and restores each scheme's own values. A theme change also updates an enabled built-in Powerline row gradient. See [continuous row backgrounds](APPEARANCE.md#continuous-row-backgrounds).
 
 Press Enter on the candidate to **Review changes**. The review identifies the display target, any prior unsaved edits and settings that the candidate replaces. With Save selected, scroll the details to see affected projects and any pending changes to shared host settings that Save will also apply.
 
@@ -35,6 +35,19 @@ On the review page, choose an action.
 - **Save as a named scheme** saves a new copy and keeps the original target and draft. The result identifies the copy and any edits you still have to save. Reusing a name requires confirming the replacement and reviewing the affected projects. If you overwrite the profile you are editing, a clean draft follows the newly saved profile. Different unsaved edits stay in the draft.
 
 Backspace returns to browsing from the appearance or review page. Ctrl+G cancels and keeps the draft from before Quick setup. Esc also cancels in the external editor. Use the separate [first-use setup](SETUP.md) wizard to review and apply Claude integration.
+
+<a id="quick-setup-powerline"></a>
+
+### Preview solid Powerline arrows
+
+Highlight **Ocean (two rows)** and open **Appearance**. Try the combination or adjust the glyph and colors separately. Tab switches the sample between main and subagent rows.
+
+- **Solid arrows + continuous colors**. With colors enabled and the Powerline arrow separator selected, press Enter on this action. It selects solid glyphs, rotates theme colors across visible blocks and turns off the candidate's continuous row background. The theme, block layout and component overrides remain in place, including per-component gradients.
+- **Glyph and block colors**. Use Left/Right to switch between ASCII and Powerline glyphs or choose how block colors are assigned. Colors can follow the component's meaning, rotate across rows or restart on each row. Changing either field on its own preserves the current row background.
+
+During the same visit, the combination carries over to other built-in Powerline schemes, and their row gradients stay off when you change the theme. Original presets retain any custom row gradient they inherit. Use **Reset appearance** to restore the highlighted scheme's own glyphs, colors and gradient.
+
+Check the preview before you save, using a terminal font that supports Powerline glyphs. Reapplying a complete scheme in a new visit starts with its defaults, including ASCII in the built-in Powerline schemes. Restarting Claude Code uses the saved display. To reuse an adjusted scheme, choose **Save as a named scheme**. See [font setup and ASCII fallback](APPEARANCE.md#basic-powerline).
 
 ## Built-in schemes
 

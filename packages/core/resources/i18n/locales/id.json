@@ -2962,5 +2962,14 @@
   "slash.command_conflict": "{command} tidak dapat didaftarkan karena perintah lain sudah memakai nama itu.",
   "slash.native_reloaded": "Editor bilah status dimuat ulang. Draf yang belum disimpan dibuang.",
   "slash.native_open_failed": "Editor bilah status tidak dapat ditampilkan di sesi ini. {detail}",
-  "task.input_unavailable": "Panel detail tugas tidak dapat memproses masukan. Tutup panel lalu buka kembali dengan /statusline-task."
+  "task.input_unavailable": "Panel detail tugas tidak dapat memproses masukan. Tutup panel lalu buka kembali dengan /statusline-task.",
+  "quick.powerline.apply": "Panah terisi + warna berlanjut",
+  "quick.powerline.glyph": "Glif",
+  "quick.powerline.colors": "Warna blok",
+  "quick.powerline.solid": "Terisi",
+  "quick.powerline.disable_gradient": "Menonaktifkan gradasi baris.",
+  "quick.powerline.gradient_off": "Gradasi baris nonaktif",
+  "quick.powerline.font": "Gunakan font Powerline atau Nerd Font.",
+  "quick.powerline.fallback": "ASCII dipakai jika latar sama atau warna nonaktif.",
+  "quick.powerline.gradient": "Gradasi baris bisa menutupi warna blok."
 }

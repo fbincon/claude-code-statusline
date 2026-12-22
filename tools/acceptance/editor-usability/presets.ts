@@ -8,7 +8,7 @@ import type { ApplyResult, DisplayDraft, Draft, ReadResult, ProfileCollection, T
 import { GRADIENT_PRESETS } from '@fbincon/statusline-core/editor/gradients';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { selectSetting } from './navigation.js';
-import { back, down, end, enter, pageDown, snapshot, up, type EditorJourney } from './terminal.js';
+import { back, down, end, enter, pageDown, select, snapshot, up, type EditorJourney } from './terminal.js';
 import type { EditorRequest } from './transport.js';
 
 const targetName = 'Preset review target', copyName = 'Preset sample copy';
@@ -53,24 +53,41 @@ async function expanded(j: EditorJourney, id: string, since: number): Promise<Dr
 }
 
 async function sample(j: EditorJourney, draft: Draft, subject: 'preset' | 'opening-draft' | 'draft', name: string,
-    options: { scope?: 'main' | 'subagent'; since?: number; selected?: string; maxWidth?: number } = {}): Promise<void> {
-    const { scope = 'main', since = 0, selected, maxWidth = Infinity } = options;
+    options: { scope?: 'main' | 'subagent'; since?: number; selected?: string; maxWidth?: number; arrow?: 'ascii' | 'solid' } = {}): Promise<void> {
+    const { scope = 'main', since = 0, selected, maxWidth = Infinity, arrow } = options;
     const subjectKey = 'preview.subject.' + subject, scopeKey = 'preview.scope.' + scope;
     const captions = [tr(j, subjectKey) + ' · ' + tr(j, scopeKey), tr(j, subjectKey + '.short') + ' ' + tr(j, scopeKey + '.short')];
     await j.until(screen => {
         const recent = preview(j, since), width = recent?.payload?.width;
         if (!recent || typeof width !== 'number' || width > maxWidth || !isDeepStrictEqual(recent.payload?.draft, draft)) return false;
-        const row = recent.sample?.[scope === 'main' ? 'main' : 'subagents'][0]?.trim();
-        return Boolean(row) && screen.includes(row!) && (!selected || j.selected(selected)) && screen.split('\n').some(line =>
+        const rows = recent.sample?.[scope === 'main' ? 'main' : 'subagents'];
+        const row = rows?.[0]?.trim();
+        if (!row) return false;
+        if (arrow === 'solid' && !row.includes('\ue0b0')) return false;
+        if (arrow === 'ascii' && (!row.includes('>') || rows?.some(line => /[\ue0b0\ue0b2]/u.test(line)))) return false;
+        return screen.includes(row) && (!selected || j.selected(selected)) && screen.split('\n').some(line =>
             captions.some(caption => line.includes(caption)) && line.includes(width + 'c'));
     }, 'render the installed preview for ' + name);
     j.frame(name);
+}
+
+function powerlineAppearance(draft: Draft, glyph: DisplayDraft['powerline_glyph'], overrides: Partial<DisplayDraft['powerline']> = {}): Draft {
+    return { ...draft, display: { ...draft.display, powerline_glyph: glyph, powerline: { ...draft.display.powerline, ...overrides } } };
+}
+
+function combinedPowerline(draft: Draft): Draft {
+    return powerlineAppearance(draft, 'powerline', { color_mode: 'continuous', row_background_gradient: null });
 }
 
 function hasMessage(screen: string, message: string): boolean {
     const compact = (text: string) => text.replace(/[\s│]+/gu, '');
     const pane = screen.split('\n').map(line => line.slice(line.indexOf('│') + 1)).join('\n');
     return compact(screen).includes(compact(message)) || compact(pane).includes(compact(message));
+}
+
+async function verifyDetail(j: EditorJourney, message: string, label: string): Promise<void> {
+    for (let page = 0; page < 5 && !hasMessage(j.read(), message); page++) await j.key(pageDown, label);
+    assert(hasMessage(j.read(), message), label + '\n' + j.read());
 }
 
 async function chooseReview(j: EditorJourney, label: string, movement = ''): Promise<void> {
@@ -118,24 +135,42 @@ export async function presetJourney(j: EditorJourney, columns: number, rows: num
     await j.key(down, 'browse the Powerline scheme');
     const ocean = await expanded(j, 'powerline-daily', at);
     assert.equal(ocean.display.theme, 'ocean');
+    assert.equal(ocean.display.powerline_glyph, 'ascii');
+    assert.equal(ocean.display.powerline.color_mode, 'semantic');
     assert.deepEqual(ocean.display.powerline.row_background_gradient, GRADIENT_PRESETS.lagoon);
-    await sample(j, ocean, 'preset', 'powerline-candidate', { since: at });
+    await sample(j, ocean, 'preset', 'powerline-candidate', { since: at, arrow: 'ascii' });
     await j.key('a', 'open candidate appearance');
     const themeLabel = tr(j, 'fields.global.theme.label');
+    const glyphLabel = tr(j, 'quick.powerline.glyph');
+    const colorModeLabel = tr(j, 'quick.powerline.colors');
+    const combineLabel = tr(j, 'quick.powerline.apply');
     await j.until(() => j.selected(themeLabel), 'appearance opens on the current theme');
     await j.key(left.repeat(2), 'choose the light theme');
     const lightDraft = (draft: Draft): Draft => ({ ...draft, display: { ...draft.display, theme: 'light',
         powerline: { ...draft.display.powerline, row_background_gradient: [...GRADIENT_PRESETS.petal] } } });
-    await sample(j, lightDraft(ocean), 'preset', 'theme-and-gradient', { since: at, selected: themeLabel });
+    const lightOcean = lightDraft(ocean);
+    await sample(j, lightOcean, 'preset', 'theme-and-gradient', { since: at, selected: themeLabel });
+    await select(j, glyphLabel);
+    at = j.requests().length;
+    await j.key(right, 'switch the separator glyph with the gradient in place');
+    await sample(j, powerlineAppearance(lightOcean, 'powerline'), 'preset', 'solid-glyph-with-gradient',
+        { since: at, selected: glyphLabel, arrow: 'solid' });
+    await select(j, colorModeLabel);
+    at = j.requests().length;
+    await j.key(left, 'restart the color sequence each row while preserving the glyph and gradient');
+    const adjusted = (draft: Draft) => powerlineAppearance(lightDraft(draft), 'powerline', { color_mode: 'restart' });
+    await sample(j, adjusted(ocean), 'preset', 'independent-color-mode', { since: at, selected: colorModeLabel, arrow: 'solid' });
+    readOnly();
     await j.key(backspace, 'return to browsing with this appearance');
     at = j.requests().length;
     await j.key(right.repeat(2) + down, 'browse another category and highlight quota and cost');
     const quota = await expanded(j, 'quota-cost', at);
     assert.equal(quota.display.theme, 'ember');
     assert.deepEqual(quota.display.powerline.row_background_gradient, GRADIENT_PRESETS.copper);
-    await sample(j, lightDraft(quota), 'preset', 'appearance-on-another-candidate', { since: at });
+    const adjustedQuota = adjusted(quota);
+    await sample(j, adjustedQuota, 'preset', 'appearance-on-another-candidate', { since: at });
     await j.key('\t', 'preview subagent rows');
-    await sample(j, lightDraft(quota), 'preset', 'subagent-preview', { scope: 'subagent', since: at });
+    await sample(j, adjustedQuota, 'preset', 'subagent-preview', { scope: 'subagent', since: at });
     await j.key('\t', 'return to the main-row preview');
 
     const wide = preview(j)!.payload!.width as number;
@@ -143,7 +178,7 @@ export async function presetJourney(j: EditorJourney, columns: number, rows: num
     const resize = async (width: number, height: number, name: string, maxWidth: number) => {
         const since = j.requests().length;
         j.resize(width, height);
-        await sample(j, lightDraft(quota), 'preset', name, { since, maxWidth, selected: tr(j, 'presets.quota-cost') });
+        await sample(j, adjustedQuota, 'preset', name, { since, maxWidth, selected: tr(j, 'presets.quota-cost') });
         return preview(j, since)!.payload!.width as number;
     };
     const commonWidth = j.external ? await resize(80, 24, 'common-candidate', Math.min(80, wide - 1)) : wide;
@@ -152,10 +187,20 @@ export async function presetJourney(j: EditorJourney, columns: number, rows: num
     assert.equal(await resize(columns, rows, 'restored-candidate', wide), wide);
     await j.key('a', 'reopen candidate appearance');
     await j.until(() => j.selected(themeLabel), 'reopen the theme control after resizing');
+    await select(j, combineLabel);
+    await verifyDetail(j, tr(j, 'quick.powerline.disable_gradient'), 'Explain the row gradient change before using the combination');
+    const combinedQuota = combinedPowerline(adjustedQuota);
+    at = j.requests().length;
+    await j.key(enter, 'preview solid arrows and continuous block colors with the row gradient off');
+    await sample(j, combinedQuota, 'preset', 'combined-powerline', { since: at, selected: combineLabel, arrow: 'solid' });
+    await j.key('\t', 'preview the combination on the subagent rows');
+    await sample(j, combinedQuota, 'preset', 'combined-subagent-preview', { since: at, scope: 'subagent', arrow: 'solid' });
+    await j.key('\t', 'return to the main-row preview');
+    readOnly();
     await j.key(end + up, 'select the appearance reset');
     await j.until(() => j.selected(tr(j, 'quick.reset')), 'reset action is focused');
     await j.key(enter, 'restore the highlighted preset appearance');
-    await sample(j, quota, 'preset', 'reset-candidate', { since: at, selected: tr(j, 'quick.reset') });
+    await sample(j, quota, 'preset', 'reset-candidate', { since: at, selected: tr(j, 'quick.reset'), arrow: 'ascii' });
     await j.key(back, 'cancel quick setup');
     await j.until(screen => screen.includes(configured) && screen.includes(title + ' *'), 'cancel leaves the earlier draft in place');
     await sample(j, dirty, 'draft', 'cancel-restores-opening-draft');
@@ -221,16 +266,20 @@ export async function presetJourney(j: EditorJourney, columns: number, rows: num
 
     at = j.requests().length;
     await j.key(quick + right.repeat(2) + down, 'review quota and cost for the current target');
-    const saved = await expanded(j, 'quota-cost', at);
-    assert.deepEqual(saved, quota, 'A new quick setup session starts with the preset appearance');
-    await sample(j, saved, 'preset', 'save-candidate', { since: at });
+    const freshQuota = await expanded(j, 'quota-cost', at);
+    assert.deepEqual(freshQuota, quota, 'A new quick setup session starts with the preset appearance');
+    await sample(j, freshQuota, 'preset', 'fresh-powerline-candidate', { since: at, arrow: 'ascii' });
+    await j.key('a', 'open the appearance of the preset to save');
+    await select(j, combineLabel);
+    at = j.requests().length;
+    await j.key(enter, 'apply the combination to the default ASCII preset');
+    const saved = combinedPowerline(freshQuota);
+    await sample(j, saved, 'preset', 'save-candidate', { since: at, arrow: 'solid' });
+    await j.key(backspace, 'return to presets with the combined appearance');
     await chooseReview(j, tr(j, j.external ? 'quick.save_exit' : 'quick.save_stay'), down);
     await j.until(screen => hasMessage(screen, target.profile_name ?? tr(j, 'profiles.user')), 'the save review identifies the current target');
-    if (named) {
-        const impact = tr(j, 'profiles.shared', { count: 2 });
-        for (let page = 0; page < 5 && !hasMessage(j.read(), impact); page++) await j.key(pageDown, 'read the effect on bound projects');
-        assert(hasMessage(j.read(), impact), 'The save review reports both bound projects');
-    }
+    if (named) await verifyDetail(j, tr(j, 'profiles.shared', { count: 2 }), 'Report both bound projects in the save review');
+    await verifyDetail(j, tr(j, 'quick.powerline.gradient_off'), 'Report the disabled row gradient in the save review');
     assert.deepEqual(files(j), withCopy);
     assert.deepEqual(writes(), [0, 1, 0]);
     const beforeSave = successful(j, 'read').at(-1)?.result as ReadResult;
@@ -270,10 +319,20 @@ export async function presetJourney(j: EditorJourney, columns: number, rows: num
     assert.deepEqual(reopened?.configuration, applied.configuration);
     assert.equal(reopened?.revision, applied.revision);
     assert.deepEqual(reopened?.draft, saved);
-    await sample(j, saved, 'draft', 'reopened-saved-target', { since: at });
+    await sample(j, saved, 'draft', 'reopened-saved-target', { since: at, arrow: 'solid' });
+    at = j.requests().length;
+    await j.key(quick + right.repeat(2) + down, 'select the same built-in scheme over the saved combination');
+    const reapplied = await expanded(j, 'quota-cost', at);
+    assert.deepEqual(reapplied, quota, 'Selecting a complete scheme again uses its factory appearance');
+    await sample(j, reapplied, 'preset', 'reapply-factory-powerline', { since: at, arrow: 'ascii' });
+    await j.key(back, 'leave the saved combination in place');
+    await sample(j, saved, 'draft', 'reapply-cancel-keeps-saved-target', { arrow: 'solid' });
+    assert.deepEqual(writes(), [1, 1, 0]);
     assert.deepEqual(files(j), afterSave);
     j.evidence('preset-workflow', { target, copied_scheme: copyName, opening_preset: 'daily-development', compact,
         preview_columns: { wide, ...(j.external && { common: commonWidth }), compact: compactWidth },
         carried_theme: 'light', carried_gradient: GRADIENT_PRESETS.petal, reset_gradient: GRADIENT_PRESETS.copper,
+        saved_powerline: { glyph: saved.display.powerline_glyph, color_mode: saved.display.powerline.color_mode,
+            row_background_gradient: saved.display.powerline.row_background_gradient },
         writes: { copy: 1, display: 1 } });
 }

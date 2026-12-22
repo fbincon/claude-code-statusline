@@ -15,6 +15,8 @@ The wizard checks the environment and initially offers **Keep the saved display*
 
 Highlight a scheme to see its sample. Up/Down browses entries, Left/Right switches groups and Tab switches between main and subagent rows. While browsing, use C to compare the opening draft and A to adjust appearance. Manual appearance choices follow your selection during the wizard. When the candidate is ready, press Enter to review it and see which setup actions are available. Page Up/Down scrolls details, Backspace returns and Esc cancels. Resizing retains the draft. The minimum terminal size is 64 columns by 18 rows.
 
+To try solid arrows before applying a scheme, open **Appearance** on a Powerline candidate and check how the preview looks in your terminal. See [Powerline options in Quick setup](SCHEMES.md#quick-setup-powerline).
+
 Use `claude-statusline --language zh-CN setup` for an invocation language override. Pressing L inside the wizard explicitly changes and immediately saves the UI language. Statusline output language remains part of the display draft. All twelve supported languages are available; see [language choices](USER_GUIDE.md#interface-language).
 
 ## First entry and persistent npm installation

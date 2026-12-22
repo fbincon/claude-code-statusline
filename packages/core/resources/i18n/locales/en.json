@@ -3200,5 +3200,14 @@
   "slash.command_conflict": "Could not register {command} because another command already uses that name.",
   "slash.native_reloaded": "The status line editor reloaded and discarded unsaved drafts.",
   "slash.native_open_failed": "Could not display the in-session status line editor. {detail}",
-  "task.input_unavailable": "Could not process input in the task pane. Close it and reopen it with /statusline-task."
+  "task.input_unavailable": "Could not process input in the task pane. Close it and reopen it with /statusline-task.",
+  "quick.powerline.apply": "Solid arrows + continuous colors",
+  "quick.powerline.glyph": "Glyph",
+  "quick.powerline.colors": "Block colors",
+  "quick.powerline.solid": "Solid",
+  "quick.powerline.disable_gradient": "Turns off the row gradient.",
+  "quick.powerline.gradient_off": "Row gradient off",
+  "quick.powerline.font": "Use a Powerline font or Nerd Font.",
+  "quick.powerline.fallback": "Separators use ASCII when colors are off or backgrounds match.",
+  "quick.powerline.gradient": "The row gradient can mask block colors."
 }

@@ -2962,5 +2962,14 @@
   "slash.command_conflict": "Der Befehl {command} konnte nicht registriert werden, weil sein Name bereits vergeben ist.",
   "slash.native_reloaded": "Der Statuszeileneditor wurde neu geladen. Ungespeicherte Entwürfe wurden verworfen.",
   "slash.native_open_failed": "Der Statuszeileneditor konnte in der Sitzung nicht angezeigt werden. {detail}",
-  "task.input_unavailable": "Der Bereich für Aufgabendetails konnte die Eingabe nicht verarbeiten. Schließen Sie ihn und öffnen Sie ihn erneut mit /statusline-task."
+  "task.input_unavailable": "Der Bereich für Aufgabendetails konnte die Eingabe nicht verarbeiten. Schließen Sie ihn und öffnen Sie ihn erneut mit /statusline-task.",
+  "quick.powerline.apply": "Gefüllte Pfeile + fortlaufende Farben",
+  "quick.powerline.glyph": "Zeichen",
+  "quick.powerline.colors": "Blockfarben",
+  "quick.powerline.solid": "Gefüllt",
+  "quick.powerline.disable_gradient": "Schaltet den Zeilenverlauf aus.",
+  "quick.powerline.gradient_off": "Zeilenverlauf aus",
+  "quick.powerline.font": "Verwenden Sie eine Powerline-Schrift oder eine Nerd Font.",
+  "quick.powerline.fallback": "Bei gleichem Hintergrund oder ohne Farbe wird ASCII verwendet.",
+  "quick.powerline.gradient": "Der Zeilenverlauf kann die Blockfarben verdecken."
 }

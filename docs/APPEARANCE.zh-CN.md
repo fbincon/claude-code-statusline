@@ -106,14 +106,16 @@ claude-statusline config instance main set context-remaining presentation adapti
 
 ## 基础 Powerline
 
-```text
+Powerline 默认关闭，启用后默认用 ASCII `>` 作为箭头分隔符。要显示实心箭头，请在运行 Claude Code 的终端配置中选择支持 Powerline 字形的字体，例如 **JetBrainsMono Nerd Font Mono**。[Nerd Fonts 下载](https://www.nerdfonts.com/font-downloads)。
+
+```sh
 claude-statusline config set separator-style powerline
-claude-statusline config set powerline-glyph ascii
+claude-statusline config set colors on
+claude-statusline config set powerline-separator arrow
 claude-statusline config set powerline-glyph powerline
-claude-statusline config set separator-style classic
 ```
 
-Powerline 默认关闭，开启后默认使用 `>`。选择 `powerline` 字形时，前一背景明确且相邻背景不同时使用 U+E0B0，其他边界使用 `>`。请自行选择支持该字形的字体，或恢复 `ascii`；无色输出使用 ASCII。
+选择 `powerline` 字形时，前一色块有背景色且相邻背景色不同时使用 U+E0B0。开启首端装饰时，实心箭头方向相反（U+E0B2）。相邻背景同色、箭头所用的色块没有背景色或关闭颜色时，使用对应的 ASCII 箭头。如果终端显示方框或其他符号，请检查字体，或用 `claude-statusline config set powerline-glyph ascii` 切回 ASCII。也可以在[快速配置预览](SCHEMES.zh-CN.md#quick-setup-powerline)中试用两种字形。
 
 每个可见显示项形成一个色块，复合项目保留内部内容。左右各一格内边距及分隔字符计入宽度；窄的显式行／子代理行先减少装饰，再按优先级适配和完整字素裁剪。自动行按色块换行，过长色块仅在完整字素边界拆分。行尾恢复样式，默认背景不会泄漏到后续内容。原有自动／显式布局和逐项宽度设置继续适用。
 
@@ -164,7 +166,7 @@ claude-statusline config instance main set context-remaining foreground-gradient
 
 ## 连续行背景
 
-连续背景为启用颜色的 Powerline 行提供一条渐变；它与 `powerline-color-mode continuous` 的色板轮换相互独立。
+连续行背景为启用颜色的 Powerline 行绘制一条渐变，覆盖色块继承的背景色，包括 `powerline-color-mode continuous` 轮换得到的颜色。关闭行渐变即可看到轮换的色块。显式组件配色和逐项渐变仍会生效。
 
 ```sh
 claude-statusline config set powerline-row-background-gradient lagoon
@@ -175,7 +177,7 @@ claude-statusline config set powerline-row-background-gradient off
 
 背景在可见性、宽度适配、分组和换行之后绘制。共享背景组作为一个色块；显式组件／主实例背景及独立背景渐变覆盖行渐变并打断连续区间。spacer 同样打断区间，对齐留白保持终端默认背景且不占渐变单元格。分隔符和端饰使用最终边缘颜色，告警前景与对比度保护继续有效。链接与完整字素保留。
 
-可以在[快速配置](SCHEMES.zh-CN.md#editor-quick-setup)中比较各方案的自适应指标和连续背景。手动选择主题时，内置行渐变也会跟随主题。选择**恢复方案外观**可还原各方案的配色。关闭颜色或改用非 Powerline 分隔符会暂停显示渐变。普通设置和 CLI 中的主题与行背景仍分开设置。
+在快速配置中，已启用的内置行渐变会随选择的主题更新。**实心箭头 + 连续配色**关闭行渐变，以显示轮换的色块。选择**恢复方案外观**可还原方案的设置。关闭颜色或改用非 Powerline 分隔符会暂停显示渐变。普通设置和 CLI 中的主题与行背景仍分开设置。参见[预览 Powerline 实心箭头](SCHEMES.zh-CN.md#quick-setup-powerline)。
 
 ## 可视选色与样例场景
 

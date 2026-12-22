@@ -68,6 +68,7 @@ test('documentation checks reject changed counts, missing IDs/languages/presets 
                 suffix ? '377 分钟的托管作业上限' : 'hosted job limit of 377 minutes'],
             [`docs/SCHEMES${suffix}.md`, '`quota-cost`', '`wrong-scheme`'],
             [`docs/SCHEMES${suffix}.md`, suffix ? '**查看改动**' : '**Review changes**', '**Apply preset**'],
+            [`docs/SCHEMES${suffix}.md`, suffix ? '**实心箭头 + 连续配色**' : '**Solid arrows + continuous colors**', '**Powerline mode**'],
             [`docs/SCHEMES${suffix}.md`, suffix ? '**另存为命名方案**' : '**Save as a named scheme**', '**Save current display**'],
             [`docs/SCHEMES${suffix}.md`, suffix ? '| 额度与费用 | **额度速览**' : '| Quotas & cost | **Quota overview**',
                 suffix ? '| 多代理 | **额度速览**' : '| Agents | **Quota overview**'],

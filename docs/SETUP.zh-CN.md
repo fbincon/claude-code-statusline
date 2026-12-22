@@ -15,6 +15,8 @@ claude-statusline setup
 
 高亮方案就能查看样例。上下键逐项浏览，左右键切换分组，Tab 切换主栏与子代理行。浏览时按 C 对照进入前的草稿，或按 A 调整外观。手动调整随本次向导的方案选择继续生效。候选就绪后，按 Enter 审阅改动和可用的设置操作。用 Page Up/Down 滚动详情，Backspace 返回，Esc 取消。调整窗口尺寸会保留草稿。终端至少需要 64 列 × 18 行。
 
+应用 Powerline 方案前，可以打开候选的**外观**，在当前终端预览实心箭头。参见[快速配置中的 Powerline 选项](SCHEMES.zh-CN.md#quick-setup-powerline)。
+
 可用 `claude-statusline --language zh-CN setup` 临时指定界面语言；向导中的 L 键会明确切换并立即保存界面语言。状态栏输出语言仍随显示草稿保存。全部十二种语言均可使用，见[语言选项](USER_GUIDE.zh-CN.md#界面语言)。
 
 ## 首次入口与 npm 持久安装

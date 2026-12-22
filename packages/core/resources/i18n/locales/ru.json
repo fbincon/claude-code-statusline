@@ -2962,5 +2962,14 @@
   "slash.command_conflict": "Не удалось зарегистрировать {command}. Команда с таким именем уже существует.",
   "slash.native_reloaded": "Редактор строки состояния перезагружен. Несохранённые черновики отброшены.",
   "slash.native_open_failed": "Не удалось показать редактор строки состояния в текущем сеансе. {detail}",
-  "task.input_unavailable": "Не удалось обработать ввод на панели сведений о задачах. Закройте её и откройте снова командой /statusline-task."
+  "task.input_unavailable": "Не удалось обработать ввод на панели сведений о задачах. Закройте её и откройте снова командой /statusline-task.",
+  "quick.powerline.apply": "Сплошные стрелки + цвета без сброса",
+  "quick.powerline.glyph": "Символ",
+  "quick.powerline.colors": "Цвета блоков",
+  "quick.powerline.solid": "Сплошной",
+  "quick.powerline.disable_gradient": "Отключает градиент строки.",
+  "quick.powerline.gradient_off": "Градиент строки выключен",
+  "quick.powerline.font": "Используйте шрифт Powerline или Nerd Font.",
+  "quick.powerline.fallback": "При одинаковом фоне или без цвета используется ASCII.",
+  "quick.powerline.gradient": "Градиент строки может скрыть цвета блоков."
 }

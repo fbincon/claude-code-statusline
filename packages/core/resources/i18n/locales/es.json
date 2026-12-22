@@ -2962,5 +2962,14 @@
   "slash.command_conflict": "No se pudo registrar {command} porque otro comando ya usa ese nombre.",
   "slash.native_reloaded": "Se recargó el editor de la barra de estado y se descartaron los borradores sin guardar.",
   "slash.native_open_failed": "No se pudo mostrar el editor de la barra de estado dentro de la sesión. {detail}",
-  "task.input_unavailable": "No se pudo procesar la entrada en el panel de detalles de tarea. Cierra el panel y vuelve a abrirlo con /statusline-task."
+  "task.input_unavailable": "No se pudo procesar la entrada en el panel de detalles de tarea. Cierra el panel y vuelve a abrirlo con /statusline-task.",
+  "quick.powerline.apply": "Flechas rellenas + colores continuos",
+  "quick.powerline.glyph": "Glifo",
+  "quick.powerline.colors": "Colores de bloque",
+  "quick.powerline.solid": "Relleno",
+  "quick.powerline.disable_gradient": "Desactiva el degradado de fila.",
+  "quick.powerline.gradient_off": "Degradado de fila desactivado",
+  "quick.powerline.font": "Usa una fuente Powerline o Nerd Font.",
+  "quick.powerline.fallback": "Con fondos iguales o sin color, se usa ASCII.",
+  "quick.powerline.gradient": "El degradado de fila puede ocultar los colores de bloque."
 }

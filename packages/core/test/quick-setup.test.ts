@@ -10,7 +10,7 @@ import { GRADIENT_PRESETS } from '../src/editor/gradients.js';
 import { schemeGradient } from '../src/editor/quick-appearance.js';
 import {
   controlQuick, failPreset, openEditorQuick, openQuick, quickAction, quickContext, quickHeading, quickKey,
-  quickKeys, quickPreviewDraft, quickView, receivePreset, QUICK_GROUPS, QUICK_ORDER, type QuickSetup,
+  quickAdjusts, quickKeys, quickPreviewDraft, quickView, receivePreset, QUICK_GROUPS, QUICK_ORDER, type QuickSetup,
 } from '../src/editor/quick-setup.js';
 import { LANGUAGES, t } from '../src/i18n/messages.js';
 import { displayWidth } from '../src/unicode/index.js';
@@ -146,6 +146,101 @@ test('theme changes keep inherited custom, disabled and absent backgrounds out o
     quickKey(q, 'home');
     receivePreset(q, expand(q));
     assert.equal(q.candidate.display.powerline.row_background_gradient, undefined);
+  }
+});
+
+function openOcean(base = draft()) {
+  const q = openQuick(base, 'powerline-daily');
+  receivePreset(q, expand(q));
+  quickKey(q, 'a');
+  for (let i = 0; i < 4; i++) quickKey(q, 'down');
+  return q;
+}
+
+test('the Powerline action changes only the three advertised fields and remains editable', () => {
+  const q = openOcean(), original = copyDraft(q.candidate);
+  assert.equal(quickAdjusts(q), false);
+  quickKey(q, 'right');
+  assert.deepEqual(q.candidate, original);
+  quickKey(q, 'return');
+  const combined = copyDraft(original);
+  combined.display.powerline_glyph = 'powerline';
+  combined.display.powerline.color_mode = 'continuous';
+  combined.display.powerline.row_background_gradient = null;
+  assert.deepEqual(q.candidate, combined);
+  quickKey(q, 'return');
+  assert.deepEqual(q.candidate, combined);
+  assert.deepEqual(q.original, original);
+  quickKey(q, 'down');
+  assert(quickAdjusts(q));
+  quickKey(q, 'left');
+  combined.display.powerline_glyph = 'ascii';
+  assert.deepEqual(q.candidate, combined);
+  quickKey(q, 'down');
+  for (const mode of ['restart', 'semantic', 'continuous'] as const) {
+    quickKey(q, 'right');
+    combined.display.powerline.color_mode = mode;
+    assert.deepEqual(q.candidate, combined);
+  }
+  quickKey(q, 'end'); quickKey(q, 'up'); quickKey(q, 'return');
+  assert.deepEqual(q.candidate, original);
+});
+
+test('the combination follows built-in schemes without clearing inherited backgrounds or changing factory defaults', () => {
+  const base = draft();
+  base.display.separator_style = 'powerline';
+  base.display.powerline.row_background_gradient = ['#123456', '#abcdef'];
+  const q = openOcean(base);
+  quickKey(q, 'return');
+  quickKey(q, 'home'); quickKey(q, 'right');
+  assert.equal(q.candidate.display.powerline.row_background_gradient, null);
+  quickKey(q, 'backspace');
+  for (const id of ['light-readable', 'minimal', 'quota-cost']) {
+    const delta = QUICK_ORDER.indexOf(id) - q.selected;
+    for (let i = 0; i < Math.abs(delta); i++) quickKey(q, delta > 0 ? 'down' : 'up');
+    assert.equal(q.preset, id);
+    receivePreset(q, expand(q));
+    const { powerline, powerline_glyph } = q.candidate.display;
+    assert.equal(powerline_glyph, 'powerline');
+    assert.equal(powerline.color_mode, 'continuous');
+    assert.deepEqual(powerline.row_background_gradient, id === 'minimal' ? base.display.powerline.row_background_gradient : null);
+  }
+  const fresh = openOcean(q.candidate);
+  assert.deepEqual(fresh.candidate, openOcean().candidate);
+  assert.deepEqual(q.base, base);
+});
+
+test('Powerline controls preserve focus as rows change and explain the gradient even at narrow widths', () => {
+  for (const language of LANGUAGES) {
+    const q = openOcean();
+    const viewport = { language, width: 30, height: 3 };
+    const rows = () => quickView(q, language, viewport.width, viewport.height);
+    const text: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const screen = rows();
+      assert.equal(screen.filter(line => line.selected).length, 1);
+      assert(screen.every(line => displayWidth(line.text) <= viewport.width));
+      text.push(screen.at(-1)!.text);
+      const before = q.detailScroll;
+      quickKey(q, 'pagedown', viewport);
+      if (before === q.detailScroll) break;
+    }
+    for (const key of ['disable_gradient', 'font', 'fallback']) {
+      const hint = t('quick.powerline.' + key, language);
+      assert(!hint.startsWith('quick.'));
+      assert(text.join('').replaceAll(' ', '').includes(hint.replaceAll(' ', '')), language + ' ' + key);
+    }
+    quickKey(q, 'return');
+    assert.equal(q.detailScroll, 0);
+    quickKey(q, 'home'); quickKey(q, 'down'); quickKey(q, 'left');
+    const menu = () => quickView(q, language, 140, 20).map(r => r.text).join('\n');
+    assert(!menu().includes(t('quick.powerline.apply', language)));
+    quickKey(q, 'down'); quickKey(q, 'down'); quickKey(q, 'left');
+    assert(!menu().includes(t('quick.powerline.glyph', language)));
+    quickKey(q, 'end'); quickKey(q, 'up'); quickKey(q, 'return');
+    assert.equal(quickAction(q), 'quick.reset');
+    assert(menu().includes(t('quick.powerline.apply', language)));
+    assert.deepEqual(q.candidate, q.original);
   }
 });
 

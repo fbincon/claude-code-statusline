@@ -106,14 +106,16 @@ Sample explanations and input diagnosis report representation changes while reta
 
 ## Basic Powerline
 
-```text
+Powerline is opt-in and its default arrow separator uses ASCII `>`. To use solid arrows, select a font with Powerline glyphs, such as **JetBrainsMono Nerd Font Mono**, in the terminal profile where you run Claude Code. [Nerd Fonts downloads](https://www.nerdfonts.com/font-downloads).
+
+```sh
 claude-statusline config set separator-style powerline
-claude-statusline config set powerline-glyph ascii
+claude-statusline config set colors on
+claude-statusline config set powerline-separator arrow
 claude-statusline config set powerline-glyph powerline
-claude-statusline config set separator-style classic
 ```
 
-Powerline is opt-in and uses `>` by default. The `powerline` glyph option uses U+E0B0 where adjacent backgrounds differ and the preceding background is explicit; other boundaries use `>`. Choose a suitable font yourself or return to `ascii`. Color-disabled output uses ASCII.
+The `powerline` option draws U+E0B0 when the surrounding background colors differ and the preceding block has a defined background. A start decoration, when enabled, points the other way (U+E0B2). Equal backgrounds, an undefined source background or color-disabled output use the corresponding ASCII arrow. If the terminal displays a box or another symbol, check its font or switch back with `claude-statusline config set powerline-glyph ascii`. You can also try both glyphs in the [Quick setup preview](SCHEMES.md#quick-setup-powerline).
 
 Each visible item is a block; compound item content stays together. One cell of padding on each side and boundary glyphs count toward row width. Narrow explicit/subagent rows remove decoration before priority fitting and grapheme-safe clipping. Automatic rows wrap complete blocks or whole graphemes in long blocks. Row ends reset style, and default backgrounds never leak into following content. Existing automatic/explicit layout and item width controls still apply.
 
@@ -162,7 +164,7 @@ Warning and critical foregrounds override foreground gradients. A background gra
 
 ## Continuous row backgrounds
 
-A continuous background paints one gradient across a colored Powerline row. It is independent of the palette rotation selected by `powerline-color-mode continuous`.
+A continuous row background paints one gradient across a colored Powerline row. It covers inherited block backgrounds, including the palette rotation selected by `powerline-color-mode continuous`. Turn off the row gradient to show the rotating block colors. Explicit component colors and individual gradients still apply.
 
 ```sh
 claude-statusline config set powerline-row-background-gradient lagoon
@@ -173,7 +175,7 @@ The option accepts a preset name or 2–5 comma-separated `#RRGGBB` stops.
 
 Painting follows visibility, fitting, grouping and wrapping. Shared-background groups form one block. Explicit component/primary backgrounds and independent background gradients override the row gradient and break its run. Spacers also break runs; alignment padding keeps the terminal default background and consumes no gradient cells. Separators and caps use final edge colors. Warning foregrounds and contrast protection still apply, with links and complete graphemes retained.
 
-The [complete schemes](SCHEMES.md#editor-quick-setup) let you compare adaptive indicators and continuous backgrounds. When you pick a theme in Quick setup, built-in row gradients follow the chosen theme. **Reset appearance** returns each scheme to its original colors. Switching off color or moving away from Powerline pauses the gradient. The regular theme and row-background fields in Settings and the CLI are independent.
+In Quick setup, an enabled built-in row gradient follows the chosen theme. **Solid arrows + continuous colors** turns off the row gradient so you can see the rotating colors between blocks. **Reset appearance** restores the scheme's own settings. Switching off color or moving away from Powerline pauses the gradient. The regular theme and row-background fields in Settings and the CLI are independent. See [preview solid Powerline arrows](SCHEMES.md#quick-setup-powerline).
 
 ## Visual color selection and sample scenarios
 

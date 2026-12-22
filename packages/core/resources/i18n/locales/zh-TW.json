@@ -2962,5 +2962,14 @@
   "slash.command_conflict": "指令名稱已被使用，無法註冊 {command}。",
   "slash.native_reloaded": "狀態列編輯器已重新載入，尚未儲存的草稿已捨棄。",
   "slash.native_open_failed": "無法顯示工作階段內的狀態列編輯器。{detail}",
-  "task.input_unavailable": "任務詳細資訊窗格無法處理輸入。請關閉窗格，再使用 /statusline-task 重新開啟。"
+  "task.input_unavailable": "任務詳細資訊窗格無法處理輸入。請關閉窗格，再使用 /statusline-task 重新開啟。",
+  "quick.powerline.apply": "實心箭頭 + 連續配色",
+  "quick.powerline.glyph": "字形",
+  "quick.powerline.colors": "色塊配色",
+  "quick.powerline.solid": "實心",
+  "quick.powerline.disable_gradient": "關閉整列背景漸層。",
+  "quick.powerline.gradient_off": "背景漸層已關閉",
+  "quick.powerline.font": "請使用 Powerline 字型或 Nerd Font。",
+  "quick.powerline.fallback": "背景色相同或停用色彩時，會使用 ASCII。",
+  "quick.powerline.gradient": "整列背景漸層可能會蓋過色塊配色。"
 }

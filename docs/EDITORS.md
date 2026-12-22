@@ -242,6 +242,8 @@ Layout chooses auto/explicit and sets **New row before** boundaries for all conf
 
 In Settings, choose **Built-in presets · Quick setup** or press the default shortcut **Ctrl+P**. Highlight a scheme to preview it and press Enter to review. The [scheme guide](SCHEMES.md#editor-quick-setup) explains how to compare with your draft, adjust the appearance, save to the editing target or keep a named copy.
 
+Open **Appearance** on a Powerline scheme to preview solid arrows or adjust block colors. See [Powerline options in Quick setup](SCHEMES.md#quick-setup-powerline).
+
 Import identifies the file and compares it with the **current unsaved draft**. Check the full or selective mode and the selected settings before accepting. In the field selection list, Space toggles a field and Enter returns to the review. On the review page, Enter expands differences and Tab switches the candidate sample between Main and Subagents. Check the instance label and ID for individual item changes. **A accepts the reviewed candidate into the draft.** Return to the editor and use its Save key to write the display. Ctrl+G or Q cancels the Client review. Esc or Ctrl+G cancels the terminal review.
 
 Invalid input or cancellation retains the previous draft. Acceptance uses the already-read candidate even if the source file changes, and retains the original save revision. Complete import replaces the complete draft. Selective import starts with nothing selected and supports explicit global options, the complete main section and/or the complete subagent section; unselected settings and their local bindings remain unchanged. [Selection and target rules](PROFILES.md#selective-import).
