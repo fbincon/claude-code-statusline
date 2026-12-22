@@ -41,6 +41,10 @@ function scopeLabel(scope: string, language: Language): string {
     return label ? labelWithCode(label, scope, language) : scope;
 }
 
+// CJK labels can touch their codes or ISO timestamps without a space. Allow
+// a break at the delimiter instead of splitting a value that fits on a line.
+const sourceBoundary = (prefix: string, next: string) => next === '（' || prefix.endsWith('：');
+
 /** The sources page is a scrollable projection of the selected report or agent. */
 export function taskSourceRows(view: TaskViewer, width: number): TaskRow[] {
     const { language, report, sourceAgent } = view;
@@ -48,7 +52,8 @@ export function taskSourceRows(view: TaskViewer, width: number): TaskRow[] {
     const unknown = tr('task.unknown');
     const rows: TaskRow[] = [];
     const add = (key: string, value: string, style: Pick<TaskRow, 'heading' | 'alert'> = {}) => {
-        wrapText([taskText(value)], width).forEach((text, index) => rows.push({ key: key + ':' + index, text, ...style }));
+        wrapText([taskText(value)], width, sourceBoundary)
+            .forEach((text, index) => rows.push({ key: key + ':' + index, text, ...style }));
     };
     const heading = (key: string, message: string) => add(key, tr(message), { heading: true });
     const status = (value: string) => describeCode(value, 'task.value.', 'task.sources.unknown_status', language, true);

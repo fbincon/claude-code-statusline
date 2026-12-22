@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { TaskAgentDetail, TaskDetails, TaskEvidence } from '../src/contracts/ui.js';
 import { agentStatusIsStale, taskSourceName, taskSourceRows, taskStatusText } from '../src/editor/task-sources.js';
 import { taskViewer } from '../src/editor/task-viewer.js';
-import { t, text } from '../src/i18n/messages.js';
+import { LANGUAGES, t, text } from '../src/i18n/messages.js';
 import { displayWidth } from '../src/unicode/index.js';
 
 const captured = '2026-12-22T14:36:01.000Z';
@@ -134,4 +134,22 @@ test('agent age follows the status observation and ignores terminal, name, and u
     assert(!stale('running', live('current'), name('stale')));
     assert(!stale('running', name('stale'), source('live_store', 'session', 'stale'), snapshot('native.agent.list', 'stale', parentId)));
     assert(!stale('running', live('unknown')));
+});
+
+test('source labels wrap before short codes, scopes and ISO timestamps even without separating spaces', () => {
+    for (const language of LANGUAGES) {
+        const view = taskViewer(session, alias, language);
+        view.evidence = true;
+        view.sourceAgent = 'worker';
+        view.report = { ...report(), agents: [{
+            id: 'worker', parent_id: null, name: 'Worker', status: 'running',
+            evidence: [source('live_store', 'subagent:worker')],
+        }] };
+        for (const width of [26, 30, 62]) {
+            const rows = taskSourceRows(view, width);
+            assert(rows.every(row => displayWidth(row.text) <= width));
+            for (const token of ['live_store', 'subagent:worker', captured, observed])
+                assert(rows.some(row => row.text.includes(token)), language + ' at ' + width + ' split ' + token);
+        }
+    }
 });
