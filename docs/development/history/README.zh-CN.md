@@ -20,7 +20,7 @@
 
 | 领域 | 交付记录 |
 | --- | --- |
-| 内置显示方案 | [双编辑器方案浏览与快速配置](deliveries/preset-browser.zh-CN.md) |
+| 内置显示方案 | [在快速配置中选择 Powerline 实心箭头](deliveries/powerline-quick-appearance.zh-CN.md) · [双编辑器方案浏览与快速配置](deliveries/preset-browser.zh-CN.md) |
 | 编辑器可用性 | [Native 编辑器连续导航提速](deliveries/native-navigation.zh-CN.md) · [两个编辑器的进度跟踪与预览更新](deliveries/editor-refresh.zh-CN.md) · [编辑器翻页、命令帮助与子代理行分隔符](deliveries/editor-experience.zh-CN.md) · [编辑器对象、保存范围与恢复](deliveries/editor-context-and-save-targets.zh-CN.md) · [编辑器的保存目标与操作反馈](deliveries/editor-save-targets.zh-CN.md) · [内置与外部编辑器可用性](deliveries/editor-usability.zh-CN.md) |
 | v3.17.0 AgentRow 与编辑器 | [AgentRow 与编辑器交付](deliveries/v3-17-0.zh-CN.md#final-release) |
 | v3.18.0 语言 | [发布语言就绪](deliveries/v3-18-0-language-readiness.zh-CN.md) |
