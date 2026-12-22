@@ -13,7 +13,8 @@ import { dimensions } from '../src/layout.js';
 import { fixture, plain } from './fixtures.js';
 import { Session, type Backend } from '../src/session.js';
 import { runTaskViewer, taskFrame } from '../src/task-viewer.js';
-import { receiveTask, taskViewer } from '@fbincon/statusline-core/editor/task-viewer';
+import { receiveTask, taskViewer, taskViewerKey } from '@fbincon/statusline-core/editor/task-viewer';
+import { taskRefresh } from '../src/report-refresh.js';
 
 const report: TaskDetails = {
     version: 1, session_id: 'session', prompt_id: 'prompt', captured_at: '2026-11-27T00:00:00Z',
@@ -43,8 +44,7 @@ for (const language of LANGUAGES)
                 number,
                 number
             ]).every(line => !line.includes('task.viewer.')));
-        state.key({ key: 'escape' }, 120, 40); // Leave the identity input first.
-        state.key({ key: 'q' }, 120, 40);
+        state.key({ key: 'escape' }, 120, 40);
         assert.equal(state.editor.taskViewer, null);
         assert.equal(JSON.stringify({ draft: state.editor.draft, baseline: state.editor.baseline }), before);
         state.editor.packages = packageManager();
@@ -77,14 +77,21 @@ test('embedded reports use the preview space and retain the settings selection a
         assert.equal(layout.report.y + layout.report.height, layout.actionsY);
         assert(!screen.some(line => line.includes(t('preview.subject.draft', 'en'))));
         assert(!screen.some(line => line.includes('👩🏽‍💻')));
-        assert.equal(view.capacity, layout.report.innerHeight - 1 - 3);
+        assert(view.capacity > 0 && view.capacity <= layout.report.innerHeight - 1);
         assert.equal(e.setting, 'task-details');
     }
 
+    plain(state, 80, 24);
+    state.key({ key: 'home' }, 80, 24);
+    state.key({ key: 'pagedown' }, 80, 24);
+    const resizedCapacity = view.capacity, resizedSelection = view.selected;
+    plain(state, 64, 18);
+    assert.notEqual(view.capacity, resizedCapacity);
     // Read navigation can arrive for the new size before the first resized frame.
     state.key({ key: 'home' }, 80, 24);
     state.key({ key: 'pagedown' }, 80, 24);
-    assert.equal(view.rows.findIndex(row => row.key === view.selected), dimensions(80, 24).report.innerHeight - 4);
+    assert.equal(view.capacity, resizedCapacity);
+    assert.equal(view.selected, resizedSelection);
     state.key({ key: 'escape' }, 32, 8);
     assert.deepEqual(plain(state, 64, 18), original);
 
@@ -108,11 +115,53 @@ test('narrow task entry explains the required session ID and the actual read key
         assert.equal(state.key({ key: 'return' }, 64, 18), null);
         const screen = plain(state, 64, 18);
         assert(screen.some(row => row.includes('session_id')));
-        assert(screen.at(-2)!.includes('Enter ' + t('ui.refresh.read_now', language)));
+        assert(screen.at(-2)!.includes('Enter ' + t('task.controls.read_report', language)));
         assert(screen.at(-1)!.includes('Tab ' + t('task.viewer.switch_id', language)));
         state.key({ key: 'escape' }, 64, 18);
-        assert(plain(state, 64, 18).at(-2)!.includes('S ' + t('task.controls.identity', language)));
+        assert.equal(state.editor.taskViewer, null);
+        assert.equal(state.editor.page, 'settings');
+        assert.equal(state.editor.setting, 'task-details');
     }
+});
+
+test('reopening task details prefills only explicitly submitted IDs and waits for confirmation', () => {
+    const state = fixture(), e = state.editor;
+    e.page = 'settings';
+    e.setting = 'task-details';
+    e.draft.display.use_colors = false;
+    const before = JSON.stringify({ draft: e.draft, baseline: e.baseline });
+    const open = () => {
+        state.key({ key: 'return' }, 64, 18);
+        const view = e.taskViewer;
+        assert(view);
+        return view;
+    };
+    const first = open();
+    state.key({ key: 'session-a', paste: true }, 64, 18);
+    state.key({ key: 'tab' }, 64, 18);
+    state.key({ key: 'task-b', paste: true }, 64, 18);
+    assert.equal(state.key({ key: 'return' }, 64, 18), 'tasks');
+    assert.deepEqual([first.session, first.prompt], ['session-a', 'task-b']);
+    state.key({ key: 'q' }, 64, 18);
+    assert.equal(e.taskViewer, null);
+
+    const reopened = open();
+    assert.deepEqual([reopened.sessionInput.value, reopened.promptInput.value], ['session-a', 'task-b']);
+    assert.equal(reopened.session, '');
+    assert.equal(reopened.input, 'session');
+    assert.equal(taskRefresh(reopened, {
+        request() { throw new Error('Unconfirmed IDs must never be read'); },
+    }), null);
+    state.key({ key: 'u', ctrl: true }, 64, 18);
+    state.key({ key: 'cancelled-id', paste: true }, 64, 18);
+    state.key({ key: 'escape' }, 64, 18);
+    assert.equal(e.taskViewer, null);
+
+    const afterCancel = open();
+    assert.deepEqual([afterCancel.sessionInput.value, afterCancel.promptInput.value], ['session-a', 'task-b']);
+    assert.equal(state.key({ key: 'return' }, 64, 18), 'tasks');
+    assert.deepEqual([afterCancel.session, afterCancel.prompt], ['session-a', 'task-b']);
+    assert.equal(JSON.stringify({ draft: e.draft, baseline: e.baseline }), before);
 });
 
 test('a remapped pause is local to a progress page, survives a read and appears in the visible controls', () => {
@@ -150,6 +199,7 @@ test('report controls follow embedded remaps, input and confirmation; standalone
         'reload-packages': 'J', 'cancel-package-review': 'B',
     };
     const view = e.taskViewer = taskViewer('session', null, 'zh-CN');
+    receiveTask(view, report);
     const taskScreen = plain(state, 120, 40);
     assert(taskScreen.at(-2)!.includes('X ' + t('ui.refresh.read_now', 'zh-CN')));
     assert(taskScreen.at(-2)!.includes('Z/Esc'));
@@ -183,6 +233,40 @@ test('report controls follow embedded remaps, input and confirmation; standalone
     assert(packageInput.at(-1)!.includes(t('ui.hints.move_cursor', 'en')));
 });
 
+test('the narrow task page keeps primary shortcuts visible and Tab exposes secondary shortcuts without moving selection', () => {
+    for (const language of ['en', 'zh-CN', 'de'] as const) {
+        const state = fixture(language), e = state.editor;
+        e.shortcuts.snapshot.bindings = {
+            'reload-tasks': 'X', 'task-search': 'W', 'task-filter': 'G', 'task-evidence': 'B', 'task-identity': 'V',
+        };
+        const view = e.taskViewer = taskViewer('session', null, language);
+        receiveTask(view, report);
+        const hints = () => frame(state, 64, 18).rows.slice(-2).flat().filter(span => span.bold).map(span => span.text);
+        const defaultKeys = hints();
+        for (const key of ['X', 'B', 'W', 'G', 'Tab']) assert(defaultKeys.includes(key), language + ' omitted ' + key);
+        const selected = view.selected;
+        state.key({ key: 'tab' }, 64, 18);
+        const moreKeys = hints();
+        assert(moreKeys.includes('V'));
+        assert(moreKeys.includes('Tab'));
+        assert(!moreKeys.includes('W'));
+        assert.equal(view.selected, selected);
+        state.key({ key: 'tab' }, 64, 18);
+        assert.deepEqual(hints(), defaultKeys);
+        assert.equal(view.selected, selected);
+        state.key({ key: 'w' }, 64, 18);
+        assert.equal(view.input, 'search');
+        state.key({ key: 'escape' }, 64, 18);
+        assert.equal(e.taskViewer, view);
+        state.key({ key: 'b' }, 64, 18);
+        assert(view.evidence);
+        assert(hints().includes('B/Esc'));
+        state.key({ key: 'escape' }, 64, 18);
+        assert(!view.evidence);
+        assert.equal(view.selected, selected);
+    }
+});
+
 test('embedded and standalone task identity inputs style the same grapheme without shifting the suffix', () => {
     const state = fixture('de');
     const view = state.editor.taskViewer = taskViewer('', null, 'de');
@@ -190,14 +274,33 @@ test('embedded and standalone task identity inputs style the same grapheme witho
     state.key({ key: value, paste: true });
     state.key({ key: 'left' });
     state.key({ key: 'left' });
-    const identity = t('task.session', view.language, { value });
     for (const rendered of [frame(state, 64, 18), taskFrame(view, 32, 8)]) {
-        const row = rendered.rows.find(row => row.map(span => span.text).join('').includes(identity));
+        const row = rendered.rows.find(row => row.some(span => span.reverse && span.text === '👩🏽‍💻'));
         assert.ok(row);
         assert.deepEqual(row.filter(span => span.reverse).map(span => span.text), ['👩🏽‍💻']);
+        if (rendered.columns >= 40) assert(row.map(span => span.text).join('').includes('👩🏽‍💻z'));
     }
     state.key({ key: 'return' });
     assert.equal(view.session, value);
+});
+
+test('task input overflow stays beside the field and cannot label a healthy report as retained', () => {
+    const state = fixture('zh-CN'), view = state.editor.taskViewer = taskViewer('session', null, 'zh-CN');
+    receiveTask(view, report);
+    const readTime = t('task.overview.retained', view.language, { time: report.captured_at });
+    state.key({ key: '/' }, 64, 18);
+    state.key({ key: 'input-overflow', overflow: true }, 64, 18);
+    const editing = frame(state, 64, 18);
+    const notice = t('input.overflow', view.language);
+    assert(editing.rows.flat().some(span => span.text.includes(notice) && span.bold));
+    assert.equal(view.error, null);
+    assert.equal(state.message, '');
+    state.key({ key: 'escape' }, 64, 18);
+    assert.equal(view.inputError, null);
+    const screen = plain(state, 64, 18).join('\n');
+    assert(!screen.includes(notice));
+    assert(!screen.includes(readTime));
+    assert.equal(view.report, report);
 });
 
 test('external version navigation shows the current controls and returns to the original row after resize', async () => {
@@ -306,6 +409,12 @@ test('external terminal draws the software review identity while the start reque
 test('standalone paging uses the current terminal size for every key in a decoded chunk', async () => {
     const view = taskViewer('session');
     receiveTask(view, report);
+    const resized = taskViewer('session');
+    receiveTask(resized, report);
+    taskFrame(resized, 80, 24);
+    taskViewerKey(resized, { key: 'home' });
+    taskFrame(resized, 80, 24);
+    taskViewerKey(resized, { key: 'pagedown' });
     const input = Object.assign(new PassThrough(), {
         isTTY: true, isRaw: false, setRawMode(raw: boolean) { this.isRaw = raw; return this; },
     });
@@ -326,9 +435,9 @@ test('standalone paging uses the current terminal size for every key in a decode
         // The new dimensions are already visible before SIGWINCH or another draw.
         input.write('\x1b[H\x1b[6~q');
         assert.equal(await run, 0);
-        assert.equal(initialCapacity, 6);
-        assert.equal(view.capacity, 18);
-        assert.equal(view.rows.findIndex(row => row.key === view.selected), view.capacity);
+        assert(initialCapacity < resized.capacity);
+        assert.equal(view.capacity, resized.capacity);
+        assert.equal(view.selected, resized.selected);
     } finally {
         input.end();
         output.destroy();

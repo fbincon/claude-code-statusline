@@ -42,6 +42,7 @@ const shortcutCases: readonly { name: string; action: string; external?: boolean
     { name: 'scoped-editor-shortcuts', action: 'shortcut-scopes' },
     { name: 'terminal-shortcut-conflict-narrow', action: 'shortcut-conflict', external: true, language: 'zh-CN' },
 ];
+const taskCases = ['native-task-viewer', 'native-task-docked', 'external-task-viewer'];
 const { values } = parseArgs({ options: {
     artifact: { type: 'string' }, commit: { type: 'string' }, output: { type: 'string' },
     claude: { type: 'string', default: 'claude' }, 'component-picker': { type: 'boolean' }, 'header-controls': { type: 'boolean' },
@@ -53,11 +54,14 @@ const usability = values['editor-usability'];
 const navigationLatency = usability === 'navigation-latency';
 const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities', 'presets', 'icon-presets', 'navigation-latency'];
 assert(usability === undefined || ['sources', 'workflow', 'diagnosis', ...installedSuites].includes(usability), 'Unknown editor usability suite: ' + usability);
-assert(!values['only-case'] || usability || values['editor-shortcuts'] && shortcutCases.some(item => item.name === values['only-case']),
-    '--only-case requires an editor usability suite or a named shortcut journey');
 const probeInstalled = !!usability && installedSuites.includes(usability);
-assert([values['component-picker'], values['header-controls'], values['editor-shortcuts'], values['version-installation'], values['item-details'], usability]
-    .filter(Boolean).length <= 1, 'Select one focused PTY journey');
+const focused = [values['component-picker'], values['header-controls'], values['editor-shortcuts'],
+    values['version-installation'], values['item-details'], usability].filter(Boolean);
+assert(focused.length <= 1, 'Select one focused PTY journey');
+assert(!values['only-case'] || usability ||
+    values['editor-shortcuts'] && shortcutCases.some(item => item.name === values['only-case']) ||
+    !focused.length && taskCases.includes(values['only-case']),
+    '--only-case requires an editor usability suite, a named shortcut journey or a named task journey');
 if (process.platform !== 'linux') throw new Error('This receipt covers Linux PTYs only');
 const artifact = verifyDelivery(resolve(values.artifact), values.commit);
 assert.deepEqual(artifact.source.source_hashes, sourceHashes(), 'PTY collector differs from the candidate source');
@@ -377,7 +381,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         if (fs.existsSync(hostLog)) {
             const log = fs.readFileSync(hostLog, 'utf8');
             assert(!failures.test(log), 'Host refused a presentation');
-            if (audit || pickerSave || pickerDiscard || action === 'editor-shortcuts')
+            if (audit || nativeTask || pickerSave || pickerDiscard || action === 'editor-shortcuts')
                 assert(!/\[API REQUEST\]/u.test(log), 'The UI journey submitted a model request');
         }
         return text;
@@ -518,9 +522,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await saveReadbackJourney(journey, readback);
         } else if (taskDetails) {
             await taskDetailsJourney(journey, label => {
-                if (external) return journey.selected(label);
                 read();
-                return showsText(screen, label, true);
+                return selectedInFrame(screen, label);
             });
         } else if (itemIdentities) {
             await itemIdentitiesJourney(journey);
@@ -824,10 +827,22 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await until(text=>text.split('\n').some(line=>line.includes('›')&&line.includes(label)),'read-only entry selected');
             await key('\r','open read-only view');
             if(action==='external-task'){
-                await key('task-pty\r','read explicit task');await until(text=>text.includes('captured-task'),'task identity visible');
-                await key('/agent-alpha\r','search agent');await key('e','show evidence');await key('r','manual refresh');
-                await until(text=>text.includes('captured-task'),'task retained');capture('after');await key('q','return to editor');
-                assert.deepEqual(fs.readFileSync(taskEvidence.path),taskEvidence.bytes);
+                const elapsed = t('task.overview.elapsed', language, { value: '2.0s' });
+                const lifecycleFile = snapshot(taskEvidence.path);
+                await key('task-pty\r', 'read explicit task');
+                await until(text => text.includes('captured-task') && text.includes(elapsed), 'task and total time visible');
+                await key('/agent-alpha\r', 'search subagents');
+                await key('e', 'open the selected subagent sources');
+                await until(text => text.includes(t('task.sources.agent_title', language)) && text.includes('task_store'),
+                    'the subagent sources show the original record');
+                await key('r', 'refresh while viewing sources');
+                await until(text => text.includes(t('task.sources.agent_title', language)) && text.includes('agent-alpha'),
+                    'refresh retained the subagent sources');
+                capture('after');
+                await key('e', 'return to the task overview');
+                await until(text => text.includes(elapsed), 'read-only overview restored');
+                await key('q', 'return to editor');
+                assert.deepEqual(snapshot(taskEvidence.path), lifecycleFile);
             } else {
                 await until(text=>text.includes('Local status'),'local status boundary visible');
                 const installationGroup = '─ ' + t('package.ui.installation_actions', 'en') + ' ─';
@@ -915,7 +930,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         } else if(nativeTask){
             const selected = () => {
                 read();
-                return screen.buffer.map(line => line.map(cell => cell.bold ? cell.data : ' ').join('').trim()).join('\n');
+                return screen.buffer.filter(line => line.some(cell => cell.data === '›'))
+                    .map(line => line.map(cell => cell.data).join('').trim()).join('\n');
             };
             const clickText = async (text: string) => {
                 read();
@@ -928,7 +944,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 }
                 assert.fail('No visible report row contains ' + text);
             };
-            await taskInputJourney(config, { key, read, until, selected, capture, clickText,
+            await taskInputJourney(config, { key, read, until, selected, capture, clickText, resize: journey.resize,
                 reads: () => records().filter(row => row.operation === 'task_details' && row.phase === 'complete').length,
                 readRequests: () => journey.requestCount('task_details') }, compactTask);
         } else if(action==='colors') {

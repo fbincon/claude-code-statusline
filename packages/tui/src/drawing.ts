@@ -37,7 +37,7 @@ function drawTabs(canvas: Canvas, language: State['language'], active: (typeof E
     }
 }
 
-export function frame(state: State, columns: number, rows: number): Frame {
+export function frame(state: State, columns: number, rows: number, readingTask = false): Frame {
     const canvas = new Canvas(columns, rows);
     const e = state.editor;
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, state.language, params);
@@ -104,7 +104,7 @@ export function frame(state: State, columns: number, rows: number): Frame {
     if (!reportPage) state.ensureSelection();
     canvas.put(0, 0, [heading(editorTitle())]);
     canvas.panel(panel, contentTitle(state, panel.innerWidth - 4));
-    const summary = drawPage(canvas, state, size, panel);
+    const summary = drawPage(canvas, state, size, panel, readingTask);
     const pickerNotice = !state.input && !e.detail && !e.changeReview ? e.picker?.notice : null;
     const settingScope = !state.input && !e.detail && e.inDraftView && e.page === 'settings'
         ? settingNotice(state.selectedRow(), state.language, canvas.columns) : '';

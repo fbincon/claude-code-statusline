@@ -344,10 +344,18 @@ try {
                 const portable = JSON.parse(fs.readFileSync(portablePath, 'utf8'));
                 portable.draft.host.padding = 2;
                 fs.writeFileSync(portablePath, JSON.stringify(portable));
-                await selectSetting('task-details');await key('\r',t('task.title',language));capture('task-identity');
-                await key('capture-session');await key('\r','captured-task');capture('task-summary');
-                await key('/agent-alpha\r');await key('e');await key('\x1b[F');capture('task-evidence');
-                await key('r');await key('q');
+                await selectSetting('task-details');
+                await key('\r', t('task.viewer.session_required', language));
+                capture('task-identity');
+                await key('capture-session');
+                await key('\r', t('task.overview.elapsed', language, { value: '2.0s' }));
+                capture('task-summary');
+                await key('/agent-alpha\r', 'agent-alpha');
+                await key('e', t('task.sources.agent_title', language));
+                capture('task-evidence');
+                await key('r');
+                await key('e', t('task.overview.elapsed', language, { value: '2.0s' }));
+                await key('q');
                 await selectSetting('package-management');await key('\r',t('package.ui.title',language));capture('package-local');
                 await key('\x1b[F');capture('package-local-details');await key('q');
                 await selectSetting('import-file');
@@ -388,7 +396,9 @@ try {
             if(values.extended){
                 await pty.close();
                 pty=openPty(config,columns,rows,installed.env,language,{executable:installed.node,args:[installed.entry,'--language',language,'task','view','--session-id','capture-session'],cwd:installed.temporary});
-                await pty.wait(text=>text.includes('captured-task')&&text.includes(`\x1b[${rows};1H`));capture('task-standalone');
+                await pty.wait(text => text.includes('captured-task') &&
+                    text.includes(t('task.overview.elapsed', language, { value: '2.0s' })) && text.includes(`\x1b[${rows};1H`));
+                capture('task-standalone');
                 pty.send('q');await pty.exited();assert.equal(pty.child.exitCode,0);assert.deepEqual(pty.attributes(),pty.before);
                 assert.deepEqual(fs.readFileSync(taskEvidence.path),taskEvidence.bytes);
             }

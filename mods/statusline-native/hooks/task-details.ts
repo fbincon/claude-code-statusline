@@ -1,12 +1,12 @@
-import { taskControls, taskNotice } from '../ui/task-controls.ts';
+import { taskControls, taskNotice, taskReadingFocus, type TaskControlState } from '../ui/task-controls.ts';
 import {
   taskViewer, taskViewerView, taskViewerKey, replaceTaskField, receiveTask, taskReadFailure,
-  taskIdentityHelp, taskIsActive, sameTaskRows, type TaskRow, type TaskViewer,
+  taskIdentityHelp, taskIdentitySummary, taskIsActive, sameTaskRows, type TaskRow, type TaskViewer,
 } from '../lib/editor/task-viewer.ts';
 import { isUnsupportedShortcut } from '../lib/editor/shortcut-map.ts';
 import { IDLE_REFRESH_MS, MAX_REFRESH_BACKOFF_MS } from '../lib/editor/refresh-policy.ts';
 import type { On, EngineInterface, PluginOptions, Timer } from 'claude-code';
-import { clip, displayWidth } from '../ui/layout.ts';
+import { displayWidth } from '../ui/layout.ts';
 import { recoveryButton, styles } from '../ui/theme.ts';
 import { withinBudget, frameElements, frameTree, CapacityError } from '../ui/frame.ts';
 import { parseBatch } from '../lib/client/messages.ts';
@@ -39,6 +39,7 @@ interface TaskPaneRead {
 interface TaskProjection {
   width: number;
   rows: number;
+  identity: string;
   lines: readonly TaskRow[];
 }
 interface TaskHostAgents {
@@ -59,6 +60,8 @@ export interface TaskPaneState extends TaskViewer {
   form: number;
   fromClient: boolean;
   focusDenied: boolean;
+  readingSize: { width: number; height: number };
+  controlsPage: number;
   clientFault: boolean;
   chain: Promise<void>;
   projection: TaskProjection | null;
@@ -74,7 +77,8 @@ export interface TaskPaneState extends TaskViewer {
 export function taskPaneState(): TaskPaneState {
   return {
     ...taskViewer(), input: null, closed: true, paused: false, owned: false, epoch: 0, ack: 0,
-    frameGeneration: 0, form: 0, fromClient: false, focusDenied: false, clientFault: false,
+    frameGeneration: 0, form: 0, fromClient: false, focusDenied: false,
+    readingSize: { width: 88, height: 24 }, controlsPage: 0, clientFault: false,
     chain: Promise.resolve(), projection: null, timer: null, closing: null, reading: null, queuedRead: null,
     refreshGeneration: 0, refreshSoon: false, retryDelay: 0, hostAgents: null,
   };
@@ -285,7 +289,6 @@ async function refreshTaskDetails($: EngineInterface, options: PluginOptions, st
   const current = () => currentTaskRead(state, request) &&
     (!automatic || refreshGeneration === state.refreshGeneration && canFollowTask(state));
   let before: string | null = null;
-  let notice = '';
   let failed = false;
   const isShown = async () => {
     const presence = await taskPanePresence($);
@@ -329,7 +332,6 @@ async function refreshTaskDetails($: EngineInterface, options: PluginOptions, st
     if (automatic) {
       if (!await isShown() || !current()) return;
       before = taskReportSignature(state);
-      notice = taskPaneNotice(state);
     }
     if ('error' in read) throw read.error;
     receiveTask(state, read.result);
@@ -348,7 +350,7 @@ async function refreshTaskDetails($: EngineInterface, options: PluginOptions, st
         $.ui.invalidate('ui.render');
       } else if (before !== null && before !== taskReportSignature(state)) {
         const frame = state.projection;
-        if (frame && (frame.rows === 1 && taskNotice(notice, frame.width) !== taskNotice(taskPaneNotice(state), frame.width) ||
+        if (frame && (frame.identity !== taskIdentitySummary(state, frame.width) ||
           !sameTaskRows(frame.lines, projectTaskRows(state, frame.width, frame.rows)))) $.ui.invalidate('ui.render');
       }
     } else if (!automatic && state.epoch === request.epoch) {
@@ -362,21 +364,61 @@ async function refreshTaskDetails($: EngineInterface, options: PluginOptions, st
   }
 }
 
-function taskPaneNotice(state: TaskPaneState): string {
-  const notice = state.error ?? state.warning;
+function taskPaneNotice(state: TaskPaneState, form = false): string {
+  const notice = (form ? state.inputError : state.error) ?? state.warning;
   return notice ? renderMessage(notice, state.language) : '';
 }
 
 function projectTaskRows(state: TaskPaneState, width: number, rows: number): ReadonlyArray<TaskRow> {
-  return taskViewerView(state, width, rows).map(row => row.key === 'error' || row.key === 'warning'
+  return taskViewerView(state, width, rows, true).map(row => row.key === 'error' || row.key === 'warning' || row.key.startsWith('sources-error:')
     ? { ...row, text: taskNotice(row.text, width) } : row);
+}
+
+function taskControlState(state: TaskPaneState): TaskControlState {
+  const filtered = Boolean(state.query || state.status);
+  const row = state.rows.find(item => item.key === state.selected);
+  const fold = !state.evidence && !filtered && row?.foldable && row.agent
+    ? state.collapsed.includes(row.agent) ? 'unfold' : 'fold'
+    : null;
+  return { hasAgents: Boolean(state.report?.agents.length), paused: !!state.paused, evidence: state.evidence, filtered, fold };
+}
+
+function taskPaneReadingFocus(state: TaskPaneState): string {
+  const { width, height } = state.readingSize;
+  if (width < TASK_MIN_COLUMNS || height < TASK_MIN_ROWS) return width >= 10 ? 'task-identity' : 'task-close';
+  return taskReadingFocus(state.language, width, taskControlState(state));
+}
+
+function taskPaneTitle(state: TaskPaneState, width: number, height: number, reduced: boolean, offerFocus: boolean): string {
+  width = Math.min(512, width);
+  const tr = (key: string) => t(key, state.language);
+  const title = tr('task.title');
+  const status = tr(state.busy ? 'profiles.loading' : state.input || !state.session
+    ? 'ui.refresh.read_only' : state.paused ? 'ui.refresh.paused' : 'ui.refresh.auto');
+  const separator = ' · ';
+  if (state.input) return taskNotice(displayWidth(title + separator + status) <= width ? title + separator + status : status, width);
+  const mode = t(state.prompt === null ? 'task.viewer.following' : 'task.viewer.fixed', state.language, { value: '' }).trim();
+  const focus = offerFocus ? tr('task.controls.focus') : '';
+  const fitsTail = (tail: string) => displayWidth(mode + separator + tail) + 2 <= width;
+  const fullTail = focus ? status + separator + focus : status;
+  const tail = fitsTail(fullTail) ? fullTail : focus
+    ? fitsTail(focus) ? focus : 'Ctrl+X, Tab'
+    : state.busy ? '…' : state.paused ? 'Ⅱ' : '↻';
+  const identity = taskIdentitySummary(state, Math.max(1, width - displayWidth(separator + tail)));
+  let caption = [identity, tail].filter(Boolean).join(separator);
+  if (displayWidth(title + separator + caption) <= width) caption = title + separator + caption;
+  if (reduced) {
+    const reduction = t('native.capacity.reduced', state.language, { columns: width, rows: height });
+    if (displayWidth(caption + separator + reduction) <= width) caption += separator + reduction;
+  }
+  return taskNotice(caption, width);
 }
 
 type TaskField = NonNullable<TaskViewer['input']>;
 const fieldInfo = {
   session: { label: 'task.viewer.session_required', buffer: 'sessionInput' },
   prompt: { label: 'task.viewer.prompt_optional', buffer: 'promptInput' },
-  search: { label: 'ui.hints.search', buffer: 'searchInput' },
+  search: { label: 'task.controls.search_agents', buffer: 'searchInput' },
 } as const;
 const taskAliases = new Map([['g', '/'], ['n', 'down'], ['p', 'up'], ['z', 'enter']]);
 function fieldKey(field: TaskField) { return 'task-field-' + field; }
@@ -395,17 +437,27 @@ async function handleTaskKey($: EngineInterface, options: PluginOptions, state: 
   if (state.closed || isUnsupportedShortcut(event)) return;
   const previous = state.input;
   const wasPaused = state.paused;
-  const name = !previous && !event.ctrl && !event.meta && !event.text
-    ? taskAliases.get(event.key.toLowerCase()) ?? event.key : event.key;
-  const action = taskViewerKey(state, {...event, key: name});
+  const wasFiltered = Boolean(state.query || state.status);
+  const command = !previous && !event.ctrl && !event.meta && !event.text && !event.paste && !event.overflow
+    ? event.key.toLowerCase() : '';
+  if (command === 'm') {
+    state.controlsPage++;
+    $.ui.invalidate('ui.render');
+    return;
+  }
+  const key = command === 'c' && wasFiltered
+    ? { key: 'u', ctrl: true } : { ...event, key: taskAliases.get(command) ?? event.key };
+  const action = taskViewerKey(state, key);
   if (action === 'close') { await closeTaskPane($, state); return; }
   const generation = state.generation;
   const changed = state.input !== previous;
+  const clearedFilter = wasFiltered && !state.query && !state.status;
   if (changed) {
     state.form++;
     state.fromClient = !!state.input && fromClient;
     state.focusDenied = false;
   }
+  if (changed || clearedFilter) state.controlsPage = 0;
   if (state.input && changed) hideTaskProjection(state);
   if (wasPaused !== state.paused) suspendTaskRefresh(state);
   $.ui.invalidate('ui.render');
@@ -416,7 +468,8 @@ async function handleTaskKey($: EngineInterface, options: PluginOptions, state: 
     await $.ui.open({id:TASK_PANE,title:t('task.title',state.language),focus:true,closeOnEscape:true,rows:24,columns:88});
     if (generation !== state.generation || state.closed) return;
   }
-  if (changed) await focusTaskField($, state, state.input ? fieldKey(state.input) : 'task-search');
+  if (changed || clearedFilter && !fromClient)
+    await focusTaskField($, state, state.input ? fieldKey(state.input) : taskPaneReadingFocus(state));
   followTask($, options, state);
   if (read && !fromClient) await read;
 }
@@ -479,13 +532,13 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
       return {};
     }
     const batch=parseBatch(e.data);
-    if(!batch){state.error=localizedText('task.input_unavailable');$.ui.invalidate('ui.render');return {};}
+    if(!batch){state.warning=localizedText('task.input_unavailable');$.ui.invalidate('ui.render');return {};}
     const run=state.chain.then(async()=>{
       if(batch.epoch!==state.epoch||state.closed)return {};
       for(const message of batch.events){
         if (batch.epoch !== state.epoch || state.closed || state.clientFault) break;
         if(message.seq<=state.ack)continue;
-        if(message.seq!==state.ack+1){state.error=localizedText('task.input_unavailable');break;}
+        if(message.seq!==state.ack+1){state.warning=localizedText('task.input_unavailable');break;}
         state.ack=message.seq;
         // Once an actual host text field opens it exclusively owns new input;
         // a late batch from the unmounted reading region cannot edit the field.
@@ -505,37 +558,46 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
     const textLine=(value:string,width:number)=>Text({...styles.text,wrap:'truncate',children:[taskNotice(value,width)]});
     const needsFocus=!e.props.isFocused||state.focusDenied;
     let width=widthLimit,height=heightLimit;
-    const title = (reduced = false, offerFocus = false) => {
-      const status = tr(state.busy ? 'profiles.loading' : state.input || !state.session
-        ? 'ui.refresh.read_only' : state.paused ? 'ui.refresh.paused' : 'ui.refresh.auto');
-      let caption = tr('task.title') + ' · ' + status;
-      if (displayWidth(caption) > width) caption = status;
-      if (reduced) {
-        const reduction = t('native.capacity.reduced', state.language, { columns: width, rows: height });
-        if (displayWidth(caption + ' · ' + reduction) <= width) caption += ' · ' + reduction;
-      }
-      if (offerFocus && displayWidth(caption) + 5 < width) caption += ' · ' + tr('task.controls.focus');
-      return Text({ ...styles.accent, bold: true, wrap: 'truncate', children: [clip(caption, width)] });
-    };
-    const notice = taskPaneNotice(state);
+    const title = (reduced = false, offerFocus = false) => Text({
+      ...styles.accent, bold: true, wrap: 'truncate', children: [taskPaneTitle(state, width, height, reduced, offerFocus)],
+    });
     const fallback = () => {
       hideTaskProjection(state);
       const edit = !!state.input;
-      const retry = Button({ ...recoveryButton, key: 'task-retry-client', hotkey: 'r', label: tr('native.hooks.register.retry_client'),
-        onPress: () => {
-          if (!active() || !state.clientFault) return;
-          state.clientFault = false;
-          state.epoch++;
-          state.ack = 0;
-          state.focusDenied = false;
-          $.ui.invalidate('ui.render');
-        },
-      });
-      const pane = Box({flexDirection:'column',children:[
-        textLine(state.clientFault ? tr('native.capacity.failed') : notice || tr('task.fallback'),width),
-        state.clientFault ? retry : Button({...recoveryButton,key:edit?'task-cancel':'task-identity',hotkey:edit?'c':'s',
-          label:tr(edit?'profiles.cancel':'task.controls.identity'),onPress:()=>active()&&handleTaskKey($,options,state,edit?{key:'g',ctrl:true}:{key:'s'})}),
-        Button({...recoveryButton,key:'task-close',label:tr('task.close'),hotkey:'q',onPress:()=>active()&&closeTaskPane($,state)}),
+      const retry = state.clientFault;
+      const key = retry ? 'task-retry-client' : edit ? 'task-cancel' : 'task-identity';
+      const action = tr(retry ? 'native.hooks.register.retry_client' : edit ? 'profiles.cancel' : 'task.controls.identity');
+      const close = tr('task.close');
+      const fullLabels = displayWidth(action + close) + 7 <= width;
+      const showAction = width >= 10;
+      state.readingSize = { width, height: Math.min(height, TASK_MIN_ROWS - 1) };
+      const buttons = [
+        ...(showAction ? [Button({
+          ...recoveryButton, plain: true, key, hotkey: retry ? 'r' : edit ? 'c' : 's',
+          label: fullLabels ? action : retry ? '↻' : edit ? '←' : 'ID',
+          onPress: () => {
+            if (!active()) return;
+            if (!retry) return handleTaskKey($, options, state, edit ? { key: 'g', ctrl: true } : { key: 's' });
+            if (!state.clientFault) return;
+            state.clientFault = false;
+            state.epoch++;
+            state.ack = 0;
+            state.focusDenied = false;
+            $.ui.invalidate('ui.render');
+          },
+        })] : []),
+        Button({
+          ...recoveryButton, plain: true, key: 'task-close', ...(width >= 4 ? { hotkey: 'q' } : {}),
+          label: fullLabels || !showAction && displayWidth(close) + 3 <= width ? close : '×',
+          onPress: () => active() && closeTaskPane($, state),
+        }),
+      ];
+      const reason = tr(retry || widthLimit >= TASK_MIN_COLUMNS && heightLimit >= TASK_MIN_ROWS
+        ? 'native.capacity.failed' : 'task.controls.too_small');
+      const notice = retry ? '' : taskPaneNotice(state, edit);
+      const captions = [...new Set([reason, notice].filter(Boolean))].slice(0, height - 1);
+      const pane = Box({width,flexDirection:'column',children:[
+        ...captions.map(value => textLine(value, width)), Box({flexDirection:'row',columnGap:1,children:buttons}),
       ]});
       if (!withinBudget(pane)) throw new CapacityError();
       return pane;
@@ -544,13 +606,15 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
     if (state.input) {
       hideTaskProjection(state);
       const fields: TaskField[] = state.input === 'search' ? ['search'] : ['session','prompt'];
+      if (height < fields.length + 1) return fallback();
+      state.readingSize = { width, height };
       const inputs=fields.map(field=>{
         const replace=(value:string)=>{
           if(!active() || !state.input)return false;
-          const wasDenied=state.focusDenied, previousError=state.error;
+          const wasDenied=state.focusDenied, previousError=state.inputError;
           state.focusDenied=false;
           const ok=replaceTaskField(state,field,value);
-          if(previousError!==state.error || wasDenied)$.ui.invalidate('ui.render');
+          if(previousError!==state.inputError || wasDenied)$.ui.invalidate('ui.render');
           return ok;
         };
         return Input({key:fieldKey(field),label:tr(fieldInfo[field].label),value:state[fieldInfo[field].buffer].value,
@@ -559,45 +623,59 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
       });
       const cancel=Button({...recoveryButton,key:'task-cancel',label:tr('profiles.cancel'),onPress:()=>active()&&handleTaskKey($,options,state,{key:'g',ctrl:true})});
       const note=needsFocus?tr('task.controls.focus_field'):tr('task.controls.field_help');
-      let instructions = textLine(note,width);
+      const error = state.inputError ? renderMessage(state.inputError, state.language) : '';
+      const banner = error || note;
+      const extra = height - fields.length - 1;
+      let instructions = error
+        ? Text({...styles.error,wrap:'truncate',children:[taskNotice(error,width)]})
+        : textLine(note,width);
       if (state.fromClient) {
         // Keep the clicked instance across the transfer. If the host declines
         // focus, ordinary keys stay in that region until the person chooses
         // the actual field. The native Input alone owns text and paste.
         const {elements,frame}=frameElements();
-        elements.Text({...styles.muted,wrap:'truncate',children:[clip(note,width)]});
+        elements.Text({...(error ? styles.error : styles.muted),wrap:'truncate',children:[taskNotice(banner,width)]});
         const props={epoch:state.epoch,ack:state.ack,generation:++state.frameGeneration,columns:width,rows:1,
           displayColumns:width,displayRows:1,language:state.language,busy:true,frame};
         if (!withinBudget(props) || !withinBudget(frameTree(frame))) return fallback();
         instructions=Client({key:'task-client-'+state.epoch,module:'../ui/client/surface.ts',width,height:1,props});
       }
-      const identityHelp = state.input !== 'search' ? taskIdentityHelp(state.language, width).slice(0, Math.max(0, height - 6)) : [];
-      const pane = Box({width,flexDirection:'column',children:[title(),instructions,...inputs,cancel,
-        ...identityHelp.map(value => textLine(value, width)),
-        ...(notice?[textLine(notice,width)]:[])]});
+      const formHelp = [
+        ...(state.warning ? [renderMessage(state.warning, state.language)] : []),
+        ...(state.input !== 'search' ? taskIdentityHelp(state.language, width) : []),
+      ].slice(0, Math.max(0, extra - 2));
+      const pane = Box({width,flexDirection:'column',children:[
+        ...(extra >= 2 ? [title()] : []), ...(extra >= 1 ? [instructions] : []), ...inputs, cancel,
+        ...formHelp.map(value => textLine(value, width)),
+      ]});
       return withinBudget(pane) ? pane : fallback();
     }
     for(;;) {
       if(width<TASK_MIN_COLUMNS||height<TASK_MIN_ROWS)return fallback();
-      const reportRows=height-3;
+      const reportRows=height-2;
       const lines = projectTaskRows(state, width, reportRows);
       try {
         const {elements,frame}=frameElements();
         elements.Box({width,flexDirection:'column',children:lines.map(row=>elements.Text({
-          ...styles.text,bold:row.selected || row.heading,wrap:'truncate',children:[row.text],
+          ...(row.selected ? styles.selected : row.alert ? styles.error : row.heading ? styles.accent : row.muted ? styles.muted : styles.text),
+          bold:row.selected || row.heading,wrap:'truncate',children:[row.text],
         }))});
         const reduced=width<widthLimit||height<heightLimit;
-        const buttons=taskControls(ui,state.language,width,!!state.paused,(name)=>{if(active()&&!state.input&&!state.clientFault)return handleTaskKey($,options,state,{key:name});});
+        const controls = taskControlState(state);
+        const toolbar=taskControls(ui,state.language,width,controls,state.controlsPage,
+          name=>{if(active()&&!state.input&&!state.clientFault)return handleTaskKey($,options,state,{key:name});});
         const props={epoch:state.epoch,ack:state.ack,generation:++state.frameGeneration,
           columns:width,rows:reportRows,displayColumns:width,displayRows:reportRows,language:state.language,busy:false,frame};
         if(!withinBudget(props)||!withinBudget(frameTree(frame)))throw new CapacityError();
         const pane=Box({width,height,flexDirection:'column',children:[
-          reportRows === 1 && notice ? textLine(notice, width) : title(reduced, needsFocus),
+          title(reduced, needsFocus),
           Client({key:'task-client-'+state.epoch,module:'../ui/client/surface.ts',width,height:reportRows,props}),
-          ...buttons,
+          toolbar.element,
         ]});
         if (withinBudget(pane)) {
-          state.projection = { width, rows: reportRows, lines };
+          state.controlsPage = toolbar.index;
+          state.readingSize = { width, height };
+          state.projection = { width, rows: reportRows, identity: taskIdentitySummary(state, width), lines };
           followTask($, options, state);
           return pane;
         }

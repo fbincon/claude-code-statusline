@@ -27,6 +27,7 @@ import type { DescribeResult, ReadResult, PreviewResult, Scope } from '@fbincon/
 import type { Key } from '@fbincon/statusline-core/terminal/key';
 import { canvasSize, dimensions, usesReportRows } from './layout.js';
 import { externalTaskRows } from './report-refresh.js';
+import { taskHelpKey } from './drawing/shortcuts.js';
 import { isUnsupportedShortcut, type ShortcutContext } from '@fbincon/statusline-core/editor/shortcut-map';
 import { shortcutPanelFits, type ShortcutEffect } from '@fbincon/statusline-core/editor/shortcut-settings';
 export type Effect = 'changes' | 'reuse' | 'packages' | 'tasks' | 'diagnoseFile' | 'save' | 'reconcile' | 'cancel' | 'interrupt' | 'language' | 'transfer' | 'explain' | 'profiles' | 'sources' | ShortcutEffect | null;
@@ -67,6 +68,7 @@ export class State {
     } = {};
     pendingLanguage: Language | null = null;
     private readonly pageSettings: Partial<Record<Page, string>> = { settings: 'colors', layout: 'layout-mode' };
+    private lastTaskIdentity: { session: string; prompt: string | null } | null = null;
     constructor(description: DescribeResult, current: ReadResult, public language: Language = 'en') { this.editor = new Editor(description, current, 'terminal'); }
     get scope(): Scope { return this.editor.page === 'subagents' ? 'subagent' : 'main'; }
     get form(): boolean { return !!this.editor.detail || ['settings', 'layout'].includes(this.editor.page); }
@@ -233,7 +235,7 @@ export class State {
         if (e.saveState === 'unknown' && command && ctrl && k.toLowerCase() === 'k') return 'reconcile';
         if (e.saveState === 'pending') return null;
         if (!size.available && !cancel && !(e.shortcuts.panel && shortcutPanelFits(columns, rows))) return null;
-        if (event.overflow && !e.diagnosis?.input) { this.notice(text('input.overflow')); return null; }
+        if (event.overflow && !e.diagnosis?.input && !e.taskViewer) { this.notice(text('input.overflow')); return null; }
         if (e.shortcuts.panel) {
             const viewport = canvasSize(columns, rows);
             return e.shortcuts.key(event, this.language, viewport.columns, viewport.rows, event.shift);
@@ -263,9 +265,14 @@ export class State {
         }
         if (e.packageLocked) { this.notice(text('package.ui.editor_locked')); return cancel ? this.requestExit() : null; }
         if (e.taskViewer) {
-            if (!e.taskViewer.input && usesReportRows(event))
-                externalTaskRows(e.taskViewer, size.report.innerWidth, size.report.innerHeight - 1);
-            const effect = taskViewerKey(e.taskViewer, event, e.shortcuts);
+            const view = e.taskViewer;
+            if (taskHelpKey(view, event)) return null;
+            const confirmingIdentity = view.input === 'session' || view.input === 'prompt';
+            if (!view.input && usesReportRows(event))
+                externalTaskRows(view, size.report.innerWidth, size.report.innerHeight - 1);
+            const effect = taskViewerKey(view, event, e.shortcuts);
+            if (effect === 'read' && confirmingIdentity)
+                this.lastTaskIdentity = { session: view.session, prompt: view.prompt };
             if (effect === 'close') e.taskViewer = null;
             return effect === 'read' ? 'tasks' : null;
         }
@@ -494,7 +501,15 @@ export class State {
             if(row.key==='change-history'){openChanges(e);return null;}
             if(row.key==='reuse-style'||row.key==='reuse-groups'){openReuse(e,row.key==='reuse-style'?'style':'groups');return null;}
             if(row.key==='package-management'){e.packages=packageManager();return 'packages';}
-            if(row.key==='task-details'){e.taskViewer=taskViewer('',null,this.language);return null;}
+            if (row.key === 'task-details') {
+                const view = taskViewer('', null, this.language);
+                if (this.lastTaskIdentity) {
+                    view.sessionInput = textInput(this.lastTaskIdentity.session);
+                    view.promptInput = textInput(this.lastTaskIdentity.prompt ?? '');
+                }
+                e.taskViewer = view;
+                return null;
+            }
             if(row.key==='diagnose-file'){openDiagnosis(e);return null;}
             if(openColors(e,row.key))return null;
             if (row.key === CHOOSE_ICON) { if (openIconPicker(e)) this.notice(''); return null; }

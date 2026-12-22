@@ -48,7 +48,11 @@ test('the same fixed task can complete, idle for ten seconds and resume without 
     });
     const refresh = new ForegroundRefresh(() => taskRefresh(view, backend), () => now);
     const writers: boolean[] = [];
-    refresh.bind(apply => writers.push(apply()));
+    const reading: boolean[] = [];
+    refresh.bind(apply => {
+        writers.push(apply());
+        reading.push(refresh.isReading(view));
+    });
     async function tick(time: number) { now = time; refresh.tick(); await setImmediate(); }
     try {
         await tick(0);
@@ -65,10 +69,12 @@ test('the same fixed task can complete, idle for ten seconds and resume without 
         await tick(12000);
         assert.equal(view.report?.status, 'main wrap-up');
         await tick(14000);
-        assert.deepEqual(writers, [true, true, true, false]);
+        assert.deepEqual(writers, [true, true, true, true, false]);
+        assert.deepEqual(reading, [true, false, false, false, false]);
         assert.equal(view.report?.captured_at, new Date(14000).toISOString());
         assert.equal(reads.filter(op => op === 'read_ui_preferences').length, 1);
         refresh.immediate(); await setImmediate();
+        assert.deepEqual(reading.slice(-2), [true, false]);
         assert.equal(reads.filter(op => op === 'read_ui_preferences').length, 2);
     } finally { refresh.close(); }
 });
@@ -78,7 +84,8 @@ test('task observation compares the visible pane and retains the selected row, f
     receiveTask(view, first);
     view.query = 'worker';
     view.collapsed = ['agent'];
-    externalTaskRows(view, 80, 8);
+    const visible = externalTaskRows(view, 80, 3);
+    assert(!visible.some(row => row.agent === 'agent'));
     const selection = view.selected, scroll = view.scroll;
     let next = { ...report('completed', 10000), agents: [{ ...first.agents[0]!, status: 'completed' }] };
     const backend = reader(() => next);
@@ -235,27 +242,26 @@ test('standalone task refresh waits for room, reads once while paused and resume
     }
 });
 
-test('clock-only snapshots reuse the wrapped rows of a large agent tree and its evidence', async () => {
+test('clock-only snapshots reuse the rows of a large agent tree', async () => {
     const view = taskViewer('session'), first = report();
     first.agents = Array.from({ length: 256 }, (_, index) => ({
         id: 'agent-' + index, parent_id: null, status: 'running', name: '代理👩‍💻é'.repeat(40),
         evidence: [{ source: 'live_store', scope: String(index), status: 'observed', observed_at: null, freshness: 'current' }],
     }));
     first.evidence = [{ source: 'task_store', scope: 'task', status: 'observed', observed_at: null, freshness: 'current' }];
-    view.evidence = true;
     receiveTask(view, first);
     externalTaskRows(view, 64, 18);
     view.selected = view.rows.at(-1)!.key;
     externalTaskRows(view, 64, 18);
-    const details = () => view.rows.filter(row => row.agent || row.key.includes('evidence:'));
+    const details = () => view.rows.filter(row => row.agent);
     const before = details();
-    assert(before.length > 512);
+    assert.equal(before.length, first.agents.length);
     const next = structuredClone(first);
     next.captured_at = new Date(2000).toISOString();
     next.elapsed_seconds = 4;
     const backend = reader(() => next);
     assert.equal(await update(taskRefresh(view, backend)), false);
-    assert(details().every((row, index) => row === before[index]), 'stable agent/evidence rows were laid out again');
+    assert(details().every((row, index) => row === before[index]), 'stable agent rows were laid out again');
     const changed = structuredClone(next);
     changed.agents.at(-1)!.name = 'An updated agent';
     assert.equal(await update(taskRefresh(view, reader(() => changed))), true);

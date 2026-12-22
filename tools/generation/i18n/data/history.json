@@ -41476,6 +41476,928 @@
         "terms": []
       },
       "terms": {}
+    },
+    "fb630c2eeb063b9ab9c312496074b20a6898d5ca4c41aac5c12944666f7798f0": {
+      "key": "shortcuts.action.task-evidence",
+      "english": "View sources and times",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "shortcuts.action.task-evidence",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ad0c3bdde376f1318fa44372a4bfae978742b7119f40e4dd2a716dcd13ff542a": {
+      "key": "shortcuts.action.task-filter",
+      "english": "Filter subagents by status",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "shortcuts.action.task-filter",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a588b7dae71b9f1e780b7bab3ff5466db6301a2e2c9324de25ce7f0d5ae3df5f": {
+      "key": "shortcuts.action.task-identity",
+      "english": "Choose session and task",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "shortcuts.action.task-identity",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ebce1193ec3bc0c455bfcca4606adabfab3748cf2ce24dfe160872688f437f78": {
+      "key": "shortcuts.action.task-search",
+      "english": "Search subagent names and IDs",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "shortcuts.action.task-search",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "133a939c83cd72630d1e88959952203a6ccb77bc4cb371b378955c940d05e551": {
+      "key": "task.controls.back",
+      "english": "Back",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.back",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "11573c22b937633616be510427f1d8a2a0ffee768ebacab555001960b25b127f": {
+      "key": "task.controls.choose",
+      "english": "Choose task",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.choose",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "670e8418a4871c105a81e8245cf2cf1b7fd2a12fee9b7d4c3090eab87dbda09d": {
+      "key": "task.controls.clear",
+      "english": "Clear",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.clear",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "da3ae4efcf57e426861b890f3ad4c6c1bee0c1d41048355966f1aa03af1f3589": {
+      "key": "task.controls.evidence",
+      "english": "Sources",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.evidence",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c310581dc124acd0e0f89fcce5178f928ff39cc78196c3380c5bbf7d6325f9b4": {
+      "key": "task.controls.filter",
+      "english": "Filter",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.filter",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e286bf218a822477c2e883cfa807003d3caef72b9adcf2eb2c58c82065a59d29": {
+      "key": "task.controls.filter_agents",
+      "english": "Filter agents",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.filter_agents",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "620b5a424cc5061f816f03be87fb151e9a82d2b7f48b680063d4fc2456cd3489": {
+      "key": "task.controls.focus",
+      "english": "Ctrl+X then Tab to focus",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.focus",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d62371b021b1a791d885fb5eff8521552ca6335069d3912c319fed1c02691212": {
+      "key": "task.controls.identity",
+      "english": "Task",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.identity",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "87dfdf1f627fee9d39948960d3cdd535e3bef492ca3902fdf66568069b7cf37b": {
+      "key": "task.controls.more",
+      "english": "More",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.more",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "318b62b4aef33107fb936d6b377bf22b4dab7a98e588faf7f7bb813a84224133": {
+      "key": "task.controls.read_report",
+      "english": "Read report",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.read_report",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a123d45710b6bd9beb263f9d0abe22de13dee69c1e4a9492f855c0412a8ca0d5": {
+      "key": "task.controls.search",
+      "english": "Search",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.search",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "bf3829aa76ce8409683ea8f579300d6c124d1198136019a4c868756b417a3407": {
+      "key": "task.controls.search_agents",
+      "english": "Find agent",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.search_agents",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2c60ee4a8e0465c106976ddf512e705ee3f2c214eba35ccfcfdf8690a7556d65": {
+      "key": "task.controls.sources",
+      "english": "Sources & times",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.sources",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "434cccd01197c38288ca81d2d6a25796cee6cbdb21a42e0bb3de96295002305f": {
+      "key": "task.controls.too_small",
+      "english": "Enlarge the task pane",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.too_small",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e99ad7f6104a230d84800fcb9c1650e1f3150e555bfeaeb0e68ec6a717e4a7b0": {
+      "key": "task.controls.unfold",
+      "english": "Expand",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.controls.unfold",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d2de98b7929f1d25f7a67fe8dc0502285988334ee366809adfef5a5418a4824e": {
+      "key": "task.overview.active",
+      "english": "Active {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.overview.active",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d8dc815c6be13d6a27e7e1868c158220e3456e2c2efa73d89dca6b95e4cfb1fa": {
+      "key": "task.overview.agents",
+      "english": "Subagents · {count}",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.overview.agents",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "61cb878aa69ab568f7a6830742ee999b0ccd0fa5563e3418b3fd937b68fc4b74": {
+      "key": "task.overview.ambiguous_current_task",
+      "english": "Records point to different tasks. Specify a task ID.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.overview.ambiguous_current_task",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1694190bba18b38a812c10170916213a4534f1909a3847c75a4501cb5bb9da07": {
+      "key": "task.overview.ambiguous_owner",
+      "english": "This ID matches multiple tasks. Check the task ID.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.overview.ambiguous_owner",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7402652134134d00b37ab21b9ff77ed05017e6231d87d7614795c57db5761009": {
+      "key": "task.overview.elapsed",
+      "english": "Total {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.overview.elapsed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2c0d44be0a6c3ec53a28e1bde58b423942bd4bf46103b91059822b164e257f5b": {
+      "key": "task.overview.failures",
+      "english": "Failed · {count}",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.overview.failures",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2b35d20de3cf20a1c84fa7721629c23cf650a528568b8dc1c9737222e4c4a6d3": {
+      "key": "task.overview.incomplete",
+      "english": "partial list",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.overview.incomplete",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d5553c63ab385e81749182d468f22289202532153725f60a1f841fa9ae0d3a80": {
+      "key": "task.overview.missing_active",
+      "english": "Active time unavailable · {reason}",
+      "placeholders": [
+        "reason"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.overview.missing_active",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5dc479d443d57f59da8085a16b6727eaa99acaaa66bee22d3c39a59e97aab67a": {
+      "key": "task.overview.missing_wait",
+      "english": "Active time unavailable · incomplete wait records",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.overview.missing_wait",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e82c7990c03ec4b113d8f2212e9cd99bb43c4b8020f482e248e305655b290b40": {
+      "key": "task.overview.no_current_task",
+      "english": "No current task. Choose a task ID or refresh later.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.overview.no_current_task",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "16fa7ef46dd8e2043f1a07c4c7b3cfe2ef2a3f624675c64c9ba6665b35c47105": {
+      "key": "task.overview.no_duration",
+      "english": "Total time unavailable",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.overview.no_duration",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4aa1bbfbfacadc4d575f19ca8a37c3e7a14993e384660b72c9ebac1e6b2381c5": {
+      "key": "task.overview.no_records",
+      "english": "No task records found. Check the full session ID.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.overview.no_records",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6892fd6e4a30e7cde95ef3bbcb0d2759eb4c8c3a58e06cda22c16c2d137fb4fd": {
+      "key": "task.overview.no_state",
+      "english": "Task state unavailable",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.overview.no_state",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e274be390045e936a3d831cf97a14e178f30018f630d9b5bedeec247c620b589": {
+      "key": "task.overview.old_checklist",
+      "english": "last recorded",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.overview.old_checklist",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "857fb96596d27be0de7c9c9145295c1394e86e92040456537698ff6fde87d163": {
+      "key": "task.overview.previous",
+      "english": "Last recorded · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.overview.previous",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "25e21ff660e2f56bb14a82d830df4b31ee6880b6f507890aa68c807320a490b0": {
+      "key": "task.overview.progress",
+      "english": "Checklist {value} complete",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.overview.progress",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c7f5c96341bc0cd5fd02fd47e0e1e4aaa3e23969328f226c677e94c8daf62546": {
+      "key": "task.overview.retained",
+      "english": "Showing the last report · {time}",
+      "placeholders": [
+        "time"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.overview.retained",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d2fc29ade8c712aee2766342ae7af82cf6863d5c54c5fbb95992ec6901368049": {
+      "key": "task.overview.short_retained",
+      "english": "Showing last report",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.overview.short_retained",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2de07c5467ec2dcc94bc6a06442738830d090b6b8a3a8fcf0de57c9d770c252f": {
+      "key": "task.overview.unconfirmed",
+      "english": "Current state unconfirmed",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.overview.unconfirmed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c10acb4076c5bba6f5d664df3805709d1969ab95c2466684f212a7feadbb2606": {
+      "key": "task.sources.agent_evidence",
+      "english": "Subagent records",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.agent_evidence",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "199aa45a7fce6eebcefa6a19aa65939022863fc98dc658d685e643de7ab83f8a": {
+      "key": "task.sources.agent_id",
+      "english": "Subagent ID · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.sources.agent_id",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9196a182b7cc93f2a7a654e85394b7df9eacb9520c522dd6af033fb632a67bed": {
+      "key": "task.sources.agent_missing",
+      "english": "This subagent is no longer in the current report.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.agent_missing",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9d997f9b85776ed8482400c1d2c2255761154395434ee1d55d506013e72b709e": {
+      "key": "task.sources.agent_name",
+      "english": "Name · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.sources.agent_name",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9748b55d172cb6d47a884dc5f381e5e21f271103d8eaae8b67bdff552a5b6a5b": {
+      "key": "task.sources.agent_parent",
+      "english": "Parent ID · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.sources.agent_parent",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "07cdf5ecdfb85244425bc858c474c73ed7a325bcdff4fd589f7daf54f5809b31": {
+      "key": "task.sources.agent_status",
+      "english": "Recorded state · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.sources.agent_status",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "74ab9517a5b856fe24dcfd8560df563127093927e219755ee9c7da0c6c96778d": {
+      "key": "task.sources.agent_title",
+      "english": "Subagent sources",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.agent_title",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2825434a723e63426fbbdf66bb483a6f55bebe1561eaffd6f7744b1f8350c4a4": {
+      "key": "task.sources.entry",
+      "english": "{name} ({code})",
+      "placeholders": [
+        "code",
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.sources.entry",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "016eb38c0776f32b78eae2e39e6f942f22d5fb46f70f2e3b9cf580051ddc052b": {
+      "key": "task.sources.failed_read",
+      "english": "Latest read failed",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.failed_read",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d9ab267cc83e1ef0ec8a5a3ea5c83e24275354190ec436acf8b9fdebfb4a3e11": {
+      "key": "task.sources.limitations",
+      "english": "Record limitations",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.limitations",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3bbbe45efbbb84beef083e13482af715d91a8cbb417de742b715bdf3d457f648": {
+      "key": "task.sources.name.live_store",
+      "english": "Live session records",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.name.live_store",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d42f62bf16ce0da1288835e3e84b2af99f9cfddeb65e8753f24b2ef74e22772b": {
+      "key": "task.sources.name.native.agent.list",
+      "english": "Subagent list",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.name.native.agent.list",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "713bd54f76340dfc63c671087869f0d59260414444182f8ba85b48aa9697bcdf": {
+      "key": "task.sources.name.native.checklist",
+      "english": "Checklist",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.name.native.checklist",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5d91c2715be164ce381b873d9bbca598220e0d3f227ad87b60232941065668e1": {
+      "key": "task.sources.name.native.prompt",
+      "english": "User request",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.name.native.prompt",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6499a6e24c8f5c180ceb5ac5dd2b5845c8541f35da3bbf80aad1586d6ba09d58": {
+      "key": "task.sources.name.native.turn",
+      "english": "Execution turn",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.name.native.turn",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ef4169f32f2c8e2ea8e0e3b4a7b83ca4ea042595ef54c2eae74950681cbff97d": {
+      "key": "task.sources.name.native_task_timing",
+      "english": "Active time",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.name.native_task_timing",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "122914e8533ea4f3ca6dba6fa7d2e371b7934ede51dfbf7e94d289ceee4c4826": {
+      "key": "task.sources.name.supplied_agent_snapshot",
+      "english": "Subagent names from Claude Code",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.name.supplied_agent_snapshot",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1efc100e004d19d1a67933ae99ec6030c799120cf16c399e401350eec92b4b53": {
+      "key": "task.sources.name.task_store",
+      "english": "Task records",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.name.task_store",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0b681b429863bff70020da4206c0fb3de7ec8e26ac9564d69f1f104d87fe447c": {
+      "key": "task.sources.none",
+      "english": "No source records",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.none",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "758a8dc7b1f9b3314cc29e9b414ce8da6d3e365c7010376145ede8c81f066909": {
+      "key": "task.sources.retained_report",
+      "english": "Last successful report",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.retained_report",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1d1cbd13e7ac9fffe3222976b0bd7c35c7600b1567b910af004a2fdf02a1525f": {
+      "key": "task.sources.scope.agent",
+      "english": "Subagent",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.scope.agent",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b3d6cee61c4065bb9d17200b5001b01b55f31f42c9591c1f4a3c60ca9c08716b": {
+      "key": "task.sources.scope.session",
+      "english": "Session",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.scope.session",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3d803e349e146451714e20680c20fdb3729845353406427e7e28cfbd5ce0a764": {
+      "key": "task.sources.scope.task",
+      "english": "Task",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.scope.task",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6d8f265ed10552c9c39bce494acdb6ebc898566591abefd7f7ecf1b74995df49": {
+      "key": "task.sources.task_evidence",
+      "english": "Task records",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.task_evidence",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0d87363a4ec963551fd5e1c61319ad3880744517d3fa6453ff0abbc5019a5391": {
+      "key": "task.sources.title",
+      "english": "Sources & times",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.sources.title",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "00ee7cd267a65ac09c43de655dbf715b8c3e8e3642bf9fc1c8890b00fbbd0a76": {
+      "key": "task.sources.unknown_reason",
+      "english": "Other limitation ({code})",
+      "placeholders": [
+        "code"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.sources.unknown_reason",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0fc14bd17e7a130f8d68d68f5cae2aa7be4d475952c4d93cc877f9a2f0db3980": {
+      "key": "task.sources.unknown_source",
+      "english": "Unknown source ({code})",
+      "placeholders": [
+        "code"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.sources.unknown_source",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3b7f8edc497d64496d66f214302cf4b6f200fedf13257aaa04ad9665ec70d9cf": {
+      "key": "task.sources.unknown_status",
+      "english": "Unknown state ({code})",
+      "placeholders": [
+        "code"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.sources.unknown_status",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "041c4bb0e8d95ff76af13b490943a7f869506a29cdb0a6dc1bd33dc7db0422f7": {
+      "key": "task.value.ignored",
+      "english": "Local command excluded from timing",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.value.ignored",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3db7e479880259bf20b5b6465e002850cd4857aabdeecbf7b4201afcd0f0d144": {
+      "key": "task.value.preferences_unavailable",
+      "english": "Runtime preferences unavailable",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.value.preferences_unavailable",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fa5571a9ccbff1ae11b344771ad53bff06838c54f4d4e5f4c5710fd6d5d973ab": {
+      "key": "task.value.withdrawn",
+      "english": "Withdrawn",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.value.withdrawn",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9ac869c3fabb33c4ba514b17f406b04e05c4d65e6e0f3b539f6a8d3732a284ca": {
+      "key": "task.viewer.current",
+      "english": "Follow current task",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.current",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b2305b38718498216bdf3f6fa213b5f07fcd0c4a1c0cfd459240a4e8fdf7a50d": {
+      "key": "task.viewer.filter",
+      "english": "Agents · {status} · Search “{query}”",
+      "placeholders": [
+        "query",
+        "status"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.filter",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d2ea218d5ba410371a6256976a140168b8301c714b438eacf4b2fa1431f1867b": {
+      "key": "task.viewer.fixed",
+      "english": "Fixed task {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.fixed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ac9edb7de88e795dfe379bc151841e9bf20bf54fe8829b48a56af9fa76cea8f6": {
+      "key": "task.viewer.following",
+      "english": "Following {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.following",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a72fff89f1179f983c60c8a8fa49bf402a7348e5d22585464dc9d27318223eb1": {
+      "key": "task.viewer.invalid_id",
+      "english": "Enter a session ID and check the optional task ID.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.invalid_id",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a4da1c84933de4872e58c75dd48755181e3626bf350cb2536150c19db3e50a3e": {
+      "key": "task.viewer.no_agents",
+      "english": "No subagents recorded for this task.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.no_agents",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1b4ae0e91d8a27d6aed2c6bbb005dec63698a06097b9a32ef4a5a0f1529e8b56": {
+      "key": "task.viewer.no_matches",
+      "english": "No matching subagents",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.no_matches",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4a084815a675a67a9aee1610faaed52023bc9cfc2f890e32aa502082178a6f75": {
+      "key": "task.viewer.prompt_help",
+      "english": "Leave blank to follow the current task. Enter a task ID to keep viewing that task when a new one starts.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.prompt_help",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "452af0d6bb8c09830000d296d291ee2571874c10011839dce6f67a2ea432d32b": {
+      "key": "task.viewer.reading",
+      "english": "Reading task report…",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.reading",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "86361f0058d0fee7f0d14d02393e614562ebf598367672acb798a5d8cc009c2d": {
+      "key": "task.viewer.session_help",
+      "english": "Copy the full session_id from the Session ID item in your status line or from session metadata.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.session_help",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a10d727a459132e3a59086be3e8e35bd16bf91cad3f6b65e2e94a1f042686955": {
+      "key": "task.viewer.unavailable_sources",
+      "english": "Unavailable · {sources}",
+      "placeholders": [
+        "sources"
+      ],
+      "context": {
+        "version": 1,
+        "description": "task.viewer.unavailable_sources",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {
@@ -42523,6 +43445,13 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "b5eb045b2766e9e00c4919d534e65168e36576d8fed2948a5d9c193b4b9575c3"
+        },
+        {
+          "source": "ce9e17f370eecef942a116200c17d6a30ce3d9e39a269cdb92eb9d5e393e2aea",
+          "translation": "62e435782396528e82bb53bcd2a3797137b44f45b22299c88e53098aad3f0626",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "86f6f3135628fbc954cf4cff8418aae22cba9693284ee263a3175b6f340e670b"
         }
       ],
       "native.hooks.register.changed_elsewhere_discard_and_reload_before_applying": [
@@ -43352,6 +44281,132 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
+        }
+      ],
+      "shortcuts.action.task-evidence": [
+        {
+          "source": "2fe35943d132763d8c5e178bcb4ec2b06fc8582c104ec310c89fb1e8b1fef1db",
+          "translation": "c81aec7bcb25c772ab08b087d371155d9bd299302fd46df8f2d2bcd9dbac2d7c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "784b837ded7394f1394ada64749df55f39542abbfada57c9cff12af20e82c4fc"
+        }
+      ],
+      "shortcuts.action.task-filter": [
+        {
+          "source": "80ff5a7ccf2f2c94511d8b3fea223766436fae51c923438fbf028cf45931d2e3",
+          "translation": "507ed332635bb4495e21d01cce52016b103461d0ff1d2e5dfaa5faa23a9f11ea",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "784b837ded7394f1394ada64749df55f39542abbfada57c9cff12af20e82c4fc"
+        }
+      ],
+      "shortcuts.action.task-identity": [
+        {
+          "source": "85afd7ac2f38589e5b0c5a72cb2fd4ee6d126bf939ddd8c1edbb418f932904a0",
+          "translation": "861b368b05e10e28ccaa3877b492db1958b8d66a8cfa039504dac6ecd0569aa2",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "784b837ded7394f1394ada64749df55f39542abbfada57c9cff12af20e82c4fc"
+        }
+      ],
+      "shortcuts.action.task-search": [
+        {
+          "source": "8c40b0a00867b3fed2bad1f61d68cbd02f95b9b65771c4edad43310e4e63c821",
+          "translation": "f94cd3fedba886b788ef1141a58696ebbc5648f31dcf45cb09d7ce1b65bdfd99",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "784b837ded7394f1394ada64749df55f39542abbfada57c9cff12af20e82c4fc"
+        }
+      ],
+      "task.controls.evidence": [
+        {
+          "source": "683fe9c70187dc2472508ceb5140a847d2ce6904579b2343e737908cf31d9417",
+          "translation": "03867aea70acaf4c5dce37a76cf5a04dab1716d6ff70bf03761c439daa8be984",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.focus": [
+        {
+          "source": "ed7362fe45037eec00ad0e899f4a567004e30cf72fba25295eb1a44d869915a0",
+          "translation": "bac1584e7055e8ec5e041088eb865bb5f2ca6d9135fb53867d62fcdc7d81d708",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.identity": [
+        {
+          "source": "6aa00d2894ba0ae0dc9bcf8772eca1eda0e4a45b188b45cc0d086a4e5c43a847",
+          "translation": "999f23fcd7bec7075e54bb5dea0d9c548bfe7261f95b911ed8e23d2f4188724f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.viewer.current": [
+        {
+          "source": "2550aadd60cf202b6f0fb7c51b99c2799d5a2e2752c8096c924af473506a688d",
+          "translation": "476cc1b956f2fad63e21fd47066f3b0bcfa2ef629e0102d151f066ae514da6a8",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.filter": [
+        {
+          "source": "bcbf5d0a8a34add88d08f87e0bd580a61694fecc0c1c133e71cd5d58e3429149",
+          "translation": "a6425fff88972577f48fb21e616ac43a36ceb216f17b64088c6d42df81254ab8",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.fixed": [
+        {
+          "source": "1fc2ee36ef1d8ec30637faaa5dd747da06f176e47366dfc2dbb39893d32cecbb",
+          "translation": "ae476a2e641931e16a609ed0477d13f5ad8c16202c5378feb36d9fde1bad13f3",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "86f6f3135628fbc954cf4cff8418aae22cba9693284ee263a3175b6f340e670b"
+        }
+      ],
+      "task.viewer.following": [
+        {
+          "source": "55bc310b719897d72e3f3366e639f02015c215a77edd87ab0003f994da0e5e75",
+          "translation": "a93bd2ecedbee5a2235ad71594058730c91b21097a7e1ab6779109690dc95c69",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "86f6f3135628fbc954cf4cff8418aae22cba9693284ee263a3175b6f340e670b"
+        }
+      ],
+      "task.viewer.no_agents": [
+        {
+          "source": "669466ad4d4d4297345aefb650fda5c23b08d0dbaade3a4ca942374de9e3a8f2",
+          "translation": "4b80874e6b03b2d02ee4532cb8dd13f103a3869593e8fc45848b151e84fae1b7",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "b5eb045b2766e9e00c4919d534e65168e36576d8fed2948a5d9c193b4b9575c3"
+        }
+      ],
+      "task.viewer.no_matches": [
+        {
+          "source": "a33d5e0795744c10536aecb84d5798e9133f85e5a0a8ab80b8812297c42e3530",
+          "translation": "38b006752ec7a0a6e18631050994899431708df2707bbc0792315deaf8e3a933",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.unavailable_sources": [
+        {
+          "source": "37091c6b5b6e676cd48a24e6b509df6e1201040ec66056ee09b432f367bd1d42",
+          "translation": "45fb92c8c89e1e2d2a8234dd9fb91ee9ba5712a24bb94bee38febf3d939e324d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "ac3ad31d867c69d2f4b88f1d7fcfba09b58da482830b9c9b51ddbebc64004c01"
         }
       ]
     },
@@ -44840,6 +45895,123 @@
           "validation_version": 1,
           "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
         }
+      ],
+      "shortcuts.action.task-evidence": [
+        {
+          "source": "2fe35943d132763d8c5e178bcb4ec2b06fc8582c104ec310c89fb1e8b1fef1db",
+          "translation": "029c05112e9c9e6731e686e00b2e97a110b280091c22407f1bdab0090db3ea28",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4f0dad7222b2778acf2b0b145a074594faabefe43815fd0ecf04ba8becc376ec"
+        }
+      ],
+      "shortcuts.action.task-filter": [
+        {
+          "source": "80ff5a7ccf2f2c94511d8b3fea223766436fae51c923438fbf028cf45931d2e3",
+          "translation": "be09fb2127ddf5ffe6c6b9d6fdd335a34348b2ce5258dcb715515f887e10f831",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4f0dad7222b2778acf2b0b145a074594faabefe43815fd0ecf04ba8becc376ec"
+        }
+      ],
+      "shortcuts.action.task-identity": [
+        {
+          "source": "85afd7ac2f38589e5b0c5a72cb2fd4ee6d126bf939ddd8c1edbb418f932904a0",
+          "translation": "6b816ea5720fe8da4a9716e6e9bb2ac1fb3e488c122d55dcc645d6da33da98e1",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4f0dad7222b2778acf2b0b145a074594faabefe43815fd0ecf04ba8becc376ec"
+        }
+      ],
+      "shortcuts.action.task-search": [
+        {
+          "source": "8c40b0a00867b3fed2bad1f61d68cbd02f95b9b65771c4edad43310e4e63c821",
+          "translation": "db6a3e1b765a5f5eb939bce4f087a0e822a3cff1fdcc78755eb1574e63a75a5f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4f0dad7222b2778acf2b0b145a074594faabefe43815fd0ecf04ba8becc376ec"
+        }
+      ],
+      "task.controls.evidence": [
+        {
+          "source": "683fe9c70187dc2472508ceb5140a847d2ce6904579b2343e737908cf31d9417",
+          "translation": "628de6dceaa3d43947a715b739963daa376f0adac9f211b34bb5e1bb6b3a50c8",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.focus": [
+        {
+          "source": "ed7362fe45037eec00ad0e899f4a567004e30cf72fba25295eb1a44d869915a0",
+          "translation": "799f7029863f8eb4b2c74f8d257ac9e635cf247e1ecf439519a9c144b45e40d8",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.identity": [
+        {
+          "source": "6aa00d2894ba0ae0dc9bcf8772eca1eda0e4a45b188b45cc0d086a4e5c43a847",
+          "translation": "c865959b00afb5080118f95479248168118f88c1e3db15dcbfbd9145887074c2",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.viewer.current": [
+        {
+          "source": "2550aadd60cf202b6f0fb7c51b99c2799d5a2e2752c8096c924af473506a688d",
+          "translation": "b7c78873da0d0265f0484a2497a54793abc244457293953cd496dca6ab3d14cf",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.filter": [
+        {
+          "source": "bcbf5d0a8a34add88d08f87e0bd580a61694fecc0c1c133e71cd5d58e3429149",
+          "translation": "36d9d0f8bfa71b0e4eef5bd838afa99f6e117421199186ae13886f70594044bd",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.no_agents": [
+        {
+          "source": "669466ad4d4d4297345aefb650fda5c23b08d0dbaade3a4ca942374de9e3a8f2",
+          "translation": "1c14dc05ea5b9de47c52a81c131b4b9fa8cb9615511b3b3bbff0c3ebc1278f72",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.no_matches": [
+        {
+          "source": "a33d5e0795744c10536aecb84d5798e9133f85e5a0a8ab80b8812297c42e3530",
+          "translation": "5f4e2bd05604f13a2b9b32e7ae1e3b09ced582baf2b31f375b027a1fe2e4eda4",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.session_help": [
+        {
+          "source": "5f835a7b3ae70088beed3b89445b90ecb10600f62db693d9d3083137adad317f",
+          "translation": "d566523948a474e147adae278e634a335a6c3b8cfef6ba1b74d99d969e24afbc",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.unavailable_sources": [
+        {
+          "source": "37091c6b5b6e676cd48a24e6b509df6e1201040ec66056ee09b432f367bd1d42",
+          "translation": "631630febdfa4d5e52ad8463581a2b881d3eba9437d2c8a2cdd85f3cb530b5e5",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
       ]
     },
     "ko": {
@@ -46309,6 +47481,123 @@
           "validation_version": 1,
           "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
         }
+      ],
+      "shortcuts.action.task-evidence": [
+        {
+          "source": "2fe35943d132763d8c5e178bcb4ec2b06fc8582c104ec310c89fb1e8b1fef1db",
+          "translation": "2caf13d9adc67c01cd648172571219c983ee70cf8a849053ef9918edc6989731",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4f0dad7222b2778acf2b0b145a074594faabefe43815fd0ecf04ba8becc376ec"
+        }
+      ],
+      "shortcuts.action.task-filter": [
+        {
+          "source": "80ff5a7ccf2f2c94511d8b3fea223766436fae51c923438fbf028cf45931d2e3",
+          "translation": "bc57c35554052a92c0e9cd2fcf8fba46397f4d383c0b808e1853c428d4865518",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4f0dad7222b2778acf2b0b145a074594faabefe43815fd0ecf04ba8becc376ec"
+        }
+      ],
+      "shortcuts.action.task-identity": [
+        {
+          "source": "85afd7ac2f38589e5b0c5a72cb2fd4ee6d126bf939ddd8c1edbb418f932904a0",
+          "translation": "9cfd2cb971e20e25bce0ccb4b1915a6adc6d48aaa065837bbfa241a9dbb0a14e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4f0dad7222b2778acf2b0b145a074594faabefe43815fd0ecf04ba8becc376ec"
+        }
+      ],
+      "shortcuts.action.task-search": [
+        {
+          "source": "8c40b0a00867b3fed2bad1f61d68cbd02f95b9b65771c4edad43310e4e63c821",
+          "translation": "9e00f08b9858299a120dd3b39ba861d8d75581dc8cc6c2c0e13ae443fab5407c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4f0dad7222b2778acf2b0b145a074594faabefe43815fd0ecf04ba8becc376ec"
+        }
+      ],
+      "task.controls.evidence": [
+        {
+          "source": "683fe9c70187dc2472508ceb5140a847d2ce6904579b2343e737908cf31d9417",
+          "translation": "d7794cf130b736a7916042cc14e3a797206fad2daf25ed41a53aacbb091b1bea",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.focus": [
+        {
+          "source": "ed7362fe45037eec00ad0e899f4a567004e30cf72fba25295eb1a44d869915a0",
+          "translation": "e4d077b1a528c4767f4405cb2d6f89f3e50086b70ebb845cd692aaea08a21308",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.identity": [
+        {
+          "source": "6aa00d2894ba0ae0dc9bcf8772eca1eda0e4a45b188b45cc0d086a4e5c43a847",
+          "translation": "59f9257b37b1ece9a799cb21708a29655c4401cc6f860f9304b0346b0bc04146",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.viewer.current": [
+        {
+          "source": "2550aadd60cf202b6f0fb7c51b99c2799d5a2e2752c8096c924af473506a688d",
+          "translation": "f91367b49a4934c09ac4a71d855dc6304aafcad62315eb76c473fa258b9f006e",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.filter": [
+        {
+          "source": "bcbf5d0a8a34add88d08f87e0bd580a61694fecc0c1c133e71cd5d58e3429149",
+          "translation": "bd8d7009b8c2e257438374fb7e3be6567a3b4c3b7d1f20632924f4c154058384",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.no_agents": [
+        {
+          "source": "669466ad4d4d4297345aefb650fda5c23b08d0dbaade3a4ca942374de9e3a8f2",
+          "translation": "63e5cf70c964d8220bbdcfef85648b5bc880831a8af83e44817aeb162737a649",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.no_matches": [
+        {
+          "source": "a33d5e0795744c10536aecb84d5798e9133f85e5a0a8ab80b8812297c42e3530",
+          "translation": "d92540cd2bb7b55729378228832a84b502766e46a4e2973b06307fdc0b64b062",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.session_help": [
+        {
+          "source": "5f835a7b3ae70088beed3b89445b90ecb10600f62db693d9d3083137adad317f",
+          "translation": "6f25410a4bd41e07ff5f712084b7e0aae105f82e37098cbf50f8eb05cc071c60",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.unavailable_sources": [
+        {
+          "source": "37091c6b5b6e676cd48a24e6b509df6e1201040ec66056ee09b432f367bd1d42",
+          "translation": "a85246df60bb1350d0005830e3fb5092c498e4f6343fea576f48f752308c7f88",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
       ]
     },
     "zh-CN": {
@@ -47355,6 +48644,13 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "b5eb045b2766e9e00c4919d534e65168e36576d8fed2948a5d9c193b4b9575c3"
+        },
+        {
+          "source": "ce9e17f370eecef942a116200c17d6a30ce3d9e39a269cdb92eb9d5e393e2aea",
+          "translation": "9147641305bec735c2bffffa469fff78a7d40884e5ef2f1267ee643250b52ad2",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "86f6f3135628fbc954cf4cff8418aae22cba9693284ee263a3175b6f340e670b"
         }
       ],
       "native.hooks.register.changed_elsewhere_discard_and_reload_before_applying": [
@@ -48185,6 +49481,132 @@
           "validation_version": 1,
           "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
         }
+      ],
+      "shortcuts.action.task-evidence": [
+        {
+          "source": "2fe35943d132763d8c5e178bcb4ec2b06fc8582c104ec310c89fb1e8b1fef1db",
+          "translation": "ce6c9efa5677ffa923b0ba73346ac6cd1a5459c0ae75d4b89f0f1c7c3001ea0b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "784b837ded7394f1394ada64749df55f39542abbfada57c9cff12af20e82c4fc"
+        }
+      ],
+      "shortcuts.action.task-filter": [
+        {
+          "source": "80ff5a7ccf2f2c94511d8b3fea223766436fae51c923438fbf028cf45931d2e3",
+          "translation": "3ed6012d1467a56ad9ff07692ed5b28387b616fe73d1547dabf25c859bc48b98",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "784b837ded7394f1394ada64749df55f39542abbfada57c9cff12af20e82c4fc"
+        }
+      ],
+      "shortcuts.action.task-identity": [
+        {
+          "source": "85afd7ac2f38589e5b0c5a72cb2fd4ee6d126bf939ddd8c1edbb418f932904a0",
+          "translation": "bc380c8fe12237442d78acbed2cb4b785c480913b8322e289f1b53d2e7b06a43",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "784b837ded7394f1394ada64749df55f39542abbfada57c9cff12af20e82c4fc"
+        }
+      ],
+      "shortcuts.action.task-search": [
+        {
+          "source": "8c40b0a00867b3fed2bad1f61d68cbd02f95b9b65771c4edad43310e4e63c821",
+          "translation": "97726d03f3acfd7557dd057f5dfff927de056bc952b63cd910f7597d8f18828f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "784b837ded7394f1394ada64749df55f39542abbfada57c9cff12af20e82c4fc"
+        }
+      ],
+      "task.controls.evidence": [
+        {
+          "source": "683fe9c70187dc2472508ceb5140a847d2ce6904579b2343e737908cf31d9417",
+          "translation": "d883c636d3f8913e51a7cbbbd649757dccc142d4b4cc9d9a7cae9c2982826c3b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.focus": [
+        {
+          "source": "ed7362fe45037eec00ad0e899f4a567004e30cf72fba25295eb1a44d869915a0",
+          "translation": "f39eff81cde06c63d3ca145c0ac164e4daf0877938cafbec78a1753cba3ff3e9",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.identity": [
+        {
+          "source": "6aa00d2894ba0ae0dc9bcf8772eca1eda0e4a45b188b45cc0d086a4e5c43a847",
+          "translation": "2a9c9e9976421a9d9726f1a073ac37adf9b384a1294f1673064072734bb36fae",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.viewer.current": [
+        {
+          "source": "2550aadd60cf202b6f0fb7c51b99c2799d5a2e2752c8096c924af473506a688d",
+          "translation": "f7fbd7a4f1264740d7f6fd41cb6ac4e1875e7bcbd2ff9b8d908c70efa5017218",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.filter": [
+        {
+          "source": "bcbf5d0a8a34add88d08f87e0bd580a61694fecc0c1c133e71cd5d58e3429149",
+          "translation": "694210a7eaf765e5f3ff698f3e62897d2edce047615ea730ae531c4c66429003",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.fixed": [
+        {
+          "source": "1fc2ee36ef1d8ec30637faaa5dd747da06f176e47366dfc2dbb39893d32cecbb",
+          "translation": "b1ef822db8bb88697fd9a971baf28fabbb9df8dab0a07f94725870ddf012d9f5",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "86f6f3135628fbc954cf4cff8418aae22cba9693284ee263a3175b6f340e670b"
+        }
+      ],
+      "task.viewer.following": [
+        {
+          "source": "55bc310b719897d72e3f3366e639f02015c215a77edd87ab0003f994da0e5e75",
+          "translation": "b40d1ad28c499e9e07eaf406eca4dfa8012e81721fe86a7e0ce1da133f3e0781",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "86f6f3135628fbc954cf4cff8418aae22cba9693284ee263a3175b6f340e670b"
+        }
+      ],
+      "task.viewer.no_agents": [
+        {
+          "source": "669466ad4d4d4297345aefb650fda5c23b08d0dbaade3a4ca942374de9e3a8f2",
+          "translation": "307ac9321c2e7ee00f2c23b625362b037df58f14d3bf158474810c0043471191",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "b5eb045b2766e9e00c4919d534e65168e36576d8fed2948a5d9c193b4b9575c3"
+        }
+      ],
+      "task.viewer.no_matches": [
+        {
+          "source": "a33d5e0795744c10536aecb84d5798e9133f85e5a0a8ab80b8812297c42e3530",
+          "translation": "24e1529046d067c0714595778087a7f34479e81953dee620c53efee1821f8c96",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.unavailable_sources": [
+        {
+          "source": "37091c6b5b6e676cd48a24e6b509df6e1201040ec66056ee09b432f367bd1d42",
+          "translation": "cca759ac21ea1b5db702ffaf1b5aac358075b02e20c4eaf66996d849e7a97cf9",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "ac3ad31d867c69d2f4b88f1d7fcfba09b58da482830b9c9b51ddbebc64004c01"
+        }
       ]
     },
     "zh-HK": {
@@ -48997,6 +50419,13 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        },
+        {
+          "source": "6aa00d2894ba0ae0dc9bcf8772eca1eda0e4a45b188b45cc0d086a4e5c43a847",
+          "translation": "d95a7404e35be3570ab837696d1c63a32182afc046aa1575c26aa0cae84f981d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "85d47aebe9845a66257c2850a74f1301238f30244a74a5cc82ea20597483a911"
         }
       ],
       "task.limit.ambiguous_parent": [
@@ -50278,6 +51707,114 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
+        }
+      ],
+      "shortcuts.action.task-evidence": [
+        {
+          "source": "2fe35943d132763d8c5e178bcb4ec2b06fc8582c104ec310c89fb1e8b1fef1db",
+          "translation": "4ffec14051d5c411d9a0c01db52dc9e24c948c2cb4453e4493d3185864abee84",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "888006a76b426c12b8eae9124a8c5e4edf55ef1644d50a0f8201d088c149039d"
+        }
+      ],
+      "shortcuts.action.task-filter": [
+        {
+          "source": "80ff5a7ccf2f2c94511d8b3fea223766436fae51c923438fbf028cf45931d2e3",
+          "translation": "b7e0765f05cbff495381342fc305aca0ed75821c06aefadd37747e58c5ece036",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "888006a76b426c12b8eae9124a8c5e4edf55ef1644d50a0f8201d088c149039d"
+        }
+      ],
+      "shortcuts.action.task-identity": [
+        {
+          "source": "85afd7ac2f38589e5b0c5a72cb2fd4ee6d126bf939ddd8c1edbb418f932904a0",
+          "translation": "497fa5c410ca050bdea389973bc713bb0241b713d2d4dc4dc01f9c5844053ae3",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "888006a76b426c12b8eae9124a8c5e4edf55ef1644d50a0f8201d088c149039d"
+        }
+      ],
+      "shortcuts.action.task-search": [
+        {
+          "source": "8c40b0a00867b3fed2bad1f61d68cbd02f95b9b65771c4edad43310e4e63c821",
+          "translation": "eafc35c11b133165c4ea27f82db9287a92ed477c5412f32d9d4322e703718e67",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "888006a76b426c12b8eae9124a8c5e4edf55ef1644d50a0f8201d088c149039d"
+        }
+      ],
+      "task.controls.evidence": [
+        {
+          "source": "683fe9c70187dc2472508ceb5140a847d2ce6904579b2343e737908cf31d9417",
+          "translation": "ffbb85be64ca0dd25556846cc79a5fba52b8980062e7594fa24ca4d620feca2c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.focus": [
+        {
+          "source": "ed7362fe45037eec00ad0e899f4a567004e30cf72fba25295eb1a44d869915a0",
+          "translation": "b10cd6f0b09fb2a8b5501e3426dcc1a0c705837c652f75278b3ed5aa67b2fbb8",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.viewer.current": [
+        {
+          "source": "2550aadd60cf202b6f0fb7c51b99c2799d5a2e2752c8096c924af473506a688d",
+          "translation": "1f25db25ceda282914c9abee8157b66c6db2248b45090005f1ba8fe43da35802",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.filter": [
+        {
+          "source": "bcbf5d0a8a34add88d08f87e0bd580a61694fecc0c1c133e71cd5d58e3429149",
+          "translation": "6e26b5c116507dfeb0afc6018fc5d3815759379e2ec2e023d3e7d24652351a4d",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.no_agents": [
+        {
+          "source": "669466ad4d4d4297345aefb650fda5c23b08d0dbaade3a4ca942374de9e3a8f2",
+          "translation": "63c27e78cf6f7161c34d9d10ca13230b7cb2694da1c1c81d10b47bfb96b80122",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.no_matches": [
+        {
+          "source": "a33d5e0795744c10536aecb84d5798e9133f85e5a0a8ab80b8812297c42e3530",
+          "translation": "e79f4d872d88c5ee83a997e91294863ff10ebd09dc435b6b045cdf7456f6f5dd",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.session_help": [
+        {
+          "source": "5f835a7b3ae70088beed3b89445b90ecb10600f62db693d9d3083137adad317f",
+          "translation": "65d71cf778838bf0dea516f91f32d9239dbd97cda66044c1636fdd3ccdde3055",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.unavailable_sources": [
+        {
+          "source": "37091c6b5b6e676cd48a24e6b509df6e1201040ec66056ee09b432f367bd1d42",
+          "translation": "e59ba3684940d9d3ddd0f0a7aba8f3d920b50894e680cca3e751506332d97807",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
         }
       ]
     },
@@ -51748,6 +53285,123 @@
           "validation_version": 1,
           "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
         }
+      ],
+      "shortcuts.action.task-evidence": [
+        {
+          "source": "2fe35943d132763d8c5e178bcb4ec2b06fc8582c104ec310c89fb1e8b1fef1db",
+          "translation": "4ffec14051d5c411d9a0c01db52dc9e24c948c2cb4453e4493d3185864abee84",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "888006a76b426c12b8eae9124a8c5e4edf55ef1644d50a0f8201d088c149039d"
+        }
+      ],
+      "shortcuts.action.task-filter": [
+        {
+          "source": "80ff5a7ccf2f2c94511d8b3fea223766436fae51c923438fbf028cf45931d2e3",
+          "translation": "b7e0765f05cbff495381342fc305aca0ed75821c06aefadd37747e58c5ece036",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "888006a76b426c12b8eae9124a8c5e4edf55ef1644d50a0f8201d088c149039d"
+        }
+      ],
+      "shortcuts.action.task-identity": [
+        {
+          "source": "85afd7ac2f38589e5b0c5a72cb2fd4ee6d126bf939ddd8c1edbb418f932904a0",
+          "translation": "497fa5c410ca050bdea389973bc713bb0241b713d2d4dc4dc01f9c5844053ae3",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "888006a76b426c12b8eae9124a8c5e4edf55ef1644d50a0f8201d088c149039d"
+        }
+      ],
+      "shortcuts.action.task-search": [
+        {
+          "source": "8c40b0a00867b3fed2bad1f61d68cbd02f95b9b65771c4edad43310e4e63c821",
+          "translation": "eafc35c11b133165c4ea27f82db9287a92ed477c5412f32d9d4322e703718e67",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "888006a76b426c12b8eae9124a8c5e4edf55ef1644d50a0f8201d088c149039d"
+        }
+      ],
+      "task.controls.evidence": [
+        {
+          "source": "683fe9c70187dc2472508ceb5140a847d2ce6904579b2343e737908cf31d9417",
+          "translation": "ffbb85be64ca0dd25556846cc79a5fba52b8980062e7594fa24ca4d620feca2c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.focus": [
+        {
+          "source": "ed7362fe45037eec00ad0e899f4a567004e30cf72fba25295eb1a44d869915a0",
+          "translation": "40f786d22f170ca7c46e47fc2aa33c585fc9ce73ee4ccf2c0852a8d8e0c1d4a1",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.identity": [
+        {
+          "source": "6aa00d2894ba0ae0dc9bcf8772eca1eda0e4a45b188b45cc0d086a4e5c43a847",
+          "translation": "d95a7404e35be3570ab837696d1c63a32182afc046aa1575c26aa0cae84f981d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.viewer.current": [
+        {
+          "source": "2550aadd60cf202b6f0fb7c51b99c2799d5a2e2752c8096c924af473506a688d",
+          "translation": "a74f50d3a608574abee830c31c8f60964261ac40e775ca86c9dbae21aceb7bc0",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.filter": [
+        {
+          "source": "bcbf5d0a8a34add88d08f87e0bd580a61694fecc0c1c133e71cd5d58e3429149",
+          "translation": "6e26b5c116507dfeb0afc6018fc5d3815759379e2ec2e023d3e7d24652351a4d",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.no_agents": [
+        {
+          "source": "669466ad4d4d4297345aefb650fda5c23b08d0dbaade3a4ca942374de9e3a8f2",
+          "translation": "016f5cc072b23fb24e2ca3e755ecb6fc2899d640e72c2b986dbbe880a7389bae",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.no_matches": [
+        {
+          "source": "a33d5e0795744c10536aecb84d5798e9133f85e5a0a8ab80b8812297c42e3530",
+          "translation": "e79f4d872d88c5ee83a997e91294863ff10ebd09dc435b6b045cdf7456f6f5dd",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "task.viewer.session_help": [
+        {
+          "source": "5f835a7b3ae70088beed3b89445b90ecb10600f62db693d9d3083137adad317f",
+          "translation": "42a53e465173dacaac32ec00cbb0bb805e21a28419b32c93495f9261c35658ef",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.unavailable_sources": [
+        {
+          "source": "37091c6b5b6e676cd48a24e6b509df6e1201040ec66056ee09b432f367bd1d42",
+          "translation": "e59ba3684940d9d3ddd0f0a7aba8f3d920b50894e680cca3e751506332d97807",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
       ]
     },
     "es": {
@@ -53207,6 +54861,123 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
+        }
+      ],
+      "shortcuts.action.task-evidence": [
+        {
+          "source": "2fe35943d132763d8c5e178bcb4ec2b06fc8582c104ec310c89fb1e8b1fef1db",
+          "translation": "d07fd43fed7626942220521eb6d8723396cb36c67d6ebd94dc34a47e48aeaaac",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4ff97b0a8de3ada125548158772ea8eed3a42968671489e736561394640f1f24"
+        }
+      ],
+      "shortcuts.action.task-filter": [
+        {
+          "source": "80ff5a7ccf2f2c94511d8b3fea223766436fae51c923438fbf028cf45931d2e3",
+          "translation": "1b5ef93c99a12b157f1ce7fa8bd1759701b61a6d8883d21705bd33a8b557fc7a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4ff97b0a8de3ada125548158772ea8eed3a42968671489e736561394640f1f24"
+        }
+      ],
+      "shortcuts.action.task-identity": [
+        {
+          "source": "85afd7ac2f38589e5b0c5a72cb2fd4ee6d126bf939ddd8c1edbb418f932904a0",
+          "translation": "ddd274f732fb42cddc115bd95d4816474b20f6a031d7e2c768521e54b1564331",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4ff97b0a8de3ada125548158772ea8eed3a42968671489e736561394640f1f24"
+        }
+      ],
+      "shortcuts.action.task-search": [
+        {
+          "source": "8c40b0a00867b3fed2bad1f61d68cbd02f95b9b65771c4edad43310e4e63c821",
+          "translation": "02f1ec3d9ac8cf56a439be5981443bc3dbf31c0bac864cd0070b3202d5a08ec0",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4ff97b0a8de3ada125548158772ea8eed3a42968671489e736561394640f1f24"
+        }
+      ],
+      "task.controls.evidence": [
+        {
+          "source": "683fe9c70187dc2472508ceb5140a847d2ce6904579b2343e737908cf31d9417",
+          "translation": "d3fb82e539b4c15d3acaecb48f29c8e4d53c97145446e9af39724d61137d59aa",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.focus": [
+        {
+          "source": "ed7362fe45037eec00ad0e899f4a567004e30cf72fba25295eb1a44d869915a0",
+          "translation": "6adde310b043a690097f7551bb6899a50e1605ee8e767d101c7253d639914f17",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.identity": [
+        {
+          "source": "6aa00d2894ba0ae0dc9bcf8772eca1eda0e4a45b188b45cc0d086a4e5c43a847",
+          "translation": "d87a763fa72892d9ccf4e11b12a7bf12ed79ba042d93ac50f105e2e0569c8da6",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.viewer.current": [
+        {
+          "source": "2550aadd60cf202b6f0fb7c51b99c2799d5a2e2752c8096c924af473506a688d",
+          "translation": "59225fcc431d193768a8b31381e4c432c444caedbd408fa02d9169e85211dac4",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.filter": [
+        {
+          "source": "bcbf5d0a8a34add88d08f87e0bd580a61694fecc0c1c133e71cd5d58e3429149",
+          "translation": "a5e0fa973491d4da443f49ef797981c717ecc48a0b0e4d44fbb9f24711df19e7",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.no_agents": [
+        {
+          "source": "669466ad4d4d4297345aefb650fda5c23b08d0dbaade3a4ca942374de9e3a8f2",
+          "translation": "fe14c8cd5126504caa4503f3460ccf2ac07175747866f5c2efc5676b01c33ca6",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.no_matches": [
+        {
+          "source": "a33d5e0795744c10536aecb84d5798e9133f85e5a0a8ab80b8812297c42e3530",
+          "translation": "1029de08209e92a80af37a73ccf55090beb9099bddac9de76edc48981da92287",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.session_help": [
+        {
+          "source": "5f835a7b3ae70088beed3b89445b90ecb10600f62db693d9d3083137adad317f",
+          "translation": "01613814d6f808f21e18602227928f4144b2f0c636b00eb7a7e69bd5f7295292",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.unavailable_sources": [
+        {
+          "source": "37091c6b5b6e676cd48a24e6b509df6e1201040ec66056ee09b432f367bd1d42",
+          "translation": "61593ac8cfb9bf317ca47f6435387b0ccdf2f342d9876b0c6fa4726afdd8ba37",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
         }
       ]
     },
@@ -54668,6 +56439,123 @@
           "validation_version": 1,
           "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
         }
+      ],
+      "shortcuts.action.task-evidence": [
+        {
+          "source": "2fe35943d132763d8c5e178bcb4ec2b06fc8582c104ec310c89fb1e8b1fef1db",
+          "translation": "b6e3dea68503f3527b8f9bc930047f98a8fcd76e5b340a73c43ef5e77965a9ae",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4ff97b0a8de3ada125548158772ea8eed3a42968671489e736561394640f1f24"
+        }
+      ],
+      "shortcuts.action.task-filter": [
+        {
+          "source": "80ff5a7ccf2f2c94511d8b3fea223766436fae51c923438fbf028cf45931d2e3",
+          "translation": "89a25d1b34506273f5208bed3e63db26ced8df1c257cf85d6eb6e3b24d7c6001",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4ff97b0a8de3ada125548158772ea8eed3a42968671489e736561394640f1f24"
+        }
+      ],
+      "shortcuts.action.task-identity": [
+        {
+          "source": "85afd7ac2f38589e5b0c5a72cb2fd4ee6d126bf939ddd8c1edbb418f932904a0",
+          "translation": "14408dbc54bac7f5a6324c8e2586e70fa4ae9a5e6b3b0d9c75cd0a557454eda4",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4ff97b0a8de3ada125548158772ea8eed3a42968671489e736561394640f1f24"
+        }
+      ],
+      "shortcuts.action.task-search": [
+        {
+          "source": "8c40b0a00867b3fed2bad1f61d68cbd02f95b9b65771c4edad43310e4e63c821",
+          "translation": "97628ce2e2310a1ffbe866ece7dffde9d29c56711b15d41be52329f18f06b8e3",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "4ff97b0a8de3ada125548158772ea8eed3a42968671489e736561394640f1f24"
+        }
+      ],
+      "task.controls.evidence": [
+        {
+          "source": "683fe9c70187dc2472508ceb5140a847d2ce6904579b2343e737908cf31d9417",
+          "translation": "841008249629fcd910c5703434bdc0afa1e698b59e054223feec4530eae0ca7e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.focus": [
+        {
+          "source": "ed7362fe45037eec00ad0e899f4a567004e30cf72fba25295eb1a44d869915a0",
+          "translation": "17e469c4e7933c05e63d8e2ca14bed920da3b1d9bd0db5d95d4913387a38eb43",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.identity": [
+        {
+          "source": "6aa00d2894ba0ae0dc9bcf8772eca1eda0e4a45b188b45cc0d086a4e5c43a847",
+          "translation": "06bf4e3e327c06b19cde609a04dddf5259bee2e6906af553d652d1ff416b1662",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.viewer.current": [
+        {
+          "source": "2550aadd60cf202b6f0fb7c51b99c2799d5a2e2752c8096c924af473506a688d",
+          "translation": "1e80c647261c5db9c0503fce73e6b30ccbab78948436f707277eb6e573fd1824",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.filter": [
+        {
+          "source": "bcbf5d0a8a34add88d08f87e0bd580a61694fecc0c1c133e71cd5d58e3429149",
+          "translation": "8e451594ccb18a059cd234f1bc5775ce68b817ec163aba276dd58a5ef261141a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.no_agents": [
+        {
+          "source": "669466ad4d4d4297345aefb650fda5c23b08d0dbaade3a4ca942374de9e3a8f2",
+          "translation": "475914754e766549532033378b884741a192e333bf6c5d785549abe5fcad4444",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.no_matches": [
+        {
+          "source": "a33d5e0795744c10536aecb84d5798e9133f85e5a0a8ab80b8812297c42e3530",
+          "translation": "2348910458b67169e334cb030f70e8c5ef39427d01f6951433d555005de39875",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.session_help": [
+        {
+          "source": "5f835a7b3ae70088beed3b89445b90ecb10600f62db693d9d3083137adad317f",
+          "translation": "c17e6f88c957cdf774c6a3e7023b2eec5d6cb397a273129259f2c2bc3453d7d0",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.unavailable_sources": [
+        {
+          "source": "37091c6b5b6e676cd48a24e6b509df6e1201040ec66056ee09b432f367bd1d42",
+          "translation": "983548eb0d9b2a1eeecc031ee5eaeb68d6de5ef351a2b0815ff67491ec5c5004",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
       ]
     },
     "de": {
@@ -56109,6 +57997,123 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
+        }
+      ],
+      "shortcuts.action.task-evidence": [
+        {
+          "source": "2fe35943d132763d8c5e178bcb4ec2b06fc8582c104ec310c89fb1e8b1fef1db",
+          "translation": "0f54e4d46dadb513128ad9a59113bccdeaa0f1b741a36048aaf1d3a25776bca4",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "2ba93021b4bf9c62da1db40195ddb4ac6c8676186da0df9e9a46bc33442ed822"
+        }
+      ],
+      "shortcuts.action.task-filter": [
+        {
+          "source": "80ff5a7ccf2f2c94511d8b3fea223766436fae51c923438fbf028cf45931d2e3",
+          "translation": "15ba2bb2a41053af2ab317b2a3d9a5cba75bf7f543c3076bf4275a1fc29e20b9",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "2ba93021b4bf9c62da1db40195ddb4ac6c8676186da0df9e9a46bc33442ed822"
+        }
+      ],
+      "shortcuts.action.task-identity": [
+        {
+          "source": "85afd7ac2f38589e5b0c5a72cb2fd4ee6d126bf939ddd8c1edbb418f932904a0",
+          "translation": "119d54bc1fa10243e8a41b8e5916b4e5729b0b0e7bf9767b6bff93c26b67a180",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "2ba93021b4bf9c62da1db40195ddb4ac6c8676186da0df9e9a46bc33442ed822"
+        }
+      ],
+      "shortcuts.action.task-search": [
+        {
+          "source": "8c40b0a00867b3fed2bad1f61d68cbd02f95b9b65771c4edad43310e4e63c821",
+          "translation": "0466867aafae42282b4e5f57f0017c54e4ead3ab329d7642022066f48813b48d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "2ba93021b4bf9c62da1db40195ddb4ac6c8676186da0df9e9a46bc33442ed822"
+        }
+      ],
+      "task.controls.evidence": [
+        {
+          "source": "683fe9c70187dc2472508ceb5140a847d2ce6904579b2343e737908cf31d9417",
+          "translation": "16569e17e690ebf3b5151b6501ea6a65ec2b3ffa18f666503029be8987d879bd",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.focus": [
+        {
+          "source": "ed7362fe45037eec00ad0e899f4a567004e30cf72fba25295eb1a44d869915a0",
+          "translation": "fa99ecd934e55c7ad44fc0a517ad43779a4c851267d5ae6930b5a64d090160da",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.identity": [
+        {
+          "source": "6aa00d2894ba0ae0dc9bcf8772eca1eda0e4a45b188b45cc0d086a4e5c43a847",
+          "translation": "374589a153fe44e02deffee61877bece3223b1f99fac3186b9c88fe843f3e83d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.viewer.current": [
+        {
+          "source": "2550aadd60cf202b6f0fb7c51b99c2799d5a2e2752c8096c924af473506a688d",
+          "translation": "22d3b907d1ae9c3d1b98df3d55bb4c79f3843ea178f28fca74ba7316885ff3a8",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.filter": [
+        {
+          "source": "bcbf5d0a8a34add88d08f87e0bd580a61694fecc0c1c133e71cd5d58e3429149",
+          "translation": "bea7543621e381fde219d5c4345c7b81d6b80cdf63a917214fdfe8e2ab023e30",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.no_agents": [
+        {
+          "source": "669466ad4d4d4297345aefb650fda5c23b08d0dbaade3a4ca942374de9e3a8f2",
+          "translation": "c8c2c24e6f8e270772e0d7f7495aed7c1cb6366fc18dbcc01c9ab890a18de800",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.no_matches": [
+        {
+          "source": "a33d5e0795744c10536aecb84d5798e9133f85e5a0a8ab80b8812297c42e3530",
+          "translation": "4ad14d60a85f6ec03a7c0657db3f5577caf236ec870816e9365300878d9b8be5",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.session_help": [
+        {
+          "source": "5f835a7b3ae70088beed3b89445b90ecb10600f62db693d9d3083137adad317f",
+          "translation": "957c2fc6aa8b1b50c3b3bad39a1435be88961ce38d9c9a9a444fb64ed89a3a5e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.unavailable_sources": [
+        {
+          "source": "37091c6b5b6e676cd48a24e6b509df6e1201040ec66056ee09b432f367bd1d42",
+          "translation": "f8378ca02fcab0ade4740c087ec725c71c10ab64711ba9582b00d0a9b60fec96",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
         }
       ]
     },
@@ -57552,6 +59557,123 @@
           "validation_version": 1,
           "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
         }
+      ],
+      "shortcuts.action.task-evidence": [
+        {
+          "source": "2fe35943d132763d8c5e178bcb4ec2b06fc8582c104ec310c89fb1e8b1fef1db",
+          "translation": "4ef4a63c9dd5465f50a59fbc6d20e5ad01abd9cacd1de0df41222021dfabd2da",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "2ba93021b4bf9c62da1db40195ddb4ac6c8676186da0df9e9a46bc33442ed822"
+        }
+      ],
+      "shortcuts.action.task-filter": [
+        {
+          "source": "80ff5a7ccf2f2c94511d8b3fea223766436fae51c923438fbf028cf45931d2e3",
+          "translation": "c7add567d42b9134ba200bee41bb01e7bbf14f4fe6eac7fb36db0574a27c03ae",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "2ba93021b4bf9c62da1db40195ddb4ac6c8676186da0df9e9a46bc33442ed822"
+        }
+      ],
+      "shortcuts.action.task-identity": [
+        {
+          "source": "85afd7ac2f38589e5b0c5a72cb2fd4ee6d126bf939ddd8c1edbb418f932904a0",
+          "translation": "f536ad5ecb5de63be0a73cb8ac4dc199db5ee97c1ccf902bcc0a3d3a4cf88d64",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "2ba93021b4bf9c62da1db40195ddb4ac6c8676186da0df9e9a46bc33442ed822"
+        }
+      ],
+      "shortcuts.action.task-search": [
+        {
+          "source": "8c40b0a00867b3fed2bad1f61d68cbd02f95b9b65771c4edad43310e4e63c821",
+          "translation": "b578937b96633d3405ee1928bbaa423657d551177a5ab7403b7709b489dcfe78",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "2ba93021b4bf9c62da1db40195ddb4ac6c8676186da0df9e9a46bc33442ed822"
+        }
+      ],
+      "task.controls.evidence": [
+        {
+          "source": "683fe9c70187dc2472508ceb5140a847d2ce6904579b2343e737908cf31d9417",
+          "translation": "02b290fff540dcc4ad2a52ee3bfeb16544771974a4c3b8242df267f8a593a698",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.focus": [
+        {
+          "source": "ed7362fe45037eec00ad0e899f4a567004e30cf72fba25295eb1a44d869915a0",
+          "translation": "b2fbdffdde6f6b4d4ad0967555abd0fd82bd55f48c3ef42c313841d4376df68f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.identity": [
+        {
+          "source": "6aa00d2894ba0ae0dc9bcf8772eca1eda0e4a45b188b45cc0d086a4e5c43a847",
+          "translation": "3711bc6ff06c69a70ee6299a4d7cb503a27620a16435ef480821a9b2a726ac24",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.viewer.current": [
+        {
+          "source": "2550aadd60cf202b6f0fb7c51b99c2799d5a2e2752c8096c924af473506a688d",
+          "translation": "3ff0f82b4178e3382bde1b89235828e49e38f6027186e4141cf598bd3d6efa83",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.filter": [
+        {
+          "source": "bcbf5d0a8a34add88d08f87e0bd580a61694fecc0c1c133e71cd5d58e3429149",
+          "translation": "5650d795fb5de7897c5f6c705116f8ad4e265c0e2f58a23452b378ef44a65178",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.no_agents": [
+        {
+          "source": "669466ad4d4d4297345aefb650fda5c23b08d0dbaade3a4ca942374de9e3a8f2",
+          "translation": "319d8c809304860b7bf9edd9401154c248c742b5a8e1135601510dc4357bf4ac",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.no_matches": [
+        {
+          "source": "a33d5e0795744c10536aecb84d5798e9133f85e5a0a8ab80b8812297c42e3530",
+          "translation": "398ac58fa84359abaf12b60959e0959cb56d82c47b11b01ba2cf417da5013045",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.session_help": [
+        {
+          "source": "5f835a7b3ae70088beed3b89445b90ecb10600f62db693d9d3083137adad317f",
+          "translation": "c07e0c23b41fb459c0d635a78ecfb2f02c514d9e971b5f7f23527d849c39595a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.unavailable_sources": [
+        {
+          "source": "37091c6b5b6e676cd48a24e6b509df6e1201040ec66056ee09b432f367bd1d42",
+          "translation": "e3424611cbbdbcc7c89ee926ab5343d7bbb8595587d5b522e89fe460864108ca",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
       ]
     },
     "id": {
@@ -58994,6 +61116,123 @@
           "validation_version": 1,
           "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
         }
+      ],
+      "shortcuts.action.task-evidence": [
+        {
+          "source": "2fe35943d132763d8c5e178bcb4ec2b06fc8582c104ec310c89fb1e8b1fef1db",
+          "translation": "1d6eec8f3470be23ac103fcdbb6d84990c84476c30e61f7b8c9b3480ad9ae515",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "1ef8f6afa9666afff63201bc393e9cba6e94591bc2ddcf19ed1e93034655058f"
+        }
+      ],
+      "shortcuts.action.task-filter": [
+        {
+          "source": "80ff5a7ccf2f2c94511d8b3fea223766436fae51c923438fbf028cf45931d2e3",
+          "translation": "c9460f07747dc7402f3f6962904b80ba66d0dab5c6ddbb6dabc949f429e8a60d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "1ef8f6afa9666afff63201bc393e9cba6e94591bc2ddcf19ed1e93034655058f"
+        }
+      ],
+      "shortcuts.action.task-identity": [
+        {
+          "source": "85afd7ac2f38589e5b0c5a72cb2fd4ee6d126bf939ddd8c1edbb418f932904a0",
+          "translation": "4002c91e67c4fc2469190f49f19be9b2bcfafcc4c333a70ebfe2273fb221f339",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "1ef8f6afa9666afff63201bc393e9cba6e94591bc2ddcf19ed1e93034655058f"
+        }
+      ],
+      "shortcuts.action.task-search": [
+        {
+          "source": "8c40b0a00867b3fed2bad1f61d68cbd02f95b9b65771c4edad43310e4e63c821",
+          "translation": "e7689a902b9fb5b90be4ad8d79a5c21d028d097d80a0399c4a186ff91aeb01d3",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "1ef8f6afa9666afff63201bc393e9cba6e94591bc2ddcf19ed1e93034655058f"
+        }
+      ],
+      "task.controls.evidence": [
+        {
+          "source": "683fe9c70187dc2472508ceb5140a847d2ce6904579b2343e737908cf31d9417",
+          "translation": "6397d84178d89b5a657b5d011c75311a69fee4679e0a716f67f8f82baa1c988a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.focus": [
+        {
+          "source": "ed7362fe45037eec00ad0e899f4a567004e30cf72fba25295eb1a44d869915a0",
+          "translation": "982be3590dabec28c61471e47e9941b098cd06240c4ac28ea9237f5d905723fd",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.identity": [
+        {
+          "source": "6aa00d2894ba0ae0dc9bcf8772eca1eda0e4a45b188b45cc0d086a4e5c43a847",
+          "translation": "cd979bcfb55d0aa038e57a6fc82d954d3d7e06debd8b806d27773c372366e43b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.viewer.current": [
+        {
+          "source": "2550aadd60cf202b6f0fb7c51b99c2799d5a2e2752c8096c924af473506a688d",
+          "translation": "65ec193517824caaa336fe73c700a8150289dfbccd194b8590f7efdd63dfbf5f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.filter": [
+        {
+          "source": "bcbf5d0a8a34add88d08f87e0bd580a61694fecc0c1c133e71cd5d58e3429149",
+          "translation": "2f73f040e1beac8b2c10dc3bacf67786eefd8a64b703524638a163ebd87fed67",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.no_agents": [
+        {
+          "source": "669466ad4d4d4297345aefb650fda5c23b08d0dbaade3a4ca942374de9e3a8f2",
+          "translation": "a1c8bfa8ffc97a904ae4360bc01f3b8def41052178d1008175ffab85fb739480",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.no_matches": [
+        {
+          "source": "a33d5e0795744c10536aecb84d5798e9133f85e5a0a8ab80b8812297c42e3530",
+          "translation": "c59e52bdcaf54578d4fa1e240e0afc0f41b496a23e7d1645dfcf1b6b1cec984e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.session_help": [
+        {
+          "source": "5f835a7b3ae70088beed3b89445b90ecb10600f62db693d9d3083137adad317f",
+          "translation": "869a4cd6c18f494805683f00e9d7033527c6597724b9d408d625156d60739a34",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.unavailable_sources": [
+        {
+          "source": "37091c6b5b6e676cd48a24e6b509df6e1201040ec66056ee09b432f367bd1d42",
+          "translation": "f5e06a1470dd91405a4f549576bf265b6c1997e90b4e3326326a4f0e80754a2c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
       ]
     },
     "ru": {
@@ -60435,6 +62674,123 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
+        }
+      ],
+      "shortcuts.action.task-evidence": [
+        {
+          "source": "2fe35943d132763d8c5e178bcb4ec2b06fc8582c104ec310c89fb1e8b1fef1db",
+          "translation": "06bc2e2e02ea564dee50d7815ac8347c0b83c54b47f52a56761a5206a58ca894",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "1ef8f6afa9666afff63201bc393e9cba6e94591bc2ddcf19ed1e93034655058f"
+        }
+      ],
+      "shortcuts.action.task-filter": [
+        {
+          "source": "80ff5a7ccf2f2c94511d8b3fea223766436fae51c923438fbf028cf45931d2e3",
+          "translation": "600512e366306e68737649be02ca7193d56bf9083da739cc1609caf254825561",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "1ef8f6afa9666afff63201bc393e9cba6e94591bc2ddcf19ed1e93034655058f"
+        }
+      ],
+      "shortcuts.action.task-identity": [
+        {
+          "source": "85afd7ac2f38589e5b0c5a72cb2fd4ee6d126bf939ddd8c1edbb418f932904a0",
+          "translation": "43dadb725b4498dc1039d69f24368c421b9eac29f9ffab1ae02da8fc78adecab",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "1ef8f6afa9666afff63201bc393e9cba6e94591bc2ddcf19ed1e93034655058f"
+        }
+      ],
+      "shortcuts.action.task-search": [
+        {
+          "source": "8c40b0a00867b3fed2bad1f61d68cbd02f95b9b65771c4edad43310e4e63c821",
+          "translation": "fbc9466bd0b2a09f05c72c28ec38bf7f6122291ce57d4294996448d5051c931a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "1ef8f6afa9666afff63201bc393e9cba6e94591bc2ddcf19ed1e93034655058f"
+        }
+      ],
+      "task.controls.evidence": [
+        {
+          "source": "683fe9c70187dc2472508ceb5140a847d2ce6904579b2343e737908cf31d9417",
+          "translation": "bd38d43cf415886c43255878851f75f795697884c7fd0b8ac5439e35e568aee0",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.focus": [
+        {
+          "source": "ed7362fe45037eec00ad0e899f4a567004e30cf72fba25295eb1a44d869915a0",
+          "translation": "b60f8f3366742e4882c6cb8759b9efc988669e85428278f3e13c628c6e15f2d1",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.controls.identity": [
+        {
+          "source": "6aa00d2894ba0ae0dc9bcf8772eca1eda0e4a45b188b45cc0d086a4e5c43a847",
+          "translation": "82c57e03752024c80a4fd070f9e67637933f1b114e68d272537759238fd17166",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0a4eb857231eaca2b258f0ceb2474d972ac14b62aed61bd2926f1debc383405e"
+        }
+      ],
+      "task.viewer.current": [
+        {
+          "source": "2550aadd60cf202b6f0fb7c51b99c2799d5a2e2752c8096c924af473506a688d",
+          "translation": "53f55afff80466d2e360176d10cac4a1f3a21fb054c798e2238ec9c8a0ee08d7",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.filter": [
+        {
+          "source": "bcbf5d0a8a34add88d08f87e0bd580a61694fecc0c1c133e71cd5d58e3429149",
+          "translation": "1f2f40551ccc285067711dd74eec1bbe46ca0adcc51516cd7748d08f8691a713",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.no_agents": [
+        {
+          "source": "669466ad4d4d4297345aefb650fda5c23b08d0dbaade3a4ca942374de9e3a8f2",
+          "translation": "983f98cce47e65cda02bc0dc2c4f1b90411de66631cc1e0e4a28764bcbf8ec0d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.no_matches": [
+        {
+          "source": "a33d5e0795744c10536aecb84d5798e9133f85e5a0a8ab80b8812297c42e3530",
+          "translation": "0f4506a4e61e84883e25fc97ea10dab96351fad335b48c780c405a29a46af154",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "task.viewer.session_help": [
+        {
+          "source": "5f835a7b3ae70088beed3b89445b90ecb10600f62db693d9d3083137adad317f",
+          "translation": "114ab26c464508a414dcf5da33b298a2fa7955507fb9ea6a6f74183d070b502c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
+        }
+      ],
+      "task.viewer.unavailable_sources": [
+        {
+          "source": "37091c6b5b6e676cd48a24e6b509df6e1201040ec66056ee09b432f367bd1d42",
+          "translation": "a8a2f87e82e6d9690bb9335c3514d65faefa5bacbfd90dc403e8365f8184f30a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "a4be275c0206a46c1e1f41650325bfff0cec9e43ccd287c4b3870b978552a5fc"
         }
       ]
     }

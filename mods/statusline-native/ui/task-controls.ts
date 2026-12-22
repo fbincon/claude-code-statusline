@@ -17,34 +17,125 @@ export function taskNotice(value: string, width: number): string {
   return prefix + '…';
 }
 
-const controls = [
-  [
-    ['search', 'g', 'ui.hints.search'], ['filter', 'f', 'statusline.short.subagent.status'],
-    ['evidence', 'e', 'task.controls.evidence'], ['identity', 's', 'task.controls.identity'],
-    ['fold', 'z', 'task.controls.fold'], ['pause', 'u', 'ui.refresh.pause'],
-  ],
-  [
-    ['previous', 'p', '↑'], ['next', 'n', '↓'], ['up', 'k', '⇞'], ['down', 'j', '⇟'],
-    ['refresh', 'r', 'profiles.refresh'], ['close', 'q', 'task.close'],
-  ],
-] as const;
+interface TaskControl {
+  id: string;
+  hotkey: string;
+  label: string;
+  symbol: string;
+  width: number;
+}
 
-export function taskControls(ui: Elements['terminal'], language: Language, width: number,
-  paused: boolean, press: (key: string) => void) {
-  return controls.map(row => {
-    const group = row.filter(([id]) => width >= 32 || id !== 'fold' && id !== 'up' && id !== 'down');
-    const labels = group.map(([id, , label]) => label.length === 1 ? label :
-      t(paused && id === 'pause' ? 'ui.refresh.resume' : label, language));
-    const widths = labels.map(label => displayWidth(label));
-    const labelSpace = width - group.length * 3 - (group.length - 1);
-    // Reserve the short symbols first, then divide the remaining cells among
-    // longer translated labels. Every button keeps a visible keyboard address.
-    let cap = 1;
-    while (widths.some(cells => cells > cap) &&
-           widths.reduce((size, cells) => size + Math.min(cells, cap + 1), 0) <= labelSpace) cap++;
-    return ui.Box({ flexDirection: 'row', columnGap: 1, children: group.map(([id, hotkey], index) => ui.Button({
-      ...recoveryButton, key: 'task-' + id, hotkey, plain: true, label: clip(labels[index]!, cap),
-      ...(id === 'search' ? { autoFocus: true } : {}), onPress: () => press(hotkey),
-    })) });
+export interface TaskControlState {
+  hasAgents: boolean;
+  paused: boolean;
+  evidence: boolean;
+  filtered: boolean;
+  fold: 'fold' | 'unfold' | null;
+}
+
+function controlsWidth(controls: readonly TaskControl[]): number {
+  // The plain button draws its hotkey, a colon and a space before its label.
+  return controls.reduce((width, control) => width + 3 + control.width, 0) +
+    Math.max(0, controls.length - 1);
+}
+
+function fitControls(controls: readonly TaskControl[], width: number): TaskControl[] {
+  const fitted = controls.slice();
+  for (let index = 0; index < fitted.length && controlsWidth(fitted) > width; index++) {
+    const control = fitted[index]!;
+    const symbolWidth = displayWidth(control.symbol);
+    if (symbolWidth < control.width) fitted[index] = { ...control, label: control.symbol, width: symbolWidth };
+  }
+  return fitted;
+}
+
+function taskControlPages(language: Language, width: number, state: TaskControlState): TaskControl[][] {
+  const translated = (id: string, hotkey: string, key: string, symbol: string, other?: string): TaskControl => {
+    const label = t(key, language);
+    // Reserve space for either wording of a toggle so that pressing it keeps
+    // the same button on the same group.
+    const reserved = other ? displayWidth(t(other, language)) : 0;
+    return { id, hotkey, label, symbol, width: Math.max(displayWidth(label), reserved) };
+  };
+  const glyph = (id: string, hotkey: string, symbol: string): TaskControl =>
+    ({ id, hotkey, label: symbol, symbol, width: displayWidth(symbol) });
+  const [previous, next] = [glyph('previous', 'p', '↑'), glyph('next', 'n', '↓')];
+  const refresh = translated('refresh', 'r', 'profiles.refresh', '↻');
+  const more = translated('more', 'm', 'task.controls.more', '≡');
+  const back = translated('more', 'm', 'task.controls.back', '←');
+  const close = translated('close', 'q', 'task.close', '×');
+  const primaryEnd = fitControls([refresh, more, close], width);
+  const primary: TaskControl[] = [];
+  const overflow: TaskControl[] = [];
+  const search = translated('search', 'g', 'task.controls.search', '⌕');
+  const preferSearch = state.hasAgents || state.filtered;
+  const common = [
+    ...(preferSearch ? [[search]] : []),
+    [translated('identity', 's', 'task.controls.identity', 'ID')],
+    [translated('pause', 'u', state.paused ? 'ui.refresh.resume' : 'ui.refresh.pause', state.paused ? '▷' : 'Ⅱ',
+      state.paused ? 'ui.refresh.pause' : 'ui.refresh.resume')],
+    [translated('evidence', 'e', state.evidence ? 'task.controls.back' : 'task.controls.evidence', state.evidence ? '←' : '≣',
+      state.evidence ? 'task.controls.evidence' : 'task.controls.back')],
+    [previous, next],
+  ];
+  for (const group of common) {
+    if (controlsWidth([...primary, ...group, ...primaryEnd]) <= width) primary.push(...group);
+    else overflow.push(...group);
+  }
+  if (!preferSearch) overflow.push(search);
+  overflow.push(translated('filter', 'f', 'task.controls.filter', '▽'));
+  if (state.filtered) overflow.push(translated('clear', 'c', 'task.controls.clear', '⊘'));
+  if (state.fold) overflow.push(translated('fold', 'z', 'task.controls.' + state.fold, state.fold === 'fold' ? '▸' : '▾',
+    state.fold === 'fold' ? 'task.controls.unfold' : 'task.controls.fold'));
+  overflow.push(glyph('up', 'k', '⇞'), glyph('down', 'j', '⇟'));
+
+  const pages = [[...primary, ...primaryEnd]];
+  // Reserve enough width for either navigation label. At least one complete
+  // action goes on each page, with a symbol only when its word cannot fit.
+  const navigation = displayWidth(more.label) >= displayWidth(back.label) ? more : back;
+  let actions: TaskControl[] = [];
+  for (const control of overflow) {
+    if (controlsWidth([...actions, control, navigation, close]) <= width) {
+      actions.push(control);
+      continue;
+    }
+    if (actions.length) {
+      pages.push([...actions, navigation, close]);
+      actions = [];
+    }
+    if (controlsWidth([control, navigation, close]) <= width) actions.push(control);
+    else pages.push(fitControls([control, navigation, close], width));
+  }
+  if (actions.length) pages.push([...actions, navigation, close]);
+  return pages.map((page, index) => {
+    const step = index === pages.length - 1 ? back : more;
+    return page.map(control => control.id === 'more'
+      ? { ...step, label: control.label === control.symbol ? step.symbol : step.label }
+      : control);
   });
+}
+
+export function taskReadingFocus(language: Language, width: number, state: TaskControlState): string {
+  return 'task-' + taskControlFocus(taskControlPages(language, width, state)[0]!);
+}
+
+function taskControlFocus(controls: readonly TaskControl[]): string {
+  if (controls.some(control => control.id === 'search')) return 'search';
+  if (controls.some(control => control.id === 'identity')) return 'identity';
+  return 'more';
+}
+
+export function taskControls(ui: Elements['terminal'], language: Language, width: number, state: TaskControlState,
+  page: number, press: (key: string) => void) {
+  const pages = taskControlPages(language, width, state);
+  const index = page % pages.length;
+  const visible = pages[index]!;
+  const focus = taskControlFocus(visible);
+  return {
+    index,
+    element: ui.Box({ flexDirection: 'row', columnGap: 1, children: visible.map(({ id, hotkey, label }) => ui.Button({
+      ...recoveryButton, key: 'task-' + id, hotkey, plain: true, label,
+      ...(id === focus ? { autoFocus: true } : {}), onPress: () => press(hotkey),
+    })) }),
+  };
 }

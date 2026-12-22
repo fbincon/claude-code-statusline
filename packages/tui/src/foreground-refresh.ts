@@ -14,6 +14,8 @@ export interface RefreshTarget {
     paused?: boolean;
     /** A manual read can include extra data, such as the current UI language. */
     rereadOnManualJoin?: boolean;
+    /** Individual pages may show an in-progress read without animating ordinary polling. */
+    announceRead?(reason: RefreshReason): boolean;
     /** A visible page can ask for a debounced verification before its next periodic read. */
     subscribe?(hint: () => void): () => void;
     read(signal: AbortSignal, reason: RefreshReason): Promise<() => RefreshResult>;
@@ -33,7 +35,7 @@ export class ForegroundRefresh {
     private submit?: (apply: () => boolean) => void;
     private current: RefreshTarget | null = null;
     private readonly readKeys = new WeakMap<object, string>();
-    private pending: { controller: AbortController; reason: RefreshReason } | null = null;
+    private pending: { controller: AbortController; reason: RefreshReason; owner: object; announced: boolean } | null = null;
     private subscription: ChangeSubscription | null = null;
     private manualQueued = false;
     private lastRead: number | null = null;
@@ -49,6 +51,10 @@ export class ForegroundRefresh {
 
     tick(): void { this.schedule(false); }
     immediate(): void { this.schedule(true); }
+    isReading(owner: object): boolean {
+        const pending = this.pending;
+        return pending?.owner === owner && pending.announced && !pending.controller.signal.aborted;
+    }
 
     invalidate(): void {
         const subscription = this.subscription;
@@ -96,8 +102,10 @@ export class ForegroundRefresh {
         if (this.subscription && reason !== 'entry') this.subscription.due = null;
         this.manualQueued = false;
         const controller = new AbortController();
-        this.pending = { controller, reason };
-        void this.read(target, controller.signal, reason);
+        const announced = target.announceRead?.(reason) ?? false;
+        this.pending = { controller, reason, owner: target.owner, announced };
+        if (announced) this.submit(() => this.isReading(target.owner));
+        void this.read(target, controller.signal, reason, announced);
     }
 
     private subscribe(target: RefreshTarget): void {
@@ -111,7 +119,7 @@ export class ForegroundRefresh {
         } catch { this.subscription = null; }
     }
 
-    private async read(target: RefreshTarget, signal: AbortSignal, reason: RefreshReason): Promise<void> {
+    private async read(target: RefreshTarget, signal: AbortSignal, reason: RefreshReason, announced: boolean): Promise<void> {
         let apply: () => RefreshResult;
         try { apply = await target.read(signal, reason); }
         catch (error) { apply = () => { throw error; }; }
@@ -128,13 +136,13 @@ export class ForegroundRefresh {
                     const result = apply();
                     if (typeof result === 'boolean') {
                         this.retryDelay = 0;
-                        return result;
+                        return result || announced;
                     }
                     this.backOff(target);
-                    return result.changed;
+                    return result.changed || announced;
                 } catch (error) {
                     this.backOff(target);
-                    return target.failed(error);
+                    return target.failed(error) || announced;
                 }
             } finally { this.settled(); }
         });

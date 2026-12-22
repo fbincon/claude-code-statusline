@@ -17,6 +17,7 @@ import { groupControls } from '@fbincon/statusline-core/editor/group-manager';
 import { alignmentControls } from '@fbincon/statusline-core/editor/alignment-manager';
 import type { EditorShortcuts } from '@fbincon/statusline-core/editor/shortcut-settings';
 import type { TaskViewer } from '@fbincon/statusline-core/editor/task-viewer';
+import type { Key } from '@fbincon/statusline-core/terminal/key';
 /** State-specific hints fitted as indivisible key/action pairs. */
 import { clip, displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { t, renderMessage } from '@fbincon/statusline-core/i18n/messages';
@@ -26,29 +27,56 @@ import { paintLine } from './canvas.js';
 
 export type Hint = readonly [key: string, label: string, short?: string];
 
+const moreTaskHelp = new WeakSet<TaskViewer>();
+const hasTaskHelp = (view: TaskViewer) => !view.input && !view.evidence && Boolean(view.report?.agents.length);
+
+/** Tab switches the two sets of reading hints without moving the report selection. */
+export function taskHelpKey(view: TaskViewer, event: Key): boolean {
+    if (event.key !== 'tab' || event.text || event.paste || event.overflow || event.ctrl || event.meta || !hasTaskHelp(view))
+        return false;
+    if (moreTaskHelp.has(view)) moreTaskHelp.delete(view);
+    else moreTaskHelp.add(view);
+    return true;
+}
+
 export function taskFooter(view: TaskViewer, keys?: EditorShortcuts): { actions: Hint[]; help: Hint[] } {
     const tr = (key: string) => t(key, view.language);
     const binding = (action: ShortcutAction) => keys?.hint('tasks', action) ?? shortcutHint('terminal', 'tasks', {}, action);
     const identity = view.input === 'session' || view.input === 'prompt';
-    if (view.input) return {
-        actions: [['Enter', tr(identity ? 'ui.refresh.read_now' : 'ui.hints.accept')], ['Esc/Ctrl+G', tr('ui.hints.back')]],
-        help: [...(identity ? [['Tab', tr('task.viewer.switch_id')] as const] : []),
-            ['←→', tr('ui.hints.move_cursor')], ['Ctrl+U', tr('ui.hints.clear')]],
-    };
-    const editId: Hint = [binding('task-identity'), tr('task.controls.identity')];
-    const close: Hint = [binding('close-tasks') + '/Esc', tr('task.close')];
-    const read: Hint = [binding('reload-tasks'), tr('ui.refresh.read_now')];
-    if (!view.session) return { actions: [editId, close], help: [] };
-    const scroll: Hint = ['↑↓ PgUp/PgDn', tr('ui.hints.scroll')];
-    const evidence: Hint = [binding('task-evidence'), tr('task.controls.evidence')];
+    if (view.input) {
+        const sameTarget = view.session && view.sessionInput.value === view.session && (view.promptInput.value || null) === view.prompt;
+        const enter = identity ? sameTarget ? 'ui.refresh.read_now' : 'task.controls.read_report' : 'ui.hints.accept';
+        return {
+            actions: [['Enter', tr(enter)], ['Esc/Ctrl+G', tr(identity && !view.session ? 'task.controls.back' : 'ui.hints.cancel')]],
+            help: [...(identity ? [['Tab', tr('task.viewer.switch_id')] as const] : []),
+                ['←→', tr('ui.hints.move_cursor')], ['Ctrl+U', tr('ui.hints.clear')]],
+        };
+    }
+    const editId: Hint = [binding('task-identity'), tr('task.controls.choose'), tr('task.controls.identity')];
+    const close: Hint = [binding('close-tasks') + (view.evidence ? '' : '/Esc'), tr('task.close')];
+    const read: Hint = [binding('reload-tasks'), tr(view.report || view.error ? 'ui.refresh.read_now' : 'task.controls.read_report'), tr('ui.hints.reload')];
+    if (!view.session) return { actions: [close, editId], help: [] };
+    const scroll: Hint = ['↑↓', tr('ui.hints.browse')];
+    const page: Hint = ['PgUp/PgDn J/K', tr('ui.hints.page')];
+    const evidence: Hint = [binding('task-evidence'), tr('task.controls.sources'), tr('task.controls.evidence')];
     const pause: Hint = [binding('pause-progress'), tr(view.paused ? 'ui.refresh.resume' : 'ui.refresh.pause')];
     const actions = [read, close, pause];
-    if (!view.report) return { actions, help: [editId, ...(view.failedSources.length ? [evidence] : []), scroll] };
-    return { actions, help: [
-        scroll, editId, evidence,
-        [binding('task-search'), tr('ui.hints.search')], [binding('task-filter'), tr('statusline.short.subagent.status')],
-        ['←→', tr('task.controls.fold')],
-    ] };
+    if (view.evidence)
+        return { actions, help: [[binding('task-evidence') + '/Esc', tr('task.controls.back')], scroll, page] };
+    const filtered = Boolean(view.status || view.query);
+    const clear: Hint[] = filtered ? [['Ctrl+U', tr('task.controls.clear')]] : [];
+    if (!hasTaskHelp(view)) {
+        return { actions, help: [editId, ...(view.report || view.failedSources.length ? [evidence] : []), ...clear,
+            ...(view.rows.length > view.capacity ? [scroll] : [])] };
+    }
+    const search: Hint = [binding('task-search'), tr('task.controls.search_agents'), tr('task.controls.search')];
+    const filter: Hint = [binding('task-filter'), tr('task.controls.filter_agents'), tr('task.controls.filter')];
+    if (!moreTaskHelp.has(view))
+        return { actions: [...actions, evidence], help: [['Tab', tr('task.controls.more')], search, filter, ...clear, scroll] };
+    const selected = view.rows.find(row => row.key === view.selected);
+    const canFold = !filtered && selected?.foldable && selected.agent;
+    const fold: Hint[] = canFold ? [['Enter', tr(view.collapsed.includes(canFold) ? 'task.controls.unfold' : 'task.controls.fold')]] : [];
+    return { actions: [editId, evidence, pause, close], help: [['Tab', tr('task.controls.back')], ...clear, ...fold, scroll, page] };
 }
 
 export function shortcuts(hints: readonly Hint[], width: number, primaryCount = hints.length): Paint[] {
