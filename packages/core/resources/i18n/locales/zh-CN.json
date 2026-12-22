@@ -3200,5 +3200,14 @@
   "slash.command_conflict": "同名命令已存在，未注册 {command}。",
   "slash.native_reloaded": "状态栏编辑器已重新加载，未保存的草稿已丢弃。",
   "slash.native_open_failed": "暂时无法显示会话内状态栏编辑器。{detail}",
-  "task.input_unavailable": "任务详情窗格无法处理输入。请关闭窗格，再用 /statusline-task 重新打开。"
+  "task.input_unavailable": "任务详情窗格无法处理输入。请关闭窗格，再用 /statusline-task 重新打开。",
+  "quick.powerline.apply": "实心箭头 + 连续配色",
+  "quick.powerline.glyph": "字形",
+  "quick.powerline.colors": "色块配色",
+  "quick.powerline.solid": "实心",
+  "quick.powerline.disable_gradient": "将关闭整行背景渐变。",
+  "quick.powerline.gradient_off": "整行渐变已关闭",
+  "quick.powerline.font": "请使用支持 Powerline 的字体或 Nerd Font。",
+  "quick.powerline.fallback": "背景同色或关闭颜色时使用 ASCII。",
+  "quick.powerline.gradient": "整行渐变可能覆盖色块配色。"
 }

@@ -2962,5 +2962,14 @@
   "slash.command_conflict": "Impossible d’enregistrer {command}, car une autre commande porte déjà ce nom.",
   "slash.native_reloaded": "L’éditeur de la ligne d’état a été rechargé. Les brouillons non enregistrés ont été abandonnés.",
   "slash.native_open_failed": "Impossible d’afficher l’éditeur de la ligne d’état dans la session. {detail}",
-  "task.input_unavailable": "Impossible de traiter la saisie dans le panneau de tâche. Fermez-le et rouvrez-le avec /statusline-task."
+  "task.input_unavailable": "Impossible de traiter la saisie dans le panneau de tâche. Fermez-le et rouvrez-le avec /statusline-task.",
+  "quick.powerline.apply": "Flèches pleines + couleurs en continu",
+  "quick.powerline.glyph": "Glyphe",
+  "quick.powerline.colors": "Couleurs des blocs",
+  "quick.powerline.solid": "Plein",
+  "quick.powerline.disable_gradient": "Désactive le dégradé de ligne.",
+  "quick.powerline.gradient_off": "Dégradé de ligne désactivé",
+  "quick.powerline.font": "Utilisez une police Powerline ou Nerd Font.",
+  "quick.powerline.fallback": "L’ASCII est utilisé avec des fonds identiques ou sans couleur.",
+  "quick.powerline.gradient": "Le dégradé de ligne peut masquer les couleurs des blocs."
 }

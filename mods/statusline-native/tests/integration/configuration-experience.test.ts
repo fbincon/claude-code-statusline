@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing';
 import type { ProcessRunResult } from 'claude-code';
 import { START, RUN, PANE, setup, keys, reply, sample, selectedSetting, selectSetting, visibleText, presentation } from '../fixtures.ts';
 import { copyDraft } from '../../lib/editor/draft.ts';
+import { GRADIENT_PRESETS } from '../../lib/editor/gradients.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { QUICK_GROUPS } from '../../lib/editor/quick-setup.ts';
 
@@ -57,6 +58,61 @@ test('quick setup preserves a dirty draft on cancel, previews its candidate and 
   expect(f.store.draft.display.theme).toBe('dark');
   expect(f.calls.filter(c=>c.operation==='apply').at(-1)!.payload.expected_revision).toBe('1'.repeat(64));
   expect(f.configCalls).toEqual([]);await ui.unmount();
+});
+
+test('Native quick setup previews and saves the Powerline combination through the editor protocol', { timeoutMs: 20000 }, async ($, on) => {
+  const f = setup(on);
+  const original = JSON.stringify(f.store.draft);
+  const scheme = copyDraft(f.store.draft);
+  scheme.display.theme = 'ocean';
+  scheme.display.separator_style = 'powerline';
+  scheme.display.powerline.row_background_gradient = [...GRADIENT_PRESETS.lagoon];
+  scheme.display.instances[0]!.options.background_gradient = ['#163b57', '#285646'];
+  const expected = copyDraft(scheme);
+  expected.display.powerline_glyph = 'powerline';
+  expected.display.powerline.color_mode = 'continuous';
+  expected.display.powerline.row_background_gradient = null;
+  f.behavior.process = (request, next) => {
+    if (request.operation === 'preset')
+      return { value: reply({ draft: request.payload.preset === 'powerline-daily' ? scheme : request.payload.draft }) };
+    if (request.operation === 'preview' && request.payload.draft.display.separator_style === 'powerline') {
+      const separator = request.payload.draft.display.powerline_glyph === 'powerline' ? '\ue0b0' : '>';
+      return { value: reply({
+        ...sample('Project ' + separator + ' Model'),
+        subagents: sample('Worker ' + separator + ' Running').main,
+        scenario: request.payload.scenario,
+      }) };
+    }
+    return next();
+  };
+  const preview = () => f.calls.filter(call => call.operation === 'preview').at(-1)!.payload.draft;
+  await $.session.start(START);
+  await $.command.run(RUN);
+  const ui = await $.ui.mount(PANE);
+  await keys(ui, browse, 'down', 'a');
+  await waitForText(ui, 'Project > Model');
+  expect(preview()).toEqual(scheme);
+  await keys(ui, 'down', 'down', 'down', 'down');
+  const menu = await waitForText(ui, '› ' + t('quick.powerline.apply', 'en'));
+  expect(menu).toContain(t('quick.powerline.disable_gradient', 'en'));
+  await keys(ui, 'return');
+  await waitForText(ui, 'Project \ue0b0 Model');
+  expect(preview()).toEqual(expected);
+  await keys(ui, 'tab');
+  await waitForText(ui, 'Worker \ue0b0 Running');
+  await keys(ui, 'backspace', 'return');
+  await waitForText(ui, quickTitle('review'));
+  expect(f.calls.some(call => call.operation === 'apply' || call.operation === 'profiles_apply')).toBe(false);
+  expect(JSON.stringify(f.store.draft)).toBe(original);
+  await keys(ui, 'down', 'return');
+  expect(f.store.draft).toEqual(expected);
+  expect(f.calls.filter(call => call.operation === 'apply').map(call => call.payload.draft)).toEqual([expected]);
+  await ui.unmount();
+  await $.command.run(RUN);
+  const reopened = await $.ui.mount(PANE);
+  await waitForText(reopened, 'Project \ue0b0 Model');
+  expect(preview()).toEqual(expected);
+  await reopened.unmount();
 });
 
 test('quick setup previews the highlighted scheme and scrolls its data requirements at 32×12', { timeoutMs: 20000 }, async ($, on) => {

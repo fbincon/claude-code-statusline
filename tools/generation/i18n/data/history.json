@@ -39536,6 +39536,105 @@
         "terms": []
       },
       "terms": {}
+    },
+    "e51c3ece3b094be47de06960e75062a470cd4502a4d669e379782ffb67ab1ae8": {
+      "key": "quick.powerline.apply",
+      "english": "Solid arrows + continuous colors",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "quick.powerline.apply",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7ec85f5fdb71ef881c862d4c40d02e9d43f54f6b28f522ef067a93bc0a76ce59": {
+      "key": "quick.powerline.colors",
+      "english": "Block colors",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "quick.powerline.colors",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2d1e1015b5324b6fee2e84ba6cd1e8aa8924f302c1f2c9835a3129901f4bec64": {
+      "key": "quick.powerline.disable_gradient",
+      "english": "Turns off the row gradient.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "quick.powerline.disable_gradient",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "76a31d70383149e0be7dde5bb423c75eb8a25e766223811c76def1c828bd450d": {
+      "key": "quick.powerline.fallback",
+      "english": "Separators use ASCII when colors are off or backgrounds match.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "quick.powerline.fallback",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6dfdb00e1167885d733e9bb909e1cc81199090efbcb99094312d5f013d0b618b": {
+      "key": "quick.powerline.font",
+      "english": "Use a Powerline font or Nerd Font.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "quick.powerline.font",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "010c51ad53a3b3e04debc104f03192f1440f525b8d7353dd606b5502ba350c8a": {
+      "key": "quick.powerline.glyph",
+      "english": "Glyph",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "quick.powerline.glyph",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "950aad9ed274baaae8db71f786e2caccb248471bc61a603e1274bb7e10c4690d": {
+      "key": "quick.powerline.gradient",
+      "english": "The row gradient can mask block colors.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "quick.powerline.gradient",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "710f3182b51fcde1240cfd972dd67f97514d0c6ab9a305bf4e855e1c80d5bdfe": {
+      "key": "quick.powerline.gradient_off",
+      "english": "Row gradient off",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "quick.powerline.gradient_off",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "74693196d29c44f6ac5f5c46b008d7e2f371022e0862231afcfe99c9bece9844": {
+      "key": "quick.powerline.solid",
+      "english": "Solid",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "quick.powerline.solid",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {

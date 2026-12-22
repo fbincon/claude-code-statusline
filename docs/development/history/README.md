@@ -20,7 +20,7 @@ Current guides live under [`docs/development`](../). This directory owns frozen 
 
 | Area | Delivery records |
 | --- | --- |
-| Built-in schemes | [Preset browsing and Quick setup in both editors](deliveries/preset-browser.md) |
+| Built-in schemes | [Solid Powerline arrows in Quick setup](deliveries/powerline-quick-appearance.md) · [Preset browsing and Quick setup in both editors](deliveries/preset-browser.md) |
 | Editor usability | [Responsive navigation in the Native editor](deliveries/native-navigation.md) · [Following progress and previewing changes in both editors](deliveries/editor-refresh.md) · [Editor navigation, command help and subagent separators](deliveries/editor-experience.md) · [Editor context and save targets](deliveries/editor-context-and-save-targets.md) · [Editor save targets and feedback](deliveries/editor-save-targets.md) · [Native and external editor usability](deliveries/editor-usability.md) |
 | v3.17.0 AgentRow and editors | [AgentRow and editor delivery](deliveries/v3-17-0.md#final-release) |
 | v3.18.0 languages | [Language readiness](deliveries/v3-18-0-language-readiness.md) |

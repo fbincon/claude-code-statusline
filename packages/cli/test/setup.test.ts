@@ -4,16 +4,21 @@ import * as fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import type { ReadStream, WriteStream } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
 import { applyPreset, ROWS } from '@fbincon/statusline-core/config/presets';
+import { SetupState } from '@fbincon/statusline-core/editor/setup';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { t as translated } from '@fbincon/statusline-core/i18n/messages';
 import { previewRows, samplePreviewData, SampleRenderState, SAMPLE_NOW } from '@fbincon/statusline-core/rendering/preview';
 import { configuredRows } from '@fbincon/statusline-core/rendering/items';
 import { previewRows as agentPreview, renderPayload } from '@fbincon/statusline-core/rendering/subagents';
 import { displayWidth, strip } from '@fbincon/statusline-core/rendering/layout';
+import { runSetup } from '@fbincon/statusline-tui/setup';
 import { baseEnvironment, presentation } from '../src/rendering/environment.js';
+import { previewAdapter } from '../src/rendering/preview.js';
 import { installContext } from '../src/integration/install.js';
 import { renderSkill } from '../src/integration/resources.js';
 import { inspectSetup, applySetup, setupConnection } from '../src/integration/setup-service.js';
@@ -215,6 +220,89 @@ test('a pending transaction blocks setup without recovery writes; explicit recov
     const next=inspectSetup(f.context);assert(next.canSave);assert.equal(applySetup(f.context,next,next.draft!,false).error,null);
 });
 const sampleHome = '/sample';
+test('setup previews solid Powerline arrows and saves the reviewed appearance', { timeout: 8000 }, async t => {
+    const f = fixture(t), path = join(f.config, 'claude-statusline.json');
+    const before = jsonBytes(defaultDisplay());
+    fs.writeFileSync(path, before, { mode: 0o600 });
+    const mode = fs.statSync(path).mode;
+    const inspection = inspectSetup(f.context);
+    assert(inspection.canSave && inspection.canIntegrate);
+    const state = new SetupState(inspection, 'en');
+    const render = await previewAdapter(sampleHome);
+    const terminalInput = Object.assign(new PassThrough(), {
+        isTTY: true, isRaw: false,
+        setRawMode(value: boolean) { this.isRaw = value; return this; },
+    });
+    const terminalOutput = Object.assign(new PassThrough(), { isTTY: true, columns: 80, rows: 24 });
+    const frames: string[] = [];
+    terminalOutput.on('data', bytes => {
+        const frame = String(bytes);
+        if (frame.startsWith('\x1b[H')) frames.push(strip(frame)
+            .replace(/\x1b\[\d+;1H/gu, '\n').replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu, ''));
+    });
+    const running = runSetup(state, {
+        preset: (draft, id) => ({ ...draft, display: applyPreset(draft.display, id, () => assert.fail('Duplicate built-in instance')) }),
+        preview: (draft, width, scenario) => render(draft, width, undefined, scenario),
+        review: () => [],
+        language: () => assert.fail('Unexpected language change'),
+    }, {
+        input: terminalInput as unknown as ReadStream, output: terminalOutput as unknown as WriteStream,
+        environment: { TERM: 'xterm-256color' }, deadline: performance.now() + 5000,
+    });
+    const turn = () => new Promise<void>(resolve => setImmediate(resolve));
+    const show = async (keys: string) => {
+        const prior = frames.length;
+        terminalInput.write(keys);
+        await turn();
+        assert(frames.length > prior, 'Setup did not draw a new frame');
+        return frames.at(-1)!;
+    };
+    const down = '\x1b[B';
+    const settings = join(f.config, 'settings.json');
+    const assertReadOnly = () => {
+        assert.deepEqual(fs.readFileSync(path), before);
+        assert.equal(fs.statSync(path).mode, mode);
+        assert(!fs.existsSync(settings));
+    };
+    try {
+        await turn();
+        const ascii = await show('\r' + down + '\r' + down);
+        assert.equal(state.quick?.preset, 'powerline-daily');
+        assert.match(ascii, /Opus[^\n]*>/u);
+        assert.doesNotMatch(ascii, /\ue0b0/u);
+        const initial = state.quick!.candidate;
+        assert(initial.display.powerline.row_background_gradient?.length);
+        const menu = await show('a' + down.repeat(4));
+        assert(menu.includes('› ' + translated('quick.powerline.apply', 'en')));
+        assert(menu.includes(translated('quick.powerline.disable_gradient', 'en')));
+        const solid = await show('\r');
+        assert.match(solid, /Opus[^\n]*\ue0b0/u);
+        const agents = await show('\t');
+        assert.match(agents, /Explore[^\n]*\ue0b0/u);
+        await show('\x7f\r');
+        assert.equal(state.phase, 'review');
+        const candidate = state.candidate!;
+        assert.deepEqual(candidate, { ...initial, display: { ...initial.display, powerline_glyph: 'powerline',
+            powerline: { ...initial.display.powerline, color_mode: 'continuous', row_background_gradient: null } } });
+        assertReadOnly();
+        const review = await show(down);
+        assert(review.includes('> ' + translated('setup.save', 'en')));
+        assert(review.includes(translated('quick.powerline.gradient_off', 'en')));
+        assert(review.includes(translated('quick.powerline.font', 'en')));
+        terminalInput.write('\r');
+        assert.equal(await running, 'save');
+        assertReadOnly();
+        const saved = applySetup(f.context, inspection, candidate, false);
+        assert.equal(saved.error, null);
+        assert.equal(saved.stage, 'display');
+        assert.deepEqual(inspectSetup(f.context).draft, candidate);
+        assert(!fs.existsSync(settings));
+    } finally {
+        terminalInput.end();
+        try { await running; } finally { terminalOutput.destroy(); }
+    }
+});
+
 test('all 14 presets fit their actual layout and agent rows under the registered output languages', async () => {
     for (const language of LANGUAGES) {
         const env = baseEnvironment(await presentation(language), { now: () => SAMPLE_NOW, home: sampleHome });

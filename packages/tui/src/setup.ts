@@ -2,6 +2,7 @@ import { previewWidth, type PreviewScenario } from '@fbincon/statusline-core/edi
 import type { Draft, PreviewResult } from '@fbincon/statusline-core/contracts/ui';
 import { SetupState, type SetupEffect, type SetupViewport } from '@fbincon/statusline-core/editor/setup';
 import { quickAction, quickAdjusts, quickPreviewDraft, quickView } from '@fbincon/statusline-core/editor/quick-setup';
+import { quickAppearanceReview } from '@fbincon/statusline-core/editor/quick-view';
 import { previewCaption } from '@fbincon/statusline-core/editor/preview-view';
 import { wrapText } from '@fbincon/statusline-core/editor/text';
 import { t, renderMessage, type Language } from '@fbincon/statusline-core/i18n/messages';
@@ -37,8 +38,11 @@ function setupPage(state: SetupState, adapter: SetupAdapter, columns: number, ro
     if (state.phase === 'checks') {
         detail = state.facts.canSave ? [...checks(), ...notes] : [tr('blocked'), ...checks('issues'), ...notes, ...checks('ok')];
     } else if (state.phase === 'review') {
-        const effects = action === 'integrate' ? [tr('review_note'), ...state.facts.resources.map(path => tr('resource') + ': ' + path)]
+        const effects = action === 'integrate' ? [tr('review_note')]
             : action === 'save' ? [tr('review_save_only')] : [];
+        if (state.quick && state.candidate?.display.separator_style === 'powerline')
+            effects.push(...quickAppearanceReview(state.quick, state.language));
+        if (action === 'integrate') effects.push(...state.facts.resources.map(path => tr('resource') + ': ' + path));
         detail = [...(!state.facts.canIntegrate ? [tr('integration_blocked'), ...checks('issues')] : []), ...notes.slice(0, 1), ...effects, ...notes.slice(1),
             ...adapter.review(state.candidate!, state.language)];
     }

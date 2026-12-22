@@ -261,7 +261,7 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             const language = suffix ? 'zh-CN' : 'en';
             const quick = body.split('<a id="editor-quick-setup"></a>')[1]?.split(/\r?\n## /u)[1];
             for (const key of ['settings.quick-setup', 'native.settings.quick-setup', 'quick.reset', 'quick.back', 'quick.review', 'quick.fine_tune',
-                'quick.save_stay', 'quick.save_exit', 'quick.choose_target', 'quick.copy']) {
+                'quick.save_stay', 'quick.save_exit', 'quick.choose_target', 'quick.copy', 'quick.powerline.apply']) {
                 const label = t(key, language);
                 assert(quick?.includes('**' + label + '**'), 'Missing Quick setup control ' + label);
             }

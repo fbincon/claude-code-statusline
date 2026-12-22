@@ -2962,5 +2962,14 @@
   "slash.command_conflict": "Não foi possível registrar {command} porque outro comando já usa esse nome.",
   "slash.native_reloaded": "O editor da barra de status foi recarregado e os rascunhos não salvos foram descartados.",
   "slash.native_open_failed": "Não foi possível exibir o editor da barra de status nesta sessão. {detail}",
-  "task.input_unavailable": "Não foi possível processar a entrada no painel de detalhes da tarefa. Feche o painel e reabra com /statusline-task."
+  "task.input_unavailable": "Não foi possível processar a entrada no painel de detalhes da tarefa. Feche o painel e reabra com /statusline-task.",
+  "quick.powerline.apply": "Setas preenchidas + cores sem reinício",
+  "quick.powerline.glyph": "Glifo",
+  "quick.powerline.colors": "Cores dos blocos",
+  "quick.powerline.solid": "Preenchido",
+  "quick.powerline.disable_gradient": "Desativa o degradê da linha.",
+  "quick.powerline.gradient_off": "Degradê da linha desativado",
+  "quick.powerline.font": "Use uma fonte Powerline ou Nerd Font.",
+  "quick.powerline.fallback": "Com fundos iguais ou sem cores, exibe ASCII.",
+  "quick.powerline.gradient": "O degradê da linha pode ocultar as cores dos blocos."
 }

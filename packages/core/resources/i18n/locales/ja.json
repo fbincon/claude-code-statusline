@@ -2962,5 +2962,14 @@
   "slash.command_conflict": "同じ名前のコマンドが既に存在するため、{command} を登録できませんでした。",
   "slash.native_reloaded": "ステータスラインエディターを再読み込みしました。未保存の下書きは破棄されました。",
   "slash.native_open_failed": "セッション内のステータスラインエディターを表示できませんでした。{detail}",
-  "task.input_unavailable": "タスク詳細ペインで入力を処理できませんでした。ペインを閉じてから /statusline-task で開き直してください。"
+  "task.input_unavailable": "タスク詳細ペインで入力を処理できませんでした。ペインを閉じてから /statusline-task で開き直してください。",
+  "quick.powerline.apply": "塗りつぶし矢印 + 連続配色",
+  "quick.powerline.glyph": "字形",
+  "quick.powerline.colors": "ブロック配色",
+  "quick.powerline.solid": "塗りつぶし",
+  "quick.powerline.disable_gradient": "行の背景グラデーションを無効にします。",
+  "quick.powerline.gradient_off": "行のグラデーションなし",
+  "quick.powerline.font": "Powerline 対応フォントか Nerd Font を使用してください。",
+  "quick.powerline.fallback": "背景色が同じ場合や色が無効な場合は ASCII を使います。",
+  "quick.powerline.gradient": "行の背景グラデーションでブロックの色が隠れることがあります。"
 }

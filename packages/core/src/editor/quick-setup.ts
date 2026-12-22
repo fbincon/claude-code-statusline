@@ -3,8 +3,8 @@ import { text, type LocalizedText } from '../i18n/messages.js';
 import { targetIdentity } from './change-review.js';
 import { copyDraft, sameDraft, type Editor } from './draft.js';
 import { saveProfileCopy } from './profile-manager.js';
-import { APPEARANCE_FIELDS, adjustQuickAppearance, applyQuickAppearance, type QuickAppearance } from './quick-appearance.js';
-import { QUICK_ORDER, nextGroup, quickGroup } from './quick-catalog.js';
+import { appearanceControls, isAppearanceField, adjustQuickAppearance, applyQuickAppearance, type QuickAppearance } from './quick-appearance.js';
+import { QUICK_ORDER, nextGroup } from './quick-catalog.js';
 import { quickLayout, type QuickViewport } from './quick-view.js';
 
 export { QUICK_GROUPS, QUICK_ORDER } from './quick-catalog.js';
@@ -79,8 +79,7 @@ function enter(quick: QuickSetup, step: Step): void {
 }
 
 function refreshAppearance(quick: QuickSetup): void {
-  const group = quickGroup(quick.preset);
-  quick.candidate = applyQuickAppearance(quick.original!, quick.adjustments, group.id !== 'inherit' && group.id !== 'examples');
+  quick.candidate = applyQuickAppearance(quick.original!, quick.adjustments, quick.preset);
 }
 
 /** Adapters verify the live modal identity. The request number also distinguishes A → B → A. */
@@ -108,8 +107,12 @@ export function presetDraftResult(editor: Editor, preset: LocalizedText, changed
   return text(changed ? 'preset.matches_saved' : 'preset.same', { preset });
 }
 
+function appearanceSelection(quick: QuickSetup) {
+  return appearanceControls(quick.preset, quick.candidate.display)[quick.selected]!;
+}
+
 export function quickAdjusts(quick: QuickSetup): boolean {
-  return quick.step === 'appearance' && quick.selected < APPEARANCE_FIELDS.length;
+  return quick.step === 'appearance' && isAppearanceField(appearanceSelection(quick));
 }
 
 export function quickAction(quick: QuickSetup): string {
@@ -120,8 +123,9 @@ export function quickAction(quick: QuickSetup): string {
     return quick.load === 'pending' ? 'quick.wait' : 'quick.choose';
   }
   if (quick.step === 'appearance') {
-    if (quickAdjusts(quick)) return 'ui.hints.adjust';
-    return quick.selected === APPEARANCE_FIELDS.length ? 'quick.reset' : 'quick.back';
+    const control = appearanceSelection(quick);
+    if (isAppearanceField(control)) return 'ui.hints.adjust';
+    return control === 'combine' ? 'ui.hints.apply' : 'quick.' + control;
   }
   return ['quick.fine_tune', 'quick.save', 'quick.copy', 'quick.back'][quick.selected]!;
 }
@@ -157,7 +161,8 @@ export function quickKey(quick: QuickSetup, key: string, viewport?: QuickViewpor
     if (quick.step === 'scenario' && !quick.compare) return 'cancel';
     enter(quick, 'scenario');
   } else if (['up','down','home','end'].includes(key)) {
-    const last = quick.step === 'scenario' ? QUICK_ORDER.length - 1 : quick.step === 'appearance' ? APPEARANCE_FIELDS.length + 1 : 3;
+    const last = quick.step === 'scenario' ? QUICK_ORDER.length - 1 :
+      quick.step === 'appearance' ? appearanceControls(quick.preset, quick.candidate.display).length - 1 : 3;
     const selected = key === 'home' ? 0 : key === 'end' ? last : Math.max(0, Math.min(last, quick.selected + (key === 'up' ? -1 : 1)));
     if (quick.step === 'scenario') select(quick, selected);
     else quick.selected = selected;
@@ -168,14 +173,19 @@ export function quickKey(quick: QuickSetup, key: string, viewport?: QuickViewpor
     if (quick.selected < 3) return (['accept', 'save', 'copy'] as const)[quick.selected]!;
     enter(quick, 'scenario');
   } else if (quick.step === 'appearance' && ['left', 'right', 'return'].includes(key)) {
-    const field = APPEARANCE_FIELDS[quick.selected];
-    if (field) {
-      Object.assign(quick.adjustments, adjustQuickAppearance(quick.candidate.display, field, key === 'left' ? -1 : 1));
-      refreshAppearance(quick);
-    } else if (key === 'return' && quick.selected === APPEARANCE_FIELDS.length) {
+    const control = appearanceSelection(quick);
+    if (isAppearanceField(control)) {
+      Object.assign(quick.adjustments, adjustQuickAppearance(quick.candidate.display, control, key === 'left' ? -1 : 1));
+    } else if (key !== 'return') return null;
+    else if (control === 'back') { enter(quick, 'scenario'); return null; }
+    else if (control === 'reset') {
       quick.adjustments = {};
-      refreshAppearance(quick);
-    } else if (key === 'return') enter(quick, 'scenario');
+    } else {
+      quick.adjustments = { ...quick.adjustments, powerline_glyph: 'powerline', color_mode: 'continuous', disableSchemeGradient: true };
+    }
+    refreshAppearance(quick);
+    if (control === 'reset') quick.selected = appearanceControls(quick.preset, quick.candidate.display).indexOf('reset');
+    quick.detailScroll = 0;
   }
   return null;
 }

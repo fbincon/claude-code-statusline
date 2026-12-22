@@ -102055,6 +102055,483 @@
       },
       "review": "Reviewed the twelve unavailable-action messages in context. They describe the highlighted source action after it disappears, without implying the entire source or editor is unavailable.",
       "validated_inputs_sha256": "c5726dc285dec98efef80e3f303af954a76eadba3f9d358a6c2ff938d5942e9c"
+    },
+    "7aa9fe72001493de1f2002b78adb3d3b0a46939bc0f67179cd5105e581b43ed7": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "de": {
+          "quick.powerline.apply": {
+            "source": "e51c3ece3b094be47de06960e75062a470cd4502a4d669e379782ffb67ab1ae8",
+            "translation": "9e60569038562ec0dcb0310a2556c81a3fbf2156ce1fd316e82d922b01337bfd"
+          },
+          "quick.powerline.colors": {
+            "source": "7ec85f5fdb71ef881c862d4c40d02e9d43f54f6b28f522ef067a93bc0a76ce59",
+            "translation": "e35736e7be64cfbb8a564070d40ea6b3a97b4e2b7e1241f68871dfdff1b40b38"
+          },
+          "quick.powerline.disable_gradient": {
+            "source": "2d1e1015b5324b6fee2e84ba6cd1e8aa8924f302c1f2c9835a3129901f4bec64",
+            "translation": "fcf593713c435d852e91c84922596b34d4b19cbdcbf5db49e9befb426b29b147"
+          },
+          "quick.powerline.fallback": {
+            "source": "76a31d70383149e0be7dde5bb423c75eb8a25e766223811c76def1c828bd450d",
+            "translation": "f7a2d7cd98d69448b9846eb56cb84477cc71835f8f2bd6ffb37bfa3317afc333"
+          },
+          "quick.powerline.font": {
+            "source": "6dfdb00e1167885d733e9bb909e1cc81199090efbcb99094312d5f013d0b618b",
+            "translation": "eacda1a3908e52b58540b6faf73ced0cc9ef9b2323a113bfd99e5cab2db0bca7"
+          },
+          "quick.powerline.glyph": {
+            "source": "010c51ad53a3b3e04debc104f03192f1440f525b8d7353dd606b5502ba350c8a",
+            "translation": "e6a8d073a52678889e0cf0edee1064db6450e98d9d6802449644245e83d1ec5f"
+          },
+          "quick.powerline.gradient": {
+            "source": "950aad9ed274baaae8db71f786e2caccb248471bc61a603e1274bb7e10c4690d",
+            "translation": "a37a4f190be3ef244a05998827b7c633c4322770813b82a4ca0f08c8470d56e3"
+          },
+          "quick.powerline.gradient_off": {
+            "source": "710f3182b51fcde1240cfd972dd67f97514d0c6ab9a305bf4e855e1c80d5bdfe",
+            "translation": "4879a41e3cd5863c591069c6d9833e3937ce7205226234a0bad37e4e727d65c2"
+          },
+          "quick.powerline.solid": {
+            "source": "74693196d29c44f6ac5f5c46b008d7e2f371022e0862231afcfe99c9bece9844",
+            "translation": "04f75e251242dd85a3a47782ab0bb18e5d2a7decb7209779f84bfe3b00d0f5dd"
+          }
+        },
+        "en": {
+          "quick.powerline.apply": {
+            "source": "e51c3ece3b094be47de06960e75062a470cd4502a4d669e379782ffb67ab1ae8",
+            "translation": "1c2569156f71792eee129fb4340991ef72138e74dfa691a8f9f6bb8b40e158d0"
+          },
+          "quick.powerline.colors": {
+            "source": "7ec85f5fdb71ef881c862d4c40d02e9d43f54f6b28f522ef067a93bc0a76ce59",
+            "translation": "8b0b2c1a11d6ba1678d2d703a78b5dc849f2faa83ba6aa9a656e0bec20e586d8"
+          },
+          "quick.powerline.disable_gradient": {
+            "source": "2d1e1015b5324b6fee2e84ba6cd1e8aa8924f302c1f2c9835a3129901f4bec64",
+            "translation": "a4a2f55b58ef9c5db615f9108344b650179aba89ee3c06fe577f6bf0a5e14355"
+          },
+          "quick.powerline.fallback": {
+            "source": "76a31d70383149e0be7dde5bb423c75eb8a25e766223811c76def1c828bd450d",
+            "translation": "753348a47b551cf9bd8d4862402f2fd415130df4b619b6beaef43809e4263eb5"
+          },
+          "quick.powerline.font": {
+            "source": "6dfdb00e1167885d733e9bb909e1cc81199090efbcb99094312d5f013d0b618b",
+            "translation": "0e8d55097e91747c37a42eea589d33c9ae3603559c20bbd5ba8ed6c6ec1ee274"
+          },
+          "quick.powerline.glyph": {
+            "source": "010c51ad53a3b3e04debc104f03192f1440f525b8d7353dd606b5502ba350c8a",
+            "translation": "1aff48718b6b08f028395c08e397fae50f392acd42b126564533923e378cfc2f"
+          },
+          "quick.powerline.gradient": {
+            "source": "950aad9ed274baaae8db71f786e2caccb248471bc61a603e1274bb7e10c4690d",
+            "translation": "f147928e22e8782ff5a9201803b6e28912db055e7f24cb4abefdf6d66d5747a5"
+          },
+          "quick.powerline.gradient_off": {
+            "source": "710f3182b51fcde1240cfd972dd67f97514d0c6ab9a305bf4e855e1c80d5bdfe",
+            "translation": "39ce2bcf2d5658cd3a2684fbde8101dd2f6ac8e3a447f9fd8b3267c869c3405e"
+          },
+          "quick.powerline.solid": {
+            "source": "74693196d29c44f6ac5f5c46b008d7e2f371022e0862231afcfe99c9bece9844",
+            "translation": "b8b311b0f2739e0cc32af32a91b5913e852ed565cf319a4eceb58898e3f50a9c"
+          }
+        },
+        "es": {
+          "quick.powerline.apply": {
+            "source": "e51c3ece3b094be47de06960e75062a470cd4502a4d669e379782ffb67ab1ae8",
+            "translation": "c7924dcd3f5e8a9e8d33874ac137d74586a193683aeab22077667b5a31fc3cbc"
+          },
+          "quick.powerline.colors": {
+            "source": "7ec85f5fdb71ef881c862d4c40d02e9d43f54f6b28f522ef067a93bc0a76ce59",
+            "translation": "aa489fd136af5455e1d8eab98227fc89ee56f0947c4636e19407a7adff899275"
+          },
+          "quick.powerline.disable_gradient": {
+            "source": "2d1e1015b5324b6fee2e84ba6cd1e8aa8924f302c1f2c9835a3129901f4bec64",
+            "translation": "52991d1becb7d851a89bafba4c1785172801fc9f7e7a9ff5d592dc489261eff7"
+          },
+          "quick.powerline.fallback": {
+            "source": "76a31d70383149e0be7dde5bb423c75eb8a25e766223811c76def1c828bd450d",
+            "translation": "be924f0e019a6ac77792489a88bb59ce89e249f321ce70baf75ce5391fe1e4d4"
+          },
+          "quick.powerline.font": {
+            "source": "6dfdb00e1167885d733e9bb909e1cc81199090efbcb99094312d5f013d0b618b",
+            "translation": "f64938a234f5a156a1e2a815cfe877c7396a62d7422818a026254c5a589471a4"
+          },
+          "quick.powerline.glyph": {
+            "source": "010c51ad53a3b3e04debc104f03192f1440f525b8d7353dd606b5502ba350c8a",
+            "translation": "d476c9cd4f9168fce42005338098bce5ed6d2bf67c1d2552751be66238655af7"
+          },
+          "quick.powerline.gradient": {
+            "source": "950aad9ed274baaae8db71f786e2caccb248471bc61a603e1274bb7e10c4690d",
+            "translation": "37c4a8b6eb78e1071600f62387cd165191a8912cb37bb65e0d6e87651edd4c29"
+          },
+          "quick.powerline.gradient_off": {
+            "source": "710f3182b51fcde1240cfd972dd67f97514d0c6ab9a305bf4e855e1c80d5bdfe",
+            "translation": "428b7279984a1dadc58d20726ba4968b3f03fc79d5554a11e6dd0b0d7e64295a"
+          },
+          "quick.powerline.solid": {
+            "source": "74693196d29c44f6ac5f5c46b008d7e2f371022e0862231afcfe99c9bece9844",
+            "translation": "2ecb46491593f9c14180f50f760aecb3a2392b21e77b7509a1c653a4e1cc5443"
+          }
+        },
+        "fr": {
+          "quick.powerline.apply": {
+            "source": "e51c3ece3b094be47de06960e75062a470cd4502a4d669e379782ffb67ab1ae8",
+            "translation": "44675fa91a815fb2e06eb4e326d0a837cc186da66b5861d5bf103c54e8ae3138"
+          },
+          "quick.powerline.colors": {
+            "source": "7ec85f5fdb71ef881c862d4c40d02e9d43f54f6b28f522ef067a93bc0a76ce59",
+            "translation": "d81a8b955291b582337d15088ed030d1e7f5882b1601dc5f26cac8e8465f098c"
+          },
+          "quick.powerline.disable_gradient": {
+            "source": "2d1e1015b5324b6fee2e84ba6cd1e8aa8924f302c1f2c9835a3129901f4bec64",
+            "translation": "dd697996560b2493f668773937e04167b2219466a1c36e2d0f77ba45ccaa7b95"
+          },
+          "quick.powerline.fallback": {
+            "source": "76a31d70383149e0be7dde5bb423c75eb8a25e766223811c76def1c828bd450d",
+            "translation": "33117408957b186ae0c84ee36ba0cdd34919406d6d5c32e3ed6834e98f6bed81"
+          },
+          "quick.powerline.font": {
+            "source": "6dfdb00e1167885d733e9bb909e1cc81199090efbcb99094312d5f013d0b618b",
+            "translation": "7f0815c1ea0e77ce770a3f2440790a38ecfda850121eaedf86315f3e13802390"
+          },
+          "quick.powerline.glyph": {
+            "source": "010c51ad53a3b3e04debc104f03192f1440f525b8d7353dd606b5502ba350c8a",
+            "translation": "642eb909466d63bf142c6c59fbb463d23f795efaba0ee68f224d9a9f6f242810"
+          },
+          "quick.powerline.gradient": {
+            "source": "950aad9ed274baaae8db71f786e2caccb248471bc61a603e1274bb7e10c4690d",
+            "translation": "5d528f76f928a85e961b8a0a4879e96b86ed31bcb0421019498219ff574a45bf"
+          },
+          "quick.powerline.gradient_off": {
+            "source": "710f3182b51fcde1240cfd972dd67f97514d0c6ab9a305bf4e855e1c80d5bdfe",
+            "translation": "1a48177bed3b350f5590d5998de9286fbdaa391c58a4eb9714863fd2ecc38770"
+          },
+          "quick.powerline.solid": {
+            "source": "74693196d29c44f6ac5f5c46b008d7e2f371022e0862231afcfe99c9bece9844",
+            "translation": "b94f10834d8121ce4b5220b2192bfbcfc5816b125546c72bb1dc7518f3a42f3f"
+          }
+        },
+        "id": {
+          "quick.powerline.apply": {
+            "source": "e51c3ece3b094be47de06960e75062a470cd4502a4d669e379782ffb67ab1ae8",
+            "translation": "f87a09e51ebc757cf04b8ea8a126a33927c16bf3913a0655b94804eb706f6fc7"
+          },
+          "quick.powerline.colors": {
+            "source": "7ec85f5fdb71ef881c862d4c40d02e9d43f54f6b28f522ef067a93bc0a76ce59",
+            "translation": "f219515ddaacf13c3c44790d3a37f4301beccbc9072d98ed7f63f3124aa4fe0e"
+          },
+          "quick.powerline.disable_gradient": {
+            "source": "2d1e1015b5324b6fee2e84ba6cd1e8aa8924f302c1f2c9835a3129901f4bec64",
+            "translation": "dce241a0a0bca24333d53626741676fa1162ac1bd07a6c76668a3ec7997ad11f"
+          },
+          "quick.powerline.fallback": {
+            "source": "76a31d70383149e0be7dde5bb423c75eb8a25e766223811c76def1c828bd450d",
+            "translation": "ecd1836445a71078edd1713e1d872fb6aea7020d96642de9d7fbd3dd54cab98c"
+          },
+          "quick.powerline.font": {
+            "source": "6dfdb00e1167885d733e9bb909e1cc81199090efbcb99094312d5f013d0b618b",
+            "translation": "85be5ac42ef0de3f195538e5f539ebb453a8d47679c82699dfa6ab7c6de22745"
+          },
+          "quick.powerline.glyph": {
+            "source": "010c51ad53a3b3e04debc104f03192f1440f525b8d7353dd606b5502ba350c8a",
+            "translation": "796c966573afccfdbd983cdbb9672cf2aef2797a21498cc8baba2ba5dc9a2ee5"
+          },
+          "quick.powerline.gradient": {
+            "source": "950aad9ed274baaae8db71f786e2caccb248471bc61a603e1274bb7e10c4690d",
+            "translation": "4806e8cba2974be75948b7bfde19891e7c41f70912768006dd76aaad076ed9af"
+          },
+          "quick.powerline.gradient_off": {
+            "source": "710f3182b51fcde1240cfd972dd67f97514d0c6ab9a305bf4e855e1c80d5bdfe",
+            "translation": "fe5a3a8810b3a0a1e3af5961bf61dbbbfdadc90e5ee4f0716e71c6509c664b17"
+          },
+          "quick.powerline.solid": {
+            "source": "74693196d29c44f6ac5f5c46b008d7e2f371022e0862231afcfe99c9bece9844",
+            "translation": "3a287dbd7280a270508d083f9b92b9c13bb32874e355443ec3e0bac94df514cd"
+          }
+        },
+        "ja": {
+          "quick.powerline.apply": {
+            "source": "e51c3ece3b094be47de06960e75062a470cd4502a4d669e379782ffb67ab1ae8",
+            "translation": "5b489587e1becc8b6041efc98d81f942cd98bc57a7ab3221876562e711933bce"
+          },
+          "quick.powerline.colors": {
+            "source": "7ec85f5fdb71ef881c862d4c40d02e9d43f54f6b28f522ef067a93bc0a76ce59",
+            "translation": "4ec54a3255dd72f088be6325b445927039fd942c5c215e4dda226529836ea390"
+          },
+          "quick.powerline.disable_gradient": {
+            "source": "2d1e1015b5324b6fee2e84ba6cd1e8aa8924f302c1f2c9835a3129901f4bec64",
+            "translation": "e2dd5a3410896e6d5a27a1ddc3da4637830430bf52ba23e253678478457df03e"
+          },
+          "quick.powerline.fallback": {
+            "source": "76a31d70383149e0be7dde5bb423c75eb8a25e766223811c76def1c828bd450d",
+            "translation": "b97c458bb1580bfe92b2201fbde9fbbe419879b86871960ce22c55998bb61297"
+          },
+          "quick.powerline.font": {
+            "source": "6dfdb00e1167885d733e9bb909e1cc81199090efbcb99094312d5f013d0b618b",
+            "translation": "494e301d724704c4536b4e2ef6f8966dc42c550eec29acc4ef4caa03b9f01325"
+          },
+          "quick.powerline.glyph": {
+            "source": "010c51ad53a3b3e04debc104f03192f1440f525b8d7353dd606b5502ba350c8a",
+            "translation": "0e525c0cdf394204fb9ae2e044e2722bf28e7cf76a5a608597c588405cb309c0"
+          },
+          "quick.powerline.gradient": {
+            "source": "950aad9ed274baaae8db71f786e2caccb248471bc61a603e1274bb7e10c4690d",
+            "translation": "0c11e3cd4242af59786cc32236f7e260fa3aeaea0236c2cf607b11e84b635775"
+          },
+          "quick.powerline.gradient_off": {
+            "source": "710f3182b51fcde1240cfd972dd67f97514d0c6ab9a305bf4e855e1c80d5bdfe",
+            "translation": "020165956815dc722bd9c91eea8192a2d0ff7134878510314c238db79791ad65"
+          },
+          "quick.powerline.solid": {
+            "source": "74693196d29c44f6ac5f5c46b008d7e2f371022e0862231afcfe99c9bece9844",
+            "translation": "5186b18afc1491963d00cb916a031f3314b56a1470633db103961fdf38976998"
+          }
+        },
+        "ko": {
+          "quick.powerline.apply": {
+            "source": "e51c3ece3b094be47de06960e75062a470cd4502a4d669e379782ffb67ab1ae8",
+            "translation": "f4b2d1593693774e446b5c1aa8daf3bcb41ebf983878d306d754307735c85f9f"
+          },
+          "quick.powerline.colors": {
+            "source": "7ec85f5fdb71ef881c862d4c40d02e9d43f54f6b28f522ef067a93bc0a76ce59",
+            "translation": "eca1457d02fda56e46840b0a618e4efe1490551d7740d8898e9b5016e2489b80"
+          },
+          "quick.powerline.disable_gradient": {
+            "source": "2d1e1015b5324b6fee2e84ba6cd1e8aa8924f302c1f2c9835a3129901f4bec64",
+            "translation": "26afce01f8d053375e97c20c87ee3ffb21998f43aaf42e4ad66e9275588c3b41"
+          },
+          "quick.powerline.fallback": {
+            "source": "76a31d70383149e0be7dde5bb423c75eb8a25e766223811c76def1c828bd450d",
+            "translation": "bdb528717f8818055105f931cae7ebb760eafeab939c9a9772a4c823954926ed"
+          },
+          "quick.powerline.font": {
+            "source": "6dfdb00e1167885d733e9bb909e1cc81199090efbcb99094312d5f013d0b618b",
+            "translation": "50b11c34bd45296e585da05e7720e2e3356d1c9fd54b6f606c53f2b6f6e77725"
+          },
+          "quick.powerline.glyph": {
+            "source": "010c51ad53a3b3e04debc104f03192f1440f525b8d7353dd606b5502ba350c8a",
+            "translation": "0ef5f6168334407788a271e691d63f2faec14cc469b0cfb3ebb16ed9f9e3056c"
+          },
+          "quick.powerline.gradient": {
+            "source": "950aad9ed274baaae8db71f786e2caccb248471bc61a603e1274bb7e10c4690d",
+            "translation": "5978e40f7f2956eb625a9bab80f38626c5b952a9d8d77bba21ebe38a8d7eb590"
+          },
+          "quick.powerline.gradient_off": {
+            "source": "710f3182b51fcde1240cfd972dd67f97514d0c6ab9a305bf4e855e1c80d5bdfe",
+            "translation": "6858b808fb1e3699d5ce6d2c8f71efd4867483f6201b2ffaaff18c2f0827144a"
+          },
+          "quick.powerline.solid": {
+            "source": "74693196d29c44f6ac5f5c46b008d7e2f371022e0862231afcfe99c9bece9844",
+            "translation": "124f680ca7656006df9d665283cbd60c70a982ef29ae05541f7e5b291a47515e"
+          }
+        },
+        "pt-BR": {
+          "quick.powerline.apply": {
+            "source": "e51c3ece3b094be47de06960e75062a470cd4502a4d669e379782ffb67ab1ae8",
+            "translation": "79ed5f7a1def889c55c5bf296750c7ece89752c989d420f83032c14e12fb08c0"
+          },
+          "quick.powerline.colors": {
+            "source": "7ec85f5fdb71ef881c862d4c40d02e9d43f54f6b28f522ef067a93bc0a76ce59",
+            "translation": "558a8351007bd54fdcdef9c68b214f2aef1659a5274aeeb6bd7b6e6465e60513"
+          },
+          "quick.powerline.disable_gradient": {
+            "source": "2d1e1015b5324b6fee2e84ba6cd1e8aa8924f302c1f2c9835a3129901f4bec64",
+            "translation": "b9322ce881f48e419332bc1d3cc7a6926b7505a184867821dbfa5d2d7e82dca0"
+          },
+          "quick.powerline.fallback": {
+            "source": "76a31d70383149e0be7dde5bb423c75eb8a25e766223811c76def1c828bd450d",
+            "translation": "4c8153b9ff8a40843f70836b9eea29afe208544f874ad75e6ab248966759799a"
+          },
+          "quick.powerline.font": {
+            "source": "6dfdb00e1167885d733e9bb909e1cc81199090efbcb99094312d5f013d0b618b",
+            "translation": "0d834a98f4a615b97f573efd46274958c79e3ea0ad7618bc935c4919a3081cd0"
+          },
+          "quick.powerline.glyph": {
+            "source": "010c51ad53a3b3e04debc104f03192f1440f525b8d7353dd606b5502ba350c8a",
+            "translation": "d476c9cd4f9168fce42005338098bce5ed6d2bf67c1d2552751be66238655af7"
+          },
+          "quick.powerline.gradient": {
+            "source": "950aad9ed274baaae8db71f786e2caccb248471bc61a603e1274bb7e10c4690d",
+            "translation": "902520d4678ddf84120c06b96f6b0d65c9542a6e0d804e78f835effbe43c7762"
+          },
+          "quick.powerline.gradient_off": {
+            "source": "710f3182b51fcde1240cfd972dd67f97514d0c6ab9a305bf4e855e1c80d5bdfe",
+            "translation": "6d1d4205d2233939b5504435e8e1848c8a452717bd9a560cee266e57ce5b4574"
+          },
+          "quick.powerline.solid": {
+            "source": "74693196d29c44f6ac5f5c46b008d7e2f371022e0862231afcfe99c9bece9844",
+            "translation": "2948065e31d6b104f3ffd0f7fea57df4bd5a185d5091e5e5a11783345900d267"
+          }
+        },
+        "ru": {
+          "quick.powerline.apply": {
+            "source": "e51c3ece3b094be47de06960e75062a470cd4502a4d669e379782ffb67ab1ae8",
+            "translation": "822dc67c9e1456ce143c70f92ff36a795aaddb156056676a58e68f132b7471b0"
+          },
+          "quick.powerline.colors": {
+            "source": "7ec85f5fdb71ef881c862d4c40d02e9d43f54f6b28f522ef067a93bc0a76ce59",
+            "translation": "74fe5916dc8204850d77cd506ee2dbf12f8182b47a8e2517f80e16c2fff5c8c8"
+          },
+          "quick.powerline.disable_gradient": {
+            "source": "2d1e1015b5324b6fee2e84ba6cd1e8aa8924f302c1f2c9835a3129901f4bec64",
+            "translation": "6b5ebdcf90851b815342dee897498793a981c15859558a361f7497b29c286d31"
+          },
+          "quick.powerline.fallback": {
+            "source": "76a31d70383149e0be7dde5bb423c75eb8a25e766223811c76def1c828bd450d",
+            "translation": "0da471e2233a191638964f760eb1c4d989be9083ebb98d87254492228b8ee950"
+          },
+          "quick.powerline.font": {
+            "source": "6dfdb00e1167885d733e9bb909e1cc81199090efbcb99094312d5f013d0b618b",
+            "translation": "d8ae7eab15d456ec4d9fdbd8a622ef04987eacde7ef8539361298459bd3aa9a6"
+          },
+          "quick.powerline.glyph": {
+            "source": "010c51ad53a3b3e04debc104f03192f1440f525b8d7353dd606b5502ba350c8a",
+            "translation": "bbfa955ec6bdc15569858d361e18509b274b32a301ce6b4b70a037c5ed926283"
+          },
+          "quick.powerline.gradient": {
+            "source": "950aad9ed274baaae8db71f786e2caccb248471bc61a603e1274bb7e10c4690d",
+            "translation": "f7eaca85ddeef4388bb4f82f50e4e1a272b65de58482cb8d4f4a369d5adef1f2"
+          },
+          "quick.powerline.gradient_off": {
+            "source": "710f3182b51fcde1240cfd972dd67f97514d0c6ab9a305bf4e855e1c80d5bdfe",
+            "translation": "21fdc730b5828e2292f6364edc63c87155a7852430ab70650d178be33b84dc2c"
+          },
+          "quick.powerline.solid": {
+            "source": "74693196d29c44f6ac5f5c46b008d7e2f371022e0862231afcfe99c9bece9844",
+            "translation": "ce26ba16a2814ed6a3911797d0f5f999a652f4e0fe03250c7fa19961ae4be64f"
+          }
+        },
+        "zh-CN": {
+          "quick.powerline.apply": {
+            "source": "e51c3ece3b094be47de06960e75062a470cd4502a4d669e379782ffb67ab1ae8",
+            "translation": "8a0d6f45bedd1446f0517fd16b9e85fcba1da33967c93a9b99ce9327b2224904"
+          },
+          "quick.powerline.colors": {
+            "source": "7ec85f5fdb71ef881c862d4c40d02e9d43f54f6b28f522ef067a93bc0a76ce59",
+            "translation": "4c253e5040dcad1389c6f1f820c263b637a3ee86b70d0210500fa25ec929d8ff"
+          },
+          "quick.powerline.disable_gradient": {
+            "source": "2d1e1015b5324b6fee2e84ba6cd1e8aa8924f302c1f2c9835a3129901f4bec64",
+            "translation": "053c6b64df5448b6e02afe9999e869404d88e8d6261b63b34279c4815da5cc71"
+          },
+          "quick.powerline.fallback": {
+            "source": "76a31d70383149e0be7dde5bb423c75eb8a25e766223811c76def1c828bd450d",
+            "translation": "6ad6ae7bc2ad7efb102f3a8bd3d6c6b1a126b4f350f268f5befdc4c4d493103c"
+          },
+          "quick.powerline.font": {
+            "source": "6dfdb00e1167885d733e9bb909e1cc81199090efbcb99094312d5f013d0b618b",
+            "translation": "a31232063578f04fd76c65e363cbdbc883d8b704e2e302d33cb8507c4ba79204"
+          },
+          "quick.powerline.glyph": {
+            "source": "010c51ad53a3b3e04debc104f03192f1440f525b8d7353dd606b5502ba350c8a",
+            "translation": "0e525c0cdf394204fb9ae2e044e2722bf28e7cf76a5a608597c588405cb309c0"
+          },
+          "quick.powerline.gradient": {
+            "source": "950aad9ed274baaae8db71f786e2caccb248471bc61a603e1274bb7e10c4690d",
+            "translation": "6f5b41a8f8bff410af381624dd781227d031ab010f8364e69d414a41b0763d95"
+          },
+          "quick.powerline.gradient_off": {
+            "source": "710f3182b51fcde1240cfd972dd67f97514d0c6ab9a305bf4e855e1c80d5bdfe",
+            "translation": "2d27ff55181a093797e4faaa843c4e6eb3fbc40839c933ac051689f516632534"
+          },
+          "quick.powerline.solid": {
+            "source": "74693196d29c44f6ac5f5c46b008d7e2f371022e0862231afcfe99c9bece9844",
+            "translation": "e3be88220a8fe157ec735550a21c6ee1e6dcaa2a9db1d6c826c2de21b7b97d58"
+          }
+        },
+        "zh-HK": {
+          "quick.powerline.apply": {
+            "source": "e51c3ece3b094be47de06960e75062a470cd4502a4d669e379782ffb67ab1ae8",
+            "translation": "c10e637b7e1349f382ed7a9a21172ae9dfcdb53d0322732b88137506eaf9f53d"
+          },
+          "quick.powerline.colors": {
+            "source": "7ec85f5fdb71ef881c862d4c40d02e9d43f54f6b28f522ef067a93bc0a76ce59",
+            "translation": "65fbdbc53abb382f1c2159880d23ae9d95f8e0737c9b98f7b66bc4834d70da41"
+          },
+          "quick.powerline.disable_gradient": {
+            "source": "2d1e1015b5324b6fee2e84ba6cd1e8aa8924f302c1f2c9835a3129901f4bec64",
+            "translation": "ff817d96e9ba4ea5fa32964b68addd82c79b955378d7cb74ce49ce5df7421302"
+          },
+          "quick.powerline.fallback": {
+            "source": "76a31d70383149e0be7dde5bb423c75eb8a25e766223811c76def1c828bd450d",
+            "translation": "4f167f00cc7398d030cd04e6e8b5b52dbdae4014d931cb1e0c77e6b85dc98841"
+          },
+          "quick.powerline.font": {
+            "source": "6dfdb00e1167885d733e9bb909e1cc81199090efbcb99094312d5f013d0b618b",
+            "translation": "820f483871bbf7cbf721d0ab933d7108d3faeaa41e95c0f09fbd436e0c95188c"
+          },
+          "quick.powerline.glyph": {
+            "source": "010c51ad53a3b3e04debc104f03192f1440f525b8d7353dd606b5502ba350c8a",
+            "translation": "0e525c0cdf394204fb9ae2e044e2722bf28e7cf76a5a608597c588405cb309c0"
+          },
+          "quick.powerline.gradient": {
+            "source": "950aad9ed274baaae8db71f786e2caccb248471bc61a603e1274bb7e10c4690d",
+            "translation": "0bfd80be97c1ed236d257460540a6b44eec917694d9aadb826eb74a3c6590377"
+          },
+          "quick.powerline.gradient_off": {
+            "source": "710f3182b51fcde1240cfd972dd67f97514d0c6ab9a305bf4e855e1c80d5bdfe",
+            "translation": "279e0dffa6ce7d45f9d7905ef529e108942d5e5865ec7adc28ad307f256bef0e"
+          },
+          "quick.powerline.solid": {
+            "source": "74693196d29c44f6ac5f5c46b008d7e2f371022e0862231afcfe99c9bece9844",
+            "translation": "b044ec78c85ff3d5b241922b6d80a2000ddbff9b5f3ae8bc967bcfb51a60c8a5"
+          }
+        },
+        "zh-TW": {
+          "quick.powerline.apply": {
+            "source": "e51c3ece3b094be47de06960e75062a470cd4502a4d669e379782ffb67ab1ae8",
+            "translation": "c10e637b7e1349f382ed7a9a21172ae9dfcdb53d0322732b88137506eaf9f53d"
+          },
+          "quick.powerline.colors": {
+            "source": "7ec85f5fdb71ef881c862d4c40d02e9d43f54f6b28f522ef067a93bc0a76ce59",
+            "translation": "65fbdbc53abb382f1c2159880d23ae9d95f8e0737c9b98f7b66bc4834d70da41"
+          },
+          "quick.powerline.disable_gradient": {
+            "source": "2d1e1015b5324b6fee2e84ba6cd1e8aa8924f302c1f2c9835a3129901f4bec64",
+            "translation": "4d9239b565de5e655dab259698fe6b4166734a8f8ec674f29daef386b75c2732"
+          },
+          "quick.powerline.fallback": {
+            "source": "76a31d70383149e0be7dde5bb423c75eb8a25e766223811c76def1c828bd450d",
+            "translation": "373f619f8bf7c9a666c4c9e56ec16eb331f82556c9c47cf49effcc6b9257f863"
+          },
+          "quick.powerline.font": {
+            "source": "6dfdb00e1167885d733e9bb909e1cc81199090efbcb99094312d5f013d0b618b",
+            "translation": "809c9464b395a0c9ebd79420db0f0aec769bc05d47353b6ce68296c0370100eb"
+          },
+          "quick.powerline.glyph": {
+            "source": "010c51ad53a3b3e04debc104f03192f1440f525b8d7353dd606b5502ba350c8a",
+            "translation": "0e525c0cdf394204fb9ae2e044e2722bf28e7cf76a5a608597c588405cb309c0"
+          },
+          "quick.powerline.gradient": {
+            "source": "950aad9ed274baaae8db71f786e2caccb248471bc61a603e1274bb7e10c4690d",
+            "translation": "45906eaa85a69d00a02404f693e9845e2162ab29291d87ad3315b9a9d083eb60"
+          },
+          "quick.powerline.gradient_off": {
+            "source": "710f3182b51fcde1240cfd972dd67f97514d0c6ab9a305bf4e855e1c80d5bdfe",
+            "translation": "0a09aceff51fc6eb82157e78698dcf5219d784dda3887b6433b3152d026436c9"
+          },
+          "quick.powerline.solid": {
+            "source": "74693196d29c44f6ac5f5c46b008d7e2f371022e0862231afcfe99c9bece9844",
+            "translation": "b044ec78c85ff3d5b241922b6d80a2000ddbff9b5f3ae8bc967bcfb51a60c8a5"
+          }
+        }
+      },
+      "review": "Checked all nine quick setup strings in the twelve raw locales for the one-step action, label meanings, gradient warning, font requirement, and ASCII fallback. No native-speaker review.",
+      "validated_inputs_sha256": "9a6d03fc48ae740fd06c45569688fb9a2f4fd569b7e1f16fcfcf53d9828bb30c"
     }
   }
 }
