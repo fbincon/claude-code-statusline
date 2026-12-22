@@ -1,6 +1,6 @@
 import { taskViewerKey, type TaskViewer } from '@fbincon/statusline-core/editor/task-viewer';
 import { isUnsupportedShortcut } from '@fbincon/statusline-core/editor/shortcut-map';
-import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
+import { renderMessage, t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { terminal, type TerminalOptions } from '@fbincon/statusline-platform/terminal/session';
 import { Canvas, ansiFrame } from './drawing/canvas.js';
 import { taskReportStatus, taskRowSpans } from './drawing/presentation.js';
@@ -29,7 +29,9 @@ export function taskFrame(view: TaskViewer, columns: number, rows: number, readi
             : [[view.evidence ? 'Q' : 'Q/Esc', t('task.close', view.language)]], canvas.columns));
         return canvas.frame();
     }
-    canvas.put(0, 0, [heading(title), paint(' · ' + taskReportStatus(view, reading))]);
+    if (canvas.rows === MIN_TASK_VIEW_ROWS && view.input && view.inputError)
+        canvas.put(0, 0, [heading(renderMessage(view.inputError, view.language))]);
+    else canvas.put(0, 0, [heading(title), paint(' · ' + taskReportStatus(view, reading))]);
     standaloneRows(view, canvas.columns, canvas.rows).forEach((row, index) => {
         const y = index + 1;
         if (row.selected) canvas.line(y, ' '.repeat(canvas.columns), false, true);

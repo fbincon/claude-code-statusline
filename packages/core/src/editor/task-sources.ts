@@ -4,13 +4,13 @@ import type { TaskViewer, TaskRow } from './task-viewer.js';
 import { taskText } from './task-format.js';
 import { wrapText } from './text.js';
 
-
 function labelWithCode(name: string, code: string, language: Language): string {
     return name === code ? code : t('task.sources.entry', language, { name, code });
 }
 
 function describeCode(code: string, prefix: string, unknownKey: string, language: Language, showCode = false): string {
-    const label = t(prefix + code, language, {}, '');
+    const label = t(prefix + code, language, {}, '') ||
+        (prefix === 'task.value.' ? t('task.limit.' + code, language, {}, '') : '');
     if (!label) return t(unknownKey, language, { code });
     return showCode ? labelWithCode(label, code, language) : label;
 }
@@ -114,7 +114,8 @@ export function taskSourceRows(view: TaskViewer, width: number): TaskRow[] {
         return rows;
     }
 
-    heading('sources-report-evidence', 'task.sources.task_evidence');
+    if (taskSourceName(report.evidence[0]?.source ?? '', language) !== tr('task.sources.task_evidence'))
+        heading('sources-report-evidence', 'task.sources.task_evidence');
     evidence('report-evidence', report.evidence);
     if (report.limitations.length) {
         heading('sources-limitations', 'task.sources.limitations');

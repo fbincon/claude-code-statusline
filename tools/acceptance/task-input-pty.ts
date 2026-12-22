@@ -20,7 +20,10 @@ interface TaskTerminal {
 }
 
 function hasControl(screen: string, hotkey: string): boolean {
-    return screen.includes(hotkey + ': ');
+    return screen.split('\n').some(line => {
+        const keys = [...line.matchAll(/(?:^|[\s│])([a-z]): /gu)].map(match => match[1]);
+        return keys.includes('m') && keys.includes('q') && keys.includes(hotkey);
+    });
 }
 
 /** Find an action using the Native pane's visible More button and then use its hotkey. */
@@ -109,7 +112,8 @@ export async function taskInputJourney(config: string, terminal: TaskTerminal, c
     assert.equal(reads(), pausedReads, 'Entering or cancelling fields reread evidence');
     await press('s', 'choose published test session');
     await identity();
-    await key('\x15', 'clear previous session ID');
+    await key('\x05', 'move to the end of the host session field');
+    await key('\x7f'.repeat(80), 'clear the host session ID');
     await key(session, 'enter known test session');
     await key('\r', 'read selected session');
     await until(screen => screen.includes('captured-task') && screen.includes(elapsed) &&

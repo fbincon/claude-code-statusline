@@ -9,6 +9,7 @@ import type { TaskRow, TaskViewer } from './task-viewer.ts';
 interface TreeEntry {
     agent: TaskAgentDetail;
     depth: number;
+    last: boolean;
     branch: boolean;
     collapsed: boolean;
     context: boolean;
@@ -40,13 +41,13 @@ function taskTree(agents: TaskAgentDetail[], view: TaskViewer) {
     }
     const folded = new Set(query || view.status ? [] : view.collapsed);
     const visited = new Set<string>(), entries: TreeEntry[] = [];
-    const visit = (agent: TaskAgentDetail, depth: number, hidden: boolean) => {
+    const visit = (agent: TaskAgentDetail, depth: number, hidden: boolean, last = true) => {
         if (visited.has(agent.id) || !included.has(agent.id)) return;
         visited.add(agent.id);
         const nested = children.get(agent.id)?.filter(child => included.has(child.id)) ?? [];
         const collapsed = nested.length > 0 && folded.has(agent.id);
-        if (!hidden) entries.push({ agent, depth, branch: nested.length > 0, collapsed, context: !matched.has(agent.id) });
-        for (const child of nested) visit(child, depth + 1, hidden || collapsed);
+        if (!hidden) entries.push({ agent, depth, last, branch: nested.length > 0, collapsed, context: !matched.has(agent.id) });
+        nested.forEach((child, index) => visit(child, depth + 1, hidden || collapsed, index === nested.length - 1));
     };
     for (const agent of agents) if (!agent.parent_id || !byId.has(agent.parent_id)) visit(agent, 0, false);
     // A malformed cycle has no root. Keep its members reachable once, without
@@ -61,7 +62,7 @@ export function taskAgentRows(view: TaskViewer, width: number) {
     const { language } = view;
     const { entries, matches } = taskTree(agents, view);
     const filtering = Boolean(view.query || view.status);
-    const seen = new Map<string, number>();
+    const seen = new Set<string>();
     const rows: TaskRow[] = [];
     const heading = t('task.overview.agents', language, { count: agents.length });
     const failures = agents.filter(agent => agent.status === 'failed').length;
@@ -71,14 +72,14 @@ export function taskAgentRows(view: TaskViewer, width: number) {
         rows.push({ key: 'agents:0', text: failed && together ? taskColumns(heading, failed, width) : clip(heading, width), heading: true });
         if (failed && !together) rows.push({ key: 'failed:0', text: clip(failed, width), alert: true });
     }
-    for (const { agent, depth, branch, collapsed, context } of entries) {
+    for (const [index, { agent, depth, last, branch, collapsed, context }] of entries.entries()) {
         const stale = agentStatusIsStale(agent);
         const status = taskStatusText(agent.status, language);
         const recorded = stale ? t('task.overview.previous', language, { value: status }) : status;
         const right = clip(recorded, Math.max(1, width - 8));
         const leftWidth = Math.max(0, width - displayWidth(right) - 1);
         const indent = '  '.repeat(Math.min(8, depth, Math.max(0, Math.floor((leftWidth - 10) / 2))));
-        const marker = branch ? collapsed ? '▸ ' : '▾ ' : depth ? '└ ' : '  ';
+        const marker = branch ? collapsed ? '▸ ' : '▾ ' : !depth ? '  ' : last ? '└ ' : '├ ';
         const prefix = indent + marker;
         const room = leftWidth - displayWidth(prefix);
         const hint = context ? ' · ' + t('task.viewer.context', language) : '';
@@ -86,11 +87,14 @@ export function taskAgentRows(view: TaskViewer, width: number) {
         const budget = room - displayWidth(suffix);
         const name = taskText(agent.name ?? '').trim();
         const label = name ? clip(name, budget) : shortTaskId(agent.id, budget);
-        const position = seen.get(label);
-        if (position === undefined) seen.set(label, rows.length);
         // The name or an abbreviated ID may collide. Add a local ordinal only
         // in that case. The full ID remains the search and selection key.
-        const display = position === undefined ? label : clip(label, budget - String(rows.length + 1).length - 2) + ' #' + (rows.length + 1);
+        let display = label;
+        for (let ordinal = index + 1; seen.has(display); ordinal++) {
+            const tag = ' #' + ordinal;
+            display = clip(label, budget - tag.length) + tag;
+        }
+        seen.add(display);
         const left = prefix + display + suffix;
         rows.push({
             key: 'agent:' + agent.id + ':0',

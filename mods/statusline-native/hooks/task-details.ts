@@ -40,6 +40,7 @@ interface TaskProjection {
   width: number;
   rows: number;
   identity: string;
+  hasAgents: boolean;
   lines: readonly TaskRow[];
 }
 interface TaskHostAgents {
@@ -350,7 +351,8 @@ async function refreshTaskDetails($: EngineInterface, options: PluginOptions, st
         $.ui.invalidate('ui.render');
       } else if (before !== null && before !== taskReportSignature(state)) {
         const frame = state.projection;
-        if (frame && (frame.identity !== taskIdentitySummary(state, frame.width) ||
+        if (frame && (frame.hasAgents !== Boolean(state.report?.agents.length) ||
+          frame.identity !== taskIdentitySummary(state, frame.width) ||
           !sameTaskRows(frame.lines, projectTaskRows(state, frame.width, frame.rows)))) $.ui.invalidate('ui.render');
       }
     } else if (!automatic && state.epoch === request.epoch) {
@@ -675,7 +677,7 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
         if (withinBudget(pane)) {
           state.controlsPage = toolbar.index;
           state.readingSize = { width, height };
-          state.projection = { width, rows: reportRows, identity: taskIdentitySummary(state, width), lines };
+          state.projection = { width, rows: reportRows, identity: taskIdentitySummary(state, width), hasAgents: controls.hasAgents, lines };
           followTask($, options, state);
           return pane;
         }

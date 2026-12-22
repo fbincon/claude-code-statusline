@@ -23,6 +23,17 @@ const report: TaskDetails = {
         id: 'agent-' + index, name: null, parent_id: null, status: 'running', evidence: [],
     })), evidence: [], limitations: [],
 };
+test('a four-row standalone viewer displays field errors while keeping the editable row', () => {
+    const view = taskViewer();
+    taskViewerKey(view, { key: 'enter' });
+    const frame = taskFrame(view, 100, 4);
+    const line = (index: number) => frame.rows[index]!.map(span => span.text).join('');
+    assert(line(0).includes(t('task.viewer.invalid_id')));
+    assert(line(1).includes(t('task.viewer.session_required')));
+    assert(line(2).includes('Enter'));
+    assert(line(3).includes('Tab'));
+});
+
 const reviewing: PackageReviewJob = {
     version: 1, id: 'review-example', owner: 'owner', state: 'running', started_at: report.captured_at,
     finished_at: null, review: null, error: null, request: {

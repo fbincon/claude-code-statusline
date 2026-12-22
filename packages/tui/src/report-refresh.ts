@@ -81,7 +81,8 @@ export function taskRefresh(view: TaskViewer, backend: Backend, language?: Langu
                         !isDeepStrictEqual(previousFailures, view.failedSources),
                     failed: true,
                 };
-                if (preferencesChanged || previousError || !previous) return true;
+                if (preferencesChanged || previousError || !previous ||
+                    Boolean(previous.agents.length) !== Boolean(result.agents.length)) return true;
                 if (reason !== 'automatic' && previous.captured_at !== result.captured_at) return true;
                 return changed && (!before || !sameTaskRows(before.rows, externalTaskRows(view, before.width, before.height)));
             };

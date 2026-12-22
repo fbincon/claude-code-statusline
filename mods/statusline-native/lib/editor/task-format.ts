@@ -7,6 +7,18 @@ export function taskText(value: string): string {
     return value.replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu, '').replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/gu, '');
 }
 
+/** Keep tenths for short tasks, carrying a rounded second across minutes. */
+export function taskDuration(seconds: number): string {
+    const tenths = Math.round(seconds * 10);
+    if (!Number.isSafeInteger(tenths)) return seconds.toFixed(1) + 's';
+    const minutes = Math.floor(tenths / 600);
+    const rest = (tenths % 600 / 10).toFixed(1) + 's';
+    if (!minutes) return rest;
+    const hours = Math.floor(minutes / 60);
+    const prefix = hours ? hours + 'h ' + String(minutes % 60).padStart(2, '0') : String(minutes);
+    return prefix + 'm ' + rest.padStart(5, '0');
+}
+
 /** Keep both ends of an identifier. E and the identity editor expose the original. */
 export function shortTaskId(id: string, width: number): string {
     const value = taskText(id);
@@ -30,7 +42,7 @@ export function taskColumns(left: string, right: string, width: number): string 
 }
 
 function labeledId(language: Language, key: string, id: string, width: number): string {
-    const budget = width - displayWidth(t(key, language, { value: '' }));
+    const budget = Math.min(18, width - displayWidth(t(key, language, { value: '' })));
     return clip(t(key, language, { value: shortTaskId(id, budget) }), width);
 }
 
@@ -39,10 +51,13 @@ export function taskIdentitySummary(view: TaskViewer, width: number): string {
     const id = prompt ?? report?.prompt_id;
     const mode = prompt === null ? 'task.viewer.following' : 'task.viewer.fixed';
     const current = t('task.viewer.current', language);
-    const required = id ? displayWidth(t(mode, language, { value: '' })) + Math.min(9, displayWidth(id)) : displayWidth(current);
+    // Prefer one complete short task ID over two ambiguous abbreviations.
+    // Longer IDs keep both ends, with the full values on the sources page.
+    const idWidth = id ? displayWidth(id) : 0;
+    const required = id ? displayWidth(t(mode, language, { value: '' })) + (idWidth <= 18 ? idWidth : 9) : displayWidth(current);
     const sessionMin = displayWidth(t('task.session', language, { value: '' })) + Math.min(8, displayWidth(session));
     const room = session && width >= required + sessionMin + 3;
-    const maximum = room ? width - Math.max(sessionMin, Math.min(Math.floor(width * 0.45), displayWidth(t('task.session', language, { value: session })))) - 3 : width;
+    const maximum = room ? width - sessionMin - 3 : width;
     const selection = id ? labeledId(language, mode, id, maximum) : clip(current, maximum);
     if (!room) return selection;
     const label = labeledId(language, 'task.session', session, width - displayWidth(selection) - 3);

@@ -53,6 +53,7 @@ export interface TaskViewer extends ReadingPosition {
     collapsed: string[];
     rows: TaskRow[];
     capacity: number;
+    viewport?: { width: number; height: number; native: boolean };
     cache: {
         report: TaskDetails | null;
         key: string;
@@ -214,9 +215,11 @@ function taskInputs(view: TaskViewer, width: number, height: number): TaskRow[] 
         .map((text, index) => ({ key: key + ':' + index, text, muted: true }));
     const session = help('task.viewer.session_help');
     const prompt = help('task.viewer.prompt_help');
-    const compact = [...fields, ...error, ...session, ...prompt];
+    const first = [fields[0]!, ...(view.input === 'session' ? error : [])];
+    const second = [fields[1]!, ...(view.input === 'prompt' ? error : [])];
+    const compact = [...first, ...second, ...session, ...prompt];
     if (compact.length + 1 > height) return compact.slice(0, height);
-    return [fields[0]!, ...session, { key: 'gap', text: '' }, fields[1]!, ...error, ...prompt];
+    return [...first, ...session, { key: 'gap', text: '' }, ...second, ...prompt];
 }
 
 function taskHeader(view: TaskViewer, width: number, height: number, native: boolean): TaskRow[] {
@@ -226,7 +229,7 @@ function taskHeader(view: TaskViewer, width: number, height: number, native: boo
         notices.push({ key: 'error', text: renderMessage(view.error, language), alert: true });
         if (report) {
             const retained = t('task.overview.retained', language, { time: report.captured_at });
-            notices.push({ key: 'retained', text: displayWidth(retained) <= width ? retained :
+            notices.push({ key: 'retained', text: !view.evidence && displayWidth(retained) <= width ? retained :
                 t('task.overview.short_retained', language), alert: true });
         }
     }
@@ -286,6 +289,7 @@ export function taskViewerView(view: TaskViewer, width: number, height: number, 
     height = Math.max(1, height);
     if (view.input) return taskInputs(view, width, height).map(row =>
         width < 2 ? { ...row, text: clip(row.text, width) } : row);
+    view.viewport = { width, height, native };
     const mark = width >= 6;
     const rows = taskViewerRows(view, mark ? width - 2 : width);
     const header = taskHeader(view, width, height, native);
@@ -362,6 +366,7 @@ function editTask(view: TaskViewer, event: TextKey, cancel: boolean): 'read' | '
         return view.session ? null : closeTask(view);
     }
     if (!event.text && !event.paste && event.key === 'tab' && view.input !== 'search') {
+        view.inputError = null;
         view.input = view.input === 'session' ? 'prompt' : 'session';
         return null;
     }
@@ -375,6 +380,7 @@ function editTask(view: TaskViewer, event: TextKey, cancel: boolean): 'read' | '
         const session = view.sessionInput.value;
         const prompt = view.promptInput.value || null;
         if (!validIdentity(session) || prompt && !validIdentity(prompt)) {
+            view.input = validIdentity(session) ? 'prompt' : 'session';
             view.inputError = text('task.viewer.invalid_id');
             return null;
         }
@@ -400,9 +406,18 @@ function editTask(view: TaskViewer, event: TextKey, cancel: boolean): 'read' | '
     return null;
 }
 
+/** A terminal read or Client batch can deliver filter, move and sources
+ * without a paint in between. Resolve the new selection before using it. */
+function prepareNavigation(view: TaskViewer): void {
+    const { width, height, native } = view.viewport ?? { width: 80, height: 24, native: false };
+    if (view.selectMatch || view.rows !== taskViewerRows(view, width >= 6 ? width - 2 : width))
+        taskViewerView(view, width, height, native);
+}
+
 /** Move between the task and its agents. Never skip over text that has not
  * fitted in the viewport. The source page remains a line-by-line reader. */
 function moveTask(view: TaskViewer, key: string): void {
+    prepareNavigation(view);
     const { rows, capacity, scroll } = view;
     if (!rows.length) return;
     let index = Math.max(0, rows.findIndex(row => row.key === view.selected));
@@ -450,6 +465,7 @@ export function taskViewerKey(view: TaskViewer, event: TextKey, shortcuts?: Edit
         view.searchInput = textInput(view.query);
         view.input = 'search';
     } else if (action === 'task-evidence') {
+        prepareNavigation(view);
         view.overview = position(view);
         view.sourceAgent = view.rows.find(row => row.key === view.selected)?.agent ?? null;
         view.evidence = true;

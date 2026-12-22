@@ -124,6 +124,27 @@ test('following a different task repaints a compact title when the body has the 
     await ui.unmount();
 });
 
+test('a first subagent below the viewport makes search available without changing visible report rows', async ($, on) => {
+    const fixture = setup(on, undefined, { mockClock: true });
+    const clock = mock.clock(on);
+    let agents: TaskDetails['agents'] = [];
+    fixture.behavior.process = (request, next) => request.operation === 'task_details'
+        ? { value: reply({ ...activeReport, agents }) } : next();
+    await $.session.start(START);
+    await $.command.run(TASK_RUN);
+    const ui = await $.ui.mount({
+        ...languagePane, props: { ...languagePane.props, bodyColumns: 76, scroll: { offset: 0, bodyRows: 4 } },
+    });
+    const previous = await ui.drawn({ in: await taskClient(ui) });
+    expect(await ui.find({ key: 'task-search' })).toBeUndefined();
+    agents = [{ id: 'worker', name: null, parent_id: null, status: 'running', evidence: [] }];
+    await clock.advance(2_500);
+    expect(await ui.find({ key: 'task-search' })).toBeDefined();
+    expect(await ui.drawn({ in: await taskClient(ui) })).toEqual(previous);
+    await ui.press({ key: 'task-close' });
+    await ui.unmount();
+});
+
 test('hidden, editing, undersized and failed task surfaces defer reads until the report can be used', async ($, on) => {
     const fixture = setup(on, undefined, { mockClock: true });
     const clock = mock.clock(on);

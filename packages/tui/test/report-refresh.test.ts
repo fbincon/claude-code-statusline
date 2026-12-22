@@ -79,6 +79,16 @@ test('the same fixed task can complete, idle for ten seconds and resume without 
     } finally { refresh.close(); }
 });
 
+test('a first or last agent updates the controls even when the agent list is below the viewport', async () => {
+    const view = taskViewer('session');
+    const empty = { ...report(), agents: [] };
+    receiveTask(view, empty);
+    const first = externalTaskRows(view, 76, 2);
+    assert.equal(await update(taskRefresh(view, reader(() => report()))), true);
+    assert.deepEqual(externalTaskRows(view, 76, 2), first);
+    assert.equal(await update(taskRefresh(view, reader(() => empty))), true);
+});
+
 test('task observation compares the visible pane and retains the selected row, filters and latest read time', async () => {
     const view = taskViewer('session'), first = report('completed');
     receiveTask(view, first);

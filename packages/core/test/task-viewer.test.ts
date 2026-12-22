@@ -401,10 +401,78 @@ test('input errors have their own lifetime and do not replace a previous read fa
         }
     }
     const first = taskViewer();
+    taskViewerKey(first, { key: 'tab' });
     taskViewerKey(first, { key: 'return' });
     assert.equal(first.inputError?.key, 'task.viewer.invalid_id');
+    const form = taskViewerView(first, 80, 10);
+    assert(form[0]!.key === 'identity-session' && form[0]!.caret && form[1]!.alert);
+    taskViewerKey(first, { key: 'tab' });
+    assert(!first.inputError);
     assert.equal(taskViewerKey(first, { key: 'escape' }), 'close');
     assert(first.closed && !first.inputError);
+});
+
+test('batched filter, search, navigation and source actions use the current selection without a paint', () => {
+    const view = taskViewer('session');
+    receiveTask(view, report());
+    taskViewerView(view, 64, 5);
+    const press = (key: string) => taskViewerKey(view, { key });
+    press('f');
+    press('e');
+    assert.equal(view.sourceAgent, 'child');
+    const sources = taskViewerView(view, 64, 5);
+    assert(sources[0]?.selected && sources[0]?.key === 'sources-title:0');
+    press('e');
+    press('up');
+    press('e');
+    assert.equal(view.sourceAgent, 'parent');
+    press('e');
+    taskViewerKey(view, { key: 'u', ctrl: true });
+    press('/');
+    taskViewerKey(view, { key: 'orphan', paste: true });
+    press('enter');
+    press('e');
+    assert.equal(view.sourceAgent, 'orphan');
+    press('e');
+    taskViewerKey(view, { key: 'u', ctrl: true });
+    press('e');
+    assert.equal(view.sourceAgent, null);
+});
+
+test('short IDs stay intact in a docked title and durations carry tenths into minutes and hours', () => {
+    const session = 'audit-task-records';
+    const view = taskViewer(session);
+    receiveTask(view, { ...report(), session_id: session, prompt_id: 'audit-running',
+        elapsed_seconds: 3662.3, active_seconds: 59.99 });
+    assert.equal(taskIdentitySummary(view, 39), 'Following audit-running');
+    assert(taskIdentitySummary(view, 60).endsWith(session));
+    const frame = taskViewerView(view, 76, 6, true);
+    assert(frame.some(row => row.text.includes('1h 01m 02.3s')));
+    assert(frame.some(row => row.text.includes('1m 00.0s')));
+});
+
+test('sibling branches and colliding names are distinguishable even when one name already includes an ordinal', () => {
+    const view = taskViewer('session');
+    const data = report();
+    const agents = ['Parent', 'Agent', 'Agent', 'Agent #3'].map((name, index) => ({
+        ...data.agents[0]!, id: String(index), parent_id: index ? '0' : null, name,
+    }));
+    receiveTask(view, { ...data, agents });
+    const labels = taskViewerRows(view, 60).filter(row => row.agent).map(row => row.text);
+    assert.equal(new Set(labels).size, 4);
+    assert(labels[1]?.includes('├ ') && labels[2]?.includes('├ ') && labels[3]?.includes('└ '));
+});
+
+test('the sources page labels recognized reasons and does not repeat the read time or group heading', () => {
+    const view = taskViewer('session', null, 'zh-CN');
+    const data = { ...report(), captured_at: '2026-10-28T00:10:00Z' };
+    receiveTask(view, { ...data, evidence: [...data.evidence, { ...data.evidence[0]!, source: 'native.checklist', status: 'ambiguous_owner' }] });
+    view.error = 'Refresh failed';
+    taskViewerKey(view, { key: 'e' });
+    const rows = taskViewerView(view, 120, 30);
+    assert.equal(rows.filter(row => row.text.includes(data.captured_at)).length, 1);
+    assert.equal(rows.filter(row => row.text.includes('任务记录')).length, 1);
+    assert(rows.some(row => row.text.includes('ambiguous_owner') && row.text.includes(t('task.limit.ambiguous_owner', view.language))));
 });
 
 test('source navigation is scoped, restores the agent and resets on a new task', () => {

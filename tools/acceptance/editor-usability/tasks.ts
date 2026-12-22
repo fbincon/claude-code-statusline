@@ -196,8 +196,8 @@ export async function taskDetailsJourney(j: EditorJourney, selectedReportRow: (l
     const running = statusRow('running', 'main');
     const observed: Record<string, unknown>[] = [];
     const observe = async (name: string, prompt: string, state: string, phase: string, mode: string, count: number) => {
-        await j.until(screen => reads() > count && [following(prompt), mode, statusRow(state, phase)]
-            .every(label => screen.includes(label)), name, 20000);
+        await j.until(screen => reads() > count && lastReport().prompt_id === prompt &&
+            [following(prompt), mode, statusRow(state, phase)].every(label => screen.includes(label)), name, 20000);
         const request = readRequest(), report = lastReport();
         assert.equal(request?.session_id, session);
         assert.equal(request?.prompt_id ?? null, null, 'Automatic reads still follow the current task');

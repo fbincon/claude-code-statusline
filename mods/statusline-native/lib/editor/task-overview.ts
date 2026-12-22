@@ -2,7 +2,7 @@
 import type { TaskDetails, TaskEvidence } from '../generated-contracts.ts';
 import { t, type Language } from '../i18n/index.ts';
 import { displayWidth } from '../unicode.ts';
-import { taskColumns, taskText } from './task-format.ts';
+import { taskColumns, taskDuration, taskText } from './task-format.ts';
 import { taskSourceName, taskStatusText } from './task-sources.ts';
 import type { TaskRow, TaskViewer } from './task-viewer.ts';
 import { wrapText } from '../../ui/text.ts';
@@ -74,7 +74,7 @@ export function taskOverview(view: TaskViewer, width: number): { rows: TaskRow[]
         ? taskStatusText(report.phase, language) : '';
     const description = stale ? tr('task.overview.unconfirmed') + ' · ' + tr('task.overview.previous', { value: state })
         : phase ? state + ' · ' + phase : state;
-    const duration = (key: string, seconds: number) => tr('task.overview.' + key, { value: seconds.toFixed(1) + 's' });
+    const duration = (key: string, seconds: number) => tr('task.overview.' + key, { value: taskDuration(seconds) });
     const elapsed = report.elapsed_seconds === null ? '' : duration('elapsed', report.elapsed_seconds);
     const inline = elapsed && displayWidth(description + '  ' + elapsed) <= width;
     add('status', inline ? taskColumns(description, elapsed, width) : description,

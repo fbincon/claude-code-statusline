@@ -1,7 +1,7 @@
 import type { TaskDetails, TaskEvidence } from '../contracts/ui.js';
 import { t, type Language } from '../i18n/messages.js';
 import { displayWidth } from '../unicode/index.js';
-import { taskColumns, taskText } from './task-format.js';
+import { taskColumns, taskDuration, taskText } from './task-format.js';
 import { taskSourceName, taskStatusText } from './task-sources.js';
 import type { TaskRow, TaskViewer } from './task-viewer.js';
 import { wrapText } from './text.js';
@@ -73,7 +73,7 @@ export function taskOverview(view: TaskViewer, width: number): { rows: TaskRow[]
         ? taskStatusText(report.phase, language) : '';
     const description = stale ? tr('task.overview.unconfirmed') + ' · ' + tr('task.overview.previous', { value: state })
         : phase ? state + ' · ' + phase : state;
-    const duration = (key: string, seconds: number) => tr('task.overview.' + key, { value: seconds.toFixed(1) + 's' });
+    const duration = (key: string, seconds: number) => tr('task.overview.' + key, { value: taskDuration(seconds) });
     const elapsed = report.elapsed_seconds === null ? '' : duration('elapsed', report.elapsed_seconds);
     const inline = elapsed && displayWidth(description + '  ' + elapsed) <= width;
     add('status', inline ? taskColumns(description, elapsed, width) : description,
