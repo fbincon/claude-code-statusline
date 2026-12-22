@@ -41441,6 +41441,41 @@
         "terms": []
       },
       "terms": {}
+    },
+    "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2": {
+      "key": "package.reason_shortcut_schema",
+      "english": "The target version cannot use these shortcut preferences. Keep a copy, save compatible shortcuts, then review the package change again.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.reason_shortcut_schema",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c": {
+      "key": "shortcuts.reuse-result",
+      "english": "Reuse result",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "shortcuts.reuse-result",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c": {
+      "key": "slash.shortcuts_terminal_only",
+      "english": "Open Shortcuts in the editor settings or run `{command}` in a terminal.",
+      "placeholders": [
+        "command"
+      ],
+      "context": {
+        "version": 1,
+        "description": "slash.shortcuts_terminal_only",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {
@@ -43309,6 +43344,15 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "package.reason_shortcut_schema": [
+        {
+          "source": "e7ddddca0d9c504ff30ea4e9326d849efd1eec1ecf5fe96fb587efbc97ec828f",
+          "translation": "cdca48bc437fdc2038891612e79984498374926a39fc537b4731cbbbbb1c56ce",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
+        }
       ]
     },
     "ja": {
@@ -44787,6 +44831,15 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "package.reason_shortcut_schema": [
+        {
+          "source": "e7ddddca0d9c504ff30ea4e9326d849efd1eec1ecf5fe96fb587efbc97ec828f",
+          "translation": "4d71c84bbda85a44759ebe0c6dd1c0829ffb5102bb5036e82dda016d680c9858",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
+        }
       ]
     },
     "ko": {
@@ -46246,6 +46299,15 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "package.reason_shortcut_schema": [
+        {
+          "source": "e7ddddca0d9c504ff30ea4e9326d849efd1eec1ecf5fe96fb587efbc97ec828f",
+          "translation": "9c476626aef7f7e6626d8c615f2f130dece796aac8773c64f1f146baefbca331",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
         }
       ]
     },
@@ -48113,6 +48175,15 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "package.reason_shortcut_schema": [
+        {
+          "source": "e7ddddca0d9c504ff30ea4e9326d849efd1eec1ecf5fe96fb587efbc97ec828f",
+          "translation": "17e5bf309c05e4549abc58fb39647baa3f9c95e3e90b3641ee49532ceff7d71f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
         }
       ]
     },
@@ -50199,6 +50270,15 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "package.reason_shortcut_schema": [
+        {
+          "source": "e7ddddca0d9c504ff30ea4e9326d849efd1eec1ecf5fe96fb587efbc97ec828f",
+          "translation": "584f23ffba679f2b05a6ca22b20241579114a376bd86993f04f94bebac8d9ed9",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
+        }
       ]
     },
     "zh-TW": {
@@ -51659,6 +51739,15 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "package.reason_shortcut_schema": [
+        {
+          "source": "e7ddddca0d9c504ff30ea4e9326d849efd1eec1ecf5fe96fb587efbc97ec828f",
+          "translation": "a4ccdf2570f67851438d6a81c4d9aa478e28fa52d78d46dea6367c90a3591766",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
+        }
       ]
     },
     "es": {
@@ -53109,6 +53198,15 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "package.reason_shortcut_schema": [
+        {
+          "source": "e7ddddca0d9c504ff30ea4e9326d849efd1eec1ecf5fe96fb587efbc97ec828f",
+          "translation": "734dab46bd3edea04eebfe052fb45a4d9a4f38906f39e5e3c67fcf3baf39fd0d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
         }
       ]
     },
@@ -54561,6 +54659,15 @@
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
         }
+      ],
+      "package.reason_shortcut_schema": [
+        {
+          "source": "e7ddddca0d9c504ff30ea4e9326d849efd1eec1ecf5fe96fb587efbc97ec828f",
+          "translation": "b9b5102da38edc819dd48674e4a98e7e60a04eb6442b350e76b1766bd98be2a7",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
+        }
       ]
     },
     "de": {
@@ -55993,6 +56100,15 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "package.reason_shortcut_schema": [
+        {
+          "source": "e7ddddca0d9c504ff30ea4e9326d849efd1eec1ecf5fe96fb587efbc97ec828f",
+          "translation": "e5160554c95767ffaa0d0e1a0a90e00ae4f5ed89a1a457a244a52a92c8586256",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
         }
       ]
     },
@@ -57427,6 +57543,15 @@
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
         }
+      ],
+      "package.reason_shortcut_schema": [
+        {
+          "source": "e7ddddca0d9c504ff30ea4e9326d849efd1eec1ecf5fe96fb587efbc97ec828f",
+          "translation": "5e7407bed6e877436749f11a5c5ec456cc345135b2c14bf116b2f99471cb3306",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
+        }
       ]
     },
     "id": {
@@ -58860,6 +58985,15 @@
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
         }
+      ],
+      "package.reason_shortcut_schema": [
+        {
+          "source": "e7ddddca0d9c504ff30ea4e9326d849efd1eec1ecf5fe96fb587efbc97ec828f",
+          "translation": "6162f218f68109739ae8c6450181de56ff0d842a92fbc9585d7d0f6499484a3c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
+        }
       ]
     },
     "ru": {
@@ -60292,6 +60426,15 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "package.reason_shortcut_schema": [
+        {
+          "source": "e7ddddca0d9c504ff30ea4e9326d849efd1eec1ecf5fe96fb587efbc97ec828f",
+          "translation": "ec9e0fcd798efd57aa9a54ba519a1df7edb7668435a494807e45a84e1fd76d86",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
         }
       ]
     }

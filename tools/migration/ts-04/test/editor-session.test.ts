@@ -45,8 +45,19 @@ test('external shortcut changes stage independently and apply on save and reopen
     assert.equal(await other.key({ key: 'Z' }), 'save');
 
     f.e.page = 'settings'; f.e.setting = 'keyboard-shortcuts';
-    await press('return'); await press('return'); await press('delete'); // Unavailable while capturing.
-    await press('g', true); await press('delete');
+    await press('return'); await press('return'); await press('delete');
+    const panel = f.e.shortcuts.panel!;
+    assert.equal(panel.capture, false);
+    assert.deepEqual(panel.draft, { save: 'Delete' });
+    assert.deepEqual((await f.backend.request('read_editor_shortcuts')).bindings, { save: 'Z' });
+    await press('return'); await press('tab'); // Focus navigation is unavailable while capturing.
+    assert.equal(panel.capture, true);
+    assert.equal(panel.message?.key, 'shortcuts.unavailable-key');
+    await press('g', true);
+    assert.equal(panel.capture, false);
+    assert.deepEqual(panel.draft, { save: 'Delete' });
+    await press('delete');
+    assert.deepEqual(panel.draft, {});
     await press('tab'); await press('return');
     assert.equal(fs.existsSync(shortcutPath), false);
     await press('g', true);

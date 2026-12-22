@@ -236,6 +236,17 @@ test('suggestions avoid existing commands, fixed keys and collisions on the othe
   }
 });
 
+test('reviewing reuse shortcuts describes the page without announcing a draft change', () => {
+  for (const language of LANGUAGES) {
+    const { filter, press, rows } = setup('native', {}, language);
+    filter('reuse-sources');
+    press('?');
+    const detail = rows(120, 30);
+    assert.ok(detail.includes(t('shortcuts.reuse-result', language)), language);
+    assert.ok(!detail.includes(t('reuse.accepted', language)), language);
+  }
+});
+
 test('a future format warning stays visible even if the temporary keys conflict', () => {
   for (const language of LANGUAGES) {
     const { editor, panel, filter, press, rows } = setup('terminal', {}, language);

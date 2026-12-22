@@ -3090,7 +3090,7 @@
   "icons.mode-help": "Les icônes choisies pour chaque élément priment sur ce style.",
   "icons.summary": "Icônes · {value}",
   "cli.help.shortcuts": "voir ou modifier les raccourcis de l’éditeur",
-  "package.reason_shortcut_schema": "La version cible ne prend pas en charge ces préférences de raccourcis. Exportez-les, puis enregistrez des raccourcis compatibles. Vérifiez de nouveau le changement de paquet.",
+  "package.reason_shortcut_schema": "La version cible ne prend pas en charge ces préférences de raccourcis. Gardez-en une copie et enregistrez des raccourcis compatibles. Vérifiez de nouveau le changement de paquet.",
   "shortcuts.capture-tip": "La touche ne répond pas ? Vérifiez les raccourcis du terminal et la méthode de saisie.",
   "shortcuts.choose-scope": "{arrows} portée · {details} détails",
   "shortcuts.cli-check-ok": "Les préférences de raccourcis sont valides.",
@@ -3130,5 +3130,7 @@
   "shortcuts.shared-help": "Les raccourcis communs s’appliquent partout où l’action est disponible. Les raccourcis propres à chaque éditeur sont prioritaires.",
   "shortcuts.shared-short": "Commun",
   "shortcuts.suggestions": "Touches disponibles · {keys}",
-  "shortcuts.unsupported-modifiers": "Combinaison non gérée. Changez de touche."
+  "shortcuts.unsupported-modifiers": "Combinaison non gérée. Changez de touche.",
+  "shortcuts.reuse-result": "Résultat de la réutilisation",
+  "slash.shortcuts_terminal_only": "Ouvrez les raccourcis clavier dans les paramètres de l’éditeur ou exécutez `{command}` dans un terminal."
 }

@@ -161,7 +161,7 @@ claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID |
 
 Claude Code 2.1.258+ 且 hooks 启用时本地执行；旧版、未知版本或 hook 被禁用时，通过 skill 使用模型回合。无参数问答向导始终使用模型回合。传入单个动作的字面参数；shell 操作符和任意终端命令不是受支持的执行接口。前置 `--config-dir` 是终端选项，不是 slash 动作。
 
-`config profile`／`config project` 管理仍使用终端 CLI 或编辑器。普通 slash 显示修改和向导修改用户默认配置，项目绑定仍可能选择命名方案。详见[入口选择](../USER_GUIDE.zh-CN.md#选择配置入口)。
+请用终端 CLI 或编辑器管理 `config profile`、`config project` 和 [`config shortcuts`](#shortcut-commands)。输入 `/statusline-config shortcuts reset` 等 slash 请求会收到操作指引，已有快捷键保持不变。普通 slash 显示修改和向导修改用户默认配置，项目绑定仍可能选择命名方案。详见[入口选择](../USER_GUIDE.zh-CN.md#选择配置入口)。
 
 ### 包管理与恢复
 
@@ -196,7 +196,7 @@ claude-statusline recover --dry-run
 
 ## 配置命令详解
 
-[slash 命令支持范围](#slash-命令支持范围)列出的操作可在 Claude Code 中使用 `/statusline-config`；方案／项目管理使用终端 CLI 或编辑器。例如：
+[slash 命令支持范围](#slash-命令支持范围)列出的操作可在 Claude Code 中使用 `/statusline-config`。请用终端 CLI 或编辑器管理方案、项目和快捷键。以下示例关闭颜色。
 
 ```bash
 claude-statusline config set colors off

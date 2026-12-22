@@ -21668,11 +21668,11 @@
       "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
     },
     "package.reason_shortcut_schema": {
-      "source": "e7ddddca0d9c504ff30ea4e9326d849efd1eec1ecf5fe96fb587efbc97ec828f",
-      "translation": "b9b5102da38edc819dd48674e4a98e7e60a04eb6442b350e76b1766bd98be2a7",
+      "source": "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2",
+      "translation": "247a4e80c44f288fcf31b3b2684dde0cd71ab5503f4b793530f1f980f0e8a967",
       "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "49669238bff65343b33fa8ae133e5e07445e7dea88dcc90cbf38a9f2fc349e28"
+      "evidence": "77ecbb3e28021f912d27d0019c388bb0467bbfbaa8a0c59bb401b7868992b3d4"
     },
     "shortcuts.capture-tip": {
       "source": "d61f3d510d651c428f92f7cc114e7176557162a562ffe3ae95b499f6d3b12d08",
@@ -21953,6 +21953,20 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "3744adc142f4ebb0399d6bce3f27b69273289420ff16ee420741d229e98e2c69"
+    },
+    "shortcuts.reuse-result": {
+      "source": "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c",
+      "translation": "cee58f38e31d4cdfadf1b6e98265ac729d14def29f5a8d393168758a7b9a3c7b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "77ecbb3e28021f912d27d0019c388bb0467bbfbaa8a0c59bb401b7868992b3d4"
+    },
+    "slash.shortcuts_terminal_only": {
+      "source": "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c",
+      "translation": "a26dc28d95395e71fd38bddc0ae3eff825fae63aa426ed1d11ae0e83da825f5f",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "77ecbb3e28021f912d27d0019c388bb0467bbfbaa8a0c59bb401b7868992b3d4"
     }
   }
 }

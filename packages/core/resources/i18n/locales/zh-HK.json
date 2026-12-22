@@ -3090,7 +3090,7 @@
   "icons.mode-help": "個別選擇的圖標優先於此風格。",
   "icons.summary": "圖標 · {value}",
   "cli.help.shortcuts": "查看或修改編輯器快捷鍵",
-  "package.reason_shortcut_schema": "目標版本無法使用現有的快捷鍵偏好設定。請先匯出偏好設定並儲存兼容的快捷鍵，然後重新審核套件變更。",
+  "package.reason_shortcut_schema": "目標版本無法使用現有的快捷鍵偏好設定。請先保留一份副本並儲存兼容的快捷鍵，然後重新審核套件變更。",
   "shortcuts.capture-tip": "按鍵沒有反應？請檢查終端快捷鍵及輸入法。",
   "shortcuts.choose-scope": "{arrows} 選擇範圍 · {details} 詳情",
   "shortcuts.cli-check-ok": "快捷鍵偏好設定有效。",
@@ -3130,5 +3130,7 @@
   "shortcuts.shared-help": "凡支援該操作的編輯器均可使用共用按鍵。個別編輯器另設的按鍵優先。",
   "shortcuts.shared-short": "共用",
   "shortcuts.suggestions": "可用按鍵 · {keys}",
-  "shortcuts.unsupported-modifiers": "不支援此組合鍵，請改用其他鍵。"
+  "shortcuts.unsupported-modifiers": "不支援此組合鍵，請改用其他鍵。",
+  "shortcuts.reuse-result": "重用結果",
+  "slash.shortcuts_terminal_only": "請在編輯器設定中開啟快捷鍵，或在終端機執行 `{command}`。"
 }

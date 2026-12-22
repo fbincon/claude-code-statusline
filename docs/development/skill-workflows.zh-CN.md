@@ -6,9 +6,9 @@
 
 ## 范围与命令边界
 
-`statusline-config/SKILL.md` 描述模型问答的用户默认配置流程，以及带参数命令的回退。兼容宿主上的本地 `UserPromptExpansion` hook 处理受支持的参数调用，无参数向导交给模型。`parseSlashArguments` 委托 `parseConfig`，支持十九项顶层动作：`show`、`list-items`、`set-items`、`enable`、`disable`、`order`、`subagents`、`set`、`apply`、`item`、`instance`、`group`、`alignment`、`layout`、`preset`、`import`、`export`、`language`、`reset`。受支持参数保留共享解析器的行为。`profile`／`project` 管理是独立的终端／编辑器入口，slash 不转发任意终端命令。
+`statusline-config/SKILL.md` 描述模型问答的用户默认配置流程，以及带参数命令的回退。兼容宿主上的本地 `UserPromptExpansion` hook 处理受支持的参数调用，无参数向导交给模型。`parseSlashArguments` 委托 `parseConfig`，支持十九项顶层动作：`show`、`list-items`、`set-items`、`enable`、`disable`、`order`、`subagents`、`set`、`apply`、`item`、`instance`、`group`、`alignment`、`layout`、`preset`、`import`、`export`、`language`、`reset`。受支持参数保留共享解析器的行为。请使用终端或编辑器管理 `profile`、`project` 和 [`shortcuts`](../reference/cli.zh-CN.md#shortcut-commands)。本地 Hook 和技能回退会引导用户前往编辑器或查看终端帮助，不会转发快捷键请求的其余参数。
 
-两份技能在本地 Hook 未拦截时，也要求对单独的 `help`、`-h` 或 `--help` 只回复用法，不调用工具。问答技能转交命令前必须确认首个字面参数是上方列出的操作，拒绝前导选项和配置目录选择器。模板用 `statusline-argument-help` 注释标出这段说明。安装器去掉标记，诊断旧版时再排除新增的整段文字，随后按安装入口展开模板、逐字节比较。
+两份技能在本地 Hook 未拦截时，也要求对单独的 `help`、`-h` 或 `--help` 只回复用法，不调用工具。问答技能转交命令前必须确认首个字面参数是上方列出的操作，拒绝前导选项和配置目录选择器。模板用 `statusline-argument-help` 注释标出这段说明。问答技能中嵌套的 `statusline-shortcut-help` 块提供快捷键指引。安装器去掉标记。诊断上一版多语言模板时排除嵌套段，诊断更早的英文模板时排除整段参数帮助，然后按安装入口展开模板、逐字节比较。
 
 模型回退必须解析字面参数，并按所选 shell 对每个值分别引用，不能插入原始调用文本。保留值内的空格、Unicode、空值和 shell 元字符，不执行命令替换、变量、通配符、管道、重定向或命令串联。只让已安装配置命令验证一次动作，并报告精确结果。
 
@@ -25,7 +25,7 @@
 - `/statusline-config` — 通过问答配置状态栏，或用参数查看和调整配置。
 - `/statusline-configure` — 在受支持的外部终端打开状态栏编辑器。
 
-只有 YAML 中的 `description` 随此偏好变化。切换语言保留两份已安装文件。在同一配置目录重新运行 `install` 并重启 Claude Code 即可刷新。归属标记有效时，`doctor` 能识别其他语言的完整生成文件和完整匹配上一版英文说明和正文的文件。仍需核对完整命令、工具权限和正文。仅匹配菜单说明无法通过正文校验。
+只有 YAML 中的 `description` 随此偏好变化。切换语言保留两份已安装文件。在同一配置目录重新运行 `install` 并重启 Claude Code 即可刷新。归属标记有效时，`doctor` 能识别其他语言的完整生成文件、上一版多语言模板，以及与更早英文说明和正文完整匹配的文件。仍需核对完整命令、工具权限和正文。仅匹配菜单说明无法通过正文校验。
 
 ## 向导问答契约
 

@@ -163,7 +163,7 @@ The `/statusline-config` argument parser delegates to the shared configuration p
 
 On Claude Code 2.1.258+ with hooks enabled, these execute locally. Older/unknown hosts or a disabled hook use the skill in a model turn. The no-argument wizard always uses model turns. Pass one action's literal arguments; shell operators and arbitrary terminal commands are not a supported execution interface. A leading `--config-dir` is a terminal option, not a slash action.
 
-`config profile` and `config project` management remain terminal CLI/editor operations. Ordinary slash display changes and the wizard edit the user default; a project binding can still select a named profile instead. [Choosing an entry point](../USER_GUIDE.md#choose-a-configuration-entry-point).
+Manage `config profile`, `config project` and [`config shortcuts`](#shortcut-commands) in the terminal or editor. A slash request such as `/statusline-config shortcuts reset` returns guidance without changing your bindings. Ordinary slash display changes and the wizard edit the user default. A project binding can still select a named profile. [Choosing an entry point](../USER_GUIDE.md#choose-a-configuration-entry-point).
 
 ### Package management and recovery
 
@@ -200,7 +200,7 @@ This ordinary recovery preview reports retained transactions, or that none exist
 
 ## Configuration command reference
 
-The operations listed in [slash-command support](#slash-command-support) also accept `/statusline-config` in Claude Code; profile/project management uses the terminal CLI or editor. For example:
+The operations listed in [slash-command support](#slash-command-support) also accept `/statusline-config` in Claude Code. Use the terminal or an editor for profiles, projects and shortcuts. The following example switches colors off.
 
 ```bash
 claude-statusline config set colors off

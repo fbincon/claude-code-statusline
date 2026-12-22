@@ -31,7 +31,7 @@ const contextTitles: Record<ShortcutContext, string> = {
   reuse: 'reuse.action',
   'reuse-review': 'reuse.review',
   'reuse-groups': 'reuse.groups',
-  'reuse-complete': 'reuse.accepted',
+  'reuse-complete': 'shortcuts.reuse-result',
   packages: 'package.ui.title',
   tasks: 'task.title',
 };

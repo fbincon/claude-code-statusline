@@ -3090,7 +3090,7 @@
   "icons.mode-help": "Os ícones escolhidos para cada item têm prioridade sobre este estilo.",
   "icons.summary": "Ícones · {value}",
   "cli.help.shortcuts": "ver ou alterar atalhos do editor",
-  "package.reason_shortcut_schema": "A versão de destino não aceita esta configuração de atalhos. Exporte a configuração e salve atalhos compatíveis. Depois, revise novamente a alteração do pacote.",
+  "package.reason_shortcut_schema": "A versão de destino não aceita esta configuração de atalhos. Guarde uma cópia e salve atalhos compatíveis. Depois, revise novamente a alteração do pacote.",
   "shortcuts.capture-tip": "Sem resposta? Confira os atalhos do terminal e o método de entrada.",
   "shortcuts.choose-scope": "{arrows} escopo · {details} detalhes",
   "shortcuts.cli-check-ok": "A configuração de atalhos é válida.",
@@ -3130,5 +3130,7 @@
   "shortcuts.shared-help": "Os atalhos comuns valem onde a ação estiver disponível. Os atalhos próprios de cada editor têm prioridade.",
   "shortcuts.shared-short": "Comum",
   "shortcuts.suggestions": "Teclas disponíveis · {keys}",
-  "shortcuts.unsupported-modifiers": "Combinação não aceita. Tente outra tecla."
+  "shortcuts.unsupported-modifiers": "Combinação não aceita. Tente outra tecla.",
+  "shortcuts.reuse-result": "Resultado da reutilização",
+  "slash.shortcuts_terminal_only": "Abra os atalhos nas configurações do editor ou execute `{command}` em um terminal."
 }

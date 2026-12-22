@@ -204,8 +204,10 @@ export function parseSlashArguments(raw: string): ConfigArguments {
     const args = splitCommand(raw);
     if (!args)
         throw new ConfigError('errors.commands.invalid_command_arguments', { exc: text('cli.unclosed_quotation') });
-    if (args[0] === 'profile' || args[0] === 'project') {
+    if (args[0] === 'profile' || args[0] === 'project' || args[0] === 'shortcuts') {
         const command = process.platform === 'win32' ? 'claude-statusline.cmd' : 'claude-statusline';
+        if (args[0] === 'shortcuts')
+            throw new ConfigError('slash.shortcuts_terminal_only', { command: command + ' config shortcuts --help' });
         throw new ConfigError('slash.config_terminal_only', { command: command + ' config ' + args[0] });
     }
     return parseConfig(args);

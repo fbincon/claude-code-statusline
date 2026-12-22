@@ -3090,7 +3090,7 @@
   "icons.mode-help": "Einzeln gewählte Symbole haben Vorrang vor diesem Stil.",
   "icons.summary": "Symbole · {value}",
   "cli.help.shortcuts": "Tastenkürzel des Editors anzeigen oder ändern",
-  "package.reason_shortcut_schema": "Die Zielversion unterstützt diese Tastenkürzeleinstellungen nicht. Kürzel exportieren, eine kompatible Belegung speichern und die Paketänderung erneut prüfen.",
+  "package.reason_shortcut_schema": "Die Zielversion unterstützt diese Tastenkürzeleinstellungen nicht. Eine Kopie anlegen, eine kompatible Belegung speichern und die Paketänderung erneut prüfen.",
   "shortcuts.capture-tip": "Keine Reaktion? Terminalkürzel und Eingabemethode prüfen.",
   "shortcuts.choose-scope": "{arrows} Bereich · {details} Details",
   "shortcuts.cli-check-ok": "Die Tastenkürzeleinstellungen sind gültig.",
@@ -3130,5 +3130,7 @@
   "shortcuts.shared-help": "Gemeinsame Kürzel gelten in allen Editoren, in denen die Aktion verfügbar ist. Editorspezifische Belegungen haben Vorrang.",
   "shortcuts.shared-short": "Gemeinsam",
   "shortcuts.suggestions": "Verfügbare Tasten · {keys}",
-  "shortcuts.unsupported-modifiers": "Kombination nicht unterstützt. Andere Taste wählen."
+  "shortcuts.unsupported-modifiers": "Kombination nicht unterstützt. Andere Taste wählen.",
+  "shortcuts.reuse-result": "Ergebnis der Wiederverwendung",
+  "slash.shortcuts_terminal_only": "Öffnen Sie die Tastenkürzel in den Editor-Einstellungen oder führen Sie `{command}` im Terminal aus."
 }

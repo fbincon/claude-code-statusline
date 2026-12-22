@@ -3328,7 +3328,7 @@
   "icons.mode-help": "逐项选择的图标优先于此风格。",
   "icons.summary": "图标 · {value}",
   "cli.help.shortcuts": "查看或修改编辑器快捷键",
-  "package.reason_shortcut_schema": "目标版本无法使用这些快捷键偏好。请先导出偏好并保存兼容的快捷键，再重新审阅包变更。",
+  "package.reason_shortcut_schema": "目标版本无法使用这些快捷键偏好。请先保留一份副本，保存兼容的快捷键，再重新审阅包变更。",
   "shortcuts.capture-tip": "按键没反应？请检查终端快捷键和输入法。",
   "shortcuts.choose-scope": "{arrows} 范围 · {details} 详情",
   "shortcuts.cli-check-ok": "快捷键偏好有效。",
@@ -3368,5 +3368,7 @@
   "shortcuts.shared-help": "共用键适用于此动作可用的所有编辑器。单独设置的键优先。",
   "shortcuts.shared-short": "共用",
   "shortcuts.suggestions": "可用键 · {keys}",
-  "shortcuts.unsupported-modifiers": "不支持这个组合键，请换一个键。"
+  "shortcuts.unsupported-modifiers": "不支持这个组合键，请换一个键。",
+  "shortcuts.reuse-result": "复用结果",
+  "slash.shortcuts_terminal_only": "请在编辑器设置中打开快捷键，或在终端运行 `{command}`。"
 }

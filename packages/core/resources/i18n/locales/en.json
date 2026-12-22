@@ -3328,7 +3328,7 @@
   "icons.mode-help": "Individual icon choices take priority over this style.",
   "icons.summary": "Icons · {value}",
   "cli.help.shortcuts": "view or change editor shortcuts",
-  "package.reason_shortcut_schema": "The target version cannot use these shortcut preferences. Export the preferences and save compatible shortcuts, then review the package change again.",
+  "package.reason_shortcut_schema": "The target version cannot use these shortcut preferences. Keep a copy, save compatible shortcuts, then review the package change again.",
   "shortcuts.capture-tip": "No response? Check your terminal shortcuts and input method.",
   "shortcuts.choose-scope": "{arrows} scope · {details} details",
   "shortcuts.cli-check-ok": "Shortcut preferences are valid.",
@@ -3368,5 +3368,7 @@
   "shortcuts.shared-help": "Shared keys apply wherever the action is available. Editor overrides take priority.",
   "shortcuts.shared-short": "Shared",
   "shortcuts.suggestions": "Available keys · {keys}",
-  "shortcuts.unsupported-modifiers": "This key combination is not supported. Try another key."
+  "shortcuts.unsupported-modifiers": "This key combination is not supported. Try another key.",
+  "shortcuts.reuse-result": "Reuse result",
+  "slash.shortcuts_terminal_only": "Open Shortcuts in the editor settings or run `{command}` in a terminal."
 }

@@ -3090,7 +3090,7 @@
   "icons.mode-help": "Los iconos elegidos para cada componente tienen prioridad sobre este estilo.",
   "icons.summary": "Iconos · {value}",
   "cli.help.shortcuts": "ver o cambiar los atajos del editor",
-  "package.reason_shortcut_schema": "La versión de destino no admite esta configuración de atajos. Expórtala y guarda una configuración compatible. Luego revisa de nuevo el cambio de paquete.",
+  "package.reason_shortcut_schema": "La versión de destino no admite esta configuración de atajos. Guarda una copia y luego una configuración compatible. Vuelve a revisar el cambio de paquete.",
   "shortcuts.capture-tip": "¿No responde? Revisa los atajos del terminal y el método de entrada.",
   "shortcuts.choose-scope": "{arrows} ámbito · {details} detalles",
   "shortcuts.cli-check-ok": "La configuración de atajos es válida.",
@@ -3130,5 +3130,7 @@
   "shortcuts.shared-help": "Los atajos comunes se aplican donde esté disponible la acción. Los atajos propios de cada editor tienen prioridad.",
   "shortcuts.shared-short": "Común",
   "shortcuts.suggestions": "Teclas disponibles · {keys}",
-  "shortcuts.unsupported-modifiers": "Combinación no admitida. Usa otra tecla."
+  "shortcuts.unsupported-modifiers": "Combinación no admitida. Usa otra tecla.",
+  "shortcuts.reuse-result": "Resultado de la reutilización",
+  "slash.shortcuts_terminal_only": "Abre los atajos de teclado en los ajustes del editor o ejecuta `{command}` en una terminal."
 }

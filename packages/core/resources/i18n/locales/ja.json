@@ -3090,7 +3090,7 @@
   "icons.mode-help": "項目ごとに選んだアイコンがこのスタイルより優先されます。",
   "icons.summary": "アイコン · {value}",
   "cli.help.shortcuts": "エディターのショートカットを表示・変更",
-  "package.reason_shortcut_schema": "対象のバージョンは現在のショートカット設定に対応していません。設定をエクスポートしてから、対応するショートカットを保存し、パッケージの変更を再確認してください。",
+  "package.reason_shortcut_schema": "対象のバージョンは現在のショートカット設定に対応していません。コピーを残してから、対応するショートカットを保存し、パッケージの変更を再確認してください。",
   "shortcuts.capture-tip": "反応しない場合は、端末のショートカットと入力方式を確認してください。",
   "shortcuts.choose-scope": "{arrows} 範囲 · {details} 詳細",
   "shortcuts.cli-check-ok": "ショートカット設定は有効です。",
@@ -3130,5 +3130,7 @@
   "shortcuts.shared-help": "共通キーは、その操作が使えるすべてのエディターで使えます。エディターごとの設定が優先されます。",
   "shortcuts.shared-short": "共通",
   "shortcuts.suggestions": "使用可能なキー · {keys}",
-  "shortcuts.unsupported-modifiers": "この組み合わせは使えません。別のキーを試してください。"
+  "shortcuts.unsupported-modifiers": "この組み合わせは使えません。別のキーを試してください。",
+  "shortcuts.reuse-result": "再利用の結果",
+  "slash.shortcuts_terminal_only": "エディターの設定でショートカットを開くか、ターミナルで `{command}` を実行してください。"
 }

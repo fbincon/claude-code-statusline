@@ -70,6 +70,23 @@ test('skill templates preserve literal replacement syntax and placeholder-lookin
     }
 });
 
+test('the shortcut guidance refreshes only intact earlier localized config skills', () => {
+    const launch = { executable: '/tmp/node', args: ['/tmp/launch $&.js'] };
+    for (const language of LANGUAGES) {
+        const current = renderSkill(launch, false, language).toString();
+        const start = current.indexOf('If the first parsed token is `shortcuts`');
+        const end = current.indexOf('Forward arguments only', start);
+        assert.ok(start >= 0 && end > start);
+        assert.match(current.slice(start, end), /claude-statusline config shortcuts --help/u);
+        assert.match(current.slice(start, end), /Stop without calling tools/u);
+        const prior = current.slice(0, start) + current.slice(end);
+        assert.equal(skillMenuStatus(launch, false, language, Buffer.from(prior)), 'refresh');
+        assert.equal(skillMenuStatus(launch, false, 'en', Buffer.from(prior)), 'refresh');
+        assert.equal(skillMenuStatus(launch, false, language, Buffer.from(prior + ' ')), 'mismatch');
+        assert.equal(skillMenuStatus(launch, false, language, Buffer.from(prior.replace('  - Read', '  - Write'))), 'mismatch');
+    }
+});
+
 test('every supported skill menu changes only the description field', () => {
     const launch = { executable: '/tmp/node', args: ['/tmp/entry.js'] };
     for (const { external, key } of skillMenus) {
@@ -207,7 +224,7 @@ test('installed skill metadata advertises the shared slash parser and registry-d
         'leading option or `--`', 'Reject `--config-dir` and `--config-dir=PATH` as options',
     ]) assert.ok(value.includes(instruction), instruction);
     for (const [action, command] of Object.entries(commands)) assert.equal(parseSlashArguments(command).action, action);
-    for (const command of ['profile list', 'project list', '--config-dir folder show', '--config-dir=folder show', '-- show'])
+    for (const command of ['profile list', 'project list', 'shortcuts reset', '--config-dir folder show', '--config-dir=folder show', '-- show'])
         assert.throws(() => parseSlashArguments(command));
     const themes = /set theme ([a-z|-]+)`/u.exec(value);
     assert.ok(themes, 'Rendered appearance guidance must expose the theme choices');
@@ -220,7 +237,7 @@ test('installed skill metadata advertises the shared slash parser and registry-d
     assert.match(externalValue, /the only argument is `help`, `-h`, or `--help`, show usage `\/statusline-configure`/iu);
     assert.match(externalValue, /other non-empty arguments, show the same usage/u);
     assert.match(externalValue, /stop without\r?\ncalling tools, starting an editor, or changing configuration/u);
-    assert.doesNotMatch(value + externalValue, /statusline-argument-help/u);
+    assert.doesNotMatch(value + externalValue, /statusline-(?:argument|shortcut)-help/u);
 });
 test('tests.config.test_catalog.LanguageWizardContractTests.test_legacy_wizard_reads_interface_language_and_saves_output_language_atomically', t => { const f = fresh(t); f.install(simple); const value = f.read('skills/statusline-config/SKILL.md').toString(); for (const text of ['config language show --json', 'ui_language', 'Do not write anything if the user cancels', '--statusline-language ' + LANGUAGES.join('|')])
     assert.ok(value.includes(text)); for (const language of LANGUAGES)

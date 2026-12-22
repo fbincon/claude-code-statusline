@@ -110390,6 +110390,195 @@
       },
       "review": "Reviewed all 12 compact shortcut footers for the selected editor scopes. Delete inherits and Backspace restores that editor's preset. Named keys and both actions are covered at 32x12.",
       "validated_inputs_sha256": "6b63b1b6692f706ddddf10c4621d5b95340a6679f7816a61625304a0dffbccb4"
+    },
+    "77ecbb3e28021f912d27d0019c388bb0467bbfbaa8a0c59bb401b7868992b3d4": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "de": {
+          "package.reason_shortcut_schema": {
+            "source": "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2",
+            "translation": "a47c83962799a99e3abd8a59d09bd38716381edb6ef03cd7b136f9ebf97095b7"
+          },
+          "shortcuts.reuse-result": {
+            "source": "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c",
+            "translation": "67b50d93dc4a4b55aacd98fdc9adf0dc6ec489d5d70dee6c127e7ce54f394b99"
+          },
+          "slash.shortcuts_terminal_only": {
+            "source": "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c",
+            "translation": "9bf36e464080efc9f6cc7b531ce09f3f9698f0ad56e786ac9d978f31144ed107"
+          }
+        },
+        "en": {
+          "package.reason_shortcut_schema": {
+            "source": "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2",
+            "translation": "08fa0d14153b517c7020582fa008b2b71821f99eee48e27042191bea820b4da7"
+          },
+          "shortcuts.reuse-result": {
+            "source": "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c",
+            "translation": "9351926748e73eb1081c8b4eb84bf67872b13ae490c2129c7f06d48bd32241c6"
+          },
+          "slash.shortcuts_terminal_only": {
+            "source": "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c",
+            "translation": "62cc97ea6cb142f419b3ddc98dfec7a6c6db713f489d994b92f4c64091dd0970"
+          }
+        },
+        "es": {
+          "package.reason_shortcut_schema": {
+            "source": "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2",
+            "translation": "6af3ed406845a3fc12835760484951ebf9393e6106487b3fe67979aab1a23b77"
+          },
+          "shortcuts.reuse-result": {
+            "source": "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c",
+            "translation": "c5baa6ea272163415e033c3363868211161c2bd1a89afa9d282459a419867f82"
+          },
+          "slash.shortcuts_terminal_only": {
+            "source": "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c",
+            "translation": "3023020111548569b47194d328655d8ff1be6a3d2e0496088d20b38382c51b39"
+          }
+        },
+        "fr": {
+          "package.reason_shortcut_schema": {
+            "source": "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2",
+            "translation": "8e66cda8d9a3262fb15401055cd169ac6d7aede45a56f9ca903a923572593206"
+          },
+          "shortcuts.reuse-result": {
+            "source": "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c",
+            "translation": "2e3c24aebb987b994d1cf7802aea55ba87b3397e2ac6b1ab80687e7a063f3bb7"
+          },
+          "slash.shortcuts_terminal_only": {
+            "source": "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c",
+            "translation": "9899250e1363bde0261c50969d9af3f78adfffc5e1caf2cd782c9e07261b380a"
+          }
+        },
+        "id": {
+          "package.reason_shortcut_schema": {
+            "source": "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2",
+            "translation": "64499ff9404d8ad04a80c3657d88128f15db1028eb41e0025cba44d8b1ee23b9"
+          },
+          "shortcuts.reuse-result": {
+            "source": "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c",
+            "translation": "cf5914d15eabadebe19448dd7e426230b2d65f2f92e746bd5448ff0713672a0c"
+          },
+          "slash.shortcuts_terminal_only": {
+            "source": "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c",
+            "translation": "9e623bc12bf274aeea762f53d31a57b283e539f6f6a01752e01c82476c5c243b"
+          }
+        },
+        "ja": {
+          "package.reason_shortcut_schema": {
+            "source": "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2",
+            "translation": "171b0bb2d14b3b39a3a2c06eb817333cc21a2d0db990268e812767b0451ca98a"
+          },
+          "shortcuts.reuse-result": {
+            "source": "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c",
+            "translation": "d00b338934eb4820c99ad25203760d18bea0ea2695a3443fe7b11fd91de57831"
+          },
+          "slash.shortcuts_terminal_only": {
+            "source": "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c",
+            "translation": "40ec759843f5ad04979edc3b8dcd208edf7ddc32e97e8519e8d6ed574ffe494c"
+          }
+        },
+        "ko": {
+          "package.reason_shortcut_schema": {
+            "source": "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2",
+            "translation": "c1d4986e124cd90dcf28252be47674776d909147f3ac21fd7c46afe36d1f7d7b"
+          },
+          "shortcuts.reuse-result": {
+            "source": "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c",
+            "translation": "2860493ea30b9dc54f87dd824eb550a9bfcf9f8dc39d32d73cf92efd63a013df"
+          },
+          "slash.shortcuts_terminal_only": {
+            "source": "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c",
+            "translation": "46ea16b6c06567eacb4a6cda1856974f3431b43de0c03b635749456cacfa08ab"
+          }
+        },
+        "pt-BR": {
+          "package.reason_shortcut_schema": {
+            "source": "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2",
+            "translation": "247a4e80c44f288fcf31b3b2684dde0cd71ab5503f4b793530f1f980f0e8a967"
+          },
+          "shortcuts.reuse-result": {
+            "source": "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c",
+            "translation": "cee58f38e31d4cdfadf1b6e98265ac729d14def29f5a8d393168758a7b9a3c7b"
+          },
+          "slash.shortcuts_terminal_only": {
+            "source": "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c",
+            "translation": "a26dc28d95395e71fd38bddc0ae3eff825fae63aa426ed1d11ae0e83da825f5f"
+          }
+        },
+        "ru": {
+          "package.reason_shortcut_schema": {
+            "source": "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2",
+            "translation": "afcd673deb99d611891fa343377cb224bd6be44504ac2b26d0867cd19e34808d"
+          },
+          "shortcuts.reuse-result": {
+            "source": "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c",
+            "translation": "370d977311379bb6ae25b43d043ac1bd73ec76836a172132980d93e3da2906ea"
+          },
+          "slash.shortcuts_terminal_only": {
+            "source": "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c",
+            "translation": "ec1e6af5f7063c0c72bb961e9f3aaf2b5188cfa608041c10b4c54a21f443cf55"
+          }
+        },
+        "zh-CN": {
+          "package.reason_shortcut_schema": {
+            "source": "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2",
+            "translation": "18638e5ed7232805fd5e48cc2e6294169be765736ac604c78a1919cfd7fba005"
+          },
+          "shortcuts.reuse-result": {
+            "source": "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c",
+            "translation": "1726de98ca6c7e0f6bdc285435eedcbd8477ae159476e9cf79223d1df8308dee"
+          },
+          "slash.shortcuts_terminal_only": {
+            "source": "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c",
+            "translation": "38d204411b98c49a0b0627590d813e6064eb9cea7a3061a74b68950234d36c50"
+          }
+        },
+        "zh-HK": {
+          "package.reason_shortcut_schema": {
+            "source": "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2",
+            "translation": "f93f06e2c3dcae1907b72dedbb03df3e843db0b33080737fbb9b46c3ee9d76b8"
+          },
+          "shortcuts.reuse-result": {
+            "source": "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c",
+            "translation": "46207e5d5a2fd8215411a4bed9c946015ed85e43044bdcb9136c9353397fa155"
+          },
+          "slash.shortcuts_terminal_only": {
+            "source": "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c",
+            "translation": "85e1dd6ca1ae8e077adcccae254f78e05c8133d81b346dadcd0fef5eee1e49d0"
+          }
+        },
+        "zh-TW": {
+          "package.reason_shortcut_schema": {
+            "source": "0617c4fba76c3b4382f8c32fde534acfcf6de1aa4a0b8e63c5102a4f048b3dd2",
+            "translation": "e805dc8729b196a36b94c2da865c99d0960622888490f4dba5c2949245cca283"
+          },
+          "shortcuts.reuse-result": {
+            "source": "fb1cb118184f54b6c19480bd29eff4e0a57f8550d28c92d7e7fcb0c97c0d284c",
+            "translation": "b2730d6b4b9c4fc1b6dcf13ad05c9894c6bcd25b1ea62f3ca2147eb1ca2c01b9"
+          },
+          "slash.shortcuts_terminal_only": {
+            "source": "97d4ceeb5603833edf24df6272baa78ad9c23fbb1f8aaef8f71c6b7a56d7ff4c",
+            "translation": "85e1dd6ca1ae8e077adcccae254f78e05c8133d81b346dadcd0fef5eee1e49d0"
+          }
+        }
+      },
+      "review": "Reviewed 12 locales for the read-only slash redirect, a neutral reuse results page title and the option to keep a raw backup when exporting older keys is unavailable. Kept the terminal help command as a literal placeholder.",
+      "validated_inputs_sha256": "fbca82eb8ed37e9f68030ec536b86c478de39bda2a3d645044e184e61e77ebb4"
     }
   }
 }
