@@ -29,11 +29,12 @@ Protocol versions do not substitute for disk schemas. Compatibility and migratio
 
 Run `claude-statusline ui --config-dir PATH` (Windows npm shim: `claude-statusline.cmd`). One process reads one UTF-8 JSON object to EOF and writes exactly one JSON response and a newline. Stdout is reserved for the envelope; unexpected failures are diagnosed on stderr. Success exits 0 and rejected requests exit 2.
 
+<!-- docs-example: editor-read -->
 ```json
-{"protocol_version":33,"operation":"read","payload":{}}
+{"protocol_version":34,"operation":"read","payload":{}}
 ```
 
-Success is `{"protocol_version":33,"result":{...}}`; failure is `{"protocol_version":33,"error":{"code":"...","message":"...","localization":null}}`. Envelope and payload keys are checked. Duplicate JSON keys, non-finite constants, wrong versions/types, unknown operations and invalid drafts are refused.
+The response echoes the protocol version and contains either `result` or `error`. An error carries `code`, `message` and `localization`. The backend checks envelope and payload keys and rejects duplicate JSON keys, non-finite constants, mismatched versions or types, unknown operations and invalid drafts.
 
 ## Operation inventory
 
@@ -78,29 +79,29 @@ This inventory covers all 43 current `OPERATIONS`. Feature sections define trans
 
 ## Configuration data model
 
-`draft` has exactly `display` (the effective schema-v17 display object) and `host` (`padding`, `refresh_interval`, `hide_vim_mode_indicator`); every field is required. JSON host booleans/numbers are strict: padding 0–32, refresh 1–3600 or `"event"`; strings such as `"off"` and fractional numbers are rejected. Reading a supported display v1–v16 file normalizes it in memory without migrating its file. Preview also accepts a complete v1 display object. Apply requires the complete schema-v17 draft returned by read, so legacy input cannot silently replace newer settings. Preview width is an integer 2–10000.
+`draft` has exactly `display` and `host` (`padding`, `refresh_interval`, `hide_vim_mode_indicator`). Every field is required. Padding is an integer from 0 to 32, refresh is an integer from 1 to 3600 or `"event"`, and `hide_vim_mode_indicator` is a boolean. Reads normalize supported display files in memory and preserve the disk bytes. Preview also accepts a complete v1 display object. Apply requires the complete current draft returned by read, so legacy input cannot silently replace newer settings. Preview width is an integer from 2 to 10000.
 
 ### Structured formatting
 
-Protocol v33 returns complete schema-v17 drafts. `formatting` contains shared choices and thresholds, each `instances` entry owns its scoped options, label/icon, priority and maximum width, and `layout` contains auto/explicit rows. Subagent drafts include visibility, completed hiding, row limit and task width. `describe.formatting_options` shares core definitions with generated frontend constants. Missing required current fields and old protocol requests are refused; reinstall matching frontend/backend resources. Complete Client/TUI saves preserve the new fields under the existing revision and transaction.
+`formatting` contains shared choices and thresholds. Each `instances` entry owns its scoped overrides, label, icon, priority and maximum width. `layout` contains auto or explicit rows. Subagent drafts include visibility, completed hiding, row limit and task width. The core definition of `describe.formatting_options` also drives the generated frontend constants. Older editor protocols and incomplete current drafts are refused. Reinstall matching frontend and backend resources after a protocol mismatch.
 
 ### Instance identities and drafts
 
-Display schema 17 stores ordered `instances` instead of the legacy wire `items`/`item_options` projection. Each entry has `id`, `type_id`, `enabled`, `options`, and `text`, plus optional local `source` references; IDs are unique per scope, and add/copy generate new identities. Layout rows reference all instances, including disabled ones, with at most one spacer per row. The catalog retains type definitions; configured editor rows derive metadata from those types. Portable envelopes remain v1 and runtime protocol is v3. See [composition](../COMPOSITION.md).
+The display draft stores ordered `instances`. Each entry has `id`, `type_id`, `enabled`, `options`, and `text`, plus optional local `source` references. IDs are unique per scope, and add or copy allocates a new ID. Layout rows reference all instances, including disabled ones, with at most one spacer per row. Editor rows derive their metadata from catalog types. See [composition](../COMPOSITION.md).
 
-Reading v1–v7 maps canonical type IDs deterministically and retains disabled overrides. Import review compares instance IDs for additions, removals, enablement, retained ordering, options and text. Applying a complete schema-17 draft bypasses legacy type-selection projections.
+Reading v1–v7 maps the historical `items` and `item_options` by canonical type ID and retains disabled overrides. Import review compares instance IDs for additions, removals, enablement, retained ordering, options and text. Apply saves the instance list directly from the current draft.
 
-TS configuration services use the unchanged installation lock and display schema 17, UI protocol 33, semantic revision version 1 and independent preference files. Saves re-read and check ownership/revision under lock; no-op saves do not back up. JSON/UTF-8 diagnostics and integer-like object member ordering are compared with Python 3.14.4. Both editors use the production preview pipeline. Explicit installation records the selected Node/JS binding; ordinary protocol reads do not rewrite it.
+Configuration services use the installation lock, semantic revision version 1 and independent preference files. JSON/UTF-8 diagnostics and integer-like object member ordering are compared with Python 3.14.4. Both editors use the production preview pipeline. Explicit installation records the selected Node/JS binding. Editor protocol reads preserve the binding.
 
 ### Statusline language
 
-Display schema v17 includes required `statusline_language` (`en` / `zh-CN` / `zh-TW` / `zh-HK` / `ja` / `ko` / `es` / `fr` / `de` / `pt-BR` / `ru` / `id`), defaulting to English for reads/imports of v1–v5. Reads do not migrate bytes; explicit saves back up and migrate. Configuration protocol v33 requires complete current drafts and includes the language in revisions, previews and portable exports. UI preference schema v1 and runtime protocol v3 remain independent. Presets retain the language, reset restores English, and `config apply --statusline-language` is optional and preserves the current value when omitted.
+`statusline_language` is required in current drafts. It accepts `en`, `zh-CN`, `zh-TW`, `zh-HK`, `ja`, `ko`, `es`, `fr`, `de`, `pt-BR`, `ru` and `id`. Reads or imports of v1–v5 default to English. The language participates in revisions, previews and portable exports. Presets retain it, reset restores English and omitting `config apply --statusline-language` preserves the current value.
 
 <a id="phase-5-metric-migration"></a>
 
 ### Branch base and runtime compatibility
 
-Display schema v17 preserves nullable `metrics.branch_diff_base_ref`; configuration protocol v33 preserves it across both editors, conflicts, previews and portable files. Supported display v1–v16 reads have no write effects; a real save backs up and migrates. Runtime protocol v3 retains v1/v2 observe/read; v1 does not claim execution coverage. Committed branch comparisons and frozen ended-agent durations are documented in [metric definitions](../DISPLAY_ITEMS.md).
+The complete draft preserves nullable `metrics.branch_diff_base_ref` across both editors, conflict review, previews and portable files. Runtime protocol v3 retains v1 and v2 observe/read. The v1 replies leave execution coverage unknown. See [metric definitions](../DISPLAY_ITEMS.md) for committed branch comparisons and frozen ended-agent durations.
 
 <a id="revision-and-frontend-generation"></a>
 
@@ -114,7 +115,7 @@ Apply validates the full draft and a 64-character lowercase hexadecimal revision
 
 An explicitly configured absolute renderer path must match the selected backend. Canonical PATH commands remain compatible with Windows and older installations; the resolved command identity participates in the revision. JSON invocation through a bound console-script path uses that entry's identity even if PATH contains another installation. A foreign main or subagent renderer is refused, including a same-named executable in another directory or a non-command setting. An absent subagent renderer is permitted. Apply edits display selections and the owned main renderer's host options; it does not install a renderer or take over a foreign one.
 
-Unrelated settings are merged from the latest locked snapshot. A write failure restores both original files and reports any rollback failure. The first save may create a missing display file or migrate older schemas to v17; repeating the returned draft/revision makes no writes or backup when the persisted configuration is already identical. `backup_dir` is present only when the transaction changes files. No model call is needed.
+The service merges unrelated settings from the latest locked snapshot. A write failure restores both original files and reports any rollback failure. The first save may create a missing display file or publish it in the schema selected by the [storage rules](#display-storage-and-downgrade). Repeating the saved draft with its returned revision is a no-op once the files match. `backup_dir` is present only when files change. Saving requires no model call.
 
 `read` and `apply` also accept an optional `target`: `{kind:"user"}`, `{kind:"profile",id}` or `{kind:"project",path}`. Scoped reads use bounded read-only snapshots and return `configuration` selection metadata. Scoped revisions cover the collection, target, resolved binding and base configuration; writes re-read these under the existing lock and preserve renderer ownership checks. Unscoped requests retain their existing contract. Both editors open the current project and pin the selected target for the draft. See [scheme and project contracts](profiles-projects-tasks.md).
 
@@ -158,7 +159,7 @@ Native file operations are effects handled by the hooks module through the Node 
 
 `read_ui_preferences` accepts `{}` and returns `schema_version:1`, `ui_language` (a registered language code) and `warning` (`null` or a localized message). Missing/invalid reads fall back to English without repairing bytes. `set_ui_language` accepts exactly `{ui_language}` with a supported code, saves under the existing lock with backup/atomic write and returns the same shape with a null warning. Future preference schemas refuse overwrite. These operations do not change display/host drafts, revisions or installation.
 
-`read_editor_shortcuts` accepts `{}` and returns `{schema_version,bindings,revision,warning}`. The map contains only usable overrides. A confirmed read returns the SHA-256 of the original preference file, or a null revision when the file is absent. Invalid preferences use the presets and return a warning. Supported older maps affected by new reservations omit those bindings and any overrides that conflict when presets are restored. Clients apply the same compatibility rules to older protocol 33 read results. Reads preserve the original file, including the revision used for an explicit cleanup save.
+`read_editor_shortcuts` accepts `{}` and returns `{schema_version,bindings,revision,warning}`. The map contains only usable overrides. A confirmed read returns the SHA-256 of the original preference file, or a null revision when the file is absent. Invalid preferences use the presets and return a warning. Supported older maps affected by new reservations omit those bindings and any overrides that conflict when presets are restored. The frontend applies the same compatibility rules when it validates a matching protocol reply. Reads preserve the original file, including the revision used for an explicit cleanup save.
 
 The shortcut reader uses the existing installation lock in read-only mode. A read does not create the lock. If an in-flight write or an unverified transaction makes the saved state uncertain, the reader returns `shortcuts.read-failed` with an empty map and a null revision. An open panel keeps its last confirmed bindings and staged edits until it can read a confirmed result.
 
@@ -176,7 +177,7 @@ The shortcut reader uses the existing installation lock in read-only mode. A rea
 
 `reasons.origin` distinguishes draft configuration, local configuration, known host capability and unknown evidence. Unreadable ownership/runtime preferences remain unknown; normally absent runtime preferences retain their existing disabled default. `explain` takes no installation lock, creates no directories and repairs no files. It never reads transcripts, task/usage caches or Git. Existing `read` still locks its coherent snapshot and may create the lock directory; `preview` remains independent of settings and host detection.
 
-`describe.presets` includes `purpose_key`, `requirements_key` and `example`. Its registry order is independent of the editor's group and browse order. Existing preset IDs continue to identify the shared expansion operation. The editor obtains the highlighted candidate with `preset` and sends it to `preview` for the sample. Protocol 33 requires matching frontend/backend resources. Display schema 17, runtime protocol 3, portable 1 and UI preferences 1 remain independent.
+`describe.presets` includes `purpose_key`, `requirements_key` and `example`. Its registry order is independent of the editor's group and browse order. The editor obtains the highlighted candidate with `preset` and sends it to `preview` for the sample. Frontends must match the current editor protocol.
 
 Unscoped `read` acquires the existing installation lock for a coherent snapshot and may create its runtime lock directory. `describe` does not create configuration files. `preview` never reads settings, detects the host, collects Git/transcripts or writes caches/locks; it uses production formatting/layout and fixed samples. Missing observations are not zero. Each span has `text`, `bold`, `foreground` and `background` (`null`, `{"kind":"rgb","value":"#rrggbb"}` or `{"kind":"ansi","value":0..255}`). There are no raw ANSI escapes. Both main and subagent rows are returned; an empty selection/disabled subagent display stays empty.
 
@@ -186,13 +187,21 @@ Unscoped `read` acquires the existing installation lock for a coherent snapshot 
 
 ### Appearance contract
 
-Display schema 17 carries the fields documented in [appearance](../APPEARANCE.md). `ItemOptions` and the scoped visibility registry are canonical core definitions; generated defaults, types and shared validation fixtures drive the native editor. CLI and both forms reject unsupported scoped rules. Production and fixed previews use the same visibility, style and block composition; observations and collectors remain separate. Portable v1 and runtime v3 are unchanged.
+`ItemOptions` and the scoped visibility registry define the fields documented in [appearance](../APPEARANCE.md). Generated defaults, types and shared validation fixtures drive the Native editor. CLI and both editors reject unsupported scoped rules. Production and fixed previews use the same visibility, style and block composition with different observations.
 
-Protocol v33 retains the independent background channel. Null foreground/background restore the respective terminal or preview-surface defaults. Complete graphemes are styled and clipped as described in [rendering contracts](rendering.md). Display schema v17, portable v1, interface preferences v1 and runtime v3 remain independent; changing the preview surface does not migrate display files.
+The transport has independent foreground and background channels. Null values restore the respective terminal or preview-surface defaults. The renderer styles and clips complete graphemes. Changing the preview surface leaves the stored display file untouched. See [rendering contracts](rendering.md).
 
 Sample and diagnosis rows can include `style_reasons:[{code,owner_id}]`. Codes are `colors_disabled`, `background_gradient_requires_powerline`, `group_background_owned`, `threshold_warning`, `threshold_critical`, `color_quantized`, `contrast_protected`. Owners identify the primary instance where applicable. Reasons are traced from production rendering and remain separate from missing-observation evidence. Native presentation budgets props, Pane and Client tree independently and transports only visible report/selector content.
 
 Style reasons also include `adaptive_label_shortened`, `adaptive_bar_shortened`, `adaptive_numeric`, `row_background_gradient` and `row_gradient_overridden`. They describe final fitting and painting rather than observation availability.
+
+<a id="icon-presets"></a>
+
+### Component icon contract
+
+`formatting.icons` selects a global style. `options.formatting.icons` can override the style on a supported instance. When `options.icon` is null, the instance uses its effective style. An empty string suppresses that instance's icon, and a nonempty string supplies a fixed icon. The chooser stores the same literal string as manual input. This also preserves personal choices when the inherited style changes to `ascii` or `off`.
+
+The `featured`, `rich` and `compact` styles resolve by scope and component type. They use terminal-cell budgets to fit inherited decoration around the existing content. Inherited lifecycle symbols participate in the baseline content. An explicit icon override can still replace or suppress the component's own state symbol. Source failure markers are independent of icon overrides. See [icon fitting](rendering.md#component-icons) and [display storage](#display-storage-and-downgrade).
 
 ### Indicator contract
 
@@ -245,8 +254,8 @@ previous draft. Acceptance does not reread the file or change the opening revisi
 Saving remains a separate revision-checked transaction. Interface preferences,
 independent host preferences and collection switches are outside portable files.
 Section selection retains its explicit global whitelist and complete main/subagent sections. The protocol also provides reviewed visual-style and complete-group reuse through `review_reuse`; see [draft reuse](../DRAFT_HISTORY.md). Unselected state and local source bindings remain intact. See [selective import](#selective-import-contract). The original `import`
-operation remains available to matching protocol clients. Protocol v33 and display
-schema v17 evolve independently; reinstall matching frontend/backend resources.
+operation remains available to matching protocol clients. Reinstall matching
+frontend and backend resources after an editor protocol change.
 
 `preset`: payload `{draft,preset}` returns `{draft}` expanded by the shared core. `import`: payload `{draft,path,selection?}` returns a validated `{draft}` without saving; current host options supply defaults for display-only files. `export`: payload `{draft,path,overwrite}` writes a portable file and returns `{path}`. Export is an explicit file action independent of settings Save. These operations do not change installation or the opening revision; subsequent apply uses the original revision. `describe.presets` is generated from the canonical core presets.
 
@@ -256,7 +265,7 @@ schema v17 evolve independently; reinstall matching frontend/backend resources.
 
 ### Setup and complete appearance contracts
 
-The `display.powerline` object has closed choices and legacy defaults; schema 17 and editor protocol 33 require matching resources. `describe.options` and `editor_fields` expose block controls and the continuous row background from shared descriptors. The same preset registry contains six original presets and eight complete schemes; the original setup delivery introduced the first three schemes. Setup uses a separate read-only inspection and display-only save service; it does not add an editor-protocol installation operation. [Implementation and acceptance](setup-appearance.md).
+The `display.powerline` object has closed choices and legacy defaults. `describe.options` and `editor_fields` expose block controls and the continuous row background from shared descriptors. The Quick setup browser uses the same preset registry and can change the icon style independently of Powerline. Setup inspects configuration, saves the reviewed display and applies integration through separate services. See [setup implementation](setup-appearance.md).
 
 ### Source operations
 
@@ -311,7 +320,7 @@ The Client editor reads descriptions and configuration on its first opening and 
 | `io_error` | A file operation failed; examine the message and any rollback diagnostic |
 | `internal_error` | An unexpected backend failure; inspect stderr |
 
-Errors retain stable `code` and English `message`; `localization` is null or `{key,params,fallback}`. Parameters can contain nested message objects as well as scalar values. Frontends validate this shape and render in their current language; external program details stay unchanged. Decisions use codes/keys instead of translated text. `describe` and existing machine-readable catalogs retain English baseline metadata. Generated contracts, strict TypeScript validation and the bundled resource inventory all use configuration protocol v33; UI preference schema v1 and runtime protocol v3 remain independent.
+Errors retain stable `code` and English `message`. `localization` is null or `{key,params,fallback}`. Parameters can contain nested message objects as well as scalar values. Frontends validate this shape and render in their current language while preserving external program details. Decisions use stable codes and keys. `describe` and the machine-readable catalogs retain English baseline metadata.
 
 See [translation architecture and contribution rules](i18n.md).
 
@@ -319,9 +328,15 @@ The bridge rejects malformed or truncated responses, protocol mismatches and non
 
 ## Compatibility and migration
 
-Supported older display files normalize in memory. Reads, previews and import review do not automatically rewrite them; explicit saves use ownership/revision checks, backups and atomic transactions. Older source schemas cannot claim later fields. Current apply requires the complete schema-17 draft returned by read. Old source registries grant no new command or automatic permission, and absent execution results in old jobs remain unknown.
+Supported older display files normalize in memory. Reads, previews and import review preserve disk bytes. Explicit saves use ownership and revision checks, backups and atomic transactions. Apply requires the complete current draft returned by read. Old source registries grant no new command or automatic permission, and absent execution results in old jobs remain unknown.
 
-Before downgrading, use the current package to restore a backup compatible with the target, then hand off matching backend and Mod resources. Do not edit schema numbers. Package review must reject incompatible display/source configuration before replacement. See [package management](../PACKAGE_MANAGEMENT.md).
+<a id="display-storage-and-downgrade"></a>
+
+### Display storage and downgrade
+
+The editor draft always uses the current display format. On disk, `storageDisplay` uses v18 only if the configuration stores a new icon style. It checks the global style and every saved instance override in both scopes, including disabled instances. Otherwise it writes v17. Literal icons work in both formats. The same rule applies to the user default, each Profile display and the nested display in an export. Readers reject new styles declared under v17 or older.
+
+Package review checks the read range of the target against the stored user display and all Profile displays, including unbound entries. To return to v17, switch every new style in the affected configuration to a compatible mode and save. Restoring a compatible backup is another option. Recovery restores original bytes. Keep the serialized schema number and matching backend and Mod resources together when downgrading. See [package management](../PACKAGE_MANAGEMENT.md) and the [CLI version reference](../reference/cli.md#protocol-and-schema-versions).
 
 <a id="candidate-installation-and-recovery"></a>
 
@@ -361,6 +376,7 @@ These are introduction versions, rather than replacements for the current contra
 | 31 | 17 | [Twelve languages and original acceptance](history/deliveries/language-expansion.md#final-release) |
 | 32 | 17 | [Following GitHub sources](#source-operations) |
 | 33 | 17 | [Shared shortcut preferences](#ui-preference-and-message-operations) |
+| 34 | 18 | [Component icon presets and adaptive decoration](#icon-presets) |
 
 ### Historical v1.3.0 port
 

@@ -20840,6 +20840,825 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "7aa9fe72001493de1f2002b78adb3d3b0a46939bc0f67179cd5105e581b43ed7"
+    },
+    "icons.choose": {
+      "source": "ece2889f6281afdf07e0456586cac64a4c5d31c07159ec729294cba3ff024dc8",
+      "translation": "7a853dc1e0a1754a137d9a8ce0b8966bcea8ae737fd98e0bf84c706d296259df",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.custom": {
+      "source": "e823dbeb9edbd04c20718bf8d4cb58146c6a7289cd2d86ec9ef6f2f492223f04",
+      "translation": "19b6c0195bb3dfe88919593af50d706bd46ec3c5e20e8418a6fc76fa0965f3b5",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.abacus": {
+      "source": "7a8221419dc0049b772a7644c8bb4d1a684332a5665ecccc32e4b49cfd4bb0c7",
+      "translation": "1cc6ccaeda2aa5f3521a0ec31a9cd30a0e17b9543e5a6f483569b696e855fdaa",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.antenna": {
+      "source": "5923ac2d772e66f8074f831529d60746cc5cb1c7847beb901c25390c3f60079e",
+      "translation": "63a58a3db8a94841ae8371f34851bce6f2db88d4a9b10b51e746e7e1d675df7c",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.banknote": {
+      "source": "1a585e2f2b0860b4c48e0e02d01df19f0c5459234a12bba0d87c38b919252411",
+      "translation": "36693e4ef44156245eab7ddb198138e9bd9003603702453028a689abef72c37e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.bar_chart": {
+      "source": "433916705d457141e16f5ba467d2ca8308c07250952bd29d7a0f2a6ee7a8c8e5",
+      "translation": "00ae9d116bd06eeeeb6be7e50343a19bfb795e77094e3f9fdcb7469d228e2576",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.black_pawn": {
+      "source": "e55eea9dbede42ad7b94eee7aa5d1c002019335e37af9ddb992fa959f641deb8",
+      "translation": "6d1eeff3626897280a74534b327dcdbfb918cd272b27f44bbcde41881c8eea9f",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.bookmark": {
+      "source": "dcab99abc750097e78969965623916c37f9c050b7f175196cbf9702230f4aeb7",
+      "translation": "78d6c05d7e88ffa25dd9d88b7ff8211acdd0ed65d149b9c0fcfd2ad87f6e3308",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.books": {
+      "source": "b5b22bee6a3f15fdeaea4dce42160022d976be2ba4037c582735db5a633f528c",
+      "translation": "ba928dd573a2db9e75799c93457027aec2147c652baa2070364af4ea5aa1fed1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.both_directions": {
+      "source": "89c1dba400f6fe5ac8b3462ce665c2778cf75f91da0c583adfe8ab56bfcd301a",
+      "translation": "627a2954db16d15546755f7baaa088388a447d564a2f81b81c49d776d4e4004b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.brain": {
+      "source": "3b030da1734ec5e84565128563e98764388dce87a54d3673308f69651c46efe4",
+      "translation": "33a0f34e53d5a8871d2e94c37aea277a1b9a8ff5382dd33a8fecd2b3065c45f7",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.branch": {
+      "source": "d2f3288a09676dec54838715a5b1ed114398b9e7f457231f1ec476f2a56f7bd2",
+      "translation": "22e0133718e821f2902be5abd6f7319b8b44ebf65b929b3921a715a02c85821e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.bullseye": {
+      "source": "b33367a27b469e4604d19d306124c949a093b260ee3cd25687035cab6dc86a50",
+      "translation": "3ce9f1c80e554cfe49d2a10594dfa281c3acb93737e6203a575d120f60b24a88",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.calendar": {
+      "source": "8aff7529cbecb978d9c9867e11ae2bd6cb23ceaa8fe9264753d0d41ed8036da9",
+      "translation": "965833d955bd6c16d185e01737f998f56ea8d3918944a7227dfcee415bfae12f",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.card": {
+      "source": "64f64acd5b8eb7fc6059692f885c3692ea90b39490ab3828e5016067ef1c642f",
+      "translation": "62b41b5aaec6fef4bd8395265affc5f33c2987b528c21aa105cb6ba90fb7951c",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.clipboard": {
+      "source": "2df7cbddda80057553d5f4b14da8bb716bb0b80df5188ef09ab4e5997d4be79d",
+      "translation": "940bef087bc0bc95c57a532a1ac6a241f9890f021a2a4f2f0f162bb56f0335a2",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.clock": {
+      "source": "c4fd06a4cde28a5639088b2305c5a8ffe541dcd32ad98a21e193ed6a3c3511d1",
+      "translation": "a658dc1b94077c9f96de7fc7a9423236b261a382d412a60779472a55f48b6235",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.clock_face": {
+      "source": "a63679daa69841851096b3375643d19357e30b29af8a20bcf89abe423a87b7a5",
+      "translation": "5599ad19ba62d69d92ebbc5828ba6e9c70f48997f371184313b43739eecf023f",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.clockwise": {
+      "source": "a29f1df7cbf10ed730ee90007408b79fc952f17723eeee5fcea285736ccc18f5",
+      "translation": "0cb69cf800fee28f76a550a980fdbddafc69277a7e48dfb1fbb821321c0183b0",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.clockwise_arrows": {
+      "source": "077c2881c464453395c05dce4b08716e2fe981cb3a19599f199d02c55fb88832",
+      "translation": "eab69aff45beaa5fdcccc6b42a81a78a4f2fab6850eba9a413b05f4b7c7e53db",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.counterclockwise": {
+      "source": "9d9fd6a9c95aa24f8195dd3c00b8e5e8aa20f0a53f19f8e3fea3170112c1f80b",
+      "translation": "a06f21253d6eb610c44c318da4affe88f1d1801bde40e8c852b725c9b592d8d5",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.currency": {
+      "source": "3d0e7daf8c38b645c7b030016f623fa9df9bc2c9279bc9c5ba76966136b87e72",
+      "translation": "1566f907a6cafa98c014129374d57fda237dcc5f42147ddfc82fcde9270812dc",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.delta": {
+      "source": "fee120164da011c15d6fb9dd395ec1f9d248876d8bb052a059851073bc4f1134",
+      "translation": "d5f67fba2b4ec1bdcd29d6ec36e7a74bda3a96565cc1402383c13c4777cc5b92",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.desk_calendar": {
+      "source": "5873b205374c2395a2806dadbbcdd40330a078a4727078a0d2c7655d9c776c3e",
+      "translation": "313b692ef2e6f44926fd5e5151d7dee4e3160170f7b4d8a5ea154593fe91d472",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.dial": {
+      "source": "d6cda2f6a3846c7795d917b32c7d6b788cbfbce0938a5e3672d2095f2a024294",
+      "translation": "584d1845b3bff2b284a8ceb436dc2be1073067c066c5c62870523ca43adbb151",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.diamond": {
+      "source": "f05d31402ce553f4c5fcb8ada458ce831c20378d772b5cb40dccd87b8c695945",
+      "translation": "14003b5eda435fb08b7ce7a326484ba8f2c90124b9e8aaa1d348e9f23e604505",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.disc": {
+      "source": "4d8ae27fb6c8fcb431e9435b4e783796b0dcfb89a0316b37b8f14d2e8a2273ce",
+      "translation": "e0f0b9741fad70c679f35dc59e23dff4313144ff7af6da127253d7d45005cf3b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.disk": {
+      "source": "a8194be5bc75945ee3dd724bf337015528cd83c76f74f2c82098890fc2f395fc",
+      "translation": "4b476ac841df55ad30c82227511c9d0ae0591d485e26906aceaf07167d0aa8a7",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.document": {
+      "source": "51601190fc7d0522aa65c1a58f4015a27fe1dff82f6846570d94710fc88baf6a",
+      "translation": "50da0b175337961e3f8ec43c8287569fdc81409c27f6f0352a02a08e2904783f",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.dollar": {
+      "source": "87fcf23d7e7ac3914f2910672c5003259536efd409e228eacaf8e2a62690e5e8",
+      "translation": "a3e596bb03b3896039e00bd912f0b935d275d0460788bfe82e2916ec9e77149b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.double_arrow": {
+      "source": "c385a3d52979df1d7124ddbd68c6fcaf6bf3fa7f728bc43e8b493c829a26457e",
+      "translation": "8354ec7d7568bfbc07528005883499cbc0ee4589defc1812047d37d1d759d0a0",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.down": {
+      "source": "b973d58c1d4f6a6fa6a16ab7906f5d434ba29c841f5dfdc289414d2258b70da7",
+      "translation": "915ba32b604a4ed85745b75820caa36c4b6a22cdad0442d3896476b28ff37b37",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.empty_set": {
+      "source": "c143f8b5c75ce838bb081bec403ecd22e654b37e20af1dcc06913fe83e1dacac",
+      "translation": "6c7ef19d55bbb3bf9051eaed4c2e0b13117c4fe6b679eacdf1994d913af142bc",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.envelope": {
+      "source": "7aaa64d1f2cc1c792e36c7d2f6478aea7862546c0dbe50701c3e774a9a0cda4c",
+      "translation": "e974d886dd5749a4dcd2ba5535a938a2b7f4c95b228242bc7fef9d4d09458091",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.evergreen": {
+      "source": "020f17c6ca181ba4b699c1101f637a2dd9c26325994683b140712aba0030377c",
+      "translation": "762b533be8d0db9c8ba58222828be3683c01aff29841be29bd816639980d70b0",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.falling_trend": {
+      "source": "dc105d21be958457fbab8a240511b24842fc6998494ce1006c30748d1e6b2da0",
+      "translation": "da0e0e52abf57ed88f6e2f5a56605e2505f3823b1eb5e8888840bf589809d339",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.five_oclock": {
+      "source": "3b6ba846203f12ea777f3e3c71e6292fa8e7cb46c62df30988871aed64f54df5",
+      "translation": "09f6402e2c862d1168a078c6eb0efcf1387e0ab2e0ff39649571bad5eb14ff78",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.folder": {
+      "source": "82956b63bda0ea4205014beb43cfc118d99654841cd9dfada22074631ef2a4b4",
+      "translation": "e5561a2b010115d1670654cdd79aa7b829a7825c1dd19370ef651ddb87664ecf",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.framed_square": {
+      "source": "78442d98053f126d853d2876ba20feb35c028f6c1370bb1a39ab2e7b13d8dc24",
+      "translation": "795d51616803f38c035bbc8556584e9174073cca9c7c324ac3c3da06f52dd2aa",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.gear": {
+      "source": "0b50d869760dfebb460f428a4197c8ac2d566ec8027188b1faedf4f99f6efe3e",
+      "translation": "50c28001742b9b4fef91d2e688508f09e703ffd82383d7251494d287a6846ed1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.globe": {
+      "source": "6794e2880926c388ad26f58333b4763fedc2666c99df7fc17e99d854ae4177ee",
+      "translation": "3f2aa2e04cf60957ccf7f71b241fc84c9aea29f156570fc61f9acf55a258caab",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.grid": {
+      "source": "8b8908c2a432af457ada087c1bc75e169aa0472041142019016215c2ef003649",
+      "translation": "09e834f4b10ac24b1e8f62513c5c0e4d9d9f973abd4c8354a1d878388f2891a7",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.handshake": {
+      "source": "f2609c267c3a265e133970ea81b99053e3bf4a4d3388055f6cf138e34f57edd7",
+      "translation": "aaac128683bd939fad96af02727fbcb4b32d27caebcff58e405d5609e386c812",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.hash": {
+      "source": "5c38a8099d9a5424a49fe07b95f6462a0429945cbe08effc25feced59ec8e4da",
+      "translation": "aceb1ff834d7b803386f64ba0c13b8ba05280e7a659dff738acf5a9780705ed4",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.home": {
+      "source": "f726624ba03bea53d4a8cc1aaed4c01177d8ddbab46da0313b9cbb7f6666cfae",
+      "translation": "034999faab0545b390f07d637f374c256031d13657c3bd951d07f7cfbbd38ec3",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.hourglass": {
+      "source": "2cda3a4fb9a6142c8b16d3ae2d425fdffbc0a6265915e8694123087e1485c2e1",
+      "translation": "256fd372627fc94364321ff882f3562bdc4c8a8a3d32d0e7e0e4052d48cd59d2",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.house": {
+      "source": "13c97e0ce5e9ffbfb3d2f82f6242df8e2bf74975f6cb97a4273ed67a8e9ce9ab",
+      "translation": "99cf116bb12cf1061e0b9df99b47ea93a5e3db1e74319cb07555f20fbed12016",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.id_card": {
+      "source": "73013cde2d1dafc622d68c06484fa46e9a98a218166fc1abf3199182f45f5c7d",
+      "translation": "b88156503e28096ba12b2cb194b19f21062e13d3a21d20394d2e2ad327a59d50",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.inbox": {
+      "source": "c20baa5ba861a4ec5f5b19c50d8d4611e1e6eeae5283e63e3373b8ec1ed63511",
+      "translation": "6fd00f211b8571c8ff238640d46ebb945eaaad17249b9b37e498fc613d7f20d2",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.incoming_letter": {
+      "source": "797410b473804a8b22b41538676151f28bee9e004dfe7a2a91ea557b730f59ff",
+      "translation": "1cca40fd919c2b79d25d6d76a286f3f75e29fddc8f1ae1ba07c1c8ea74906f1b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.inspect": {
+      "source": "099e472b31d1dd2d344657405e1a0e270bb1481394e099b4dbecc3e53a79094c",
+      "translation": "57965ac947b80a59613542b95296f8625a0b813896a028510804d546b46e4cc9",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.key": {
+      "source": "2f67641045a2096248b73ddfda46634817ae5c0f57b8b3c903ad3118784956b0",
+      "translation": "5bebbcbf30ba30c059711d17fc3423424437ca5b7b755209b6f45a5feee773e3",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.laptop": {
+      "source": "7c339730df7b8518df8ea42998a45d63dcb6dfdd374320b6edb47c2879d10401",
+      "translation": "32c2f2cc0bac4b6a9213ba0a78d4cf975e2ae89344a4dbe87abd869b30c75c42",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.layers": {
+      "source": "607fc5ae297cbfe8dce6be36bdd1001826e65c5a1f82014562f3c354426512af",
+      "translation": "703577657f25165551d40155109288719c7dfbb7e951ba99a915febfceb1adc2",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.light_bulb": {
+      "source": "b94b4d3785531d9c6d93012ba86e330648401de77642a0ab34dc4d5fd62fb6a9",
+      "translation": "90070362f6c4e31efaf9f1739ab84a18b2d2d9a33f65bd339b9cb5a6318ff9db",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.lightning": {
+      "source": "136dd7edfe53efa09f087e94a68a7d4827cef9b452b16a5dd60e09f2399954ec",
+      "translation": "cb427961331d503d491757460c23345ce4194040dee5178d4595ef81e3385109",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.link": {
+      "source": "91be2907f7df9cf70e29318d738aebfc79d8d118b8d18958f2ea33c466aca38e",
+      "translation": "3d54da9c8367da7740f82b88e3ab58480c3bd791dfebff3ce00fa87f5102d410",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.lock": {
+      "source": "2a3fc505714a109260bd446a0846fbc9bbcc08e47ca6b6657bcf9936fca6adc7",
+      "translation": "503827012f64221aca806e5137db0806559123dcc9faaac06ce208456b0d74b5",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.mailbox": {
+      "source": "1a4d9aeb80928c340bf8063f5450c10ac19c5c306ae16a1436ca2ae17ae8c30a",
+      "translation": "cd08ec96865a4d3e9bcad87a4bd890ef1f9bd140b071524aa56cbf9f7b619078",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.money_bag": {
+      "source": "d2676b82666713be5ffa33a8963c0dd4b6174c07c0c7b3cf5a0dd5061adb3def",
+      "translation": "c345593f079fb147fb7b7fe9b74499e6b6513614755387c985f53936e29e9e74",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.notes": {
+      "source": "f886f3cbe6bf084bb84d80a48ed85f5e70fb3a7fca8cb21ed12f959a2442ce08",
+      "translation": "c8a14bcd7060e8b8f06d41be1a29fbbd9d7d8e5c728e5aab91ffa535d2e294e7",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.number_sign": {
+      "source": "efabe62b1fdbfc99953a1ac21d1b75ce0127747cf6d2b34ab663b2a6fa39880a",
+      "translation": "45aa5e773868a895053a81208f9212d9740ac956634f08d23a60a41e2a64291e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.numbers": {
+      "source": "9316c231b53de4a7e90498af2dc0e7410270ae02a17e054321b0e5e65b726b2b",
+      "translation": "dd5886210ef2c0d17c773d2d7a971f4fa36acfb23c36e526a8e98727b51b69c1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.open_folder": {
+      "source": "c7504c6109094fa650f2d99513131cd59526394af2504bac4f975542d3adac3e",
+      "translation": "48dbc32bc52a180f82a94f8f563b9f4ba5a62f9282f2cfab44047df28973910e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.outbox": {
+      "source": "7977f5ed17adce468fa1f28e63f976042dd7098229028e2943d74060f4dd9af7",
+      "translation": "51098acebf812946e3aaf57df2fd3b02b38da8e56c4f9572801e52dbe1f0b286",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.package": {
+      "source": "46d47becf659aad388b36fde88bb44ae0f2b20433c898866a09590844da504d9",
+      "translation": "2e59de152924fbbdd56c96ca64c0d978f44dfa27f26c8af2fff32435f54cca0a",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.palette": {
+      "source": "2289f4f3c4739b1bae1d82c64f548a0b5c21d9e6bcdff04c0fcf906f595e197d",
+      "translation": "8fd7bf321f4cb1420582365f54f6daa1ac232e29d435d31c240bdd76171dda13",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.paper_clip": {
+      "source": "58dd3235eddb1ac0888598557aa81a9116e8b0b61de887f54fedabc20203b65c",
+      "translation": "8eefdff49d68432379ee500aec699eddbbae3ec3c9702d1253e8cb5861f628b4",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.pencil": {
+      "source": "0acc25d7e597c1ffca60349f30f7678feaa1f760e1f7327353046a456da12076",
+      "translation": "37db9d0b1c8efc773b03806625080282ea7661497063ee5ea09632b9b322711b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.people": {
+      "source": "9edc33066b188d35e7ef666d5988870bb3af04ba29383f6be2e070ecdee30b08",
+      "translation": "ad938c513311410dee5363f1f7c4ef2a5bb00e874ed7fb18efdfc6df53a4a005",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.person": {
+      "source": "4212198040f5dc1903042eaab14c873abd8057d67020f62d1d50d7c5f221c158",
+      "translation": "3dae5f610d8dc14e6cd5d38275cd087568374aa1f3eeff945de3f5a9a648b302",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.pie": {
+      "source": "65b8d7f7233c1f6893be179e2f12fd7023293885713fd83032ebf6d1f1e79936",
+      "translation": "7f9cc741abcac9d2416e6ed20cc92f48a35abcfe4f701b91d237f6322ae54ce7",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.plus_or_minus": {
+      "source": "a497d3c066582f3afac2b924fe26cc641e73551ec240584efd5dd558e0386389",
+      "translation": "2fa4f3585f99c9ae063a5964f8431b374ad178857cb022504d8766c839e7be78",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.pointer": {
+      "source": "2f56c3251b799936eadd973e006b45eab598ddd7ee289c9e1f808116b5f1e79a",
+      "translation": "ea966e227510309a16548b83ad8f88d989e642f38e366c3c88a14ced8417950e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.pushpin": {
+      "source": "303bb0f46a1fb9dc56b37deacb5ab2965bde323aea05acbf559b39118507376a",
+      "translation": "763c6806d2eeff3985b6f0ad428a2f92a4970f05a82838895bfe8ccce917563d",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.puzzle_piece": {
+      "source": "51cb20cda39c8d26aacebe45d375c72ec8ab7211fa00b381a6280ddd76fea575",
+      "translation": "fbf137001f30bde8b0c1942c5d916ca0e8b7badd8988fd12f6bf332d164d7f8e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.question_mark": {
+      "source": "b06e2e4f621c37d42244ed60e0d43da244c5108a098fd12f21c13f4559c271bf",
+      "translation": "8583bde50b3238be2f4fcf5dcaac888aec52670125fc221f9a961a724abb3354",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.receipt": {
+      "source": "1d69ae90ac4f2025e32d1a955055e466bedb1d585fb2190dee4a21ab8aadde1e",
+      "translation": "967b7244711116274eea22899d0b4e5b93cb1dfa23faba660a10f98252ece862",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.refresh": {
+      "source": "ab0369142e4916cc879bda7a1ce60b8ad12de44a1fb45a14530bc16c77cdcf8b",
+      "translation": "b5e027e27f37ec918705b0f2a7abc5215c0aa48620a280de4e2686a5626a8702",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.rising_trend": {
+      "source": "9b9c83d8fa7027b1731259dc4d9600ecfdf37582ba3f9fb0bc9be3b14c552d63",
+      "translation": "7e0b4dec3c856358affa1a52c0744d02bb3fd72bcf30c0a08e333cc9744183d0",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.robot": {
+      "source": "036d9274b5ad997209bf5633852686fe45ebdfb93ae06ad482295a1aecf09ab2",
+      "translation": "7c3bf7bf31cbc94c5804468a64a854b3828f5249d735d939d8d611d91fc981a0",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.rocket": {
+      "source": "4dbcd5c38a28befb1b52ee2da1641d69b796ca5ea0ad73c9c5a85d63664abff4",
+      "translation": "7117b606bb396fa31fb97d4ef661cf52f320a0508e0ef2038d351d110603156d",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.ruler": {
+      "source": "0d0cb4af2c9396122397f06260cf1779c6d1c94fc35ba6570262c20000018c49",
+      "translation": "34f404d9d0a79aa558baab1bc8c72555b392dc1bd242f069dd81c2e6817c8f70",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.runner": {
+      "source": "02c9646136a232eaa1658609c53bbda4abb57479d6ed965d7913f7c1d0065bf6",
+      "translation": "0f79999ff6464c0ad87f0a5b5f03236e02fac3f4e0269240ab582e21a8f73b46",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.search": {
+      "source": "6887c50a089341f805e7df7b6c8bf848d8f02bd265e697b4e6ff420da88312db",
+      "translation": "4b8d541ebe6d9003aba399fbbc7244810563833ce89058628536a099c386ef46",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.sector": {
+      "source": "cf389071f99961d5b97ae8537b93461753f1704b61a02c5b64a0906cf3164245",
+      "translation": "223c35ae7db24284534d0eb99fe6e567b93be7dd3cd7a6de1a4fb6216fe1b528",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.seedling": {
+      "source": "0f2103eb661b3c538e2093715e78e9439e4a22626fae1b18a043483683039036",
+      "translation": "372ff6db901ebb52c7313a1bebe3b02abc0f3b9840d3407144d5f43082089db3",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.set_square": {
+      "source": "14ca83b98cf97bb453afd977a14a5c61edbb8ee001645ab7d07ee3a4d48c6321",
+      "translation": "90750e1ff862772baa273184f7b03f6fe841e977e1597e3b27377d2160cd5a18",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.solid_diamond": {
+      "source": "c1a31624a9aeb345212f4929e15883fc75ea09b9aab78e918bea2865004bea0a",
+      "translation": "86501e1be93108eadec84a7468e995df30fae1fc2541a708a93301c810e36807",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.speech_bubble": {
+      "source": "7c9f81f132b9fbea21602d6102f4fdb7a78e1354f4637332ab1e8d6fdd10f38f",
+      "translation": "367d1e0bba8487d7aa45850bb742cfeab62b8172322748f7bad14baba4fbe208",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.spending": {
+      "source": "c88c94840bb6173d7df8d57c41ee7f5a70e8a8ee95aad9001cb18048abb048a1",
+      "translation": "1ed4f1ad1c21e9b65d0ddd039eea7163330c272dec61cb461f040d858364594b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.sprig": {
+      "source": "b4a983e9af248faf987237db45d31d1d0a3c40870b4f5b31d2402a3b13a9abda",
+      "translation": "7e26bcfe330b7ed6d750ea5855ed8e58867a6470b22e188549853ca0a7d269a6",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.star": {
+      "source": "dcc0b16996a162c7668b4a31e017a2a16e37fd52c238a8d37396d21117b75223",
+      "translation": "ae3fc36d3a72017f758a7202fee5022dbc4321245d278ac3fe5e3b1361517ce2",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.stripes": {
+      "source": "5e8ee8f4392be78cc1a650983a86bf894ccb446301a5dfef1b7800729fdf9e6d",
+      "translation": "24739b6fce9af9a8ca6845e2a2b56369bb7a6c4ce01a40500054e979a7700151",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.sum": {
+      "source": "b0ac9936736a5d83e3683687884ab6e40042b4260af7a016cda99b30015f1260",
+      "translation": "149df7a8bd3e6659b07cf3d93118f27be2585ec4639af3aecfcfe90303b3ccf7",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.test_tube": {
+      "source": "b6d98bc46fabd36dd5518b74fe4da56177cdd7d3ebcfc8a478ecbcf23aa11aa1",
+      "translation": "f757d3e41ef3804beadfcdee0b3b36f6889d1a227fa0a27f489d3cce533b3980",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.thought_bubble": {
+      "source": "fd22dbfcbceb976bb72f24bc21ebcbb5f71da17ef4d621301a6c71618d581040",
+      "translation": "a8b02c865dc692770b87fc8d67f09628c4da859ff8b238f55e86c29645bb4ad3",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.timer": {
+      "source": "1e8a35722111104b439bd704ae3af78d151606a494221fda2786202be8da66a8",
+      "translation": "39434f4dbd6aa9ad13cacb94a42eedf1c2db579cf35a64b6b2aea34483fefbf1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.toolbox": {
+      "source": "ad212a2ae6c0d659f665c6df3fcbaecf063fb3ed25a2f8d405c4cd3907806a65",
+      "translation": "52d000d66e68743772a7727c6ef43f18c2ea65817c989a67efb2f2ce708c1c18",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.traffic_light": {
+      "source": "1805e62f90dc3d31e315a30a62156d8316be05357ed69048aeb3bff53cb60093",
+      "translation": "642e7006d621ad8b64710061614186ba52f3018ddb2b8b06433b52efe6dd3c20",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.tree": {
+      "source": "15069d7e0855f7ad9a161341187fb4abd3aa6c2b78bd84d121f08dba704ad2bd",
+      "translation": "b294b251f77dfbc5ede445935810235478dca637083f4549508948a697b923c1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.up": {
+      "source": "d587636bfc280d5fdfa3e4cb5bd64001859814bc439b0c089b4d1b614ed043a8",
+      "translation": "9b8cb9bfab4894769b63cf1375d17345cf50dfed14fc2c7638689818325869ac",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.up_and_down": {
+      "source": "8e7a55c9d6cba3ccb8a53a2e3e0ee9a7a7603d91740b853327724477ff26aadc",
+      "translation": "75762f50294da395385fb67b19f8a7850fdea4269e804f9d05efaaeed08179b5",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.up_right_arrow": {
+      "source": "e928ddf003a8b3e1bb4ea5d8272978535307aacae8b8f8a32526421983584ef4",
+      "translation": "6a92137675ca5ad39fac348fb0b55e99dfa908af876d8f584d7a8bd985cf061b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.white_pawn": {
+      "source": "5f443ab44196f5c5c3e81654fcf0fa5077c79ba5db1523e70c23d08c27379fc3",
+      "translation": "dd860af2abc07421c879d0cf7caf4769e9a3877eac91ffaf2a94bc59b1ee221d",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.window": {
+      "source": "2b22ce3a86ef62beca104fac29b816eee7721e879ccd1d243b24877e539e56e7",
+      "translation": "2a63af66470376a9ce3ef46bc04c1a49b21e13cb215120d65865e84e75e86f18",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.glyph.wrench": {
+      "source": "6f600ed2e86d69a3177e162287d26310ce2a6c38a11ae205caf29aec2c98eb12",
+      "translation": "663ac2fbbac41a91813c6cdc5c04c054532e9fb29b5501fad27a7025d8cb02f3",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.inherit": {
+      "source": "da521e3a01734b7c19e00f0ffde1554bcb3e56958a076bb6e939eb943767ac51",
+      "translation": "93e144400d30596b1b9ba7bb993ac832099e5b0bcb07e14d4c9c0c31bd2d60a0",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.mode-help": {
+      "source": "95d688ec40134ef6a043bd45f2d971abe0b73f477809a887eb8279fc2e4193db",
+      "translation": "3ac160116e6469262b3ac45466b3a87db656fec5dee5adb808d10a150b695ee3",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.mode.compact": {
+      "source": "69e7c49a6675dced33eb1e02af762f2b22f026892423f3e7142653f8e16c1eb8",
+      "translation": "fe5dae661ce7c2c1c94fcfd62ff9d330460fcb990470814444776b9be3e239be",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.mode.featured": {
+      "source": "f20b5a3596db5e46be41e3cd063f7abf04b65f04c2afe0194204209e45357136",
+      "translation": "27d61bf44e4c94adb814012059d717b87148bd3121c95c050aba53708d6fe0c5",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.mode.rich": {
+      "source": "f091bf2886d275ff6fb82860107ea45ab13f5921d431ff9c942ed98d4dc94016",
+      "translation": "27528693987a025a1eb8078c64e9218c65cdeef48da2420470e1c953b607bfcf",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.schema": {
+      "source": "a7aac071757bbb57114f280c052dc0e7c7edbefa257ca4dfa96bc7dbce98db1e",
+      "translation": "68e1e389988f4cb450c3d668bbcf49317036db829cbd6e7ff2152be7019cb3aa",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "icons.summary": {
+      "source": "7f4bfbea5a16d959ed55d85e9ac3c3280617cbde9f0e2b01b0eccad4a4150ef5",
+      "translation": "11cc74f3557dba37ed2b0f5a3a3de7c71bfb27c0075a2366c235796637b1e46c",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "install.initial_icons_planned": {
+      "source": "80ef1e7b334a6fae64f7463708ae8f58d7862a2a8e0b15191c902c60328692bb",
+      "translation": "02196954555941b78607d69c6708e6a0ed72173c4d39beb40a2444fd45b24dc5",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "install.initial_icons_saved": {
+      "source": "4e18e7071835f92cf144e0322178f54db8745918f0224278fe6a40f69da1ca77",
+      "translation": "5e1c549365aa9870687a171ae257e2a6b19431b6447c671baecc6c3be6ed9897",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ebf7dc94d4ffecfeff99d2d2de44e424017bcd69ce754043e15d76419f99b9a4"
+    },
+    "package.reason_icon_schema": {
+      "source": "58335a45cea320ba238bf62355800e213a2aa3be866efa9fc7d15dc2804cfac6",
+      "translation": "c9fc9b278cbbe71787bd02c6153a93b9603d3b4773393e705a8610639344ba6b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "5f23a2bcc30a2869e2d06cde501971e3a922dc863345404f05deff5999646780"
     }
   }
 }

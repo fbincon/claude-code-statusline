@@ -60,6 +60,26 @@ test('backend errors and protocol mismatches are explicit', () => {
   ).toThrow('Reopen the editor');
 });
 
+test('Native uses the new icon modes and the current display draft over the editor protocol', () => {
+  const advertised = description();
+  expect(parseResponse('describe', reply(advertised)).formatting_options.icons)
+    .toEqual(['legacy', 'unicode', 'ascii', 'off', 'featured', 'rich', 'compact']);
+
+  const current = readResult();
+  current.draft.display.formatting.icons = 'featured';
+  current.draft.display.instances[0]!.options.formatting.icons = 'compact';
+  current.draft.display.subagents.instances[1]!.options.formatting.icons = 'rich';
+  current.draft.display.subagents.instances[1]!.options.icon = '🤖';
+  expect(parseResponse('read', reply(current))).toEqual(current);
+
+  const oldWire = output(JSON.stringify({ protocol_version: 33, result: current }));
+  expect(() => parseResponse('read', oldWire)).toThrow();
+  const oldDiskShape = { ...current, draft: { ...current.draft, display: {
+    ...current.draft.display, schema_version: 17,
+  } } };
+  expect(() => parseResponse('read', reply(oldDiskShape))).toThrow();
+});
+
 test('apply validates the saved draft, new revision and transaction outcome', () => {
   const saved = {
     ...readResult(),

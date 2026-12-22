@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { PACKAGE_NAME } from '@fbincon/statusline-core/release';
 import { PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
-import { defaultDisplay } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
+import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import { PackageError } from '@fbincon/statusline-core/management/package';
 import { Npm, globalPackageRoot, globalPackageBin, productIdentity, type NpmLayout, type RegistryPackage } from '@fbincon/statusline-platform/npm';
 import { managementOptions, managementRequest } from '../src/management/arguments.js';
@@ -22,10 +23,10 @@ import { t as translate, type Language } from '@fbincon/statusline-core/i18n/mes
 import { BINDING_FILE } from '../src/integration/ownership.js';
 import { NATIVE, OWNER } from '../src/integration/model.js';
 import { main } from '../src/main.js';
-function product(prefix: string, version: string) {
+function product(prefix: string, version: string, compatibility = PACKAGE_COMPATIBILITY) {
     const root = globalPackageRoot(prefix);
     fs.mkdirSync(root, { recursive: true });
-    fs.writeFileSync(join(root, 'package.json'), JSON.stringify({ name: PACKAGE_NAME, version, bin: { 'claude-statusline': 'bin/claude-statusline.js' }, statuslineCompatibility: PACKAGE_COMPATIBILITY }));
+    fs.writeFileSync(join(root, 'package.json'), JSON.stringify({ name: PACKAGE_NAME, version, bin: { 'claude-statusline': 'bin/claude-statusline.js' }, statuslineCompatibility: compatibility }));
     const files: Record<string, string> = {};
     for (const path of ['bin/claude-statusline.js', 'node_modules/@fbincon/statusline-cli/dist/src/entry.js', 'node_modules/@fbincon/statusline-core/dist/src/release.js']) {
         const absolute = join(root, path);
@@ -271,6 +272,63 @@ test('nested profile schemas, corrupt sources and unknown configuration formats 
     assert.equal(await manage(f.args(), f.options), 2);
     assert.equal(f.state().replacements, 0);
     assert(!fs.existsSync(pendingPath(f.prefix)));
+});
+
+test('rollback to 3.18.0 detects new icon styles in displays and unbound Profiles before replacement', async t => {
+    const f = fixture(t), previousVersion = '3.18.0';
+    const current = product(f.prefix, '3.18.1');
+    const compatibility = structuredClone(PACKAGE_COMPATIBILITY);
+    compatibility.read.display = [1, 17];
+    compatibility.editor_protocol = 33;
+    const metadata = f.npm.metadata.bind(f.npm);
+    f.npm.metadata = async (...args) => ({ ...await metadata(...args), compatibility });
+    const conflicts: string[][] = [];
+    f.options.review = review => { if ('configuration_conflicts' in review) conflicts.push(review.configuration_conflicts); };
+    f.npm.installArchive = async (_archive, where) => {
+        assert.notEqual(where, f.prefix, 'Review and cancellation must leave the installation in place');
+        product(where, previousVersion, compatibility);
+    };
+    const paths = [CONFIG_FILENAME, PROFILES_FILENAME];
+    const snapshot = () => paths.map(name => {
+        const path = join(f.configDir, name);
+        return { bytes: fs.readFileSync(path), mode: fs.statSync(path).mode };
+    });
+    const classic = defaultDisplay();
+    classic.instances[0]!.options.icon = '🤖';
+    const graphic = structuredClone(classic);
+    graphic.formatting.icons = 'featured';
+    const library = (display: Parameters<typeof storageDisplay>[0]) => ({
+        version: 1, profiles: [{ id: 'p', name: 'Unbound', display: storageDisplay(display) }], bindings: [],
+    });
+    const rollback = f.args('rollback', ['--version', previousVersion]);
+    for (const [display, profile, expected] of [
+        [graphic, classic, [CONFIG_FILENAME]],
+        [classic, graphic, [PROFILES_FILENAME]],
+        [graphic, graphic, paths],
+    ] as const) {
+        f.clear();
+        f.write(CONFIG_FILENAME, storageDisplay(display));
+        f.write(PROFILES_FILENAME, library(profile));
+        const before = snapshot();
+        assert.equal(await manage([...rollback, '--dry-run'], f.options), 2);
+        assert.deepEqual(conflicts.at(-1), expected);
+        assert.match(f.state().output, /"icon_schema"/);
+        assert.match(f.state().output, /v17/);
+        assert.deepEqual(snapshot(), before);
+        assert.equal(fs.existsSync(pendingPath(f.prefix)), false);
+    }
+    f.write(CONFIG_FILENAME, storageDisplay(classic));
+    f.write(PROFILES_FILENAME, library(classic));
+    const before = snapshot();
+    assert.equal(await manage([...rollback, '--dry-run'], f.options), 0, f.state().output);
+    assert.deepEqual(conflicts.at(-1), []);
+    assert.deepEqual(snapshot(), before);
+    let confirmed = false;
+    assert.equal(await manage(rollback, { ...f.options, confirm: async () => { confirmed = true; return false; } }), 0, f.state().output);
+    assert.equal(confirmed, true);
+    assert.deepEqual(snapshot(), before);
+    assert.deepEqual(productIdentity(f.layout.root, f.prefix), current);
+    assert.equal(fs.existsSync(pendingPath(f.prefix)), false);
 });
 
 test('downgrade compatibility detects a registry containing a following GitHub source', t => {

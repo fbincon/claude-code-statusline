@@ -54,7 +54,7 @@ try {
             return host.run(bundledValidation ? ['validate', folder] : args, values, json);
         } };
     } };
-    const result = install(context, { dryRun: request.dryRun, beforeCommit: guard });
+    const result = install(context, { dryRun: request.dryRun, initializeDisplay: false, beforeCommit: guard });
     const diagnostics = request.dryRun ? [] : doctor(context);
     const valid = !result.failed && !diagnostics.some((row: any) => row.level === 'ERROR');
     fs.writeFileSync(receipt!, JSON.stringify({ valid, detail: result.failed ? modFailureDetail(result.messages) : undefined }) + '\n', { mode: 0o600 });

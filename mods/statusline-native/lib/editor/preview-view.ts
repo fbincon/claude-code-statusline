@@ -5,6 +5,7 @@ import { clip, displayWidth } from '../unicode.ts';
 import { changePreview } from './change-review.ts';
 import { colorDraft } from './color-manager.ts';
 import type { Editor } from './draft.ts';
+import { iconPickerDraft } from './icon-picker.ts';
 import { reviewShortcutContext } from './import-review.ts';
 import { previewRows, previewScope, previewWidth, type PreviewScenario } from './preview-settings.ts';
 import { quickPreviewDraft } from './quick-setup.ts';
@@ -23,6 +24,7 @@ function selectedPreview(editor: Editor): PreviewSelection {
     if (editor.reuse?.page === 'review' && editor.reuse.result && !editor.reuse.result.blocked.length)
         return { draft: editor.reuse.result.draft, subject: 'candidate' };
     if (editor.colors) return { draft: colorDraft(editor), subject: 'candidate' };
+    if (editor.iconPicker) return { draft: iconPickerDraft(editor), subject: 'candidate' };
     if (editor.profiles?.candidate) return { draft: { ...editor.draft, display: editor.profiles.candidate }, subject: 'candidate' };
     if (editor.quick) return { draft: quickPreviewDraft(editor.quick), subject: editor.quick.compare ? 'opening-draft' : 'preset' };
     if (editor.review) return { draft: editor.review.result.draft,
@@ -67,7 +69,7 @@ export function previewRowBinding(editor: Editor, preview: PreviewResult | null,
     const rows = previewScope(editor) === 'main' ? preview.main : preview.subagents;
     if (rows.length < 2) return '';
     const context = editor.quick ? 'quick' : editor.review ? reviewShortcutContext(editor.review) : editor.groupManager ? 'groups'
-        : editor.colors ? 'colors' : editor.inDraftView ? page : null;
+        : editor.colors ? 'colors' : editor.iconPicker ? 'icon-picker' : editor.inDraftView ? page : null;
     return context ? editor.shortcuts.hint(context, 'preview-row') : '';
 }
 

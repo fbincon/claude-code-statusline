@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { defaultDisplay } from '@fbincon/statusline-core/config/display';
+import { defaultDisplay, SCHEMA_VERSION, storageDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { DEFAULT_HOST } from '@fbincon/statusline-core/config/draft';
 import { clone, ConfigError } from '@fbincon/statusline-core/config/validation';
 import { PROTOCOL_VERSION, EDITOR_SHORTCUTS_FILENAME, type Draft, type EditorShortcutsResult } from '@fbincon/statusline-core/contracts/ui';
@@ -18,7 +18,7 @@ import { readPreferences, setLanguage } from '../src/config/preferences.js';
 import { configCommand, itemListing, parseSlashArguments } from '../src/config/commands.js';
 import { selection, setOption } from '../src/config/operations.js';
 import { importFile, exportFile } from '../src/config/transfer.js';
-import { doctor } from '../src/integration/doctor.js';
+import { doctor, schemaDiagnostic } from '../src/integration/doctor.js';
 import { installContext } from '../src/integration/install.js';
 type Reply = {
     result: {
@@ -278,12 +278,70 @@ test('tests.ui.test_apply_protocol.ApplyProtocolTests.test_legacy_file_is_read_w
     const raw = Buffer.from(JSON.stringify(legacy, null, 4));
     fs.writeFileSync(f.displayPath, raw);
     const current = f.read();
-    assert.equal(current.draft.display.schema_version, 17);
+    assert.equal(current.draft.display.schema_version, SCHEMA_VERSION);
     assert.deepEqual(fs.readFileSync(f.displayPath), raw);
     const saved = f.save(current);
     assert.equal(saved.status, 0);
     assert.deepEqual(fs.readFileSync(join(saved.response.result.backup_dir!, 'claude-statusline.json.before')), raw);
     assert.equal(JSON.parse(fs.readFileSync(f.displayPath, 'utf8')).schema_version, 17);
+});
+test('saving an icon style uses the necessary disk schema and preserves chosen icons on return to v17', t => {
+    const f = setup(t), portable = join(f.root, 'portable.json');
+    configCommand(['instance', 'main', 'set', 'model-with-effort', 'icon', '🤖'], f.service);
+    const fileBefore = fs.readFileSync(f.displayPath);
+    const startingDraft = f.read().draft;
+    assert.equal(JSON.parse(fileBefore.toString()).schema_version, 17);
+    assert.deepEqual(validateDisplay(JSON.parse(fileBefore.toString())), startingDraft.display);
+    assert.equal(schemaDiagnostic(17, storageDisplay(startingDraft.display).schema_version).level, 'OK');
+    assert.equal(schemaDiagnostic(16, storageDisplay(startingDraft.display).schema_version).level, 'WARN');
+    for (const mode of ['featured', 'rich', 'compact']) {
+        configCommand(['set', 'icons', mode], f.service);
+        const current = f.read();
+        assert.equal(current.draft.display.formatting.icons, mode);
+        const newFile = fs.readFileSync(f.displayPath), prior = backups(f.root);
+        assert.equal(JSON.parse(newFile.toString()).schema_version, 18);
+        exportFile(portable, current.draft, f.root, true);
+        const exported = JSON.parse(fs.readFileSync(portable, 'utf8'));
+        assert.equal(exported.draft.display.schema_version, 18);
+        assert.deepEqual(importFile(portable, startingDraft), current.draft);
+        assert.deepEqual(fs.readFileSync(f.displayPath), newFile);
+        assert.deepEqual(backups(f.root), prior);
+
+        current.draft.display.formatting.icons = 'legacy';
+        const reverted = f.save(current);
+        assert.equal(reverted.status, 0, JSON.stringify(reverted.response));
+        assert.deepEqual(fs.readFileSync(join(reverted.response.result.backup_dir!, 'claude-statusline.json.before')), newFile);
+        assert.deepEqual(fs.readFileSync(f.displayPath), fileBefore, 'Changing back to a legacy mode preserves the original configuration');
+        assert.deepEqual(reverted.response.result.draft, startingDraft);
+        assert.equal(f.save(f.read()).response.result.changed, false);
+    }
+    exportFile(portable, startingDraft, f.root, true);
+    assert.equal(JSON.parse(fs.readFileSync(portable, 'utf8')).draft.display.schema_version, 17);
+    assert.deepEqual(importFile(portable, startingDraft), startingDraft);
+});
+
+test('legacy display schemas reject new icon modes in globals and hidden instance options', () => {
+    const original = defaultDisplay();
+    const oldShape = {
+        schema_version: 3, items: ['git'], use_colors: true, palette: 'default',
+        directory_style: 'full', separator_style: 'classic', scope_labels: 'off',
+        subagents: { enabled: true, visibility: 'all', hide_completed: false, row_limit: null, task_max_width: null, items: ['name'], item_options: {} },
+        formatting: original.formatting, item_options: {}, layout: { mode: 'auto', rows: [] },
+    };
+    assert.equal(validateDisplay(oldShape).schema_version, SCHEMA_VERSION);
+    const newModeRequiresSchema = (error: unknown) => error instanceof ConfigError && error.key === 'icons.schema';
+    assert.throws(() => validateDisplay({ ...oldShape, formatting: { ...oldShape.formatting, icons: 'featured' } }), newModeRequiresSchema);
+    assert.throws(() => validateDisplay({
+        ...oldShape, item_options: { git: { label: null, icon: null, priority: 50, max_width: null, formatting: { icons: 'rich' } } },
+    }), newModeRequiresSchema);
+    for (const scope of ['main', 'subagent'] as const) {
+        const candidate = clone(original);
+        const area = scope === 'main' ? candidate : candidate.subagents;
+        area.instances[0]!.enabled = false;
+        area.instances[0]!.options.formatting.icons = 'compact';
+        assert.equal(storageDisplay(candidate).schema_version, 18);
+        assert.throws(() => validateDisplay({ ...candidate, schema_version: 17 }), newModeRequiresSchema);
+    }
 });
 test('tests.ui.test_apply_protocol.ApplyProtocolTests.test_fresh_snapshot_cannot_save_foreign_installation', t => {
     const f = setup(t), original = fs.readFileSync(f.settingsPath);
@@ -432,7 +490,7 @@ test('tests.config.test_transfer.TransferTests.test_export_import_roundtrip_cont
 });
 test('read, dry-run, export and import review preserve display bytes and backups', t => {
     const f = setup(t), value = { display: defaultDisplay(), host: clone(DEFAULT_HOST) };
-    fs.writeFileSync(f.displayPath, jsonBytes(value.display));
+    fs.writeFileSync(f.displayPath, jsonBytes(storageDisplay(value.display)));
     const before = fs.readFileSync(f.displayPath), prior = backups(f.root);
     assert.match(configCommand(['preset', 'minimal', '--dry-run'], f.service), /schema_version/);
     const path = join(f.root, 'portable.json');
@@ -595,7 +653,7 @@ test('tests.config.test_config_commands.HostAndTransactionTests.test_v1_is_read_
     assert.deepEqual(fs.readFileSync(f.displayPath), raw);
     const result = setOption(f.service, 'scope-labels', 'always');
     assert.deepEqual(fs.readFileSync(join(result.backup_dir!, 'claude-statusline.json.before')), raw);
-    assert.equal(result.effective.display.schema_version, 17);
+    assert.equal(result.effective.display.schema_version, SCHEMA_VERSION);
     assert.equal(result.effective.display.scope_labels, 'always');
     assert.deepEqual(result.effective.display.instances.filter(n => n.enabled).map(n => n.id), ['git']);
 });
@@ -620,7 +678,7 @@ test('tests.config.test_config_commands.ParserAndFormattingTests.test_slash_pars
 });
 test('tests.config.test_config_commands.ParserAndFormattingTests.test_show_and_list_json_are_machine_readable', t => {
     const f = setup(t, false), shown = JSON.parse(configCommand(['show', '--json'], f.service));
-    assert.equal(shown.display.schema_version, 17);
+    assert.equal(shown.display.schema_version, SCHEMA_VERSION);
     assert.deepEqual(Object.keys(shown.subagent_statusline), ['enabled', 'installed', 'state']);
     for (const [args, count] of [[['list-items', '--json'], 67], [['subagents', 'list-items', '--json'], 17]] as const)
         assert.equal(JSON.parse(configCommand(args, f.service)).length, count);
@@ -726,7 +784,7 @@ test('tests.config.test_transfer.TransferTests.test_display_only_v1_v2_import_ke
         const path = join(f.root, 'legacy.json'), raw = jsonBytes(value);
         fs.writeFileSync(path, raw);
         const imported = importFile(path, current);
-        assert.equal(imported.display.schema_version, 17);
+        assert.equal(imported.display.schema_version, SCHEMA_VERSION);
         assert.deepEqual(imported.host, current.host);
         assert.deepEqual(fs.readFileSync(path), raw);
     }

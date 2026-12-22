@@ -19,7 +19,7 @@ import { safeTarget } from '../integration/paths.js';
 import { managementOptions, type ManagementOptions } from './arguments.js';
 import { confirmPackage } from './first-entry.js';
 import { pendingPath, startOperation, saveOperation, recordInstallation, finishOperation, operationPath, readInstallation, readOperation, observeOperation, type PackageOperation } from './store.js';
-import { configurationBytes, configurationHashes, configurationCompatibility, assertConfiguration, saveSnapshot, type ConfigHashes } from './configuration.js';
+import { configurationBytes, configurationHashes, reviewConfiguration, assertConfiguration, saveSnapshot, type ConfigHashes } from './configuration.js';
 import { refreshIntegration } from './integration.js';
 import { restoreConfiguration } from './restore.js';
 import { ArgumentError } from '../config/arguments.js';
@@ -180,12 +180,13 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
         host = integrated ? (options.host ?? detectClaudeVersion)() : null;
         const bytes = configurationBytes(configDir);
         hashes = configurationHashes(bytes);
-        const configReasons = configurationCompatibility(bytes, target.compatibility);
+        const { conflicts: configReasons, iconSchema } = reviewConfiguration(bytes, target.compatibility);
         const reasons = runtimeCompatibility(target.compatibility, process.versions.node, process.platform + '-' + process.arch, host?.join('.') ?? null, integrated);
         if (!await npm.nodeCompatible(target.nodeEngine) && !reasons.includes('runtime'))
             reasons.push('runtime');
         if (configReasons.length)
             reasons.push('configuration');
+        if (iconSchema) reasons.push('icon_schema');
         const review: PackageReview = { schema_version: 1, action: flags.package ? 'recover-package' : flags.command as 'update' | 'rollback', current: before?.version ?? null, observed_package: observed ?? before?.version ?? null, target: target.version, registry: target.registry, prefix: layout.prefix, entry: join(layout.root, 'node_modules/@fbincon/statusline-cli/dist/src/entry.js'), node: process.execPath, npm_entry: npm.entry, config_dir: configDir, node_version: process.versions.node, node_engine: target.nodeEngine, host: host?.join('.') ?? null, channel, integrated, compatibility: target.compatibility, integrity: target.integrity, compatible: !reasons.length, reasons, configuration_conflicts: configReasons, backup_id: operation?.id ?? history?.transaction ?? null, artifact_verified: false };
         options.review?.(review);
         if (flags.check) {
@@ -194,8 +195,10 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
         }
         if (reasons.length) {
             stdout(JSON.stringify(review, null, 2) + '\n');
-            if (!flags.json)
+            if (!flags.json) {
                 stderr(t('package.reason_' + reasons[0], language) + '\n');
+                if (iconSchema) stderr(t('package.reason_icon_schema', language) + '\n');
+            }
             return 2;
         }
         if (!flags.package && target.version === before!.version && !(flags.dryRun && options.review)) {

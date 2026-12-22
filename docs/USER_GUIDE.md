@@ -151,11 +151,13 @@ Windows uses `claude-statusline.cmd` or the explicit Node/JavaScript entry. Rest
 
 The installer merges owned status-line commands, timing/subagent hooks, configuration skills, and compatible editor integrations into the user configuration. It preserves unrelated settings and hooks, backs up actual changes, and uses atomic writes. Repeated installation is idempotent.
 
+Direct installation saves the **Featured** icon style when the selected directory has no display file, Profile library, installation binding, owned skill marker, verified uninstall backup or Claude status-line command for the main or subagent scope. A directory with all traces removed can look like a first installation. Reinstallation and upgrades preserve existing icon choices, including the implicit traditional display of earlier installations without a display file. To try a different style in an established installation, open **Settings → Formatting → Icons** or use `claude-statusline config set icons featured`. [Component icons](APPEARANCE.md#component-icons)
+
 The two editor entries default on when there is no saved preference. Explicit parameters override saved preferences; saved preferences override defaults. Unsupported integrations suspend without losing the preference. Native timing and advanced collection have independent preferences; fresh installs default to both collectors off. Enable timing explicitly with `install --native-timing` or complete collection with `install --live-metrics`. Existing valid padding, refresh, and Vim-indicator choices remain; a new installation refreshes once per second.
 
 ### Preview installation
 
-`claude-statusline install --dry-run` reports whether files would change without writing settings, resources, or backups.
+`claude-statusline install --dry-run` reports whether files would change and whether it would initialize the Featured display. It leaves settings, resources and backups untouched.
 
 ### Handle an existing status line or skill with the same name
 
@@ -313,7 +315,7 @@ The second command appends `tokens` to the end rather than restoring its previou
 
 ### Reset display and host defaults while keeping the installation
 
-`config reset` restores display defaults and, when this tool owns the installation, resets host padding, refresh and Vim-indicator values to defaults.
+`config reset` restores the built-in display defaults, including traditional icons. When this tool owns the installation, it also restores the default host padding, refresh and Vim-indicator values. Bound projects keep their Profiles.
 
 ```bash
 claude-statusline config reset
@@ -447,9 +449,9 @@ Main and Subagents show configured instances. Each copy has independent formatti
 
 ## Formatting, layouts and presets
 
-Defaults retain the existing appearance. Use global Settings choices for consistent formatting and item-detail forms for specific overrides; inspect Preview before saving.
+Settings covers model names, numbers, labels, icons, allowance balance and utilization, reset-time styles and risk colors. Use the global controls for consistent formatting, and open a specific instance with Ctrl+E for its own choices. Check Preview before saving. [Display option reference](reference/cli.md#display-and-host-options)
 
-Settings covers model names, numbers, labels, icons, allowance balance/utilization, reset-time styles, and risk colors. All accepted values and defaults are in the [display option reference](reference/cli.md#display-and-host-options).
+The Featured, Rich and Compact icon styles use the space available in the row. You can also choose a glyph for one instance, such as `🤖` for the model, or type your own. [Icon styles and presets](APPEARANCE.md#component-icons)
 
 Warning defaults to 70, critical to 90; thresholds default off. Set warning-threshold and critical-threshold with warning below critical.
 
@@ -885,7 +887,7 @@ Restart Claude Code. Installation synchronizes command paths, skill templates, h
 
 The current display schema stores instance IDs in ordering and rows. Reads of supported older formats convert in memory. A save or installation that migrates the file first backs up the old bytes. Use matching editor resources and backend, and check the target package's format and item support before switching versions. [Configuration formats](reference/cli.md#configuration-files) · [Protocol and schema versions](reference/cli.md#protocol-and-schema-versions) · [Composition migration and recovery](COMPOSITION.md#migration-transfer-and-recovery)
 
-Before downgrading, use the newer package to disable/remove integrations that the older package cannot manage, including live collection and the in-session editor (Client) as applicable. Restore a compatible display backup using its `metadata.json`, or remove unsupported item IDs where schema compatibility permits. Then install the old package, run `install` and `doctor`, and restart Claude Code. A portable export can separately retain current display choices for later reuse.
+Before downgrading, use the newer package to prepare compatible display and Profile files and disable any integrations the older package cannot manage. To keep your layout when reverting from the new icon styles, switch the global and per-instance modes back to supported values and save each affected display. You can also restore a compatible backup. Check the target package before replacing it, run its `install` and `doctor`, and restart Claude Code. [Version management](PACKAGE_MANAGEMENT.md#separate-configuration-restoration)
 
 Crossing a Claude host-version requirement independently suspends or restores the corresponding integration according to saved preferences. Explicit disablement and user-disabled plugins remain disabled. [Historical changes](../CHANGELOG.md).
 

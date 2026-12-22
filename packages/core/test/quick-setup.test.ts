@@ -7,7 +7,7 @@ import { applyPreset, COMPLETE_SCHEMES, ROWS } from '../src/config/presets.js';
 import { PRESETS, THEME_VALUES, type DescribeResult, type Draft, type ReadResult } from '../src/contracts/ui.js';
 import { copyDraft, Editor } from '../src/editor/draft.js';
 import { GRADIENT_PRESETS } from '../src/editor/gradients.js';
-import { schemeGradient } from '../src/editor/quick-appearance.js';
+import { appearanceControls, schemeGradient } from '../src/editor/quick-appearance.js';
 import {
   controlQuick, failPreset, openEditorQuick, openQuick, quickAction, quickContext, quickHeading, quickKey,
   quickAdjusts, quickKeys, quickPreviewDraft, quickView, receivePreset, QUICK_GROUPS, QUICK_ORDER, type QuickSetup,
@@ -343,4 +343,41 @@ test('all languages keep one visible focus and support paging through compact pr
     assert(q.detailScroll < last);
     assert(quickHeading(q, language, 30).includes(t('presets.' + id, language)));
   }
+});
+
+test('icon style is independent of separators and stays in the candidate until accepted', () => {
+  const e = editor(), opening = e.draft;
+  const q = e.quick = openEditorQuick(e);
+  const first = expand(q);
+  first.display.instances[0]!.options.icon = 'Custom';
+  receivePreset(q, first);
+  controlQuick(e, 'a');
+  assert.deepEqual(appearanceControls(q.preset, q.candidate.display).slice(-3), ['icons', 'reset', 'back']);
+  for (const key of ['end', 'up', 'up', 'left']) controlQuick(e, key);
+  assert.equal(q.candidate.display.formatting.icons, 'compact');
+  assert.equal(q.candidate.display.instances[0]?.options.icon, 'Custom');
+  assert.equal(q.candidate.display.separator_style, first.display.separator_style);
+  const menu = quickView(q, 'zh-CN', 90, 30).map(row => row.text).join('\n');
+  assert(menu.includes(t('icons.mode.compact', 'zh-CN')));
+  assert.equal(e.draft, opening);
+  assert.equal(e.history.undo.length, 0);
+
+  controlQuick(e, 'backspace');
+  controlQuick(e, 'down');
+  receivePreset(q, expand(q));
+  assert.equal(q.candidate.display.formatting.icons, 'compact');
+  assert.deepEqual(appearanceControls(q.preset, q.candidate.display).slice(-3), ['icons', 'reset', 'back']);
+  controlQuick(e, 'a');
+  for (const key of ['end', 'up', 'return']) controlQuick(e, key);
+  assert.equal(q.candidate.display.formatting.icons, q.original!.display.formatting.icons);
+  assert.equal(q.adjustments.icons, undefined);
+  for (const key of ['up', 'left']) controlQuick(e, key);
+  assert.equal(q.candidate.display.formatting.icons, 'compact');
+  controlQuick(e, 'backspace');
+  controlQuick(e, 'return');
+  assert.equal(controlQuick(e, 'return'), 'accepted');
+  assert.equal(e.draft.display.formatting.icons, 'compact');
+  assert.equal(e.history.undo.length, 1);
+  assert(e.undo());
+  assert.deepEqual(e.draft, opening);
 });

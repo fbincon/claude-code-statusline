@@ -24,7 +24,7 @@
 
 在 `/statusline-configure-native` 或 `claude-statusline configure` 的设置页选择**内置方案 · 快速配置**，也可以按默认快捷键 **Ctrl+P**。上下键逐项浏览，左右键切换分组。高亮方案会加载只读样例。Tab 切换主栏与子代理，PgUp/PgDn 滚动详情。样例场景、宽度和翻行使用页脚显示的快捷键，默认分别是 Ctrl+V、Ctrl+W 和 Ctrl+N。
 
-浏览时请看页脚的按键提示。默认按 **C** 对照进入前的草稿，再按一次或按 Enter 回到候选。按 **A** 打开**外观**，用左右键调整主题、颜色开关、调色板或分隔符。完成后选择**返回浏览**。本次浏览中，手动调整随方案切换继续生效。选择**恢复方案外观**可清除手动调整，让各方案按各自的默认外观显示。已启用的内置 Powerline 行渐变会随手动选择的主题更新。参见[连续行背景](APPEARANCE.zh-CN.md#连续行背景)。
+浏览时请看页脚的按键提示。默认按 **C** 对照进入前的草稿，再按一次或按 Enter 回到候选。按 **A** 打开**外观**，用左右键调整主题、颜色开关、调色板、分隔符或图标风格。完成后选择**返回浏览**。本次浏览中，手动调整随方案切换继续生效。选择**恢复方案外观**可清除手动调整，让各方案按各自的初始值显示。已启用的内置 Powerline 行渐变会随手动选择的主题更新。[组件图标](APPEARANCE.zh-CN.md#component-icons) · [连续行背景](APPEARANCE.zh-CN.md#连续行背景)
 
 在候选上按 Enter 打开**查看改动**。审阅页标明显示配置将保存到哪里、原草稿是否还有待存改动，以及候选会替换哪些设置。选中保存一项后，可以滚动详情，查看受影响的绑定项目和将一并保存的待处理共享宿主设置。
 
@@ -104,7 +104,7 @@ claude-statusline config profile activate daily-development
 claude-statusline config profile export daily-development my-scheme.json
 ```
 
-当前生成文件使用当前单方案格式与显示 schema，不包含项目绑定、采集开关、宿主偏好或外部能力授权。当前版本见[协议与 schema 版本](reference/cli.zh-CN.md#协议与-schema-版本)。导入保存为命名方案；激活与项目绑定仍需明确执行。旧捕获方案文件的格式及产物身份保留在[首次设置图库](images/setup-appearance/README.zh-CN.md)和[自适应场景图库](images/adaptive-row-scenarios/README.zh-CN.md)。
+生成的文件使用单方案格式和各自保存设置所需的显示 schema，不包含项目绑定、采集开关、宿主偏好或外部能力授权。导入会保存为命名方案，之后可单独激活或绑定。旧采集所用的方案文件保有原始格式及产物身份。[协议与 schema 版本](reference/cli.zh-CN.md#协议与-schema-版本) · [首次设置图库](images/setup-appearance/README.zh-CN.md) · [自适应场景图库](images/adaptive-row-scenarios/README.zh-CN.md)
 
 ## 相关指南
 

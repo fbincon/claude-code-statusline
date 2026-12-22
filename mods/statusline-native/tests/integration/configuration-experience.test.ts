@@ -60,26 +60,31 @@ test('quick setup preserves a dirty draft on cancel, previews its candidate and 
   expect(f.configCalls).toEqual([]);await ui.unmount();
 });
 
-test('Native quick setup previews and saves the Powerline combination through the editor protocol', { timeoutMs: 20000 }, async ($, on) => {
+test('Native Quick Appearance previews and saves Powerline and icons through the editor protocol', { timeoutMs: 20000 }, async ($, on) => {
   const f = setup(on);
   const original = JSON.stringify(f.store.draft);
   const scheme = copyDraft(f.store.draft);
   scheme.display.theme = 'ocean';
   scheme.display.separator_style = 'powerline';
+  scheme.display.formatting.icons = 'off';
   scheme.display.powerline.row_background_gradient = [...GRADIENT_PRESETS.lagoon];
   scheme.display.instances[0]!.options.background_gradient = ['#163b57', '#285646'];
   const expected = copyDraft(scheme);
   expected.display.powerline_glyph = 'powerline';
   expected.display.powerline.color_mode = 'continuous';
   expected.display.powerline.row_background_gradient = null;
+  const featured = copyDraft(expected);
+  featured.display.formatting.icons = 'featured';
   f.behavior.process = (request, next) => {
     if (request.operation === 'preset')
       return { value: reply({ draft: request.payload.preset === 'powerline-daily' ? scheme : request.payload.draft }) };
     if (request.operation === 'preview' && request.payload.draft.display.separator_style === 'powerline') {
-      const separator = request.payload.draft.display.powerline_glyph === 'powerline' ? '\ue0b0' : '>';
+      const { powerline_glyph, formatting } = request.payload.draft.display;
+      const separator = powerline_glyph === 'powerline' ? '\ue0b0' : '>';
+      const prefix = formatting.icons === 'featured' ? '🤖 ' : '';
       return { value: reply({
-        ...sample('Project ' + separator + ' Model'),
-        subagents: sample('Worker ' + separator + ' Running').main,
+        ...sample(prefix + 'Project ' + separator + ' Model'),
+        subagents: sample(prefix + 'Worker ' + separator + ' Running').main,
         scenario: request.payload.scenario,
       }) };
     }
@@ -100,18 +105,29 @@ test('Native quick setup previews and saves the Powerline combination through th
   expect(preview()).toEqual(expected);
   await keys(ui, 'tab');
   await waitForText(ui, 'Worker \ue0b0 Running');
+  await keys(ui, 'end', 'up', 'up');
+  const narrow = { ...PANE.props, bodyColumns: 32, scroll: { offset: 0, bodyRows: 12 } };
+  await ui.redraw(narrow);
+  expect(await waitForText(ui, t('fields.global.formatting.icons.label', 'en'))).toContain('Worker \ue0b0 Running');
+  await keys(ui, 'right');
+  await waitForText(ui, '🤖 Worker \ue0b0 Running');
+  const { displayColumns, displayRows } = await presentation(ui);
+  expect([displayColumns, displayRows]).toEqual([32, 12]);
+  expect(preview()).toEqual(featured);
+
+  await ui.redraw(PANE.props);
   await keys(ui, 'backspace', 'return');
   await waitForText(ui, quickTitle('review'));
   expect(f.calls.some(call => call.operation === 'apply' || call.operation === 'profiles_apply')).toBe(false);
   expect(JSON.stringify(f.store.draft)).toBe(original);
   await keys(ui, 'down', 'return');
-  expect(f.store.draft).toEqual(expected);
-  expect(f.calls.filter(call => call.operation === 'apply').map(call => call.payload.draft)).toEqual([expected]);
+  expect(f.store.draft).toEqual(featured);
+  expect(f.calls.filter(call => call.operation === 'apply').map(call => call.payload.draft)).toEqual([featured]);
   await ui.unmount();
   await $.command.run(RUN);
   const reopened = await $.ui.mount(PANE);
-  await waitForText(reopened, 'Project \ue0b0 Model');
-  expect(preview()).toEqual(expected);
+  await waitForText(reopened, '🤖 Project \ue0b0 Model');
+  expect(preview()).toEqual(featured);
   await reopened.unmount();
 });
 

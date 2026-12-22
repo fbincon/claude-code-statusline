@@ -43,6 +43,16 @@ Visibility uses the same lazy Git/live snapshots and unrounded usage values as r
 
 Powerline composes visible blocks after fitting, counts padding/boundaries and resets every row. Component foreground gradients work with ordinary separators; Powerline background and continuous-row gradients require colored Powerline output. Adaptive indicators retain numerical meaning while width fitting shortens or removes decoration. [User behavior](../APPEARANCE.md).
 
+<a id="component-icons"></a>
+
+## Component icons
+
+The shared icon catalog maps scope and component type to the candidate glyphs. The featured style decorates the model, current directory and Git or Git branch where those types exist. Rich uses the first candidate for each eligible type. Compact uses the single-cell symbol. Counts use the fixed Unicode tables, including the space after each added glyph. Glyph drawing and alignment on a physical terminal depend on font support and the terminal's own width handling.
+
+The renderer fits the underlying output, then uses available width for inherited decorations. A new style can keep an icon when both the instance width limit and the actual line budget allow it. Decoration leaves the baseline text, line breaks, component visibility, indicator representation and alignment intact. For Powerline this includes the space already reserved for padding and separators. Fitting uses the host's body width for each AgentRow after tree indentation. The same observations feed the unadorned and decorated output.
+
+Fixed personal icons participate in the original fitting step and follow the normal truncation and omission rules. An inherited lifecycle marker carries state. A source's failure, stale or unavailable marker also belongs to its content and remains independent of decoration. Styling and links are applied through the shared renderer. See [icon precedence](contracts.md#icon-presets) and [adaptive indicators](adaptive-row-scenarios.md).
+
 ## Component instances and layout
 
 `packages/core/src/config/instances.ts` owns identity, legacy mapping and pure instance edits. CLI configuration services apply those rules through existing ownership/revision transactions. `packages/core/src/rendering/components.ts` shares main/subagent fitting, including text and one flexible spacer per applicable row. Observations are reused within a frame while copies format independently. Native generated modules reuse the same pure rules. [Composition](../COMPOSITION.md) · [Shared contracts](contracts.md).

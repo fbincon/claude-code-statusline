@@ -1,4 +1,4 @@
-# Conditional visibility, colors and Powerline
+# Conditional visibility, icons, colors and Powerline
 
 **English** | [简体中文](APPEARANCE.zh-CN.md)
 
@@ -9,6 +9,23 @@ Shared undo/redo, current-file comparison, reviewed alignment repairs and select
 ## Configure appearance
 
 Open **Settings → Appearance** to change the statusline theme or separator style. Open an item's form with Ctrl+E for colors and applicable visibility rules. Both editors preview the unsaved draft using fixed sample data. Save commits the changes. Cancel retains the saved configuration. These settings are independent of the Claude theme, interface language and native preview background. [Settings groups](EDITORS.md#settings-groups)
+
+## Component icons
+
+Open **Settings → Formatting → Icons** to set a shared style for the main statusline and custom subagent rows. You can also try it in **Quick setup → Appearance**. Icon style is independent of theme, separators and Powerline boundary glyphs. [Quick setup](SCHEMES.md#editor-quick-setup)
+
+| Style | What you see |
+| --- | --- |
+| `featured` | Featured icons on models, the working directory and Git. For example, `🤖 claude-opus high` and `📂 src`. First-time integration uses this style when it initializes the display. |
+| `rich` | The first recommended glyph for every component that offers candidates. |
+| `compact` | A one-column symbol for each eligible component, such as `✦` for model and effort or `↗` for Git. |
+| `legacy`, `unicode`, `ascii`, `off` | The existing traditional, Unicode, ASCII and off styles. The built-in fallback uses `legacy`. |
+
+Featured, Rich and Compact add automatic icons when the existing layout has room. A tight row can leave out a decorative icon so its text fits. Component labels, values, units and lifecycle indicators keep their meaning. For example, task timing and subagent state retain distinct running, completed and failed markers. The selected style stays saved as the terminal resizes.
+
+In item details, **Icon preset** overrides the shared style for that instance. **Choose icon** offers three glyphs on each of 77 eligible types across the two scopes. A glyph you choose there or type in **Custom icon** is a fixed override, even when the inherited style is ASCII or off. Set the override to `inherit` to follow the style or clear the text to hide its icon. Static text still accepts a custom glyph. Flexible space has no icon control. The main task timer and the two subagent status fields use state-dependent symbols in the new styles. [Editor steps](EDITORS.md#formats-and-layouts)
+
+The icon styles use Unicode characters without requiring an icon font. Glyph shape and emoji color come from your terminal and its fonts. An emoji usually takes two terminal cells before the following space. Try a different glyph or the ASCII style if you see missing glyphs. Clear fixed overrides on any instances you also want to follow that style. [CLI commands](reference/cli.md#component-icons)
 
 ## Ordinary separators
 
@@ -201,13 +218,13 @@ Item appearance belongs to an instance and can change independently after copyin
 
 ## Configuration compatibility and recovery
 
-The current display schema contains the Powerline block controls, optional continuous row background and adaptive presentation (`presentation: adaptive`). The current editor protocol carries the complete draft; use resources from the same package. Runtime, lifecycle, portable envelope, UI preferences and profile collection/export versions evolve independently; current values are in [protocol and schema versions](reference/cli.md#protocol-and-schema-versions).
+The display configuration includes component icon styles, Powerline block controls, optional continuous row background and adaptive presentation (`presentation: adaptive`). The editor protocol carries the complete draft and requires resources from the same package. Runtime, lifecycle, portable envelope, UI preferences and Profile collection and export versions evolve independently. [Protocol and schema versions](reference/cli.md#protocol-and-schema-versions)
 
-Earlier display schemas are read without rewriting files. Reading, previewing, `setup --dry-run` and `install --dry-run` preserve original bytes. Explicit display save or installation backs up the old bytes and writes the current schema. Missing Powerline controls default to both-side padding, arrow separator, no start cap, an end cap and semantic colors, preserving existing Powerline output. Existing values remain intact, and omitted gradients/alignment remain disabled. Invalid controls and future schemas are rejected. Import review includes the new fields. The ASCII status representation also preserves task/agent state instead of replacing every state with the same generic icon.
+Reading, previewing, `setup --dry-run` and `install --dry-run` preserve original bytes. Explicit writes back up changed files and choose the display schema required by the saved icon styles. Missing Powerline controls default to both-side padding, an arrow separator, no start cap, an end cap and semantic colors. Omitted gradients and alignment remain disabled. Validation rejects invalid controls and future schemas. Import review shows changes to these settings. The ASCII style uses distinct text markers for known task and agent states.
 
-For downgrade, preserve/export the current configuration and use the current package's `recover --restore-config BACKUP_ID` to restore a compatible pre-upgrade display backup. Then follow the [version-management guide](PACKAGE_MANAGEMENT.md) to return to the older package and matching integration. Do not merely change the schema number or expect older software to preserve new fields. See [backups and rollback](USER_GUIDE.md#backups-and-rollback).
+Before downgrading, keep a backup or export of your current display choices and prepare compatible display and Profile files using the current package. See [configuration recovery and icon compatibility](PACKAGE_MANAGEMENT.md#separate-configuration-restoration).
 
-Gradients were introduced in display schema 14 / editor protocol 23, and the additional themes in schema 16. Current versions and read ranges are in [protocol and schema versions](reference/cli.md#protocol-and-schema-versions); read-only migration from earlier schemas retains prior defaults. Reading an older file performs only in-memory migration; saving backs it up. Main/subagent selective imports include their instance gradients; global-only selections leave them untouched. Profile copies and exports retain gradients, and older packages reject the newer schema rather than silently removing it.
+Gradients were introduced in display schema 14 and editor protocol 23, and the additional themes in schema 16. Selecting a main or subagent section during selective import includes its instance gradients. Profile copies and exports retain gradients.
 
 ## Related guides
 

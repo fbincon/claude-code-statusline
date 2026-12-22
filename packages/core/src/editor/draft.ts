@@ -132,6 +132,7 @@ export class Editor {
   quick: QuickSetup | null = null;
   diagnosis: import('./diagnosis-view.js').DiagnosisView | null = null;
   colors: import('./color-manager.js').ColorManager | null = null;
+  iconPicker: import('./icon-picker.js').IconPicker | null = null;
   explanation: ExplanationView | null = null;
   profiles: ProfileManager | null = null;
   profileDecision: ProfileTargetDecision | null = null;
@@ -329,7 +330,7 @@ export class Editor {
     }
     target.push(snapshot(this.draft, entry.label, this.pickerPosition())); boundHistory(this.history);
     this.restoreDraft(entry.draft, { pickerPosition: entry.picker, preserveDetail: true }); this.mutationGeneration++;
-    this.groupManager = null; this.colors = null; this.structureProposal = null; this.changeReview = null;
+    this.groupManager = null; this.colors = null; this.iconPicker = null; this.structureProposal = null; this.changeReview = null;
     return true;
   }
   applyStructure(draft: Draft, confirmation?: LocalizedText): boolean {
@@ -373,7 +374,7 @@ export class Editor {
   get inDraftView(): boolean {
     return !this.adding && this.guidanceScroll === null && !this.shortcuts.panel &&
       !(this.changeReview || this.reuse || this.packages || this.taskViewer || this.diagnosis ||
-        this.colors || this.alignmentManager || this.groupManager || this.sources || this.profiles ||
+        this.colors || this.iconPicker || this.alignmentManager || this.groupManager || this.sources || this.profiles ||
         this.explanation || this.itemInspection || this.quick || this.review);
   }
 
@@ -755,7 +756,7 @@ export class Editor {
     this.profileDecision = null;
     this.reviewedSaveRevision = null;
     this.pendingSave=null;this.setSaveState('idle');
-    this.numericBefore = null; this.history = emptyHistory(); this.structureProposal = null; this.changeReview = null;
+    this.numericBefore = null; this.history = emptyHistory(); this.structureProposal = null; this.changeReview = null; this.iconPicker = null;
     this.baseline = { ...current, draft: copyDraft(current.draft) };
     this.restoreDraft(current.draft, { preserveDetail: sameTarget }); this.mutationGeneration++;
     if (this.picker) this.picker.notice = null;

@@ -1,5 +1,5 @@
 import { SCENARIO_IDS, PREVIEW_WIDTHS, cyclePreview, type PreviewScenario } from './preview-settings.js';
-import type { Draft } from '../contracts/ui.js';
+import type { Draft, FormattingDraft } from '../contracts/ui.js';
 import { LANGUAGES, type Language, type LocalizedText } from '../i18n/messages.js';
 import { copyDraft } from './draft.js';
 import { failPreset, openQuick, quickKey, quickPreviewDraft, receivePreset, type QuickSetup, type QuickViewport } from './quick-setup.js';
@@ -12,6 +12,7 @@ export interface SetupFacts {
     notes: LocalizedText[];
     draft: Draft | null;
     hasDisplay: boolean;
+    initialIcons?: FormattingDraft['icons'];
     connection: SetupConnection;
     canSave: boolean;
     canIntegrate: boolean;
@@ -33,11 +34,17 @@ export class SetupState {
     quick: QuickSetup | null = null;
     candidate: Draft | null;
     message: LocalizedText | null = null;
-    constructor(readonly facts: SetupFacts, public language: Language) { this.candidate = facts.draft ? copyDraft(facts.draft) : null; }
+    constructor(readonly facts: SetupFacts, public language: Language) {
+        this.candidate = facts.draft ? copyDraft(this.withInitialIcons(facts.draft)) : null;
+    }
+    private withInitialIcons(draft: Draft): Draft {
+        const icons = this.facts.initialIcons;
+        return icons === undefined ? draft : { ...draft, display: { ...draft.display, formatting: { ...draft.display.formatting, icons } } };
+    }
     receive(draft: Draft): void {
         const quick = this.quick;
         if (this.phase !== 'quick' || quick?.load !== 'pending') return;
-        receivePreset(quick, draft);
+        receivePreset(quick, this.withInitialIcons(draft));
         this.previewOffset = 0;
         this.openReview(quick);
     }
@@ -75,7 +82,7 @@ export class SetupState {
             if (result === 'cancel') {
                 this.phase = 'choice';
                 this.quick = null;
-                this.candidate = copyDraft(this.facts.draft!);
+                this.candidate = copyDraft(this.withInitialIcons(this.facts.draft!));
                 this.selected = 1;
                 this.scroll = this.previewOffset = 0;
                 return null;
@@ -111,9 +118,9 @@ export class SetupState {
         if (key !== 'return') return null;
         switch (choices[this.selected]) {
             case 'continue':
-                this.phase = 'choice'; this.selected = this.facts.hasDisplay ? 0 : 1; this.scroll = 0; break;
+                this.phase = 'choice'; this.selected = this.facts.initialIcons === undefined ? 0 : 1; this.scroll = 0; break;
             case 'keep':
-                this.candidate = copyDraft(this.facts.draft!);
+                this.candidate = copyDraft(this.withInitialIcons(this.facts.draft!));
                 this.quick = null;
                 this.phase = 'review';
                 this.selected = this.scroll = this.previewOffset = 0;

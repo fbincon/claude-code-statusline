@@ -6,6 +6,7 @@ import { packageRefreshError } from '../../lib/editor/package-observation.ts';
 import { diagnosisOutput, diagnosisPage } from '../../lib/editor/diagnosis-view.ts';
 import { editorPreview, previewCaption, previewRowHint, samplePreview } from '../../lib/editor/preview-view.ts';
 import { colorResultNotice, colorsTitle, colorsView, isColorResult } from '../../lib/editor/color-manager.ts';
+import { iconPickerView } from '../../lib/editor/icon-picker.ts';
 import { EDITOR_PAGES } from '../../lib/editor/draft.ts';
 import { alignmentsView } from '../../lib/editor/alignment-manager.ts';
 import { groupsTitle, groupsView } from '../../lib/editor/group-manager.ts';
@@ -216,6 +217,9 @@ export function draw(
     title = colorsTitle(e, language);
     content.push(...colorsView(e, language, inner, layout.bodyRows).map(row => 'spans' in row
       ? previewLine(ui, row.spans, inner, view.previewBackground ?? 'dark') : line(row, row.selected ? rowStyle(true) : styles.muted)));
+  } else if (e.iconPicker) {
+    title = tr('icons.choose');
+    content.push(...iconPickerView(e, language, inner, layout.bodyRows).map(row => line(row, rowStyle(row.selected))));
   } else if(e.alignmentManager) {
     title=tr('alignment.title');
     content.push(...alignmentsView(e,language,inner,layout.bodyRows).map(row=>line(row,rowStyle(row.selected === true))));

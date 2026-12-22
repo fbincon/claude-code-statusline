@@ -93,6 +93,13 @@ npm run capture:native-capacity -- --editor-usability presets --artifact "$CANDI
   --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/presets"
 ```
 
+图标预设流程在安装后的两个编辑器中用英文和简体中文检查首次安装的风格、取消预览、保存个人图标、重开与恢复继承。
+
+```bash
+npm run capture:native-capacity -- --editor-usability icon-presets --artifact "$CANDIDATE_TGZ" \
+  --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/icon-presets"
+```
+
 按[绑定源码的 CI 规则](ci-maintenance.zh-CN.md#候选包在-prmain-与-tag-之间晋级)选择矩阵和复用证据。记录实际检查、平台与运行时身份、软件包摘要、限制及有意跳过的项目。本地候选报告证明其自身的执行结果。
 
 ### 终端、实机及付费验收

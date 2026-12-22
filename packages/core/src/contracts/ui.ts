@@ -3,7 +3,7 @@ import { THEME_IDS } from "../editor/themes.js";
 import { LANGUAGES } from "../i18n/registry.js";
 import type { Language } from "../i18n/registry.js";
 import { MAIN_ITEM_IDS as generatedMAIN_ITEM_IDS, SUBAGENT_ITEM_IDS as generatedSUBAGENT_ITEM_IDS, PRESETS as generatedPRESETS } from "./generated-catalog.js";
-export const PROTOCOL_VERSION = 33 as const;
+export const PROTOCOL_VERSION = 34 as const;
 export const DIAGNOSTIC_PATH_MAX_CODE_POINTS = 4096;
 export const EDITOR_SHORTCUTS_SCHEMA_VERSION = 1 as const;
 export const EDITOR_SHORTCUTS_FILENAME = 'statusline-shortcuts.json';
@@ -174,7 +174,10 @@ export const EDITOR_FIELDS = {
         "legacy",
         "unicode",
         "ascii",
-        "off"
+        "off",
+        "featured",
+        "rich",
+        "compact"
       ],
       "minimum": 0,
       "maximum": 10000,
@@ -435,7 +438,10 @@ export const EDITOR_FIELDS = {
         "legacy",
         "unicode",
         "ascii",
-        "off"
+        "off",
+        "featured",
+        "rich",
+        "compact"
       ],
       "minimum": 0,
       "maximum": 10000,
@@ -487,7 +493,7 @@ export const EDITOR_FIELDS = {
   ]
 } as const;
 export const PRESETS = generatedPRESETS;
-export const FORMAT_CHOICES = {"model_name": ["original", "short"], "number_format": ["legacy", "compact", "full", "grouped"], "labels": ["legacy", "short", "off"], "icons": ["legacy", "unicode", "ascii", "off"], "allowance": ["remaining", "used"], "reset_format": ["countdown", "time", "datetime"], "reset_timezone": ["local", "UTC"]} as const;
+export const FORMAT_CHOICES = {"model_name": ["original", "short"], "number_format": ["legacy", "compact", "full", "grouped"], "labels": ["legacy", "short", "off"], "icons": ["legacy", "unicode", "ascii", "off", "featured", "rich", "compact"], "allowance": ["remaining", "used"], "reset_format": ["countdown", "time", "datetime"], "reset_timezone": ["local", "UTC"]} as const;
 export const FORMAT_DEFAULTS = {"model_name": "original", "number_format": "legacy", "labels": "legacy", "icons": "legacy", "allowance": "remaining", "reset_format": "countdown", "reset_timezone": "local", "thresholds": {"enabled": false, "warning": 70, "critical": 90}} as const;
 export type MainItemId = typeof MAIN_ITEM_IDS[number];
 export type SubagentItemId = typeof SUBAGENT_ITEM_IDS[number];
@@ -599,7 +605,7 @@ export interface FormattingDraft {
   model_name: "original" | "short";
   number_format: "legacy" | "compact" | "full" | "grouped";
   labels: "legacy" | "short" | "off";
-  icons: "legacy" | "unicode" | "ascii" | "off";
+  icons: typeof FORMAT_CHOICES.icons[number];
   allowance: "remaining" | "used";
   reset_format: "countdown" | "time" | "datetime";
   reset_timezone: "local" | "UTC";
@@ -665,7 +671,7 @@ export interface PowerlineDraft {
 }
 export interface DisplayDraft {
   groups: GroupDraft[];
-  schema_version: 17;
+  schema_version: 18;
   statusline_language: StatuslineLanguage;
   instances: InstanceDraft[];
   use_colors: boolean;

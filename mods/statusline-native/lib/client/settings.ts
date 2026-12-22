@@ -9,6 +9,7 @@ import { LANGUAGES } from '../i18n/index.ts';
 import type { ShortcutContext } from '../editor/shortcut-map.ts';
 import type { EditorLine } from '../editor/hints.ts';
 import type { SettingRow as FormSettingRow } from '../editor/forms.ts';
+import { CHOOSE_ICON, iconPickerAvailable } from '../editor/icon-picker.ts';
 
 export function shortcutContext(view: View): ShortcutContext {
   const e = view.editor!;
@@ -31,12 +32,18 @@ function enterRow(key: string, label: string, group: string): SettingRow {
 
 export function settingRows(view: View): SettingRow[] {
   const e = view.editor!;
-  if (e.detail) return [
-    ...(!e.adding ? [enterRow('item-explain', 'Configuration and sample explanation', 'Item format')] : []),
-    enterRow('item-guidance', 'Sources and requirements', 'Item format'),
-    ...(!e.adding ? [enterRow('diagnose-file', 'Diagnose input file', 'Item format'), enterRow('reuse-style', 'Copy / paste visual style', 'Item format')] : []),
-    ...formRows(view),
-  ];
+  if (e.detail) {
+    const fields: SettingRow[] = formRows(view);
+    const icon = fields.findIndex(field => field.key === 'item:icon');
+    if (icon >= 0 && iconPickerAvailable(e))
+      fields.splice(icon, 0, { ...enterRow(CHOOSE_ICON, 'Choose icon', 'Item format'), labelKey: 'icons.choose' });
+    return [
+      ...(!e.adding ? [enterRow('item-explain', 'Configuration and sample explanation', 'Item format')] : []),
+      enterRow('item-guidance', 'Sources and requirements', 'Item format'),
+      ...(!e.adding ? [enterRow('diagnose-file', 'Diagnose input file', 'Item format'), enterRow('reuse-style', 'Copy / paste visual style', 'Item format')] : []),
+      ...fields,
+    ];
+  }
   if (e.page === 'layout') {
     const fields = formRows(view);
     if (!e.draft.display.instances.length) return fields;

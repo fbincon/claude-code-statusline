@@ -1,10 +1,11 @@
-import { bounded, type Representation } from './fitting.js';
-import { foregroundPaint, segmentPaint, type Paint, type PaintedPart } from './gradients.js';
+import { bounded, fitIcons, limitIcon, type IconVariant, type Representation } from './fitting.js';
+import { foregroundPaint, segmentPaint, type Paint } from './gradients.js';
 import { alignedRows } from './alignment.js';
 import { groupedRows, SCOPE_LABEL_ID } from './groups.js';
 import { indicator, adaptiveIndicator } from './indicators.js';
 import { externalPresentation } from './extensions.js';
 import { BY_SCOPE } from '../config/catalog.js';
+import { autoIcon } from '../icons.js';
 import { fileLink, safeLink } from '../terminal/links.js';
 import type { DisplayDraft, FormattingDraft, InstanceDraft } from '../contracts/ui.js';
 import { int, numeric, truth, string, object, own, type Data } from '../runtime/values.js';
@@ -25,11 +26,10 @@ import * as layout from './layout.js';
 import * as powerline from './powerline.js';
 import { literal, fitRow, sameSemanticGroup, type Cell } from './components.js';
 import { DEFAULT_ITEM } from '../config/defaults.js';
-export interface RenderedItem {
+export interface RenderedItem extends IconVariant {
     adaptive?: Representation[];
     onAdapt?: (stage: Representation['stage']) => void;
     paint?: Paint;
-    text: string;
     group?: string | null;
     prefer_slash_breaks?: boolean;
 }
@@ -294,45 +294,82 @@ export class RenderState {
                 this.env.trace?.mark('main',id,'condition_hidden'); return null;
             }
         }
-        const external = node && ['external-value','github-pr','github-ci'].includes(item) ? externalPresentation(node, this.env.source?.(node, this.data), this.env, fmt) : null;
-        const adaptive = options.presentation === 'adaptive' ? adaptiveIndicator(this.data, item, 'main', options, fmt, this.env.language, this.now()) : null;
+        const hasAutoIcon = options.icon === null && autoIcon('main', item, fmt.icons) !== null;
+        const sourceNode = node && ['external-value','github-pr','github-ci'].includes(item) ? node : null;
+        const view = sourceNode ? this.env.source?.(sourceNode, this.data) : undefined;
+        const external = sourceNode ? externalPresentation(sourceNode, view, this.env, fmt, false) : null;
+        const adaptive = options.presentation === 'adaptive' ? adaptiveIndicator(this.data, item, 'main', options, fmt, this.env.language, this.now(), false) : null;
         if (options.presentation === 'adaptive' && !adaptive) return null;
         const graphical = adaptive !== null || options.presentation === 'bar';
+        const externalStyle = external ? this.palette[appearance.itemRole(item, 'main')]! : '';
         const rendered = graphical
-            ? this.styled(adaptive?.text ?? indicator(this.data, item, 'main', options, fmt, this.env.language, this.now()), this.palette.percentage, BY_SCOPE.main.get(item)?.group)
-            : external ? this.styled(external.text, this.palette[appearance.itemRole(item, 'main')]!)
+            ? this.styled(adaptive?.text ?? indicator(this.data, item, 'main', options, fmt, this.env.language, this.now(), false), this.palette.percentage, BY_SCOPE.main.get(item)?.group)
+            : external ? this.styled(external.text, externalStyle)
             : item === 'session-cost-rate' ? this.styled(metrics.costRate(this.data.cost, options.cost_rate_basis ?? 'session', fmt, this.env.language), this.palette.percentage, 'usage')
             : this.renderType(item);
         if (!rendered)
             return null;
-        const style = (value: string) => {
-            let text = preferences.threshold(value, used, fmt, this.config, this.palette.percentage, this.env.trace, id);
-            if (!external && !graphical) text = preferences.decorate(text, item, 'main', fmt, options, this.env.language);
+        const style = (value: string, withAutoIcon = false) => {
+            const trace = withAutoIcon ? undefined : this.env.trace;
+            let text = preferences.threshold(value, used, fmt, this.config, this.palette.percentage, trace, id);
+            if (!external && !graphical) text = preferences.decorate(text, item, 'main', fmt, options, this.env.language, undefined, withAutoIcon);
             if (this.config.theme !== 'classic' || this.config.separator_style === 'powerline' || options.foreground !== null || options.background !== null || options.foreground_gradient || options.background_gradient)
-                text = appearance.apply(text, this.config, item, options, 'main', used, this.env.trace, id);
+                text = appearance.apply(text, this.config, item, options, 'main', used, trace, id);
             return text;
         };
-        const result = { text: style(rendered.text), ...(adaptive ? {
-            adaptive: adaptive.adaptive.map(part => ({ ...part, text: style(this.palette.percentage + part.text + this.palette.reset) })),
+        const barText = (value: string) => this.palette.percentage + value + this.palette.reset;
+        const iconAdaptive = hasAutoIcon && adaptive ? adaptiveIndicator(this.data, item, 'main', options, fmt, this.env.language, this.now()) : null;
+        let iconValue: string | null = null;
+        if (hasAutoIcon) {
+            if (sourceNode) iconValue = externalStyle + externalPresentation(sourceNode, view, this.env, fmt).text + this.palette.reset;
+            else if (graphical) {
+                const iconBar = iconAdaptive?.text ?? indicator(this.data, item, 'main', options, fmt, this.env.language, this.now());
+                if (iconBar) iconValue = barText(iconBar);
+            }
+            else iconValue = rendered.text;
+        }
+        const result: RenderedItem = { text: style(rendered.text), ...(iconValue === null ? {} : { iconText: style(iconValue, true), priority: options.priority }), ...(adaptive ? {
+            adaptive: adaptive.adaptive.map((part, index) => {
+                const iconPart = iconAdaptive?.adaptive[index];
+                return {
+                    stage: part.stage,
+                    text: style(barText(part.text)),
+                    ...(iconPart ? { iconText: style(barText(iconPart.text), true) } : {}),
+                };
+            }),
             onAdapt: this.env.trace?.adapt('main', id),
         } : {}) };
         if (options.max_width !== null) {
             if (adaptive) { bounded(result, options.max_width); if (!result.text) this.env.trace?.mark('main',id,'width_omitted'); }
-            else { if(layout.displayWidth(result.text)>options.max_width) this.env.trace?.mark('main',id,'truncated'); result.text = layout.truncateStyled(result.text, options.max_width); }
+            else {
+                if (layout.displayWidth(result.text) > options.max_width) this.env.trace?.mark('main', id, 'truncated');
+                result.text = layout.truncateStyled(result.text, options.max_width);
+                limitIcon(result, options.max_width);
+            }
         }
-        let text = result.text;
         const target = external?.target ?? (item === 'current-dir' ? fileLink(this.liveDir) : item === 'project-name' ? fileLink(deepGet(this.data, ['workspace','project_dir'])) : item === 'pr' ? safeLink(deepGet(this.data, ['pr','url'])) : null);
-        text = layout.withLink(text, target, options.link, this.env.links);
-        if(text) this.env.trace?.mark('main',id,'visible');
+        result.text = layout.withLink(result.text, target, options.link, this.env.links);
+        if (result.iconText) result.iconText = layout.withLink(result.iconText, target, options.link, this.env.links);
+        if (result.text) this.env.trace?.mark('main', id, 'visible');
         const paint = foregroundPaint(options.foreground_gradient, this.config, appearance.riskColor(used, this.config));
-        return { ...rendered, ...result, text, ...(paint ? { paint } : {}) };
+        return { ...rendered, ...result, ...(paint ? { paint } : {}) };
     }
 }
 export type StateFactory = (data: unknown, config: DisplayDraft, palette: Palette, inner: string, env: RenderEnvironment) => RenderState;
-export function coalesce(items: readonly RenderedItem[], inner: string): layout.LayoutSegment[] {
-    const segments: layout.LayoutSegment[] = [];
-    let current: RenderedItem | null = null, parts: PaintedPart[] = [];
-    const emit = () => { if (!current) return; const paint = segmentPaint(parts); segments.push({ text: current.text, prefer_slash_breaks: current.prefer_slash_breaks, ...(paint ? { paint } : {}) }); };
+interface MainSegment extends layout.LayoutSegment { iconParts?: readonly RenderedItem[] }
+export function coalesce(items: readonly RenderedItem[], inner: string): MainSegment[] {
+    const segments: MainSegment[] = [];
+    let current: RenderedItem | null = null, parts: RenderedItem[] = [];
+    const emit = () => {
+        if (!current) return;
+        const paint = segmentPaint(parts);
+        segments.push({
+            text: current.text,
+            prefer_slash_breaks: current.prefer_slash_breaks,
+            ...(paint ? { paint } : {}),
+            ...(parts.some(part => part.iconText) ? { iconParts: parts } : {}),
+        });
+    };
     for (const item of items) {
         if (current !== null && sameSemanticGroup(current.group, item.group)) {
             current.text += inner + item.text; parts.push({ text: inner }, item);
@@ -341,15 +378,47 @@ export function coalesce(items: readonly RenderedItem[], inner: string): layout.
     emit(); return segments;
 }
 const paintSegment = (segment: layout.LayoutSegment) => segment.paint?.(segment.text, 0) ?? segment.text;
-export function configuredRows(data: unknown, config: DisplayDraft, width: number, env: RenderEnvironment, factory: StateFactory = (d, c, p, i, e) => new RenderState(d, c, p, i, e), colors = powerline.cursor('main',env.trace)): string[] {
+function fitAutomaticIcons(row: readonly MainSegment[], columns: number, separator: string): readonly MainSegment[] {
+    if (!row.some(segment => segment.iconParts)) return row;
+    const parts: RenderedItem[] = [];
+    const ranges = row.map((segment, index) => {
+        if (index) parts.push({ text: separator });
+        const start = parts.length;
+        if (segment.iconParts) parts.push(...segment.iconParts);
+        else parts.push({ text: segment.text });
+        return { start, end: parts.length };
+    });
+    const joined = (values: readonly RenderedItem[]) => values.map(value => value.text).join('');
+    const fitted = fitIcons(parts, columns, values => layout.displayWidth(joined(values)));
+    if (fitted === parts) return row;
+    return row.map((segment, index) => {
+        if (!segment.iconParts) return segment;
+        const { start, end } = ranges[index]!;
+        const members = fitted.slice(start, end);
+        return { text: joined(members), paint: segmentPaint(members) };
+    });
+}
+export function configuredRows(
+    data: unknown, config: DisplayDraft, width: number, env: RenderEnvironment,
+    factory: StateFactory = (d, c, p, i, e) => new RenderState(d, c, p, i, e),
+    colors = powerline.cursor('main', env.trace), includeAutoIcons = true,
+): string[] {
     const palette = paletteFor(config), rowSeparators = separators(config, palette), [outer, inner] = rowSeparators;
     const state = factory(data, config, palette, inner, env), rows: string[] = [];
+    const render = (id: string) => {
+        const value = state.render(id);
+        if (includeAutoIcons || !value || (!value.iconText && !value.adaptive?.some(part => part.iconText))) return value;
+        const base = { ...value };
+        delete base.iconText;
+        if (base.adaptive) base.adaptive = base.adaptive.map(({ stage, text }) => ({ stage, text }));
+        return base;
+    };
     const scope = () => config.scope_labels === 'always' || config.scope_labels === 'when-subagents' && state.hadSubagents();
     const label = () => ({ text: palette.timer + env.language.text('scope.main') + palette.reset });
     const nodes = new Map(config.instances.map(node => [node.id, node]));
     if(config.layout.alignments?.length) {
         const cache=new Map<string,RenderedItem|null>(), cached=Object.create(state) as RenderState;
-        cached.render=id=>{if(!cache.has(id))cache.set(id,state.render(id));const value=cache.get(id)!;return value?{...value}:null;};
+        cached.render=id=>{if(!cache.has(id))cache.set(id,render(id));const value=cache.get(id)!;return value?{...value}:null;};
         const showScope=scope();
         const plain={...config,scope_labels:showScope?'always' as const:'off' as const,layout:{...config.layout,alignments:[]}};
         const unitConfig={...plain,scope_labels:'off' as const,powerline:{...plain.powerline,color_mode:plain.powerline.color_mode==='restart'?'continuous' as const:plain.powerline.color_mode}};
@@ -362,19 +431,26 @@ export function configuredRows(data: unknown, config: DisplayDraft, width: numbe
             prefix=powerline.row([{text:prefix,sequence:false}],unitConfig,true,true,{...colors});
         }
         return alignedRows(config,Math.max(2,width),rowSeparators,prefix,colors,
-            (ids, cursor) => {
-                const text = configuredRows(data, { ...unitConfig, layout: { ...unitConfig.layout, rows: [ids] } }, 10000, env, () => cached, cursor).join('');
-                return { text, semanticGroup: ids.length === 1 ? cache.get(ids[0]!)?.group : undefined };
+            (ids, cursor, withIcons) => {
+                const text = configuredRows(data, { ...unitConfig, layout: { ...unitConfig.layout, rows: [ids] } }, 10000, env, () => cached, cursor, includeAutoIcons && withIcons).join('');
+                return {
+                    text,
+                    semanticGroup: ids.length === 1 ? cache.get(ids[0]!)?.group : undefined,
+                    hasIcons: includeAutoIcons && ids.some(id => {
+                        const item = cache.get(id);
+                        return Boolean(item?.iconText || item?.adaptive?.some(part => part.iconText));
+                    }),
+                };
             },
-            (ids,first,cursor)=>configuredRows(data,{...plain,scope_labels:first?plain.scope_labels:'off',layout:{...plain.layout,rows:[ids]}},width,env,()=>cached,cursor),
+            (ids,first,cursor)=>configuredRows(data,{...plain,scope_labels:first?plain.scope_labels:'off',layout:{...plain.layout,rows:[ids]}},width,env,()=>cached,cursor,includeAutoIcons),
             (ids,collapsed)=>ids.forEach(id=>env.trace?.alignment(id,collapsed)), prefixBody);
     }
     if (config.groups.length || config.instances.some(node => node.options.presentation === 'adaptive')) {
         for (const ids of config.layout.mode === 'auto' ? [config.instances.map(n => n.id)] : config.layout.rows) {
             const cells: Cell[] = ids.map(id => {
-                const node = nodes.get(id)!, item = node.enabled ? state.render(id) : null;
+                const node = nodes.get(id)!, item = node.enabled ? render(id) : null;
                 return {
-                    id, text: item?.text ?? '', semanticGroup: item?.group, paint: item?.paint,
+                    id, text: item?.text ?? '', iconText: item?.iconText, semanticGroup: item?.group, paint: item?.paint,
                     adaptive: item?.adaptive, onAdapt: item?.onAdapt, priority: node.options.priority,
                     spacer: node.type_id === 'spacer' && node.enabled,
                 };
@@ -397,9 +473,9 @@ export function configuredRows(data: unknown, config: DisplayDraft, width: numbe
                     cells.push({ id, text: '', priority: 50, spacer: true });
                 }
                 else {
-                    const item = state.render(id);
+                    const item = render(id);
                     if (item?.text)
-                        cells.push({ id, text: item.text, priority: node.options.priority, payload: item, paint: item.paint, adaptive: item.adaptive });
+                        cells.push({ id, text: item.text, iconText: item.iconText, priority: node.options.priority, payload: item, paint: item.paint, adaptive: item.adaptive });
                 }
             }
             if (!cells.some(c => c.text))
@@ -419,7 +495,7 @@ export function configuredRows(data: unknown, config: DisplayDraft, width: numbe
         for (const ids of config.layout.mode === 'auto' ? [enabledIds(config)] : config.layout.rows) {
             const blocks: powerline.Block[] = [];
             for (const id of ids) {
-                const rendered = state.render(id);
+                const rendered = render(id);
                 if (rendered?.text)
                     blocks.push({ ...rendered, id, priority: preferences.optionsFor(config, id)[1].priority });
             }
@@ -432,10 +508,10 @@ export function configuredRows(data: unknown, config: DisplayDraft, width: numbe
         return rows;
     }
     if (config.layout.mode === 'auto') {
-        const rendered = enabledIds(config).map(id => state.render(id)).filter((item): item is RenderedItem => item !== null && Boolean(item.text));
+        const rendered = enabledIds(config).map(render).filter((item): item is RenderedItem => item !== null && Boolean(item.text));
         if (rendered.length && scope())
             rendered.unshift(label());
-        return layout.layoutSegments(coalesce(rendered, inner), width, outer, palette.reset);
+        return layout.layoutSegments(coalesce(rendered, inner), width, outer, palette.reset, (row, columns) => fitAutomaticIcons(row, columns, outer));
     }
     width = Math.max(2, width);
     const showScope = scope();
@@ -443,12 +519,12 @@ export function configuredRows(data: unknown, config: DisplayDraft, width: numbe
         const selected: {
             id: string | null;
             item: RenderedItem;
-        }[] = row.flatMap(id => { const item = state.render(id); return item?.text ? [{ id, item }] : []; });
+        }[] = row.flatMap(id => { const item = render(id); return item?.text ? [{ id, item }] : []; });
         if (!selected.length)
             continue;
         if (showScope && !rows.length)
             selected.unshift({ id: null, item: label() });
-        const joined = () => coalesce(selected.map(v => v.item), inner).map(paintSegment).join(outer);
+        const joined = (items: readonly RenderedItem[] = selected.map(v => v.item)) => coalesce(items, inner).map(paintSegment).join(outer);
         let text = joined();
         while (selected.length > 1 && layout.displayWidth(text) > width) {
             const priority = (i: number) => selected[i]!.id === null ? -1 : preferences.optionsFor(config, selected[i]!.id!)[1].priority;
@@ -460,9 +536,16 @@ export function configuredRows(data: unknown, config: DisplayDraft, width: numbe
             selected.splice(victim, 1);
             text = joined();
         }
-        if(layout.displayWidth(text)>width && selected[0]?.id) env.trace?.mark('main',selected[0].id,'truncated');
-        if (layout.displayWidth(text) > width && selected[0]?.item.paint) {
-            selected[0].item = { ...selected[0].item, text: layout.truncateStyled(selected[0].item.text, width) }; text = joined();
+        if (layout.displayWidth(text) > width) {
+            if (selected[0]?.id) env.trace?.mark('main', selected[0].id, 'truncated');
+            if (selected[0]?.item.paint) {
+                selected[0].item = { ...selected[0].item, text: layout.truncateStyled(selected[0].item.text, width) };
+                text = joined();
+            }
+        } else if (selected.some(value => value.item.iconText)) {
+            const original = selected.map(value => value.item);
+            const fitted = fitIcons(original, width, items => layout.displayWidth(joined(items)));
+            if (fitted !== original) text = joined(fitted);
         }
         rows.push(layout.ensureReset(layout.truncateStyled(text, width), palette.reset));
     }

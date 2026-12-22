@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contentDocuments, contentErrors, example, sourceExample } from '../docs-content.js';
 import { ITEMS, NODE_TYPES } from '@fbincon/statusline-core/config/catalog';
-import { SCHEMA_VERSION } from '@fbincon/statusline-core/config/display';
+import { SCHEMA_VERSION, defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, OPERATIONS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
 import { LANGUAGES, LANGUAGE_NAMES } from '@fbincon/statusline-core/i18n/registry';
@@ -85,7 +85,8 @@ test('documentation checks reject changed counts, missing IDs/languages/presets 
             [`docs/reference/cli${suffix}.md`, EDITOR_SHORTCUTS_FILENAME, 'different-shortcuts.json'],
             [`docs/development/contracts${suffix}.md`, '`read_editor_shortcuts`', '`read_shortcut_map`'],
             [`docs/reference/cli${suffix}.md`, `\`[${PACKAGE_COMPATIBILITY.read.sources.join(', ')}]\``, '`[1, 3]`'],
-            [`docs/reference/cli${suffix}.md`, '"schema_version": ' + SCHEMA_VERSION, '"schema_version": ' + (SCHEMA_VERSION - 1)],
+            [`docs/reference/cli${suffix}.md`, `\`[${PACKAGE_COMPATIBILITY.read.display.join(', ')}]\``, '`[1, 2]`'],
+            [`docs/reference/cli${suffix}.md`, '`editor_protocol` ' + PACKAGE_COMPATIBILITY.editor_protocol, '`editor_protocol` 999'],
         ] as const) {
             const changed = new Map(pages), original = changed.get(path!)!;
             assert(original.includes(before!), path); changed.set(path!, original.replaceAll(before!, after!));
@@ -139,6 +140,35 @@ test('documentation checks reject changed counts, missing IDs/languages/presets 
             const path = base + suffix + '.md'; missing.set(path, missing.get(path)!.replaceAll('`git-ahead-behind`', '`unknown-id`'));
         }
         assert(contentErrors(missing).some(error => error.includes('Missing metric ID git-ahead-behind')));
+    }
+});
+test('icon documentation examples distinguish the editor protocol, read range and written display schemas', () => {
+    const legacy = storageDisplay(defaultDisplay()).schema_version;
+    const checkPage = (path: string, edited: string, error?: string) => {
+        const changed = new Map(pages).set(path, edited);
+        const failures = contentErrors(changed);
+        if (error) assert(failures.some(failure => failure.startsWith(path + ':') && failure.includes(error)), failures.join('\n'));
+        else assert.deepEqual(failures, []);
+    };
+    for (const suffix of ['', '.zh-CN']) {
+        const cli = `docs/reference/cli${suffix}.md`, reference = pages.get(cli)!;
+        const iconRow = reference.split(/\r?\n/u).find(line => line.startsWith('| `icons` |'))!;
+        checkPage(cli, reference.replace(iconRow, iconRow.replace('`rich`', '`extra`')), 'Icon styles differ from core');
+        checkPage(cli, reference.replace(iconRow, iconRow.replace('| `legacy` |', '| `featured` |')), 'Icon fallback differs from core');
+
+        const raw = example(reference, 'display-config', 'json');
+        const featured = JSON.parse(raw);
+        assert.equal(featured.formatting.icons, 'featured');
+        const compatible = { ...featured, formatting: { ...featured.formatting, icons: 'legacy' } };
+        const replaceExample = (value: unknown) => reference.replace(/\r\n/gu, '\n').replace(raw, JSON.stringify(value, null, 2));
+        checkPage(cli, replaceExample({ ...featured, schema_version: legacy }), 'icons.schema');
+        checkPage(cli, replaceExample({ ...compatible, schema_version: legacy }));
+        checkPage(cli, replaceExample({ ...compatible, schema_version: SCHEMA_VERSION }), 'Example must use the storage schema required by its icon modes');
+
+        const contracts = `docs/development/contracts${suffix}.md`, body = pages.get(contracts)!;
+        const request = example(body, 'editor-read', 'json');
+        const oldRequest = { ...JSON.parse(request), protocol_version: PROTOCOL_VERSION - 1 };
+        checkPage(contracts, body.replace(request, JSON.stringify(oldRequest)), 'Read example requires the current editor protocol');
     }
 });
 test('documentation examples require unique markers and strict production-compatible JSON', () => {

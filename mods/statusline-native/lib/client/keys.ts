@@ -4,6 +4,7 @@ import { packageManager, packageKey } from '../editor/package-manager.ts';
 import { packageView } from '../editor/package-view.ts';
 import { openDiagnosis, diagnosisKey } from '../editor/diagnosis-view.ts';
 import { openColors, colorsKey } from '../editor/color-manager.ts';
+import { CHOOSE_ICON, iconPickerKey, openIconPicker } from '../editor/icon-picker.ts';
 import { applyPreviewShortcut } from '../editor/preview-settings.ts';
 import { openAlignments, alignmentsKey } from '../editor/alignment-manager.ts';
 import { openGroups, groupsKey } from '../editor/group-manager.ts';
@@ -117,6 +118,18 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
   if (e.colors) {
     const message = colorsKey(e, event, view.language ?? 'en', contentColumns(columns, rows), editorLayout(view, columns, rows).bodyRows, view.preview);
     if (message) setMessage(view, 'message', message);
+    return null;
+  }
+  if (e.iconPicker) {
+    const cancel = event.ctrl ? shortcut === 'g' : key === 'escape';
+    if (!available && !cancel) return null;
+    if (available && view.previewError && e.shortcuts.action('icon-picker', event) === 'retry-preview') return 'retry';
+    const effect = iconPickerKey(e, event, editorLayout(view, columns, rows).bodyRows, view.preview);
+    if (effect === 'custom') {
+      e.setting = 'item:icon';
+      const field = formRows(view).find(row => row.key === e.setting)!;
+      view.input = { kind: 'field', key: field.key, buffer: field.value, original: field.value };
+    } else if (effect) setMessage(view, 'message', effect);
     return null;
   }
   if (e.alignmentManager || e.groupManager) {
@@ -392,6 +405,7 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     else if(e.setting==='reuse-style'||e.setting==='reuse-groups'){openReuse(e,e.setting==='reuse-style'?'style':'groups');return null;}
     else if(e.setting==='diagnose-file'){openDiagnosis(e);return null;}
     else if(openColors(e,e.setting))return null;
+    else if (e.setting === CHOOSE_ICON) { if (openIconPicker(e)) view.message = ''; return null; }
     else if (e.setting === 'row-alignment') { openAlignments(e); return null; }
     else if (e.setting === 'component-groups') { openGroups(e); return null; }
     else if (e.setting === 'sources') {openSources(e);return 'sources';}

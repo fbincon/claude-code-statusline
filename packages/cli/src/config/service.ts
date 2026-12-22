@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import type { DisplayDraft, Draft, HostDraft } from '@fbincon/statusline-core/contracts/ui';
-import { CONFIG_FILENAME, defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, defaultDisplay, storageDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { DEFAULT_HOST, validateDraft } from '@fbincon/statusline-core/config/draft';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
@@ -109,7 +109,7 @@ export class ConfigurationService {
             if (this.snapshot(display, settings).revision !== expectedRevision)
                 throw new ConfigError('errors.service.status_line_configuration_changed_while_the_editor', {}, 'configuration_conflict');
             beforeCommit();
-            const desired = jsonBytes(parsed), path = join(configDir, CONFIG_FILENAME);
+            const desired = jsonBytes(storageDisplay(parsed)), path = join(configDir, CONFIG_FILENAME);
             const backup = raw?.equals(desired) ? null : commit(configDir, 'setup-display', [{ ...artifact(path, raw), desired }], this.io);
             return { changed: backup !== null, effective: this.snapshot(parsed, settings), backup_dir: backup };
         });
@@ -126,7 +126,7 @@ export class ConfigurationService {
             const newSettings = newDisplay === UNCHANGED ? proposedSettings : reconcileAgentRowSettings(this,
                 proposedSettings === UNCHANGED ? settings : proposedSettings,
                 newDisplay === DELETE ? defaultDisplay() : newDisplay, collection);
-            const displayBytes = newDisplay === DELETE ? null : newDisplay === UNCHANGED ? displayRaw : jsonBytes(validateDisplay(newDisplay));
+            const displayBytes = newDisplay === DELETE ? null : newDisplay === UNCHANGED ? displayRaw : jsonBytes(storageDisplay(validateDisplay(newDisplay)));
             const displayChanged = newDisplay !== UNCHANGED && (displayBytes === null ? displayRaw !== null : !displayRaw?.equals(displayBytes));
             // Settings use semantic comparison, retaining unrelated values and their original bytes on a no-op.
             const settingsChanged = newSettings !== UNCHANGED && !equalSettings(newSettings, settings);

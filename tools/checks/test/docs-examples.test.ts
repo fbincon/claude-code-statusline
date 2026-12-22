@@ -14,14 +14,16 @@ import { refreshGithub } from '@fbincon/statusline-cli/sources/providers';
 import { contextFor } from '@fbincon/statusline-cli/sources/context';
 import { commandFor, splitCommand } from '@fbincon/statusline-platform/commands';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
-import { defaultDisplay, defaultItem } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, defaultDisplay, defaultItem, SCHEMA_VERSION, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { ITEMS } from '@fbincon/statusline-core/config/catalog';
+import { autoIcon } from '@fbincon/statusline-core/icons';
 import { Editor, copyDraft } from '@fbincon/statusline-core/editor/draft';
 import { changesKey } from '@fbincon/statusline-core/editor/change-review';
 import { editGroup } from '@fbincon/statusline-core/editor/groups';
 import { configuredRows } from '@fbincon/statusline-core/rendering/items';
-import { SOURCE_REGISTRY_VERSION, type DescribeResult, type ReadResult } from '@fbincon/statusline-core/contracts/ui';
-import { contentDocuments, example, setupReplacementPreview, sourceExample } from '../docs-content.js';
+import { strip } from '@fbincon/statusline-core/rendering/layout';
+import { PROTOCOL_VERSION, SOURCE_REGISTRY_VERSION, type DescribeResult, type ReadResult } from '@fbincon/statusline-core/contracts/ui';
+import { contentDocuments, displayExample, example, setupReplacementPreview, sourceExample } from '../docs-content.js';
 
 const pages = contentDocuments(process.cwd());
 type Reply = { code: number; out: string; err: string };
@@ -331,6 +333,55 @@ for (const suffix of ['', '.zh-CN']) {
             }
         }
         assert.equal(f.configuration.read().display.layout.mode, 'auto');
+    });
+    test(`documented editor read and CLI icon examples preserve the compatible display format (${suffix || 'en'})`, async t => {
+        const f = fixture(t);
+        const path = join(f.configDir, CONFIG_FILENAME);
+        const expectedDisplay = displayExample(body);
+        const supplied = Buffer.from(example(body, 'display-config', 'json') + '\n');
+        writeFileSync(path, supplied);
+        const mode = statSync(path).mode;
+        const request = example(pages.get(`docs/development/contracts${suffix}.md`)!, 'editor-read', 'json');
+        const read = await f.call(['ui'], request);
+        assert.equal(read.code, 0, read.err);
+        const envelope = JSON.parse(read.out) as { protocol_version: number; result: ReadResult };
+        assert.equal(envelope.protocol_version, PROTOCOL_VERSION);
+        assert.deepEqual(envelope.result.draft.display, expectedDisplay);
+        assert.deepEqual(readFileSync(path), supplied);
+        assert.equal(statSync(path).mode, mode);
+
+        const commands = lines('cli-icons').map(f.line);
+        const instance = ['config', 'instance', 'main', 'set', 'model-with-effort'];
+        assert.deepEqual(commands, [
+            ['config', 'set', 'icons', 'featured'],
+            [...instance, 'icons', 'compact'],
+            [...instance, 'icon', '🤖'],
+            [...instance, 'icon', 'inherit'],
+            [...instance, 'icons', 'inherit'],
+        ]);
+        const legacy = storageDisplay(defaultDisplay()).schema_version;
+        const persistedSchema = () => JSON.parse(readFileSync(path, 'utf8')).schema_version;
+        const env = baseEnvironment(await presentation(expectedDisplay.statusline_language));
+        const value = 'docs-model';
+        const output = () => configuredRows({ model: { id: value } }, f.configuration.read().display, 120, env).map(strip).join('\n');
+        const featured = autoIcon('main', 'model-with-effort', 'featured');
+        const compact = autoIcon('main', 'model-with-effort', 'compact');
+        assert(featured && compact && featured !== compact);
+        const change = async (argv: string[], schema: number, text: string) => {
+            const reply = await f.call(argv);
+            assert.equal(reply.code, 0, reply.err);
+            assert.equal(persistedSchema(), schema);
+            assert.equal(output(), text);
+        };
+        assert.equal(persistedSchema(), SCHEMA_VERSION);
+        assert.equal(output(), featured + ' ' + value);
+        await change(['config', 'set', 'icons', 'legacy'], legacy, value);
+        await change(commands[0]!, SCHEMA_VERSION, featured + ' ' + value);
+        await change(commands[1]!, SCHEMA_VERSION, compact + ' ' + value);
+        await change(commands[2]!, SCHEMA_VERSION, '🤖 ' + value);
+        await change(['config', 'set', 'icons', 'legacy'], SCHEMA_VERSION, '🤖 ' + value);
+        await change(commands[3]!, SCHEMA_VERSION, compact + ' ' + value);
+        await change(commands[4]!, legacy, value);
     });
     test(`CLI reference separates user defaults from project Profiles across reset (${suffix || 'en'})`, async t => {
         const f = fixture(t), profiles = new ProfileService(f.configuration);

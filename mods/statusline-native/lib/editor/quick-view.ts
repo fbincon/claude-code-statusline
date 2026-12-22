@@ -5,6 +5,7 @@ import { clip, displayWidth } from '../unicode.ts';
 import type { Editor } from './draft.ts';
 import { semantic } from './history.ts';
 import { gradientName, GRADIENT_PRESETS } from './gradients.ts';
+import { iconModeLabel } from './forms.ts';
 import { wrapEditorLine, type EditorLine } from './hints.ts';
 import { differences, SECTIONS } from './import-differences.ts';
 import { targetLabel } from './profile-manager.ts';
@@ -79,21 +80,25 @@ export function quickAppearanceReview(q: QuickSetup, language: Language): string
   const details = [description(q, language)];
   if (d.use_colors && d.powerline_glyph === 'powerline' && appearanceControls(q.preset, d).includes('powerline_glyph'))
     details.push(t('quick.powerline.font', language));
+  if (d.formatting.icons !== 'legacy' || q.adjustments.icons !== undefined)
+    details.push(t('icons.summary', language, { value: iconModeLabel(d.formatting.icons, language) }));
   return details;
 }
 
 const fieldLabels = {
   theme: 'fields.global.theme.label', use_colors: 'settings.colors', palette: 'settings.palette',
   separator_style: 'settings.separator-style', powerline_glyph: 'quick.powerline.glyph', color_mode: 'quick.powerline.colors',
+  icons: 'fields.global.formatting.icons.label',
 };
 
 function appearanceMenu(quick: QuickSetup, language: Language): string[] {
   const d = quick.candidate.display;
   return appearanceControls(quick.preset, d).map(key => {
     if (!isAppearanceField(key)) return t(key === 'combine' ? 'quick.powerline.apply' : 'quick.' + key, language);
-    const value = key === 'color_mode' ? d.powerline.color_mode : d[key];
+    const value = key === 'color_mode' ? d.powerline.color_mode : key === 'icons' ? d.formatting.icons : d[key];
     const label = key === 'powerline_glyph' ? glyphLabel(d, language) :
-      t('values.' + (typeof value === 'boolean' ? value ? 'on' : 'off' : value), language);
+      key === 'icons' ? iconModeLabel(d.formatting.icons, language) :
+        t('values.' + (typeof value === 'boolean' ? value ? 'on' : 'off' : value), language);
     const manual = Object.hasOwn(quick.adjustments, key) ? ' · ' + t('quick.custom', language) : '';
     return t(fieldLabels[key], language) + ': ' + label + manual;
   });
@@ -110,6 +115,7 @@ function appearanceDetails(q: QuickSetup, language: Language): string[] {
     lines.push(t('quick.powerline.font', language), t('quick.powerline.fallback', language));
   }
   if (control === 'color_mode' && d.powerline.row_background_gradient) lines.push(t('quick.powerline.gradient', language));
+  if (control === 'icons') lines.push(t('icons.mode-help', language));
   return lines;
 }
 

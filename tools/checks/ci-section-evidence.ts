@@ -51,13 +51,24 @@ function captured(entries: Entries, path: string, pattern: RegExp): string {
     const matches = [...Buffer.from(bytes(entries, path)).toString('utf8').matchAll(pattern)];
     assert.equal(matches.length, 1, 'Expected unique literal in ' + path); return matches[0]![1]!;
 }
+export function sourceDisplaySchemas(entries: Entries): { schema: number; migrationSchema: number } {
+    const display = Buffer.from(bytes(entries, displayPath)).toString('utf8');
+    assert.equal([...display.matchAll(/\b(?:const|let|var)\s+SCHEMA_VERSION\b/gu)].length, 1, 'Expected unique readable display schema declaration');
+    const schema = Number(captured(entries, displayPath, /^export const SCHEMA_VERSION = (\d+);$/gmu));
+    assert(Number.isSafeInteger(schema) && schema >= 13, 'Invalid readable display schema');
+    if (!/\bLEGACY_DISPLAY_SCHEMA\b/u.test(display)) return { schema, migrationSchema: schema };
+    assert.equal([...display.matchAll(/\b(?:const|let|var)\s+LEGACY_DISPLAY_SCHEMA\b/gu)].length, 1, 'Expected unique legacy display schema declaration');
+    const migrationSchema = Number(captured(entries, displayPath, /^export const LEGACY_DISPLAY_SCHEMA = (\d+);$/gmu));
+    assert(Number.isSafeInteger(migrationSchema) && migrationSchema >= 13 && migrationSchema < schema, 'Invalid historical display migration schema');
+    return { schema, migrationSchema };
+}
 export function sourceContract(entries: Entries) {
     const version = captured(entries, releasePath, /^export const VERSION = '([0-9]+\.[0-9]+\.[0-9]+(?:-[\w.-]+)?)';$/gmu);
-    const schema = Number(captured(entries, displayPath, /^export const SCHEMA_VERSION = (\d+);$/gmu));
+    const schemas = sourceDisplaySchemas(entries);
     const languages: string[] = JSON.parse(captured(entries, languagePath, /^export const LANGUAGES = (\[.*\]) as const;$/gmu));
-    assert(Number.isSafeInteger(schema) && schema >= 13 && Array.isArray(languages) && languages.length > 0 &&
+    assert(Array.isArray(languages) && languages.length > 0 &&
         languages.every(name => typeof name === 'string' && name.length) && new Set(languages).size === languages.length);
-    return { version, schema, languages };
+    return { version, ...schemas, languages };
 }
 type Contract = ReturnType<typeof sourceContract>;
 const capacityCount = (languages: number) => 197 + 56 + 5 * languages;
@@ -83,7 +94,7 @@ function fullHistory(value: any, identity: PhysicalIdentity, source: Contract, p
         assert.equal(r.budget_ms, identity.host ? 1_200_000 : 900_000); assert.equal(r.status, 'pass');
         assert(Number.isFinite(r.elapsed_ms) && r.elapsed_ms >= 0 && r.elapsed_ms <= r.budget_ms);
     }
-    const schema = source.schema;
+    const schema = source.migrationSchema;
     assert.deepEqual(value.schema_migration, schema > 13 ? { from: 13, to: schema, old_version_refused: true, backup_restored: true } : null);
     timings(value.operation_timings, (identity.host ? 20 : 19) + (schema > 13 ? 3 : 0), true);
     required(value.editor_review, ['local_reads_no_network','metadata_unverified','verified_dry_run','rollback_review','restore_review','cancellation','configuration_unchanged','package_unchanged']);
@@ -131,7 +142,7 @@ function shortHistory(h: any, identity: PhysicalIdentity, source: Contract, agen
         assert.equal(row.exit_code, 0); assert.equal(row.package_version, current ? source.version : '3.8.0');
         assert.equal(row.backend_version, row.package_version); assert.equal(row.archive_sha256, current ? identity.tarball_sha256 : old380);
         assert.equal(row.entry, packageEntry); assert.equal(row.bound_entry, row.entry); assert.equal(row.bound_executable_sha256,identity.node_sha256);
-        assert.equal(row.display_schema, current ? source.schema : 13); assert.match(row.display_sha256, HASH);
+        assert.equal(row.display_schema, current ? source.migrationSchema : 13); assert.match(row.display_sha256, HASH);
         assert.match(row.profiles_sha256, HASH); assert.equal(row.profiles_sha256, before.profiles_sha256);
         assert.equal(row.third_party_keep, 'unchanged');
         const mods = identity.host ? officialModsForHost(identity.host, current && agentRows) : [];
@@ -139,9 +150,9 @@ function shortHistory(h: any, identity: PhysicalIdentity, source: Contract, agen
         assert(Number.isFinite(row.elapsed_ms) && row.elapsed_ms >= 0 && row.elapsed_ms <= 360_000);
     }
     assert.equal(rolledBack.display_sha256, before.display_sha256);
-    if (source.schema > 13) {
+    if (source.migrationSchema > 13) {
         assert.notEqual(upgraded.display_sha256, before.display_sha256);
-        assert.deepEqual(h.schema_restore, { from:13, to:source.schema, refusal_exit_code:2, refusal_reason:'configuration-schema',
+        assert.deepEqual(h.schema_restore, { from:13, to:source.migrationSchema, refusal_exit_code:2, refusal_reason:'configuration-schema',
             retained_version:source.version, restore_exit_code:0, display_sha256:before.display_sha256, profiles_sha256:before.profiles_sha256 });
     } else { assert.equal(h.schema_restore, null); assert.equal(upgraded.display_sha256, before.display_sha256); }
     const independentlyEnabled = identity.host && officialModsForHost(identity.host, agentRows).includes('statusline-agent-rows') ? ['statusline-agent-rows'] : [];

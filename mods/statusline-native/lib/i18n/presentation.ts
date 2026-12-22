@@ -32,7 +32,7 @@ export function preferenceLabel(preference: View['preferences'][number], languag
 }
 
 export { fieldMessage } from '../editor/forms.ts';
-import { fieldMessage, itemDecorationValue } from '../editor/forms.ts';
+import { fieldMessage, iconModeLabel, itemDecorationValue } from '../editor/forms.ts';
 import { settingGroupKey } from '../editor/settings.ts';
 import { hintLine } from '../editor/hints.ts';
 
@@ -77,6 +77,7 @@ export function settingPresentation(view: View, rows: SettingRow[]): SettingRow[
     else if (row.key === 'ui-language') {
       // All autonyms remain recognizable in either interface language.
     } else if (row.key === 'item:cost_rate_basis') value = t('cost_rate.basis.' + value, language);
+    else if (row.key === 'field:formatting.icons' || row.key === 'item:icons') value = iconModeLabel(value, language);
     else if (row.key === 'item:effort_fallback' && value === 'session') value = t('effort_fallback.session', language);
     else if (row.key === 'item:foreground_gradient' || row.key === 'item:background_gradient' || row.key === 'field:powerline.row_background_gradient')
       value = value === 'off' ? t('values.off', language) : t('gradients.preset.' + value, language, {}, value);

@@ -5,6 +5,7 @@ import {
     PROTOCOL_VERSION, type ApplyResult, type Draft, type Operation, type ProfileCollection, type ReadResult, type ResultFor,
 } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
+import { storageDisplay } from '@fbincon/statusline-core/config/display';
 import { sha256 } from '../../build/files.js';
 import { back, captureWhen, down, enter, pageDown, snapshot, type EditorJourney } from './terminal.js';
 import { dropBeforeApplyFile, dropApplyReplyFile } from './transport.js';
@@ -103,7 +104,7 @@ export async function saveReadbackJourney(j: EditorJourney, scenario: SaveReadba
     assert.deepEqual(opening.configuration.target, { kind: 'project', path: j.project });
     assert.equal(opening.configuration.profile_name, profile);
     assert(opening.installed);
-    assert.deepEqual(persistedDisplay(initial, profile), opening.draft.display);
+    assert.deepEqual(persistedDisplay(initial, profile), storageDisplay(opening.draft.display));
     assert(!opening.draft.display.instances.some(item => item.type_id === costRate), 'Start with an unconfigured type');
     if (j.external) j.resize(64, 18);
     await captureWhen(j, 'readback-initial-target', profile ?? tr('profiles.user'), tr('composition.configured_title'));
@@ -145,7 +146,7 @@ export async function saveReadbackJourney(j: EditorJourney, scenario: SaveReadba
     const afterApply = files(j.config);
     assert.equal(backups().length, initialBackups.length + writes.length);
     if (skipped) assert.deepEqual(afterApply, initial);
-    else assert.deepEqual(persistedDisplay(afterApply, profile), submitted.display);
+    else assert.deepEqual(persistedDisplay(afterApply, profile), storageDisplay(submitted.display));
     if (profile) assert.deepEqual(afterApply.display, initial.display);
     else assert.deepEqual(afterApply.profiles, initial.profiles);
     const concurrent = scenario === 'changed' || scenario === 'reordered' || scenario === 'rebound';
@@ -160,9 +161,9 @@ export async function saveReadbackJourney(j: EditorJourney, scenario: SaveReadba
     const beforeCheck = files(j.config);
     const checkBackups = backups();
     assert.equal(checkBackups.length, initialBackups.length + writes.length + Number(concurrent));
-    assert.deepEqual(persistedDisplay(beforeCheck, scenario === 'rebound' ? newProfile : profile), expected.display);
+    assert.deepEqual(persistedDisplay(beforeCheck, scenario === 'rebound' ? newProfile : profile), storageDisplay(expected.display));
     if (scenario === 'rebound') {
-        assert.deepEqual(persistedDisplay(beforeCheck, originalProfile), submitted.display);
+        assert.deepEqual(persistedDisplay(beforeCheck, originalProfile), storageDisplay(submitted.display));
         assert.deepEqual(beforeCheck.display, initial.display);
     }
 

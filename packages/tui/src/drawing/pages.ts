@@ -5,6 +5,7 @@ import { packageCanPause } from '@fbincon/statusline-core/editor/package-manager
 import { diagnosisPage } from '@fbincon/statusline-core/editor/diagnosis-view';
 import { compactLayoutField } from '@fbincon/statusline-core/editor/component-detail';
 import { colorsView } from '@fbincon/statusline-core/editor/color-manager';
+import { iconPickerView } from '@fbincon/statusline-core/editor/icon-picker';
 import { alignmentsView } from '@fbincon/statusline-core/editor/alignment-manager';
 import { groupsView } from '@fbincon/statusline-core/editor/group-manager';
 import { prependLine, sectionDivider, type EditorLine } from '@fbincon/statusline-core/editor/hints';
@@ -78,6 +79,10 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
                 canvas.content(panel, index, spans, row.selected);
             } else drawRow(row, index);
         });
+        return '';
+    }
+    if (e.iconPicker) {
+        iconPickerView(e, state.language, width, panel.innerHeight - 1).forEach(drawRow);
         return '';
     }
     if (e.alignmentManager) {

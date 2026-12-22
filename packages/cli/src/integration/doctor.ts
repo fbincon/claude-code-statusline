@@ -10,7 +10,7 @@ import { ConfigError, object } from '@fbincon/statusline-core/config/validation'
 import { safeInteger } from '@fbincon/statusline-core/json';
 import { supportedNode, NODE_RUNTIME_RANGE } from '@fbincon/statusline-core/node-runtime';
 import { readJson } from '@fbincon/statusline-core/json-read';
-import { CONFIG_FILENAME, SCHEMA_VERSION } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { FEATURE_FILENAME } from '@fbincon/statusline-core/config/backend-preferences';
 import { atLeast } from '../config/service.js';
 import { hostFromSettings } from '../config/host.js';
@@ -49,8 +49,14 @@ export function pathCollisions(context: InstallContext, environment: NodeJS.Proc
     catch { /* The path is still a collision even if unreadable. */ }
     return [{ level: 'WARN', message: `PATH selects another ${python ? 'Python/pipx ' : ''}entry: ${path}. Integration uses the explicit Node/JS binding. Keep the Python environment available for rollback.` }];
 }
-export function schemaDiagnostic(source: number, supported = SCHEMA_VERSION): Diagnostic {
-    return { level: source < supported ? 'WARN' : 'OK', message: text(source < supported ? 'doctor.doctor.display_config_schema_v_is_valid_and' : 'doctor.doctor.display_config_schema_v', { display_source_schema: source, SCHEMA_VERSION: supported }) };
+export function schemaDiagnostic(source: number, storedVersion: number): Diagnostic {
+    const needsMigration = source < storedVersion;
+    return {
+        level: needsMigration ? 'WARN' : 'OK',
+        message: text(needsMigration ? 'doctor.doctor.display_config_schema_v_is_valid_and' : 'doctor.doctor.display_config_schema_v', {
+            display_source_schema: source, SCHEMA_VERSION: needsMigration ? storedVersion : source,
+        }),
+    };
 }
 export function doctor(context: InstallContext, findLauncher = chooseLauncher): Diagnostic[] {
     const { configDir, launch, version, io } = context, rows: Diagnostic[] = [];
@@ -116,7 +122,7 @@ export function doctor(context: InstallContext, findLauncher = chooseLauncher): 
             add('OK', 'doctor.doctor.display_config_built_in_defaults');
         else {
             const schema = safeInteger((readJson(decodeUtf8(raw)) as Record<string, unknown>).schema_version);
-            rows.push(schemaDiagnostic(schema));
+            rows.push(schemaDiagnostic(schema, storageDisplay(display).schema_version));
         }
         agentRowDiagnostics(context, settings, display, rows);
     });

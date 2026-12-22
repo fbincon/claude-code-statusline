@@ -259,6 +259,45 @@ test('Native catalog search and an undersized pane do not activate a component',
   expect(e.history.undo).toHaveLength(1);
 });
 
+test('Native icon choices stay unchanged while the pane is undersized', () => {
+  for (const [columns, rows, cancel] of [
+    [31, 12, { key: 'escape' }],
+    [32, 11, { key: 'g', ctrl: true }],
+  ] as const) {
+    const state = view(), e = state.editor!;
+    const before = JSON.stringify(e.draft);
+    handleKey(state, { key: 'e', ctrl: true }, 32, 12);
+    e.setting = 'choose-icon';
+    const highlight = () => {
+      handleKey(state, { key: 'return' }, 32, 12);
+      handleKey(state, { key: 'down' }, 32, 12);
+      const { cursor, values } = e.iconPicker!;
+      expect(values[cursor]).toBe('🤖');
+      return cursor;
+    };
+    const cursor = highlight();
+
+    for (const key of ['down', 'home', 'end', 'pagedown', 'return']) {
+      expect(handleKey(state, { key }, columns, rows)).toBeNull();
+      expect(e.iconPicker?.cursor).toBe(cursor);
+      expect(state.input).toBeNull();
+      expect(JSON.stringify(e.draft)).toBe(before);
+      expect(e.history.undo).toHaveLength(0);
+    }
+    expect(handleKey(state, { key: 'q' }, columns, rows)).toBe('close');
+    expect(handleKey(state, cancel, columns, rows)).toBeNull();
+    expect(e.iconPicker).toBeNull();
+    expect(e.setting).toBe('choose-icon');
+    expect(JSON.stringify(e.draft)).toBe(before);
+
+    highlight();
+    handleKey(state, { key: 'return' }, columns, rows);
+    handleKey(state, { key: 'return' }, 32, 12);
+    expect(e.instance('main', 'model-with-effort')?.options.icon).toBe('🤖');
+    expect(e.history.undo).toHaveLength(1);
+  }
+});
+
 test('Native search cancellation restores both the query and the prior selected instance', () => {
   const state = view({
     ...BASE, display: { ...BASE.display, instances: [...BASE.display.instances, component('model')] },

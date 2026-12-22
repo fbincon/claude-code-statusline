@@ -3,7 +3,7 @@ import type { Draft } from '../contracts/ui.js';
 import { decode } from '../json.js';
 import { pythonJson } from '../json-text.js';
 import { object, fail } from './validation.js';
-import { isSchema } from './display.js';
+import { isSchema, storageDisplay } from './display.js';
 import { validateDraft } from './draft.js';
 
 export const FORMAT = 'claude-code-statusline';
@@ -21,5 +21,7 @@ export function importText(raw: string, current: Draft): Draft {
 }
 
 export function exportText(draft: Draft): string {
-  return pythonJson({ format: FORMAT, version: VERSION, draft: { ...validateDraft(draft, true), display: unboundDisplay(draft.display) } }, { ensureAscii: false, indent: 2 }) + '\n';
+  const parsed = validateDraft(draft, true);
+  const display = storageDisplay(unboundDisplay(parsed.display));
+  return pythonJson({ format: FORMAT, version: VERSION, draft: { ...parsed, display } }, { ensureAscii: false, indent: 2 }) + '\n';
 }

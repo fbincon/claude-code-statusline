@@ -24,7 +24,7 @@ The editor header identifies the target for Save. See [editing targets, default 
 
 In `/statusline-configure-native` or `claude-statusline configure`, open Settings and choose **Built-in presets · Quick setup**. The default shortcut is **Ctrl+P**. Use Up/Down to browse schemes and Left/Right to jump between groups. The highlighted scheme loads a read-only sample. Tab switches between main and subagent rows, and PgUp/PgDn scrolls the details. Use the displayed shortcuts for sample scenario, width and row navigation (Ctrl+V, Ctrl+W and Ctrl+N by default).
 
-While browsing, use the keys shown in the footer. By default, **C** compares the candidate with the draft you brought in. Press it again or press Enter to return to the candidate. **A** opens **Appearance**. Use Left/Right to adjust the theme, color switch, palette or separator. Choose **Back to presets** when you finish. Manual adjustments follow you as you switch schemes during this visit. **Reset appearance** clears those adjustments and restores each scheme's own values. A theme change also updates an enabled built-in Powerline row gradient. See [continuous row backgrounds](APPEARANCE.md#continuous-row-backgrounds).
+While browsing, use the keys shown in the footer. By default, **C** compares the candidate with the draft you brought in. Press it again or press Enter to return to the candidate. **A** opens **Appearance**. Use Left/Right to adjust the theme, colors, palette, separator or icon style. Choose **Back to presets** when you finish. Manual adjustments follow you as you switch schemes during this visit. **Reset appearance** clears those adjustments and restores each scheme's opening values. A theme change also updates an enabled built-in Powerline row gradient. [Component icons](APPEARANCE.md#component-icons) · [Continuous row backgrounds](APPEARANCE.md#continuous-row-backgrounds)
 
 Press Enter on the candidate to **Review changes**. The review identifies the display target, any prior unsaved edits and settings that the candidate replaces. With Save selected, scroll the details to see affected projects and any pending changes to shared host settings that Save will also apply.
 
@@ -104,7 +104,7 @@ claude-statusline config profile activate daily-development
 claude-statusline config profile export daily-development my-scheme.json
 ```
 
-The current generated files use the current single-profile format and display schema; see [protocol and schema versions](reference/cli.md#protocol-and-schema-versions). They contain no project bindings, collection switches, host preferences or external-capability grants. Import saves a named profile; activation and project binding remain explicit. Older captured scheme files retain their original format and artifact identities in the [setup gallery](images/setup-appearance/README.md) and [adaptive-scenario gallery](images/adaptive-row-scenarios/README.md).
+The generated files use the single-profile format and the display schema required by their saved settings. They contain no project bindings, collection switches, host preferences or external-capability grants. Import saves a named Profile, and you can activate or bind it separately. Older captured scheme files retain their original formats and artifact identities. [Protocol and schema versions](reference/cli.md#protocol-and-schema-versions) · [Setup gallery](images/setup-appearance/README.md) · [Adaptive-scenario gallery](images/adaptive-row-scenarios/README.md)
 
 ## Related guides
 

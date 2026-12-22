@@ -22,7 +22,7 @@ test('schema 8 migrates in memory to strict schema 9 with legacy appearance defa
     const legacy = { ...old, subagents: oldAgents, schema_version: 8 }, original = JSON.stringify(legacy);
     const current = validateDisplay(legacy);
     assert.deepEqual(current.powerline, DEFAULT_POWERLINE);
-    assert.equal(current.schema_version, 17);
+    assert.equal(current.schema_version, 18);
     assert.equal(JSON.stringify(legacy), original);
     assert(isDraft({ display: current, host: DEFAULT_HOST }));
     for (const invalid of [{ ...current.powerline, padding: 'center' }, { ...current.powerline, arbitrary: 'x' }, { ...current.powerline, start_cap: 1 }]) {
@@ -137,7 +137,8 @@ test('setup cancels drafts, defaults existing users to keep, and blocks unavaila
     eligible.key('return'); eligible.key('return');
     assert.equal(eligible.key('return'), 'integrate');
     assert.equal(state.key('escape'),'cancel'); assert.equal(JSON.stringify(facts.draft),original);
-    const fresh = new SetupState({ ...facts, hasDisplay: false }, 'en');
+    const fresh = new SetupState({ ...facts, hasDisplay: false, initialIcons: 'featured' }, 'en');
+    const firstOpening = JSON.stringify(fresh.candidate);
     const load = () => fresh.receive({ ...facts.draft!,
         display: applyPreset(fresh.quick!.base.display, fresh.quick!.preset, () => 'unused') });
     fresh.key('return');
@@ -156,7 +157,7 @@ test('setup cancels drafts, defaults existing users to keep, and blocks unavaila
     load();
     assert.equal(fresh.quick!.candidate.display.theme, theme);
     const candidate = fresh.quick!.candidate;
-    assert.equal(JSON.stringify(fresh.candidate), original);
+    assert.equal(JSON.stringify(fresh.candidate), firstOpening);
     assert.equal(fresh.key('return'), null);
     assert.equal(fresh.phase, 'review');
     assert.deepEqual(fresh.candidate, candidate);
@@ -168,6 +169,6 @@ test('setup cancels drafts, defaults existing users to keep, and blocks unavaila
     fresh.key('backspace');
     assert.equal(fresh.phase, 'choice');
     assert.equal(fresh.key('escape'), 'cancel');
-    assert.equal(JSON.stringify(fresh.candidate), original);
+    assert.equal(JSON.stringify(fresh.candidate), firstOpening);
     assert.equal(JSON.stringify(facts.draft), original);
 });
