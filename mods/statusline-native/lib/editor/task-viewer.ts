@@ -284,6 +284,14 @@ function selectedIndex(view: TaskViewer, rows: TaskRow[]): number {
     return 0;
 }
 
+/** Keep movement in a batch identical to moving one key per redraw. */
+function selectTaskRow(view: TaskViewer, target: number): void {
+    const index = Math.max(0, Math.min(target, view.rows.length - 1));
+    view.selected = view.rows[index]?.key ?? '';
+    view.scroll = Math.max(0, Math.min(view.scroll, index, view.rows.length - view.capacity));
+    if (index >= view.scroll + view.capacity) view.scroll = index - view.capacity + 1;
+}
+
 /** A Native pane carries its compact identity in the title, outside this area. */
 export function taskViewerView(view: TaskViewer, width: number, height: number, native = false): TaskRow[] {
     width = Math.max(1, width);
@@ -295,11 +303,9 @@ export function taskViewerView(view: TaskViewer, width: number, height: number, 
     const rows = taskViewerRows(view, mark ? width - 2 : width);
     const header = taskHeader(view, width, height, native);
     const index = selectedIndex(view, rows);
-    view.selected = rows[index]?.key ?? '';
     view.rows = rows;
     view.capacity = height - header.length;
-    view.scroll = Math.max(0, Math.min(view.scroll, index, rows.length - view.capacity));
-    if (index >= view.scroll + view.capacity) view.scroll = index - view.capacity + 1;
+    selectTaskRow(view, index);
     const body = rows.slice(view.scroll, view.scroll + view.capacity).map(row => {
         const selected = row.key === view.selected;
         if (height === 1 && view.error) {
@@ -441,7 +447,7 @@ function moveTask(view: TaskViewer, key: string): void {
         if (!folded && key !== 'right') view.collapsed.push(row.agent);
         else if (folded && key !== 'left') view.collapsed = view.collapsed.filter(id => id !== row.agent);
     }
-    view.selected = rows[Math.max(0, Math.min(index, rows.length - 1))]!.key;
+    selectTaskRow(view, index);
 }
 
 export function taskViewerKey(view: TaskViewer, event: TextKey, shortcuts?: EditorShortcuts): 'read' | 'close' | null {

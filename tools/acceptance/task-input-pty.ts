@@ -229,6 +229,7 @@ export async function taskInputJourney(config: string, terminal: TaskTerminal, c
     await key('/', 'request the search field with a pending conversation draft');
     await until(screen => screen.includes('Click the field') && !screen.includes(field), 'refused field focus is visible');
     assert.equal(composer(), retained);
+    assert(read().includes(child) && !read().includes('xxxxxxxx'), 'Reopening search restored a cancelled host input');
     await key('\x18', 'begin host focus chord');
     await key('\t', 'grant focus to the search field');
     await until(screen => screen.includes(field), 'field focus granted without losing the conversation draft');

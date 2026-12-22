@@ -33,6 +33,8 @@ Command descriptions and initial titles use the loaded interface language. The v
 
 The overview starts with the status, followed by timing, checklist progress and the agent tree. In **Settings → Task details**, the footer shows the active bindings. Use Tab when the terminal footer offers more shortcuts. Use M to cycle through native control groups. A narrow pane may show symbols in place of some button labels.
 
+The task can finish even if one of its agents fails. The first row shows the task result. The agent heading counts failures separately. To inspect a failure, select the agent with P/N in the native controls or ↑/↓ in the terminal, then press E. Press E again to return to that agent. Long IDs are shortened in the overview. The sources page shows the full values.
+
 | Action | Native pane controls | Native report body / terminal default |
 | --- | --- | --- |
 | Search agent names or IDs | G | `/` |

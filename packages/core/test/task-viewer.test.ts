@@ -439,6 +439,24 @@ test('batched filter, search, navigation and source actions use the current sele
     assert.equal(view.sourceAgent, null);
 });
 
+test('rapid movement through a two-row report cannot jump over unseen lines to an agent', () => {
+    const navigate = (redraw: boolean) => {
+        const view = taskViewer('session');
+        const data = report();
+        receiveTask(view, { ...data, evidence: [...data.evidence, {
+            ...data.evidence[0]!, source: 'native_task_timing', status: 'wait_coverage_missing',
+        }] });
+        taskViewerView(view, 80, 2, true);
+        for (const key of ['down', 'down', 'e']) {
+            taskViewerKey(view, { key });
+            if (redraw) taskViewerView(view, 80, 2, true);
+        }
+        return { position: view.overview, agent: view.sourceAgent };
+    };
+    assert.deepEqual(navigate(false), navigate(true));
+    assert.equal(navigate(false).agent, null);
+});
+
 test('short IDs stay intact in a docked title and durations carry tenths into minutes and hours', () => {
     const session = 'audit-task-records';
     const view = taskViewer(session);

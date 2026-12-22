@@ -41,7 +41,10 @@ function controlsWidth(controls: readonly TaskControl[]): number {
 
 function fitControls(controls: readonly TaskControl[], width: number): TaskControl[] {
   const fitted = controls.slice();
-  for (let index = 0; index < fitted.length && controlsWidth(fitted) > width; index++) {
+  // The close symbol is familiar. Keep the More label for as long as possible.
+  const order = [fitted.length - 1, ...fitted.slice(0, -1).map((_, index) => index)];
+  for (const index of order) {
+    if (controlsWidth(fitted) <= width) break;
     const control = fitted[index]!;
     const symbolWidth = displayWidth(control.symbol);
     if (symbolWidth < control.width) fitted[index] = { ...control, label: control.symbol, width: symbolWidth };
@@ -64,25 +67,29 @@ function taskControlPages(language: Language, width: number, state: TaskControlS
   const more = translated('more', 'm', 'task.controls.more', '≡');
   const back = translated('more', 'm', 'task.controls.back', '←');
   const close = translated('close', 'q', 'task.close', '×');
-  const primaryEnd = fitControls([refresh, more, close], width);
-  const primary: TaskControl[] = [];
-  const overflow: TaskControl[] = [];
   const search = translated('search', 'g', 'task.controls.search', '⌕');
-  const preferSearch = state.hasAgents || state.filtered;
-  const common = [
-    ...(preferSearch ? [[search]] : []),
-    [translated('identity', 's', 'task.controls.identity', 'ID')],
-    [translated('pause', 'u', state.paused ? 'ui.refresh.resume' : 'ui.refresh.pause', state.paused ? '▷' : 'Ⅱ',
-      state.paused ? 'ui.refresh.pause' : 'ui.refresh.resume')],
-    [translated('evidence', 'e', state.evidence ? 'task.controls.back' : 'task.controls.evidence', state.evidence ? '←' : '≣',
-      state.evidence ? 'task.controls.evidence' : 'task.controls.back')],
-    [previous, next],
-  ];
+  const identity = translated('identity', 's', 'task.controls.identity', 'ID');
+  const pause = translated('pause', 'u', state.paused ? 'ui.refresh.resume' : 'ui.refresh.pause', state.paused ? '▷' : 'Ⅱ',
+    state.paused ? 'ui.refresh.pause' : 'ui.refresh.resume');
+  const evidence = translated('evidence', 'e', state.evidence ? 'task.controls.back' : 'task.controls.evidence', state.evidence ? '←' : '≣',
+    state.evidence ? 'task.controls.evidence' : 'task.controls.back');
+
+  // Browsing to a child and opening or closing its sources should not need a
+  // trip through More. An empty report starts with the task picker instead.
+  const agents = state.hasAgents || state.filtered;
+  const essential = agents ? [previous, next, evidence] : [identity];
+  const withRefresh = fitControls([...essential, refresh, more, close], width);
+  const canRefresh = controlsWidth(withRefresh) <= width;
+  const first = canRefresh ? withRefresh : fitControls([...essential, more, close], width);
+  const primary = first.slice(0, essential.length);
+  const primaryEnd = first.slice(essential.length);
+  const overflow: TaskControl[] = canRefresh ? [] : [refresh];
+  const common = agents ? [[search], [pause], [identity]] : [[pause], [evidence], [previous, next]];
   for (const group of common) {
     if (controlsWidth([...primary, ...group, ...primaryEnd]) <= width) primary.push(...group);
     else overflow.push(...group);
   }
-  if (!preferSearch) overflow.push(search);
+  if (!agents) overflow.push(search);
   overflow.push(translated('filter', 'f', 'task.controls.filter', '▽'));
   if (state.filtered) overflow.push(translated('clear', 'c', 'task.controls.clear', '⊘'));
   if (state.fold) overflow.push(translated('fold', 'z', 'task.controls.' + state.fold, state.fold === 'fold' ? '▸' : '▾',

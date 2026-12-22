@@ -114545,6 +114545,120 @@
       },
       "review": "Checked the label for the resolved task ID shown alongside an explicitly requested alias on the source page.",
       "validated_inputs_sha256": "6f58d2eaa57a943eec4002e7f4fd85c10a7fa573db9da048c5c91dbe85db2f7e"
+    },
+    "d422610900561a8f58ca841a58f9dbfbcb259d515fe8092f2ff472abae04c0d0": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "zh-CN": {
+          "task.viewer.prompt_help": {
+            "source": "4a084815a675a67a9aee1610faaed52023bc9cfc2f890e32aa502082178a6f75",
+            "translation": "6b8b0a0254c62fc650449e17e639cc904ee01e9b06ecbd8e05238b3915f8c2d1"
+          }
+        },
+        "zh-HK": {
+          "task.viewer.prompt_help": {
+            "source": "4a084815a675a67a9aee1610faaed52023bc9cfc2f890e32aa502082178a6f75",
+            "translation": "21eb242496afb7924248efef292975d83869ac71ae613104d9af3d95d1847361"
+          }
+        },
+        "zh-TW": {
+          "task.viewer.prompt_help": {
+            "source": "4a084815a675a67a9aee1610faaed52023bc9cfc2f890e32aa502082178a6f75",
+            "translation": "a935cf3edfd5a58d9202cd86d047af9fc11bc2fff024c7c1bb8c900328a393b9"
+          }
+        }
+      },
+      "review": "Verified that all three localized task ID hints fit one line of a 64-column Settings form and retain the difference between following and pinning.",
+      "validated_inputs_sha256": "039e09e94753beb5ad3ec2b8795081074abb1f68d310051a62ae92758f67b5e6"
+    },
+    "bf0234e9667147dcf4d3003bec8ccc27a91a5f5ffde9290e4cb90cb29fab12fe": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "zh-CN": {
+          "shortcuts.action.task-evidence": {
+            "source": "fb630c2eeb063b9ab9c312496074b20a6898d5ca4c41aac5c12944666f7798f0",
+            "translation": "3fcf3138d13d996cf88346ff2b6d02d8aec69cc6e3f40eeaade406adea13d3ca"
+          },
+          "shortcuts.action.task-filter": {
+            "source": "ad0c3bdde376f1318fa44372a4bfae978742b7119f40e4dd2a716dcd13ff542a",
+            "translation": "ea43ff7bd34aabf42fd30a28484f65bae1c235bb7f645c70435021505ca0f8df"
+          },
+          "shortcuts.action.task-identity": {
+            "source": "a588b7dae71b9f1e780b7bab3ff5466db6301a2e2c9324de25ce7f0d5ae3df5f",
+            "translation": "8ca62b571eeac979b5e2ff0d6c6e876ed08b6dd60a026ca1d9543000bd0d4c62"
+          },
+          "shortcuts.action.task-search": {
+            "source": "ebce1193ec3bc0c455bfcca4606adabfab3748cf2ce24dfe160872688f437f78",
+            "translation": "c068e016efd64a5f97351f066f4cf8b9ea1faff5d8d50d3fbdfe7e66938abde7"
+          }
+        },
+        "zh-HK": {
+          "shortcuts.action.task-evidence": {
+            "source": "fb630c2eeb063b9ab9c312496074b20a6898d5ca4c41aac5c12944666f7798f0",
+            "translation": "0e1901d403053d190b17fc4ba70abba53f22ec02541c595e28460265334c3f36"
+          },
+          "shortcuts.action.task-filter": {
+            "source": "ad0c3bdde376f1318fa44372a4bfae978742b7119f40e4dd2a716dcd13ff542a",
+            "translation": "66bc1b2f267c6746dc63e71d8358aa52bc27227c44b3c475f9195615f9e2d2ce"
+          },
+          "shortcuts.action.task-identity": {
+            "source": "a588b7dae71b9f1e780b7bab3ff5466db6301a2e2c9324de25ce7f0d5ae3df5f",
+            "translation": "794afd4c791ea6fa04610e8500794c16f89d6c2a816ede9b671d7eb7402d8778"
+          },
+          "shortcuts.action.task-search": {
+            "source": "ebce1193ec3bc0c455bfcca4606adabfab3748cf2ce24dfe160872688f437f78",
+            "translation": "6ae7893dca1654d1f0f49ecf580d128b1aa683c72fe83316eacc62533a634e9c"
+          }
+        },
+        "zh-TW": {
+          "shortcuts.action.task-evidence": {
+            "source": "fb630c2eeb063b9ab9c312496074b20a6898d5ca4c41aac5c12944666f7798f0",
+            "translation": "d37e18665da274e5888af4591442b242b416a070f59b3f4bdf2c54577904cbb8"
+          },
+          "shortcuts.action.task-filter": {
+            "source": "ad0c3bdde376f1318fa44372a4bfae978742b7119f40e4dd2a716dcd13ff542a",
+            "translation": "66bc1b2f267c6746dc63e71d8358aa52bc27227c44b3c475f9195615f9e2d2ce"
+          },
+          "shortcuts.action.task-identity": {
+            "source": "a588b7dae71b9f1e780b7bab3ff5466db6301a2e2c9324de25ce7f0d5ae3df5f",
+            "translation": "794afd4c791ea6fa04610e8500794c16f89d6c2a816ede9b671d7eb7402d8778"
+          },
+          "shortcuts.action.task-search": {
+            "source": "ebce1193ec3bc0c455bfcca4606adabfab3748cf2ce24dfe160872688f437f78",
+            "translation": "6ae7893dca1654d1f0f49ecf580d128b1aa683c72fe83316eacc62533a634e9c"
+          }
+        }
+      },
+      "review": "Aligned the four task shortcuts with each regional Chinese footer so a 32-column key list can show the full action and effective key together.",
+      "validated_inputs_sha256": "1c407ed6534549633ca8553be32bca2793e460546d07a3a31307f874f0bb6562"
     }
   }
 }

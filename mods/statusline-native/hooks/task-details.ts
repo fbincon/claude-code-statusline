@@ -59,6 +59,7 @@ export interface TaskPaneState extends TaskViewer {
   ack: number;
   frameGeneration: number;
   form: number;
+  fieldErrors: Partial<Record<TaskField, NonNullable<TaskViewer['inputError']>>>;
   fromClient: boolean;
   focusDenied: boolean;
   readingSize: { width: number; height: number };
@@ -78,7 +79,7 @@ export interface TaskPaneState extends TaskViewer {
 export function taskPaneState(): TaskPaneState {
   return {
     ...taskViewer(), input: null, closed: true, paused: false, owned: false, epoch: 0, ack: 0,
-    frameGeneration: 0, form: 0, fromClient: false, focusDenied: false,
+    frameGeneration: 0, form: 0, fieldErrors: {}, fromClient: false, focusDenied: false,
     readingSize: { width: 88, height: 24 }, controlsPage: 0, clientFault: false,
     chain: Promise.resolve(), projection: null, timer: null, closing: null, reading: null, queuedRead: null,
     refreshGeneration: 0, refreshSoon: false, retryDelay: 0, hostAgents: null,
@@ -423,7 +424,11 @@ const fieldInfo = {
   search: { label: 'task.controls.search_agents', buffer: 'searchInput' },
 } as const;
 const taskAliases = new Map([['g', '/'], ['n', 'down'], ['p', 'up'], ['z', 'enter']]);
-function fieldKey(field: TaskField) { return 'task-field-' + field; }
+// A terminal Input keeps a local buffer by key. Reusing that key on the
+// next form can resurrect a cancelled edit, including a rejected paste.
+function fieldKey(state: TaskPaneState, field: TaskField) {
+  return 'task-field-' + field + '-' + state.epoch + '-' + state.form;
+}
 async function focusTaskField($: EngineInterface, state: TaskPaneState, key: string) {
   const epoch = state.epoch, form = state.form;
   // The host can wait for the next drawing from an action, never from the
@@ -456,6 +461,7 @@ async function handleTaskKey($: EngineInterface, options: PluginOptions, state: 
   const clearedFilter = wasFiltered && !state.query && !state.status;
   if (changed) {
     state.form++;
+    state.fieldErrors = {};
     state.fromClient = !!state.input && fromClient;
     state.focusDenied = false;
   }
@@ -471,7 +477,7 @@ async function handleTaskKey($: EngineInterface, options: PluginOptions, state: 
     if (generation !== state.generation || state.closed) return;
   }
   if (changed || clearedFilter && !fromClient)
-    await focusTaskField($, state, state.input ? fieldKey(state.input) : taskPaneReadingFocus(state));
+    await focusTaskField($, state, state.input ? fieldKey(state, state.input) : taskPaneReadingFocus(state));
   followTask($, options, state);
   if (read && !fromClient) await read;
 }
@@ -518,7 +524,7 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
     const epoch=state.epoch, form=state.form;
     const result=await next(e);
     if (!result.deny && state.input && state.focusDenied && epoch===state.epoch && form===state.form &&
-        e.element?.startsWith('task-field-')) {
+        (Object.keys(fieldInfo) as TaskField[]).some(field => e.element === fieldKey(state, field))) {
       state.focusDenied=false;
       $.ui.invalidate('ui.render');
     }
@@ -610,24 +616,51 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
       const fields: TaskField[] = state.input === 'search' ? ['search'] : ['session','prompt'];
       if (height < fields.length + 1) return fallback();
       state.readingSize = { width, height };
-      const inputs=fields.map(field=>{
-        const replace=(value:string)=>{
-          if(!active() || !state.input)return false;
-          const wasDenied=state.focusDenied, previousError=state.inputError;
-          state.focusDenied=false;
-          const ok=replaceTaskField(state,field,value);
-          if(previousError!==state.inputError || wasDenied)$.ui.invalidate('ui.render');
-          return ok;
+      const inputs = fields.map(field => {
+        const replace = (value: string) => {
+          if (!active() || !state.input) return false;
+          const wasDenied = state.focusDenied, previousError = state.inputError;
+          state.focusDenied = false;
+          const ok = replaceTaskField(state, field, value);
+          if (!ok && state.inputError) state.fieldErrors[field] = state.inputError;
+          else delete state.fieldErrors[field];
+          // Confirming the other field must not read with an older valid ID.
+          state.inputError = state.fieldErrors[field] ?? Object.values(state.fieldErrors)[0] ?? null;
+          if (previousError !== state.inputError || wasDenied) $.ui.invalidate('ui.render');
+          return ok && !state.inputError;
         };
-        return Input({key:fieldKey(field),label:tr(fieldInfo[field].label),value:state[fieldInfo[field].buffer].value,
-          ...(field===state.input?{autoFocus:true}:{}),submitLabel:tr(field === 'search' ? 'ui.hints.accept' : 'ui.refresh.read_now'),onInput:(value)=>{replace(value);},
-          onSubmit:async(value)=>{if(replace(value))await handleTaskKey($,options,state,{key:'return'});}});
+        return Input({
+          key: fieldKey(state, field), label: tr(fieldInfo[field].label), value: state[fieldInfo[field].buffer].value,
+          ...(field === 'prompt' ? { placeholder: tr('task.viewer.current') } : {}),
+          ...(field === state.input ? { autoFocus: true } : {}),
+          submitLabel: tr(field === 'search' ? 'ui.hints.accept' : 'task.controls.read_report'),
+          onInput: value => { replace(value); },
+          onSubmit: async value => {
+            if (replace(value)) await handleTaskKey($, options, state, { key: 'return' });
+            else if (active()) {
+              const invalid = fields.find(id => state.fieldErrors[id]);
+              if (invalid && invalid !== field) await focusTaskField($, state, fieldKey(state, invalid));
+            }
+          },
+        });
       });
-      const cancel=Button({...recoveryButton,key:'task-cancel',label:tr('profiles.cancel'),onPress:()=>active()&&handleTaskKey($,options,state,{key:'g',ctrl:true})});
       const note=needsFocus?tr('task.controls.focus_field'):tr('task.controls.field_help');
       const error = state.inputError ? renderMessage(state.inputError, state.language) : '';
       const banner = error || note;
       const extra = height - fields.length - 1;
+      // If the pane shrinks to the fields and a single action row, keep a
+      // rejected value visible alongside Cancel without losing either field.
+      const inlineError = !extra && !!error;
+      const cancelLabel = inlineError && displayWidth(error + tr('profiles.cancel')) + 1 > width
+        ? '×' : tr('profiles.cancel');
+      const cancel = Button({
+        ...recoveryButton, key: 'task-cancel', label: cancelLabel, ...(inlineError ? { plain: true } : {}),
+        onPress: () => active() && handleTaskKey($, options, state, { key: 'g', ctrl: true }),
+      });
+      const actions = inlineError ? Box({ flexDirection: 'row', columnGap: 1, children: [
+        cancel, Text({ ...styles.error, wrap: 'truncate',
+          children: [taskNotice(error, Math.max(1, width - displayWidth(cancelLabel) - 1))] }),
+      ] }) : cancel;
       let instructions = error
         ? Text({...styles.error,wrap:'truncate',children:[taskNotice(error,width)]})
         : textLine(note,width);
@@ -647,7 +680,7 @@ export function registerTaskDetails(on: On, options: PluginOptions, state: TaskP
         ...(state.input !== 'search' ? taskIdentityHelp(state.language, width) : []),
       ].slice(0, Math.max(0, extra - 2));
       const pane = Box({width,flexDirection:'column',children:[
-        ...(extra >= 2 ? [title()] : []), ...(extra >= 1 ? [instructions] : []), ...inputs, cancel,
+        ...(extra >= 2 ? [title()] : []), ...(extra >= 1 ? [instructions] : []), ...inputs, actions,
         ...formHelp.map(value => textLine(value, width)),
       ]});
       return withinBudget(pane) ? pane : fallback();
