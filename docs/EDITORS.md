@@ -230,7 +230,9 @@ Scroll with the arrow keys or Page Up/Down. Home and End jump to the beginning a
 
 ## Formats and layouts
 
-On Main/Subagents, select a component and press **Ctrl+E** to open its format. On **Label preset** or **Icon preset**, press **←/→** or **Enter** to cycle the built-in options. On **Custom label** or **Custom icon**, press **Enter** to edit and again to accept. A custom value takes priority over its preset. Enter `inherit` to follow the preset, or clear the field and confirm to hide the label or icon. Unicode and ASCII icon presets use built-in characters.
+On Main or Subagents, select a component and press **Ctrl+E** to open its format. On **Label preset** or **Icon preset**, press **←/→** or **Enter** to cycle the built-in styles or inherit the global setting. On **Custom label** or **Custom icon**, press **Enter** to edit and again to accept. Enter `inherit` to clear the override, or clear the text and confirm to hide the label or icon. Fixed text takes priority over the style.
+
+For components with candidates, open **Choose icon** with Enter. Use Up/Down to preview choices such as `🤖`, `🧠` and `✦` for **Model and effort**. Enter puts the selected glyph, inheritance or hidden state into the draft. Choose **Enter a custom icon** to type your own. Ctrl+G returns to item details without applying the highlighted choice. The terminal editor also supports Esc. Use the editor's Save key to write the draft. [Icon styles and overrides](APPEARANCE.md#component-icons)
 
 Use **Ctrl+G** to return. **Enter** also opens or accepts integer input for fields such as maximum width. Enter `none` to clear an optional width or limit. When a name or value is clipped, follow the details key on that page to read it in full. Check the instance position and enabled state when similar names share a prefix.
 

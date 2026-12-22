@@ -1,6 +1,6 @@
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
-import { PROTOCOL_VERSION, OPERATIONS, type PreviewResult } from '@fbincon/statusline-core/contracts/ui';
-import { regionalLanguageDifference } from '../compare.js';
+import { FORMAT_CHOICES, PROTOCOL_VERSION, OPERATIONS, type PreviewResult } from '@fbincon/statusline-core/contracts/ui';
+import { iconModeDifference, regionalLanguageDifference } from '../compare.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compare } from '../compare.js';
@@ -137,4 +137,14 @@ test('runtime v3 changes only the fallback envelope version for malformed frozen
   assert(runtimeProtocolDifference('runtime-invalid', '/value/0/stdout', before, after));
   assert(!runtimeProtocolDifference('runtime-v2-dedup-order', '/value/0/stdout', before, after));
   assert(!runtimeProtocolDifference('runtime-invalid', '/value/0/stdout', before, after.replace('invalid', 'changed')));
+});
+
+test('icon modes extend only the exact frozen describe choice lists', () => {
+  const before = ['legacy', 'unicode', 'ascii', 'off'], after = [...FORMAT_CHOICES.icons];
+  const path = '/value/response/result/formatting_options/icons';
+  assert(iconModeDifference('ui-describe', path, before, after));
+  assert(!iconModeDifference('ui-describe', path, before, [...after, 'unknown']));
+  assert(!iconModeDifference('ui-describe', path, before.slice(1), after));
+  assert(!iconModeDifference('ui-read', path, before, after));
+  assert(!iconModeDifference('ui-describe', path.replace('/icons', '/labels'), before, after));
 });

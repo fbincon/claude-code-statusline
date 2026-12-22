@@ -13,6 +13,7 @@ import { automaticRowBoundary, itemDecorationKind } from '../../lib/editor/forms
 import { groupControls } from '../../lib/editor/group-manager.ts';
 import { alignmentControls } from '../../lib/editor/alignment-manager.ts';
 import { colorControls } from '../../lib/editor/color-manager.ts';
+import { CHOOSE_ICON } from '../../lib/editor/icon-picker.ts';
 import { inspectItemKey } from '../../lib/editor/component-detail.ts';
 import { packageCanPause, packageControls } from '../../lib/editor/package-manager.ts';
 import { packageView } from '../../lib/editor/package-view.ts';
@@ -96,6 +97,12 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
           { key: '↑↓', label: 'browse', optional: 7 }, ...narrowNextRow('colors'), { key: 'PgUp/PgDn', label: 'page', optional: 8 }],
     ];
   }
+  if (e.iconPicker) return [
+    [...(e.saveState === 'idle' ? [{ key: 'Enter', label: 'choose' }] : []), { key: 'Ctrl+G', label: 'back' },
+      ...(previewVisible && view.previewError ? [{ key: keys.hint('icon-picker', 'retry-preview'), label: 'reload' }] : []), focus],
+    [{ key: '↑↓ PgUp/PgDn', label: 'browse' }, ...narrowNextRow('icon-picker'),
+      { key: keys.hint('icon-picker', 'preview-scenario', 'preview-width'), label: 'preview', optional: 9 }],
+  ];
   if (e.diagnosis) {
     const { enter, tab, refresh } = diagnosisControls(e.diagnosis);
     if (e.diagnosis.report) return [
@@ -315,7 +322,8 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
       contextual.push({ key: 'Enter', label: setting.action, labelKey: settingActionKey(setting.action) });
       const adjustment = setting.action === 'toggle' ? 'toggle' : 'adjust';
       if (setting.adjustable) contextual.push({ key: '←→', label: adjustment, labelKey: settingActionKey(adjustment), optional: 8 });
-    } else if (e.detail && ['item-explain', 'item-guidance', 'diagnose-file', 'reuse-style'].includes(e.setting)) {
+    } else if (e.setting === CHOOSE_ICON) contextual.push({ key: 'Enter', label: 'choose' });
+    else if (e.detail && ['item-explain', 'item-guidance', 'diagnose-file', 'reuse-style'].includes(e.setting)) {
       contextual.push({ key: 'Enter', label: 'details' });
     } else if (automaticRowBoundary(view)) contextual.push({ key: 'Enter', label: 'review layout' });
     else if (decoration === 'preset') contextual.push({ key: '←→/Enter', label: 'switch preset', short: 'adjust' });
@@ -395,7 +403,7 @@ export function editorLayout(view: View, columns: number, rows: number) {
     })));
     footer = shortcutRows(bounded, columns);
   }
-  const componentPage = !!e && (e.explanation !== null || e.guidanceScroll !== null || e.colors?.key.startsWith('item:'));
+  const componentPage = !!e && (e.explanation !== null || e.guidanceScroll !== null || e.colors?.key.startsWith('item:') || e.iconPicker);
   const layout = dimensions(columns, rows, footer.length + retainedRows, fullBody, !fullBody && !componentPage && !e?.quick);
   const hostRows = hostField ? Math.min(3, layout.bodyRows - 1) : 0;
   return { ...layout, footerRows: footer.length, footer, hostRows, retainedTarget, ...(hostRows && {

@@ -10,16 +10,17 @@ export function isScenario(value: unknown): value is PreviewScenario { return ty
 export function previewWidth(available: number, requested: string): number { return Math.max(2, Math.min(available, requested === 'auto' ? available : Number(requested))); }
 export function cyclePreview<T>(values: readonly T[], value: T, delta: number): T { return values[(values.indexOf(value) + delta + values.length) % values.length]!; }
 
-type PreviewViewport = `${'editor' | 'quick' | 'import' | 'groups' | 'colors'}:${Scope}`;
+type PreviewViewport = `${'editor' | 'quick' | 'import' | 'groups' | 'colors' | 'icon-picker'}:${Scope}`;
 export type PreviewOffsets = Partial<Record<PreviewViewport, number>>;
 
 export function previewScope(editor: Editor): Scope {
     return editor.quick?.previewScope ?? editor.review?.previewScope ?? editor.groupManager?.scope ?? editor.reuse?.scope ??
-        editor.detail?.scope ?? (editor.page === 'subagents' ? 'subagent' : 'main');
+        editor.iconPicker?.scope ?? editor.detail?.scope ?? (editor.page === 'subagents' ? 'subagent' : 'main');
 }
 
 function previewViewport(editor: Editor): PreviewViewport {
-    const page = editor.quick ? 'quick' : editor.review ? 'import' : editor.groupManager ? 'groups' : editor.colors ? 'colors' : 'editor';
+    const page = editor.quick ? 'quick' : editor.review ? 'import' : editor.groupManager ? 'groups' : editor.colors ? 'colors'
+        : editor.iconPicker ? 'icon-picker' : 'editor';
     return `${page}:${previewScope(editor)}`;
 }
 

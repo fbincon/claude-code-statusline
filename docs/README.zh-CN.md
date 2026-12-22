@@ -18,6 +18,7 @@
 | 使用编辑器配置显示 | [配置编辑器](EDITORS.zh-CN.md) |
 | 选择界面或输出语言 | [语言与保存行为](USER_GUIDE.zh-CN.md#语言与保存行为) |
 | 编排状态栏 | [配置配方](USER_GUIDE.zh-CN.md#常用配置配方) · [内置显示方案](SCHEMES.zh-CN.md) · [外观](APPEARANCE.zh-CN.md) · [组件与布局](COMPOSITION.zh-CN.md) · [草稿历史与复用](DRAFT_HISTORY.zh-CN.md) |
+| 设置图标风格或选择单个组件的字形 | [组件图标](APPEARANCE.zh-CN.md#component-icons) |
 | 跨项目复用设置 | [命名方案与项目绑定](PROFILES.zh-CN.md) |
 | 理解指标、任务和可选数据 | [指标定义](DISPLAY_ITEMS.zh-CN.md) · [任务详情](TASK_DETAILS.zh-CN.md) · [扩展](EXTENSIONS.zh-CN.md) |
 | 诊断接入或输出问题 | [故障排查](USER_GUIDE.zh-CN.md#故障排查) · [输入诊断](DIAGNOSTICS.zh-CN.md) |

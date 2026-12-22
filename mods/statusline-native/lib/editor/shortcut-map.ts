@@ -81,6 +81,7 @@ function editorScenarios(surface: EditorSurface, legacyNativeAliases = false) {
     repair: scenario({ 'close-history': ['Q'], 'accept-repair': ['A'] }, ['Enter']),
     groups: scenario(nextRow, ['Enter', 'Left', 'Right']),
     colors: scenario({ 'apply-color': ['Ctrl+S'], ...nextRow }, ['Enter', 'Left', 'Right']),
+    'icon-picker': scenario(native ? { ...preview, 'retry-preview': ['V'] } : preview, ['Enter']),
     profiles: scenario({ 'reload-profiles': ['R'] }, ['Enter']),
     sources: scenario({ 'reload-sources': ['R'], ...progress }, ['Enter', 'Left', 'Right']),
     'source-form': scenario({ 'save-source': ['Ctrl+S'] }, ['Enter', 'Left', 'Right', 'Space']),

@@ -4,7 +4,7 @@ import { CONFIG_FORMATS, type PackageCompatibility } from '@fbincon/statusline-c
 import { PackageError } from '@fbincon/statusline-core/management/package';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { integer } from '@fbincon/statusline-core/json';
-import { validateDisplay } from '@fbincon/statusline-core/config/display';
+import { LEGACY_DISPLAY_SCHEMA, SCHEMA_VERSION, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { validateProfiles } from '@fbincon/statusline-core/config/profiles';
 import { registry } from '@fbincon/statusline-core/extensions/model';
 import { parseNative, parseFeature, parseRuntime } from '@fbincon/statusline-core/config/backend-preferences';
@@ -57,7 +57,16 @@ export function assertConfiguration(directory: string, expected: ConfigHashes): 
         throw new PackageError('conflict');
 }
 export function configurationCompatibility(bytes: ConfigBytes, target: PackageCompatibility): string[] {
+    return reviewConfiguration(bytes, target).conflicts;
+}
+export function reviewConfiguration(bytes: ConfigBytes, target: PackageCompatibility): { conflicts: string[]; iconSchema: boolean } {
     const reasons: string[] = [];
+    let iconSchema = false;
+    const incompatibleDisplay = (version: number) => {
+        const [minimum, maximum] = target.read.display;
+        if (version === SCHEMA_VERSION && maximum === LEGACY_DISPLAY_SCHEMA) iconSchema = true;
+        return version < minimum || version > maximum;
+    };
     for (const [name, format] of Object.entries(CONFIG_FORMATS)) {
         const raw = bytes[name];
         if (raw === null || raw === undefined)
@@ -68,15 +77,15 @@ export function configurationCompatibility(bytes: ConfigBytes, target: PackageCo
                 throw new Error();
             const version = Number(integer(format === 'profiles' || format === 'sources' ? value.version : value.schema_version));
             const [minimum, maximum] = target.read[format];
-            if (version < minimum || version > maximum)
-                throw new Error();
-            if (format === 'display')
+            if (format === 'display') {
                 validateDisplay(value);
+                if (incompatibleDisplay(version)) throw new Error();
+            } else if (version < minimum || version > maximum) throw new Error();
             if (format === 'profiles') {
                 validateProfiles(value);
                 for (const profile of value.profiles) {
                     const schema = Number(integer(profile.display.schema_version));
-                    if (schema < target.read.display[0] || schema > target.read.display[1])
+                    if (incompatibleDisplay(schema))
                         throw new Error();
                 }
             }
@@ -95,7 +104,7 @@ export function configurationCompatibility(bytes: ConfigBytes, target: PackageCo
             reasons.push(name);
         }
     }
-    return reasons;
+    return { conflicts: reasons, iconSchema };
 }
 export function saveSnapshot(directory: string, transaction: string, bytes: ConfigBytes): ConfigHashes {
     const hashes = Object.fromEntries(CONFIG_FILES.map(name => [name, hash(bytes[name] ?? null)]));

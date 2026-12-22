@@ -1,6 +1,7 @@
 /** External-editor labels and values; editable text remains canonical. */
 import type { CatalogItem } from '@fbincon/statusline-core/contracts/ui';
-import { fieldMessage, itemDecorationValue } from '@fbincon/statusline-core/editor/forms';
+import { fieldMessage, iconModeLabel, itemDecorationValue } from '@fbincon/statusline-core/editor/forms';
+import { CHOOSE_ICON } from '@fbincon/statusline-core/editor/icon-picker';
 import { settingGroupKey } from '@fbincon/statusline-core/editor/settings';
 import { packageTitle } from '@fbincon/statusline-core/editor/package-view';
 import { colorsTitle } from '@fbincon/statusline-core/editor/color-manager';
@@ -56,7 +57,8 @@ export function fieldValue(row: Row, state: State): string {
         return LANGUAGE_NAMES[language];
     }
     if (row.key === 'quick-setup') return editor.shortcuts.hint(state.shortcutContext, 'quick-setup');
-    if (row.key === 'keyboard-shortcuts') return '';
+    if (row.key === 'keyboard-shortcuts' || row.key === CHOOSE_ICON) return '';
+    if (row.key === 'field:formatting.icons' || row.key === 'item:icons') return iconModeLabel(row.value, language);
     if (row.kind === 'action') {
         return t('ui.actions.' + row.key, language);
     }
@@ -84,6 +86,7 @@ export function contentTitle(state: State, width: number): string {
     if(e.diagnosis)return tr('diagnosis.title');
     if (e.itemInspection) return tr('component_detail.inspect');
     if (e.colors) return colorsTitle(e, state.language);
+    if (e.iconPicker) return tr('icons.choose');
     if (e.alignmentManager) return tr('alignment.title');
     if (e.groupManager) return groupsTitle(e, state.language);
     if (e.sources) return sourcesTitle(e, state.language);

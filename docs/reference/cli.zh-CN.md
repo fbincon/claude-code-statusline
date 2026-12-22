@@ -138,7 +138,9 @@ claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID |
 
 ### 首次设置与完整方案
 
-`setup` 串联检查、候选预览与明确的显示／接入提交。`--dry-run` 为只读且无需 TTY，普通非 TTY 调用退出码为 2，详见[设置向导](../SETUP.zh-CN.md)。八套完整方案定义布局及全局外观；原六种预设保留原有全局外观行为。参见[方案文件与分享](../SCHEMES.zh-CN.md)。
+`setup` 提供检查、候选预览以及明确的显示保存和接入操作。`--dry-run` 为只读且无需 TTY，普通非 TTY 调用退出码为 2。首次接入时，向导从 `featured` 图标开始，保存前可试用其他风格。[设置向导](../SETUP.zh-CN.md)
+
+八套完整方案定义布局及全局外观。原六种预设保留原有全局外观行为。[方案文件与分享](../SCHEMES.zh-CN.md)
 
 ### slash 命令支持范围
 
@@ -515,7 +517,7 @@ claude-statusline config reset
 
 它会：
 
-- 删除 `claude-statusline.json`，让 renderer 使用内建默认显示配置。
+- 删除 `claude-statusline.json`，让渲染器使用内置默认显示配置，包括 `legacy` 图标。
 - 如果本工具当前已安装，恢复 `padding=0`、`refreshInterval=1` 和 `hideVimModeIndicator=false`。值为默认值的可省略字段会从 `settings.json` 中移除。
 - 保留 `statusLine.command`、所有本工具 hooks、personal skill、运行状态和缓存。
 
@@ -735,7 +737,7 @@ claude-statusline task view --session-id ID [--prompt-id ID] [--config-dir PATH]
 | `model-name` | `original`、`short` | `original` | 原模型名或简称 |
 | `number-format` | `legacy`、`compact`、`full`、`grouped` | `legacy` | 沿用字段默认、紧凑后缀、完整整数或分组数字 |
 | `labels` | `legacy`、`short`、`off` | `legacy` | 语义标签样式 |
-| `icons` | `legacy`、`unicode`、`ascii`、`off` | `legacy` | 内置图标，无需专用字体 |
+| `icons` | `legacy`、`unicode`、`ascii`、`off`、`featured`、`rich`、`compact` | `legacy` | 组件图标风格。首次接入时如果初始化显示配置，将保存 `featured`。 |
 | `allowance` | `remaining`、`used` | `remaining` | 显示剩余额度或使用比例 |
 | `reset-format` | `countdown`、`time`、`datetime` | `countdown` | 额度重置时间样式 |
 | `reset-timezone` | `local`、`UTC` | `local` | 重置时间显示时区 |
@@ -826,6 +828,23 @@ claude-statusline config set refresh-interval event
 使用 `config set theme classic|dark|light|terminal|ocean|ember|slate|blossom`、`config set separator-style classic|compact|powerline` 和 `config set powerline-glyph ascii|powerline`。作用域 `config item` 新增 `foreground`、`background`、`visibility`、`visibility-threshold`。详见[语法、适用项目及恢复](../APPEARANCE.zh-CN.md)。
 
 `config set powerline-padding none|left|right|both`、`powerline-separator arrow|slash|bar|none`、`powerline-start-cap on|off`、`powerline-end-cap on|off`、`powerline-color-mode semantic|continuous|restart` 共用校验规则，控制 Powerline 色块，与宿主 padding 独立。[外观控制](../APPEARANCE.zh-CN.md)。
+
+<a id="component-icons"></a>
+
+### 组件图标
+
+用 `config set icons STYLE` 调整主栏和子代理行的用户默认风格。支持的实例可单独设置 `icons` 风格。独立的 `icon` 字段保存固定文字，其优先级高于风格。
+
+<!-- docs-example: cli-icons -->
+```text
+claude-statusline config set icons featured
+claude-statusline config instance main set model-with-effort icons compact
+claude-statusline config instance main set model-with-effort icon '🤖'
+claude-statusline config instance main set model-with-effort icon inherit
+claude-statusline config instance main set model-with-effort icons inherit
+```
+
+用 `config instance main list` 或 `config instance subagent list` 查询实例 ID。要隐藏某个实例的图标，可给 `icon` 传入空字符串。在编辑器中点选的具体字形也保存于这个字段。参见[图标风格与宽度适配](../APPEARANCE.zh-CN.md#component-icons)。
 
 ### 图形指标
 
@@ -922,7 +941,7 @@ claude-statusline config enable project-name hostname context-used
 
 | 文件 | 职责及修改入口 |
 | --- | --- |
-| `claude-statusline.json` | 当前显示 schema 的用户默认显示；普通显示命令 |
+| `claude-statusline.json` | 用户默认显示，由普通显示命令写入 |
 | `claude-statusline-profiles.json` | 当前格式的 Profile 库及项目绑定；`config profile/project` |
 | `claude-statusline-sources.json` | 当前格式的本机来源定义、许可及绑定；`source` |
 | `statusline-ui.json` | 当前偏好 schema 的界面语言；`config language` |
@@ -944,12 +963,12 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 <CLAUDE_CONFIG_DIR>/claude-statusline.json
 ```
 
-以下为使用当前显示 schema、只保留一个主栏模型实例和一个子代理名称实例的完整示例。使用 `config export PATH` 获取自己的完整配置；默认仍启用十个主栏指标和五个子代理指标。
+下例使用 `featured` 图标，包含一个主栏模型实例和一个子代理名称实例。使用 `config export PATH` 获取自己的完整配置。内置显示默认启用十个主栏指标和五个子代理指标。
 
 <!-- docs-example: display-config -->
 ```json
 {
-  "schema_version": 17,
+  "schema_version": 18,
   "groups": [],
   "use_colors": true,
   "palette": "default",
@@ -997,7 +1016,7 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
     "model_name": "original",
     "number_format": "legacy",
     "labels": "legacy",
-    "icons": "legacy",
+    "icons": "featured",
     "allowance": "remaining",
     "reset_format": "countdown",
     "reset_timezone": "local",
@@ -1042,7 +1061,7 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 
 配置更新会备份修改前的内容，并通过原子替换与文件锁保护写入；详见[备份与回滚](../USER_GUIDE.zh-CN.md#备份与回滚)及[当前架构](../development/architecture.zh-CN.md#当前-typescript-workspace)。
 
-当前与历史显示 schema 及读取范围见[协议与 schema 版本](#协议与-schema-版本)。历史文件可读取，首次实际配置保存时备份并写为当前 schema。版本转换与降级恢复见[版本兼容](../USER_GUIDE.zh-CN.md#版本兼容)。
+`config show --json` 以最新 schema 报告生效的显示配置。如果全局图标风格或任一主栏、子代理实例使用 `featured`、`rich` 或 `compact`，保存或导出该显示配置时使用 schema 18，其余使用 schema 17。禁用实例也参与判断，每份已保存或导出的 Profile 显示配置按同一规则处理。参见[协议与 schema 版本](#协议与-schema-版本)和[版本兼容](../USER_GUIDE.zh-CN.md#版本兼容)。
 
 如果显示配置损坏：
 
@@ -1128,9 +1147,9 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 
 | 接口或格式 | 当前版本 | 读取与保存兼容性 | 规范 |
 | --- | --- | --- | --- |
-| 编辑器 UI 协议 | `编辑器协议 33` | 前后端资源必须来自同一软件包；不匹配时拒绝。 | [共享契约](../development/contracts.zh-CN.md#传输与操作)；`packages/core/src/contracts/ui.ts` |
+| 编辑器 UI 协议 | `编辑器协议 34` | 前后端资源必须来自同一软件包，不匹配时拒绝。 | [共享契约](../development/contracts.zh-CN.md#传输与操作) · `packages/core/src/contracts/ui.ts` |
 | 外部编辑器私有结果文件 | 1 和 2 | 启动器可读取两种格式。仅保存结果待核实时使用版本 2，并带有 `save_unconfirmed: true`。请求和启动回执仍使用版本 1。 | `packages/platform/src/terminal/bridge.ts` |
-| 显示配置 | `显示 schema 17` | 读取 1–16 时在内存中迁移，不改写文件；显式保存先备份旧字节，再写当前 schema。 | `packages/core/src/config/display.ts`；[显示配置](#显示配置) |
+| 显示配置 | `显示 schema 18` | 读取 1–18 时保留文件原样。显式保存会备份有改动的文件，并按保存的图标风格写入 schema 17 或 18。 | `packages/core/src/config/display.ts` · [显示配置](#显示配置) |
 | 运行时观测协议 | 3 | 保留 v1/v2 `observe`/`read`；`source_lifecycle` 要求版本 3。 | [实时采集](../development/live.zh-CN.md)；`packages/core/src/contracts/runtime.ts` |
 | AgentRow Mod 协议 | 1 | 配套的插件和后端交换与会话关联的有序批次及安装验证信息。 | [子代理渲染](../development/rendering.zh-CN.md) |
 | 任务生命周期 | 4 | 保留 schema-1 兼容镜像。 | `packages/core/src/runtime/tasks/model.ts`；[计时契约](../development/timer.zh-CN.md) |
@@ -1155,7 +1174,7 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 
 | 配置格式 | `read` 范围 |
 | --- | --- |
-| 显示配置（`display`） | `[1, 17]` |
+| 显示配置（`display`） | `[1, 18]` |
 | Profile 集合（`profiles`） | `[1, 1]` |
 | 数据源注册表（`sources`） | `[1, 4]` |
 | 运行时偏好（`runtime_preferences`） | `[1, 2]` |
@@ -1163,7 +1182,7 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 | 外部偏好（`external_preferences`） | `[1, 1]` |
 | UI 偏好（`ui_preferences`） | `[1, 1]` |
 
-该记录还声明 `editor_protocol` 33、`runtime_protocol` 3、`minimum_host` 2.1.205、支持的 Node 主版本及目标。包含 AgentRow Mod 的包声明 `agent_rows_protocol` 1。早期包记录省略该可选字段，仍使用各自原有的插件要求。协议值与上表当前版本一致。权威声明位于 `packages/core/src/management/compatibility.ts`。[包操作诊断](../PACKAGE_MANAGEMENT.zh-CN.md#包操作诊断)
+该记录还声明 `editor_protocol` 34、`runtime_protocol` 3、`minimum_host` 2.1.205、支持的 Node 主版本及目标。包含 AgentRow Mod 的包声明 `agent_rows_protocol` 1。早期包记录省略该可选字段，仍使用各自原有的插件要求。协议值与上表当前版本一致。权威声明位于 `packages/core/src/management/compatibility.ts`。[包操作诊断](../PACKAGE_MANAGEMENT.zh-CN.md#包操作诊断)
 
 ### 未版本化与宿主所有的接口
 

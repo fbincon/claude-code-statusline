@@ -273,6 +273,8 @@ test('tests.ui.test_advanced_forms.AdvancedFormsTests.test_transfer_input_is_def
     const draft = JSON.parse(exported.toString('utf8')).draft;
     assert.equal(fs.existsSync(f.displayPath), false);
     const revision = f.e.baseline.revision, original = structuredClone(f.e.draft), files = f.bytes();
+    assert.equal(original.display.schema_version, 18);
+    assert.deepEqual(draft, { ...original, display: { ...original.display, schema_version: 17 } });
     const undoCount = f.e.history.undo.length;
     f.e.setting = 'quick-setup';
     await f.session.key({ key: 'return' });
@@ -309,7 +311,7 @@ test('tests.ui.test_advanced_forms.AdvancedFormsTests.test_transfer_input_is_def
     assert.ok(f.e.review);
     assert.deepEqual(f.e.draft, beforeReview);
     await f.session.key({ key: 'a' });
-    assert.deepEqual(f.e.draft, draft);
+    assert.deepEqual(f.e.draft, original);
     assert.equal(f.e.baseline.revision, revision);
     assert.deepEqual(f.bytes(), files);
     assert.deepEqual(fs.readFileSync(path), exported);

@@ -1,6 +1,6 @@
 import {
-  PALETTE_VALUES, POWERLINE_FIELDS, POWERLINEGLYPH_VALUES, SEPARATORSTYLE_VALUES, THEME_VALUES,
-  type DisplayDraft, type Draft, type PowerlineDraft, type Theme,
+  FORMAT_CHOICES, PALETTE_VALUES, POWERLINE_FIELDS, POWERLINEGLYPH_VALUES, SEPARATORSTYLE_VALUES, THEME_VALUES,
+  type DisplayDraft, type Draft, type FormattingDraft, type PowerlineDraft, type Theme,
 } from '../contracts/ui.js';
 import { GRADIENT_PRESETS } from './gradients.js';
 import { quickGroup } from './quick-catalog.js';
@@ -9,6 +9,7 @@ import { themeDefinition } from './themes.js';
 const GENERAL_FIELDS = ['theme', 'use_colors', 'palette', 'separator_style'] as const;
 const COLOR_MODES = POWERLINE_FIELDS.find(f => f.key === 'powerline.color_mode')!.choices;
 export type QuickAppearance = Partial<Pick<DisplayDraft, typeof GENERAL_FIELDS[number] | 'powerline_glyph'>> & {
+  icons?: FormattingDraft['icons'];
   color_mode?: PowerlineDraft['color_mode'];
   disableSchemeGradient?: true;
 };
@@ -29,7 +30,7 @@ export function appearanceControls(preset: string, display: DisplayDraft): Contr
     if (separator === 'arrow' || separator === 'slash') rows.push('powerline_glyph');
     rows.push('color_mode');
   }
-  return [...rows, 'reset', 'back'];
+  return [...rows, 'icons', 'reset', 'back'];
 }
 
 export function isAppearanceField(control: Control): control is Field {
@@ -52,14 +53,15 @@ export function schemeGradient(theme: Theme): string[] {
 }
 
 export function applyQuickAppearance(original: Draft, adjustments: QuickAppearance, preset: string): Draft {
-  const { color_mode, disableSchemeGradient, ...fields } = adjustments;
+  const { icons, color_mode, disableSchemeGradient, ...fields } = adjustments;
   const powerline = { ...original.display.powerline };
   if (color_mode) powerline.color_mode = color_mode;
   if (ownsAppearance(preset) && powerline.row_background_gradient) {
     if (disableSchemeGradient) powerline.row_background_gradient = null;
     else if (fields.theme) powerline.row_background_gradient = schemeGradient(fields.theme);
   }
-  return { ...original, display: { ...original.display, ...fields, powerline } };
+  return { ...original, display: { ...original.display, ...fields, powerline,
+    ...(icons && { formatting: { ...original.display.formatting, icons } }) } };
 }
 
 export function adjustQuickAppearance(current: DisplayDraft, field: Field, delta: 1 | -1): QuickAppearance {
@@ -72,5 +74,6 @@ export function adjustQuickAppearance(current: DisplayDraft, field: Field, delta
     case 'separator_style': return { separator_style: next(SEPARATORSTYLE_VALUES, current.separator_style) };
     case 'powerline_glyph': return { powerline_glyph: next(POWERLINEGLYPH_VALUES, current.powerline_glyph) };
     case 'color_mode': return { color_mode: next(COLOR_MODES, current.powerline.color_mode) };
+    case 'icons': return { icons: next(FORMAT_CHOICES.icons, current.formatting.icons) };
   }
 }

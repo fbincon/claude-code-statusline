@@ -10,6 +10,7 @@ import { grouped } from './numeric-format.js';
 import { humanizeTokens } from './formatters.js';
 import * as layout from './layout.js';
 import type { Presentation } from './language.js';
+import { autoIcon, isAutoIconMode } from '../icons.js';
 export function modelName(value: string | null, fmt: FormattingDraft): string | null {
     if (!value || fmt.model_name === 'original')
         return value;
@@ -47,15 +48,19 @@ const SYMBOLS = '✓⏱✗■…⏳⚡', ICONS: Record<string, readonly [
     string,
     string
 ]> = { model: ['◆', 'M'], location: ['⌂', 'D'], repo: ['↗', 'G'], context: ['◉', 'C'], limits: ['◷', 'L'], usage: ['∑', 'U'], task: ['›', '>'] };
-export function decorate(text: string, item: string, scope: Scope, fmt: FormattingDraft, options: ItemOptionsDraft, language: Presentation, indicator?: { bar: string; label: string }): string {
-    if (!indicator && fmt.labels === 'legacy' && fmt.icons === 'legacy' && options.label === null && options.icon === null)
+export function decorate(text: string, item: string, scope: Scope, fmt: FormattingDraft, options: ItemOptionsDraft, language: Presentation, indicator?: { bar: string; label: string }, showAutoIcon = true): string {
+    const automatic = isAutoIconMode(fmt.icons);
+    const suggestedIcon = automatic && showAutoIcon && options.icon === null ? autoIcon(scope, item, fmt.icons) : null;
+    if (!indicator && fmt.labels === 'legacy' && (fmt.icons === 'legacy' || automatic && suggestedIcon === null) && options.label === null && options.icon === null)
         return text;
     const ownsIcon = (scope === 'main' ? ['task-timer'] : ['status', 'status-elapsed']).includes(item), custom = options.label !== null;
     const prefix = custom || fmt.labels !== 'legacy' ? language.prefix(scope, item) : null;
     let plain = layout.strip(text);
-    const symbol = [...plain][0] ?? '\0', unicodeStatus = scope === 'subagent' && ownsIcon && fmt.icons === 'unicode';
-    const ownedSymbol = SYMBOLS.includes(symbol) || unicodeStatus && ['⏸', '?'].includes(symbol);
-    const removesIcon = ownsIcon && ownedSymbol && (fmt.icons !== 'legacy' || options.icon !== null), removesLabel = prefix && plain.startsWith(prefix + ' ');
+    const symbol = [...plain][0] ?? '\0', unicodeStatus = scope === 'subagent' && ownsIcon && (fmt.icons === 'unicode' || automatic);
+    const ownedSymbol = SYMBOLS.includes(symbol) || (unicodeStatus || automatic) && ['⏸', '?'].includes(symbol);
+    // A lifecycle marker belongs to the value. Automatic decoration keeps the original state.
+    const removesIcon = ownsIcon && ownedSymbol && (options.icon !== null || unicodeStatus || !automatic && fmt.icons !== 'legacy');
+    const removesLabel = prefix && plain.startsWith(prefix + ' ');
     const getIcon = () => {
         if (options.icon !== null)
             return options.icon;
@@ -68,7 +73,7 @@ export function decorate(text: string, item: string, scope: Scope, fmt: Formatti
         }
         if (fmt.icons === 'unicode' || fmt.icons === 'ascii')
             return (ICONS[BY_SCOPE[scope].get(item)!.group] ?? ['·', ':'])[fmt.icons === 'ascii' ? 1 : 0];
-        return null;
+        return suggestedIcon;
     };
     const label = custom ? options.label! : fmt.labels === 'short' ? language.shortLabel(scope, item) : '';
     const icon = getIcon();
@@ -114,4 +119,8 @@ export function optionsFor(config: DisplayDraft, id: string, scope: Scope = 'mai
     const options = (scope === 'main' ? config.instances : config.subagents.instances).find(node => node.id === id)?.options ?? DEFAULT_ITEM;
     return [{ ...config.formatting, ...options.formatting } as FormattingDraft, options];
 }
-export function legacyFitting(options: readonly ItemOptionsDraft[]): boolean { return options.some(o => o.label !== null || o.icon !== null || Object.keys(o.formatting).length > 0 || o.priority !== 50 || o.max_width !== null || ['bar','adaptive'].includes(o.presentation ?? 'numeric')); }
+export function legacyFitting(options: readonly ItemOptionsDraft[]): boolean {
+    return options.some(o => o.label !== null || o.icon !== null ||
+        Object.entries(o.formatting).some(([key, value]) => key !== 'icons' || !isAutoIconMode(value)) ||
+        o.priority !== 50 || o.max_width !== null || ['bar', 'adaptive'].includes(o.presentation ?? 'numeric'));
+}

@@ -250,28 +250,26 @@ Unique type-based enable/disable commands preserve existing positions in explici
 
 ## Migration, transfer and recovery
 
-Current versions and read ranges are in [protocol and schema versions](reference/cli.md#protocol-and-schema-versions). The current display schema stores ordered instances, groups, optional explicit-row
-alignment and adaptive presentation; the current editor protocol requires matching
-TypeScript and bundled native resources. Portable/profile envelopes and UI preferences evolve independently from the runtime observation protocol.
+The display configuration stores ordered instances, groups, optional explicit-row
+alignment, adaptive presentation and per-instance icon choices. Both editors require
+matching TypeScript and bundled Native resources. Portable and Profile envelopes and UI preferences evolve independently from the runtime observation protocol. [Protocol and schema versions](reference/cli.md#protocol-and-schema-versions)
 
 Supported older display schemas normalize in memory. The canonical type ID within
 each scope provides a deterministic migration identity. Enabled order, explicit
 rows, languages and disabled-type overrides are retained. Reading, previewing and
-import review do not migrate the saved file. An actual save or installation uses
-the existing backup and atomic transaction before persisting the new schema.
+import review leave the saved file intact. Writes use the existing backup and
+atomic transaction to persist the format required by the display.
 
 Exports retain IDs, options and row references. Import review distinguishes added,
 removed, enabled, disabled, reordered and edited instances. Accepting an import
 only replaces the draft; saving still checks the original revision. If another
 editor changed the configuration, reconcile or reload before saving.
 
-Before a downgrade, restore the compatible pre-upgrade configuration backup
-with `recover --restore-config BACKUP_ID`. The version manager refuses
-incompatible display schemas and refreshes verified owned Mod resources and
-bindings before installing an older backend. Preserve the current
-configuration separately if you intend to upgrade again. Repeated instances and
-flexible layouts cannot be converted losslessly to an older schema; changing the
-schema number by hand is not a migration. See the [upgrade guide](USER_GUIDE.md#upgrading).
+Before a downgrade, save compatible display and Profile files or restore an
+applicable backup with `recover --restore-config BACKUP_ID`. Keep an export of
+current choices if you intend to upgrade again. Older formats from before
+component instances cannot represent repeated instances or flexible layouts.
+See [version compatibility](USER_GUIDE.md#version-compatibility).
 
 ## Related guides
 

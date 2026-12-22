@@ -44,17 +44,17 @@ function content(data: unknown, id: string, scope: Scope, options: ItemOptionsDr
   }
   return { value, phrase };
 }
-function present(value: { value: number; phrase: string }, id: string, scope: Scope, options: ItemOptionsDraft, fmt: FormattingDraft, language: Presentation, width: number | null): string {
+function present(value: { value: number; phrase: string }, id: string, scope: Scope, options: ItemOptionsDraft, fmt: FormattingDraft, language: Presentation, width: number | null, showAutoIcon: boolean): string {
   const filled = Math.round(Math.min(100, Math.max(0, value.value)) * (width ?? 0) / 100);
   const ascii = options.bar_style === 'ascii' || (options.bar_style ?? 'auto') === 'auto' && fmt.icons === 'ascii';
   const bar = width === null ? '' : '[' + (ascii ? '#' : '█').repeat(filled) + (ascii ? '-' : '░').repeat(width - filled) + ']';
-  return decorate(value.phrase, id, scope, fmt, options, language, { bar, label: language.prefix(scope, id) });
+  return decorate(value.phrase, id, scope, fmt, options, language, { bar, label: language.prefix(scope, id) }, showAutoIcon);
 }
-export function indicator(data: unknown, id: string, scope: Scope, options: ItemOptionsDraft, fmt: FormattingDraft, language: Presentation, now: number): string | null {
+export function indicator(data: unknown, id: string, scope: Scope, options: ItemOptionsDraft, fmt: FormattingDraft, language: Presentation, now: number, showAutoIcon = true): string | null {
   const value = content(data, id, scope, options, fmt, language, now);
-  return value ? present(value, id, scope, options, fmt, language, options.bar_width ?? 8) : null;
+  return value ? present(value, id, scope, options, fmt, language, options.bar_width ?? 8, showAutoIcon) : null;
 }
-export function adaptiveIndicator(data: unknown, id: string, scope: Scope, options: ItemOptionsDraft, fmt: FormattingDraft, language: Presentation, now: number): { text: string; adaptive: Representation[] } | null {
+export function adaptiveIndicator(data: unknown, id: string, scope: Scope, options: ItemOptionsDraft, fmt: FormattingDraft, language: Presentation, now: number, showAutoIcon = true): { text: string; adaptive: Representation[] } | null {
   const value = content(data, id, scope, options, fmt, language, now);
   if (!value) return null;
   const width = options.bar_width ?? 8, adaptive: Representation[] = [];
@@ -65,11 +65,11 @@ export function adaptiveIndicator(data: unknown, id: string, scope: Scope, optio
     for (const next of shorter) {
       if (labels === next) continue;
       labels = next;
-      adaptive.push({ stage: 0, text: present(value, id, scope, options, { ...fmt, labels }, language, width) });
+      adaptive.push({ stage: 0, text: present(value, id, scope, options, { ...fmt, labels }, language, width, showAutoIcon) });
     }
   }
   const compact = { ...fmt, labels };
-  for (let size = width - 1; size >= 4; size--) adaptive.push({ stage: 1, text: present(value, id, scope, options, compact, language, size) });
-  adaptive.push({ stage: 2, text: present(value, id, scope, options, compact, language, null) });
-  return { text: present(value, id, scope, options, fmt, language, width), adaptive };
+  for (let size = width - 1; size >= 4; size--) adaptive.push({ stage: 1, text: present(value, id, scope, options, compact, language, size, showAutoIcon) });
+  adaptive.push({ stage: 2, text: present(value, id, scope, options, compact, language, null, showAutoIcon) });
+  return { text: present(value, id, scope, options, fmt, language, width, showAutoIcon), adaptive };
 }

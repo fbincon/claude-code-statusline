@@ -25,6 +25,8 @@ export interface RenderEnvironment {
     links?: boolean;
     source?(node: InstanceDraft, input: unknown, agent?: string): SourceView;
     trace?: RenderTrace;
+    /** Space visible inside the live host's gutters. Never reduces the underlying text layout. */
+    mainIconColumns?: number;
     sessionEffort?: SessionEffortReader;
     /** Already-attributed task evidence for read-only views; no transcript collection. */
     taskSnapshot?: TaskObservation;

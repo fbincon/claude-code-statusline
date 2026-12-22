@@ -11,7 +11,9 @@ claude-statusline setup --dry-run
 claude-statusline setup
 ```
 
-The wizard checks the environment and initially offers **Keep the saved display** when you already have a display file. On a fresh setup, select **Use built-in defaults** or choose a starting point from the eight complete schemes and six original presets under **Choose and preview a scheme**. See the [scheme catalog](SCHEMES.md).
+The wizard checks the environment and highlights **Keep the saved display** when you already have a display file. Select **Use built-in defaults** for a directory without a display file, or open **Choose and preview a scheme** to browse eight complete schemes and six original presets. See the [scheme catalog](SCHEMES.md).
+
+When the installer can identify a first-time integration, the built-in defaults and opening scheme previews use Featured icons. Press **A** on a scheme to choose another icon style and preview it before saving. An existing installation that uses implicit defaults keeps the traditional style when you keep its display. See [when installation initializes the display](USER_GUIDE.md#what-install-does).
 
 Highlight a scheme to see its sample. Up/Down browses entries, Left/Right switches groups and Tab switches between main and subagent rows. While browsing, use C to compare the opening draft and A to adjust appearance. Manual appearance choices follow your selection during the wizard. When the candidate is ready, press Enter to review it and see which setup actions are available. Page Up/Down scrolls details, Backspace returns and Esc cancels. Resizing retains the draft. The minimum terminal size is 64 columns by 18 rows.
 

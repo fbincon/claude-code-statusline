@@ -12,7 +12,7 @@ import { schemaDiagnostic } from '@fbincon/statusline-cli/integration/doctor';
 import { parseAdministration } from '@fbincon/statusline-cli/integration/arguments';
 import { claudeLaunch, commandFor, quoteArgument } from '@fbincon/statusline-platform/commands';
 import { shellQuote } from '@fbincon/statusline-platform/terminal/launchers';
-import { CONFIG_FILENAME, SCHEMA_VERSION, defaultDisplay } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, LEGACY_DISPLAY_SCHEMA, SCHEMA_VERSION, defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { LANGUAGES, LANGUAGE_NAMES } from '@fbincon/statusline-core/i18n/registry';
 import { renderMessage, t } from '@fbincon/statusline-core/i18n/messages';
 import { BY_SCOPE, conflicts } from '@fbincon/statusline-core/config/catalog';
@@ -237,9 +237,16 @@ test('tests.integration.test_installer.DisplaySchemaDoctorTests.test_all_support
     const f = fresh(t);
     f.put(CONFIG_FILENAME, legacy(version));
     const before = snapshot(f.root);
-    assert.ok(doctor(f.context).some(row => row.level === 'WARN' && renderMessage(row.message).includes(`schema v${version} is valid and will migrate to v${SCHEMA_VERSION}`)));
+    assert.ok(doctor(f.context).some(row => row.level === 'WARN' && renderMessage(row.message).includes(`schema v${version} is valid and will migrate to v${LEGACY_DISPLAY_SCHEMA}`)));
     assert.deepEqual(snapshot(f.root), before);
 } });
+test('a compatible v17 display stays current in doctor even when the package can read v18', t => {
+    const f = fresh(t);
+    f.put(CONFIG_FILENAME, storageDisplay(defaultDisplay()));
+    const before = snapshot(f.root);
+    assert.ok(doctor(f.context).some(row => row.level === 'OK' && renderMessage(row.message) === 'display config schema: v17'));
+    assert.deepEqual(snapshot(f.root), before);
+});
 test('tests.integration.test_installer.DisplaySchemaDoctorTests.test_schema_messages_follow_a_changed_supported_version', () => { const future = SCHEMA_VERSION + 1; assert.equal(renderMessage(schemaDiagnostic(future, future).message), `display config schema: v${future}`); assert.ok(renderMessage(schemaDiagnostic(4, future).message).includes(`migrate to v${future}`)); assert.equal(schemaDiagnostic(4, future).level, 'WARN'); });
 test('tests.integration.test_installer.DisplaySchemaDoctorTests.test_missing_display_uses_defaults_without_creating_files', t => { const f = fresh(t); assert.ok(doctor(f.context).some(row => renderMessage(row.message) === 'display config: built-in defaults')); assert.equal(fs.existsSync(f.root), false); });
 test('tests.integration.test_installer.DisplaySchemaDoctorTests.test_invalid_and_newer_schemas_report_errors_without_writes', t => { for (const raw of ['{broken', '{"schema_version":0}', JSON.stringify({ schema_version: SCHEMA_VERSION + 1 })]) {

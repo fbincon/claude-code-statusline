@@ -39635,6 +39635,1295 @@
         "terms": []
       },
       "terms": {}
+    },
+    "7a8221419dc0049b772a7644c8bb4d1a684332a5665ecccc32e4b49cfd4bb0c7": {
+      "key": "icons.glyph.abacus",
+      "english": "Abacus",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.abacus",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5923ac2d772e66f8074f831529d60746cc5cb1c7847beb901c25390c3f60079e": {
+      "key": "icons.glyph.antenna",
+      "english": "Antenna",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.antenna",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1a585e2f2b0860b4c48e0e02d01df19f0c5459234a12bba0d87c38b919252411": {
+      "key": "icons.glyph.banknote",
+      "english": "Banknote",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.banknote",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "433916705d457141e16f5ba467d2ca8308c07250952bd29d7a0f2a6ee7a8c8e5": {
+      "key": "icons.glyph.bar_chart",
+      "english": "Bar chart",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.bar_chart",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e55eea9dbede42ad7b94eee7aa5d1c002019335e37af9ddb992fa959f641deb8": {
+      "key": "icons.glyph.black_pawn",
+      "english": "Black pawn",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.black_pawn",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "dcab99abc750097e78969965623916c37f9c050b7f175196cbf9702230f4aeb7": {
+      "key": "icons.glyph.bookmark",
+      "english": "Bookmark",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.bookmark",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b5b22bee6a3f15fdeaea4dce42160022d976be2ba4037c582735db5a633f528c": {
+      "key": "icons.glyph.books",
+      "english": "Books",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.books",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "89c1dba400f6fe5ac8b3462ce665c2778cf75f91da0c583adfe8ab56bfcd301a": {
+      "key": "icons.glyph.both_directions",
+      "english": "Both directions",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.both_directions",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3b030da1734ec5e84565128563e98764388dce87a54d3673308f69651c46efe4": {
+      "key": "icons.glyph.brain",
+      "english": "Brain",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.brain",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d2f3288a09676dec54838715a5b1ed114398b9e7f457231f1ec476f2a56f7bd2": {
+      "key": "icons.glyph.branch",
+      "english": "Branch",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.branch",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b33367a27b469e4604d19d306124c949a093b260ee3cd25687035cab6dc86a50": {
+      "key": "icons.glyph.bullseye",
+      "english": "Bullseye",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.bullseye",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8aff7529cbecb978d9c9867e11ae2bd6cb23ceaa8fe9264753d0d41ed8036da9": {
+      "key": "icons.glyph.calendar",
+      "english": "Calendar",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.calendar",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "64f64acd5b8eb7fc6059692f885c3692ea90b39490ab3828e5016067ef1c642f": {
+      "key": "icons.glyph.card",
+      "english": "Card",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.card",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2df7cbddda80057553d5f4b14da8bb716bb0b80df5188ef09ab4e5997d4be79d": {
+      "key": "icons.glyph.clipboard",
+      "english": "Clipboard",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.clipboard",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c4fd06a4cde28a5639088b2305c5a8ffe541dcd32ad98a21e193ed6a3c3511d1": {
+      "key": "icons.glyph.clock",
+      "english": "Clock",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.clock",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a63679daa69841851096b3375643d19357e30b29af8a20bcf89abe423a87b7a5": {
+      "key": "icons.glyph.clock_face",
+      "english": "Clock face",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.clock_face",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a29f1df7cbf10ed730ee90007408b79fc952f17723eeee5fcea285736ccc18f5": {
+      "key": "icons.glyph.clockwise",
+      "english": "Clockwise",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.clockwise",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "077c2881c464453395c05dce4b08716e2fe981cb3a19599f199d02c55fb88832": {
+      "key": "icons.glyph.clockwise_arrows",
+      "english": "Clockwise arrows",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.clockwise_arrows",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9d9fd6a9c95aa24f8195dd3c00b8e5e8aa20f0a53f19f8e3fea3170112c1f80b": {
+      "key": "icons.glyph.counterclockwise",
+      "english": "Counterclockwise",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.counterclockwise",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3d0e7daf8c38b645c7b030016f623fa9df9bc2c9279bc9c5ba76966136b87e72": {
+      "key": "icons.glyph.currency",
+      "english": "Currency",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.currency",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fee120164da011c15d6fb9dd395ec1f9d248876d8bb052a059851073bc4f1134": {
+      "key": "icons.glyph.delta",
+      "english": "Delta",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.delta",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5873b205374c2395a2806dadbbcdd40330a078a4727078a0d2c7655d9c776c3e": {
+      "key": "icons.glyph.desk_calendar",
+      "english": "Desk calendar",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.desk_calendar",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d6cda2f6a3846c7795d917b32c7d6b788cbfbce0938a5e3672d2095f2a024294": {
+      "key": "icons.glyph.dial",
+      "english": "Dial",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.dial",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f05d31402ce553f4c5fcb8ada458ce831c20378d772b5cb40dccd87b8c695945": {
+      "key": "icons.glyph.diamond",
+      "english": "Diamond",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.diamond",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4d8ae27fb6c8fcb431e9435b4e783796b0dcfb89a0316b37b8f14d2e8a2273ce": {
+      "key": "icons.glyph.disc",
+      "english": "Disc",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.disc",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a8194be5bc75945ee3dd724bf337015528cd83c76f74f2c82098890fc2f395fc": {
+      "key": "icons.glyph.disk",
+      "english": "Disk",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.disk",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "51601190fc7d0522aa65c1a58f4015a27fe1dff82f6846570d94710fc88baf6a": {
+      "key": "icons.glyph.document",
+      "english": "Document",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.document",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "87fcf23d7e7ac3914f2910672c5003259536efd409e228eacaf8e2a62690e5e8": {
+      "key": "icons.glyph.dollar",
+      "english": "Dollar",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.dollar",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c385a3d52979df1d7124ddbd68c6fcaf6bf3fa7f728bc43e8b493c829a26457e": {
+      "key": "icons.glyph.double_arrow",
+      "english": "Double arrow",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.double_arrow",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b973d58c1d4f6a6fa6a16ab7906f5d434ba29c841f5dfdc289414d2258b70da7": {
+      "key": "icons.glyph.down",
+      "english": "Down",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.down",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c143f8b5c75ce838bb081bec403ecd22e654b37e20af1dcc06913fe83e1dacac": {
+      "key": "icons.glyph.empty_set",
+      "english": "Empty set",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.empty_set",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7aaa64d1f2cc1c792e36c7d2f6478aea7862546c0dbe50701c3e774a9a0cda4c": {
+      "key": "icons.glyph.envelope",
+      "english": "Envelope",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.envelope",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "020f17c6ca181ba4b699c1101f637a2dd9c26325994683b140712aba0030377c": {
+      "key": "icons.glyph.evergreen",
+      "english": "Evergreen",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.evergreen",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "dc105d21be958457fbab8a240511b24842fc6998494ce1006c30748d1e6b2da0": {
+      "key": "icons.glyph.falling_trend",
+      "english": "Falling trend",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.falling_trend",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3b6ba846203f12ea777f3e3c71e6292fa8e7cb46c62df30988871aed64f54df5": {
+      "key": "icons.glyph.five_oclock",
+      "english": "Five o’clock",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.five_oclock",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "82956b63bda0ea4205014beb43cfc118d99654841cd9dfada22074631ef2a4b4": {
+      "key": "icons.glyph.folder",
+      "english": "Folder",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.folder",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "78442d98053f126d853d2876ba20feb35c028f6c1370bb1a39ab2e7b13d8dc24": {
+      "key": "icons.glyph.framed_square",
+      "english": "Framed square",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.framed_square",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0b50d869760dfebb460f428a4197c8ac2d566ec8027188b1faedf4f99f6efe3e": {
+      "key": "icons.glyph.gear",
+      "english": "Gear",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.gear",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6794e2880926c388ad26f58333b4763fedc2666c99df7fc17e99d854ae4177ee": {
+      "key": "icons.glyph.globe",
+      "english": "Globe",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.globe",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8b8908c2a432af457ada087c1bc75e169aa0472041142019016215c2ef003649": {
+      "key": "icons.glyph.grid",
+      "english": "Grid",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.grid",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f2609c267c3a265e133970ea81b99053e3bf4a4d3388055f6cf138e34f57edd7": {
+      "key": "icons.glyph.handshake",
+      "english": "Handshake",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.handshake",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5c38a8099d9a5424a49fe07b95f6462a0429945cbe08effc25feced59ec8e4da": {
+      "key": "icons.glyph.hash",
+      "english": "Hash",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.hash",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f726624ba03bea53d4a8cc1aaed4c01177d8ddbab46da0313b9cbb7f6666cfae": {
+      "key": "icons.glyph.home",
+      "english": "Home",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.home",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2cda3a4fb9a6142c8b16d3ae2d425fdffbc0a6265915e8694123087e1485c2e1": {
+      "key": "icons.glyph.hourglass",
+      "english": "Hourglass",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.hourglass",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "13c97e0ce5e9ffbfb3d2f82f6242df8e2bf74975f6cb97a4273ed67a8e9ce9ab": {
+      "key": "icons.glyph.house",
+      "english": "House",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.house",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "73013cde2d1dafc622d68c06484fa46e9a98a218166fc1abf3199182f45f5c7d": {
+      "key": "icons.glyph.id_card",
+      "english": "ID card",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.id_card",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c20baa5ba861a4ec5f5b19c50d8d4611e1e6eeae5283e63e3373b8ec1ed63511": {
+      "key": "icons.glyph.inbox",
+      "english": "Inbox",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.inbox",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "797410b473804a8b22b41538676151f28bee9e004dfe7a2a91ea557b730f59ff": {
+      "key": "icons.glyph.incoming_letter",
+      "english": "Incoming letter",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.incoming_letter",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "099e472b31d1dd2d344657405e1a0e270bb1481394e099b4dbecc3e53a79094c": {
+      "key": "icons.glyph.inspect",
+      "english": "Inspect",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.inspect",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2f67641045a2096248b73ddfda46634817ae5c0f57b8b3c903ad3118784956b0": {
+      "key": "icons.glyph.key",
+      "english": "Key",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.key",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7c339730df7b8518df8ea42998a45d63dcb6dfdd374320b6edb47c2879d10401": {
+      "key": "icons.glyph.laptop",
+      "english": "Laptop",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.laptop",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "607fc5ae297cbfe8dce6be36bdd1001826e65c5a1f82014562f3c354426512af": {
+      "key": "icons.glyph.layers",
+      "english": "Layers",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.layers",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b94b4d3785531d9c6d93012ba86e330648401de77642a0ab34dc4d5fd62fb6a9": {
+      "key": "icons.glyph.light_bulb",
+      "english": "Light bulb",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.light_bulb",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "136dd7edfe53efa09f087e94a68a7d4827cef9b452b16a5dd60e09f2399954ec": {
+      "key": "icons.glyph.lightning",
+      "english": "Lightning",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.lightning",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "91be2907f7df9cf70e29318d738aebfc79d8d118b8d18958f2ea33c466aca38e": {
+      "key": "icons.glyph.link",
+      "english": "Link",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.link",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2a3fc505714a109260bd446a0846fbc9bbcc08e47ca6b6657bcf9936fca6adc7": {
+      "key": "icons.glyph.lock",
+      "english": "Lock",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.lock",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1a4d9aeb80928c340bf8063f5450c10ac19c5c306ae16a1436ca2ae17ae8c30a": {
+      "key": "icons.glyph.mailbox",
+      "english": "Mailbox",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.mailbox",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d2676b82666713be5ffa33a8963c0dd4b6174c07c0c7b3cf5a0dd5061adb3def": {
+      "key": "icons.glyph.money_bag",
+      "english": "Money bag",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.money_bag",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f886f3cbe6bf084bb84d80a48ed85f5e70fb3a7fca8cb21ed12f959a2442ce08": {
+      "key": "icons.glyph.notes",
+      "english": "Notes",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.notes",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "efabe62b1fdbfc99953a1ac21d1b75ce0127747cf6d2b34ab663b2a6fa39880a": {
+      "key": "icons.glyph.number_sign",
+      "english": "Number sign",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.number_sign",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9316c231b53de4a7e90498af2dc0e7410270ae02a17e054321b0e5e65b726b2b": {
+      "key": "icons.glyph.numbers",
+      "english": "Numbers",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.numbers",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c7504c6109094fa650f2d99513131cd59526394af2504bac4f975542d3adac3e": {
+      "key": "icons.glyph.open_folder",
+      "english": "Open folder",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.open_folder",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7977f5ed17adce468fa1f28e63f976042dd7098229028e2943d74060f4dd9af7": {
+      "key": "icons.glyph.outbox",
+      "english": "Outbox",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.outbox",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "46d47becf659aad388b36fde88bb44ae0f2b20433c898866a09590844da504d9": {
+      "key": "icons.glyph.package",
+      "english": "Package",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.package",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2289f4f3c4739b1bae1d82c64f548a0b5c21d9e6bcdff04c0fcf906f595e197d": {
+      "key": "icons.glyph.palette",
+      "english": "Palette",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.palette",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "58dd3235eddb1ac0888598557aa81a9116e8b0b61de887f54fedabc20203b65c": {
+      "key": "icons.glyph.paper_clip",
+      "english": "Paper clip",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.paper_clip",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0acc25d7e597c1ffca60349f30f7678feaa1f760e1f7327353046a456da12076": {
+      "key": "icons.glyph.pencil",
+      "english": "Pencil",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.pencil",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9edc33066b188d35e7ef666d5988870bb3af04ba29383f6be2e070ecdee30b08": {
+      "key": "icons.glyph.people",
+      "english": "People",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.people",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4212198040f5dc1903042eaab14c873abd8057d67020f62d1d50d7c5f221c158": {
+      "key": "icons.glyph.person",
+      "english": "Person",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.person",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "65b8d7f7233c1f6893be179e2f12fd7023293885713fd83032ebf6d1f1e79936": {
+      "key": "icons.glyph.pie",
+      "english": "Pie",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.pie",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a497d3c066582f3afac2b924fe26cc641e73551ec240584efd5dd558e0386389": {
+      "key": "icons.glyph.plus_or_minus",
+      "english": "Plus or minus",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.plus_or_minus",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2f56c3251b799936eadd973e006b45eab598ddd7ee289c9e1f808116b5f1e79a": {
+      "key": "icons.glyph.pointer",
+      "english": "Pointer",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.pointer",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "303bb0f46a1fb9dc56b37deacb5ab2965bde323aea05acbf559b39118507376a": {
+      "key": "icons.glyph.pushpin",
+      "english": "Pushpin",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.pushpin",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "51cb20cda39c8d26aacebe45d375c72ec8ab7211fa00b381a6280ddd76fea575": {
+      "key": "icons.glyph.puzzle_piece",
+      "english": "Puzzle piece",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.puzzle_piece",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b06e2e4f621c37d42244ed60e0d43da244c5108a098fd12f21c13f4559c271bf": {
+      "key": "icons.glyph.question_mark",
+      "english": "Question mark",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.question_mark",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1d69ae90ac4f2025e32d1a955055e466bedb1d585fb2190dee4a21ab8aadde1e": {
+      "key": "icons.glyph.receipt",
+      "english": "Receipt",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.receipt",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ab0369142e4916cc879bda7a1ce60b8ad12de44a1fb45a14530bc16c77cdcf8b": {
+      "key": "icons.glyph.refresh",
+      "english": "Refresh",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.refresh",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9b9c83d8fa7027b1731259dc4d9600ecfdf37582ba3f9fb0bc9be3b14c552d63": {
+      "key": "icons.glyph.rising_trend",
+      "english": "Rising trend",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.rising_trend",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "036d9274b5ad997209bf5633852686fe45ebdfb93ae06ad482295a1aecf09ab2": {
+      "key": "icons.glyph.robot",
+      "english": "Robot",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.robot",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4dbcd5c38a28befb1b52ee2da1641d69b796ca5ea0ad73c9c5a85d63664abff4": {
+      "key": "icons.glyph.rocket",
+      "english": "Rocket",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.rocket",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0d0cb4af2c9396122397f06260cf1779c6d1c94fc35ba6570262c20000018c49": {
+      "key": "icons.glyph.ruler",
+      "english": "Ruler",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.ruler",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "02c9646136a232eaa1658609c53bbda4abb57479d6ed965d7913f7c1d0065bf6": {
+      "key": "icons.glyph.runner",
+      "english": "Runner",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.runner",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6887c50a089341f805e7df7b6c8bf848d8f02bd265e697b4e6ff420da88312db": {
+      "key": "icons.glyph.search",
+      "english": "Search",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.search",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cf389071f99961d5b97ae8537b93461753f1704b61a02c5b64a0906cf3164245": {
+      "key": "icons.glyph.sector",
+      "english": "Sector",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.sector",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0f2103eb661b3c538e2093715e78e9439e4a22626fae1b18a043483683039036": {
+      "key": "icons.glyph.seedling",
+      "english": "Seedling",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.seedling",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "14ca83b98cf97bb453afd977a14a5c61edbb8ee001645ab7d07ee3a4d48c6321": {
+      "key": "icons.glyph.set_square",
+      "english": "Set square",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.set_square",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c1a31624a9aeb345212f4929e15883fc75ea09b9aab78e918bea2865004bea0a": {
+      "key": "icons.glyph.solid_diamond",
+      "english": "Solid diamond",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.solid_diamond",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7c9f81f132b9fbea21602d6102f4fdb7a78e1354f4637332ab1e8d6fdd10f38f": {
+      "key": "icons.glyph.speech_bubble",
+      "english": "Speech bubble",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.speech_bubble",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c88c94840bb6173d7df8d57c41ee7f5a70e8a8ee95aad9001cb18048abb048a1": {
+      "key": "icons.glyph.spending",
+      "english": "Spending",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.spending",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b4a983e9af248faf987237db45d31d1d0a3c40870b4f5b31d2402a3b13a9abda": {
+      "key": "icons.glyph.sprig",
+      "english": "Sprig",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.sprig",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "dcc0b16996a162c7668b4a31e017a2a16e37fd52c238a8d37396d21117b75223": {
+      "key": "icons.glyph.star",
+      "english": "Star",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.star",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5e8ee8f4392be78cc1a650983a86bf894ccb446301a5dfef1b7800729fdf9e6d": {
+      "key": "icons.glyph.stripes",
+      "english": "Stripes",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.stripes",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b0ac9936736a5d83e3683687884ab6e40042b4260af7a016cda99b30015f1260": {
+      "key": "icons.glyph.sum",
+      "english": "Sum",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.sum",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b6d98bc46fabd36dd5518b74fe4da56177cdd7d3ebcfc8a478ecbcf23aa11aa1": {
+      "key": "icons.glyph.test_tube",
+      "english": "Test tube",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.test_tube",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fd22dbfcbceb976bb72f24bc21ebcbb5f71da17ef4d621301a6c71618d581040": {
+      "key": "icons.glyph.thought_bubble",
+      "english": "Thought bubble",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.thought_bubble",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1e8a35722111104b439bd704ae3af78d151606a494221fda2786202be8da66a8": {
+      "key": "icons.glyph.timer",
+      "english": "Timer",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.timer",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ad212a2ae6c0d659f665c6df3fcbaecf063fb3ed25a2f8d405c4cd3907806a65": {
+      "key": "icons.glyph.toolbox",
+      "english": "Toolbox",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.toolbox",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1805e62f90dc3d31e315a30a62156d8316be05357ed69048aeb3bff53cb60093": {
+      "key": "icons.glyph.traffic_light",
+      "english": "Traffic light",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.traffic_light",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "15069d7e0855f7ad9a161341187fb4abd3aa6c2b78bd84d121f08dba704ad2bd": {
+      "key": "icons.glyph.tree",
+      "english": "Tree",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.tree",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d587636bfc280d5fdfa3e4cb5bd64001859814bc439b0c089b4d1b614ed043a8": {
+      "key": "icons.glyph.up",
+      "english": "Up",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.up",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8e7a55c9d6cba3ccb8a53a2e3e0ee9a7a7603d91740b853327724477ff26aadc": {
+      "key": "icons.glyph.up_and_down",
+      "english": "Up and down",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.up_and_down",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e928ddf003a8b3e1bb4ea5d8272978535307aacae8b8f8a32526421983584ef4": {
+      "key": "icons.glyph.up_right_arrow",
+      "english": "Up-right arrow",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.up_right_arrow",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5f443ab44196f5c5c3e81654fcf0fa5077c79ba5db1523e70c23d08c27379fc3": {
+      "key": "icons.glyph.white_pawn",
+      "english": "White pawn",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.white_pawn",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2b22ce3a86ef62beca104fac29b816eee7721e879ccd1d243b24877e539e56e7": {
+      "key": "icons.glyph.window",
+      "english": "Window",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.window",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6f600ed2e86d69a3177e162287d26310ce2a6c38a11ae205caf29aec2c98eb12": {
+      "key": "icons.glyph.wrench",
+      "english": "Wrench",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.glyph.wrench",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "69e7c49a6675dced33eb1e02af762f2b22f026892423f3e7142653f8e16c1eb8": {
+      "key": "icons.mode.compact",
+      "english": "Compact",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.mode.compact",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f20b5a3596db5e46be41e3cd063f7abf04b65f04c2afe0194204209e45357136": {
+      "key": "icons.mode.featured",
+      "english": "Featured",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.mode.featured",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f091bf2886d275ff6fb82860107ea45ab13f5921d431ff9c942ed98d4dc94016": {
+      "key": "icons.mode.rich",
+      "english": "Rich",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.mode.rich",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a7aac071757bbb57114f280c052dc0e7c7edbefa257ca4dfa96bc7dbce98db1e": {
+      "key": "icons.schema",
+      "english": "Featured, rich and compact icon styles require display schema 18.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.schema",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "80ef1e7b334a6fae64f7463708ae8f58d7862a2a8e0b15191c902c60328692bb": {
+      "key": "install.initial_icons_planned",
+      "english": "First setup will use featured icons. You can change this in Appearance.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.initial_icons_planned",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4e18e7071835f92cf144e0322178f54db8745918f0224278fe6a40f69da1ca77": {
+      "key": "install.initial_icons_saved",
+      "english": "Saved the initial display configuration with featured icons.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.initial_icons_saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ece2889f6281afdf07e0456586cac64a4c5d31c07159ec729294cba3ff024dc8": {
+      "key": "icons.choose",
+      "english": "Choose icon",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.choose",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e823dbeb9edbd04c20718bf8d4cb58146c6a7289cd2d86ec9ef6f2f492223f04": {
+      "key": "icons.custom",
+      "english": "Enter a custom icon",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.custom",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "da521e3a01734b7c19e00f0ffde1554bcb3e56958a076bb6e939eb943767ac51": {
+      "key": "icons.inherit",
+      "english": "Follow icon style",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.inherit",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "95d688ec40134ef6a043bd45f2d971abe0b73f477809a887eb8279fc2e4193db": {
+      "key": "icons.mode-help",
+      "english": "Individual icon choices take priority over this style.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "icons.mode-help",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7f4bfbea5a16d959ed55d85e9ac3c3280617cbde9f0e2b01b0eccad4a4150ef5": {
+      "key": "icons.summary",
+      "english": "Icons · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "icons.summary",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "58335a45cea320ba238bf62355800e213a2aa3be866efa9fc7d15dc2804cfac6": {
+      "key": "package.reason_icon_schema",
+      "english": "To return to v17, choose legacy for global and per-component icon styles in each affected display or profile, then save. You can keep personal icons.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.reason_icon_schema",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {

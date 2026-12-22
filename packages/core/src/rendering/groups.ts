@@ -1,6 +1,6 @@
 import type { DisplayDraft, GroupDraft, Scope } from '../contracts/ui.js';
 import { componentSeparator, type Cell } from './components.js';
-import { adapt } from './fitting.js';
+import { adapt, fitIcons } from './fitting.js';
 import type { FitObserver } from './trace.js';
 import type { RowSeparators } from './palette.js';
 import * as layout from './layout.js';
@@ -13,7 +13,7 @@ interface Unit { id: string; priority: number; cells: Cell[]; group?: GroupDraft
 export const SCOPE_LABEL_ID = '$scope';
 const isContent = (unit: Unit) => unit.id !== SCOPE_LABEL_ID && !unit.spacer;
 export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[], config: DisplayDraft, scope: Scope,
-  columns: number, separators: RowSeparators, auto: boolean, observe?: FitObserver, colors = powerline.cursor(scope)): string[] {
+  columns: number, separators: RowSeparators, auto: boolean, observe?: FitObserver, colors = powerline.cursor(scope), iconColumns = columns): string[] {
   columns = Math.max(scope === 'subagent' ? 1 : 2, Math.trunc(columns));
   const nodes = new Map((scope === 'main' ? config.instances : config.subagents.instances).map(n => [n.id, n]));
   const byId = new Map(cells.map(c => [c.id, c])), membership = new Map(groups.flatMap(g => g.member_ids.map(id => [id, g] as const)));
@@ -48,19 +48,20 @@ export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[
       return { text, next: start };
     }
     const blocks: powerline.Block[] = [];
+    const trace = capture ? colors.trace : undefined;
     let index = start;
     for (const unit of values) {
       if (unit.group?.shared_powerline) {
         const primary = nodes.get(unit.group.primary_id)!;
-        for(const cell of unit.cells)if(cell.id!==primary.id)colors.trace?.style(scope,cell.id,'group_background_owned',primary.id);
+        for(const cell of unit.cells)if(cell.id!==primary.id)trace?.style(scope,cell.id,'group_background_owned',primary.id);
         const base = byId.get(primary.id)?.text || appearance.apply(' ', config, primary.type_id, primary.options, scope);
         const primaryStyle = styles.parse(layout.styledUnits(appearance.sequence(base, config, primary.id, scope, index))[0]?.style ?? '');
         const text = unit.cells.map(c => c.paint?.(c.text) ?? c.text).join(' ');
         const shared = config.use_colors ? layout.renderStyledUnits(layout.styledUnits(text).map(c => ({ ...c, style: styles.serialize({ ...styles.parse(c.style), background: primaryStyle.background }) }))) : layout.withoutColors(text);
-        blocks.push({ text: shared, sequence: false, background_override: primary.options.background !== null || Boolean(primary.options.background_gradient), background_gradient: primary.options.background_gradient,onContrast:()=>unit.cells.forEach(cell=>colors.trace?.style(scope,cell.id,'contrast_protected')) }); index++;
+        blocks.push({ text: shared, sequence: false, background_override: primary.options.background !== null || Boolean(primary.options.background_gradient), background_gradient: primary.options.background_gradient,onContrast:()=>unit.cells.forEach(cell=>trace?.style(scope,cell.id,'contrast_protected')) }); index++;
       } else for (const cell of unit.cells) {
         blocks.push({ text: cell.sequence === false ? cell.text : appearance.sequence(cell.text, config, cell.id, scope, index++), sequence: false,
-          background_override: nodes.get(cell.id)?.options.background !== null && nodes.has(cell.id) || Boolean(nodes.get(cell.id)?.options.background_gradient), paint: cell.paint, background_gradient: nodes.get(cell.id)?.options.background_gradient,onContrast:()=>colors.trace?.style(scope,cell.id,'contrast_protected') });
+          background_override: nodes.get(cell.id)?.options.background !== null && nodes.has(cell.id) || Boolean(nodes.get(cell.id)?.options.background_gradient), paint: cell.paint, background_gradient: nodes.get(cell.id)?.options.background_gradient,onContrast:()=>trace?.style(scope,cell.id,'contrast_protected') });
       }
     }
     return { text: powerline.row(blocks, config, padding, caps, { ...colors, index: 0, scope }, capture), next: index };
@@ -79,6 +80,7 @@ export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[
       const overhead = measure([unit], padding, caps) - layout.displayWidth(anchor.text);
       const shortened = anchor.adaptive ? '' : layout.truncateStyled(anchor.text, Math.max(0, width - overhead));
       observe?.(anchor.id, shortened ? 'truncated' : 'width_omitted'); anchor.text = shortened;
+      delete anchor.iconText;
       unit.cells = shortened ? [anchor] : [];
     }
   };
@@ -106,6 +108,24 @@ export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[
       victim.cells.forEach(c => drop(c, 'priority_omitted'));
       const side = left.includes(victim) ? left : right; side.splice(side.indexOf(victim), 1);
     }
+    const original = [...left, ...right].flatMap(unit => unit.cells);
+    const replace = (cells: readonly Cell[]) => {
+      let offset = 0;
+      const side = (units: Unit[]) => units.map(unit => {
+        const members = cells.slice(offset, offset + unit.cells.length);
+        offset += members.length;
+        return { ...unit, cells: members };
+      });
+      return [side(left), side(right)] as const;
+    };
+    const needsSpacer = divider >= 0 && left.length > 0 && right.length > 0;
+    const selected = fitIcons(original, iconColumns - Number(needsSpacer), cells => {
+      const [nextLeft, nextRight] = replace(cells);
+      const a = draw(nextLeft, padding, caps, colors.index);
+      const b = draw(nextRight, padding, caps, a.next);
+      return layout.displayWidth(a.text) + layout.displayWidth(b.text);
+    });
+    if (selected !== original) [left, right] = replace(selected);
     const a = draw(left, padding, caps, colors.index, true);
     if (divider >= 0) colors.capture?.push({ boundary: true });
     const b = draw(right, padding, caps, a.next, true);

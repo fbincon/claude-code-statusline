@@ -126,7 +126,8 @@ export function globalSettings(view: FormView, surface: EditorSurface, previewBa
         result.push({ id, key, group, labelKey, label: t(labelKey, 'en', {}, form?.label ?? id),
             value: form?.value ?? control?.value ?? '', kind, action, adjustable: gradient || (kind !== 'text' && kind !== 'action'),
             editable: true, noticeKey: control?.noticeKey ?? 'settings.scope.display',
-            ...(control?.detailKey && { detailKey: control.detailKey }), ...(form && { form }) });
+            ...(id === 'field:formatting.icons' ? { detailKey: 'icons.mode-help' }
+                : control?.detailKey && { detailKey: control.detailKey }), ...(form && { form }) });
     }
     return result;
 }

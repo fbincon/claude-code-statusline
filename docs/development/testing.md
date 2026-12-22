@@ -93,6 +93,13 @@ npm run capture:native-capacity -- --editor-usability presets --artifact "$CANDI
   --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/presets"
 ```
 
+The icon preset journey checks the installed editors' first-install style, cancelled previews, saved personal glyphs, reopening and restoring inheritance in English and Simplified Chinese.
+
+```bash
+npm run capture:native-capacity -- --editor-usability icon-presets --artifact "$CANDIDATE_TGZ" \
+  --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/icon-presets"
+```
+
 Use the [source-bound CI rules](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag) for matrix selection and evidence reuse. Record actual checks, platform and runtime identity, package hash, limitations and any intentional skips. A local candidate report provides evidence for its own execution.
 
 ### Terminal, physical and paid acceptance

@@ -6,59 +6,121 @@ import { displayWidth, strip, ensureReset } from './layout.js';
 import { RESET } from './styles.js';
 import type { ColorCursor } from './powerline.js';
 
-interface RenderedUnit { text: string; semanticGroup?: string | null }
-interface Unit extends AlignmentUnit { width:number; before:number; after:number; label?:string; semanticGroup?: string | null }
+interface RenderedUnit { text: string; semanticGroup?: string | null; hasIcons?: boolean }
+interface Unit extends AlignmentUnit {
+  width: number;
+  iconWidth?: number;
+  withIcons?: boolean;
+  before: number;
+  after: number;
+  label?: string;
+  semanticGroup?: string | null;
+}
 export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: readonly [string, string],label:string|null,colors:ColorCursor,
-  renderUnit:(ids:string[],colors:ColorCursor)=>RenderedUnit,
+  renderUnit:(ids:string[],colors:ColorCursor,withIcons:boolean)=>RenderedUnit,
   renderRow:(ids:string[],first:boolean,colors:ColorCursor)=>string[],
-  observe?:(ids:string[],collapsed:boolean)=>void, labelBody?:string|null):string[] {
+  observe?:(ids:string[],collapsed:boolean)=>void, labelBody?:string|null, iconColumns = columns):string[] {
   const isPowerline = config.separator_style === 'powerline';
   // The two ordinary separators occupy the same number of cells.
   const reset=config.use_colors?RESET:'', gap=isPowerline?' ':outer, gapWidth=displayWidth(gap);
-  const units:Unit[]=alignmentUnits(config.layout,config.instances,config.groups).map(unit=>{
-    const { text, semanticGroup } = renderUnit(unit.ids, { ...colors, index: 0, capture: undefined });
-    return {...unit,semanticGroup,width:strip(text).trim()?displayWidth(text):0,before:0,after:0};
+  const trialCursor = () => ({ ...colors, index: 0, capture: undefined, trace: undefined });
+  const nodes = new Map(config.instances.map(node => [node.id, node]));
+  const groups = new Map(config.groups.map(group => [group.id, group]));
+  const source = alignmentUnits(config.layout, config.instances, config.groups).map(unit => {
+    const { text, semanticGroup, hasIcons } = renderUnit(unit.ids, trialCursor(), false);
+    const width = strip(text).trim() ? displayWidth(text) : 0;
+    const iconWidth = width && hasIcons ? displayWidth(renderUnit(unit.ids, trialCursor(), true).text) : 0;
+    return { ...unit, semanticGroup, width, ...(iconWidth > width ? { iconWidth } : {}), before: 0, after: 0 };
   });
-  const byKey=new Map(units.map(unit=>[refKey(unit.ref),unit])), nodes=new Map(config.instances.map(node=>[node.id,node]));
-  const rows=config.layout.rows.map((ids,row)=>({
-    ids, row, units:units.filter(unit=>unit.row===row), spacer:ids.map(id=>nodes.get(id)!).find(node=>node.type_id==='spacer'),
-    owners:new Set<string>(), visible:units.some(unit=>unit.row===row&&unit.width>0),
-  }));
-  const first=rows.find(row=>row.visible);
-  if(first&&label)first.units.unshift({ref:{kind:'instance',id:'$scope'},ids:[],row:first.row,side:'left',position:-1,width:displayWidth(label),before:0,after:0,label});
   const size=(unit:Unit)=>unit.width+unit.before+unit.after;
   const total=(values:Unit[])=>{const active=values.filter(unit=>size(unit)>0);return active.reduce((n,unit)=>n+size(unit),0)+Math.max(0,active.length-1)*gapWidth;};
-  const collapsed=new Set<string>();
-  for(const alignment of config.layout.alignments??[]) {
-    for(const column of alignment.columns)for(const ref of column)rows[byKey.get(refKey(ref))!.row]!.owners.add(alignment.id);
-    for(const side of ['left','right'] as const) {
-      const columns=alignment.columns.filter(column=>byKey.get(refKey(column[0]!))!.side===side);
-      for(const column of side==='left'?columns:[...columns].reverse()) {
-        const members=column.map(ref=>byKey.get(refKey(ref))!).filter(unit=>rows[unit.row]!.visible);
-        const width=Math.max(0,...members.map(unit=>unit.width));
-        if(!width)continue; // An entirely hidden column consumes no position.
-        const starts=members.map(unit=>{
-          const values=rows[unit.row]!.units.filter(other=>other.side===side), index=values.indexOf(unit);
-          const preceding=side==='left'?values.slice(0,index):values.slice(index+1);
-          const value=total(preceding);return value+(preceding.some(other=>size(other)>0)?gapWidth:0);
-        });
-        const start=Math.max(0,...starts);
-        members.forEach((unit,index)=>{
-          if(side==='left')unit.before+=start-starts[index]!;
-          else unit.after+=start-starts[index]!;
-          unit.after+=width-unit.width;
-        });
+  const measure = (show: ReadonlySet<string> = new Set(), preserveGaps: ReadonlySet<number> = new Set()) => {
+    const units: Unit[][] = config.layout.rows.map(() => []);
+    const byKey = new Map<string, Unit>();
+    for (const value of source) {
+      const key = refKey(value.ref);
+      const unit: Unit = show.has(key) && value.iconWidth
+        ? { ...value, width: value.iconWidth, withIcons: true }
+        : { ...value };
+      units[unit.row]!.push(unit);
+      byKey.set(key, unit);
+    }
+    const rows = config.layout.rows.map((ids, row) => ({
+      ids, row, units: units[row]!, spacer: ids.map(id => nodes.get(id)!).find(node => node.type_id === 'spacer'),
+      owners: new Set<string>(), visible: units[row]!.some(unit => unit.width > 0),
+    }));
+    const first = rows.find(row => row.visible);
+    if (first && label) first.units.unshift({ ref: { kind: 'instance', id: '$scope' }, ids: [], row: first.row, side: 'left', position: -1, width: displayWidth(label), before: 0, after: 0, label });
+    const collapsed = new Set<string>();
+    for (const alignment of config.layout.alignments ?? []) {
+      for (const column of alignment.columns) for (const ref of column) rows[byKey.get(refKey(ref))!.row]!.owners.add(alignment.id);
+      for (const side of ['left', 'right'] as const) {
+        const sideColumns = alignment.columns.filter(column => byKey.get(refKey(column[0]!))!.side === side);
+        for (const column of side === 'left' ? sideColumns : [...sideColumns].reverse()) {
+          const members = column.map(ref => byKey.get(refKey(ref))!).filter(unit => rows[unit.row]!.visible);
+          const width = Math.max(0, ...members.map(unit => unit.width));
+          if (!width) continue; // An entirely hidden column consumes no position.
+          const starts = members.map(unit => {
+            const values = rows[unit.row]!.units.filter(other => other.side === side), index = values.indexOf(unit);
+            const preceding = side === 'left' ? values.slice(0, index) : values.slice(index + 1);
+            return total(preceding) + (preceding.some(other => size(other) > 0) ? gapWidth : 0);
+          });
+          const start = Math.max(0, ...starts);
+          members.forEach((unit, index) => {
+            if (side === 'left') unit.before += start - starts[index]!;
+            else unit.after += start - starts[index]!;
+            unit.after += width - unit.width;
+          });
+        }
+      }
+    }
+    for (const row of rows) {
+      const occupied = total(row.units.filter(u => u.side === 'left')) + total(row.units.filter(u => u.side === 'right'));
+      const limit = row.units.some(unit => unit.withIcons) ? iconColumns : columns;
+      if (row.visible && (occupied + Number(preserveGaps.has(row.row)) > limit || row.spacer && !row.spacer.enabled))
+        for (const owner of row.owners) collapsed.add(owner);
+    }
+    // Groups sharing a physical row share its width budget and must degrade together.
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const row of rows) if ([...row.owners].some(owner => collapsed.has(owner))) {
+        for (const owner of row.owners) if (!collapsed.has(owner)) { collapsed.add(owner); changed = true; }
+      }
+    }
+    return { rows, byKey, collapsed };
+  };
+  const base = measure();
+  const preserveGaps = new Set(base.rows.filter(row => {
+    if (!row.spacer?.enabled) return false;
+    const left = row.units.filter(unit => unit.side === 'left');
+    const right = row.units.filter(unit => unit.side === 'right');
+    return left.some(unit => unit.width) && right.some(unit => unit.width) && total(left) + total(right) < columns;
+  }).map(row => row.row));
+  const candidates = source.filter(unit => unit.iconWidth && base.rows[unit.row]!.owners.size &&
+    [...base.rows[unit.row]!.owners].every(id => !base.collapsed.has(id)));
+  const priority = (unit: AlignmentUnit) => {
+    const id = unit.ref.kind === 'group' ? groups.get(unit.ref.id)?.primary_id : unit.ref.id;
+    return id ? nodes.get(id)?.options.priority ?? 50 : 50;
+  };
+  const accepts = (next: ReturnType<typeof measure>) => [...next.collapsed].every(id => base.collapsed.has(id));
+  let fitted = base;
+  if (candidates.length) {
+    const all = measure(new Set(candidates.map(unit => refKey(unit.ref))), preserveGaps);
+    if (accepts(all)) fitted = all;
+    else {
+      // A column uses the widest member. Reserve that space across all related rows.
+      const selected = new Set<string>();
+      for (const unit of candidates.sort((a, b) => priority(b) - priority(a))) {
+        const key = refKey(unit.ref);
+        selected.add(key);
+        const next = measure(selected, preserveGaps);
+        if (accepts(next)) fitted = next;
+        else selected.delete(key);
       }
     }
   }
-  for(const row of rows) {
-    const occupied=total(row.units.filter(u=>u.side==='left'))+total(row.units.filter(u=>u.side==='right'));
-    if(row.visible&&(occupied>columns||row.spacer&&!row.spacer.enabled))for(const owner of row.owners)collapsed.add(owner);
-  }
-  // Groups sharing a physical row share its width budget and must degrade together.
-  let changed=true;
-  while(changed){changed=false;for(const row of rows)if([...row.owners].some(owner=>collapsed.has(owner)))
-    for(const owner of row.owners)if(!collapsed.has(owner)){collapsed.add(owner);changed=true;}}
+  const { rows, byKey, collapsed } = fitted;
   const result:string[]=[];
   const draw=(values:Unit[])=>{
     const active=values.filter(unit=>size(unit)>0);let previous:Unit|undefined;
@@ -71,7 +133,7 @@ export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: r
       previous=unit;
       if (join) colors.capture?.push({gap:join});
       if (unit.before) colors.capture?.push({gap:reset+' '.repeat(unit.before)});
-      const text=unit.label??(unit.width?renderUnit(unit.ids,colors).text:'');
+      const text=unit.label??(unit.width?renderUnit(unit.ids,colors,Boolean(unit.withIcons)).text:'');
       if (unit.label && colors.capture) powerlineRow([{text:labelBody ?? unit.label,sequence:false}],config,true,true,colors,true);
       if (unit.after) colors.capture?.push({gap:reset+' '.repeat(unit.after)});
       return join+(unit.before?reset+' '.repeat(unit.before):'')+text+(unit.after?reset+' '.repeat(unit.after):'');

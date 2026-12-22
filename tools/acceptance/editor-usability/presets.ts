@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import type { ApplyResult, DisplayDraft, Draft, ReadResult, ProfileCollection, TransferResult } from '@fbincon/statusline-core/contracts/ui';
 import { GRADIENT_PRESETS } from '@fbincon/statusline-core/editor/gradients';
@@ -258,7 +258,7 @@ export async function presetJourney(j: EditorJourney, columns: number, rows: num
     assert.deepEqual({ ...withCopy, profiles: initial.profiles }, initial);
     const copied = library(withCopy.profiles), beforeCopy = library(initial.profiles);
     const copy = copied.profiles.find(profile => profile.name === copyName);
-    assert.deepEqual(copy?.display, repeated.display);
+    assert.deepEqual(copy?.display, storageDisplay(repeated.display));
     assert.deepEqual(copied.profiles.filter(profile => profile.name !== copyName), beforeCopy.profiles);
     assert.deepEqual(copied.bindings, beforeCopy.bindings);
     await j.key(back, 'return from the saved copy to the earlier draft');
@@ -298,7 +298,7 @@ export async function presetJourney(j: EditorJourney, columns: number, rows: num
     const afterSave = files(j), updated = library(afterSave.profiles);
     if (named) {
         assert.deepEqual({ ...afterSave, profiles: withCopy.profiles }, withCopy);
-        assert.deepEqual(updated.profiles.find(profile => profile.id === target.profile_id)?.display, saved.display);
+        assert.deepEqual(updated.profiles.find(profile => profile.id === target.profile_id)?.display, storageDisplay(saved.display));
         assert.deepEqual(updated.profiles.filter(profile => profile.id !== target.profile_id), copied.profiles.filter(profile => profile.id !== target.profile_id));
         assert.deepEqual(updated.bindings, copied.bindings);
     } else {
@@ -306,7 +306,7 @@ export async function presetJourney(j: EditorJourney, columns: number, rows: num
         assert(afterSave.display && withCopy.display);
         assert.equal(afterSave.display.mode, withCopy.display.mode);
         const persisted = JSON.parse(afterSave.display.bytes.toString('utf8')) as DisplayDraft;
-        assert.deepEqual(persisted, saved.display);
+        assert.deepEqual(persisted, storageDisplay(saved.display));
     }
 
     if (!j.external) {

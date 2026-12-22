@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BY_SCOPE, ITEMS, NODE_TYPES } from '@fbincon/statusline-core/config/catalog';
-import { SCHEMA_VERSION, defaultDisplay, isSchema, validateDisplay } from '@fbincon/statusline-core/config/display';
+import { SCHEMA_VERSION, defaultDisplay, isSchema, storageDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
+import { requestObject } from '@fbincon/statusline-core/config/draft';
 import { applyPreset, COMPLETE_SCHEMES, PRESET_PRESENTATION } from '@fbincon/statusline-core/config/presets';
-import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, OPERATIONS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
+import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, FORMAT_CHOICES, OPERATIONS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { PROTOCOL_VERSION as RUNTIME_PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/runtime';
 import { EDITOR_PAGES } from '@fbincon/statusline-core/editor/draft';
 import { QUICK_GROUPS } from '@fbincon/statusline-core/editor/quick-catalog';
@@ -64,8 +65,10 @@ export function sourceExample(markdown: string, id: 'local' | 'github' | 'comman
 }
 export function displayExample(markdown: string) {
     const value = exampleJson(markdown, 'display-config');
-    assert(value && typeof value === 'object' && 'schema_version' in value && isSchema(value.schema_version, SCHEMA_VERSION), 'Example must use the current display schema');
-    return validateDisplay(value);
+    const display = validateDisplay(value);
+    assert(value && typeof value === 'object' && 'schema_version' in value &&
+        isSchema(value.schema_version, storageDisplay(display).schema_version), 'Example must use the storage schema required by its icon modes');
+    return display;
 }
 export function configSetOptions(markdown: string): string[] {
     const start = '<!-- cli-set-options:start -->', end = '<!-- cli-set-options:end -->';
@@ -299,6 +302,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                 assert(schemas.length && protocols.length, 'Missing centralized current interface versions');
                 const rowLabel = suffix ? 'AgentRow Mod 协议' : 'AgentRow Mod protocol';
                 assert(body.includes(`| ${rowLabel} | ${AGENT_ROWS.protocol} |`), 'AgentRow protocol differs from the plugin integration');
+                const editor = body.match(/`editor_protocol`\s+(\d+)\b/gu) ?? [];
+                assert.deepEqual(editor, [`\`editor_protocol\` ${PACKAGE_COMPATIBILITY.editor_protocol}`], 'Editor protocol differs from package compatibility');
                 const declared = body.match(/`agent_rows_protocol`\s+(\d+)\b/gu) ?? [];
                 assert.deepEqual(declared, [`\`agent_rows_protocol\` ${PACKAGE_COMPATIBILITY.agent_rows_protocol}`], 'AgentRow protocol differs from package compatibility');
             }
@@ -326,15 +331,22 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
         });
         check(`docs/reference/cli${suffix}.md`, body => {
             displayExample(body);
-            const shortcuts = body.split(/\r?\n/u).find(line => line.startsWith(suffix ? '| 编辑器快捷键偏好 |' : '| Editor shortcut preferences |'));
+            const lines = body.split(/\r?\n/u);
+            const shortcuts = lines.find(line => line.startsWith(suffix ? '| 编辑器快捷键偏好 |' : '| Editor shortcut preferences |'));
             assert.equal(Number(shortcuts?.split('|')[2]?.trim()), EDITOR_SHORTCUTS_SCHEMA_VERSION, 'Editor shortcut preference schema differs from core');
             assert(body.includes('| `' + EDITOR_SHORTCUTS_FILENAME + '` |'), 'Missing the canonical editor shortcut preference filename');
-            const sourceRange = body.split(/\r?\n/u).filter(row => row.startsWith('| ') && row.includes('`sources`'));
-            assert.equal(sourceRange.length, 1, 'Expected one source registry read range');
-            const bounds = /^\| [^|]+\| `\[(\d+), (\d+)\]` \|$/u.exec(sourceRange[0]!);
-            assert.deepEqual(bounds?.slice(1).map(Number), PACKAGE_COMPATIBILITY.read.sources, 'Source registry read range differs from package compatibility');
+            for (const key of ['display', 'sources'] as const) {
+                const rows = lines.filter(row => row.startsWith('| ') && row.includes('`' + key + '`'));
+                assert.equal(rows.length, 1, 'Expected one read range for ' + key);
+                const bounds = /^\| [^|]+\| `\[(\d+), (\d+)\]` \|$/u.exec(rows[0]!);
+                assert.deepEqual(bounds?.slice(1).map(Number), PACKAGE_COMPATIBILITY.read[key], 'Read range differs from package compatibility for ' + key);
+            }
             assert.deepEqual(configSetOptions(body).sort(), [...OPTIONS].sort(), 'Set option IDs differ from CLI');
-            for (const id of ['cli-order', 'cli-layout', 'cli-semantic-separators', 'cli-profile-target', 'cli-recover', 'cli-style-reuse', 'cli-group-reuse', 'cli-diagnose', 'cli-task'])
+            const iconRow = lines.find(line => line.startsWith('| `icons` |'))?.split('|');
+            assert.deepEqual([...(iconRow?.[2] ?? '').matchAll(/`([^`]+)`/gu)].map(match => match[1]), [...FORMAT_CHOICES.icons],
+                'Icon styles differ from core');
+            assert.equal(iconRow?.[3]?.trim(), '`' + defaults.formatting.icons + '`', 'Icon fallback differs from core');
+            for (const id of ['cli-order', 'cli-layout', 'cli-icons', 'cli-semantic-separators', 'cli-profile-target', 'cli-recover', 'cli-style-reuse', 'cli-group-reuse', 'cli-diagnose', 'cli-task'])
                 example(body, id, 'text');
         });
     }
@@ -359,14 +371,18 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                     numeric(NUMBER + (zh ? ' 宿主' : ' hosts'), [facts.hosts], 'Host count differs from the matrix');
                     numeric(NUMBER + (zh ? ' 类检查' : ' check categories'), [facts.installedCategories], 'Installed check category count differs');
                     break;
-                case 'docs/development/contracts':
+                case 'docs/development/contracts': {
                     numeric(zh ? '全部 ' + NUMBER + ' 项' : 'all ' + NUMBER + ' current OPERATIONS', [OPERATIONS.length], 'Operation count differs from core');
                     for (const operation of OPERATIONS.filter(name => name.endsWith('_editor_shortcuts'))) expected('`' + operation + '`', 'Missing shortcut operation ' + operation);
                     numeric(NUMBER + (zh ? ' 个主栏类型和 ' : ' main and ') + NUMBER + (zh ? ' 个子代理类型' : ' subagent types'),
                         [mainTypeCount!, subagentTypeCount!], 'Catalog type count differs from core');
-                    numeric((zh ? '显示 schema ' : 'Display schema ') + NUMBER, [SCHEMA_VERSION], 'Display schema differs from core');
-                    numeric((zh ? '协议 ' : 'Protocol ') + NUMBER + (zh ? ' 要求' : ' requires'), [PROTOCOL_VERSION], 'Editor protocol differs from core');
+                    const request = exampleJson(body, 'editor-read');
+                    requestObject(request, ['protocol_version', 'operation', 'payload'], 'request');
+                    assert(isSchema(request.protocol_version, PROTOCOL_VERSION), 'Read example requires the current editor protocol');
+                    assert.equal(request.operation, 'read', 'Expected a read operation');
+                    requestObject(request.payload, [], 'read payload');
                     break;
+                }
                 case 'docs/development/i18n':
                     for (const code of LANGUAGES) expected('`' + code + '`', 'Missing language ' + code);
                     break;

@@ -151,11 +151,13 @@ Windows 使用 `claude-statusline.cmd`，或明确的 Node/JavaScript 入口。�
 
 安装器将本工具拥有的状态栏命令、计时及子代理 hooks、配置 skills 和兼容的编辑器接入合并到用户配置中，保留无关设置与 hooks。实际修改前创建备份，并通过原子写入保存；重复安装是幂等的。
 
+所选目录没有显示文件、Profile 库、安装绑定、本工具的技能归属标记或可核验的卸载备份，且 Claude 的主栏和子代理行均未设置状态栏命令时，直接安装会保存**精选**图标风格。清除全部接入痕迹后，该目录可能会被视为首次安装。重装和升级会保留已有图标设置，包括没有显示文件的老安装所用的传统风格。已有安装可以在**设置 → 格式 → 图标**中试用其他风格，也可以运行 `claude-statusline config set icons featured`。[组件图标](APPEARANCE.zh-CN.md#component-icons)
+
 没有保存偏好时，两个编辑器入口默认启用。显式参数优先于已保存偏好，已保存偏好优先于默认值；不兼容的接入暂挂，但保留偏好。原生计时和高级实时采集分别管理偏好；新安装默认关闭两种采集；用 `install --native-timing` 显式启用计时，或用 `install --live-metrics` 启用完整采集。现有有效的 padding、刷新间隔和 Vim 指示器选项保留；首次安装默认每秒刷新。
 
 ### 安装前预览
 
-`claude-statusline install --dry-run` 只报告是否需要修改，不写入配置、资源或备份。
+`claude-statusline install --dry-run` 会报告是否需要修改，以及是否会初始化精选图标配置。此操作保留现有配置、资源和备份。
 
 ### 处理已有 statusline 或同名 skill
 
@@ -305,7 +307,7 @@ claude-statusline config enable tokens
 
 ### 恢复显示与宿主默认值但保留安装
 
-`config reset` 恢复显示默认值；本工具接管安装时，还会把宿主 padding、刷新间隔和 Vim 指示器恢复为默认值。
+`config reset` 恢复内置显示默认值，包括传统图标。本工具接管安装时，还会恢复默认的宿主 padding、刷新间隔和 Vim 指示器。已绑定项目继续使用各自的 Profile。
 
 ```bash
 claude-statusline config reset
@@ -441,9 +443,9 @@ Main 和 Subagents 显示已配置实例；每个副本独立设置格式、颜�
 
 ## 格式、布局与预设
 
-默认设置保留现有外观。使用 Settings 统一设置格式，通过逐项详情表单覆盖单个条目，保存前检查 Preview。
+设置页可调整模型名、数字、标签、图标、剩余额度或使用比例、重置时间样式及风险颜色。可统一设置格式，也可按 Ctrl+E 单独调整一个实例。保存前请检查预览。[显示选项参考](reference/cli.zh-CN.md#显示与宿主选项)
 
-Settings 可调整模型名、数字、标签、图标、剩余额度或使用比例、重置时间样式与风险颜色。完整值域与默认值见[显示选项参考](reference/cli.zh-CN.md#显示与宿主选项)。
+精选、丰富和简约图标风格按行宽余量显示。你也可以给某个实例选定字形，例如为模型选 `🤖`，或输入自己的图标。[图标风格与预设](APPEARANCE.zh-CN.md#component-icons)
 
 阈值默认关闭，warning-threshold 默认 70、critical-threshold 默认 90，警告必须低于严重阈值。
 
@@ -860,7 +862,7 @@ claude-statusline config show
 
 当前显示 schema 使用实例 ID 记录顺序和行边界。读取兼容的旧格式时在内存转换，实际保存或安装执行迁移前会备份原字节。使用匹配的编辑器资源和后端，切换版本前核对目标包支持的格式与条目。[配置格式](reference/cli.zh-CN.md#配置文件) · [协议与 schema 版本](reference/cli.zh-CN.md#协议与-schema-版本) · [组合迁移与恢复](COMPOSITION.zh-CN.md#迁移导入导出与恢复)
 
-降级前使用新版关闭或移除旧版无法管理的接入，包括适用的实时采集和会话内编辑器。根据备份 `metadata.json` 恢复兼容显示文件，或在 schema 兼容时移除不支持的条目 ID。随后安装旧包、运行 `install` 和 `doctor`，并重启 Claude Code。可移植导出可另行保留当前显示选择，供以后恢复。
+降级前使用新版准备兼容的显示及 Profile 文件，并关闭旧版无法管理的接入。若想在去掉新图标风格的同时保留布局，可把全局及逐项风格切回旧版支持的值，并保存每份受影响的显示配置。也可以恢复兼容备份。更换软件包前先审核目标版本，再运行该版本的 `install` 和 `doctor`，并重启 Claude Code。[版本管理](PACKAGE_MANAGEMENT.zh-CN.md#单独恢复配置)
 
 Claude 宿主版本跨过功能门槛时，各接入独立按偏好暂挂或恢复；明确关闭及宿主中主动禁用的插件保持关闭。历史变化见[变更记录](../CHANGELOG.zh-CN.md)。
 

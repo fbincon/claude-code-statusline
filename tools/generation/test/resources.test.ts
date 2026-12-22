@@ -84,6 +84,7 @@ test('one generation pass renders current accepted translations and pending fall
   }
   for (const path of ['packages/core/src/contracts/ui.ts', 'packages/core/src/contracts/runtime.ts', 'packages/core/src/integration/binding.ts',
     'packages/core/src/unicode/index.ts', 'packages/core/src/i18n/messages.ts', 'packages/core/src/terminal/spans.ts',
+    'packages/core/src/icons.ts',
     'tests/fixtures/editor-search.json', 'tests/fixtures/appearance.json', 'tests/fixtures/graphemes.json',
     'mods/statusline-native/.claude-plugin/plugin.json', 'mods/statusline-runtime/.claude-plugin/plugin.json',
     'mods/statusline-agent-rows/.claude-plugin/plugin.json']) {
@@ -91,6 +92,7 @@ test('one generation pass renders current accepted translations and pending fall
   }
   generateResources(root);
   generateResources(root, { check: true });
+  assert(fs.readFileSync(join(root, 'mods/statusline-native/lib/icons.ts'), 'utf8').includes('export function iconChoices('));
   const runtime = join(root, 'capacity-runtime'); fs.mkdirSync(runtime); fs.writeFileSync(join(runtime, 'package.json'), '{"type":"module"}');
   const nativeTests = join(root, 'mods/statusline-native/tests');
   for (const name of fs.readdirSync(nativeTests).filter(name => /^generated-capacity-(?:fixtures|values-\d+)\.ts$/u.test(name))) {

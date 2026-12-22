@@ -9,6 +9,7 @@ import { automaticRowBoundary, itemDecorationKind, itemDecorationNotice, layoutF
 import { settingActionKey } from '@fbincon/statusline-core/editor/settings';
 import { inspectItemKey } from '@fbincon/statusline-core/editor/component-detail';
 import { colorControls, colorResultNotice, isColorResult } from '@fbincon/statusline-core/editor/color-manager';
+import { CHOOSE_ICON } from '@fbincon/statusline-core/editor/icon-picker';
 import { hintLine } from '@fbincon/statusline-core/editor/hints';
 import { searchDetailsKey } from '@fbincon/statusline-core/editor/navigation';
 import { quickAction, quickAdjusts, quickContext, quickKeys } from '@fbincon/statusline-core/editor/quick-setup';
@@ -145,6 +146,10 @@ function pageFooter(state: State): EditorFooter {
                 : [...inspect, ...(enter ? [hint('Enter', enter, enter === 'choose_candidate' ? 'choose' : undefined)] : []), hint('↑↓ PgUp/PgDn', 'browse')],
         };
     }
+    if (e.iconPicker) return {
+        actions: [...(e.saveState === 'idle' ? [hint('Enter', 'choose')] : []), hint('Esc/Ctrl+G', 'back')],
+        help: [hint('↑↓ PgUp/PgDn', 'browse'), [keys.hint('icon-picker', 'preview-scenario', 'preview-width'), t('preview.controls', state.language)]],
+    };
     if (e.diagnosis) {
         const { enter, tab, refresh } = diagnosisControls(e.diagnosis);
         if (e.diagnosis.report) return {
@@ -314,7 +319,9 @@ function pageFooter(state: State): EditorFooter {
     const page = hint('PgUp/PgDn', 'page');
     if (e.detail) {
         const kind = itemDecorationKind(e.setting);
-        const control = kind === 'preset' ? [hint('←→/Enter', 'switch_preset')] : kind === 'custom' ? [hint('Enter', 'edit')] : [hint('←→', 'adjust'), hint('Enter', 'edit')];
+        const control = e.setting === CHOOSE_ICON ? [hint('Enter', 'choose')]
+            : kind === 'preset' ? [hint('←→/Enter', 'switch_preset')] : kind === 'custom' ? [hint('Enter', 'edit')]
+                : [hint('←→', 'adjust'), hint('Enter', 'edit')];
         return { actions, primaryActions, help: [hint('Esc/Ctrl+G', 'back'), hint('↑↓', 'select'), ...control, page] };
     }
     if (state.form) {

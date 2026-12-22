@@ -5,6 +5,7 @@ import { packageView } from '@fbincon/statusline-core/editor/package-view';
 import { taskViewer, taskViewerKey } from '@fbincon/statusline-core/editor/task-viewer';
 import { openDiagnosis, diagnosisKey } from '@fbincon/statusline-core/editor/diagnosis-view';
 import { openColors, colorsKey } from '@fbincon/statusline-core/editor/color-manager';
+import { CHOOSE_ICON, iconPickerAvailable, iconPickerKey, openIconPicker } from '@fbincon/statusline-core/editor/icon-picker';
 import { applyPreviewShortcut, SCENARIO_IDS, PREVIEW_WIDTHS, cyclePreview, setPreviewScenario } from '@fbincon/statusline-core/editor/preview-settings';
 import { openAlignments, alignmentsKey } from '@fbincon/statusline-core/editor/alignment-manager';
 import { openGroups, groupsKey } from '@fbincon/statusline-core/editor/group-manager';
@@ -104,8 +105,13 @@ export class State {
         if (!e.detail && e.page !== 'layout') return globalSettings(this, 'terminal');
         const fields = (e.adding && e.detail ? [] : formRows(this)).map(form => ({ ...form, key: form.key === 'layout.mode' ? 'layout-mode' : form.key, form, kind: form.spec.kind }));
         const row = (key: string, label: string, value: string, group: string, kind: Row['kind']): Row => ({ key, label, value, group, kind, editable: true });
-        if (e.detail)
-            return [...(!e.adding ? [row('item-explain','Configuration and sample explanation','','Item format','action')] : []), row('item-guidance', 'Sources and requirements', '', 'Item format', 'action'),...(!e.adding?[row('diagnose-file','Diagnose input file','','Item format','action'),row('reuse-style','Copy / paste visual style','','Item format','action')]:[]), ...fields];
+        if (e.detail) {
+            const icon = fields.findIndex(field => field.key === 'item:icon');
+            const picker: Row[] = icon >= 0 && iconPickerAvailable(e)
+                ? [...fields.slice(0, icon), { ...row(CHOOSE_ICON, 'Choose icon', '', 'Item format', 'action'), labelKey: 'icons.choose' }, ...fields.slice(icon)]
+                : fields;
+            return [...(!e.adding ? [row('item-explain','Configuration and sample explanation','','Item format','action')] : []), row('item-guidance', 'Sources and requirements', '', 'Item format', 'action'),...(!e.adding?[row('diagnose-file','Diagnose input file','','Item format','action'),row('reuse-style','Copy / paste visual style','','Item format','action')]:[]), ...picker];
+        }
         return e.draft.display.instances.length ? [fields[0]!, row('row-alignment', 'Align explicit main rows', 'Enter', 'Layout', 'action'), ...fields.slice(1)] : fields;
     }
     selectedRow(): Row { const rows = this.rows(); return rows.find(row => row.key === this.editor.setting) ?? rows[0]!; }
@@ -264,6 +270,15 @@ export class State {
         if (e.colors) {
             const message = colorsKey(e, event, this.language, body.innerWidth, body.innerHeight - 1, this.preview);
             if (message) this.notice(message);
+            return null;
+        }
+        if (e.iconPicker) {
+            const effect = iconPickerKey(e, event, body.innerHeight - 1, this.preview);
+            if (effect === 'custom') {
+                e.setting = 'item:icon';
+                const field = this.selectedRow();
+                this.input = { kind: 'field', key: field.key, buffer: field.value, original: field.value };
+            } else if (effect) this.notice(effect);
             return null;
         }
         if (e.alignmentManager) return alignmentsKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
@@ -479,6 +494,7 @@ export class State {
             if(row.key==='task-details'){e.taskViewer=taskViewer('',null,this.language);return null;}
             if(row.key==='diagnose-file'){openDiagnosis(e);return null;}
             if(openColors(e,row.key))return null;
+            if (row.key === CHOOSE_ICON) { if (openIconPicker(e)) this.notice(''); return null; }
             if (row.key === 'row-alignment') { openAlignments(e); return null; }
             if (row.key === 'component-groups') { openGroups(e); return null; }
             if (row.key === 'sources') { openSources(e); return 'sources'; }

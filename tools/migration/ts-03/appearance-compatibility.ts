@@ -1,5 +1,5 @@
 /** Schema 9's explicit, bounded baseline translation. Frozen files remain immutable. */
-import { SCHEMA_VERSION } from '@fbincon/statusline-core/config/display';
+import { LEGACY_DISPLAY_SCHEMA, SCHEMA_VERSION } from '@fbincon/statusline-core/config/display';
 import { canonical, decode } from '@fbincon/statusline-core/json';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { POWERLINE_FIELDS, POWERLINE_OPTIONS } from '@fbincon/statusline-core/contracts/ui';
@@ -8,10 +8,10 @@ import { revision } from '@fbincon/statusline-platform/hash';
 
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const defaults = { padding: 'both', separator: 'arrow', start_cap: false, end_cap: true, color_mode: 'semantic' };
-function display(value: unknown): unknown {
+function display(value: unknown, schema: number = SCHEMA_VERSION): unknown {
     if (!object(value) || canonical(value.schema_version) !== canonical(8) || !Array.isArray(value.instances) || Object.hasOwn(value, 'powerline')) return value;
     return Object.fromEntries(Object.entries(value).flatMap(([key, item]) => key === 'powerline_glyph'
-        ? [[key, item], ['powerline', defaults]] : key === 'schema_version' ? [[key, SCHEMA_VERSION], ['groups', []]] : [[key, key === 'subagents' && object(item) ? { ...item, groups: [] } : item]]));
+        ? [[key, item], ['powerline', defaults]] : key === 'schema_version' ? [[key, schema], ['groups', []]] : [[key, key === 'subagents' && object(item) ? { ...item, groups: [] } : item]]));
 }
 export function appearanceBaseline(id: string, path: string, value: unknown): unknown {
     if (/^display-v[1-8]-read$/u.test(id) && path === '/value/effective') return display(value);
@@ -36,7 +36,7 @@ export function appearanceBaseline(id: string, path: string, value: unknown): un
     const parsed = decode(value);
     if (!object(parsed)) return value;
     const source = stored ? parsed : portable && object(parsed.draft) ? parsed.draft.display : parsed.display;
-    const upgraded = display(source);
+    const upgraded = display(source, shown ? SCHEMA_VERSION : LEGACY_DISPLAY_SCHEMA);
     if (upgraded === source) return value;
     const next = stored ? upgraded : portable ? { ...parsed, draft: { ...(parsed.draft as object), display: upgraded } } : { ...parsed, display: upgraded };
     return pythonJson(next, { indent: 2, ensureAscii: false }) + '\n';

@@ -115,7 +115,7 @@ export class Session {
     }
     private managersVisible(): boolean {
         const e = this.state.editor;
-        return !e.packages && !e.taskViewer && !e.packageLocked && !e.diagnosis && !e.colors && !e.alignmentManager && !e.groupManager;
+        return !e.packages && !e.taskViewer && !e.packageLocked && !e.diagnosis && !e.colors && !e.iconPicker && !e.alignmentManager && !e.groupManager;
     }
     private refreshTarget(columns: number, rows: number): RefreshTarget | null {
         const e = this.state.editor;

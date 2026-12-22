@@ -11,6 +11,7 @@ import { setupFrame } from '../src/setup.js';
 import { editorPreview } from '@fbincon/statusline-core/editor/preview-view';
 import type { Draft } from '@fbincon/statusline-core/contracts/ui';
 import { ansiFrame, frame } from '../src/drawing.js';
+import { dimensions } from '../src/layout.js';
 import { paint } from '../src/theme.js';
 
 function loadCandidate(quick: QuickSetup): void {
@@ -215,6 +216,51 @@ test('wide previews show both ranges and use renderer colors, while a narrow pre
   assert(!plain(state, 64, 18).some(row => row.includes('Main result')));
 });
 
+test('Quick Appearance previews a new icon style at 64×18 and applies it as one undoable edit', async () => {
+  const state = fixture(), e = state.editor;
+  const opening = structuredClone(e.draft);
+  const scheme: Draft = { ...opening, display: applyPreset(opening.display, 'powerline-daily', () => 'new') };
+  scheme.display.formatting.icons = 'off';
+  scheme.display.instances[0]!.options.icon = '✦';
+  const shown: { draft: Draft; width: number }[] = [];
+  const session = new Session(state, { request(operation: string, payload: { draft: Draft; width: number; preset?: string }) {
+    if (operation === 'preset') return { draft: structuredClone(payload.preset === 'powerline-daily' ? scheme : opening) };
+    if (operation === 'preview') {
+      shown.push(payload);
+      const models = payload.draft.display.formatting.icons === 'featured' ? '✦ Model | 📂 Directory' : 'Opening model';
+      return { sample: true, main: [[paint(models)]], subagents: [] };
+    }
+    throw new Error('Unexpected ' + operation);
+  } } as Backend);
+  const key = (key: string, ctrl = false) => session.key({ key, ctrl }, 64, 18);
+  const screen = () => plain(state, 64, 18).join('\n');
+  await key('p', true);
+  for (const name of ['down', 'a', 'end', 'up', 'up']) await key(name);
+  assert(screen().includes(t('fields.global.formatting.icons.label', 'en')));
+  await key('right');
+  const inspected = structuredClone(e.quick!.candidate);
+  assert.deepEqual(inspected, { ...scheme, display: { ...scheme.display,
+    formatting: { ...scheme.display.formatting, icons: 'featured' } } });
+  assert.deepEqual(shown.at(-1)!.draft, inspected);
+  assert.equal(shown.at(-1)!.width, dimensions(64, 18, true).preview.innerWidth);
+  assert(screen().includes('✦ Model | 📂 Directory'));
+  assert.deepEqual(e.draft, opening);
+  assert.equal(e.history.undo.length, 0);
+
+  await key('backspace');
+  await key('c');
+  assert(screen().includes('Opening model'));
+  assert.deepEqual(shown.at(-1)!.draft, opening);
+  await key('return');
+  await key('return');
+  await key('return');
+  assert.equal(e.quick, null);
+  assert.deepEqual(e.draft, inspected);
+  assert.equal(e.history.undo.length, 1);
+  await key('z', true);
+  assert.deepEqual(e.draft, opening);
+});
+
 test('saving from review writes the inspected candidate to the reviewed target and reports the target on success', async () => {
   const state = fixture(), e = state.editor;
   const target = { kind: 'profile', id: 'scheme-1' } as const;
@@ -303,7 +349,7 @@ test('first setup shows the highlighted scheme, recovery and opening draft as di
   for (const language of ['en', 'zh-CN'] as const) {
     const sample = fixture(language), draft = sample.editor.draft;
     const state = new SetupState({
-      checks: [], resources: [], notes: [], draft, hasDisplay: false, connection: 'absent', canSave: true, canIntegrate: true,
+      checks: [], resources: [], notes: [], draft, hasDisplay: false, initialIcons: 'featured', connection: 'absent', canSave: true, canIntegrate: true,
     }, language);
     const displayed: (typeof draft)[] = [];
     const adapter = {
@@ -324,14 +370,17 @@ test('first setup shows the highlighted scheme, recovery and opening draft as di
     load();
     assert(screen().includes(t('preview.subject.preset', language)));
     assert.equal(displayed.at(-1), state.quick!.candidate);
+    assert.equal(displayed.at(-1)!.display.formatting.icons, 'featured');
     assert.equal(state.key('down'), 'preset');
     load();
     const selected = state.quick!.candidate;
+    assert.equal(selected.display.formatting.icons, 'featured');
     assert(screen().includes(t('presets.powerline-daily', language)));
     assert.equal(displayed.at(-1), selected);
     state.key('c');
     assert(screen().includes(t('preview.subject.opening-draft', language)));
     assert.deepEqual(displayed.at(-1), draft);
+    assert.equal(displayed.at(-1)!.display.formatting.icons, 'legacy');
     state.key('return');
     assert.equal(state.phase, 'quick');
     assert.equal(state.quick!.compare, false);

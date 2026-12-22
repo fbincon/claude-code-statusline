@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { PROFILE_FORMAT, PROFILE_VERSION, PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import type { ConfigTarget, DisplayDraft, DisplayProfile, ProfileCollection, ReadResult } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
@@ -191,7 +191,8 @@ async function saveAndBind(j: EditorJourney, choice: 'saved' | 'project' | 'rere
     const actual = choice === 'reread' ? saved : other;
     const write = j.requests().filter(row => row.operation === 'profiles_apply' && row.phase === 'request').at(-1);
     assert.equal(write?.payload?.bind_path, root);
-    assert.deepEqual(write?.payload?.display, saved.display, 'A on disk contains the display reviewed by the user');
+    assert(write?.payload?.display);
+    assert.deepEqual(saved.display, storageDisplay(write.payload.display), 'A on disk contains the display reviewed by the user');
     assert.deepEqual(control.beforeLibrary.profiles.filter(profile => profile.id !== saved.id), before.profiles);
     assert.deepEqual(control.beforeLibrary.bindings.filter(binding => binding.root !== root), before.bindings);
     assert.equal(control.root, root);

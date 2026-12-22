@@ -117,7 +117,9 @@ Replace `pkg-BACKUP_ID` with the exact UUID-based ID printed by the operation. T
 
 When downgrading to a package that predates the AgentRow Mod, the newer recovery runner removes the owned row plugin and cancels any pending handover before the older installer runs. On hosts with a verified callback, enabled custom rows can return to the legacy command. The process preserves third-party row settings and manual plugin disablement.
 
-Restoration validates snapshot hashes, rechecks current revisions under the configuration lock, and backs up the content being replaced through the existing file transaction. Missing or changed snapshots and concurrent edits block it. Incompatible rollback stops before package replacement; restore an applicable snapshot separately, then review rollback again. Do not edit schema numbers to force acceptance.
+Restoration validates snapshot hashes, rechecks current revisions under the configuration lock, and backs up the content being replaced through the existing file transaction. Missing or changed snapshots and concurrent edits block it. A compatibility refusal stops rollback before package replacement. Restore an applicable snapshot separately or save compatible display choices, then review rollback again.
+
+To return to a package that reads the previous display format, export the current display and any Profiles you want to keep for later. In the user default and every affected Profile, set the global icon style to `legacy`, `unicode`, `ascii` or `off`. Also clear or replace new per-instance styles on both pages, including disabled items. Save each display, including affected Profiles with no project bound to them. The current package writes the compatible display format once those styles are gone. Fixed glyph choices remain available to the older renderer. Use `claude-statusline rollback --check` to confirm the target reads all saved displays before proceeding. [Storage rules](reference/cli.md#display-configuration)
 
 ## Earlier or manually installed versions
 

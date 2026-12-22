@@ -140,7 +140,9 @@ Each pair is mutually exclusive. Explicit flags override saved values, which ove
 
 ### First-use setup and complete schemes
 
-`setup` connects checks, candidate preview and explicit display/integration commits. `--dry-run` is read-only and works without a TTY; normal non-TTY use exits 2. See [setup](../SETUP.md). Eight complete schemes define global appearance as well as layout; the six original presets preserve their existing global appearance behavior. See [scheme files and sharing](../SCHEMES.md).
+`setup` connects checks, candidate preview and explicit display and integration saves. `--dry-run` is read-only and works without a TTY. Normal non-TTY use exits 2. For a first-time integration, the wizard starts with `featured` icons and lets you try other styles before saving. [Setup](../SETUP.md)
+
+Eight complete schemes define global appearance as well as layout. The six original presets preserve their existing global appearance behavior. [Scheme files and sharing](../SCHEMES.md)
 
 ### Slash-command support
 
@@ -519,7 +521,7 @@ claude-statusline config reset
 
 This command:
 
-- Deletes `claude-statusline.json`, allowing the renderer to use built-in display defaults.
+- Deletes `claude-statusline.json`, allowing the renderer to use the built-in display defaults, including `legacy` icons.
 - If this tool is installed, restores `padding=0`, `refreshInterval=1`, and `hideVimModeIndicator=false`. Optional fields set to defaults are removed from `settings.json`.
 - Preserves `statusLine.command`, this tool's hooks, the personal skill, runtime state, and caches.
 
@@ -741,7 +743,7 @@ Use `config set OPTION VALUE` on the user default. The three host options requir
 | `model-name` | `original`, `short` | `original` | Full model name or abbreviation |
 | `number-format` | `legacy`, `compact`, `full`, `grouped` | `legacy` | Preserve field defaults, compact suffixes, full integers, or grouped digits |
 | `labels` | `legacy`, `short`, `off` | `legacy` | Semantic label style |
-| `icons` | `legacy`, `unicode`, `ascii`, `off` | `legacy` | Built-in icons; no special font required |
+| `icons` | `legacy`, `unicode`, `ascii`, `off`, `featured`, `rich`, `compact` | `legacy` | Component icon style. First-time integration saves `featured` when it initializes the display. |
 | `allowance` | `remaining`, `used` | `remaining` | Display allowance balance or utilization |
 | `reset-format` | `countdown`, `time`, `datetime` | `countdown` | Allowance reset display |
 | `reset-timezone` | `local`, `UTC` | `local` | Reset display timezone |
@@ -840,6 +842,21 @@ With `event`, an active `task-timer` does not advance visibly every second; it u
 Use `config set theme classic|dark|light|terminal|ocean|ember|slate|blossom`, `config set separator-style classic|compact|powerline`, and `config set powerline-glyph ascii|powerline`. Scoped `config item` options include `foreground`, `background`, `visibility` and `visibility-threshold`. See [syntax, supported items and recovery](../APPEARANCE.md).
 
 `config set powerline-padding none|left|right|both`, `powerline-separator arrow|slash|bar|none`, `powerline-start-cap on|off`, `powerline-end-cap on|off`, and `powerline-color-mode semantic|continuous|restart` use shared validation. These affect Powerline blocks, independently of host padding. [Appearance controls](../APPEARANCE.md).
+
+### Component icons
+
+Use `config set icons STYLE` to change the user default for both scopes. A compatible instance can choose its own `icons` style. Its separate `icon` field stores fixed text and takes precedence over the style.
+
+<!-- docs-example: cli-icons -->
+```text
+claude-statusline config set icons featured
+claude-statusline config instance main set model-with-effort icons compact
+claude-statusline config instance main set model-with-effort icon '🤖'
+claude-statusline config instance main set model-with-effort icon inherit
+claude-statusline config instance main set model-with-effort icons inherit
+```
+
+Use `config instance main list` or `config instance subagent list` to obtain the instance ID. To hide only one icon, supply an empty string to `icon`. A glyph chosen in the editor uses the same field. See [icon styles and fitting](../APPEARANCE.md#component-icons).
 
 ### Graphical indicators
 
@@ -950,7 +967,7 @@ All files below are relative to the selected Claude configuration directory. JSO
 
 | File | Role and write entry |
 | --- | --- |
-| `claude-statusline.json` | User-default display in the current display schema; ordinary display commands |
+| `claude-statusline.json` | User-default display written by ordinary display commands |
 | `claude-statusline-profiles.json` | Profile library and project bindings in the current profile format; `config profile/project` |
 | `claude-statusline-sources.json` | Local source definitions, permissions and bindings in the current source-registry format; `source` |
 | `statusline-ui.json` | UI language in the current preferences schema; `config language` |
@@ -974,12 +991,12 @@ Display items and styles are saved in:
 <CLAUDE_CONFIG_DIR>/claude-statusline.json
 ```
 
-This complete example uses the current display schema and keeps one main model instance and one subagent name instance. Use `config export PATH` for your complete configuration. Defaults still enable ten main metrics and five subagent metrics.
+This complete example uses `featured` icons with one main model instance and one subagent name instance. Use `config export PATH` for your complete configuration. The built-in display defaults enable ten main metrics and five subagent metrics.
 
 <!-- docs-example: display-config -->
 ```json
 {
-  "schema_version": 17,
+  "schema_version": 18,
   "groups": [],
   "use_colors": true,
   "palette": "default",
@@ -1027,7 +1044,7 @@ This complete example uses the current display schema and keeps one main model i
     "model_name": "original",
     "number_format": "legacy",
     "labels": "legacy",
-    "icons": "legacy",
+    "icons": "featured",
     "allowance": "remaining",
     "reset_format": "countdown",
     "reset_timezone": "local",
@@ -1072,7 +1089,7 @@ The catalog is a list of types; `instances` stores configured placements. Disabl
 
 Updates back up the previous contents and protect writes with atomic replacement and file locks. See [backups and rollback](../USER_GUIDE.md#backups-and-rollback) and [current architecture](../development/architecture.md#current-typescript-workspace).
 
-Current and historical display schemas and read ranges are in [protocol and schema versions](#protocol-and-schema-versions). Historical files are readable and are backed up and written with the current schema on the first actual configuration save. See [version compatibility](../USER_GUIDE.md#version-compatibility) for conversion and downgrade recovery.
+`config show --json` reports the effective display in the latest schema. A saved or exported display uses schema 18 if its global icon style or any main or subagent instance uses `featured`, `rich` or `compact`. Otherwise it uses schema 17. This includes disabled instances and applies to each saved or exported Profile display. See [protocol and schema versions](#protocol-and-schema-versions) and [version compatibility](../USER_GUIDE.md#version-compatibility).
 
 If display configuration is corrupted:
 
@@ -1162,9 +1179,9 @@ This chapter is the current source of truth for interface and stored-format vers
 
 | Interface or format | Current version | Read and save compatibility | Specification |
 | --- | --- | --- | --- |
-| Editor UI protocol | `editor protocol 33` | Frontend and backend resources must come from the same package; mismatches are refused. | [Shared contracts](../development/contracts.md#transport-and-response-envelopes); `packages/core/src/contracts/ui.ts` |
+| Editor UI protocol | `editor protocol 34` | Frontend and backend resources must come from the same package. Mismatches are refused. | [Shared contracts](../development/contracts.md#transport-and-response-envelopes) · `packages/core/src/contracts/ui.ts` |
 | Private external editor result | 1 and 2 | The launcher accepts both formats. A result uses version 2 only when `save_unconfirmed: true` indicates the save still needs verification. Requests and startup receipts remain at version 1. | `packages/platform/src/terminal/bridge.ts` |
-| Display configuration | `display schema 17` | Reads schemas 1–16 in memory without rewriting; an explicit save backs up the old bytes and writes the current schema. | `packages/core/src/config/display.ts`; [display configuration](#display-configuration) |
+| Display configuration | `display schema 18` | Reads schemas 1–18 without rewriting. An explicit save backs up changed files and writes schema 17 or 18 according to the saved icon styles. | `packages/core/src/config/display.ts` · [Display configuration](#display-configuration) |
 | Runtime observation protocol | 3 | Retains v1/v2 `observe`/`read`; `source_lifecycle` requires version 3. | [Live collection](../development/live.md); `packages/core/src/contracts/runtime.ts` |
 | AgentRow Mod protocol | 1 | The matching plugin and backend exchange a session-bound ordered batch and installation verification. | [Subagent rendering](../development/rendering.md) |
 | Task lifecycle | 4 | Retains the schema-1 compatibility mirror. | `packages/core/src/runtime/tasks/model.ts`; [timer contracts](../development/timer.md) |
@@ -1189,7 +1206,7 @@ The `statuslineCompatibility` record schema 1 declares these configuration read 
 
 | Configuration format | `read` range |
 | --- | --- |
-| Display configuration (`display`) | `[1, 17]` |
+| Display configuration (`display`) | `[1, 18]` |
 | Profile collection (`profiles`) | `[1, 1]` |
 | Source registry (`sources`) | `[1, 4]` |
 | Runtime preferences (`runtime_preferences`) | `[1, 2]` |
@@ -1197,7 +1214,7 @@ The `statuslineCompatibility` record schema 1 declares these configuration read 
 | External preferences (`external_preferences`) | `[1, 1]` |
 | UI preferences (`ui_preferences`) | `[1, 1]` |
 
-The record also declares `editor_protocol` 33, `runtime_protocol` 3, `minimum_host` 2.1.205, supported Node majors and targets. Packages bundling the AgentRow Mod declare `agent_rows_protocol` 1. Earlier package records omit that optional field and retain their original plugin requirements. Protocol values match the current versions above. Canonical declarations are in `packages/core/src/management/compatibility.ts`. [Package operation diagnosis](../PACKAGE_MANAGEMENT.md#package-operation-diagnosis)
+The record also declares `editor_protocol` 34, `runtime_protocol` 3, `minimum_host` 2.1.205, supported Node majors and targets. Packages bundling the AgentRow Mod declare `agent_rows_protocol` 1. Earlier package records omit that optional field and retain their original plugin requirements. Protocol values match the current versions above. Canonical declarations are in `packages/core/src/management/compatibility.ts`. [Package operation diagnosis](../PACKAGE_MANAGEMENT.md#package-operation-diagnosis)
 
 ### Unversioned and host-owned interfaces
 
