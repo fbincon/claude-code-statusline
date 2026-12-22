@@ -50,6 +50,8 @@ claude-statusline rollback
 
 如果仍需使用旧版，请先用 [`config shortcuts export`](reference/cli.zh-CN.md#shortcut-commands) 另存一份。用 `config shortcuts reset ACTION --scope SCOPE --dry-run` 预览清除不兼容改绑的结果，只移除已审阅的设置，再重新检查目标包。快捷键变化会让原审核失效。包备份与 `recover --restore-config` 均不包含快捷键。日后换回兼容的编辑器时，可先预览导入这份独立副本，再决定是否替换现用按键。
 
+若编辑器提示已跳过旧改绑，导出和局部重置暂不可用。请先单独复制原始 `statusline-shortcuts.json`，在编辑器核对可用键，选择**保存快捷键**写入核对后的映射，再重新检查目标包。原始副本保留旧条目，可能无法通过严格的导入校验。
+
 若包替换中断，原安装已缺失、残缺，或精确目标已安装，`recover --package` 可完成已验证目标的恢复并原样保留快捷键文件。若目标无法读取该文件，审核结果的 `configuration_conflicts` 仍会列出 `statusline-shortcuts.json`。恢复到兼容的编辑器之前，旧版可能使用预设键。
 
 <a id="包操作诊断"></a>

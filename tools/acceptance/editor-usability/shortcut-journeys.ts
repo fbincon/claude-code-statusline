@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
 import { EDITOR_SHORTCUTS_FILENAME, type ShortcutDocument } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
-import { back, clear, end, enter, snapshot, up, type EditorJourney } from './terminal.js';
+import { back, clear, end, enter, snapshot, type EditorJourney } from './terminal.js';
 
 export type ShortcutEditor = Pick<EditorJourney, 'external' | 'language' | 'key' | 'until' | 'read' | 'selected'>;
 type TerminalPeer = (label: string, scenario: (peer: ShortcutEditor) => Promise<void>) => Promise<void>;
@@ -25,8 +25,9 @@ function flattened(j: ShortcutEditor, screen: string) {
 async function openShortcuts(j: ShortcutEditor) {
     const label = tr(j, 'settings.keyboard-shortcuts');
     await j.key(j.external ? tab.repeat(3) : '4', 'open editor settings');
+    // In basic Settings the shortcuts row is last. Wait for the redraw after
+    // End before sending further input, including to the concurrent peer.
     await j.key(end, 'go to the last editor setting');
-    for (let i = 0; i < 16 && !j.selected(label); i++) await j.key(up, 'find the shortcut setting');
     await j.until(() => j.selected(label), 'shortcut setting selected');
     await j.key(enter, 'open keyboard shortcuts');
     await j.until(() => j.selected(action(j, 'save')), 'save shortcut selected');
@@ -143,7 +144,11 @@ export async function scopedShortcutJourney(j: EditorJourney, terminal: Terminal
         await peer.until(screen => screen.includes('Z ' + tr(peer, 'ui.hints.save_and_exit')), 'the external editor initially inherits Z');
         await openShortcuts(peer);
         await peer.key(right, 'choose the terminal-only scope');
+        const scope = tr(peer, 'shortcuts.terminal-short');
+        await peer.until(screen => screen.includes('[' + scope + ' ' + tr(peer, 'colors.inherit') + ']'),
+            'the terminal scope inherits the shared key');
         await recordKey(peer, 'save', f5, 'F5');
+        await peer.until(screen => screen.includes('[' + scope + ' F5]'), 'F5 is staged for the terminal only');
         await filter(peer, 'preview-scenario');
         await recordKey(peer, 'preview-scenario', remove, 'Delete');
         expectFile(j, shared);

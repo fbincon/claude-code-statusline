@@ -50,6 +50,8 @@ Choose either `rollback --check --json` for metadata or `rollback --dry-run` for
 
 If you still need the older version, first use [`config shortcuts export`](reference/cli.md#shortcut-commands) to save an independent copy. Preview removal of incompatible overrides or keys with `config shortcuts reset ACTION --scope SCOPE --dry-run`. Remove only the changes you reviewed, then run the package check again. A shortcut change invalidates the earlier review. The package backup and `recover --restore-config` exclude shortcuts. When returning to a compatible editor, preview the import of your separate copy before replacing live keys.
 
+If the editor reports skipped legacy bindings, export and partial reset are unavailable. Keep a separate copy of the original `statusline-shortcuts.json` before reviewing the usable keys in the editor. Choose **Save shortcuts** to keep the reviewed map, then check the package again. The original copy preserves the old entries and may fail strict import checks.
+
 If a replacement was interrupted and the original package is missing or incomplete, or the exact target is already installed, `recover --package` can finish that verified target while preserving the shortcut file. Its review still lists `statusline-shortcuts.json` in `configuration_conflicts` when the target cannot read the file. Expect preset keys until you return to a compatible editor.
 
 <a id="package-operation-diagnosis"></a>
