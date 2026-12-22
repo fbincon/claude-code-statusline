@@ -220,13 +220,20 @@ function pickerSwatch(row: Cell[], x: number, left: number, right: number): bool
     return true;
 }
 
-export function verifyColors(cells: Cell[][], columns: number, rows: number, foreground: string, background: string, colorSwatches = false, expectedPreview?: readonly (readonly Cell[])[]): number {
+interface ColorCheck {
+    colorSwatches?: boolean;
+    fullReport?: boolean;
+    expectedPreview?: readonly (readonly Cell[])[];
+}
+export function verifyColors(cells: Cell[][], columns: number, rows: number, foreground: string, background: string,
+    { colorSwatches, fullReport, expectedPreview }: ColorCheck = {}): number {
     const { preview, content } = dimensions(columns, rows);
     let samples = 0;
     for (let y = 0; y < rows; y++)
         for (let x = 0; x < columns; x++) {
             const cell = cells[y]![x]!;
-            if (y >= preview.innerY && y < preview.innerY + preview.innerHeight && x >= preview.innerX && x < preview.innerX + preview.innerWidth) {
+            // A full-page report uses the lower rows for text as well.
+            if (!fullReport && y >= preview.innerY && y < preview.innerY + preview.innerHeight && x >= preview.innerX && x < preview.innerX + preview.innerWidth) {
                 const expected = expectedPreview?.[y]?.[x];
                 if (cell.bg !== 'default' || expected && expected.bg !== 'default') {
                     if (!expected) throw new Error('Artificial preview background');

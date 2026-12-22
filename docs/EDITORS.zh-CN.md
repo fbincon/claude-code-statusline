@@ -274,7 +274,7 @@ Windows 在终端运行 `claude-statusline.cmd configure`。外部启动器在 L
 
 ### 终端颜色
 
-编辑器使用终端默认前景／背景、ANSI 青色加粗标题和反色选择。预览使用终端背景及所选 Palette；浅色终端中 `default` 过淡时，在 Settings 比较 `ansi`。显示调色板变化立即预览，保存后影响实际输出。见[颜色能力、NO_COLOR 与回退规则](APPEARANCE.zh-CN.md#terminal-color-capability)。
+编辑器使用终端默认前景色和背景色，标题以 ANSI 青色加粗显示。任务结果和子代理失败数使用终端默认配色并加粗，选中行整行反显。预览使用终端背景及所选调色板。浅色终端中 `default` 过淡时，可在设置中对比 `ansi`。更换显示调色板后，预览立即更新，保存后实际输出才会改变。见[颜色能力、NO_COLOR 与回退规则](APPEARANCE.zh-CN.md#terminal-color-capability)。
 
 <a id="client-preview-background"></a>
 

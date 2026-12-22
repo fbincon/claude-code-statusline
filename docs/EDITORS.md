@@ -274,7 +274,7 @@ The color picker shows the candidate and its current apply key. Applying it retu
 
 ### Terminal colors
 
-The editor uses terminal-default foreground/background, bold ANSI cyan headings and reverse selection. Preview uses the terminal background and selected Palette. If `default` looks faint on a light terminal, compare `ansi` in Settings. Display palette changes preview immediately and affect actual output after Save. [Color capability, NO_COLOR and fallback behavior](APPEARANCE.md#terminal-color-capability).
+The editor uses the terminal's default text and background colors, bold ANSI cyan titles and reverse selection. Task results and subagent failure counts use bold text in the terminal's default colors. The entire selected row reverses those colors. Preview uses the terminal background and selected Palette. If `default` looks faint on a light terminal, compare `ansi` in Settings. Display palette changes preview immediately and affect actual output after Save. [Color capability, NO_COLOR and fallback behavior](APPEARANCE.md#terminal-color-capability).
 
 <a id="client-preview-background"></a>
 

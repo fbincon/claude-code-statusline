@@ -61,6 +61,7 @@ test('tests.integration.test_terminal_colors.TerminalColorTests.test_preview_pre
     const p = dimensions(64, 18).preview;
     assert.equal(screen.buffer[p.innerY]![p.innerX]!.fg, 'brightwhite');
     assert.ok(verifyColors(screen.buffer, 64, 18, ...TERMINAL_THEMES.light) > 0);
+    assert.throws(() => verifyColors(screen.buffer, 64, 18, ...TERMINAL_THEMES.light, { fullReport: true }), /Fixed chrome/);
 });
 test('color-page captures distinguish bounded swatches from labels, reversed bands and unrelated chrome', async (t) => {
     const f = await fixture(t), screen = new Capture(120, 32);
@@ -69,7 +70,7 @@ test('color-page captures distinguish bounded swatches from labels, reversed ban
     const band = { data: '█', fg: '112233', bg: 'default', bold: false, reverse: false };
     screen.buffer[y]![x - 1] = { ...band, data: ' ', fg: 'default' };
     screen.buffer[y]![x] = { ...band };
-    const check = () => verifyColors(screen.buffer, 120, 32, ...TERMINAL_THEMES.light, true);
+    const check = () => verifyColors(screen.buffer, 120, 32, ...TERMINAL_THEMES.light, { colorSwatches: true });
     assert.throws(check, /Fixed chrome/, 'unpaired band');
     screen.buffer[y]![x + 1] = { ...band, fg: '334455' };
     assert.throws(check, /Fixed chrome/, 'mixed color pair');
@@ -205,7 +206,7 @@ test('product preview backgrounds require exact approved cells and cannot color 
     const panel=dimensions(64,18).preview,cell=screen.buffer[panel.innerY]![panel.innerX]!;
     cell.bg='112233';const expected=structuredClone(screen.buffer);
     assert.throws(()=>verifyColors(screen.buffer,64,18,...TERMINAL_THEMES.light),/Artificial preview/);
-    assert.doesNotThrow(()=>verifyColors(screen.buffer,64,18,...TERMINAL_THEMES.light,false,expected));
+    assert.doesNotThrow(() => verifyColors(screen.buffer, 64, 18, ...TERMINAL_THEMES.light, { expectedPreview: expected }));
     screen.buffer[panel.innerY+1]![panel.innerX+1]!.bg='112233';
-    assert.throws(()=>verifyColors(screen.buffer,64,18,...TERMINAL_THEMES.light,false,expected),/differs from production/);
+    assert.throws(() => verifyColors(screen.buffer, 64, 18, ...TERMINAL_THEMES.light, { expectedPreview: expected }), /differs from production/);
 });

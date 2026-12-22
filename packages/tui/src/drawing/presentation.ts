@@ -16,8 +16,8 @@ import type { TaskRow, TaskViewer } from '@fbincon/statusline-core/editor/task-v
 import { t, renderMessage, LANGUAGE_NAMES, type Language } from '@fbincon/statusline-core/i18n/messages';
 import type { State, Row } from '../state.js';
 import { taskRefreshInterval } from '../report-refresh.js';
-import { heading, paint } from '../theme.js';
-import { column, paintLine } from './canvas.js';
+import { paint } from '../theme.js';
+import { paintLine } from './canvas.js';
 
 export const groupKey = settingGroupKey;
 
@@ -36,9 +36,9 @@ export function taskReportStatus(view: TaskViewer, reading = false): string {
 }
 
 export function taskRowSpans(row: TaskRow, width: number) {
-    if (row.alert) return [paint(row.text, true, row.selected)];
-    // A reversed heading needs the same foreground on its trailing cells.
-    if (row.heading && !row.muted) return [heading(row.selected ? column(row.text, width) : row.text, row.selected)];
+    // Report headings carry actual values. Keep the terminal's text contrast
+    // even on light palettes and invert the same pair across the whole row.
+    if (row.alert || row.heading && !row.muted) return [paint(row.text, true, row.selected)];
     return paintLine(row, width, row.selected);
 }
 

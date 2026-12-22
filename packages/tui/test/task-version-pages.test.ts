@@ -38,21 +38,27 @@ test('a four-row standalone viewer displays field errors while keeping the edita
     const frame = taskFrame(view, 100, 4);
     const line = (index: number) => frame.rows[index]!.map(span => span.text).join('');
     assert(line(0).includes(t('task.viewer.invalid_id')));
+    assert(frame.rows[0]!.every(span => span.foreground === null && span.background === null));
     assert(line(1).includes(t('task.viewer.session_required')));
     assert(line(2).includes('Enter'));
     assert(line(3).includes('Tab'));
 });
 
-test('short selected headings keep one accent across the full report row in both terminal views', () => {
+test('task outcomes, failure counts and source selections retain terminal contrast in both viewers', () => {
     const state = fixture('zh-CN');
     const view = state.editor.taskViewer = taskViewer('session', null, 'zh-CN');
-    receiveTask(view, report);
-    taskViewerKey(view, { key: 'e' });
-    for (const [screen, width] of [[frame(state, 64, 18), 62], [taskFrame(view, 64, 18), 64]] as const) {
-        const row = screen.rows.find(spans => spans.some(span => span.text.includes('来源与时间')))!;
-        const selected = row.filter(span => span.reverse);
-        assert.equal(displayWidth(selected.map(span => span.text).join('')), width);
-        assert(selected.every(span => span.foreground?.kind === 'ansi' && span.foreground.value === 6));
+    receiveTask(view, { ...report, agents: [{ ...report.agents[0]!, status: 'failed' }] });
+    for (const sources of [false, true]) {
+        if (sources) taskViewerKey(view, { key: 'e' });
+        for (const [screen, width] of [[frame(state, 64, 18), 62], [taskFrame(view, 64, 18), 64]] as const) {
+            const row = screen.rows.find(spans => spans.some(span => span.text.includes('› ')))!;
+            const selected = row.filter(span => span.reverse);
+            assert.equal(displayWidth(selected.map(span => span.text).join('')), width);
+            assert(selected.every(span => span.foreground === null && span.background === null));
+            assert(selected.some(span => span.bold && span.text.includes(sources ? '来源与时间' : '运行中')));
+            if (!sources) assert(screen.rows.flat().some(span =>
+                span.text.includes('1 个失败') && span.bold && !span.reverse && span.foreground === null && span.background === null));
+        }
     }
 });
 

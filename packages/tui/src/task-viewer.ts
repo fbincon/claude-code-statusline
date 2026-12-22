@@ -30,7 +30,7 @@ export function taskFrame(view: TaskViewer, columns: number, rows: number, readi
         return canvas.frame();
     }
     if (canvas.rows === MIN_TASK_VIEW_ROWS && view.input && view.inputError)
-        canvas.put(0, 0, [heading(renderMessage(view.inputError, view.language))]);
+        canvas.put(0, 0, [paint(renderMessage(view.inputError, view.language), true)]);
     else canvas.put(0, 0, [heading(title), paint(' · ' + taskReportStatus(view, reading))]);
     standaloneRows(view, canvas.columns, canvas.rows).forEach((row, index) => {
         const y = index + 1;

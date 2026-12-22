@@ -12,7 +12,7 @@ import { sha256 } from '../build/files.js';
 import { sourceHashes } from '../migration/ts-03/common.js';
 import { createAcceptanceEnvelope, validateAcceptanceEnvelope } from '../checks/receipt.ts';
 import { openPty } from '../migration/ts-04/test/pty.js';
-import { Capture, TERMINAL_THEMES, cellColumn, showsInputCaret, verifyColors } from '../migration/ts-04/capture.js';
+import { Capture, TERMINAL_THEMES, XTERM_PALETTE, cellColumn, showsInputCaret, verifyColors } from '../migration/ts-04/capture.js';
 import { renderCapture } from './render-capture.js';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { t } from '@fbincon/statusline-core/i18n/messages';
@@ -77,7 +77,10 @@ try {
                 fs.writeFileSync(join(directory, page + '.ansi'), raw);
                 if (width >= 64 && height >= 18) {
                     for (const [foreground, background] of Object.values(TERMINAL_THEMES)) {
-                        verifyColors(screen.buffer, width, height, foreground, background, ['gradient-selector', 'theme-selector', 'row-background-selector'].includes(page), expectedPreview);
+                        verifyColors(screen.buffer, width, height, foreground, background, {
+                            colorSwatches: ['gradient-selector', 'theme-selector', 'row-background-selector'].includes(page),
+                            fullReport: page.startsWith('task-'), expectedPreview,
+                        });
                     }
                     const panel = dimensions(width, height).content;
                     for (const line of screen.buffer.slice(panel.innerY, panel.innerY + panel.innerHeight)) {
@@ -88,8 +91,9 @@ try {
                 }
                 for (const [theme, [foreground, background]] of Object.entries(TERMINAL_THEMES)) {
                     if (!values.extended && theme !== 'dark') continue;
+                    // Render named ANSI colors with the same palette used by verifyColors.
                     const cells = { columns: width, rows: height, cells: screen.buffer,
-                        terminal_foreground: foreground, terminal_background: background };
+                        terminal_foreground: foreground, terminal_background: background, terminal_palette: XTERM_PALETTE };
                     const name = page + (theme === 'light' ? '-light' : '');
                     const json = JSON.stringify(cells);
                     fs.writeFileSync(join(directory, name + '.json'), json);
