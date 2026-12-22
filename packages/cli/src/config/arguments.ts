@@ -81,6 +81,51 @@ export interface ConfigArguments {
     preset?: string;
     flags: Record<string, string | string[] | boolean>;
 }
+export function parseConfigOptions(
+    args: readonly string[],
+    allowed: Readonly<Record<string, 'boolean' | 'one' | 'many'>>,
+): { flags: ConfigArguments['flags']; positional: string[] } {
+    const flags: ConfigArguments['flags'] = {};
+    const positional: string[] = [];
+    let literal = false;
+    for (let i = 0; i < args.length; i++) {
+        const token = args[i]!;
+        if (!literal && token === '--') {
+            literal = true;
+            continue;
+        }
+        if (!literal && token.startsWith('--')) {
+            const equals = token.indexOf('='), flag = equals < 0 ? token : token.slice(0, equals), inline = equals < 0 ? undefined : token.slice(equals + 1);
+            const kind = Object.hasOwn(allowed, flag) ? allowed[flag] : undefined;
+            if (!kind)
+                throw new ArgumentError(`unrecognized option: ${flag}`, 'cli.unrecognized', { arguments: flag }, { unrecognizedOption: flag });
+            const name = flag.slice(2);
+            if (kind === 'boolean') {
+                if (inline !== undefined)
+                    throw new ArgumentError(`${flag} does not take a value`, 'cli.option_takes_no_value', { option: flag });
+                flags[name] = true;
+            }
+            else if (kind === 'one') {
+                const value = inline ?? args[++i];
+                if (value === undefined || inline === undefined && optionToken(value))
+                    throw new ArgumentError(`${flag} requires a value`, 'cli.option_requires_value', { option: flag });
+                flags[name] = value;
+            }
+            else {
+                const values = inline === undefined ? [] : [inline];
+                if (inline === undefined)
+                    while (i + 1 < args.length && !optionToken(args[i + 1]!))
+                        values.push(args[++i]!);
+                flags[name] = values;
+            }
+        }
+        else if (!literal && optionToken(token))
+            throw new ArgumentError(`unrecognized option: ${token}`, 'cli.unrecognized', { arguments: token }, { unrecognizedOption: token });
+        else
+            positional.push(token);
+    }
+    return { flags, positional };
+}
 export function parseConfig(argv: readonly string[]): ConfigArguments {
     const args = [...argv], action = args.shift();
     if (!action)
@@ -90,7 +135,6 @@ export function parseConfig(argv: readonly string[]): ConfigArguments {
         throw new ArgumentError(`unknown config subcommand: ${action}`, 'cli.unrecognized', { arguments: action });
     const result: ConfigArguments = { action, items: [], flags: {} };
     let allowed: Record<string, 'boolean' | 'one' | 'many'> = {}, minimum = 0, maximum = 0;
-    let positional: string[] = [];
     if (action === 'subagents' || action === 'language' || action === 'alignment')
         result.subaction = args.shift();
     if (action === 'instance' || action === 'group') {
@@ -172,43 +216,8 @@ export function parseConfig(argv: readonly string[]): ConfigArguments {
         allowed['--explicit-layout'] = 'boolean'; allowed['--profile-file'] = 'boolean';
     }
     if (action === 'layout' || ['instance','group'].includes(action) && selected !== 'list') Object.assign(allowed, {'--dry-run':'boolean','--expected-revision':'one','--accept-alignments':'one'});
-    let literal = false;
-    for (let i = 0; i < args.length; i++) {
-        const token = args[i]!;
-        if (!literal && token === '--') {
-            literal = true;
-            continue;
-        }
-        if (!literal && token.startsWith('--')) {
-            const equals = token.indexOf('='), flag = equals < 0 ? token : token.slice(0, equals), inline = equals < 0 ? undefined : token.slice(equals + 1);
-            const kind = Object.hasOwn(allowed, flag) ? allowed[flag] : undefined;
-            if (!kind)
-                throw new ArgumentError(`unrecognized option: ${flag}`, 'cli.unrecognized', { arguments: flag }, { unrecognizedOption: flag });
-            const name = flag.slice(2);
-            if (kind === 'boolean') {
-                if (inline !== undefined)
-                    throw new ArgumentError(`${flag} does not take a value`, 'cli.option_takes_no_value', { option: flag });
-                result.flags[name] = true;
-            }
-            else if (kind === 'one') {
-                const value = inline ?? args[++i];
-                if (value === undefined || inline === undefined && optionToken(value))
-                    throw new ArgumentError(`${flag} requires a value`, 'cli.option_requires_value', { option: flag });
-                result.flags[name] = value;
-            }
-            else {
-                const values = inline === undefined ? [] : [inline];
-                if (inline === undefined)
-                    while (i + 1 < args.length && !optionToken(args[i + 1]!))
-                        values.push(args[++i]!);
-                result.flags[name] = values;
-            }
-        }
-        else if (!literal && optionToken(token))
-            throw new ArgumentError(`unrecognized option: ${token}`, 'cli.unrecognized', { arguments: token }, { unrecognizedOption: token });
-        else
-            positional.push(token);
-    }
+    const { flags, positional } = parseConfigOptions(args, allowed);
+    result.flags = flags;
     positionalChoices(action, selected, positional);
     if (action === 'apply') applyChoices(result.flags);
     if ((action === 'instance' || action === 'group') && selected === 'move' && Object.hasOwn(result.flags, 'before') && Object.hasOwn(result.flags, 'after')) throw new ArgumentError('move requires exactly one of --before and --after', 'cli.move_requires_one_position');

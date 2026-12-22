@@ -2,6 +2,7 @@ import { previewWidth, type PreviewScenario } from '@fbincon/statusline-core/edi
 import type { Draft, PreviewResult } from '@fbincon/statusline-core/contracts/ui';
 import { SetupState, type SetupEffect, type SetupViewport } from '@fbincon/statusline-core/editor/setup';
 import { quickAction, quickAdjusts, quickPreviewDraft, quickView } from '@fbincon/statusline-core/editor/quick-setup';
+import { isUnsupportedShortcut } from '@fbincon/statusline-core/editor/shortcut-map';
 import { quickAppearanceReview } from '@fbincon/statusline-core/editor/quick-view';
 import { previewCaption } from '@fbincon/statusline-core/editor/preview-view';
 import { wrapText } from '@fbincon/statusline-core/editor/text';
@@ -131,7 +132,7 @@ export async function runSetup(state: SetupState, adapter: SetupAdapter, options
             return frame;
         },
         key: (event, terminalColumns, terminalRows) => {
-            if (event.paste || event.text || event.meta) return null;
+            if (event.paste || event.text || event.overflow || isUnsupportedShortcut(event)) return null;
             const { columns, rows } = canvasSize(terminalColumns, terminalRows);
             const key = event.ctrl&&['v','w','n'].includes(event.key)?({'v':'preview-scenario','w':'preview-width','n':'preview-next'}[event.key]!) : event.ctrl && event.key === 'c' ? 'interrupt' : event.ctrl && event.key === 'g' ? 'cancel' : event.ctrl ? '' : event.key;
             if ((columns < MIN_COLUMNS || rows < MIN_ROWS) && !['escape','cancel','interrupt'].includes(key)) return null;

@@ -5,25 +5,26 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { PackageError, type PackageIdentity, type PackageReview } from '@fbincon/statusline-core/management/package';
 import { compatibility, compareVersions, runtimeCompatibility } from '@fbincon/statusline-core/management/compatibility';
+import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { Npm, productIdentity, productRoot, writablePrefix, within, verifyArchive, globalPackageRoot, readPackageManifest, type NpmLayout, type RegistryPackage } from '@fbincon/statusline-platform/npm';
-import { lock, atomicWrite } from '@fbincon/statusline-platform/files';
+import { lock, atomicWrite, FileLockBusyError, privateDirectory } from '@fbincon/statusline-platform/files';
 import { copyPackage } from '@fbincon/statusline-platform/package-copy';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { detectClaudeVersion, resolvedPath, which, sameLaunchEntry } from '@fbincon/statusline-platform/commands';
 import { readPreferences } from '../config/preferences.js';
-import { createStorage } from '../config/storage.js';
+import { configurationLockPath, createStorage } from '../config/storage.js';
 import { previousBinding } from '../integration/ownership.js';
 import { assertClear } from '../recovery/journal.js';
 import { safeTarget } from '../integration/paths.js';
 import { managementOptions, type ManagementOptions } from './arguments.js';
 import { confirmPackage } from './first-entry.js';
 import { pendingPath, startOperation, saveOperation, recordInstallation, finishOperation, operationPath, readInstallation, readOperation, observeOperation, type PackageOperation } from './store.js';
-import { configurationBytes, configurationHashes, reviewConfiguration, assertConfiguration, saveSnapshot, type ConfigHashes } from './configuration.js';
+import { packageConfigurationBytes, configurationHashes, reviewConfiguration, assertConfiguration, assertReviewedShortcuts, saveSnapshot, type ConfigHashes } from './configuration.js';
 import { refreshIntegration } from './integration.js';
 import { restoreConfiguration } from './restore.js';
 import { ArgumentError } from '../config/arguments.js';
-import { processAlive } from '@fbincon/statusline-platform/processes';
+import { processAlive, processToken } from '@fbincon/statusline-platform/processes';
 export interface ManagementEnvironment {
     origin: string;
     signal?: AbortSignal;
@@ -55,6 +56,26 @@ function currentPackage(layout: NpmLayout): PackageIdentity {
 }
 function sameIdentity(current: PackageIdentity, before: PackageIdentity): boolean {
     return current.version === before.version && current.root === before.root && current.entry === before.entry && current.prefix === before.prefix && current.inventory_sha256 === before.inventory_sha256;
+}
+function lockConfiguration(directory: string): () => void {
+    const path = configurationLockPath(directory);
+    safeTarget(directory, path);
+    privateDirectory(dirname(path));
+    return lock(path, true);
+}
+/** Only for a new transaction, under both locks, before dispatching any replacement. */
+function closeRejectedReview(operation: PackageOperation, layout: NpmLayout): boolean {
+    if (!operation.before || operation.after || operation.stage !== 'installing') return false;
+    const recorded = readOperation(operation.configDir, operation.prefix);
+    if (JSON.stringify(recorded) !== JSON.stringify(operation) ||
+        recorded.executors?.some(p => p.pid !== process.pid || p.token !== processToken(process.pid))) return false;
+    const current = productIdentity(layout.root, layout.prefix);
+    if (!current || !sameIdentity(current, operation.before)) return false;
+    // Close the journal, keeping the original snapshot and explicit failed
+    // result. No successful installation or previous version is recorded.
+    operation.results = { package: false, integration: false, error: 'conflict' };
+    finishOperation(operation);
+    return true;
 }
 function selection(flags: ManagementOptions, before: PackageIdentity, history: ReturnType<typeof readInstallation>): {
     selector: string;
@@ -120,6 +141,7 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
     const mark = phaseMarker();
     const { stdout, stderr } = options, environment = options.environment ?? process.env;
     let flags: ManagementOptions | undefined, language: Language = 'en', temporary: string | undefined, release: (() => void) | undefined, operation: PackageOperation | undefined;
+    let releaseConfiguration: (() => void) | undefined;
     const controller = new AbortController(), cancel = () => controller.abort();
     options.signal?.addEventListener('abort',cancel,{once:true});
     if(options.signal?.aborted)controller.abort();
@@ -178,15 +200,22 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
                 throw new PackageError('rollback_direction');
         }
         host = integrated ? (options.host ?? detectClaudeVersion)() : null;
-        const bytes = configurationBytes(configDir);
+        const bytes = packageConfigurationBytes(configDir);
         hashes = configurationHashes(bytes);
-        const { conflicts: configReasons, iconSchema } = reviewConfiguration(bytes, target.compatibility);
+        const { conflicts: configReasons, iconSchema, shortcutSchema } = reviewConfiguration(bytes, target.compatibility);
+        // An interrupted replacement may have left no usable previous package.
+        // Finish recovery of the verified target while preserving shortcut bytes.
+        const resumeTarget = flags.package && observed === target.version;
+        const repairIncomplete = flags.package && (observed === 'incomplete' || observed === 'absent' && before !== null);
+        const shortcutConflict = shortcutSchema && !resumeTarget && !repairIncomplete;
+        // Always report the retained file, even when recovery can proceed.
         const reasons = runtimeCompatibility(target.compatibility, process.versions.node, process.platform + '-' + process.arch, host?.join('.') ?? null, integrated);
         if (!await npm.nodeCompatible(target.nodeEngine) && !reasons.includes('runtime'))
             reasons.push('runtime');
-        if (configReasons.length)
+        if (configReasons.some(name => name !== EDITOR_SHORTCUTS_FILENAME))
             reasons.push('configuration');
         if (iconSchema) reasons.push('icon_schema');
+        if (shortcutConflict) reasons.push('shortcut_schema');
         const review: PackageReview = { schema_version: 1, action: flags.package ? 'recover-package' : flags.command as 'update' | 'rollback', current: before?.version ?? null, observed_package: observed ?? before?.version ?? null, target: target.version, registry: target.registry, prefix: layout.prefix, entry: join(layout.root, 'node_modules/@fbincon/statusline-cli/dist/src/entry.js'), node: process.execPath, npm_entry: npm.entry, config_dir: configDir, node_version: process.versions.node, node_engine: target.nodeEngine, host: host?.join('.') ?? null, channel, integrated, compatibility: target.compatibility, integrity: target.integrity, compatible: !reasons.length, reasons, configuration_conflicts: configReasons, backup_id: operation?.id ?? history?.transaction ?? null, artifact_verified: false };
         options.review?.(review);
         if (flags.check) {
@@ -197,7 +226,9 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
             stdout(JSON.stringify(review, null, 2) + '\n');
             if (!flags.json) {
                 stderr(t('package.reason_' + reasons[0], language) + '\n');
-                if (iconSchema) stderr(t('package.reason_icon_schema', language) + '\n');
+                for (const reason of reasons.slice(1))
+                    if (reason === 'icon_schema' || reason === 'shortcut_schema')
+                        stderr(t('package.reason_' + reason, language) + '\n');
             }
             return 2;
         }
@@ -229,8 +260,14 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
             if (identity && !sameIdentity(identity, expected) &&
                 !(before && sameIdentity(identity, { ...before, inventory_sha256: before.inventory_sha256 ?? identity.inventory_sha256 })))
                 throw new PackageError('conflict');
+            if (shortcutSchema && resumeTarget && (!identity || !sameIdentity(identity, expected)))
+                throw new PackageError('conflict');
         };
-        if (flags.package) assertReviewedIdentity(observedPackage(layout, operation!).identity);
+        if (flags.package) {
+            const candidate = observedPackage(layout, operation!);
+            if (candidate.state !== observed) throw new PackageError('conflict');
+            assertReviewedIdentity(candidate.identity);
+        }
         if (integrated)
             await (options.integrate ?? refreshIntegration)(staged.root, expected, configDir, host, hashes, temporary, true, environment, controller.signal);
         review.artifact_verified = true;
@@ -263,11 +300,15 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
             if (!installed || !sameIdentity(installed, before!) || fs.existsSync(pendingPath(layout.prefix)))
                 throw new PackageError('conflict');
             options.beforeMutation?.(review);
+            releaseConfiguration = lockConfiguration(configDir);
+            assertConfiguration(configDir, hashes);
+            assertClear(configDir, true);
             operation = startOperation(configDir, layout.prefix, target.version, target.registry, before, flags.command as 'update' | 'rollback');
-            operation.snapshot = createStorage().lock(configDir, () => { assertConfiguration(configDir, hashes); return saveSnapshot(configDir, dirname(operationPath(operation!)), bytes); });
+            operation.snapshot = saveSnapshot(configDir, dirname(operationPath(operation)), bytes);
             operation.beforeCompatibility = installedCompatibility(before!);
             operation.previousChannel = history?.channel ?? null;
         }
+        if (!operation) throw new PackageError('journal');
         if(flags.package) options.beforeMutation?.(review);
         options.operationStarted?.(operation);
         if (operation.before && !operation.snapshot) {
@@ -311,8 +352,20 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
             saveOperation(operation);
             mark('installing');
             options.checkpoint?.('installing', operation);
+            releaseConfiguration ??= lockConfiguration(configDir);
+            try {
+                assertConfiguration(configDir, hashes);
+            } catch (error) {
+                if (!flags.package && error instanceof PackageError && error.code === 'conflict' &&
+                    closeRejectedReview(operation, layout)) operation = undefined;
+                throw error;
+            }
+            assertClear(configDir, true);
             await npm.installArchive(savedArchive, layout.prefix);
         }
+        // Validation and integration can read or lock settings themselves.
+        releaseConfiguration?.();
+        releaseConfiguration = undefined;
         operation.after = await npm.validateStaged(layout.prefix, target);
         if (!sameIdentity(operation.after, expected))
             throw new PackageError('integrity');
@@ -332,6 +385,8 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
         operation.after = await npm.validateStaged(layout.prefix, target);
         if (!sameIdentity(operation.after, expected))
             throw new PackageError('integrity');
+        releaseConfiguration = lockConfiguration(configDir);
+        assertReviewedShortcuts(configDir, hashes);
         operation.results.integration = true;
         saveOperation(operation);
         recordInstallation(operation);
@@ -343,7 +398,7 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
         return 0;
     }
     catch (error) {
-        const reason = error instanceof PackageError ? error.code : error instanceof ArgumentError ? 'arguments' : 'io_error';
+        const reason = error instanceof PackageError ? error.code : error instanceof FileLockBusyError ? 'busy' : error instanceof ArgumentError ? 'arguments' : 'io_error';
         if (operation && operation.stage !== 'complete' && release) {
             operation.stage = 'uncertain';
             if (operation.results)
@@ -367,6 +422,7 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
     }
     finally {
         options.signal?.removeEventListener('abort',cancel);
+        releaseConfiguration?.();
         release?.();
         process.off('SIGINT', cancel);
         process.off('SIGTERM', cancel);

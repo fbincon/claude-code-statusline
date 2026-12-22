@@ -34,6 +34,7 @@
 claude-statusline update --check --json
 claude-statusline update --dry-run
 claude-statusline update
+claude-statusline rollback --check --json
 claude-statusline rollback
 ```
 
@@ -42,6 +43,14 @@ claude-statusline rollback
 审核列出当前／目标版本、registry、prefix、绝对 Node/JS 入口、Node／宿主兼容性、配置格式及产物完整性。`--check` 只报告元数据兼容性，不下载压缩包，其 JSON 明确显示 `artifact_verified: false`。`--dry-run` 还会下载包并在临时 staging prefix 中验证；若安装已是最新，也可能不下载而直接返回 `unchanged: true` 与 `artifact_verified: false`。两者都不写目标安装或配置；临时文件及正常 npm 缓存活动与目标目录分开。
 
 存在多套安装时指定 `--prefix 路径`，并使用拥有集成的同一 `--config-dir 路径`。目标须位于 npm 缓存之外。权限不足时选择或修复可写 prefix，产品不会运行 sudo 或弹出提权提示。没有 Claude 集成的安装只更换包；已有集成则要求可识别的兼容宿主，并刷新其自有资源。
+
+### 回退前检查快捷键
+
+用 `rollback --check --json` 检查元数据，或用 `rollback --dry-run` 在临时目录校验安装。两者选其一。出现 `shortcut_schema` 表示目标编辑器无法读取已保存的快捷键。分端改绑、强制本端预设、扩展按键和新保存的进度按键需要[当前快捷键格式](reference/cli.zh-CN.md#editor-shortcut-preferences)。旧格式中的进度按键也可能阻止回退。检查会保留文件原样。
+
+如果仍需使用旧版，请先用 [`config shortcuts export`](reference/cli.zh-CN.md#shortcut-commands) 另存一份。用 `config shortcuts reset ACTION --scope SCOPE --dry-run` 预览清除不兼容改绑的结果，只移除已审阅的设置，再重新检查目标包。快捷键变化会让原审核失效。包备份与 `recover --restore-config` 均不包含快捷键。日后换回兼容的编辑器时，可先预览导入这份独立副本，再决定是否替换现用按键。
+
+若包替换中断，原安装已缺失、残缺，或精确目标已安装，`recover --package` 可完成已验证目标的恢复并原样保留快捷键文件。若目标无法读取该文件，审核结果的 `configuration_conflicts` 仍会列出 `statusline-shortcuts.json`。恢复到兼容的编辑器之前，旧版可能使用预设键。
 
 <a id="包操作诊断"></a>
 
@@ -59,7 +68,7 @@ claude-statusline rollback
 
 ## 脚本操作
 
-以下为 v3.7.0 → v3.8.0 的历史迁移示例；当前文档版本为 3.16.3。在更新版本的安装上，`update --version 3.8.0` 属于降级并会被拒绝，旧版本还有各自的配置兼容限制。
+以下为 v3.7.0 → v3.8.0 的历史迁移示例。在更新版本的安装上，`update --version 3.8.0` 属于降级并会被拒绝，旧版本还有各自的配置兼容限制。
 
 ```text
 claude-statusline update --version 3.8.0 --prefix /chosen/prefix --config-dir /chosen/claude --yes

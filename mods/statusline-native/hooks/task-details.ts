@@ -3,6 +3,7 @@ import {
   taskViewer, taskViewerView, taskViewerKey, replaceTaskField, receiveTask, taskReadFailure,
   taskIdentityHelp, taskIsActive, sameTaskRows, type TaskRow, type TaskViewer,
 } from '../lib/editor/task-viewer.ts';
+import { isUnsupportedShortcut } from '../lib/editor/shortcut-map.ts';
 import { IDLE_REFRESH_MS, MAX_REFRESH_BACKOFF_MS } from '../lib/editor/refresh-policy.ts';
 import type { On, EngineInterface, PluginOptions, Timer } from 'claude-code';
 import { clip, displayWidth } from '../ui/layout.ts';
@@ -391,7 +392,7 @@ async function focusTaskField($: EngineInterface, state: TaskPaneState, key: str
   if (state.focusDenied) $.ui.invalidate('ui.render');
 }
 async function handleTaskKey($: EngineInterface, options: PluginOptions, state: TaskPaneState, event: Parameters<typeof taskViewerKey>[1], fromClient=false) {
-  if (state.closed) return;
+  if (state.closed || isUnsupportedShortcut(event)) return;
   const previous = state.input;
   const wasPaused = state.paused;
   const name = !previous && !event.ctrl && !event.meta && !event.text

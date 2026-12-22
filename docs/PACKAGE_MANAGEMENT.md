@@ -34,6 +34,7 @@ Ordinary npm manifest modes `0600`, `0644` and `0664` are supported. Recovery jo
 claude-statusline update --check --json
 claude-statusline update --dry-run
 claude-statusline update
+claude-statusline rollback --check --json
 claude-statusline rollback
 ```
 
@@ -42,6 +43,14 @@ Checks query the configured scoped npm registry, or its default registry. Stable
 The review identifies the current and target package, registry, prefix, absolute Node/JS entry, Node/host compatibility, configuration formats, and artifact integrity. `--check` reports metadata compatibility without downloading the archive; its JSON explicitly reports `artifact_verified: false`. `--dry-run` also verifies a downloaded archive in a temporary staging prefix; when the installation is already current, it can instead return `unchanged: true` and `artifact_verified: false` without downloading. Neither writes the target installation or configuration. Temporary files and ordinary npm cache activity are separate from the target.
 
 Pass `--prefix PATH` when multiple installations exist, and use the same `--config-dir PATH` that owns the integration. The target must be outside the npm cache. Permission failures require choosing or repairing a writable prefix; the product never invokes sudo or an elevation prompt. An installation without Claude integration stays package-only. An integrated installation requires a recognized compatible host and refreshes its owned resources.
+
+### Check shortcuts before rolling back
+
+Choose either `rollback --check --json` for metadata or `rollback --dry-run` for a staged verification. A `shortcut_schema` reason means the target editor cannot read the saved shortcuts. Scope overrides, explicit editor presets, extended keys and newly saved progress bindings need the [current shortcut format](reference/cli.md#editor-shortcut-preferences). A legacy progress binding may also block an older target. The check leaves the file unchanged.
+
+If you still need the older version, first use [`config shortcuts export`](reference/cli.md#shortcut-commands) to save an independent copy. Preview removal of incompatible overrides or keys with `config shortcuts reset ACTION --scope SCOPE --dry-run`. Remove only the changes you reviewed, then run the package check again. A shortcut change invalidates the earlier review. The package backup and `recover --restore-config` exclude shortcuts. When returning to a compatible editor, preview the import of your separate copy before replacing live keys.
+
+If a replacement was interrupted and the original package is missing or incomplete, or the exact target is already installed, `recover --package` can finish that verified target while preserving the shortcut file. Its review still lists `statusline-shortcuts.json` in `configuration_conflicts` when the target cannot read the file. Expect preset keys until you return to a compatible editor.
 
 <a id="package-operation-diagnosis"></a>
 
@@ -59,7 +68,7 @@ Closing the page detaches from execution. Reopen while unfinished to inspect or 
 
 ## Scripted changes
 
-The following is the historical v3.7.0 → v3.8.0 migration example; the current documented version is 3.16.3. On a newer installation, `update --version 3.8.0` is a downgrade and is refused, and older packages have their own configuration-compatibility limits.
+The following commands illustrate the historical v3.7.0 → v3.8.0 migration. On a newer installation, `update --version 3.8.0` is a downgrade and is refused, and older packages have their own configuration-compatibility limits.
 
 ```text
 claude-statusline update --version 3.8.0 --prefix /chosen/prefix --config-dir /chosen/claude --yes

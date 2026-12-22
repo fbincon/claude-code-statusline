@@ -26,7 +26,7 @@ Core 维护共用设置的顺序、适用编辑器、标签、操作提示和保
 
 32×12 下先缩短说明，再省略 V/R/Esc 等次要提示；详情／计数行让出空间，保留当前操作、选中项及一行实际样例预览。缩放保留状态，绘制与导航使用同一预算重新计算。本次展示改动不改变协议或配置 schema。
 
-快捷键面板使用共享核心控制器。三个按钮位于列表上方，Tab 提示说明当前焦点将移向哪里。动作筛选按 ID 保留选中项。共享布局把选中项的键位详情固定在下沿，绘制与 Page Up／Page Down 按同一预算计算可见列表行。32×12 下使用短标签保留三个按钮，恢复指引可以使用可选详情的空间。终端和 Client 使用各自的主题绘制共享的按钮和按键片段。[使用步骤](../EDITORS.zh-CN.md#customize-keyboard-shortcuts)
+快捷键面板使用[共享控制器](../../packages/core/src/editor/shortcut-settings.ts)。左右方向键在列表中切换范围，在操作区选择按钮，在冲突详情中切换冲突。筛选按动作 ID 保留选中项。[面板布局](../../packages/core/src/editor/shortcut-view.ts)为绘制和 Page Up／Page Down 提供相同的可见行预算。32×12 下优先显示恢复指引和冲突信息，其次显示可选键位详情。[可滚动详情](../../packages/core/src/editor/shortcut-review.ts)按分派规则逐页列出按键，建议键须通过整套候选配置校验。终端和 Client 使用各自的主题绘制共享的按钮和按键片段。[使用步骤](../EDITORS.zh-CN.md#customize-keyboard-shortcuts)
 
 开发使用 Node.js 24.21.0／npm 11.19.0、匹配的后端和固定宿主。每个宿主重新生成官方声明，不能复用其他版本类型。固定宿主清单和适用容量检查由 [CI 维护](ci-maintenance.zh-CN.md)及[容量／恢复](native-capacity.zh-CN.md)定义，2.1.296 类型声明缺口单独报告。
 
@@ -104,7 +104,7 @@ Client 故障时保留宿主已接收的草稿。Client 外保留 Retry/Close �
 
 用户操作见[配置编辑器：终端页面区域与底部提示](../EDITORS.zh-CN.md#terminal-page-regions-and-footer)。历史对等与回归证据保留在[外部 TUI 对等记录](history/migration/external-tui-parity.zh-CN.md)和[外部 TUI 回归记录](history/migration/external-tui-regressions.zh-CN.md)；终端单元格重建不代表人工桌面验收。
 
-快捷键预设、动作分发和冲突场景由共享 core 定义。两端从独立界面偏好读取改绑，并把当前键传入提示。外部编辑器优先为带标签的搜索框分配列宽，再排布操作提示，搜索输入错误显示在说明区。下方的 Linux 安装后快捷键验证在同一隔离配置中执行两端的保存、读取和恢复。
+快捷键预设、动作分派和冲突场景由共享 core 定义。先解析分端覆盖和继承，再计算页面内的替代键。录入、分派及映射表之外的直接按键处理都要保留宿主能区分的修饰键信息。外部编辑器优先为带标签的搜索框分配列宽，再排布操作提示，搜索输入错误显示在说明区。下方的 Linux 安装后 `--editor-shortcuts` 流程在隔离配置中覆盖共用改键与恢复、跨端覆盖及重读、拒绝不支持的修饰键组合、目录重做和最小窗口冲突审阅。用 `--only-case` 可复现单项流程，单独运行只覆盖所选用例。
 
 ## 持久安装与恢复
 

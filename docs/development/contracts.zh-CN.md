@@ -31,7 +31,7 @@
 
 <!-- docs-example: editor-read -->
 ```json
-{"protocol_version":34,"operation":"read","payload":{}}
+{"protocol_version":35,"operation":"read","payload":{}}
 ```
 
 响应带有相同的协议版本，以及 `result` 或 `error`。错误包含 `code`、`message` 和 `localization`。后端校验请求封装和 payload 字段，拒绝重复 JSON 键、非有限常量、错误版本或类型、未知操作及非法草稿。
@@ -150,11 +150,13 @@ apply 在取得共享安装锁之前校验完整草稿和 64 位小写十六进�
 
 `read_ui_preferences` 接受 `{}`，返回 `schema_version:1`、`ui_language`（注册表中的受支持代码）及 `warning`（`null` 或语义消息）。缺失／无效读取回退英文，不修复文件字节。`set_ui_language` 仅接受包含支持代码的 `{ui_language}`，使用现有锁、备份和原子写入保存，返回相同形状及空 warning。未来偏好 schema 拒绝覆盖。这两个操作不改变显示／宿主草稿、revision 或接入。
 
-`read_editor_shortcuts` 接受 `{}`，返回 `{schema_version,bindings,revision,warning}`。`bindings` 只包含可用的改绑项。已确认的读取返回原始偏好文件的 SHA-256，文件缺失时修订为 `null`。无效偏好回退到预设并返回警告。旧映射受新增保留键影响时，跳过对应绑定以及恢复预设后与其冲突的改绑。前端校验匹配协议的响应时采用相同的兼容规则。读取保留原文件与用于显式保存的修订。
+`read_editor_shortcuts` 接受 `{}`，返回 `{schema_version,bindings,revision,warning}`。结果中的 schema 可以是 1 或 2，`bindings` 只包含可用的改绑项。已确认的读取使用原始偏好文件的 SHA-256 作为修订，文件缺失时修订为 `null`。无效偏好回退到预设并返回警告。兼容读取 schema 1 时，可跳过不可用的改绑及与恢复后的预设冲突的改绑。偏好缺失及回退结果使用 schema 1。前端校验匹配协议的响应时应用相同的兼容规则。读取保留原文件与显式清理保存所需的修订。
 
 快捷键读取使用既有安装锁的只读方式。读取不会创建锁。正在写入或事务无法核实时，读取返回 `shortcuts.read-failed`、空映射和空修订。已打开的面板保留上一次确认的绑定和暂存修改，直到读到可确认的结果。
 
-`set_editor_shortcuts` 接受 `{bindings,expected_revision}`。前后端使用同一场景表对两种编辑器校验按键和冲突。Claude 保留的组合键仅可分配给外部编辑器专属动作。锁内重读修订，并通过既有事务备份及原子发布修改。显式保存带兼容警告的映射也会替换原文件内容。空映射恢复预设并移除文件。修订不符时返回 `configuration_conflict`。未知保存结果通过只读回读核对。快捷键独立于显示草稿、界面语言和 Profile。[文件与版本](../reference/cli.zh-CN.md#editor-shortcut-preferences)
+`set_editor_shortcuts` 接受 `{bindings,expected_revision}`，返回与读取相同的结果字段。顶层动作绑定由两端共享。`terminal` 或 `native` 下的动作绑定在对应编辑器覆盖共享键，显式 `null` 使用该端预设。前后端根据同一场景表校验各端的生效键和冲突。Claude 保留的组合键仅可用作外部编辑器的生效键。
+
+后端在配置锁内重读修订、选择所需的文件 schema，再通过既有备份和文件事务发布。显式保存带兼容警告的映射也会替换原文件内容。空映射恢复预设并移除文件。修订不符时返回 `configuration_conflict`。未知保存结果通过只读回读核对。快捷键独立于显示草稿、界面语言和 Profile。[文件与版本](../reference/cli.zh-CN.md#editor-shortcut-preferences)
 
 ### 方案、项目与任务
 
@@ -353,6 +355,7 @@ Client 编辑器首次打开时读取目录和配置，保留完整草稿及数�
 | 32 | 17 | [跟随当前分支的 GitHub 来源](#数据源协议) |
 | 33 | 17 | [共享快捷键偏好](#界面偏好与消息操作) |
 | 34 | 18 | [组件图标预设与自适应装饰](#icon-presets) |
+| 35 | 18 | [分编辑器快捷键覆盖](#界面偏好与消息操作) |
 
 ### v1.3.0 历史端口
 

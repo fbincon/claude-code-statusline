@@ -641,9 +641,15 @@ test('a lost save reply is read back without resubmitting and a conflict needs a
     });
     assert.deepEqual(calls, ['set_editor_shortcuts', 'read_editor_shortcuts']);
     assert.equal(keys.snapshot.revision, revision);
-    panel.draft.save = 'X';
+    panel.draft.save = 'X'; // Already assigned to Remove in the Client. The backend must not run.
+    let requested = false;
+    await keys.perform('save-shortcuts', async () => { requested = true; throw new Error('Unreachable'); });
+    assert.equal(requested, false);
+    assert.equal(panel.needsReload, false);
+    panel.draft.save = 'M';
+    assert.equal(shortcutConflict(panel.draft), null);
     await keys.perform('save-shortcuts', async () => { throw new BackendError('configuration_conflict', text('shortcuts.changed')); });
     assert.equal(panel.needsReload, true);
-    assert.deepEqual(panel.draft, { save: 'X' });
+    assert.deepEqual(panel.draft, { save: 'M' });
     assert.deepEqual(keys.snapshot.bindings, { save: 'Z' });
 });

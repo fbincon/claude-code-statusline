@@ -27,6 +27,7 @@ import type {
   Scope,
 } from '../lib/generated-contracts.ts';
 import { copyDraft } from '../lib/editor/draft.ts';
+import { shortcutSchema } from '../lib/editor/shortcut-map.ts';
 
 export function component(type_id: string, enabled = true): import('../lib/generated-contracts.ts').InstanceDraft {
   return {id:type_id,type_id,enabled,text:type_id==='text'?'':null,options:{...ITEM_DEFAULTS,visibility:'always',formatting:{}}};
@@ -338,7 +339,7 @@ export function setup(on: On, executableOverride: string | undefined = '/tmp/bin
           return { value: output(JSON.stringify({ protocol_version: PROTOCOL_VERSION, error: { code: 'configuration_conflict', message: localization.fallback, localization } }), 2) };
         }
         const bindings = request.payload.bindings;
-        store.shortcuts = { schema_version: 1, bindings, revision: Object.keys(bindings).length ? '3'.repeat(64) : null, warning: null };
+        store.shortcuts = { schema_version: shortcutSchema(bindings), bindings, revision: Object.keys(bindings).length ? '3'.repeat(64) : null, warning: null };
         return { value: reply(store.shortcuts) };
       }
       if (request.operation === 'source_draft')

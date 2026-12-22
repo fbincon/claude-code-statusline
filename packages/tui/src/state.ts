@@ -27,7 +27,7 @@ import type { DescribeResult, ReadResult, PreviewResult, Scope } from '@fbincon/
 import type { Key } from '@fbincon/statusline-core/terminal/key';
 import { canvasSize, dimensions, usesReportRows } from './layout.js';
 import { externalTaskRows } from './report-refresh.js';
-import type { ShortcutContext } from '@fbincon/statusline-core/editor/shortcut-map';
+import { isUnsupportedShortcut, type ShortcutContext } from '@fbincon/statusline-core/editor/shortcut-map';
 import { shortcutPanelFits, type ShortcutEffect } from '@fbincon/statusline-core/editor/shortcut-settings';
 export type Effect = 'changes' | 'reuse' | 'packages' | 'tasks' | 'diagnoseFile' | 'save' | 'reconcile' | 'cancel' | 'interrupt' | 'language' | 'transfer' | 'explain' | 'profiles' | 'sources' | ShortcutEffect | null;
 type Input = ({
@@ -209,13 +209,17 @@ export class State {
         this.notice('');
     }
     key(event: Key, columns = 80, rows = 24): Effect {
-        const e = this.editor, k = event.key, ctrl = event.ctrl === true, cancel = !event.paste && !event.text && !event.meta && (k === 'escape' || (ctrl && k === 'g'));
+        const e = this.editor, k = event.key, ctrl = event.ctrl === true;
+        const unsupported = isUnsupportedShortcut(event);
+        if (unsupported && !e.shortcuts.panel) return null;
+        const command = !unsupported && !event.paste && !event.text && !event.overflow;
+        const cancel = command && (ctrl ? k === 'g' : k === 'escape');
         const size = dimensions(columns, rows, Boolean(e.quick));
-        if (isDraftHistoryNotice(this.localized.message)) this.notice('');
-        if (ctrl && k === 'c' && !event.paste && !event.text && !event.meta && !e.shortcuts.panel?.capture)
+        if (!unsupported && isDraftHistoryNotice(this.localized.message)) this.notice('');
+        if (command && ctrl && k === 'c' && !e.shortcuts.panel?.capture)
             return 'interrupt';
         if (this.exitChoice !== null) {
-            if (event.paste || event.text || event.meta || event.overflow) return null;
+            if (!command) return null;
             if (cancel) this.exitChoice = null;
             else if (!ctrl && k === 'up') this.exitChoice = 'keep';
             else if (!ctrl && k === 'down') this.exitChoice = 'discard';
@@ -226,8 +230,7 @@ export class State {
             }
             return null;
         }
-        if (e.saveState === 'unknown' && ctrl && k.toLowerCase() === 'k' &&
-            !event.text && !event.paste && !event.meta && !event.overflow) return 'reconcile';
+        if (e.saveState === 'unknown' && command && ctrl && k.toLowerCase() === 'k') return 'reconcile';
         if (e.saveState === 'pending') return null;
         if (!size.available && !cancel && !(e.shortcuts.panel && shortcutPanelFits(columns, rows))) return null;
         if (event.overflow && !e.diagnosis?.input) { this.notice(text('input.overflow')); return null; }
@@ -386,7 +389,7 @@ export class State {
                 }
             }
             else {
-                if (!event.paste && !event.text && k === 'return') {
+                if (command && !ctrl && k === 'return') {
                     if (input.kind === 'search') this.input = null;
                     else if (input.kind === 'numeric') {
                         if (e.acceptNumeric(input.field)) { this.input = null; this.notice(''); }

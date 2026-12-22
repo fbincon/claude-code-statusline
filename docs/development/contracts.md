@@ -31,7 +31,7 @@ Run `claude-statusline ui --config-dir PATH` (Windows npm shim: `claude-statusli
 
 <!-- docs-example: editor-read -->
 ```json
-{"protocol_version":34,"operation":"read","payload":{}}
+{"protocol_version":35,"operation":"read","payload":{}}
 ```
 
 The response echoes the protocol version and contains either `result` or `error`. An error carries `code`, `message` and `localization`. The backend checks envelope and payload keys and rejects duplicate JSON keys, non-finite constants, mismatched versions or types, unknown operations and invalid drafts.
@@ -159,11 +159,13 @@ Native file operations are effects handled by the hooks module through the Node 
 
 `read_ui_preferences` accepts `{}` and returns `schema_version:1`, `ui_language` (a registered language code) and `warning` (`null` or a localized message). Missing/invalid reads fall back to English without repairing bytes. `set_ui_language` accepts exactly `{ui_language}` with a supported code, saves under the existing lock with backup/atomic write and returns the same shape with a null warning. Future preference schemas refuse overwrite. These operations do not change display/host drafts, revisions or installation.
 
-`read_editor_shortcuts` accepts `{}` and returns `{schema_version,bindings,revision,warning}`. The map contains only usable overrides. A confirmed read returns the SHA-256 of the original preference file, or a null revision when the file is absent. Invalid preferences use the presets and return a warning. Supported older maps affected by new reservations omit those bindings and any overrides that conflict when presets are restored. The frontend applies the same compatibility rules when it validates a matching protocol reply. Reads preserve the original file, including the revision used for an explicit cleanup save.
+`read_editor_shortcuts` accepts `{}` and returns `{schema_version,bindings,revision,warning}`. The result can carry schema 1 or 2, and the map contains only usable overrides. A confirmed read uses the original file's SHA-256 as its revision, or a null revision when the file is absent. Invalid preferences use the presets and return a warning. Compatible schema 1 reads can skip unavailable bindings and overrides that conflict with restored presets. Missing preferences and fallback results use schema 1. The frontend applies the same compatibility rules when validating a matching protocol reply. Reads preserve the original file and the revision needed for an explicit cleanup save.
 
 The shortcut reader uses the existing installation lock in read-only mode. A read does not create the lock. If an in-flight write or an unverified transaction makes the saved state uncertain, the reader returns `shortcuts.read-failed` with an empty map and a null revision. An open panel keeps its last confirmed bindings and staged edits until it can read a confirmed result.
 
-`set_editor_shortcuts` accepts `{bindings,expected_revision}`. Both clients and the backend use the shared context registry to validate keys and conflicts across the editors. Claude's reserved combinations are available only to actions exclusive to the external editor. The backend reads the revision under the configuration lock, then backs up and publishes through the existing file transaction. Explicitly saving a map returned with a compatibility warning also replaces its original bytes. An empty map restores presets and removes the file. A stale revision returns `configuration_conflict`. An unknown save outcome uses readback. Shortcut writes are independent of display drafts, language preferences, and profiles. [File format and version](../reference/cli.md#editor-shortcut-preferences)
+`set_editor_shortcuts` accepts `{bindings,expected_revision}` and returns the same result fields as a read. Top-level action bindings are shared. A `terminal` or `native` entry for an action overrides the shared binding in that editor. An explicit `null` uses that editor's preset. Both clients and the backend use the shared context registry to validate the effective keys and conflicts in each editor. A Claude-reserved key can be assigned only where it will apply exclusively in the external editor.
+
+The backend reads the revision under the configuration lock, selects the required file schema and publishes through the existing backup and file transaction. Explicitly saving a map returned with a compatibility warning also replaces its original bytes. An empty map restores presets and removes the file. A stale revision returns `configuration_conflict`. An unknown save outcome uses readback. Shortcut writes are independent of display drafts, language preferences and profiles. [File format and version](../reference/cli.md#editor-shortcut-preferences)
 
 ### Profiles, projects and tasks
 
@@ -377,6 +379,7 @@ These are introduction versions, rather than replacements for the current contra
 | 32 | 17 | [Following GitHub sources](#source-operations) |
 | 33 | 17 | [Shared shortcut preferences](#ui-preference-and-message-operations) |
 | 34 | 18 | [Component icon presets and adaptive decoration](#icon-presets) |
+| 35 | 18 | [Per-editor shortcut overrides](#ui-preference-and-message-operations) |
 
 ### Historical v1.3.0 port
 

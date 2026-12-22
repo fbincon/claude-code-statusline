@@ -109,6 +109,21 @@ function client() {
   return { surface, sent, timers, listener: (event: ClientKeyEvent) => listener(event) };
 }
 
+test('the Client posts key modifiers intact for the editor to interpret', () => {
+  const { surface, sent, listener } = client();
+  StatuslineClient(clientProps(view(), 1, 0, 1, 60, 24), surface);
+  const events: ClientKeyEvent[] = [
+    { key: 's', ctrl: true, shift: true },
+    { key: 's', ctrl: true },
+    { key: 'return', ctrl: true },
+    { key: 'tab', shift: true },
+    { key: '_', ctrl: true, shift: true },
+    { key: 's', meta: true },
+  ];
+  for (const event of events) listener(event);
+  expect(parseBatch(sent.at(-1))?.events).toEqual(events.map((event, index) => ({ seq: index + 1, event })));
+});
+
 test('same-frame coalescing keeps every pending key; acknowledgements send the next bounded batch', () => {
   const { surface, sent, listener } = client();
   const live = view();

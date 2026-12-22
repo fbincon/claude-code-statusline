@@ -1,4 +1,5 @@
 import { taskViewerKey, type TaskViewer } from '@fbincon/statusline-core/editor/task-viewer';
+import { isUnsupportedShortcut } from '@fbincon/statusline-core/editor/shortcut-map';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { terminal, type TerminalOptions } from '@fbincon/statusline-platform/terminal/session';
 import { Canvas, ansiFrame, paintLine } from './drawing/canvas.js';
@@ -38,7 +39,8 @@ export async function runTaskViewer(view: TaskViewer, backend: Backend, options:
         closing: () => refresh.close(),
         draw: (columns, rows) => ansiFrame(taskFrame(view, columns, rows), colors),
         key: (event, columns, rows) => {
-            if (event.ctrl && event.key.toLowerCase() === 'c')
+            if (isUnsupportedShortcut(event)) return null;
+            if (event.ctrl && !event.paste && !event.text && !event.overflow && event.key.toLowerCase() === 'c')
                 return 130;
             if (!view.input && usesReportRows(event)) standaloneRows(view, columns, rows);
             const effect = taskViewerKey(view, event);

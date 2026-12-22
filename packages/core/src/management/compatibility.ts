@@ -1,6 +1,11 @@
 import { SCHEMA_VERSION } from '../config/display.js';
 import { PackageError, exactVersion } from './package.js';
 import { PROTOCOL_VERSION, SOURCE_REGISTRY_VERSION } from '../contracts/ui.js';
+
+/** Shortcut features introduced after the published schema 1 reader. */
+export const SCOPED_SHORTCUTS_PROTOCOL = 35;
+export const PAUSE_PROGRESS_PROTOCOL = 34;
+
 export const CONFIG_FORMATS = {
     'claude-statusline.json': 'display',
     'claude-statusline-profiles.json': 'profiles',
