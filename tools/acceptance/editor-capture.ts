@@ -159,8 +159,10 @@ try {
                 }
                 throw new Error('Row not found in installed editor: ' + label);
             };
+            // Match through the separator. Some languages start the block
+            // padding label with the entire label for the host padding field.
             const selectSetting = (name: string) =>
-                selectRow('› ' + t(name.startsWith('fields.') ? name : 'settings.' + name, language));
+                selectRow('› ' + t(name.startsWith('fields.') ? name : 'settings.' + name, language) + ':');
             for (const [index, page] of EDITOR_PAGES.entries()) {
                 if (index) await key('\t');
                 capture(page);
