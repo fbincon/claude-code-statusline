@@ -21,9 +21,11 @@ export async function iconPresetsJourney(j: EditorJourney): Promise<void> {
     assert.equal(display.schema_version, SCHEMA_VERSION);
     assert.equal(display.formatting.icons, 'featured');
     const selectedIcon = (draft: Draft | undefined) => draft?.display.instances.find(row => row.id === model)?.options.icon;
-    const sample = (glyph: string, icon: string | null, after: number) => j.until(() => j.requests().slice(after).some(row =>
+    const effort = translate('statusline.values.effort.high');
+    const sample = (glyph: string, icon: string | null, after: number) => j.until(screen => j.requests().slice(after).some(row =>
         row.operation === 'preview' && row.phase === 'complete' && row.status === 0 && selectedIcon(row.payload?.draft) === icon &&
-        row.sample?.main.some(text => text.includes(glyph + ' claude-opus high'))), 'installed sample shows ' + glyph);
+        row.sample?.main.some(text => text.includes(glyph + ' claude-opus ' + effort) && screen.includes(text.trim()))),
+        'installed sample is visible with ' + glyph);
     const edit = async () => {
         await select(j, name);
         await j.key('\x05', 'open the model component details');
