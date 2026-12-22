@@ -19,7 +19,7 @@ interface Unit extends AlignmentUnit {
 export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: readonly [string, string],label:string|null,colors:ColorCursor,
   renderUnit:(ids:string[],colors:ColorCursor,withIcons:boolean)=>RenderedUnit,
   renderRow:(ids:string[],first:boolean,colors:ColorCursor)=>string[],
-  observe?:(ids:string[],collapsed:boolean)=>void, labelBody?:string|null):string[] {
+  observe?:(ids:string[],collapsed:boolean)=>void, labelBody?:string|null, iconColumns = columns):string[] {
   const isPowerline = config.separator_style === 'powerline';
   // The two ordinary separators occupy the same number of cells.
   const reset=config.use_colors?RESET:'', gap=isPowerline?' ':outer, gapWidth=displayWidth(gap);
@@ -76,7 +76,8 @@ export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: r
     }
     for (const row of rows) {
       const occupied = total(row.units.filter(u => u.side === 'left')) + total(row.units.filter(u => u.side === 'right'));
-      if (row.visible && (occupied + Number(preserveGaps.has(row.row)) > columns || row.spacer && !row.spacer.enabled))
+      const limit = row.units.some(unit => unit.withIcons) ? iconColumns : columns;
+      if (row.visible && (occupied + Number(preserveGaps.has(row.row)) > limit || row.spacer && !row.spacer.enabled))
         for (const owner of row.owners) collapsed.add(owner);
     }
     // Groups sharing a physical row share its width budget and must degrade together.

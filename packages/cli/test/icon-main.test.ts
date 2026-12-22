@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { defaultItem } from '@fbincon/statusline-core/config/display';
 import { applyPreset } from '@fbincon/statusline-core/config/presets';
 import type { AlignmentRef, DisplayDraft, InstanceDraft } from '@fbincon/statusline-core/contracts/ui';
@@ -10,7 +12,9 @@ import { configuredRows } from '@fbincon/statusline-core/rendering/items';
 import { displayWidth, strip, styledUnits } from '@fbincon/statusline-core/rendering/layout';
 import { rowSpans } from '@fbincon/statusline-core/rendering/spans';
 import { RenderTrace } from '@fbincon/statusline-core/rendering/trace';
-import { config, env } from './render-support.js';
+import { renderTask } from '@fbincon/statusline-core/rendering/subagents';
+import { agentConfig, config, env } from './render-support.js';
+import { setup } from './final-support.js';
 
 type Icons = DisplayDraft['formatting']['icons'];
 const data = {
@@ -39,6 +43,42 @@ function removeIcons(row: string, icons = [modelIcon, directoryIcon, gitIcon]): 
     return icons.reduce((text, icon) => text.replaceAll(icon + ' ', ''), strip(row));
 }
 const content = (d: DisplayDraft, columns: number) => configuredRows(data, d, columns, sources).map(strip);
+
+test('live Claude gutters and symmetric padding limit only inherited icons', t => {
+    const f = setup(t, true), d = draft(['model']);
+    const run = (columns: number, insideHost = true) => {
+        const result = spawnSync(f.launch.executable, [...f.launch.args, 'render'], {
+            env: { ...process.env, CLAUDE_CONFIG_DIR: f.root, CLAUDECODE: insideHost ? '1' : '', COLUMNS: String(columns) },
+            input: JSON.stringify({ model: { id: 'opus' }, version: '2.1.353' }), encoding: 'utf8',
+        });
+        assert.equal(result.status, 0, result.stderr);
+        return result.stdout.trim();
+    };
+    writeFileSync(f.displayPath, JSON.stringify(d));
+    assert.equal(run(10, false), '🤖 opus');
+    assert.equal(run(10), 'opus');
+    assert.equal(run(11), '🤖 opus');
+    writeFileSync(f.settingsPath, JSON.stringify({ statusLine: { padding: 4 } }));
+    assert.equal(run(18), 'opus');
+    assert.equal(run(19), '🤖 opus');
+    d.instances[0]!.options.icon = '🧠';
+    writeFileSync(f.displayPath, JSON.stringify(d));
+    assert.equal(run(18), '🧠 opus');
+});
+
+test('host margins never change wrapping or shorten a baseline row to admit a graphic', () => {
+    for (const separator_style of ['classic', 'compact', 'powerline'] as const) {
+        const d = draft(['model', 'current-dir', 'git']);
+        d.separator_style = separator_style;
+        for (const mode of ['auto', 'explicit'] as const) {
+            d.layout = { mode, rows: mode === 'auto' ? [] : [['model', 'current-dir', 'git']] };
+            const expected = content(chooseMode(d, 'legacy'), 120);
+            const width = displayWidth(expected[0]!) + 3;
+            assert.deepEqual(configuredRows(data, d, width, { ...sources, mainIconColumns: width - 2 }).map(strip), expected);
+            assert(content(d, width)[0]!.includes('🤖'));
+        }
+    }
+});
 
 test('Daily development keeps the branch and timer in the 58 cells available on a 60-column terminal', () => {
     const daily = applyPreset(config(), 'daily-development', () => 'unused');
@@ -176,6 +216,38 @@ test('automatic icons leave separation at a tight spacer in ordinary, grouped an
     const ref = (id: string): AlignmentRef => ({ kind: 'instance', id });
     const aligned = editAlignment(chosen, 'table', [[ref('model'), ref('model-copy')], [ref('current-dir'), ref('directory-copy')]]);
     assert.deepEqual(configuredRows(input, aligned, spacerWidth, sources).map(strip), ['🤖 opus   /project', '🤖 opus   /project']);
+});
+
+test('Powerline icon fitting measures a grapheme shared by adjacent blocks', () => {
+    const d = draft(['model']);
+    d.separator_style = 'powerline';
+    d.powerline.padding = 'none';
+    d.powerline.separator = 'none';
+    d.instances.push(literal('suffix', '\uFE0Fx'));
+    const input = { model: { id: '©' } };
+    const value = '©\uFE0Fx';
+    assert.equal(displayWidth(value), 3);
+    assert.equal(displayWidth(modelIcon + ' ' + value), 6);
+    for (const mode of ['auto', 'explicit', 'grouped'] as const) {
+        d.layout = mode === 'auto' ? { mode, rows: [] } : { mode: 'explicit', rows: [['model', 'suffix']] };
+        d.groups = mode === 'grouped' ? [{
+            id: 'shared-grapheme', member_ids: ['model', 'suffix'], primary_id: 'model', link_visibility: false, shared_powerline: false,
+        }] : [];
+        assert.deepEqual(configuredRows(input, d, 5, sources), [value], mode);
+        assert.deepEqual(configuredRows(input, d, 6, sources), [modelIcon + ' ' + value], mode);
+    }
+
+    d.groups = [];
+    d.instances.splice(1, 0, literal('gap', null));
+    d.layout = { mode: 'explicit', rows: [['model', 'gap', 'suffix']] };
+    assert.deepEqual(configuredRows(input, d, 5, sources), ['©   \uFE0Fx']);
+    assert.deepEqual(configuredRows(input, d, 6, sources), [modelIcon + ' © \uFE0Fx']);
+
+    const agents = agentConfig(['model', 'name'], {}, { separator_style: 'powerline', powerline: d.powerline });
+    agents.formatting.icons = 'featured';
+    const task = { id: 'agent', model: '©', name: '\uFE0Fx' };
+    assert.equal(renderTask(task, agents, sources, 5), value);
+    assert.equal(renderTask(task, agents, sources, 6), modelIcon + ' ' + value);
 });
 
 test('per-item limits keep a value and its link when an automatic prefix does not fit', () => {

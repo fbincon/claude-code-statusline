@@ -13,7 +13,7 @@ interface Unit { id: string; priority: number; cells: Cell[]; group?: GroupDraft
 export const SCOPE_LABEL_ID = '$scope';
 const isContent = (unit: Unit) => unit.id !== SCOPE_LABEL_ID && !unit.spacer;
 export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[], config: DisplayDraft, scope: Scope,
-  columns: number, separators: RowSeparators, auto: boolean, observe?: FitObserver, colors = powerline.cursor(scope)): string[] {
+  columns: number, separators: RowSeparators, auto: boolean, observe?: FitObserver, colors = powerline.cursor(scope), iconColumns = columns): string[] {
   columns = Math.max(scope === 'subagent' ? 1 : 2, Math.trunc(columns));
   const nodes = new Map((scope === 'main' ? config.instances : config.subagents.instances).map(n => [n.id, n]));
   const byId = new Map(cells.map(c => [c.id, c])), membership = new Map(groups.flatMap(g => g.member_ids.map(id => [id, g] as const)));
@@ -119,7 +119,7 @@ export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[
       return [side(left), side(right)] as const;
     };
     const needsSpacer = divider >= 0 && left.length > 0 && right.length > 0;
-    const selected = fitIcons(original, columns - Number(needsSpacer), cells => {
+    const selected = fitIcons(original, iconColumns - Number(needsSpacer), cells => {
       const [nextLeft, nextRight] = replace(cells);
       const a = draw(nextLeft, padding, caps, colors.index);
       const b = draw(nextRight, padding, caps, a.next);

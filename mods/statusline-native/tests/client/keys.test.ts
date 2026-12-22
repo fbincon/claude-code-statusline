@@ -298,6 +298,50 @@ test('Native icon choices stay unchanged while the pane is undersized', () => {
   }
 });
 
+test('Native custom icons can only be edited and confirmed while the field is visible', () => {
+  const state = view(), e = state.editor!, id = e.selected.main;
+  const press = (event: Parameters<typeof handleKey>[1], columns = 32, rows = 12) => handleKey(state, event, columns, rows);
+  press({ key: 'e', ctrl: true });
+  const chooseIndex = settingRows(state).findIndex(row => row.key === 'choose-icon');
+  const customIcon = '🦉';
+  const enterCustom = () => {
+    press({ key: 'home' });
+    for (let i = 0; i < chooseIndex; i++) press({ key: 'down' });
+    expect(e.setting).toBe('choose-icon');
+    press({ key: 'return' });
+    press({ key: 'end' });
+    press({ key: 'return' });
+    expect(state.input).toMatchObject({ kind: 'field', key: 'item:icon' });
+    press({ key: 'u', ctrl: true });
+    press({ key: customIcon, text: true });
+    expect(state.input).toMatchObject({ buffer: customIcon });
+  };
+
+  enterCustom();
+  press({ key: 'g', ctrl: true }, 31, 12);
+  expect(state.input).toBeNull();
+  expect(e.instance('main', id)?.options.icon).toBeNull();
+  expect(e.history.undo).toHaveLength(0);
+  expect(press({ key: 'q' }, 31, 12)).toBe('close');
+
+  enterCustom();
+  for (const [columns, rows] of [[31, 12], [32, 11]] as const) {
+    press({ key: 'backspace' }, columns, rows);
+    expect(press({ key: 'return' }, columns, rows)).toBeNull();
+    expect(state.input).toMatchObject({ kind: 'field', key: 'item:icon', buffer: customIcon });
+    expect(e.instance('main', id)?.options.icon).toBeNull();
+    expect(e.history.undo).toHaveLength(0);
+  }
+
+  press({ key: 'return' });
+  expect(state.input).toBeNull();
+  expect(e.instance('main', id)?.options.icon).toBe(customIcon);
+  expect(e.history.undo).toHaveLength(1);
+  press({ key: '/', ctrl: true });
+  expect(e.instance('main', id)?.options.icon).toBeNull();
+  expect(e.history.redo).toHaveLength(1);
+});
+
 test('Native search cancellation restores both the query and the prior selected instance', () => {
   const state = view({
     ...BASE, display: { ...BASE.display, instances: [...BASE.display.instances, component('model')] },

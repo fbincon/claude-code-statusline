@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { CONFIG_FILENAME, defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
-import { decode } from '@fbincon/statusline-core/json';
+import { decode, safeInteger } from '@fbincon/statusline-core/json';
+import { isAutoIconMode } from '@fbincon/statusline-core/icons';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { configuredRows, liveDirectory } from '@fbincon/statusline-core/rendering/items';
@@ -36,6 +37,18 @@ export function contentWidth(columns?: string): number {
     const parsed = coercedInteger(columns), width = parsed !== null && parsed > 0n ? Number(parsed) : 120;
     return Math.max(2, width - 2);
 }
+// Claude Code draws two cells on each side, plus the configured padding on both sides.
+// Retain the established COLUMNS - 2 text layout. Only spend cells the host can display.
+function visibleIconWidth(directory: string, width: number): number {
+    let padding = 0;
+    try {
+        const raw = readDiagnosticFile(join(directory, 'settings.json'), true);
+        const settings = raw && readJson(decodeUtf8(raw));
+        if (object(settings) && object(settings.statusLine))
+            padding = safeInteger(settings.statusLine.padding ?? 0, 0, 32);
+    } catch { /* Missing or unusable host settings leave the default gutters. */ }
+    return Math.max(0, width - 2 - 2 * padding);
+}
 export interface RenderConfigurationFiles {
     display: Buffer | null;
     profiles: Buffer | null;
@@ -67,6 +80,12 @@ export async function render(read: () => string | Uint8Array, options: Environme
         const { renderPayload } = await import('@fbincon/statusline-core/rendering/subagents');
         return renderPayload(data, config, env).map(item => pythonJson(item, { ensureAscii: false, compact: true }) + '\n').join('');
     }
-    const rows = configuredRows(data, config, contentWidth(columns), env);
+    const width = contentWidth(columns);
+    if (process.env.CLAUDECODE === '1' && object(data) && typeof data.version === 'string' &&
+        config.instances.some(node => node.enabled && node.options.icon === null &&
+            isAutoIconMode(node.options.formatting.icons ?? config.formatting.icons))) {
+        env.mainIconColumns = visibleIconWidth(configDir, width);
+    }
+    const rows = configuredRows(data, config, width, env);
     return rows.length ? rows.join('\n') + '\n' : '';
 }

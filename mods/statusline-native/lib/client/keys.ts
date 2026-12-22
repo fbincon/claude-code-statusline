@@ -236,6 +236,7 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     return null;
   }
   if (input?.kind === 'field' || input?.kind === 'path') {
+    if (!available && input.kind === 'field' && input.key === 'item:icon') return null;
     if (!event.text && key === 'return') {
       if (input.kind === 'path') {
         if (!input.buffer.trim()) { setMessage(view, "message", localizedText("native.lib.client.keys.enter_a_file_path")); return null; }

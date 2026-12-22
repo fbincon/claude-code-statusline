@@ -15,7 +15,12 @@ export { AGENT_ROW_PROTOCOL_BYTES };
 
 type Row = { id: string; body?: string };
 interface Frame { rows: Row[]; reusable?: boolean }
-interface FrameOptions { mode?: 'mod' | 'standby'; files?: RenderConfigurationFiles }
+interface FrameOptions {
+    mode?: 'mod' | 'standby';
+    files?: RenderConfigurationFiles;
+    /** Serialized row array budget from the actual Mod reply envelope. */
+    maxRowBytes?: number;
+}
 
 function staticTerminalDisplay(display: DisplayDraft, tasks: readonly unknown[]) {
     const config = display.subagents;
@@ -28,7 +33,7 @@ function staticTerminalDisplay(display: DisplayDraft, tasks: readonly unknown[])
 
 /** An omitted body passes the host row through. An empty body explicitly hides it. */
 export async function renderAgentRowFrame(data: unknown, configDir: string,
-    { mode = 'mod', files }: FrameOptions = {}): Promise<Frame | null> {
+    { mode = 'mod', files, maxRowBytes }: FrameOptions = {}): Promise<Frame | null> {
     if (!object(data) || !Array.isArray(data.tasks) || !data.tasks.length ||
         typeof data.session_id !== 'string' || !trim(data.session_id) ||
         typeof data.cwd !== 'string' || !isAbsolute(data.cwd) || data.cwd.includes('\0') || !configDir) return null;
@@ -49,13 +54,19 @@ export async function renderAgentRowFrame(data: unknown, configDir: string,
         const now = Date.now();
         const environment = await renderEnvironment(display, payload, { configDir: directory }, true);
         const project = deepGet(data, ['workspace', 'project_dir']);
+        const replyRows = (rows: readonly { id: string; content: string }[]): Row[] =>
+            rows.map(({ id, content }) => presentation.get(id)?.upstream ? { id } : { id, body: content });
         const { rows, failed } = renderOrderedTasks({
             tasks: payload.tasks, sessionId: payload.session_id,
             projectDirectory: typeof project === 'string' && isAbsolute(project) && !project.includes('\0') ? project : null,
             columns: widths, presentation, maxOutputUnits: AGENT_ROW_PROTOCOL_BYTES,
+            fitsIconOutput: maxRowBytes === undefined ? undefined : (rows, units) =>
+                // Six bytes covers any JSON-escaped UTF-16 unit. Most frames avoid a second serialization.
+                units * 6 + rows.length * 20 + 2 <= maxRowBytes ||
+                Buffer.byteLength(JSON.stringify(replyRows(rows))) <= maxRowBytes,
         }, display, environment, now);
         if (failed) return null;
-        return { rows: rows.map(({ id, content }) => presentation.get(id)?.upstream ? { id } : { id, body: content }),
+        return { rows: replyRows(rows),
             reusable: files !== undefined && staticTerminalDisplay(display, payload.tasks) && noProjectBindings(files.profiles) };
     }
     catch {

@@ -51,6 +51,10 @@ The shared icon catalog maps scope and component type to the candidate glyphs. T
 
 The renderer fits the underlying output, then uses available width for inherited decorations. A new style can keep an icon when both the instance width limit and the actual line budget allow it. Decoration leaves the baseline text, line breaks, component visibility, indicator representation and alignment intact. For Powerline this includes the space already reserved for padding and separators. Fitting uses the host's body width for each AgentRow after tree indentation. The same observations feed the unadorned and decorated output.
 
+The main `render` command keeps its existing text budget of `COLUMNS - 2`. For live Claude Code input with `CLAUDECODE=1` and a host version, inherited icons must also fit the visible area. Claude Code 2.1.332 and 2.1.353 leave two cells on each side plus the configured status-line padding on both sides. An ordinary standalone render or preview uses its own width. The host can still clip text that already exceeds its visible area.
+
+An AgentRow batch also has a 4 MiB streaming reply limit. If automatic icons would make the frame too large, the renderer uses the same observations to draw it without those icons. It keeps personal icons, the host order, quotas and upstream row decisions. If even the underlying response is too large, Claude retains its own rows.
+
 Fixed personal icons participate in the original fitting step and follow the normal truncation and omission rules. An inherited lifecycle marker carries state. A source's failure, stale or unavailable marker also belongs to its content and remains independent of decoration. Styling and links are applied through the shared renderer. See [icon precedence](contracts.md#icon-presets) and [adaptive indicators](adaptive-row-scenarios.md).
 
 ## Component instances and layout

@@ -49,6 +49,13 @@ export function width(blocks: readonly Block[], config: DisplayDraft, padding = 
     return visible.reduce((sum, b) => sum + layout.displayWidth(b.text) + left + right, 0) +
         separatorWidth * (Math.max(0, visible.length - 1) + Number(visible.length > 0 && caps) * (Number(config.powerline.start_cap) + Number(config.powerline.end_cap)));
 }
+function fitBlockIcons(blocks: readonly Block[], columns: number, config: DisplayDraft, padding: boolean, caps: boolean): readonly Block[] {
+    // With no divider or padding the blocks can share a grapheme, such as © followed by VS16.
+    const joined = config.powerline.separator === 'none' && (!padding || config.powerline.padding === 'none');
+    return fitIcons(blocks, columns, values => joined
+        ? layout.displayWidth(values.map(block => block.text).join(''))
+        : width(values, config, padding, caps));
+}
 /** Pure drawing; measuring a candidate must not advance its color cursor. */
 export function row(blocks: readonly Block[], config: DisplayDraft, padding = true, caps = true, colors = cursor(), capture = false): string {
     if (config.powerline.row_background_gradient && config.use_colors) {
@@ -122,7 +129,7 @@ export function finishRow(chunks: readonly RowChunk[], config: DisplayDraft): st
 export function advance(blocks: readonly Block[], colors: ColorCursor): void {
     colors.index += blocks.filter(block => block.text && block.id && block.sequence !== false && !block.continuation).length;
 }
-export function fit(values: readonly Block[], columns: number, config: DisplayDraft, observe?: FitObserver, colors = cursor()): string {
+export function fit(values: readonly Block[], columns: number, config: DisplayDraft, observe?: FitObserver, colors = cursor(), iconColumns = columns): string {
     const blocks = values.filter(b => b.text).map(b => ({ ...b }));
     if (!blocks.length || columns < 1) return '';
     let padding = true, caps = true;
@@ -141,12 +148,12 @@ export function fit(values: readonly Block[], columns: number, config: DisplayDr
         blocks[0]!.text = blocks[0]!.adaptive ? '' : layout.truncateStyled(blocks[0]!.text, columns);
         delete blocks[0]!.iconText;
     }
-    const selected = fitIcons(blocks, columns, values => width(values, config, padding, caps));
+    const selected = fitBlockIcons(blocks, iconColumns, config, padding, caps);
     const text = row(selected, config, padding, caps, colors, true);
     advance(selected, colors);
     return text;
 }
-export function wrap(blocks: readonly Block[], columns: number, config: DisplayDraft, colors = cursor()): string[] {
+export function wrap(blocks: readonly Block[], columns: number, config: DisplayDraft, colors = cursor(), iconColumns = columns): string[] {
     columns = Math.max(2, columns);
     const result: string[] = [];
     let current: Block[] = [], padding = true, caps = true;
@@ -154,7 +161,7 @@ export function wrap(blocks: readonly Block[], columns: number, config: DisplayD
     if (bodyWidth() < 2) padding = false;
     if (bodyWidth() < 2) caps = false;
     const emit = (values: Block[]) => {
-        const selected = fitIcons(values, columns, parts => width(parts, config, padding, caps));
+        const selected = fitBlockIcons(values, iconColumns, config, padding, caps);
         const text = row(selected, config, padding, caps, colors, true);
         if (text) result.push(text);
         advance(selected, colors);

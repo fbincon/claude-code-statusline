@@ -161,6 +161,39 @@ test('AgentRow keeps the full value in a nested budget and decorates its wider s
     assert.deepEqual(await renderAgentRowBatch(input, directory), [
         { id: parent.id, body: prefix + value }, { id: child.id, body: value }, { id: hidden.id, body: '' },
     ]);
+    const upstream = { ...parent, id: 'existing', _row_upstream: 'body' };
+    const baseRows = [{ id: parent.id, body: value }, { id: child.id, body: value }, { id: hidden.id, body: '' }, { id: upstream.id }];
+    const maxRowBytes = Buffer.byteLength(JSON.stringify(baseRows));
+    assert.deepEqual(await renderAgentRowBatch({ ...input, tasks: [...input.tasks, upstream] }, directory, { maxRowBytes }), baseRows);
     const callback = await render(() => JSON.stringify({ ...input, columns: narrow, tasks: [child] }), { configDir: directory }, true);
     assert.deepEqual(JSON.parse(callback), { id: child.id, content: value });
+});
+
+test('an oversized decorated frame reuses observations for a complete plain frame', () => {
+    const display = withIcons(agentConfig(['model', 'external-value', 'effort'], { row_limit: 2 }, {
+        use_colors: true, theme: 'dark', separator_style: 'powerline',
+    }), 'rich');
+    display.powerline.color_mode = 'continuous';
+    display.subagents.instances.find(node => node.id === 'effort')!.options.icon = '※';
+    const batch = {
+        tasks: [task({ id: '子' }), task({ id: 'parent' })], sessionId: null,
+        columns: 80, presentation: new Map([['子', { nested: true }]]),
+    };
+    const visits: (string | undefined)[] = [];
+    const observations = { ...env, source(node: Parameters<NonNullable<typeof env.source>>[0], _data: unknown, id?: string) {
+        visits.push(id);
+        return { ...sampleSource(node), freshness: 'stale' as const };
+    } };
+    const baseline = renderOrderedTasks(batch, withIcons(display, 'legacy'), observations, NOW);
+    const bytes = (rows: typeof baseline.rows) => Buffer.byteLength(JSON.stringify(rows));
+    const budget = bytes(baseline.rows);
+    const decorated = renderOrderedTasks(batch, display, observations, NOW);
+    assert(bytes(decorated.rows) > budget);
+    for (const cap of [{ fitsIconOutput: (rows: readonly (typeof baseline.rows)[number][]) => bytes([...rows]) <= budget },
+        { fitsIconOutput: () => true, maxOutputUnits: baseline.rows.reduce((sum, row) => sum + row.id.length + row.content.length, 0) }]) {
+        visits.length = 0;
+        assert.deepEqual(renderOrderedTasks({ ...batch, ...cap }, display, observations, NOW), baseline);
+        assert.deepEqual(visits, ['parent', '子']);
+    }
+    assert(baseline.rows.every(row => strip(row.content).includes('※ high')));
 });

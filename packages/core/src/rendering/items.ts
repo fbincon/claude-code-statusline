@@ -404,6 +404,7 @@ export function configuredRows(
     colors = powerline.cursor('main', env.trace), includeAutoIcons = true,
 ): string[] {
     const palette = paletteFor(config), rowSeparators = separators(config, palette), [outer, inner] = rowSeparators;
+    const iconColumns = Math.min(width, env.mainIconColumns ?? width);
     const state = factory(data, config, palette, inner, env), rows: string[] = [];
     const render = (id: string) => {
         const value = state.render(id);
@@ -443,7 +444,7 @@ export function configuredRows(
                 };
             },
             (ids,first,cursor)=>configuredRows(data,{...plain,scope_labels:first?plain.scope_labels:'off',layout:{...plain.layout,rows:[ids]}},width,env,()=>cached,cursor,includeAutoIcons),
-            (ids,collapsed)=>ids.forEach(id=>env.trace?.alignment(id,collapsed)), prefixBody);
+            (ids,collapsed)=>ids.forEach(id=>env.trace?.alignment(id,collapsed)), prefixBody, iconColumns);
     }
     if (config.groups.length || config.instances.some(node => node.options.presentation === 'adaptive')) {
         for (const ids of config.layout.mode === 'auto' ? [config.instances.map(n => n.id)] : config.layout.rows) {
@@ -456,7 +457,7 @@ export function configuredRows(
                 };
             });
             if (cells.some(c => c.text) && scope() && !rows.length) cells.unshift({ id: SCOPE_LABEL_ID, text: label().text, priority: -1, sequence: false });
-            rows.push(...groupedRows(cells, config.groups, config, 'main', width, rowSeparators, config.layout.mode === 'auto', env.trace?.fit('main'), colors));
+            rows.push(...groupedRows(cells, config.groups, config, 'main', width, rowSeparators, config.layout.mode === 'auto', env.trace?.fit('main'), colors, iconColumns));
         }
         return rows;
     }
@@ -484,7 +485,7 @@ export function configuredRows(
                 const item = label();
                 cells.unshift({ id: 'scope', sequence: false, text: item.text, priority: -1, payload: item });
             }
-            const value = fitRow(cells, Math.max(2, width), config, side => coalesce(side.map(c => ({ ...c.payload!, text: c.text })), inner).map(paintSegment).join(outer), layout.displayWidth, env.trace?.fit('main'), colors);
+            const value = fitRow(cells, Math.max(2, width), config, side => coalesce(side.map(c => ({ ...c.payload!, text: c.text })), inner).map(paintSegment).join(outer), layout.displayWidth, env.trace?.fit('main'), colors, iconColumns);
             if (value)
                 rows.push(value);
         }
@@ -503,7 +504,7 @@ export function configuredRows(
                 continue;
             if (showScope && !rows.length)
                 blocks.unshift({ text: appearance.apply(env.language.text('scope.main'), config, '', DEFAULT_ITEM), priority: -1 });
-            rows.push(...(config.layout.mode === 'auto' ? powerline.wrap(blocks, width, config, colors) : [powerline.fit(blocks, Math.max(2, width), config, env.trace?.fit('main'), colors)]));
+            rows.push(...(config.layout.mode === 'auto' ? powerline.wrap(blocks, width, config, colors, iconColumns) : [powerline.fit(blocks, Math.max(2, width), config, env.trace?.fit('main'), colors, iconColumns)]));
         }
         return rows;
     }
@@ -511,7 +512,7 @@ export function configuredRows(
         const rendered = enabledIds(config).map(render).filter((item): item is RenderedItem => item !== null && Boolean(item.text));
         if (rendered.length && scope())
             rendered.unshift(label());
-        return layout.layoutSegments(coalesce(rendered, inner), width, outer, palette.reset, (row, columns) => fitAutomaticIcons(row, columns, outer));
+        return layout.layoutSegments(coalesce(rendered, inner), width, outer, palette.reset, row => fitAutomaticIcons(row, iconColumns, outer));
     }
     width = Math.max(2, width);
     const showScope = scope();
@@ -544,7 +545,7 @@ export function configuredRows(
             }
         } else if (selected.some(value => value.item.iconText)) {
             const original = selected.map(value => value.item);
-            const fitted = fitIcons(original, width, items => layout.displayWidth(joined(items)));
+            const fitted = fitIcons(original, iconColumns, items => layout.displayWidth(joined(items)));
             if (fitted !== original) text = joined(fitted);
         }
         rows.push(layout.ensureReset(layout.truncateStyled(text, width), palette.reset));

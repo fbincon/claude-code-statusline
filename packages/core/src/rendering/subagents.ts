@@ -121,7 +121,7 @@ function context(task: Data, remaining: boolean, env: RenderEnvironment): string
     const used = BigInt(Math.trunc(ratio + 0.5)), left = 100n - used;
     return env.language.text(remaining ? 'context.remaining' : 'context.used', { percentage: remaining ? left < 0n ? 0n : left > 100n ? 100n : left : used });
 }
-function partsFor(task: Data, config: DisplayDraft, now: number, env: RenderEnvironment, prepared: Prepared, session: string | null, project?: unknown): Part[] {
+function partsFor(task: Data, config: DisplayDraft, now: number, env: RenderEnvironment, prepared: Prepared, session: string | null, project?: unknown, showIcons = true): Part[] {
     const p = prepared.palette, language = env.language, text = (key: string, params: Data) => language.text(key, params);
     let agentName: string | undefined, modelName: string | null | undefined, duration: string | null | undefined;
     let configuredEffort: SubagentEffort | undefined, inheritedEffort: SubagentEffort | undefined;
@@ -158,7 +158,7 @@ function partsFor(task: Data, config: DisplayDraft, now: number, env: RenderEnvi
             continue;
         }
         const [fmt, options] = prepared.options.get(node.id)!;
-        const hasAutoIcon = options.icon === null && autoIcon('subagent', item, fmt.icons) !== null;
+        const hasAutoIcon = showIcons && options.icon === null && autoIcon('subagent', item, fmt.icons) !== null;
         const graphical = options.presentation === 'bar' || options.presentation === 'adaptive';
         let iconText: string | undefined, adaptive: Representation[] | undefined;
         let value: string | null, style: string;
@@ -311,7 +311,7 @@ function renderPrepared(task: Data, config: DisplayDraft, env: RenderEnvironment
     if (!prepared.enabled.length) return '';
     return drawParts(partsFor(task, config, nowMs, env, prepared, session), config, env, columns, prepared);
 }
-function drawParts(parts: Part[], config: DisplayDraft, env: RenderEnvironment, columns: number, prepared: Prepared): string {
+function drawParts(parts: Part[], config: DisplayDraft, env: RenderEnvironment, columns: number, prepared: Prepared, showIcons = true): string {
     const p = prepared.palette, rowSeparators = separators(config, p);
     const styled = (part: Part, text = part.text) => part.style + text + (part.style ? p.reset : '');
     const cell = (node: InstanceDraft, part: Part | undefined, useAppearance = true): Cell => {
@@ -323,8 +323,8 @@ function drawParts(parts: Part[], config: DisplayDraft, env: RenderEnvironment, 
         };
         return {
             id, type, semanticGroup: part?.semanticGroup,
-            text: draw(part?.text, env.trace) ?? '', iconText: draw(part?.iconText),
-            adaptive: part?.adaptive?.map(variant => ({ ...variant, text: draw(variant.text) ?? '', iconText: draw(variant.iconText) })),
+            text: draw(part?.text, env.trace) ?? '', iconText: showIcons ? draw(part?.iconText) : undefined,
+            adaptive: part?.adaptive?.map(variant => ({ ...variant, text: draw(variant.text) ?? '', iconText: showIcons ? draw(variant.iconText) : undefined })),
             onAdapt: part?.adaptive ? env.trace?.adapt('subagent', id) : undefined,
             paint: foregroundPaint(options.foreground_gradient, config, appearance.riskColor(part?.used ?? null, config)),
             priority: options.priority, spacer: type === 'spacer' && node.enabled,
@@ -345,7 +345,8 @@ function drawParts(parts: Part[], config: DisplayDraft, env: RenderEnvironment, 
     }
     const plainSeparators = config.use_colors ? separators(config, EMPTY) : rowSeparators;
     const plain = (values: readonly Part[]) => joinParts(values, plainSeparators, part => part.text);
-    if (prepared.legacyFitting)
+    if (prepared.legacyFitting && parts.length > 1 && prepared.measure(plain(parts)) > columns) {
+        parts = [...parts];
         while (parts.length > 1 && prepared.measure(plain(parts)) > columns) {
             let victim = 0;
             for (let i = 1; i < parts.length; i++)
@@ -354,8 +355,9 @@ function drawParts(parts: Part[], config: DisplayDraft, env: RenderEnvironment, 
             env.trace?.mark('subagent',parts[victim]!.item,'priority_omitted');
             parts.splice(victim, 1);
         }
+    }
     parts = fit(parts, columns, prepared.measure, plain, env.trace?.fit('subagent'));
-    const decorated = fitIcons(parts, columns, candidates => prepared.measure(plain(candidates)));
+    const decorated = showIcons ? fitIcons(parts, columns, candidates => prepared.measure(plain(candidates))) : parts;
     const content = joinParts(decorated, rowSeparators, part => {
         const options = prepared.options.get(part.item)![1];
         const value = config.theme !== 'classic' || options.foreground !== null || options.background !== null || options.foreground_gradient ? appearance.apply(styled(part), config, part.type, options, 'subagent', part.used,env.trace,part.item) : styled(part);
@@ -376,11 +378,22 @@ interface OrderedTasks {
     presentation?: ReadonlyMap<string, AgentRowPresentation>;
     /** Lower bound on serialized bytes for bounded transports, in UTF-16 code units. */
     maxOutputUnits?: number;
+    /** A stream can impose a tighter serialized budget on optional decoration. */
+    fitsIconOutput?: (rows: readonly AgentTaskRow[], outputUnits: number) => boolean;
+}
+
+interface AgentTaskRow { id: string; content: string }
+
+// Charge for retained strings and parts in addition to the output's hard bound.
+const ICON_REPLAY_UNITS = 8 * 1024 * 1024;
+function replayUnits(parts: readonly Part[]): number {
+    return parts.reduce((sum, part) => sum + 64 + part.text.length + (part.iconText?.length ?? 0) +
+        (part.adaptive?.reduce((total, variant) => total + 32 + variant.text.length + (variant.iconText?.length ?? 0), 0) ?? 0), 0);
 }
 
 /** Allocate a finite quota by visibility, then paint with the host's row order. */
 export function renderOrderedTasks(batch: OrderedTasks, config: DisplayDraft, env: RenderEnvironment, nowMs?: number) {
-    const seen = new Set<string>(), rows: { id: string; content: string }[] = [];
+    const seen = new Set<string>(), rows: AgentTaskRow[] = [];
     type Candidate = { task: Data; columns: number; index: number; row: (typeof rows)[number]; parts?: Part[] };
     const candidates: [Candidate[], Candidate[], Candidate[]] = [[], [], []];
     const upstreamBodies = [0, 0, 0];
@@ -388,8 +401,10 @@ export function renderOrderedTasks(batch: OrderedTasks, config: DisplayDraft, en
     const timed = config.subagents.enabled && config.subagents.instances.some(node => node.enabled && ['elapsed', 'status-elapsed'].includes(node.type_id));
     const { row_limit: limit, visibility, hide_completed: hideCompleted } = config.subagents;
     const maxUnits = batch.maxOutputUnits ?? Infinity;
-    let remaining = limit ?? Infinity;
-    let failed = false, outputUnits = 0;
+    const fitsIconOutput = batch.fitsIconOutput;
+    let remember = fitsIconOutput !== undefined && config.subagents.instances.some(node => node.enabled &&
+        node.options.icon === null && autoIcon('subagent', node.type_id, node.options.formatting.icons ?? config.formatting.icons) !== null);
+    let failed = false, idUnits = 0, retained = 0;
     const markHidden = (id: string) => {
         if (!env.trace) return;
         env.trace.select('subagent', id);
@@ -401,8 +416,8 @@ export function renderOrderedTasks(batch: OrderedTasks, config: DisplayDraft, en
         const id = task.id, index = rows.length, row = { id, content: '' };
         seen.add(id);
         rows.push(row);
-        outputUnits += id.length;
-        if (outputUnits > maxUnits) return { rows: [], failed: true };
+        idUnits += id.length;
+        if (idUnits > maxUnits) return { rows: [], failed: true };
         env.trace?.begin('subagent', id);
         const columns = typeof batch.columns === 'number' ? batch.columns : batch.columns.get(id);
         const presentation = batch.presentation?.get(id), completed = task.status === 'completed';
@@ -427,7 +442,7 @@ export function renderOrderedTasks(batch: OrderedTasks, config: DisplayDraft, en
     const trialEnv = reorderColors && env.trace ? { ...env, trace: undefined } : env;
     let endings: ReturnType<RenderEnvironment['agentEndings']> | undefined;
     let prepared: Prepared | undefined, trial: Prepared | undefined, sampledAt = nowMs;
-    const readParts = (task: Data, id: string, rendering: Prepared) => {
+    const readParts = (task: Data, id: string, rendering: Prepared, showIcons: boolean) => {
         const at = sampledAt ??= env.now() * 1000, start = timed ? finite(task.startTime) : null;
         if (start !== null && start >= 0 && ['completed', 'failed', 'killed', 'interrupted'].includes(task.status as string) &&
             !Object.hasOwn(task, '_frozen_duration_ms') && typeof batch.sessionId === 'string' && batch.sessionId) {
@@ -438,51 +453,77 @@ export function renderOrderedTasks(batch: OrderedTasks, config: DisplayDraft, en
             if (end !== undefined && turnStart !== undefined && start <= turnStart && turnStart <= end && end <= at)
                 task = { ...task, _frozen_duration_ms: end - start };
         }
-        return partsFor(task, config, at, env, rendering, session, batch.projectDirectory);
+        return partsFor(task, config, at, env, rendering, session, batch.projectDirectory, showIcons);
     };
-    const draw = (entry: Candidate, final = false) => {
+    const draw = (entry: Candidate, showIcons: boolean, final = false) => {
         const { task, columns, row } = entry;
         env.trace?.select('subagent', row.id);
         let layout: Prepared | undefined, colorIndex = 0;
         try {
             const rendering = prepared ??= prepare(config, env.trace);
-            if (!rendering.enabled.length) return;
+            if (!rendering.enabled.length) return true;
             const visitEnv = final ? env : trialEnv;
             layout = visitEnv === env ? rendering : trial ??= { ...rendering, colors: powerline.cursor('subagent') };
             colorIndex = layout.colors.index;
-            const parts = entry.parts ?? readParts(task, row.id, rendering);
-            row.content = drawParts(parts, config, visitEnv, columns, layout);
-            if (reorderColors && (row.content || env.trace)) entry.parts = parts;
+            const parts = entry.parts ?? readParts(task, row.id, rendering, showIcons);
+            if (remember && entry.parts === undefined) {
+                entry.parts = parts;
+                retained += replayUnits(parts);
+                // Keep the in-flight row's observation and release the cache on the plain pass.
+                if (retained > ICON_REPLAY_UNITS) return false;
+            }
+            row.content = drawParts(parts, config, visitEnv, columns, layout, showIcons);
+            if (!remember) {
+                if (reorderColors && (row.content || env.trace)) entry.parts = parts;
+                else delete entry.parts;
+            }
         } catch {
             row.content = '';
             failed = true;
         }
         if (!row.content && layout) layout.colors.index = colorIndex;
-        outputUnits += row.content.length;
+        return true;
     };
-    const painted: Candidate[] = [];
-    for (const [priority, group] of candidates.entries()) {
-        remaining -= upstreamBodies[priority]!;
-        for (const entry of group) {
-            if (remaining <= 0) {
-                markHidden(entry.row.id);
-                continue;
+    const paint = (showIcons: boolean): number | null => {
+        let remaining = limit ?? Infinity, outputUnits = idUnits;
+        const painted: Candidate[] = [];
+        for (const [priority, group] of candidates.entries()) {
+            remaining -= upstreamBodies[priority]!;
+            for (const entry of group) {
+                if (remaining <= 0) {
+                    markHidden(entry.row.id);
+                    continue;
+                }
+                if (!draw(entry, showIcons)) return null;
+                outputUnits += entry.row.content.length;
+                if (outputUnits > maxUnits) return null;
+                if (entry.row.content) remaining--;
+                if (reorderColors && entry.parts && (entry.row.content || env.trace)) painted.push(entry);
             }
-            draw(entry);
-            if (outputUnits > maxUnits) return { rows: [], failed: true };
-            if (entry.row.content) remaining--;
-            if (entry.parts) painted.push(entry);
         }
-    }
-    if (prepared && (trialEnv !== env || painted.some((entry, i) => i > 0 && painted[i - 1]!.index > entry.index))) {
-        // Color-dependent trace decisions come only from the final host order.
-        prepared.colors.index = 0;
-        for (const entry of painted.sort((a, b) => a.index - b.index)) {
-            outputUnits -= entry.row.content.length;
-            draw(entry, true);
+        if (prepared && (trialEnv !== env || painted.some((entry, i) => i > 0 && painted[i - 1]!.index > entry.index))) {
+            // Color-dependent trace decisions come only from the final host order.
+            prepared.colors.index = 0;
+            for (const entry of painted.sort((a, b) => a.index - b.index)) {
+                outputUnits -= entry.row.content.length;
+                draw(entry, showIcons, true);
+                outputUnits += entry.row.content.length;
+            }
+            if (outputUnits > maxUnits) return null;
         }
-        if (outputUnits > maxUnits) return { rows: [], failed: true };
+        return outputUnits;
+    };
+    let outputUnits = paint(true);
+    if (!failed && remember && (outputUnits === null || !fitsIconOutput!(rows, outputUnits))) {
+        // Optional prefixes do not affect the fitted text, row quota or upstream decisions.
+        // Replay the same observations through the ordinary painter in host order.
+        remember = false;
+        if (prepared) prepared.colors.index = 0;
+        if (trial) trial.colors.index = 0;
+        rows.forEach(row => { row.content = ''; });
+        outputUnits = paint(false);
     }
+    if (outputUnits === null) return { rows: [], failed: true };
     return { rows, failed };
 }
 export function renderPayload(data: unknown, config: DisplayDraft, env: RenderEnvironment, nowMs?: number) {

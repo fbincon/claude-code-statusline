@@ -43,7 +43,7 @@ export function literal(node: InstanceDraft, config: DisplayDraft, scope: Scope 
     }
     return text;
 }
-export function fitRow<T>(cells: readonly Cell<T>[], columns: number, config: DisplayDraft, join: (side: Cell<T>[]) => string, measure: (text: string) => number = layout.displayWidth, observe?: FitObserver, colors = powerline.cursor()): string {
+export function fitRow<T>(cells: readonly Cell<T>[], columns: number, config: DisplayDraft, join: (side: Cell<T>[]) => string, measure: (text: string) => number = layout.displayWidth, observe?: FitObserver, colors = powerline.cursor(), iconColumns = columns): string {
     if (columns < 1)
         return '';
     const divider = cells.findIndex(cell => cell.spacer), left = (divider < 0 ? cells : cells.slice(0, divider)).filter(cell => cell.text), right = divider < 0 ? [] : cells.slice(divider + 1).filter(cell => cell.text);
@@ -76,7 +76,7 @@ export function fitRow<T>(cells: readonly Cell<T>[], columns: number, config: Di
         delete side[0].iconText;
     }
     const needsSpacer = divider >= 0 && left.some(cell => cell.text) && right.some(cell => cell.text);
-    const selected = fitIcons([...left, ...right], columns - Number(needsSpacer),
+    const selected = fitIcons([...left, ...right], iconColumns - Number(needsSpacer),
         values => measure(text(values.slice(0, left.length))) + measure(text(values.slice(left.length))));
     const fittedLeft = selected.slice(0, left.length), fittedRight = selected.slice(left.length);
     const a = text(fittedLeft, true);
