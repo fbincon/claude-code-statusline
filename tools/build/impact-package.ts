@@ -48,7 +48,7 @@ export function comparePackages(base: string, head: string, before: string, afte
         for (const [name, digest] of Object.entries(identity.files)) assert.equal(hash(entries.get(name)!), digest);
     }
     function modes(path: string, projected: Record<string, string>) {
-        tar.t({ file: path, sync: true, strict: true, onReadEntry(entry) {
+        tar.listSync({ file: path, strict: true, onEntry(entry) {
             const name = entry.path.slice('package/'.length);
             if (entry.type === 'File' && Object.hasOwn(projected, name)) { assert.equal(typeof entry.mode, 'number'); projected[name] = hash(canonical({ content: projected[name], mode: entry.mode! & 0o777 })); }
         } });

@@ -83,7 +83,7 @@ test('tests.integration.test_publish_package.AcceptanceTests.test_read_only_prep
 test('tests.integration.test_native_resources.NativeResourceTests.test_linked_runtime_directory_is_not_packaged', { skip: process.platform === 'win32' }, t => {
     const directory = fs.mkdtempSync(join(tmpdir(), 'candidate-link-')); t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     fs.mkdirSync(join(directory, 'package')); fs.writeFileSync(join(directory, 'outside'), 'private'); fs.symlinkSync('../outside', join(directory, 'package/link'));
-    const artifact = join(directory, 'link.tgz'); tar.c({ cwd: directory, file: artifact, sync: true, gzip: true }, ['package']);
+    const artifact = join(directory, 'link.tgz'); tar.createSync({ cwd: directory, file: artifact, gzip: true }, ['package']);
     assert.throws(() => readTar(artifact), /Unsafe/);
 });
 test('delivery preparation rejects missing, extra and corrupt source/checksum assets', t => {

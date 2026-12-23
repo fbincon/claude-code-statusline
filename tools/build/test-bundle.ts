@@ -18,7 +18,7 @@ export function createTestBundle(root: string, output: string): void {
     assert(names.length > 0);
     fs.mkdirSync(output, { recursive: true });
     const archive = join(output, 'compiled-tests.tar');
-    tar.c({ file: archive, cwd: root, sync: true, portable: true, noMtime: true, prefix: 'ci-tests', noDirRecurse: true }, names);
+    tar.createSync({ file: archive, cwd: root, portable: true, noMtime: true, prefix: 'ci-tests', noDirRecurse: true }, names);
     fs.writeFileSync(join(output, 'compiled-tests.json'), JSON.stringify({ schema_version: 1, commit, node: process.version,
         lock_sha256: sha256(fs.readFileSync(join(root, 'package-lock.json'))), archive_sha256: sha256(fs.readFileSync(archive)),
         files: Object.fromEntries(names.map(name => [name, sha256(fs.readFileSync(join(root, name)))])) }, null, 2) + '\n');

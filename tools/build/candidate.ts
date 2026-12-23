@@ -55,7 +55,7 @@ export async function buildCandidate(commit: string, output: string, sourceArchi
         for (const [name, hash] of Object.entries(source.files)) if (sha256(original.get(name)!) !== hash) throw new Error('Source archive hash mismatch');
         const sourceName = sourceFilename(commit, kind), sourceRoot = join(temporary, 'source');
         fs.mkdirSync(sourceRoot); extractFiles(original, sourceRoot);
-        tar.c({ cwd: sourceRoot, file: join(output, sourceName), sync: true, gzip: true, portable: true, noMtime: true, prefix: 'statusline-source', noDirRecurse: true }, files(sourceRoot));
+        tar.createSync({ cwd: sourceRoot, file: join(output, sourceName), gzip: true, portable: true, noMtime: true, prefix: 'statusline-source', noDirRecurse: true }, files(sourceRoot));
         for (const round of [1, 2]) {
             const root = join(temporary, 'clean-' + round), artifacts = join(temporary, 'artifacts-' + round), cache = join(temporary, 'empty-npm-cache-' + round);
             fs.mkdirSync(root); fs.mkdirSync(artifacts); extractFiles(original, root);

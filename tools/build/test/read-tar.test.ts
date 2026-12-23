@@ -24,7 +24,7 @@ function archive(t: test.TestContext, original: Map<string, Buffer>, gzip: boole
     for (const [name, bytes] of original) {
         const target = join(source, name); fs.mkdirSync(dirname(target), { recursive: true }); fs.writeFileSync(target, bytes);
     }
-    tar.c({ cwd: source, file: artifact, sync: true, gzip, portable: true, noMtime: true, prefix: 'package', noDirRecurse: true }, [...original.keys()]);
+    tar.createSync({ cwd: source, file: artifact, gzip, portable: true, noMtime: true, prefix: 'package', noDirRecurse: true }, [...original.keys()]);
     return artifact;
 }
 function assertContents(artifact: string, original: Map<string, Buffer>) {

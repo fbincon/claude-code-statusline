@@ -66,7 +66,7 @@ export function writeDelivery(root: string, directory: string, commit: string, s
     const pack = (prefix: string, name: string, entries: Map<string, Buffer>) => {
         const cwd = join(root, prefix);
         extractFiles(entries, cwd);
-        tar.c({ cwd, file: join(directory, name), prefix, gzip: true, sync: true, noDirRecurse: true }, [...entries.keys()]);
+        tar.createSync({ cwd, file: join(directory, name), prefix, gzip: true, noDirRecurse: true }, [...entries.keys()]);
         return sha256(fs.readFileSync(join(directory, name)));
     };
     const entries = candidateEntries(channel, commit, agentRowSourceFiles(Object.fromEntries(source))), candidate = JSON.parse(entries.get('candidate.json')!.toString());
