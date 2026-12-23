@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { lstatSync } from 'node:fs';
 import { bundledModProtocols, compatibility, compareVersions } from '@fbincon/statusline-core/management/compatibility';
 import { PACKAGE_NAME, VERSION } from '@fbincon/statusline-core/release';
-import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
+import { EDITOR_SHORTCUTS_FILENAME, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { PackageError } from '@fbincon/statusline-core/management/package';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
@@ -29,7 +29,7 @@ import { configuredAgentRows } from '../config/agent-rows.js';
 import { readProfiles } from '../rendering/configuration.js';
 import { automaticRequested } from '../sources/automatic-state.js';
 import { atLeast } from '../config/service.js';
-import { assertConfiguration, configurationBytes, configurationHashes, type ConfigHashes } from './configuration.js';
+import { assertConfiguration, configurationBytes, packageConfigurationBytes, configurationHashes, type ConfigHashes } from './configuration.js';
 
 interface Transition {
     spec: ModSpec;
@@ -110,7 +110,8 @@ export function prepareModDowngrade(context: InstallContext, root: string, versi
         transitions.push({ spec, bundle, requested, disabled: !requested || restricted || intents.includes(spec.name) || !atLeast(context.version, spec.minimum) });
     }
     if (dryRun || !transitions.length && !retirement.changes.length) return expected;
-    const before = configurationBytes(context.configDir);
+    const read = Object.hasOwn(expected, EDITOR_SHORTCUTS_FILENAME) ? packageConfigurationBytes : configurationBytes;
+    const before = read(context.configDir);
     administration(context, false, tracked => {
         context.io.lock(context.configDir, () => {
             assertConfiguration(context.configDir, expected);
@@ -123,7 +124,7 @@ export function prepareModDowngrade(context: InstallContext, root: string, versi
         }
     });
     for (const change of retirement.changes) before[change.name] = change.desired;
-    const after = configurationBytes(context.configDir);
+    const after = read(context.configDir);
     for (const name of Object.keys(before)) {
         const a = before[name]!, b = after[name]!;
         if (a === null ? b === null : b !== null && a.equals(b)) continue;

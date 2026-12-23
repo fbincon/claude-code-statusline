@@ -17,8 +17,9 @@ export const DEFAULT: Palette = { reset: RESET, model: '\x1b[1;38;2;246;226;183m
 export const ANSI: Palette = { reset: RESET, model: '\x1b[1;33m', directory: '\x1b[1;32m', branch: '\x1b[1;35m', git_error: '\x1b[1;31m', percentage: '\x1b[1;33m', size: '\x1b[1;33m', tokens: '\x1b[1;35m', timer: '\x1b[1;36m', separator: '\x1b[90m' };
 export const NO_COLOR = Object.fromEntries(Object.keys(DEFAULT).map(key => [key, ''])) as Palette;
 export function paletteFor(config: DisplayDraft): Palette { return !config.use_colors ? NO_COLOR : themedPalette(config.palette === 'ansi' ? ANSI : DEFAULT, config); }
-export function styledSeparator(symbol: string, palette: Palette): string { return palette.reset ? `${palette.separator} ${symbol} ${palette.reset}` : ` ${symbol} `; }
-export function separators(config: DisplayDraft, palette: Palette): readonly [
-    string,
-    string
-] { return [styledSeparator(config.separator_style === 'compact' ? '·' : '|', palette), styledSeparator('·', palette)]; }
+type SeparatorPalette = Pick<Palette, 'separator' | 'reset'>;
+export type RowSeparators = readonly [outer: string, inner: string];
+export function styledSeparator(symbol: string, palette: SeparatorPalette): string { return palette.reset ? `${palette.separator} ${symbol} ${palette.reset}` : ` ${symbol} `; }
+export function separators(config: DisplayDraft, palette: SeparatorPalette): RowSeparators {
+    return [styledSeparator(config.separator_style === 'compact' ? '·' : '|', palette), styledSeparator('·', palette)];
+}

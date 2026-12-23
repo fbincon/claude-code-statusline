@@ -4,6 +4,7 @@ import { effortFallback } from './effort-fallback.js';
 import { INDICATOR_DEFAULTS } from './indicators.js';
 import { nodes } from './instances.js';
 import { t, text as localizedText, type Language, type LocalizedText } from '../i18n/messages.js';
+import { isAutoIconMode } from '../icons.js';
 /** Canonical descriptors drive tool forms in both editors. */
 import { ITEM_DEFAULTS } from '../contracts/ui.js';
 import { itemFields, normalizeColor } from './appearance.js';
@@ -67,6 +68,11 @@ export function itemDecorationValue(key: string, raw: unknown, language: Languag
     return typeof raw === 'string' ? raw : undefined;
 }
 
+export function iconModeLabel(value: string, language: Language): string {
+    const family = isAutoIconMode(value) ? 'icons.mode.' : 'values.';
+    return t(family + value, language, {}, value);
+}
+
 export function itemDecorationNotice(view: FormView): string {
     const e = view.editor;
     if (!e?.detail || !e.inDraftView) return '';
@@ -76,6 +82,7 @@ export function itemDecorationNotice(view: FormView): string {
     const options = e.instance(e.detail.scope, e.detail.id)?.options;
     if (kind === 'preset' && options && options[e.setting === 'item:labels' ? 'label' : 'icon'] !== null)
         return t('item-decoration.custom-active', language);
+    if (e.setting === 'item:icons') return t('icons.mode-help', language);
     return '';
 }
 

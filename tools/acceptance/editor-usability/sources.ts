@@ -146,7 +146,7 @@ export async function sourcesJourney(j: EditorJourney, existing: boolean): Promi
 
     const binds = () => j.requestCount('apply');
     const displaySave = j.external ? '\x13' : 's';
-    const displaySaved = t('native.hooks.register.tool_configuration_saved_later_statusline_refreshes_use_these', j.language);
+    const displaySaved = t('native.save.display_saved_to', j.language, { name: t('profiles.user', j.language) });
     const component = tr('component', { scope: tr('scope_main'), name: componentLabel });
     const bindingNotice = (name: string) => tr(name, { component, save: j.external ? 'Ctrl+S' : 'S' }).split(/[.;。；]/u)[0]!;
     const action = (name: string) => open(j, tr(name));

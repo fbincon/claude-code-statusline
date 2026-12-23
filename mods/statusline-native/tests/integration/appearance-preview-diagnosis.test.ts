@@ -88,6 +88,16 @@ test('native explicit file diagnosis retains a large report in the host and retu
     expect(await output(63)).toBeUndefined();
     await keys(ui, 'home');
     expect(await output(0)).toBeDefined();
+    const reads = () => f.calls.filter(c => c.operation === 'diagnose_file');
+    expect(reads()).toHaveLength(1);
+    await keys(ui, 'r');
+    expect(reads()).toHaveLength(2);
+    expect(reads()[1]!.payload).toEqual(call.payload);
+    expect(await output(0)).toBeDefined();
+    f.behavior.process = (request, next) => request.operation === 'diagnose_file' ? { deny: 'read failed' } : next();
+    await keys(ui, 'R');
+    expect(reads()).toHaveLength(3);
+    expect(await output(0)).toBeDefined();
     await keys(ui, { key: 'g', ctrl: true }, { key: 'g', ctrl: true });
     expect(JSON.stringify(f.store.draft)).toBe(before);
     expect(f.calls.some(c => c.operation === 'apply')).toBe(false);

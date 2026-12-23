@@ -14,8 +14,12 @@ for (const [width, height] of [[64, 18], [64, 19], [64, 20], [80, 24], [120, 30]
             assert.ok(fs.existsSync(f.displayPath));
             assert.equal(JSON.parse(fs.readFileSync(f.displayPath, 'utf8')).instances[0].enabled, false);
             assert.deepEqual(pty.attributes(), pty.before);
-            assert.ok(pty.captured().includes(Buffer.from('\x1b[?1049l')));
-            assert.ok(pty.captured().toString().includes('Status line configuration updated.'));
+            const captured = pty.captured();
+            assert.ok(captured.includes(Buffer.from('\x1b[?1049l')));
+            assert.ok(captured.toString().includes('Status line configuration updated.'));
+            assert.deepEqual(pty.captured(1), captured.subarray(1));
+            assert.equal(pty.captured(captured.length).length, 0);
+            assert.throws(() => pty.captured(captured.length + 1), /Invalid PTY offset/u);
         }
         finally {
             await pty.close();

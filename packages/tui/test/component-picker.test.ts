@@ -64,6 +64,15 @@ test('terminal catalog adds and reversibly toggles a single scoped instance', ()
         assert.equal(e.instance(scope, original)!.enabled, false);
         assert.equal(e.history.undo.length, history + 1);
         assert.match(plain(state)[1]!, /Disabled in draft/u);
+        ctrl('z');
+        assert.equal(e.listContext(scope).selected, type);
+        assert.equal(e.listContext(scope).search, type);
+        assert.match(row()!, /› \[x\]/u);
+        assert.equal(state.localized.message?.key, 'history.counts');
+        assert.equal(e.picker?.notice, null);
+        ctrl('r');
+        assert.match(row()!, /› \[–\]/u);
+        assert.equal(e.instance(scope, original)!.enabled, false);
         state.key({ key: 'return' });
         assert.match(row()!, /› \[x\]/u);
         assert.equal(e.instance(scope, original)!.enabled, true);
@@ -155,6 +164,13 @@ test('terminal catalog requires explicit selection and toggles only the focused 
         assert.match(screen(), /› \[x\]  \(2\)/u);
         assert.match(screen(), /Enter\/Space disable/u);
         assert.deepEqual(copies(), [before[0], { ...before[1], enabled: true }]);
+        key('z', true);
+        assert.deepEqual(copies(), before);
+        assert.equal(e.picker?.instances?.selectedId, copy);
+        assert.match(screen(), /› \[ \]  \(2\)/u);
+        key('r', true);
+        assert.equal(e.picker?.instances?.selectedId, copy);
+        assert.match(screen(), /› \[x\]  \(2\)/u);
         key(' ');
         assert.deepEqual(copies(), before);
         assert.equal(e.history.undo.length, history + 2);
@@ -183,15 +199,16 @@ test('terminal instance paging and return use the visible row budget', () => {
     const copies = nodes(e.draft, scope).filter(item => item.type_id === type);
     assert.equal(copies.length, 9);
     key('a', true);
-    plain(state, 64, 18);
-    const scroll = state.scroll.catalog!;
-    assert.ok(scroll > 0);
+    const { content, listHeight } = dimensions(64, 18);
+    const catalogRows = () => plain(state, 64, 18).slice(content.innerY + 1, content.innerY + 1 + listHeight);
+    const catalog = catalogRows(), selectedRow = catalog.findIndex(line => line.includes('›'));
+    assert.ok(selectedRow >= 0);
     key('return');
     assert.equal(e.picker?.instances?.selectedId, '');
     key('pagedown');
     assert.equal(e.picker?.instances?.selectedId, copies[0]!.id);
     key('pagedown');
-    const { listHeight } = dimensions(64, 18), next = copies[listHeight]!;
+    const next = copies[listHeight]!;
     assert.equal(e.picker?.instances?.selectedId, next.id);
     assert.ok(plain(state, 64, 18).some(line => line.includes('› [x]  (' + (listHeight + 1) + ')')));
     assert.ok(plain(state, 80, 24).some(line => line.includes('› [x]  (' + (listHeight + 1) + ')')));
@@ -201,8 +218,10 @@ test('terminal instance paging and return use the visible row budget', () => {
     assert.equal(e.picker?.instances?.selectedId, copies.at(-1)!.id);
     key('return');
     key('g', true);
-    assert.equal(state.scroll.catalog, scroll);
     assert.equal(e.listContext(scope).selected, type);
+    const returned = catalogRows();
+    assert.equal(returned.findIndex(line => line.includes('›')), selectedRow);
+    assert.deepEqual(returned.filter((_, index) => index !== selectedRow), catalog.filter((_, index) => index !== selectedRow));
     key('g', true);
     assert.equal(e.selected[scope], copies.at(-1)!.id);
     assert.ok(plain(state, 64, 18).some(line => line.includes('› [ ]  Session runtime (9)')));
@@ -218,10 +237,61 @@ test('terminal instance selection keeps complete controls at minimum size in eve
         key('home');
         const screen = plain(state, 64, 18);
         assert.match(screen.at(-1)!, /↑↓ /u);
+        assert.ok(screen.at(-1)!.includes('Ctrl+Z ' + t('ui.hints.undo', language)), language);
+        assert.ok(screen.at(-1)!.includes('Ctrl+R ' + t('ui.hints.redo', language)), language);
         assert.ok(screen.at(-2)!.includes('Enter/Space ' + t('ui.hints.disable_component', language)), language);
         assert.ok(screen.at(-2)!.includes('Ctrl+G/Esc ' + t('ui.hints.back', language)), language);
         assert.match(screen.join('\n'), /› \[x\]  \(1\)/u);
     }
+});
+
+test('catalog history follows remaps and yields to search, category, guidance and unresolved saves', () => {
+    const state = fixture(), e = state.editor;
+    const key = (value: string, ctrl = false) => state.key({ key: value, ctrl }, 64, 18);
+    const screen = () => plain(state, 64, 18).join('\n');
+    const type = 'model-with-effort';
+    e.shortcuts.snapshot.bindings = { undo: 'J', redo: 'M' };
+    e.chooseCategory('main', 'model');
+    state.search(type);
+    key('a', true);
+    const context = { search: type, category: 'model', selected: type };
+    key('j');
+    assert.equal(state.localized.message?.key, 'history.no_undo');
+    assert.match(screen(), /J undo · M redo/u);
+    key('return');
+    assert.equal(e.instance('main', type)!.enabled, false);
+    key('m');
+    assert.equal(state.localized.message?.key, 'history.no_redo');
+    assert.equal(e.picker?.notice, null);
+    assert.doesNotMatch(screen(), /Disabled in draft/u);
+
+    key('/');
+    key('j');
+    assert.equal(e.picker?.search, type + 'j');
+    key('g', true);
+    key('f', true);
+    key('j');
+    key('g', true);
+    key('e', true);
+    key('j');
+    assert.equal(e.guidanceScroll, 0);
+    key('g', true);
+    for (const saveState of ['pending', 'unknown'] as const) {
+        e.setSaveState(saveState);
+        key('j');
+        assert.equal(e.instance('main', type)!.enabled, false);
+    }
+    e.setSaveState('idle');
+    assert.equal(e.history.undo.length, 1);
+    assert.deepEqual({ search: e.picker?.search, category: e.picker?.category, selected: e.picker?.selected }, context);
+    key('j');
+    assert.equal(e.instance('main', type)!.enabled, true);
+    key('m');
+    assert.equal(e.instance('main', type)!.enabled, false);
+    key('g', true);
+    assert.deepEqual(e.listContext('main'), context);
+    key('j');
+    assert.equal(e.instance('main', type)!.enabled, true);
 });
 
 test('terminal catalog inherits filters and keeps them separate during continuous adds', () => {

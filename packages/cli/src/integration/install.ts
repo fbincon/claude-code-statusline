@@ -5,17 +5,18 @@ import { PluginHost } from '@fbincon/statusline-platform/plugin-host';
 import { revision } from '@fbincon/statusline-platform/hash';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { readJson } from '@fbincon/statusline-core/json-read';
-import { CONFIG_FILENAME, SCHEMA_VERSION, isSchema } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, SCHEMA_VERSION, isSchema, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { FEATURE_FILENAME, NATIVE_FILENAME, RUNTIME_FILENAME } from '@fbincon/statusline-core/config/backend-preferences';
 import { fail, object } from '@fbincon/statusline-core/config/validation';
 import { text } from '@fbincon/statusline-core/i18n/messages';
 import { atLeast } from '../config/service.js';
 import { configuredAgentRows } from '../config/agent-rows.js';
 import { createStorage, decodeUtf8, jsonBytes, readSettings, readDisplay, type Storage } from '../config/storage.js';
+import { readPreferences } from '../config/preferences.js';
 import { loadFeature, loadNative, loadRuntime } from '../config/backend-preferences.js';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { OWNER, OWNER_FILE, SKILL, EXTERNAL, NATIVE, RUNTIME, AGENT_ROWS, VERSION, type InstallContext, type InstallOptions, type ChangeResult, type Host, type ModResult, type ModSpec } from './model.js';
-import { BINDING_FILE, previousBinding, bindingRecord, skillOwned } from './ownership.js';
+import { BINDING_FILE, previousBinding, bindingRecord, hasOwnedUninstallBackup, skillOwned } from './ownership.js';
 import { bundledFiles, renderSkill } from './resources.js';
 import { setLegacyRows, settingsPlan } from './plan.js';
 import { commandPreflight, integrate, settleDisabledAgentRowPlugin } from './mods.js';
@@ -26,6 +27,7 @@ import { agentRowCapabilities, deactivateAgentRowRoute, planAgentRowInstall, rea
 import { ownedLegacyLaunch, reviewedLegacyLaunch } from './agent-row-ownership.js';
 import { owner } from './mod-ownership.js';
 import { pending, refreshIntents, RecoveryRequired } from '../recovery/journal.js';
+export const FIRST_INSTALL_ICONS = 'featured' as const;
 export function installContext(configDir: string, launch: LaunchSpec, version: readonly number[] | null, io: Storage = createStorage(), host: (spec: ModSpec) => Host = () => new PluginHost(configDir)): InstallContext {
     return { configDir, launch, version, io, host };
 }
@@ -94,7 +96,7 @@ function prepare(context: InstallContext, options: InstallOptions, uninstall: bo
                 throw error;
         }
     }
-    const library = uninstall ? null : readProfiles(configDir, io)[0];
+    const [library, profilesRaw] = uninstall ? [null, null] as const : readProfiles(configDir, io);
     const routing = uninstall ? null : agentRowPlan(context, settings, configuredAgentRows(display, library), options);
     if (routing?.unsupported && !options.finishDisabledRefresh)
         fail('agent_rows.install.unavailable', { preference: routing.preference, reason: text('agent_rows.reason.' + routing.reason) });
@@ -104,11 +106,14 @@ function prepare(context: InstallContext, options: InstallOptions, uninstall: bo
     const updated = settingsPlan(settings, { directory: configDir, launch, previous, force: options.force ?? false, fast: atLeast(version, [2, 1, 258]), external: active, subagentLifecycle: atLeast(version, [2, 1, 205]), legacyRows: routing?.legacy ?? 'remove', legacyOwner }, uninstall);
     if (!equalSettings(settings, updated))
         add('settings.json', jsonBytes(updated), false, settingsRaw);
+    const menuLanguage = uninstall ? 'en' : readPreferences(configDir, io).ui_language;
+    let hasOwnedSkill = false;
     for (const name of [SKILL, EXTERNAL]) {
         const base = 'skills/' + name, skill = join(configDir, base, 'SKILL.md'), ownerPath = join(configDir, base, OWNER_FILE);
         safeTarget(configDir, skill);
         safeTarget(configDir, ownerPath);
         const raw = io.read(skill), marker = io.read(ownerPath), owned = skillOwned(marker);
+        hasOwnedSkill ||= owned;
         if (uninstall || name === EXTERNAL && !active) {
             if (owned) {
                 add(base + '/SKILL.md', null, false, raw);
@@ -118,7 +123,7 @@ function prepare(context: InstallContext, options: InstallOptions, uninstall: bo
         else {
             if ((raw !== null || marker !== null) && !owned && !options.force)
                 fail('errors.installer.an_unrelated_skill_already_exists_rerun_with', { SLASH_COMMAND_NAME: name });
-            add(base + '/SKILL.md', renderSkill(launch, name === EXTERNAL), false, raw);
+            add(base + '/SKILL.md', renderSkill(launch, name === EXTERNAL, menuLanguage), false, raw);
             add(base + '/' + OWNER_FILE, jsonBytes({ owner: OWNER, schema_version: 1 }), false, marker);
         }
     }
@@ -130,8 +135,18 @@ function prepare(context: InstallContext, options: InstallOptions, uninstall: bo
             add(FEATURE_FILENAME, featureRaw, true, featureRaw);
         if (options.native !== undefined)
             add(NATIVE_FILENAME, jsonBytes({ schema_version: 1, native_editor: options.native }), true);
-        if (displayRaw !== null && !isSchema((readJson(decodeUtf8(displayRaw)) as Record<string, unknown>).schema_version, SCHEMA_VERSION))
-            add(CONFIG_FILENAME, jsonBytes(display), false, displayRaw);
+        if (displayRaw !== null) {
+            const saved = storageDisplay(display);
+            const originalSchema = (readJson(decodeUtf8(displayRaw)) as Record<string, unknown>).schema_version;
+            if (!isSchema(originalSchema, SCHEMA_VERSION) && !isSchema(originalSchema, saved.schema_version))
+                add(CONFIG_FILENAME, jsonBytes(saved), false, displayRaw);
+        } else if (options.initializeDisplay !== false && !previous && !hasOwnedSkill && profilesRaw === null &&
+            settings.statusLine == null && settings.subagentStatusLine == null && !hasOwnedUninstallBackup(configDir)) {
+            // Existing and previously uninstalled users may have relied on the implicit legacy display.
+            add(CONFIG_FILENAME, jsonBytes(storageDisplay({
+                ...display, formatting: { ...display.formatting, icons: FIRST_INSTALL_ICONS },
+            })), false, displayRaw);
+        }
         const runtimeRaw = io.read(join(configDir, RUNTIME_FILENAME));
         if (runtimeRaw !== null || options.liveMetrics !== undefined || options.nativeTiming !== undefined)
             add(RUNTIME_FILENAME, jsonBytes(loadRuntime(configDir, io, options.liveMetrics, options.nativeTiming)), true, runtimeRaw);
@@ -254,9 +269,11 @@ function installImpl(context: InstallContext, options: InstallOptions): ChangeRe
     const externalMessage = text(!external ? 'install.external_disabled' : atLeast(version, [2, 1, 258]) ? 'install.external_enabled' : 'install.external_suspended', { fallback: text('install.external_fallback') });
     const restored = !options.dryRun && settleAgentRowRefresh(context, false, options.beforeCommit);
     const prepared = changeFiles(context, restored ? { ...options, beforeCommit: undefined } : options, false), { result, routing } = prepared;
+    const initialDisplay = prepared.changes.some(change => change.name === CONFIG_FILENAME && change.raw === null)
+        ? [text(options.dryRun ? 'install.initial_icons_planned' : 'install.initial_icons_saved')] : [];
     if (restored) result.changed = true;
     if (options.dryRun)
-        return { ...result, nativeState: requested ? compatible ? 'requested' : 'suspended' : 'disabled', messages: [externalMessage, routeNotice(routing!), 'Plugin operations are not executed by dry-run.'] };
+        return { ...result, nativeState: requested ? compatible ? 'requested' : 'suspended' : 'disabled', messages: [...initialDisplay, externalMessage, routeNotice(routing!), 'Plugin operations are not executed by dry-run.'] };
     const native = integrate(context, NATIVE, requested), live = integrate(context, RUNTIME, runtime);
     const agent = integrateAgentRows(context, routing!);
     const selected = agent ? recoverAgentRowRoute(context, options, prepared, agent) : routing!;
@@ -264,7 +281,7 @@ function installImpl(context: InstallContext, options: InstallOptions): ChangeRe
     const routeMessage = agentFailed && selected.preference === 'mod'
         ? text('agent_rows.install.unavailable', { preference: selected.preference, reason: text('agent_rows.reason.mod-failed') }) : routeNotice(selected);
     return { ...result, changed: result.changed || native.changed || live.changed || Boolean(agent?.changed), nativeState: native.state,
-        messages: [externalMessage, ...native.messages, ...live.messages, ...(agent?.messages ?? []), routeMessage],
+        messages: [...initialDisplay, externalMessage, ...native.messages, ...live.messages, ...(agent?.messages ?? []), routeMessage],
         failed: native.state === 'blocked' || live.state === 'blocked' || agentFailed || options.native === true && !native.active && !(native.state === 'suspended' && !compatible) || (options.liveMetrics === true || options.nativeTiming === true) && !live.active && live.state !== 'suspended' };
 }
 function uninstallImpl(context: InstallContext, options: InstallOptions): ChangeResult {

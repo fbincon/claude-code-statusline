@@ -13,7 +13,7 @@ import { DEFAULT_HOST } from '@fbincon/statusline-core/config/draft';
 import { applyPreset } from '@fbincon/statusline-core/config/presets';
 import { PRESETS, type Draft, type DescribeResult, type ReadResult, type PreviewResult, type SourceDefinition } from '@fbincon/statusline-core/contracts/ui';
 import { Editor, copyDraft } from '@fbincon/statusline-core/editor/draft';
-import { openQuick, receivePreset } from '@fbincon/statusline-core/editor/quick-setup';
+import { openQuick, quickKey, QUICK_ORDER, receivePreset } from '@fbincon/statusline-core/editor/quick-setup';
 import { openExplanation } from '@fbincon/statusline-core/editor/explanation';
 import { createReview, navigateReview } from '@fbincon/statusline-core/editor/import-review';
 import { differences } from '@fbincon/statusline-core/editor/import-differences';
@@ -72,6 +72,11 @@ export function nativeCapacityData(languageSource: CapacityLanguageSource = gene
     const read = (draft = base): ReadResult => ({ backend_version: description.backend_version, draft: copyDraft(draft), revision: '0'.repeat(64), installed: true,
         installation: { statusLine: { state: 'owned' }, subagentStatusLine: { state: 'owned' } }, capabilities: description.capabilities });
     const editor = (draft = base) => new Editor(copy(description), read(draft));
+    const readyQuick = (e: Editor, preset: string) => {
+        const quick = e.quick = openQuick(e.draft, preset);
+        receivePreset(quick, { ...quick.base, display: applyPreset(quick.base.display, preset, () => 'fixture') });
+        return quick;
+    };
     const values: unknown[] = [], indices = new Map<string, number>();
     const intern = (value: unknown): number => { const key = JSON.stringify(value), existing = indices.get(key); if (existing !== undefined) return existing; const index = values.length; indices.set(key, index); values.push(JSON.parse(key)); return index; };
     const cases: { name: string; columns: number; rows: number; editor: Record<string, number>; preview: number; padding: number; search: boolean }[] = [];
@@ -112,7 +117,11 @@ export function nativeCapacityData(languageSource: CapacityLanguageSource = gene
         if (kind === 'quick-opening') e.quick = openQuick(e.draft);
         add(kind, e, 72, 24, 0, kind === 'search');
     }
-    for (const preset of PRESETS.slice(0,9)) { const e = editor(); e.quick = openQuick(e.draft, preset.id); receivePreset(e.quick, { ...copyDraft(base), display: applyPreset(base.display, preset.id, () => 'fixture') }); add('quick-preset-' + preset.id, e); }
+    for (const preset of PRESETS.slice(0, 9)) {
+        const e = editor();
+        quickKey(readyQuick(e, preset.id), 'a');
+        add('quick-preset-' + preset.id, e);
+    }
     add('minimal-main', editor(minimal));
     for (const which of ['identical','palette','minimal','four-gradients']) {
         const incoming = which === 'minimal' ? minimal : which === 'four-gradients' ? gradients(4) : copyDraft(base);
@@ -203,7 +212,14 @@ export function nativeCapacityData(languageSource: CapacityLanguageSource = gene
         add('appearance-adaptive-'+language,e,72,24);
         const colors=editor();colors.draft.display.statusline_language=language;openColors(colors,'field:powerline.row_background_gradient');colors.colors!.candidate=['#112233','#445566'];
         add('appearance-row-colors-'+language,colors,32,12);
-        const q=editor();q.draft.display.statusline_language=language;q.quick=openQuick(q.draft,'light-readable');q.quick.selected=13;
+        const q = editor();
+        q.draft.display.statusline_language = language;
+        const quick = readyQuick(q, QUICK_ORDER.at(-1)!);
+        // Exercise the save review in Chinese and a longer locale within the existing matrix.
+        if (language === 'zh-CN' || language === 'fr') {
+            quickKey(quick, 'return');
+            quickKey(quick, 'down');
+        }
         add('appearance-quick-last-'+language,q,72,213);
     }
     assert.equal(cases.length,253 + 3 * LANGUAGES.length);

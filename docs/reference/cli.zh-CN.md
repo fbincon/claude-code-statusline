@@ -12,6 +12,7 @@
 - [语言设置](#语言设置)
 - [安装与诊断](#安装与诊断)
 - [配置命令详解](#配置命令详解)
+- [编辑器快捷键命令](#shortcut-commands)
 - [方案与项目](#方案与项目)
 - [导入、导出与复用](#导入导出与复用)
 - [数据源管理](#数据源管理)
@@ -46,6 +47,7 @@ Windows PowerShell 使用 `claude-statusline.cmd`，命令参数和输出格式�
 | `update / rollback / recover` | [包管理与恢复](#包管理与恢复) | 包审阅、替换及三种恢复形式 |
 | `config show / list-items / set-items / enable / disable / order / subagents / set / apply / preset / reset` | [配置命令详解](#配置命令详解) | 用户默认显示及宿主设置 |
 | `config instance / group / layout / alignment / item` | [配置命令详解](#配置命令详解) | 实例、布局组合及逐项选项 |
+| `config shortcuts` | [编辑器快捷键命令](#shortcut-commands) | 检查、改绑和迁移快捷键 |
 | `config profile / project` | [方案与项目](#方案与项目) | 命名显示方案及项目绑定 |
 | `config import / export` | [导入导出与复用](#导入导出与复用) | 完整／选择性传输、样式及分组复用 |
 | `source` | [数据源管理](#数据源管理) | 本机数据源许可、绑定及刷新 |
@@ -70,7 +72,7 @@ claude-statusline source --config-dir "/path/to/claude config" list
 claude-statusline configure --config-dir "/path/to/claude config" --user
 ```
 
-`--help` 可用于 `config set --help` 等命令路径，但当前实现返回共享的 `config` 总览，不提供动作专属参数帮助；完整语法以本页对应章节为准。
+`config shortcuts --help` 会显示快捷键子命令。`config set --help` 会打开共享的 `config` 总览。完整语法见本页对应章节。
 
 ### 操作目标、前置条件与效果
 
@@ -138,9 +140,13 @@ claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID |
 
 ### 首次设置与完整方案
 
-`setup` 串联检查、候选预览与明确的显示／接入提交。`--dry-run` 为只读且无需 TTY，普通非 TTY 调用退出码为 2，详见[设置向导](../SETUP.zh-CN.md)。八套完整方案定义布局及全局外观；原六种预设保留原有全局外观行为。参见[方案文件与分享](../SCHEMES.zh-CN.md)。
+`setup` 提供检查、候选预览以及明确的显示保存和接入操作。`--dry-run` 为只读且无需 TTY，普通非 TTY 调用退出码为 2。首次接入时，向导从 `featured` 图标开始，保存前可试用其他风格。[设置向导](../SETUP.zh-CN.md)
+
+八套完整方案定义布局及全局外观。原六种预设保留原有全局外观行为。[方案文件与分享](../SCHEMES.zh-CN.md)
 
 ### slash 命令支持范围
+
+单独传入 `help`、`-h` 或 `--help` 可以查看用法。`/statusline-config` 和 `/statusline-configure` 的本地 Hook，以及已注册的 `/statusline-configure-native` 和 `/statusline-task` 都会直接返回帮助，不打开面板或修改配置。例如，`/statusline-config help` 列出可用操作。只有 `/statusline-config` 接受配置操作。
 
 `/statusline-config` 参数解析委托给共享配置解析器，支持以下十九项顶层动作：
 
@@ -155,15 +161,15 @@ claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID |
 
 Claude Code 2.1.258+ 且 hooks 启用时本地执行；旧版、未知版本或 hook 被禁用时，通过 skill 使用模型回合。无参数问答向导始终使用模型回合。传入单个动作的字面参数；shell 操作符和任意终端命令不是受支持的执行接口。前置 `--config-dir` 是终端选项，不是 slash 动作。
 
-`config profile`／`config project` 管理仍使用终端 CLI 或编辑器。普通 slash 显示修改和向导修改用户默认配置，项目绑定仍可能选择命名方案。`/statusline-configure` 不接受配置参数；`help`、`-h`、`--help` 显示用法。详见[入口选择](../USER_GUIDE.zh-CN.md#选择配置入口)。
+请用终端 CLI 或编辑器管理 `config profile`、`config project` 和 [`config shortcuts`](#shortcut-commands)。输入 `/statusline-config shortcuts reset` 等 slash 请求会收到操作指引，已有快捷键保持不变。普通 slash 显示修改和向导修改用户默认配置，项目绑定仍可能选择命名方案。详见[入口选择](../USER_GUIDE.zh-CN.md#选择配置入口)。
 
 ### 包管理与恢复
 
 ```text
 claude-statusline update [--version EXACT | --channel latest|beta] [--check | --dry-run]
   [--prefix PATH] [--config-dir PATH] [--yes] [--json]
-claude-statusline rollback [--version EXACT] [--prefix PATH] [--config-dir PATH]
-  [--dry-run] [--yes] [--json]
+claude-statusline rollback [--version EXACT] [--check | --dry-run]
+  [--prefix PATH] [--config-dir PATH] [--yes] [--json]
 claude-statusline recover [--config-dir PATH] [--dry-run]
 claude-statusline recover --package [--version EXACT] [--prefix PATH] [--config-dir PATH]
   [--dry-run] [--yes] [--json]
@@ -174,7 +180,7 @@ claude-statusline recover --restore-config BACKUP_ID [--prefix PATH] [--config-d
 | 形式 | 用途及限制 |
 | --- | --- |
 | `update` | 默认沿用记录的渠道或 `latest`；指定精确版本不能降级。`--check` 仅审阅元数据，`--dry-run` 还暂存并验证软件包。 |
-| `rollback` | 省略版本时选择该 prefix／配置目录的上一成功产物；明确指定的版本必须更旧。 |
+| `rollback` | 省略版本时选择该 prefix 和配置目录的上一成功产物。明确指定的版本必须更旧。`--check` 只审阅元数据，不下载包。`--dry-run` 还会暂存并验证包。 |
 | `recover` | 恢复未完成的文件／插件事务，不接受包、版本或 JSON 选项；先预演再应用。 |
 | `recover --package` | 审阅并继续保留的包事务，检查实际安装产物及执行器存活状态。 |
 | `recover --restore-config` | 单独还原所选包备份的显示／Profile 配置；`BACKUP_ID` 使用实际返回的 `pkg-` 加 UUID 标识符。拒绝 `--version`，来源执行许可保持当前值。 |
@@ -190,7 +196,7 @@ claude-statusline recover --dry-run
 
 ## 配置命令详解
 
-[slash 命令支持范围](#slash-命令支持范围)列出的操作可在 Claude Code 中使用 `/statusline-config`；方案／项目管理使用终端 CLI 或编辑器。例如：
+[slash 命令支持范围](#slash-命令支持范围)列出的操作可在 Claude Code 中使用 `/statusline-config`。请用终端 CLI 或编辑器管理方案、项目和快捷键。以下示例关闭颜色。
 
 ```bash
 claude-statusline config set colors off
@@ -492,7 +498,7 @@ claude-statusline.cmd config apply `
 
 ### `config preset NAME [--dry-run]`
 
-六种原有预设名为 `minimal`、`developer`、`monitoring`、`multi-agent`、`left-right`、`repeated-metrics`。预设替换显示选择、布局、子 Agent 默认条目和逐项覆盖，使用模型简称、紧凑数字及递减的逐项优先级；保留颜色、调色板、主题、Powerline 字形、目录及分隔符、作用域标签、刷新与宿主设置，以及当前子 Agent 启用状态。Multi-agent 另隐藏 completed，限制六行，任务宽度 48。
+六种原有预设名为 `minimal`、`developer`、`monitoring`、`multi-agent`、`left-right`、`repeated-metrics`。它们会替换当前显示条目、布局、子代理默认条目和逐项覆盖，使用模型简称和紧凑数字，并按用途优先保留关键信息。颜色、调色板、主题、Powerline 字形、目录及分隔符、作用域标签、宿主设置和子代理启用状态继续沿用。`multi-agent` 隐藏已完成的子代理行，自定义子代理最多六行，任务标签宽度上限为 48 格。
 
 ```text
 claude-statusline config preset developer --dry-run
@@ -513,13 +519,77 @@ claude-statusline config reset
 
 它会：
 
-- 删除 `claude-statusline.json`，让 renderer 使用内建默认显示配置。
+- 删除 `claude-statusline.json`，让渲染器使用内置默认显示配置，包括 `legacy` 图标。
 - 如果本工具当前已安装，恢复 `padding=0`、`refreshInterval=1` 和 `hideVimModeIndicator=false`。值为默认值的可省略字段会从 `settings.json` 中移除。
 - 保留 `statusLine.command`、所有本工具 hooks、personal skill、运行状态和缓存。
 
 `reset` 也能处理损坏的 `claude-statusline.json`，因此它是配置文件 JSON 无法解析时最直接的恢复方法。
 
 `reset` 仅修改用户默认显示及适用的宿主字段，保留 Profile 库、项目绑定和独立来源许可。因此，绑定项目在重置后仍可能渲染命名方案；可用 `config project resolve PATH --json` 核对。
+
+<a id="shortcut-commands"></a>
+
+## 编辑器快捷键命令
+
+`config shortcuts` 操作所选 Claude 配置目录中的快捷键偏好。它可在未接入状态栏的终端使用，保留显示配置和 Profile。要选择目录，请把 `--config-dir PATH` 放在 `config` 与 `shortcuts` 之间。参见[文件格式](#editor-shortcut-preferences)与[界面改键步骤](../EDITORS.zh-CN.md#customize-keyboard-shortcuts)。
+
+<!-- docs-example: cli-shortcuts-syntax -->
+```text
+claude-statusline config shortcuts show [ACTION] [--json]
+claude-statusline config shortcuts check [PATH] [--json]
+claude-statusline config shortcuts set ACTION KEY [--scope shared|terminal|native] [--dry-run] [--expected-revision REV] [--json]
+claude-statusline config shortcuts reset [ACTION] [--scope shared|terminal|native] [--preset] [--dry-run] [--expected-revision REV] [--json]
+claude-statusline config shortcuts import PATH [--overwrite] [--dry-run] [--expected-revision REV] [--source-revision REV] [--json]
+claude-statusline config shortcuts export PATH [--overwrite] [--json]
+```
+
+| 子命令 | 操作 |
+| --- | --- |
+| `show [ACTION]` | 列出动作 ID 和生效键。指定 `save` 等动作 ID 时，按编辑器和页面显示该动作的按键。 |
+| `check [PATH]` | 省略路径时检查当前已保存的偏好。提供路径时，按导入要求检查独立文件。 |
+| `set ACTION KEY` | 添加或替换绑定。默认使用共享范围 `shared`。外部编辑器用 `terminal`，会话内 Client 用 `native`。 |
+| `reset [ACTION]` | 移除匹配的改绑。仅指定动作时清除该动作在所有范围的改绑。仅指定范围时清除整个范围。同时指定两者时移除对应改绑，使它重新继承。两者均省略时恢复全部预设。 |
+| `reset ACTION --scope SCOPE --preset` | 即使存在共享改绑，也强制使用该端的预设。需要指定动作以及 `terminal` 或 `native` 范围。 |
+| `import PATH` | 替换整套快捷键映射。若会改变现有文件，提交时需要 `--overwrite`。 |
+| `export PATH` | 读取无警告时，将已保存的改绑导出为独立偏好文件。覆盖已有导出文件需要 `--overwrite`。 |
+
+字母及命名按键的写法不区分大小写。命令会校验受影响编辑器及页面中的按键。含空格或 shell 特殊字符的键名与路径需加引号。
+
+### 校验与预览
+
+`set`、`reset` 和 `import` 的 `--dry-run` 会校验整套候选并保留原文件。文本预览会显示按键变更和目标修订。JSON 输出包含拟写入的 `schema_version`、`bindings`、`dry_run: true`、`changed`、`requires_overwrite` 和 `expected_revision`。该修订值是目标文件原始字节的 SHA-256 小写十六进制编码，文件不存在时为 JSON `null`。提交时用 `--expected-revision REV` 带上该值，文件不存在时在命令行填写 `absent`。`show --json` 也会在 `revision` 字段给出当前修订。成功写入会同时报告写入后的 `revision` 和写入前的 `expected_revision`。
+
+将示例目录换成一个已存在、尚无快捷键偏好文件的测试配置目录。完成最后一步后，外部终端用 `Z` 保存，Client 使用预设 `S`。
+
+<!-- docs-example: cli-shortcuts-edit -->
+```text
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts show save --json
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts check --json
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts set save z --dry-run --expected-revision absent --json
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts set save z --expected-revision absent --json
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts reset save --scope native --preset --json
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts show save --json
+```
+
+### 导出与审阅导入
+
+传输时使用独立的 UTF-8 JSON 文件。导入和 `check PATH` 校验受支持的快捷键 schema，文件上限为 16 KiB。无效映射、重复字段及按键冲突会被拒绝，校验时不会清理旧映射。传输命令保护所选配置目录内的当前快捷键文件和 `backups` 下的文件。即使准备导入另一个配置目录，也应导出到独立文件。
+
+从上例导出，再导入另一个已有不同改绑的测试配置目录。请选择尚不存在的导出文件名。执行最后一行前，将 `TARGET_REV` 换成预览输出的 `expected_revision`，将 `SOURCE_REV` 换成 `source_revision`。目标文件不存在时填 `absent`。源修订是导入文件原始字节的 SHA-256，`check PATH --json` 也会返回它。普通文本的文件检查和导入预览会显示可传给 `--source-revision` 的值。源或目标修订变化后须重新审阅。
+
+<!-- docs-example: cli-shortcuts-transfer -->
+```text
+claude-statusline config --config-dir "/path/to/shortcut config" shortcuts export "./shortcut backup.json" --json
+claude-statusline config --config-dir "/path/to/target shortcut config" shortcuts check "./shortcut backup.json" --json
+claude-statusline config --config-dir "/path/to/target shortcut config" shortcuts import "./shortcut backup.json" --dry-run --json
+claude-statusline config --config-dir "/path/to/target shortcut config" shortcuts import "./shortcut backup.json" --overwrite --expected-revision TARGET_REV --source-revision SOURCE_REV --json
+```
+
+### JSON 结果与退出状态
+
+使用 `--json` 时，快捷键命令在 stdout 输出一个 JSON 结果对象。`show` 的 `effective[ACTION][EDITOR][CONTEXT]` 是有效键数组，包含按页面选出的备用键。脚本需同时检查退出状态和 `warning`。`show` 显示兼容映射或预设并给出警告时可退出 0。读取结果待核实会退出 2。对当前偏好执行 `check` 时，任何警告都会返回 `valid: false` 并退出 2。偏好文件缺失是有效状态，使用预设。`check PATH` 成功时返回 `valid: true` 和通过校验的快捷键映射。
+
+快捷键请求被拒时返回 `error`，包含 `code`、`message` 和 `localization`，退出码为 2。`localization` 可以为 `null`。带兼容警告的文件可在审阅后通过全部重置或显式导入替换。遇到较新的 schema 或未确认读取时，写入会被阻止，直至问题解决。预览报告 `requires_overwrite: true` 表示审阅成功且提交仍需明确使用 `--overwrite`。
 
 ## 方案与项目
 
@@ -721,7 +791,7 @@ claude-statusline task view --session-id ID [--prompt-id ID] [--config-dir PATH]
 | `colors` | `on`、`off` | `on` | 是否输出 ANSI 颜色控制码 |
 | `palette` | `default`、`ansi` | `default` | `default` 使用项目的 24 位 RGB 色值；`ansi` 使用标准终端色 |
 | `directory-style` | `full`、`home`、`project-relative`、`basename` | `full` | 工作目录的缩写方式 |
-| `separator-style` | `classic`、`compact`、`powerline` | `classic` | 顶层条目的分隔方式 |
+| `separator-style` | `classic`、`compact`、`powerline` | `classic` | 主栏与自定义子代理行的分隔符样式 |
 | `theme` | `classic`、`dark`、`light`、`terminal`、`ocean`、`ember`、`slate`、`blossom` | `classic` | 状态栏颜色角色；保留逐项覆盖与 Claude 宿主外观 |
 | `powerline-glyph` | `ascii`、`powerline` | `ascii` | Powerline 边界使用 ASCII `>` 或可选的字体相关箭头 |
 | `scope-labels` | `off`、`when-subagents`、`always` | `when-subagents` | 主栏是否前置本地化的主会话作用域标签 |
@@ -733,7 +803,7 @@ claude-statusline task view --session-id ID [--prompt-id ID] [--config-dir PATH]
 | `model-name` | `original`、`short` | `original` | 原模型名或简称 |
 | `number-format` | `legacy`、`compact`、`full`、`grouped` | `legacy` | 沿用字段默认、紧凑后缀、完整整数或分组数字 |
 | `labels` | `legacy`、`short`、`off` | `legacy` | 语义标签样式 |
-| `icons` | `legacy`、`unicode`、`ascii`、`off` | `legacy` | 内置图标，无需专用字体 |
+| `icons` | `legacy`、`unicode`、`ascii`、`off`、`featured`、`rich`、`compact` | `legacy` | 组件图标风格。首次接入时如果初始化显示配置，将保存 `featured`。 |
 | `allowance` | `remaining`、`used` | `remaining` | 显示剩余额度或使用比例 |
 | `reset-format` | `countdown`、`time`、`datetime` | `countdown` | 额度重置时间样式 |
 | `reset-timezone` | `local`、`UTC` | `local` | 重置时间显示时区 |
@@ -775,13 +845,15 @@ Windows drive path、含空格或中文的路径、UNC path 与大小写归一�
 
 #### 分隔符和语义分组
 
-主状态栏的 `classic` 用 ` | ` 分隔顶层单元，`compact` 用 ` · `。子代理行在这两种样式下都使用 ` · `。在标准子代理模板中，独立的 `status` 紧接 `name` 时，两者以空格分隔。显式组内部也使用空格。
+主栏与自定义子代理行共用 `separator-style`。使用 `classic` 时，属于同一语义组的相邻、可见且独立的条目用 ` · ` 连接，组间或独立的顶层单元之间用 ` | `。使用 `compact` 时，顶层单元之间统一用 ` · `。
+
+两种普通样式都用空格连接显式组件组中的可见成员，整组作为一个顶层单元。子代理行中，可见且独立的 `status` 紧接可见且独立的 `name` 时，以一个空格连接。弹性留白两侧独立判断。启用列对齐的主栏保留列填充和隐藏成员的占位。数值、条形和自适应指标使用相同的语义组。
 
 Powerline 为可见条目绘制独立色块，显式组可共享一个色块。内边距和边界计入宽度。[基础 Powerline](../APPEARANCE.zh-CN.md#基础-powerline)
 
-使用两种普通分隔样式时，同一行中相邻、可见且独立的条目，若属于同一语义组，则用 ` · ` 连接。弹性留白两侧独立判断。列对齐时也采用此规则，并保留列填充和隐藏成员的占位。显式组内可见成员之间用空格，组与相邻单元之间用顶层分隔符。数值、条形和自适应指标采用相同的语义组。
+在子代理行中，`status-elapsed`、`status`、`name`、`elapsed` 和 `task` 同属任务组。模型和推理强度为一组，上下文条目和 `tokens` 同属上下文组，`current-dir` 属于位置组。自定义文字和外部值作为独立的顶层单元。
 
-默认 classic 主题下，常见的同组条目如下。
+以下是主栏中常见的同组条目，颜色以默认 classic 主题为例。
 
 - `model`、`model-with-effort`、`effort`、`fast-mode` 与 `thinking`（模型组，象牙白）
 - `current-dir`、`project-name` 与 `hostname`（位置组，绿色）
@@ -822,6 +894,23 @@ claude-statusline config set refresh-interval event
 使用 `config set theme classic|dark|light|terminal|ocean|ember|slate|blossom`、`config set separator-style classic|compact|powerline` 和 `config set powerline-glyph ascii|powerline`。作用域 `config item` 新增 `foreground`、`background`、`visibility`、`visibility-threshold`。详见[语法、适用项目及恢复](../APPEARANCE.zh-CN.md)。
 
 `config set powerline-padding none|left|right|both`、`powerline-separator arrow|slash|bar|none`、`powerline-start-cap on|off`、`powerline-end-cap on|off`、`powerline-color-mode semantic|continuous|restart` 共用校验规则，控制 Powerline 色块，与宿主 padding 独立。[外观控制](../APPEARANCE.zh-CN.md)。
+
+<a id="component-icons"></a>
+
+### 组件图标
+
+用 `config set icons STYLE` 调整主栏和子代理行的用户默认风格。支持的实例可单独设置 `icons` 风格。独立的 `icon` 字段保存固定文字，其优先级高于风格。
+
+<!-- docs-example: cli-icons -->
+```text
+claude-statusline config set icons featured
+claude-statusline config instance main set model-with-effort icons compact
+claude-statusline config instance main set model-with-effort icon '🤖'
+claude-statusline config instance main set model-with-effort icon inherit
+claude-statusline config instance main set model-with-effort icons inherit
+```
+
+用 `config instance main list` 或 `config instance subagent list` 查询实例 ID。要隐藏某个实例的图标，可给 `icon` 传入空字符串。在编辑器中点选的具体字形也保存于这个字段。参见[图标风格与宽度适配](../APPEARANCE.zh-CN.md#component-icons)。
 
 ### 图形指标
 
@@ -918,11 +1007,11 @@ claude-statusline config enable project-name hostname context-used
 
 | 文件 | 职责及修改入口 |
 | --- | --- |
-| `claude-statusline.json` | 当前显示 schema 的用户默认显示；普通显示命令 |
+| `claude-statusline.json` | 用户默认显示，由普通显示命令写入 |
 | `claude-statusline-profiles.json` | 当前格式的 Profile 库及项目绑定；`config profile/project` |
 | `claude-statusline-sources.json` | 当前格式的本机来源定义、许可及绑定；`source` |
 | `statusline-ui.json` | 当前偏好 schema 的界面语言；`config language` |
-| `statusline-shortcuts.json` | 内置和外部编辑器共享的快捷键改绑。 |
+| `statusline-shortcuts.json` | 共享快捷键改绑和各编辑器独立覆盖。 |
 | `claude-statusline-features.json / claude-statusline-native.json` | 当前偏好 schema 的编辑器偏好；显式安装参数 |
 | `claude-statusline-runtime.json` | 当前偏好 schema 的采集偏好；显式安装参数 |
 | `statusline_runtime/agent-row-route.json` 和 `statusline_runtime/agent-row-evidence.json` | 私有的本机安装偏好、选定的接入方式及最近会话的验证记录。使用 `install` 修改偏好，使用 `doctor` 查看状态。 |
@@ -940,12 +1029,12 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 <CLAUDE_CONFIG_DIR>/claude-statusline.json
 ```
 
-以下为使用当前显示 schema、只保留一个主栏模型实例和一个子代理名称实例的完整示例。使用 `config export PATH` 获取自己的完整配置；默认仍启用十个主栏指标和五个子代理指标。
+下例使用 `featured` 图标，包含一个主栏模型实例和一个子代理名称实例。使用 `config export PATH` 获取自己的完整配置。内置显示默认启用十个主栏指标和五个子代理指标。
 
 <!-- docs-example: display-config -->
 ```json
 {
-  "schema_version": 17,
+  "schema_version": 18,
   "groups": [],
   "use_colors": true,
   "palette": "default",
@@ -993,7 +1082,7 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
     "model_name": "original",
     "number_format": "legacy",
     "labels": "legacy",
-    "icons": "legacy",
+    "icons": "featured",
     "allowance": "remaining",
     "reset_format": "countdown",
     "reset_timezone": "local",
@@ -1038,7 +1127,7 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 
 配置更新会备份修改前的内容，并通过原子替换与文件锁保护写入；详见[备份与回滚](../USER_GUIDE.zh-CN.md#备份与回滚)及[当前架构](../development/architecture.zh-CN.md#当前-typescript-workspace)。
 
-当前与历史显示 schema 及读取范围见[协议与 schema 版本](#协议与-schema-版本)。历史文件可读取，首次实际配置保存时备份并写为当前 schema。版本转换与降级恢复见[版本兼容](../USER_GUIDE.zh-CN.md#版本兼容)。
+`config show --json` 以最新 schema 报告生效的显示配置。如果全局图标风格或任一主栏、子代理实例使用 `featured`、`rich` 或 `compact`，保存或导出该显示配置时使用 schema 18，其余使用 schema 17。禁用实例也参与判断，每份已保存或导出的 Profile 显示配置按同一规则处理。参见[协议与 schema 版本](#协议与-schema-版本)和[版本兼容](../USER_GUIDE.zh-CN.md#版本兼容)。
 
 如果显示配置损坏：
 
@@ -1064,13 +1153,27 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 
 ### 编辑器快捷键偏好
 
-`<CLAUDE_CONFIG_DIR>/statusline-shortcuts.json` 保存同一配置目录下两种编辑器共享的改绑项。
+`<CLAUDE_CONFIG_DIR>/statusline-shortcuts.json` 保存同一配置目录下两种编辑器的快捷键改绑。Schema 1 保存共享的动作与按键映射。
 
+<!-- docs-example: editor-shortcuts-shared -->
 ```json
 {"schema_version": 1, "bindings": {"save": "Z"}}
 ```
 
-操作 ID 和场景由共享注册表定义。缺少改绑项时使用各编辑器的预设。映射无效时，读取会返回预设和警告。旧映射受新增保留键影响时，兼容读取会保留可用改绑并提示跳过的键。显式保存前保留原文件。保存空映射会备份并移除文件。未来 schema 拒绝覆盖。读取遇到进行中的写入，或影响快捷键文件且尚未解决的事务时，会返回警告。`doctor` 使用同一读取规则报告快捷键偏好警告。[快捷键操作](../EDITORS.zh-CN.md#customize-keyboard-shortcuts)
+在这个例子中，两种编辑器都用 `Z` 保存。
+
+Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两个分端映射。分端映射省略的动作继承共享改绑，若该动作没有共享改绑，则使用本端预设。显式设置 `null` 会强制使用本端预设。
+
+<!-- docs-example: editor-shortcuts-scoped -->
+```json
+{"schema_version": 2, "bindings": {"save": "Z", "terminal": {"save": null}, "native": {"save": "J"}}}
+```
+
+这个例子保留共享绑定 `Z`。外部编辑器使用预设 `Ctrl+S` 保存，Client 使用 `J`。
+
+显式保存时，含分端覆盖、`pause-progress` 改绑或使用 `Ctrl+/`、`Delete`、`F1`–`F12` 的映射写入 schema 2。其他受支持的共享绑定写入 schema 1。已经改绑 `pause-progress` 的有效 schema 1 文件仍可读取。两端均可在无控制键冲突的场景使用 `Ctrl+/` 和 `Delete`。`F1`–`F12` 仅可用作外部编辑器的绑定。来源表单的保存键须用 Ctrl+字母。
+
+操作 ID 和场景由共享注册表定义。映射无效时，读取会返回预设和警告。旧映射受新增保留键影响时，兼容读取会保留可用改绑并提示跳过的键。读取保留原文件。保存空映射会备份并移除文件。编辑器拒绝覆盖超出自身支持范围的新版文件。读取遇到正在写入或影响快捷键文件且尚未解决的事务时，会返回警告。`doctor` 使用同一读取规则。[快捷键命令](#shortcut-commands) · [界面改绑](../EDITORS.zh-CN.md#customize-keyboard-shortcuts)
 
 ### 编辑器启用偏好
 
@@ -1124,8 +1227,9 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 
 | 接口或格式 | 当前版本 | 读取与保存兼容性 | 规范 |
 | --- | --- | --- | --- |
-| 编辑器 UI 协议 | `编辑器协议 33` | 前后端资源必须来自同一软件包；不匹配时拒绝。 | [共享契约](../development/contracts.zh-CN.md#传输与操作)；`packages/core/src/contracts/ui.ts` |
-| 显示配置 | `显示 schema 17` | 读取 1–16 时在内存中迁移，不改写文件；显式保存先备份旧字节，再写当前 schema。 | `packages/core/src/config/display.ts`；[显示配置](#显示配置) |
+| 编辑器 UI 协议 | `编辑器协议 35` | 前后端资源必须来自同一软件包，不匹配时拒绝。 | [共享契约](../development/contracts.zh-CN.md#传输与操作) · `packages/core/src/contracts/ui.ts` |
+| 外部编辑器私有结果文件 | 1 和 2 | 启动器可读取两种格式。仅保存结果待核实时使用版本 2，并带有 `save_unconfirmed: true`。请求和启动回执仍使用版本 1。 | `packages/platform/src/terminal/bridge.ts` |
+| 显示配置 | `显示 schema 18` | 读取 1–18 时保留文件原样。显式保存会备份有改动的文件，并按保存的图标风格写入 schema 17 或 18。 | `packages/core/src/config/display.ts` · [显示配置](#显示配置) |
 | 运行时观测协议 | 3 | 保留 v1/v2 `observe`/`read`；`source_lifecycle` 要求版本 3。 | [实时采集](../development/live.zh-CN.md)；`packages/core/src/contracts/runtime.ts` |
 | AgentRow Mod 协议 | 1 | 配套的插件和后端交换与会话关联的有序批次及安装验证信息。 | [子代理渲染](../development/rendering.zh-CN.md) |
 | 任务生命周期 | 4 | 保留 schema-1 兼容镜像。 | `packages/core/src/runtime/tasks/model.ts`；[计时契约](../development/timer.zh-CN.md) |
@@ -1133,7 +1237,7 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 | 可移植配置外层 | 1 | 导入也接受当前显示读取范围内的仅显示文件。 | `packages/core/src/config/transfer.ts`；[导入、导出与复用](#导入导出与复用) |
 | Profile 集合与单方案导出 | 各 1 | 集合与导出独立演进。 | `packages/core/src/config/profiles.ts`；[方案与项目](../PROFILES.zh-CN.md#文件冲突与恢复) |
 | UI 偏好 | 1 | 未来 schema 拒绝覆盖。 | [共享界面偏好](#共享界面偏好) |
-| 编辑器快捷键偏好 | 1 | 未来 schema 拒绝覆盖。 | [编辑器快捷键偏好](#editor-shortcut-preferences) |
+| 编辑器快捷键偏好 | 2 | 读取 1–2 时保留文件原样。只使用兼容动作与按键的共享绑定仍写入 schema 1。未来 schema 拒绝覆盖。 | [编辑器快捷键偏好](#editor-shortcut-preferences) |
 | 原生与外部编辑器偏好 | 各 1 | 独立文件；不支持的宿主暂停但不改写。 | [编辑器启用偏好](#编辑器启用偏好) |
 | 运行时偏好 | 2 | 文件缺失时原生计时和实时指标均关闭。 | [实时采集偏好](#实时采集偏好) |
 | 数据源注册表 | 默认 2，添加命令自动策略后为 3，保存跟随分支的 GitHub 来源后为 4 | 读取 1–4。读取保留已存字节，不授予新权限。 | `packages/core/src/extensions/model.ts`；[数据源管理](#数据源管理) |
@@ -1150,7 +1254,7 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 
 | 配置格式 | `read` 范围 |
 | --- | --- |
-| 显示配置（`display`） | `[1, 17]` |
+| 显示配置（`display`） | `[1, 18]` |
 | Profile 集合（`profiles`） | `[1, 1]` |
 | 数据源注册表（`sources`） | `[1, 4]` |
 | 运行时偏好（`runtime_preferences`） | `[1, 2]` |
@@ -1158,7 +1262,9 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 | 外部偏好（`external_preferences`） | `[1, 1]` |
 | UI 偏好（`ui_preferences`） | `[1, 1]` |
 
-该记录还声明 `editor_protocol` 33、`runtime_protocol` 3、`minimum_host` 2.1.205、支持的 Node 主版本及目标。包含 AgentRow Mod 的包声明 `agent_rows_protocol` 1。早期包记录省略该可选字段，仍使用各自原有的插件要求。协议值与上表当前版本一致。权威声明位于 `packages/core/src/management/compatibility.ts`。[包操作诊断](../PACKAGE_MANAGEMENT.zh-CN.md#包操作诊断)
+该记录还声明 `editor_protocol` 35、`runtime_protocol` 3、`minimum_host` 2.1.205、支持的 Node 主版本及目标。包含 AgentRow Mod 的包声明 `agent_rows_protocol` 1。早期包记录省略该可选字段，仍使用各自原有的插件要求。协议值与上表当前版本一致。权威声明位于 `packages/core/src/management/compatibility.ts`。[包操作诊断](../PACKAGE_MANAGEMENT.zh-CN.md#包操作诊断)
+
+包替换会依据目标软件包的协议校验已保存的快捷键偏好。Schema 2 要求协议 35 或更新版本。改绑了 `pause-progress` 的旧 schema 1 文件要求协议 34 或更新版本。审阅后若快捷键文件有变化，需要重新审阅。
 
 ### 未版本化与宿主所有的接口
 

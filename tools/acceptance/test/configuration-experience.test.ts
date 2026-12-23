@@ -37,9 +37,11 @@ for(const language of LANGUAGES) test(`quick setup, explanation and save/reopen 
   try {
     await pty.wait(text=>text.includes(tr('ui.drawing.configure_status_line',language)));
     const key=async(value:string,label:string)=>{const offset=pty.captured().toString('utf8').length;pty.send(value);await pty.wait(text=>text.slice(offset).includes(label));};
+    const quickPage = (page: string) => tr('quick.title', language) + ' · ' + tr('quick.' + page, language);
     await key('\x10',tr('quick.title',language));
-    await key('\r',tr('quick.appearance',language));
-    await key('\x1b[F\r',tr('quick.review',language));
+    await key('a',quickPage('appearance'));
+    await key('\x7f',quickPage('scenario'));
+    await key('\r',quickPage('review'));
     await key('\r',tr('composition.configured_title',language));
     await key('\x05\x1b[H\r',tr('explain.title',language));
     await key('\x07',tr('ui.drawing.edit_item_format',language).trim());

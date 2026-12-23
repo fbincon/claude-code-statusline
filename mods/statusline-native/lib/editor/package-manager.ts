@@ -9,6 +9,7 @@ import { detailOffset } from './item-detail.ts';
 import { closeSourceDraft } from './source-manager.ts';
 import { chooseProfileSaveTarget } from './profile-manager.ts';
 import { resolveShortcut } from './shortcut-map.ts';
+import { ACTIVE_REFRESH_MS, IDLE_REFRESH_MS } from './refresh-policy.ts';
 import type { EditorShortcuts } from './shortcut-settings.ts';
 import { inputKey, textInput, type TextInput, type TextKey } from './text-input.ts';
 import type { PackageRow } from './package-view.ts';
@@ -41,6 +42,7 @@ interface PagePosition {
 
 export interface PackageManager extends PagePosition {
     owner: string;
+    paused?: boolean;
     status: PackageStatus | null;
     job: PackageReviewJob | null;
     reviewAttempt: { request: PackageReviewRequest; state: 'starting' | 'failed' | 'cancelled' } | null;
@@ -105,6 +107,7 @@ function focus(view: PackageManager, selected: string) {
 }
 
 function showPage(view: PackageManager, mode: PackagePage, selected = '') {
+    view.paused = false;
     Object.assign(view, { mode, selected, part: 0, rowIndex: 0, scroll: 0, detailScroll: 0, rows: [] });
 }
 
@@ -115,6 +118,7 @@ function openPage(view: PackageManager, mode: PackagePage, selected = '') {
 }
 
 function leavePage(view: PackageManager) {
+    view.paused = false;
     const parent = view.parents.pop();
     if (view.mode === 'cleanup-confirm') view.cleanupId = null;
     if (view.mode === 'draft' || view.mode === 'execute-confirm') view.draftPrepared = false;
@@ -156,6 +160,22 @@ export function packageProgress(view: PackageManager): PackageExecution | Packag
     if (view.mode === 'review') return view.job;
     if (view.mode !== 'status') return null;
     return view.execution && view.execution.running !== false ? view.execution : view.job ?? view.execution;
+}
+
+/** A process with unknown liveness must stay protected even after its last reported stage. */
+export function packageProgressInterval(view: PackageManager): number | null {
+    if (view.closed || view.input || view.busy) return null;
+    const progress = packageProgress(view);
+    if (progress && 'control' in progress) {
+        if (progress.running === null) return IDLE_REFRESH_MS;
+        if (progress.state === 'running') return ACTIVE_REFRESH_MS;
+        return progress.running ? IDLE_REFRESH_MS : null;
+    }
+    return progress?.state === 'running' ? ACTIVE_REFRESH_MS : null;
+}
+
+export function packageCanPause(view: PackageManager): boolean {
+    return packageProgressInterval(view) !== null;
 }
 
 /** Keep footer hints and keyboard routing in agreement on the available controls. */
@@ -671,6 +691,10 @@ export function packageKey(view: PackageManager, event: TextKey, shortcuts?: Edi
     }
     if (view.busy) return null;
     const controls = packageControls(view);
+    if (action === 'pause-progress') {
+        if (packageCanPause(view)) view.paused = !view.paused;
+        return null;
+    }
     if (action === 'refresh-package' && controls.refresh) {
         view.effect = view.mode === 'cleanup' ? 'cleanup-review' : packageProgress(view) ? 'status' : 'load';
         return 'packages';

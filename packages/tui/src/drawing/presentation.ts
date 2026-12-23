@@ -1,6 +1,8 @@
 /** External-editor labels and values; editable text remains canonical. */
 import type { CatalogItem } from '@fbincon/statusline-core/contracts/ui';
-import { fieldMessage, itemDecorationValue } from '@fbincon/statusline-core/editor/forms';
+import { fieldMessage, iconModeLabel, itemDecorationValue } from '@fbincon/statusline-core/editor/forms';
+import { CHOOSE_ICON } from '@fbincon/statusline-core/editor/icon-picker';
+import { settingGroupKey } from '@fbincon/statusline-core/editor/settings';
 import { packageTitle } from '@fbincon/statusline-core/editor/package-view';
 import { colorsTitle } from '@fbincon/statusline-core/editor/color-manager';
 import { changesTitle } from '@fbincon/statusline-core/editor/change-review';
@@ -10,24 +12,38 @@ import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { groupsTitle } from '@fbincon/statusline-core/editor/group-manager';
 import { sourcesTitle } from '@fbincon/statusline-core/editor/source-manager';
 import { profilesTitle } from '@fbincon/statusline-core/editor/profile-manager';
-import type { TaskViewer } from '@fbincon/statusline-core/editor/task-viewer';
+import type { TaskRow, TaskViewer } from '@fbincon/statusline-core/editor/task-viewer';
 import { t, renderMessage, LANGUAGE_NAMES, type Language } from '@fbincon/statusline-core/i18n/messages';
 import type { State, Row } from '../state.js';
 import { taskRefreshInterval } from '../report-refresh.js';
+import { paint } from '../theme.js';
+import { paintLine } from './canvas.js';
 
-export const groupKey = (group: string): string =>
-    'groups.' + group.toLowerCase().replaceAll(' / ', '.').replaceAll(' ', '-');
+export const groupKey = settingGroupKey;
 
 export function itemExample(item: CatalogItem, language: Language): string {
     return item.examples.length ? t('ui.drawing.item_example', language, { examples: item.examples.join(' · ') }) : '';
 }
 
-export function taskReportStatus(view: TaskViewer): string {
+export function taskReportStatus(view: TaskViewer, reading = false): string {
     const readOnly = t('ui.refresh.read_only', view.language);
-    return taskRefreshInterval(view) === null ? readOnly : readOnly + ' · ' + t('ui.refresh.auto', view.language);
+    if (view.input) return readOnly;
+    const status: string[] = [];
+    if (reading) status.push(t('task.viewer.reading', view.language));
+    if (view.paused) status.push(t('ui.refresh.paused', view.language));
+    else if (!reading && taskRefreshInterval(view) !== null) status.push(t('ui.refresh.auto', view.language));
+    return [...status, readOnly].join(' · ');
+}
+
+export function taskRowSpans(row: TaskRow, width: number) {
+    // Report headings carry actual values. Keep the terminal's text contrast
+    // even on light palettes and invert the same pair across the whole row.
+    if (row.alert || row.heading && !row.muted) return [paint(row.text, true, row.selected)];
+    return paintLine(row, width, row.selected);
 }
 
 export function fieldLabel(row: Row, state: State): string {
+    if (row.labelKey) return t(row.labelKey, state.language, {}, row.label);
     if (/^(?:field|item|fit|break):/u.test(row.key)) {
         return renderMessage(fieldMessage(row, state), state.language);
     }
@@ -53,10 +69,9 @@ export function fieldValue(row: Row, state: State): string {
     if (row.key === 'ui-language') {
         return LANGUAGE_NAMES[language];
     }
-    if (row.key === 'preset-select') {
-        return t('presets.' + row.value, language);
-    }
-    if (row.key === 'keyboard-shortcuts') return '';
+    if (row.key === 'quick-setup') return editor.shortcuts.hint(state.shortcutContext, 'quick-setup');
+    if (row.key === 'keyboard-shortcuts' || row.key === CHOOSE_ICON) return '';
+    if (row.key === 'field:formatting.icons' || row.key === 'item:icons') return iconModeLabel(row.value, language);
     if (row.kind === 'action') {
         return t('ui.actions.' + row.key, language);
     }
@@ -84,6 +99,7 @@ export function contentTitle(state: State, width: number): string {
     if(e.diagnosis)return tr('diagnosis.title');
     if (e.itemInspection) return tr('component_detail.inspect');
     if (e.colors) return colorsTitle(e, state.language);
+    if (e.iconPicker) return tr('icons.choose');
     if (e.alignmentManager) return tr('alignment.title');
     if (e.groupManager) return groupsTitle(e, state.language);
     if (e.sources) return sourcesTitle(e, state.language);

@@ -1,12 +1,15 @@
-import { copyDraft, SHARED_HOST_SETTINGS_GROUP } from '../editor/draft.ts';
+import { copyDraft } from '../editor/draft.ts';
 import { SCENARIO_IDS, PREVIEW_WIDTHS, cyclePreview, setPreviewScenario } from '../editor/preview-settings.ts';
+import { globalSettings, type GlobalSettingsRow } from '../editor/settings.ts';
 import { setMessage } from '../i18n/messages.ts';
 import type { View } from '../session.ts';
 import { formRows, adjustForm } from './forms.ts';
 import { PREFERENCE_SPECS, specFor, canEdit, preferenceForKey } from '../preferences.ts';
-import { LANGUAGES, LANGUAGE_NAMES } from '../i18n/index.ts';
+import { LANGUAGES } from '../i18n/index.ts';
 import type { ShortcutContext } from '../editor/shortcut-map.ts';
 import type { EditorLine } from '../editor/hints.ts';
+import type { SettingRow as FormSettingRow } from '../editor/forms.ts';
+import { CHOOSE_ICON, iconPickerAvailable } from '../editor/icon-picker.ts';
 
 export function shortcutContext(view: View): ShortcutContext {
   const e = view.editor!;
@@ -16,135 +19,44 @@ export function shortcutContext(view: View): ShortcutContext {
   return e.page === 'layout' ? 'layout' : 'list';
 }
 
-export interface SettingRow {
-  key: string;
-  label: string;
-  group: string;
-  value: string;
-  editable: boolean;
+export interface SettingRow extends FormSettingRow, Partial<Pick<GlobalSettingsRow, 'labelKey' | 'action' | 'adjustable' | 'noticeKey' | 'detailKey' | 'form'>> {
   valueHint?: EditorLine;
   host?: { current: string; pending: string; reason: string; result: string };
 }
 
 const enter = 'Enter';
+const enterHint = { text: enter, keys: [{ start: 0, end: enter.length }] };
 function enterRow(key: string, label: string, group: string): SettingRow {
-  return { key, label, group, value: enter, editable: true, valueHint: { text: enter, keys: [{ start: 0, end: enter.length }] } };
+  return { key, label, group, value: enter, editable: true, valueHint: enterHint };
 }
 
 export function settingRows(view: View): SettingRow[] {
   const e = view.editor!;
-  if (e.detail) return [
-    ...(!e.adding ? [enterRow('item-explain', 'Configuration and sample explanation', 'Item format')] : []),
-    enterRow('item-guidance', 'Sources and requirements', 'Item format'),
-    ...(!e.adding ? [enterRow('diagnose-file', 'Diagnose input file', 'Item format'), enterRow('reuse-style', 'Copy / paste visual style', 'Item format')] : []),
-    ...formRows(view),
-  ];
+  if (e.detail) {
+    const fields: SettingRow[] = formRows(view);
+    const icon = fields.findIndex(field => field.key === 'item:icon');
+    if (icon >= 0 && iconPickerAvailable(e))
+      fields.splice(icon, 0, { ...enterRow(CHOOSE_ICON, 'Choose icon', 'Item format'), labelKey: 'icons.choose' });
+    return [
+      ...(!e.adding ? [enterRow('item-explain', 'Configuration and sample explanation', 'Item format')] : []),
+      enterRow('item-guidance', 'Sources and requirements', 'Item format'),
+      ...(!e.adding ? [enterRow('diagnose-file', 'Diagnose input file', 'Item format'), enterRow('reuse-style', 'Copy / paste visual style', 'Item format')] : []),
+      ...fields,
+    ];
+  }
   if (e.page === 'layout') {
     const fields = formRows(view);
     if (!e.draft.display.instances.length) return fields;
     return [fields[0]!, enterRow('row-alignment', 'Align explicit main rows', 'Layout'), ...fields.slice(1)];
   }
-  const d = e.draft.display;
-  const h = e.draft.host;
-  const rows: SettingRow[] = [
-    {
-      key: 'colors',
-      label: 'Colors',
-      group: 'Appearance',
-      value: d.use_colors ? 'on' : 'off',
-      editable: true,
-    },
-    {
-      key: 'palette',
-      label: 'Palette',
-      group: 'Appearance',
-      value: d.palette,
-      editable: true,
-    },
-    {
-      key: 'preview-background',
-      label: 'Preview background (UI only)',
-      group: 'Appearance',
-      value: view.previewBackground ?? 'dark',
-      editable: true,
-    },
-    {
-      key: 'directory-style',
-      label: 'Directory',
-      group: 'Appearance',
-      value: d.directory_style,
-      editable: true,
-    },
-    {
-      key: 'separator-style',
-      label: 'Separator',
-      group: 'Appearance',
-      value: d.separator_style,
-      editable: true,
-    },
-    {
-      key: 'scope-labels',
-      label: 'Scope labels',
-      group: 'Appearance',
-      value: d.scope_labels,
-      editable: true,
-    },
-    {
-      key: 'padding',
-      label: 'Padding',
-      group: SHARED_HOST_SETTINGS_GROUP,
-      value: e.buffers.padding,
-      editable: true,
-    },
-    {
-      key: 'refresh_interval',
-      label: 'Refresh',
-      group: SHARED_HOST_SETTINGS_GROUP,
-      value: e.buffers.refresh_interval,
-      editable: true,
-    },
-    {
-      key: 'vim-indicator',
-      label: 'Vim indicator',
-      group: SHARED_HOST_SETTINGS_GROUP,
-      value: h.hide_vim_mode_indicator ? 'hidden' : 'shown',
-      editable: true,
-    },
-    {
-      key: 'settings-subagent-statusline',
-      label: 'Custom subagent rows',
-      group: 'Refresh / behavior',
-      value: d.subagents.enabled ? 'on' : 'off',
-      editable: true,
-    },
-  ];
-  const fields = formRows(view);
-  const appearanceEnd = rows.findIndex(row => row.group !== 'Appearance');
-  rows.splice(appearanceEnd, 0, ...fields.filter(row => row.group === 'Appearance'));
-  rows.push(...fields.filter(row => row.group !== 'Appearance'));
-  rows.push(
-    {key:'preview-scenario',label:'Sample scenario',group:'Preview',value:e.previewScenario,editable:true},
-    { key:'preview-width', label:'Preview width', group:'Preview', value:e.previewWidth, editable:true },
-    enterRow('diagnose-file', 'Diagnose input file', 'Presets / portable files'),
-    { key: 'ui-language', label: 'UI language', group: 'Interface', value: LANGUAGE_NAMES[view.language ?? 'en'], editable: true },
-    enterRow('keyboard-shortcuts', 'Keyboard shortcuts', 'Interface'),
-    enterRow('component-groups', 'Component groups', 'Presets / portable files'),
-    enterRow('sources', 'Data sources', 'Presets / portable files'),
-    enterRow('profiles', 'Display schemes and projects', 'Presets / portable files'),
-    enterRow('quick-setup', 'Quick setup', 'Presets / portable files'),
-    { key: 'preset-select', label: 'Preset', group: 'Presets / portable files', value: e.preset, editable: true },
-    { key: 'preset-apply', label: 'Expand selected preset', group: 'Presets / portable files', value: 'replace draft; save later', editable: true },
-    enterRow('change-history', 'Changes and history', 'Presets / portable files'),
-    enterRow('reuse-groups', 'Reuse complete groups', 'Presets / portable files'),
-    { key: 'import-file', label: 'Import file', group: 'Presets / portable files', value: 'file path; save later', editable: true },
-    { key: 'export-file', label: 'Export current draft', group: 'Presets / portable files', value: 'new file path (may be unsaved)', editable: true },
-    enterRow('package-management', 'Version and installation', 'Inspection'),
-  );
+  const rows: SettingRow[] = globalSettings(view, 'native', view.previewBackground).map(row =>
+    row.kind === 'action' && row.action === 'open' ? { ...row, value: enter, valueHint: enterHint } : row);
   if (e.advanced) {
     for (const spec of PREFERENCE_SPECS) {
       const p = view.preferences.find((p) => specFor(p)?.id === spec.id);
       rows.push({ key: 'host-' + (p?.row.key ?? spec.id), label: p?.row.label || spec.label,
-        group: spec.group + ' (apply separately)', value: p ? String(p.value) : '', editable: !!p && canEdit(p) });
+        group: spec.group + ' (apply separately)', value: p ? String(p.value) : '', editable: !!p && canEdit(p),
+        noticeKey: 'native.host_applies_separately' });
     }
   }
   return rows;
@@ -171,11 +83,6 @@ export function adjustSetting(view: View, delta: -1 | 1): void {
   const candidate = copyDraft(e.draft), d = candidate.display;
   const form = formRows(view).find((row) => row.key === e.setting);
   if (form) { adjustForm(view, form, delta); return; }
-  if (e.setting === 'preset-select') {
-    const choices = e.description.presets.map((p) => p.id);
-    e.preset = choices[(choices.indexOf(e.preset) + delta + choices.length) % choices.length]!;
-    return;
-  }
   const choice = (
     key: keyof typeof e.description.options,
     current: string,

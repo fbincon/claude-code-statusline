@@ -1,5 +1,5 @@
 import { isPackageResult } from './package-validation.js';
-import { isBindingMap, readShortcutBindings, shortcutConflict } from './shortcut-map.js';
+import { isShortcutDocument, readShortcutBindings, shortcutSchema } from './shortcut-map.js';
 import { isScenario } from './preview-settings.js';
 import { validAlignments } from './alignments.js';
 import { GRADIENT_KEYS, validGradient } from './gradients.js';
@@ -199,7 +199,7 @@ export function isDraft(value: unknown): value is Draft {
   )
     return false;
   if (
-    d.schema_version !== 17 ||
+    d.schema_version !== 18 ||
     !object(d.powerline) || !exact(d.powerline, POWERLINE_FIELDS.filter(f => f.key !== 'powerline.row_background_gradient' || Object.hasOwn(d.powerline as object, 'row_background_gradient')).map(f => f.key.slice(10))) ||
     !POWERLINE_FIELDS.every(f => f.kind === 'text' ? validGradient((d.powerline as Record<string, unknown>)[f.key.slice(10)] ?? null) : f.kind === 'boolean' ? typeof (d.powerline as Record<string, unknown>)[f.key.slice(10)] === 'boolean' :
       (f.choices as readonly unknown[]).includes((d.powerline as Record<string, unknown>)[f.key.slice(10)])) ||
@@ -478,18 +478,25 @@ export function parseResponse<O extends Operation>(
         !(result.warning === null || isLocalizedText(result.warning))) fail();
   } else if (operation === 'read_editor_shortcuts' || operation === 'set_editor_shortcuts') {
     const bindings = result.bindings;
-    if (!exact(result, ['schema_version', 'bindings', 'revision', 'warning']) || result.schema_version !== EDITOR_SHORTCUTS_SCHEMA_VERSION ||
+    if (!exact(result, ['schema_version', 'bindings', 'revision', 'warning']) ||
+        result.schema_version !== 1 && result.schema_version !== EDITOR_SHORTCUTS_SCHEMA_VERSION ||
         !object(bindings) ||
-        !(result.revision === null ? !Object.keys(bindings).length : typeof result.revision === 'string' && result.revision.length === 64 && /^[a-f0-9]{64}$/u.test(result.revision)) ||
+        !(result.revision === null ? result.schema_version === 1 && !Object.keys(bindings).length
+          : typeof result.revision === 'string' && result.revision.length === 64 && /^[a-f0-9]{64}$/u.test(result.revision)) ||
         !(result.warning === null || operation === 'read_editor_shortcuts' && isLocalizedText(result.warning))) fail();
     const skipped = isLocalizedText(result.warning) && result.warning.key === 'shortcuts.ignored-bindings'
       ? result.warning.params.keys : undefined;
-    if (operation === 'read_editor_shortcuts' && (result.warning === null || typeof skipped === 'string')) {
+    if (operation === 'read_editor_shortcuts' && result.schema_version === 1 && (result.warning === null || typeof skipped === 'string')) {
       const decoded = readShortcutBindings(bindings, typeof skipped === 'string' ? skipped.split(', ') : []);
       if (!decoded) fail();
       result.bindings = decoded.bindings;
       result.warning = decoded.warning ?? result.warning;
-    } else if (!isBindingMap(bindings) || shortcutConflict(bindings)) fail();
+    } else {
+      const document = { schema_version: result.schema_version, bindings };
+      if (!isShortcutDocument(document) || skipped !== undefined) fail();
+      if (operation === 'set_editor_shortcuts' &&
+          (shortcutSchema(document.bindings) !== result.schema_version || !Object.keys(bindings).length && result.revision !== null)) fail();
+    }
   } else if (operation === 'read' || operation === 'apply') {
     if (result.configuration !== undefined && !isConfiguration(result.configuration)) fail();
     if (

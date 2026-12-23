@@ -22,7 +22,7 @@ test('schema 8 migrates in memory to strict schema 9 with legacy appearance defa
     const legacy = { ...old, subagents: oldAgents, schema_version: 8 }, original = JSON.stringify(legacy);
     const current = validateDisplay(legacy);
     assert.deepEqual(current.powerline, DEFAULT_POWERLINE);
-    assert.equal(current.schema_version, 17);
+    assert.equal(current.schema_version, 18);
     assert.equal(JSON.stringify(legacy), original);
     assert(isDraft({ display: current, host: DEFAULT_HOST }));
     for (const invalid of [{ ...current.powerline, padding: 'center' }, { ...current.powerline, arbitrary: 'x' }, { ...current.powerline, start_cap: 1 }]) {
@@ -34,11 +34,20 @@ test('schema 8 migrates in memory to strict schema 9 with legacy appearance defa
 });
 test('complete schemes isolate drafts, retain output language and subagent opt-out, and keep stable identities', () => {
     const original = defaultDisplay(); original.subagents.enabled = false; original.statusline_language = 'ko';
+    original.metrics.branch_diff_base_ref = 'origin/main';
     const before = JSON.stringify(original);
-    for (const name of ['daily-development','agent-focus','quota-watch']) {
-        const scheme = applyPreset(original, name, () => 'new-copy');
+    const defaults = {
+        'daily-development': ['terminal', 'compact'], 'agent-focus': ['terminal', 'compact'], 'quota-watch': ['terminal', 'compact'],
+        'powerline-daily': ['ocean', 'powerline'], 'agent-workbench': ['slate', 'powerline'], 'quota-cost': ['ember', 'powerline'],
+        'narrow-terminal': ['terminal', 'compact'], 'light-readable': ['light', 'powerline'],
+    } as const;
+    for (const name of COMPLETE_SCHEMES) {
+        const scheme = applyPreset(original, name, () => assert.fail('duplicate built-in instance'));
         assert.equal(scheme.statusline_language, 'ko'); assert.equal(scheme.subagents.enabled, false);
-        assert.equal(scheme.theme, 'terminal'); assert.equal(scheme.separator_style, 'compact');
+        assert.equal(scheme.metrics.branch_diff_base_ref, 'origin/main');
+        assert.deepEqual([scheme.theme, scheme.separator_style], [...defaults[name]]);
+        assert.equal(scheme.layout.mode, name === 'narrow-terminal' ? 'auto' : 'explicit');
+        if (scheme.separator_style === 'powerline') assert(scheme.powerline.row_background_gradient?.length);
         assert.deepEqual(validateDisplay(scheme), scheme);
         assert.deepEqual(applyPreset(original, name, () => 'other-copy'), scheme);
     }
@@ -49,6 +58,7 @@ test('complete schemes isolate drafts, retain output language and subagent opt-o
 });
 test('ASCII representations preserve distinguishable task and agent states', () => {
     const config = applyPreset(defaultDisplay(), 'agent-focus', () => 'unused'), language = new Presentation('en', MESSAGES);
+    config.formatting.icons = 'ascii';
     for (const [symbol, expected] of [['✓','ok'],['⏱','run'],['✗','fail'],['■','stop'],['…','pending']])
         assert.match(decorate(symbol!, 'status', 'subagent', config.formatting, defaultItem(), language), new RegExp(expected!));
 });
@@ -127,8 +137,38 @@ test('setup cancels drafts, defaults existing users to keep, and blocks unavaila
     eligible.key('return'); eligible.key('return');
     assert.equal(eligible.key('return'), 'integrate');
     assert.equal(state.key('escape'),'cancel'); assert.equal(JSON.stringify(facts.draft),original);
-    const fresh = new SetupState({ ...facts, hasDisplay:false },'en'); fresh.key('return'); fresh.key('return');
-    assert.equal(fresh.quick!.preset,'daily-development'); assert.equal(fresh.key('return'),'preset');
-    fresh.receive({ ...facts.draft!, display: applyPreset(facts.draft!.display,'daily-development',()=> 'unused') });
-    fresh.key('right'); assert.equal(fresh.key('escape'),'cancel'); assert.equal(JSON.stringify(facts.draft),original);
+    const fresh = new SetupState({ ...facts, hasDisplay: false, initialIcons: 'featured' }, 'en');
+    const firstOpening = JSON.stringify(fresh.candidate);
+    const load = () => fresh.receive({ ...facts.draft!,
+        display: applyPreset(fresh.quick!.base.display, fresh.quick!.preset, () => 'unused') });
+    fresh.key('return');
+    assert.equal(fresh.key('return'), 'preset');
+    assert.equal(fresh.quick!.preset, 'daily-development');
+    load();
+    assert.equal(fresh.quick!.step, 'scenario');
+    fresh.key('a');
+    assert.equal(fresh.quick!.step, 'appearance');
+    fresh.key('left');
+    const theme = fresh.quick!.candidate.display.theme;
+    assert.notEqual(theme, 'ocean');
+    fresh.key('backspace');
+    assert.equal(fresh.key('down'), 'preset');
+    assert.equal(fresh.quick!.preset, 'powerline-daily');
+    load();
+    assert.equal(fresh.quick!.candidate.display.theme, theme);
+    const candidate = fresh.quick!.candidate;
+    assert.equal(JSON.stringify(fresh.candidate), firstOpening);
+    assert.equal(fresh.key('return'), null);
+    assert.equal(fresh.phase, 'review');
+    assert.deepEqual(fresh.candidate, candidate);
+    assert.deepEqual(fresh.choices, ['save', 'cancel']);
+    fresh.key('backspace');
+    assert.equal(fresh.phase, 'quick');
+    assert.equal(fresh.quick!.step, 'scenario');
+    assert.equal(fresh.quick!.candidate, candidate);
+    fresh.key('backspace');
+    assert.equal(fresh.phase, 'choice');
+    assert.equal(fresh.key('escape'), 'cancel');
+    assert.equal(JSON.stringify(fresh.candidate), firstOpening);
+    assert.equal(JSON.stringify(facts.draft), original);
 });

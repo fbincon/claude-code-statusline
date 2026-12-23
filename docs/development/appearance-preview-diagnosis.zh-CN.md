@@ -10,13 +10,15 @@ Core 维护主题注册表、渐变预设、会话内预览选择、配色候选
 
 八个主题保留 `classic`、`dark`、`light`、`terminal`，新增 `ocean`、`ember`、`slate`、`blossom`。十一个渐变保留原有三个，新增 `glacier`、`lagoon`、`flame`、`copper`、`steel`、`sage`、`petal`、`twilight`。预设保存展开后的 RGB 色标。颜色候选先预览，接受仅改变显示草稿；显示 Save 与宿主偏好及来源授权继续独立。
 
-十四个确定性场景替换观测：正常、警告、严重、零值、缺失、来源过期／失败、长内容、三种 Git 状态以及零／二／24 个代理。Ctrl+V 切换场景，Ctrl+W 切换自动／40／80／120 列，Ctrl+N 推进预览行。实际宽度不超过预览空间。场景不改变草稿，不启用采集。
+十四个确定性场景替换观测：正常、警告、严重、零值、缺失、来源过期／失败、长内容、三种 Git 状态以及零／二／24 个代理。Ctrl+V 切换场景，Ctrl+W 切换自动／40／80／120 列，Ctrl+N 推进预览行。实际宽度不超过预览空间。场景不改变草稿，不启用采集。可见样例跟随当前草稿、快速预设、候选或比较对象。返回结果须与当前预览的对象、场景和有效宽度一致才会采用。
 
-`diagnose_file` 使用当前草稿、所选作用域、可选采集时间读取明确指定的路径，默认 `include_local:false`。已有 CLI `diagnose` 保留默认加入缓存及 `--input-only` 开关。文件操作不保存、不采集、不修复、不启动来源。报告标明来源、输入／诊断时间、会话身份和证据范围。Esc 从报告返回表单，再返回保留的编辑器。
+`diagnose_file` 使用当前草稿、所选作用域、可选采集时间读取明确指定的路径，默认 `include_local:false`。已有 CLI `diagnose` 保留默认加入缓存及 `--input-only` 开关。文件操作不保存、不采集、不修复、不启动来源。报告标明来源、输入／诊断时间、会话身份和证据范围。两种编辑器都可用 Ctrl+G 从报告返回表单，再返回原编辑页面。外部终端还可使用 Esc。
+
+在报告中按 R，按上次报告解析出的路径、当时的草稿、作用域、可选输入时间及证据选项再次发起只读请求，宽度取按键时的可见报告宽度。可见报告只接收当前请求的结果。失败时状态显示错误，报告保留上次成功的详情、渲染输出及诊断时间。[文件诊断操作](../DIAGNOSTICS.zh-CN.md#在双编辑器中诊断文件)
 
 ## 接口与兼容
 
-主题、样例预览与文件诊断使用当前显示 schema 和编辑器协议。`diagnose_file` 支持 preview／explain 的可选 `scenario` 元数据，以及逐行可选 `style_reasons`，携带稳定原因码及背景主实例身份。Portable／profile 封装、来源存储、runtime 和 UI preferences 保持各自版本。旧 schema 读取只在内存中规范化，显式保存保留备份／迁移；旧 schema 不接受新主题。升级时安装匹配的前后端资源；降级前恢复兼容备份。当前接口版本见 [CLI 参考](../reference/cli.zh-CN.md#协议与-schema-版本)；历史引入值见[交付记录](history/deliveries/appearance-preview-diagnosis.zh-CN.md#验证与交付)。
+主题、样例预览与文件诊断使用当前显示 schema 和编辑器协议。预览与逐项说明可带 `scenario` 元数据。文件诊断可逐行附带 `style_reasons`，提供稳定原因码及背景主实例身份。Portable／profile 封装、来源存储、runtime 和 UI preferences 保持各自版本。旧 schema 读取只在内存中规范化，显式保存保留备份／迁移；旧 schema 不接受新主题。升级时安装匹配的前后端资源；降级前恢复兼容备份。当前接口版本见 [CLI 参考](../reference/cli.zh-CN.md#协议与-schema-版本)；历史引入值见[交付记录](history/deliveries/appearance-preview-diagnosis.zh-CN.md#验证与交付)。
 
 样式原因来自生产渲染，区分颜色关闭、背景渐变不适用、组主实例控制背景、阈值前景、ANSI 转换及中性背景对比度保护。样例证据始终是合成数据，不证明现场可用性。文件诊断保留既有的历史时间过滤和逐代理证据规则。
 

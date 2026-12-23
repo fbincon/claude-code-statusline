@@ -4,19 +4,19 @@
 
 After installation, open either editor or use the CLI. History belongs to the current editor session and editing target.
 
-Editor-specific undo/redo keys and terminal conflicts are in [keyboard controls](EDITORS.md#keyboard-controls). Both editors use **Ctrl+R** to redo an undone edit. An empty history displays a message.
+Both editors default to **Ctrl+R** to redo an edit. An empty history displays a message. Use the current Undo and Redo keys in the component catalog's type or instance list. If an existing Client Back binding takes precedence there, use the alternative shown in the footer. [Keyboard controls](EDITORS.md#keyboard-controls)
 
-Open **Changes and history** from Settings or with **Ctrl+T**. Within that page, ordinary **U** and **R** undo and redo. A text field, picker or manager handles its own keys while active. Return to the main editor to use draft history.
+Open **Changes and history** from Settings or with **Ctrl+T**. Within that page, **U** and **R** are the default Undo and Redo keys. After rebinding, press `?` on an action in the [shortcuts panel](EDITORS.md#customize-keyboard-shortcuts) to compare the list, catalog and history keys. Finish editing a text field or close an open category picker, other picker or manager to use draft history from the underlying list or form.
 
 Use Ctrl+/ or Ctrl+_ in Client. In Claude on Unix, Ctrl+Z can suspend the entire process before Client receives the key, as observed on 2.1.312. The external editor receives Ctrl+Z as Undo through raw terminal input. [Claude terminal conflicts](https://code.claude.com/docs/en/keybindings#terminal-conflicts)
 
 ## History and change review
 
-One accepted component, form, color, layout, group, preset or import action is one history step. Numeric typing may preview a temporary value; Enter accepts one action and cancellation restores the original value. No-op edits and cancelled reviews add no history. Editing after undo removes the redo branch.
+One accepted component, form, color, layout, group, preset or import action is one history step. Adding an instance or changing its enabled state in the catalog follows that same order of edits. Undo can therefore restore an earlier change made outside the catalog. Undo and redo in an item form keep the selected instance and field where they still exist. Numeric typing may preview a temporary value. Enter accepts one action and cancellation restores the original value. No-op edits and cancelled reviews add no history. Editing after undo removes the redo branch.
 
-History belongs to the current editor session and target. It retains at most 100 steps and 16 MiB of serialized snapshots, then drops the oldest records with a notice. A confirmed save or explicit discard/reload establishes a new boundary. Reopening the editor starts with no history. UI language, source authorization, command execution and Claude's independent Apply are separate effects; undo cannot reverse them.
+History belongs to the current editor session and target. It retains at most 100 steps and 16 MiB of serialized snapshots, then drops the oldest records with a notice. A confirmed display save or explicit discard/reload establishes a new boundary. Reopening the editor starts with no history. Undo leaves saved shortcuts, UI language, source authorization, command execution and Claude's independent Apply unchanged.
 
-The review starts at the saved baseline → draft comparison. The direction stays visible while you read. Enter expands a section and Page Up/Down scrolls details. Preview uses the production renderer with sample observations. A comparison reads the selected configuration, and Export writes only the file you choose.
+The review starts at the saved baseline → draft comparison. The direction stays visible while you read. Enter expands a section and Page Up/Down scrolls details. The production renderer uses fixed observations to preview the configuration selected for comparison. Switching comparisons loads the corresponding sample. Export writes only the file you choose.
 
 ## Concurrent edits and unknown saves
 

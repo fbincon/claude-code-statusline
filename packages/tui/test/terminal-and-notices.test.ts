@@ -53,6 +53,93 @@ test('setup and configure select one capability for the session and restore afte
     }
 });
 
+test('terminal resize retains a field error and leaves shortcut capture waiting for a key', { timeout: 10000 }, async () => {
+    for (const mode of ['path', 'shortcut'] as const) {
+        const state = fixture(), editor = state.editor;
+        editor.page = 'settings';
+        editor.setting = mode === 'path' ? 'import-file' : 'keyboard-shortcuts';
+        state.key({ key: 'return' });
+        if (mode === 'path') state.key({ key: 'u', ctrl: true });
+        state.key({ key: 'return' });
+        const inputField = state.input, panel = editor.shortcuts.panel;
+        const error = state.localized.message;
+        if (mode === 'path') {
+            assert.equal(inputField?.kind, 'path');
+            assert.equal(error?.key, 'native.lib.client.keys.enter_a_file_path');
+        } else {
+            assert.equal(panel?.capture, true);
+            assert.equal(panel?.message, null);
+        }
+        const input = Object.assign(new PassThrough(), { isTTY: true, isRaw: false,
+            setRawMode(value: boolean) { this.isRaw = value; return this; } });
+        const output = Object.assign(new PassThrough(), { isTTY: true, columns: 80, rows: 24 });
+        const preview = state.preview;
+        const backend = { request: async () => preview } as unknown as Backend;
+        let rendered: (() => void) | undefined;
+        const nextFrame = () => new Promise<void>(resolve => { rendered = resolve; });
+        output.on('data', chunk => { if (String(chunk).startsWith('\x1b[H')) rendered?.(); });
+        const opening = nextFrame();
+        const running = new Session(state, backend).run({ input: input as never, output: output as never,
+            term: 'xterm', deadline: performance.now() + 5000 });
+        const endedBeforeFrame = running.then(result => assert.fail('Session ended with ' + result.outcome + ' before the expected frame'));
+        try {
+            await Promise.race([opening, endedBeforeFrame]);
+            await new Promise<void>(resolve => setImmediate(resolve));
+            const resized = nextFrame();
+            output.columns = 100;
+            output.emit('resize');
+            await Promise.race([resized, endedBeforeFrame]);
+            assert.equal(state.input, inputField);
+            assert.equal(state.localized.message, error);
+            assert.equal(editor.shortcuts.panel, panel);
+            if (panel) {
+                assert.equal(panel.capture, true);
+                assert.equal(panel.message, null);
+            }
+        } finally {
+            input.end();
+            assert.equal((await running).outcome, 'interrupted');
+            output.destroy();
+        }
+    }
+});
+
+test('first setup waits for each review frame before accepting a separate confirmation', { timeout: 5000 }, async () => {
+    const sample = fixture(), draft = sample.editor.draft;
+    const state = new SetupState({
+        checks: [], resources: [], notes: [], draft, hasDisplay: false, connection: 'absent', canSave: true, canIntegrate: true,
+    }, 'en');
+    const input = Object.assign(new PassThrough(), { isTTY: true, isRaw: false,
+        setRawMode(value: boolean) { this.isRaw = value; return this; } });
+    const output = Object.assign(new PassThrough(), { isTTY: true, columns: 80, rows: 24 });
+    let started = false;
+    const reviews: string[] = [];
+    output.on('data', chunk => {
+        const frame = String(chunk).replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu, '');
+        if (!started && frame.includes(t('setup.checks', 'en'))) {
+            started = true;
+            input.write('\r\r\r\r');
+        } else if (frame.includes(t('setup.review', 'en'))) {
+            reviews.push(frame);
+            if (reviews.length === 1) input.write('\x7f\r\x1b[B\r');
+            if (reviews.length === 2) input.write('\r');
+        }
+    });
+    try {
+        const action = await runSetup(state, {
+            preset: value => value, preview: () => sample.preview!, review: () => [], language: () => {},
+        }, { input: input as never, output: output as never, term: 'xterm-256color', deadline: performance.now() + 4000 });
+        assert.equal(action, 'save');
+        assert.equal(reviews.length, 2);
+        assert(reviews[0]!.includes('> ' + t('setup.integrate', 'en')));
+        assert(reviews[1]!.includes('> ' + t('setup.save', 'en')));
+        assert.equal(input.isRaw, false);
+    } finally {
+        input.end();
+        output.destroy();
+    }
+});
+
 test('accepted form adjustments clear the previous validation message and localized copy', () => {
     const state = fixture(), e = state.editor;
     e.page = 'settings';
@@ -82,7 +169,6 @@ test('project settings label shared fields before Save and report the fields tha
         editor.page = 'settings';
         for (const field of ['padding', 'refresh_interval', 'vim-indicator']) {
             editor.setting = field;
-            state.ensureVisible(4);
             const screen = plain(state, 64, 18).join('\n');
             assert(screen.includes(t('groups.shared-across-schemes', language)));
         }

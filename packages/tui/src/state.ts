@@ -5,6 +5,7 @@ import { packageView } from '@fbincon/statusline-core/editor/package-view';
 import { taskViewer, taskViewerKey } from '@fbincon/statusline-core/editor/task-viewer';
 import { openDiagnosis, diagnosisKey } from '@fbincon/statusline-core/editor/diagnosis-view';
 import { openColors, colorsKey } from '@fbincon/statusline-core/editor/color-manager';
+import { CHOOSE_ICON, iconPickerAvailable, iconPickerKey, openIconPicker } from '@fbincon/statusline-core/editor/icon-picker';
 import { applyPreviewShortcut, SCENARIO_IDS, PREVIEW_WIDTHS, cyclePreview, setPreviewScenario } from '@fbincon/statusline-core/editor/preview-settings';
 import { openAlignments, alignmentsKey } from '@fbincon/statusline-core/editor/alignment-manager';
 import { openGroups, groupsKey } from '@fbincon/statusline-core/editor/group-manager';
@@ -13,20 +14,21 @@ import { graphemes } from '@fbincon/statusline-core/unicode/index';
 import { openProfiles, profilesKey } from '@fbincon/statusline-core/editor/profile-manager';
 import { openExplanation } from '@fbincon/statusline-core/editor/explanation';
 import { componentDetailPage, openItemInspection } from '@fbincon/statusline-core/editor/component-detail';
-import { initialItemSetting, pickerInstanceSelection, searchHandoff, usesFullEditorBody } from '@fbincon/statusline-core/editor/navigation';
-import { openQuick, controlQuick, presetDraftResult } from '@fbincon/statusline-core/editor/quick-setup';
+import { formSelection, initialItemSetting, listSelection, searchHandoff, usesFullEditorBody } from '@fbincon/statusline-core/editor/navigation';
+import { openEditorQuick, controlQuick, presetDraftResult, quickContext } from '@fbincon/statusline-core/editor/quick-setup';
 import { inputKey, inputView, textInput, type TextInput } from '@fbincon/statusline-core/editor/text-input';
 import type { EditorLine } from '@fbincon/statusline-core/editor/hints';
-import { Editor, copyDraft, cycleEditorPage, SHARED_HOST_SETTINGS_GROUP, type NumericField, type Page } from '@fbincon/statusline-core/editor/draft';
+import { Editor, copyDraft, cycleEditorPage, type NumericField, type Page } from '@fbincon/statusline-core/editor/draft';
 import { formRows, setFormValue, adjustForm, type FormRow, type SettingRow } from '@fbincon/statusline-core/editor/forms';
+import { globalSettings, type GlobalSettingsRow } from '@fbincon/statusline-core/editor/settings';
 import { acceptImport, importReviewCapacity, navigateReview, reviewShortcutContext } from '@fbincon/statusline-core/editor/import-review';
-import { LANGUAGES, LANGUAGE_NAMES, text, t, type Language, type LocalizedText } from '@fbincon/statusline-core/i18n/messages';
+import { LANGUAGES, text, t, type Language, type LocalizedText } from '@fbincon/statusline-core/i18n/messages';
 import type { DescribeResult, ReadResult, PreviewResult, Scope } from '@fbincon/statusline-core/contracts/ui';
 import type { Key } from '@fbincon/statusline-core/terminal/key';
-import { canvasSize, dimensions, formWindow, usesReportRows } from './layout.js';
+import { canvasSize, dimensions, usesReportRows } from './layout.js';
 import { externalTaskRows } from './report-refresh.js';
-import { formPageIndex } from './navigation.js';
-import type { ShortcutContext } from '@fbincon/statusline-core/editor/shortcut-map';
+import { taskHelpKey } from './drawing/shortcuts.js';
+import { isUnsupportedShortcut, type ShortcutContext } from '@fbincon/statusline-core/editor/shortcut-map';
 import { shortcutPanelFits, type ShortcutEffect } from '@fbincon/statusline-core/editor/shortcut-settings';
 export type Effect = 'changes' | 'reuse' | 'packages' | 'tasks' | 'diagnoseFile' | 'save' | 'reconcile' | 'cancel' | 'interrupt' | 'language' | 'transfer' | 'explain' | 'profiles' | 'sources' | ShortcutEffect | null;
 type Input = ({
@@ -46,13 +48,12 @@ type Input = ({
     field: NumericField;
     buffer: string;
 }) & { edit?: TextInput };
-export interface Row extends SettingRow {
-    kind: 'action' | 'choice' | 'integer' | 'text' | 'boolean';
+export interface Row extends SettingRow, Partial<Pick<GlobalSettingsRow, 'labelKey' | 'action' | 'adjustable' | 'noticeKey' | 'detailKey'>> {
+    kind: GlobalSettingsRow['kind'];
     form?: FormRow;
 }
 const backspace = (value: string) => graphemes(value).slice(0, -1).join('');
 const printable = (key: Key) => !key.ctrl && !key.meta && [...key.key].length === 1 && !/[\p{Cc}\p{Cs}]/u.test(key.key);
-const groups = ['Appearance', SHARED_HOST_SETTINGS_GROUP, 'Refresh / behavior', 'Git metrics', 'Formatting', 'Risk colors', 'Subagent visibility', 'Presets / portable files', 'Inspection', 'Preview', 'Interface'];
 const listNavigationKeys = new Set(['up', 'down', 'pageup', 'pagedown', 'home', 'end']);
 /** External-editor navigation and drafts. All persistence is supplied by Session. */
 export class State {
@@ -66,8 +67,8 @@ export class State {
         message?: LocalizedText;
     } = {};
     pendingLanguage: Language | null = null;
-    scroll: Record<string, number> = {};
     private readonly pageSettings: Partial<Record<Page, string>> = { settings: 'colors', layout: 'layout-mode' };
+    private lastTaskIdentity: { session: string; prompt: string | null } | null = null;
     constructor(description: DescribeResult, current: ReadResult, public language: Language = 'en') { this.editor = new Editor(description, current, 'terminal'); }
     get scope(): Scope { return this.editor.page === 'subagents' ? 'subagent' : 'main'; }
     get form(): boolean { return !!this.editor.detail || ['settings', 'layout'].includes(this.editor.page); }
@@ -82,7 +83,6 @@ export class State {
         if (row.key === 'refresh_interval') return 'refresh-settings';
         return 'settings';
     }
-    get listScrollKey(): string { return this.editor.adding ? 'catalog' : this.scope; }
     get detailItem() { return this.editor.detailItem; }
     get detailLabel(): string {
         const e = this.editor, detail = e.detail;
@@ -103,52 +103,30 @@ export class State {
     }
     notice(value: string | LocalizedText): void { this.message = typeof value === 'string' ? value : value.fallback; this.localized = typeof value === 'string' ? {} : { message: value }; }
     rows(): Row[] {
-        const e = this.editor, d = e.draft.display, h = e.draft.host;
+        const e = this.editor;
+        if (!e.detail && e.page !== 'layout') return globalSettings(this, 'terminal');
         const fields = (e.adding && e.detail ? [] : formRows(this)).map(form => ({ ...form, key: form.key === 'layout.mode' ? 'layout-mode' : form.key, form, kind: form.spec.kind }));
         const row = (key: string, label: string, value: string, group: string, kind: Row['kind']): Row => ({ key, label, value, group, kind, editable: true });
-        if (e.detail)
-            return [...(!e.adding ? [row('item-explain','Configuration and sample explanation','','Item format','action')] : []), row('item-guidance', 'Sources and requirements', '', 'Item format', 'action'),...(!e.adding?[row('diagnose-file','Diagnose input file','','Item format','action'),row('reuse-style','Copy / paste visual style','','Item format','action')]:[]), ...fields];
-        if (e.page === 'layout')
-            return d.instances.length ? [fields[0]!, row('row-alignment', 'Align explicit main rows', 'Enter', 'Layout', 'action'), ...fields.slice(1)] : fields;
-        const result: Row[] = [
-            row('colors', 'Use colors', d.use_colors ? 'on' : 'off', 'Appearance', 'boolean'),
-            row('palette', 'Palette', d.palette, 'Appearance', 'choice'),
-            row('directory-style', 'Directory style', d.directory_style, 'Appearance', 'choice'),
-            row('separator-style', 'Separator style', d.separator_style, 'Appearance', 'choice'),
-            row('padding', 'Padding', e.buffers.padding, SHARED_HOST_SETTINGS_GROUP, 'integer'),
-            row('refresh_interval', 'Refresh interval', e.buffers.refresh_interval, SHARED_HOST_SETTINGS_GROUP, 'integer'),
-            row('vim-indicator', 'Built-in Vim indicator', h.hide_vim_mode_indicator ? 'hide' : 'show', SHARED_HOST_SETTINGS_GROUP, 'boolean'),
-            row('scope-labels', 'Scope labels', d.scope_labels, 'Appearance', 'choice'),
-            row('custom-subagent-rows', 'Custom subagent rows', d.subagents.enabled ? 'on' : 'off', 'Refresh / behavior', 'boolean'),
-            ...fields,
-            row('preview-scenario','Sample scenario',e.previewScenario,'Preview','choice'),row('preview-width','Preview width',e.previewWidth,'Preview','choice'),
-            row('preset-select', 'Preset', e.preset, 'Presets / portable files', 'choice'),
-            ...['change-history','reuse-groups','diagnose-file','component-groups', 'sources', 'profiles', 'quick-setup', 'preset-apply', 'import-file', 'export-file'].map(key => row(key, key, '', 'Presets / portable files', 'action')),
-            ...['task-details','package-management'].map(key=>row(key,key,'','Inspection','action')),
-            row('ui-language', 'UI language', LANGUAGE_NAMES[this.language], 'Interface', 'choice'),
-            row('keyboard-shortcuts', t('shortcuts.title', this.language), '', 'Interface', 'action'),
-        ];
-        return result.sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group));
+        if (e.detail) {
+            const icon = fields.findIndex(field => field.key === 'item:icon');
+            const picker: Row[] = icon >= 0 && iconPickerAvailable(e)
+                ? [...fields.slice(0, icon), { ...row(CHOOSE_ICON, 'Choose icon', '', 'Item format', 'action'), labelKey: 'icons.choose' }, ...fields.slice(icon)]
+                : fields;
+            return [...(!e.adding ? [row('item-explain','Configuration and sample explanation','','Item format','action')] : []), row('item-guidance', 'Sources and requirements', '', 'Item format', 'action'),...(!e.adding?[row('diagnose-file','Diagnose input file','','Item format','action'),row('reuse-style','Copy / paste visual style','','Item format','action')]:[]), ...picker];
+        }
+        return e.draft.display.instances.length ? [fields[0]!, row('row-alignment', 'Align explicit main rows', 'Enter', 'Layout', 'action'), ...fields.slice(1)] : fields;
     }
     selectedRow(): Row { const rows = this.rows(); return rows.find(row => row.key === this.editor.setting) ?? rows[0]!; }
-    ensureVisible(height: number): void {
+    ensureSelection(): void {
         const e = this.editor;
         if (e.picker?.instances) return;
-        const slot = this.form ? e.detail ? 'detail' : e.page : this.listScrollKey;
         if (this.form) {
-            const rows = this.rows(), index = Math.max(0, rows.findIndex(row => row.key === e.setting));
-            e.setting = rows[index]?.key ?? '';
-            this.scroll[slot] = formWindow(rows, index, this.scroll[slot] ?? 0, height).start;
+            e.setting = this.selectedRow()?.key ?? '';
             if (!e.detail) this.pageSettings[e.page] = e.setting;
-        }
-        else {
-            const ids: string[] = e.visible(this.scope).map(row => row.id);
-            const index = Math.max(0, ids.indexOf(e.listContext(this.scope).selected));
-            e.selectItem(this.scope, ids[index] ?? '');
-            const start = this.scroll[slot] ?? 0;
-            this.scroll[slot] = Math.max(0, Math.min(start, index, Math.max(0, ids.length - height)));
-            if (index >= this.scroll[slot]! + height)
-                this.scroll[slot] = index - height + 1;
+        } else {
+            const { selected } = e.listContext(this.scope);
+            const items = e.visible(this.scope);
+            if (!items.some(item => item.id === selected)) e.selectItem(this.scope, items[0]?.id ?? '');
         }
     }
     search(value: string): void {
@@ -177,9 +155,6 @@ export class State {
             case 'ui-language':
                 this.pendingLanguage = cycle(LANGUAGES, this.language);
                 return 'language';
-            case 'preset-select':
-                e.preset = cycle(e.description.presets.map(p => p.id), e.preset);
-                break;
             case 'colors':
                 d.use_colors = !d.use_colors;
                 break;
@@ -229,14 +204,24 @@ export class State {
         else
             this.notice(e.fieldErrorMessages[field] ?? e.fieldErrors[field] ?? '');
     }
+    private openQuick(): void {
+        const e = this.editor;
+        if (!e.acceptNumeric()) return;
+        e.quick = openEditorQuick(e);
+        this.notice('');
+    }
     key(event: Key, columns = 80, rows = 24): Effect {
-        const e = this.editor, k = event.key, ctrl = event.ctrl === true, cancel = !event.paste && !event.text && !event.meta && (k === 'escape' || (ctrl && k === 'g'));
-        const size = dimensions(columns, rows), height = this.form ? size.formHeight : size.listHeight;
-        if (isDraftHistoryNotice(this.localized.message)) this.notice('');
-        if (ctrl && k === 'c' && !event.paste && !event.text && !event.meta && !e.shortcuts.panel?.capture)
+        const e = this.editor, k = event.key, ctrl = event.ctrl === true;
+        const unsupported = isUnsupportedShortcut(event);
+        if (unsupported && !e.shortcuts.panel) return null;
+        const command = !unsupported && !event.paste && !event.text && !event.overflow;
+        const cancel = command && (ctrl ? k === 'g' : k === 'escape');
+        const size = dimensions(columns, rows, Boolean(e.quick));
+        if (!unsupported && isDraftHistoryNotice(this.localized.message)) this.notice('');
+        if (command && ctrl && k === 'c' && !e.shortcuts.panel?.capture)
             return 'interrupt';
         if (this.exitChoice !== null) {
-            if (event.paste || event.text || event.meta || event.overflow) return null;
+            if (!command) return null;
             if (cancel) this.exitChoice = null;
             else if (!ctrl && k === 'up') this.exitChoice = 'keep';
             else if (!ctrl && k === 'down') this.exitChoice = 'discard';
@@ -247,11 +232,10 @@ export class State {
             }
             return null;
         }
-        if (e.saveState === 'unknown' && ctrl && k.toLowerCase() === 'k' &&
-            !event.text && !event.paste && !event.meta && !event.overflow) return 'reconcile';
+        if (e.saveState === 'unknown' && command && ctrl && k.toLowerCase() === 'k') return 'reconcile';
         if (e.saveState === 'pending') return null;
         if (!size.available && !cancel && !(e.shortcuts.panel && shortcutPanelFits(columns, rows))) return null;
-        if (event.overflow && !e.diagnosis?.input) { this.notice(text('input.overflow')); return null; }
+        if (event.overflow && !e.diagnosis?.input && !e.taskViewer) { this.notice(text('input.overflow')); return null; }
         if (e.shortcuts.panel) {
             const viewport = canvasSize(columns, rows);
             return e.shortcuts.key(event, this.language, viewport.columns, viewport.rows, event.shift);
@@ -268,6 +252,7 @@ export class State {
         if (!this.input && openItemInspection(e, event)) return null;
         if (e.changeReview) {
             const result = changesKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
+            if (!e.changeReview) this.ensureSelection();
             if (result === 'adopted' || result === 'target-changed') { this.notice(''); return null; }
             return result;
         }
@@ -280,9 +265,14 @@ export class State {
         }
         if (e.packageLocked) { this.notice(text('package.ui.editor_locked')); return cancel ? this.requestExit() : null; }
         if (e.taskViewer) {
-            if (!e.taskViewer.input && usesReportRows(event))
-                externalTaskRows(e.taskViewer, size.report.innerWidth, size.report.innerHeight - 1);
-            const effect = taskViewerKey(e.taskViewer, event, e.shortcuts);
+            const view = e.taskViewer;
+            if (taskHelpKey(view, event)) return null;
+            const confirmingIdentity = view.input === 'session' || view.input === 'prompt';
+            if (!view.input && usesReportRows(event))
+                externalTaskRows(view, size.report.innerWidth, size.report.innerHeight - 1);
+            const effect = taskViewerKey(view, event, e.shortcuts);
+            if (effect === 'read' && confirmingIdentity)
+                this.lastTaskIdentity = { session: view.session, prompt: view.prompt };
             if (effect === 'close') e.taskViewer = null;
             return effect === 'read' ? 'tasks' : null;
         }
@@ -290,6 +280,15 @@ export class State {
         if (e.colors) {
             const message = colorsKey(e, event, this.language, body.innerWidth, body.innerHeight - 1, this.preview);
             if (message) this.notice(message);
+            return null;
+        }
+        if (e.iconPicker) {
+            const effect = iconPickerKey(e, event, body.innerHeight - 1, this.preview);
+            if (effect === 'custom') {
+                e.setting = 'item:icon';
+                const field = this.selectedRow();
+                this.input = { kind: 'field', key: field.key, buffer: field.value, original: field.value };
+            } else if (effect) this.notice(effect);
             return null;
         }
         if (e.alignmentManager) return alignmentsKey(e, event, this.language, body.innerWidth, body.innerHeight - 1);
@@ -300,12 +299,16 @@ export class State {
         const context = e.quick ? 'quick' : e.review ? reviewShortcutContext(e.review) : this.shortcutContext;
         const action = this.input ? null : e.shortcuts.action(context, event);
         if ((e.inDraftView || e.quick || e.review) && applyPreviewShortcut(e, action, this.preview)) return null;
+        const pickerHistory = context === 'picker' && e.guidanceScroll === null && !e.explanation;
+        if ((e.inDraftView || pickerHistory) && (action === 'undo' || action === 'redo')) {
+            if (e.saveState === 'idle') {
+                this.notice(stepDraftHistory(e, action === 'redo'));
+                this.ensureSelection();
+            }
+            return null;
+        }
         if (e.inDraftView) {
             if (action === 'history') { openChanges(e); return null; }
-            if (action === 'undo' || action === 'redo') {
-                if (e.saveState === 'idle') this.notice(stepDraftHistory(e, action === 'redo'));
-                return null;
-            }
             if (action === 'diagnose') { openDiagnosis(e); return null; }
             if (action === 'groups') { openGroups(e); return null; }
             if (action === 'sources') { openSources(e); return 'sources'; }
@@ -323,21 +326,21 @@ export class State {
         if (e.quick) {
             const quick = e.quick;
             const generation = e.mutationGeneration;
-            const effect = controlQuick(e, cancel ? 'cancel' : ctrl || event.meta ? '' : k, {
-                language: this.language, width: size.content.innerWidth, height: size.content.innerHeight - 1,
-                sharedProjects: e.baseline.configuration?.shared_projects,
+            const effect = controlQuick(e, cancel ? 'cancel' : ctrl || event.meta ? '' : k.toLowerCase(), {
+                language: this.language, width: size.content.innerWidth, height: size.content.innerHeight,
+                ...quickContext(e, this.language, 'terminal'),
             });
             if (effect === 'accepted') {
-                this.notice(presetDraftResult(e, text('quick.purpose.' + quick.preset), e.mutationGeneration !== generation,
+                this.notice(presetDraftResult(e, text('presets.' + quick.preset), e.mutationGeneration !== generation,
                     e.shortcuts.hint(this.shortcutContext, 'save')));
                 return null;
             }
-            if (!e.quick || effect === 'transfer') this.notice('');
+            if (!e.quick) this.notice('');
             return effect;
         }
         if (e.saveState === 'unknown') return null;
         if (action === 'quick-setup' && e.inDraftView) {
-            if (e.acceptNumeric()) { e.quick = openQuick(e.draft); this.notice(''); }
+            this.openQuick();
             return null;
         }
         if (e.review) {
@@ -383,16 +386,17 @@ export class State {
                 return null;
             }
             if (input.kind === 'category') {
-                const categories = e.categories(this.scope), index = categories.indexOf(input.selected);
+                if (ctrl || event.meta) return null;
+                const categories = e.categories(this.scope);
                 if (k === 'return') {
                     e.chooseCategory(this.scope, input.selected);
                     this.input = null;
+                } else {
+                    input.selected = listSelection(categories, input.selected, size.categoryHeight, k === 'left' ? 'up' : k === 'right' ? 'down' : k);
                 }
-                else if (['up', 'left', 'down', 'right', 'home', 'pageup', 'end', 'pagedown'].includes(k))
-                    input.selected = categories[k === 'home' || k === 'pageup' ? 0 : k === 'end' || k === 'pagedown' ? categories.length - 1 : Math.max(0, Math.min(categories.length - 1, index + (k === 'up' || k === 'left' ? -1 : 1)))]!;
             }
             else {
-                if (!event.paste && !event.text && k === 'return') {
+                if (command && !ctrl && k === 'return') {
                     if (input.kind === 'search') this.input = null;
                     else if (input.kind === 'numeric') {
                         if (e.acceptNumeric(input.field)) { this.input = null; this.notice(''); }
@@ -421,17 +425,18 @@ export class State {
                     }
                 }
             }
-            this.ensureVisible(height);
+            this.ensureSelection();
             return null;
         }
-        if (cancel && k === 'g' && e.detail) {
+        if (cancel && e.detail) {
             e.detail = null;
+            this.ensureSelection();
             return null;
         }
         if (!this.form) {
             if (e.adding && cancel) {
                 e.closePicker();
-                this.ensureVisible(height);
+                this.ensureSelection();
                 return null;
             }
             if (e.adding && (k === 'return' || k === ' ')) {
@@ -442,25 +447,24 @@ export class State {
             if (instancePicker) {
                 if (!ctrl && !event.meta && listNavigationKeys.has(k)) {
                     const ids = e.pickerInstances(this.scope).map(item => item.id);
-                    e.selectPickerInstance(this.scope, pickerInstanceSelection(ids, instancePicker.selectedId, height, k));
+                    e.selectPickerInstance(this.scope, listSelection(ids, instancePicker.selectedId, size.listHeight, k));
                 }
                 return action === 'save' ? 'save' : null;
             }
             if (cancel && k === 'g') {
                 e.clearListFilters(this.scope);
-                this.ensureVisible(height);
+                this.ensureSelection();
                 return null;
             }
             const { category, search, selected } = e.listContext(this.scope);
             if (action === 'add-item') {
                 e.openPicker(this.scope);
-                this.scroll[this.listScrollKey] = 0;
                 return null;
             }
             if (action === 'copy-item' || action === 'remove-item') {
                 if (!e.instanceAction(this.scope, action === 'copy-item' ? 'copy' : 'remove'))
                     this.notice(e.compositionError);
-                this.ensureVisible(height);
+                this.ensureSelection();
                 return null;
             }
             if (action === 'category') {
@@ -473,7 +477,6 @@ export class State {
             }
             if ((action === 'item-details' || handoff === 'item-details') && selected) {
                 e.detail = { scope: this.scope, id: selected };
-                this.scroll.detail = 0;
                 e.setting = initialItemSetting(this.rows());
                 if (e.adding)
                     e.guidanceScroll = 0;
@@ -486,7 +489,7 @@ export class State {
             const changed = action === 'toggle-item' ? e.toggle(this.scope, e.selected[this.scope]) : e.move(this.scope, action === 'move-left' ? -1 : 1);
             if (!changed && e.visible(this.scope).length)
                 this.notice(e.filtered(this.scope) && action !== 'toggle-item' ? text('catalog.search.order_disabled') : e.compositionError);
-            this.ensureVisible(height);
+            this.ensureSelection();
             return null;
         }
         if (event.meta) return null;
@@ -498,21 +501,26 @@ export class State {
             if(row.key==='change-history'){openChanges(e);return null;}
             if(row.key==='reuse-style'||row.key==='reuse-groups'){openReuse(e,row.key==='reuse-style'?'style':'groups');return null;}
             if(row.key==='package-management'){e.packages=packageManager();return 'packages';}
-            if(row.key==='task-details'){e.taskViewer=taskViewer('',null,this.language);return null;}
+            if (row.key === 'task-details') {
+                const view = taskViewer('', null, this.language);
+                if (this.lastTaskIdentity) {
+                    view.sessionInput = textInput(this.lastTaskIdentity.session);
+                    view.promptInput = textInput(this.lastTaskIdentity.prompt ?? '');
+                }
+                e.taskViewer = view;
+                return null;
+            }
             if(row.key==='diagnose-file'){openDiagnosis(e);return null;}
             if(openColors(e,row.key))return null;
+            if (row.key === CHOOSE_ICON) { if (openIconPicker(e)) this.notice(''); return null; }
             if (row.key === 'row-alignment') { openAlignments(e); return null; }
             if (row.key === 'component-groups') { openGroups(e); return null; }
             if (row.key === 'sources') { openSources(e); return 'sources'; }
             if (row.key === 'profiles') { if (e.acceptNumeric()) { openProfiles(e); return 'profiles'; } }
-            else if (row.key === 'quick-setup') { if (e.acceptNumeric()) { e.quick=openQuick(e.draft); this.notice(''); } }
+            else if (row.key === 'quick-setup') this.openQuick();
             else if (row.key === 'item-explain' && e.detail) { e.explanation=openExplanation(e.detail.scope,e.detail.id); return 'explain'; }
             else if (row.key === 'item-guidance')
                 e.guidanceScroll = 0;
-            else if (row.key === 'preset-apply') {
-                e.pendingTransfer = 'preset';
-                return 'transfer';
-            }
             else if (row.key === 'import-file' || row.key === 'export-file')
                 this.input = { kind: 'path', key: row.key, buffer: e.transferPaths[row.key === 'import-file' ? 'import' : 'export'] };
             else if (row.kind === 'integer' || row.kind === 'text')
@@ -534,19 +542,16 @@ export class State {
             e.detail = null;
             e.setting = this.pageSettings[e.page] ?? e.setting;
         }
-        else if (['up', 'down', 'home', 'end', 'pageup', 'pagedown'].includes(k)) {
-            this.ensureVisible(height);
-            const ids = this.form ? this.rows().map(row => row.key) : e.visible(this.scope).map(row => row.id);
-            let index = Math.max(0, ids.indexOf(this.form ? e.setting : e.listContext(this.scope).selected));
-            if (this.form && (k === 'pageup' || k === 'pagedown'))
-                index = formPageIndex(this.rows(), index, this.scroll[e.detail ? 'detail' : e.page] ?? 0, height, k === 'pageup' ? -1 : 1);
-            else
-                index = k === 'home' ? 0 : k === 'end' ? ids.length - 1 : index + (k === 'up' || k === 'pageup' ? -1 : 1) * (k === 'pageup' || k === 'pagedown' ? height : 1);
-            const next = ids[Math.max(0, Math.min(ids.length - 1, index))] ?? '';
-            if (this.form)
-                e.setting = next;
-            else
-                e.selectItem(this.scope, next);
+        else if (listNavigationKeys.has(k)) {
+            if (this.form) {
+                const fields = this.rows();
+                e.setting = k === 'pageup' || k === 'pagedown'
+                    ? formSelection(fields, e.setting, size.formHeight, k === 'pageup' ? -1 : 1)
+                    : listSelection(fields.map(row => row.key), e.setting, size.formHeight, k);
+            } else {
+                const ids = e.visible(this.scope).map(item => item.id);
+                e.selectItem(this.scope, listSelection(ids, e.listContext(this.scope).selected, size.listHeight, k));
+            }
         }
         else if (k === 'left' || k === 'right' || k === ' ') {
             if (this.form) {
@@ -567,7 +572,7 @@ export class State {
             if (/^\d$/u.test(k) && (row.key === 'padding' || row.key === 'refresh_interval'))
                 this.numeric(row.key, k);
         }
-        this.ensureVisible(this.form ? size.formHeight : size.listHeight);
+        this.ensureSelection();
         return null;
     }
 }

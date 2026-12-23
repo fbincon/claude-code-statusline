@@ -29,11 +29,12 @@
 
 执行 `claude-statusline ui --config-dir PATH`（Windows npm 入口使用 `claude-statusline.cmd`）。单进程从 stdin 读取一个 UTF-8 JSON 对象直到 EOF，stdout 只输出一个 JSON 响应及换行；意外故障诊断写 stderr。成功退出码为 0，拒绝请求为 2。
 
+<!-- docs-example: editor-read -->
 ```json
-{"protocol_version":33,"operation":"read","payload":{}}
+{"protocol_version":35,"operation":"read","payload":{}}
 ```
 
-成功响应为 `{"protocol_version":33,"result":{...}}`；失败为 `{"protocol_version":33,"error":{"code":"...","message":"...","localization":null}}`。校验封装和 payload 字段，拒绝重复 JSON 键、非有限常量、错误版本/类型、未知操作及非法草稿。
+响应带有相同的协议版本，以及 `result` 或 `error`。错误包含 `code`、`message` 和 `localization`。后端校验请求封装和 payload 字段，拒绝重复 JSON 键、非有限常量、错误版本或类型、未知操作及非法草稿。
 
 ## 操作清单
 
@@ -78,29 +79,29 @@
 
 ## 配置数据模型
 
-`draft` 仅包含 `display`（有效 schema v17 显示配置）和 `host`（`padding`、`refresh_interval`、`hide_vim_mode_indicator`），每个字段均为必填。JSON 宿主布尔/数值严格校验：padding 为 0–32 的整数，refresh 为 1–3600 的整数或 `"event"`；拒绝 `"off"` 等字符串及小数。读取兼容显示 v1–v16 文件时只在内存中规范化，不迁移原文件；预览也接受完整的 v1 显示对象。apply 必须使用 read 返回的完整 schema v17 草稿，避免旧输入静默覆盖新设置。预览宽度为 2–10000 的整数。
+`draft` 仅包含 `display` 和 `host`（`padding`、`refresh_interval`、`hide_vim_mode_indicator`），所有字段均为必填。内边距支持 0–32 的整数，刷新间隔支持 1–3600 的整数或 `"event"`，`hide_vim_mode_indicator` 为布尔值。读取受支持的显示文件时在内存中规范化，保留原始字节。预览也接受完整的 v1 显示对象。`apply` 要求使用 `read` 返回的完整当前草稿，避免旧输入覆盖较新的设置。预览宽度为 2–10000 的整数。
 
 ### 结构化格式
 
-协议 v33 返回完整 schema v17 草稿。`formatting` 包含共享格式与阈值，实例的 `options` 包含分作用域覆盖、标签／图标、优先级和最大列宽，`layout` 包含自动／显式行。子代理草稿另含显示条件、隐藏完成行、行数与任务宽度限制。`describe.formatting_options` 与生成前端常量来自同一 core 定义。缺失当前必需字段和旧协议均拒绝，并提示重装匹配资源。Client／TUI 完整保存通过原有 revision 检查和事务保留新增字段。
+`formatting` 包含共享格式与阈值。每个 `instances` 条目记录作用域内的覆盖、标签、图标、优先级和最大列宽。`layout` 包含自动或显式行。子代理草稿另含显示条件、隐藏完成行、行数与任务宽度限制。`describe.formatting_options` 和生成前端常量采用同一 Core 定义。后端拒绝旧编辑器协议和字段不完整的当前草稿。协议不匹配时重新安装配套的前后端资源。
 
 ### 实例身份与草稿
 
-显示 schema 17 使用有序 `instances`，不采用旧 wire 的 `items`／`item_options` 投影。每项包含 `id`、`type_id`、`enabled`、`options`、`text` 及可选本机 `source` 引用；ID 在作用域内唯一，新增／复制生成新 ID。布局引用所有实例（含禁用项），每行至多一个 spacer。配置目录保留类型定义；编辑器实例行从类型取得元数据。可移植外层仍为 v1，运行协议仍为 v3。完整规则见[组件组合](../COMPOSITION.zh-CN.md)。
+显示草稿保存有序的 `instances`。每项包含 `id`、`type_id`、`enabled`、`options`、`text` 及可选的本机 `source` 引用。ID 在作用域内唯一，新增或复制时分配新 ID。布局引用所有实例（含禁用项），每行至多一个弹性留白。编辑器实例行从目录的类型定义取得元数据。完整规则见[组件组合](../COMPOSITION.zh-CN.md)。
 
-读取 v1–v7 时按 canonical 类型 ID 确定性映射，保留禁用项自定义值。审阅差异按实例 ID 区分新增、删除、启用、禁用、重新排序及选项／文本变更。保存完整 schema 17 草稿时不经过旧类型选择投影。
+读取 v1–v7 时，按规范类型 ID 映射历史 `items` 和 `item_options`，保留禁用项的覆盖值。导入审阅按实例 ID 比较新增、删除、启用状态、保留项顺序、选项和文本。`apply` 从当前草稿直接保存实例列表。
 
-TS 配置服务沿用安装锁、显示 schema 17、UI protocol 33、语义修订版本 1 与独立偏好文件。保存在锁内重读并验证所有权／修订，无变化时不备份。JSON／UTF-8 诊断与数字形式对象键的顺序按 Python 3.14.4 对照；两个编辑器使用生产预览流水线；显式安装记录选定 Node／JS 绑定，普通协议读取不改写绑定。
+配置服务使用安装锁、语义修订版本 1 和独立偏好文件。JSON／UTF-8 诊断与整数形式对象键的顺序按 Python 3.14.4 对照。两个编辑器使用生产渲染流程预览。显式安装记录选定的 Node／JS 绑定，编辑器协议读取保留原有绑定。
 
 ### 状态栏语言
 
-显示 schema v17 包含必需的 `statusline_language`（`en` / `zh-CN` / `zh-TW` / `zh-HK` / `ja` / `ko` / `es` / `fr` / `de` / `pt-BR` / `ru` / `id`）。读取或导入 v1–v5 时补为英文；读取不改写文件，显式保存先备份再迁移。配置协议 v33 要求完整当前草稿，语言参与 revision、预览和可移植导出。UI 偏好 schema v1 与运行协议 v3 独立。预设保留语言，显示 reset 恢复英文；`config apply --statusline-language` 可选，省略时保留当前值。
+当前草稿要求提供 `statusline_language`，支持 `en`、`zh-CN`、`zh-TW`、`zh-HK`、`ja`、`ko`、`es`、`fr`、`de`、`pt-BR`、`ru` 和 `id`。读取或导入 v1–v5 时补为英文。语言参与修订计算、预览和便携导出。预设保留语言，重置显示时恢复英文，省略 `config apply --statusline-language` 时保留当前值。
 
 <a id="phase-5-指标迁移"></a>
 
 ### 分支基准与运行兼容
 
-显示 schema v17 保留可空 `metrics.branch_diff_base_ref`；配置协议 v33 在两个编辑器、冲突、预览和便携文件中保留它。兼容显示 v1–v16 读取不写盘，真实保存才备份迁移；独立运行协议为 v3，兼容接收 v1/v2 观测。已提交分支差异和已结束代理时长冻结见[指标定义](../DISPLAY_ITEMS.zh-CN.md)。
+完整草稿在两个编辑器、冲突审阅、预览和便携文件中保留可空的 `metrics.branch_diff_base_ref`。运行协议 v3 继续支持 v1 和 v2 的观测与读取。v1 响应的执行覆盖范围为未知。已提交分支差异和已结束代理时长冻结见[指标定义](../DISPLAY_ITEMS.zh-CN.md)。
 
 <a id="revision-与前端生成"></a>
 
@@ -114,7 +115,7 @@ apply 在取得共享安装锁之前校验完整草稿和 64 位小写十六进�
 
 显式设置的 renderer 绝对路径必须与选定后端匹配；保留 Windows 和旧安装使用的规范 PATH 命令兼容性，解析后的命令身份参与 revision。通过绑定的 console-script 路径调用 JSON 接口时，使用该入口的身份，即使 PATH 中存在另一安装。拒绝外部主或子代理 renderer，包括其他目录下的同名可执行文件和非 command 类型设置；允许子代理 renderer 尚未安装。apply 只编辑显示选择和本工具主 renderer 的宿主选项，不安装 renderer、不接管外部归属。
 
-无关设置从最新锁内快照合并；写入失败恢复两个文件的原始内容，并报告回滚失败。首次保存可能创建缺失的显示文件或将旧 schema 迁移至 v17；持久化配置已经相同时，使用返回的草稿/revision 重复保存不写文件、不创建备份。事务实际改变文件时才返回 `backup_dir`，无需调用模型。
+服务从最新的锁内快照合并无关设置。写入失败会恢复两个文件的原始内容，并报告回滚失败。首次保存可能创建显示文件，也可能按[存储规则](#显示配置存储与降级)写入合适的格式。持久化文件已经相同时，用返回的草稿和修订值重复保存不会写入或备份。事务改变文件时才返回 `backup_dir`。保存无需调用模型。
 
 `read` 与 `apply` 还接受可选 `target`：`{kind:"user"}`、`{kind:"profile",id}` 或 `{kind:"project",path}`。定向读取使用有界只读快照，并返回 `configuration` 选择信息；修订覆盖集合、目标、解析出的绑定及基础配置。写入在原有锁内重读，并保留渲染器归属检查。未指定目标的请求沿用原契约。两个编辑器默认打开当前项目，在草稿期间固定编辑目标。详见[方案与项目契约](profiles-projects-tasks.zh-CN.md)。
 
@@ -149,17 +150,19 @@ apply 在取得共享安装锁之前校验完整草稿和 64 位小写十六进�
 
 `read_ui_preferences` 接受 `{}`，返回 `schema_version:1`、`ui_language`（注册表中的受支持代码）及 `warning`（`null` 或语义消息）。缺失／无效读取回退英文，不修复文件字节。`set_ui_language` 仅接受包含支持代码的 `{ui_language}`，使用现有锁、备份和原子写入保存，返回相同形状及空 warning。未来偏好 schema 拒绝覆盖。这两个操作不改变显示／宿主草稿、revision 或接入。
 
-`read_editor_shortcuts` 接受 `{}`，返回 `{schema_version,bindings,revision,warning}`。`bindings` 只包含可用的改绑项。已确认的读取返回原始偏好文件的 SHA-256，文件缺失时修订为 `null`。无效偏好回退到预设并返回警告。旧映射受新增保留键影响时，跳过对应绑定以及恢复预设后与其冲突的改绑。前端对同为协议 33 的旧读响应采用相同兼容规则。读取保留原文件与用于显式保存的修订。
+`read_editor_shortcuts` 接受 `{}`，返回 `{schema_version,bindings,revision,warning}`。结果中的 schema 可以是 1 或 2，`bindings` 只包含可用的改绑项。已确认的读取使用原始偏好文件的 SHA-256 作为修订，文件缺失时修订为 `null`。无效偏好回退到预设并返回警告。兼容读取 schema 1 时，可跳过不可用的改绑及与恢复后的预设冲突的改绑。偏好缺失及回退结果使用 schema 1。前端校验匹配协议的响应时应用相同的兼容规则。读取保留原文件与显式清理保存所需的修订。
 
 快捷键读取使用既有安装锁的只读方式。读取不会创建锁。正在写入或事务无法核实时，读取返回 `shortcuts.read-failed`、空映射和空修订。已打开的面板保留上一次确认的绑定和暂存修改，直到读到可确认的结果。
 
-`set_editor_shortcuts` 接受 `{bindings,expected_revision}`。前后端使用同一场景表对两种编辑器校验按键和冲突。Claude 保留的组合键仅可分配给外部编辑器专属动作。锁内重读修订，并通过既有事务备份及原子发布修改。显式保存带兼容警告的映射也会替换原文件内容。空映射恢复预设并移除文件。修订不符时返回 `configuration_conflict`。未知保存结果通过只读回读核对。快捷键独立于显示草稿、界面语言和 Profile。[文件与版本](../reference/cli.zh-CN.md#editor-shortcut-preferences)
+`set_editor_shortcuts` 接受 `{bindings,expected_revision}`，返回与读取相同的结果字段。顶层动作绑定由两端共享。`terminal` 或 `native` 下的动作绑定在对应编辑器覆盖共享键，显式 `null` 使用该端预设。前后端根据同一场景表校验各端的生效键和冲突。Claude 保留的组合键仅可用作外部编辑器的生效键。
+
+后端在配置锁内重读修订、选择所需的文件 schema，再通过既有备份和文件事务发布。显式保存带兼容警告的映射也会替换原文件内容。空映射恢复预设并移除文件。修订不符时返回 `configuration_conflict`。未知保存结果通过只读回读核对。快捷键独立于显示草稿、界面语言和 Profile。[文件与版本](../reference/cli.zh-CN.md#editor-shortcut-preferences)
 
 ### 方案、项目与任务
 
 `profiles_apply.action` 支持 `save`、`rename`、`delete`、`activate`、`bind`、`unbind`。覆盖需显式 `overwrite:true`；被引用方案不可删除；保存与 `bind_path` 属于同一事务。`activate` 将显示快照复制为独立默认配置，方案不含宿主及运行偏好。编辑器中的启用操作则先加载默认目标草稿，等待普通保存。任务详情要求明确会话，不采集或修复，也不声称跨文件快照原子一致。
 
-`task_details` 保持版本 1 响应及显式会话／任务语义。外部编辑器和 `task view` 使用此操作跟踪当前可见的报告。手动读取时另请求 `read_ui_preferences`。读取失败后保留上次报告及其读取时间。搜索、过滤、树展开、证据显示和行锚点只属于当前视图。原生窗格按需请求任务详情。
+`task_details` 保持版本 1 响应及显式会话／任务语义。两种编辑器和 `task view` 都使用此操作跟踪当前可见的报告。手动读取时另请求 `read_ui_preferences`。读取失败后保留上次报告及其读取时间。搜索、过滤、树展开、证据显示和行锚点只属于当前视图。
 
 ### 配置与示例解释协议
 
@@ -167,7 +170,7 @@ apply 在取得共享安装锁之前校验完整草稿和 64 位小写十六进�
 
 `reasons.origin` 区分草稿配置、本地配置、已知宿主能力和未知证据。安装归属和运行偏好读取失败时返回未知；正常读取缺失的偏好使用既有默认关闭语义。`explain` 不获取安装锁、不创建目录或修复文件，不读取转录、任务/用量缓存或 Git。既有 `read` 仍使用安装锁保护快照，可能创建锁目录；`preview` 继续完全不读取配置或检测宿主。
 
-`describe.presets` 包含 `purpose_key`、`requirements_key` 和 `example`；共享展示顺序保留原四种用途及两个示例，再列八套完整方案，预设 ID 和展开语义保持兼容。协议 33 要求匹配的前后端资源；显示 schema 17、运行协议 3、portable 1 和 UI preferences 1 独立保持兼容。
+`describe.presets` 包含 `purpose_key`、`requirements_key` 和 `example`。注册顺序与编辑器的分组浏览顺序相互独立。编辑器通过 `preset` 获取高亮项的候选，再交给 `preview` 生成样例。前端资源须与当前编辑器协议匹配。
 
 `read` 使用现有安装锁获取一致快照，可能创建运行锁目录；`describe` 不创建配置文件。`preview` 不读取设置、检测宿主、采集 Git/transcript 或写缓存/锁，只使用生产格式和布局及固定样例。尚未观察到的数据不是零。每个 span 包含 `text`、`bold`、`foreground`、`background`，两个颜色通道分别为 `null`、`{"kind":"rgb","value":"#rrggbb"}` 或 `{"kind":"ansi","value":0..255}`，没有原始 ANSI 转义。返回主行和子代理行；空选择和关闭子代理显示仍返回空行列表。
 
@@ -177,13 +180,21 @@ apply 在取得共享安装锁之前校验完整草稿和 64 位小写十六进�
 
 ### 外观契约
 
-schema 17 保存[外观说明](../APPEARANCE.zh-CN.md)中的字段。core 的 `ItemOptions` 与作用域规则表是规范定义，生成默认值、类型和共享验证样例供原生编辑器使用。CLI 与两端表单拒绝不适用的规则。生产和固定预览复用条件、样式和色块组合，观测及采集保持分离；portable v1 与 runtime v3 不变。
+`ItemOptions` 与作用域可见性表定义[外观指南](../APPEARANCE.zh-CN.md)中的字段。Native 编辑器使用生成的默认值、类型和共享验证样例。CLI 与两个编辑器拒绝不适用的作用域规则。生产渲染和固定预览使用相同的条件、样式及色块组合规则，观测来源各自独立。
 
-协议 v33 保留独立背景通道。空前景／背景分别恢复终端或预览底色的默认值。完整字符簇的样式和裁切遵循[渲染契约](rendering.zh-CN.md)。显示 schema v17、便携格式 v1、界面偏好 v1、运行协议 v3 独立演进；切换预览底色不迁移显示文件。
+传输使用独立的前景和背景通道。相应值为 `null` 时，使用终端或预览表面的默认值。渲染按完整字素簇应用样式和裁剪。切换预览底色保留磁盘上的显示文件。见[渲染契约](rendering.zh-CN.md)。
 
 样例及诊断行可包含 `style_reasons:[{code,owner_id}]`。原因码为 `colors_disabled`、`background_gradient_requires_powerline`、`group_background_owned`、`threshold_warning`、`threshold_critical`、`color_quantized`、`contrast_protected`，适用时携带主实例身份。原因来自生产渲染，与缺少观测证据独立。原生展示分别检查 props、Pane 和 Client 树，只传输报告／选择器的可见内容。
 
 样式原因还包括 `adaptive_label_shortened`、`adaptive_bar_shortened`、`adaptive_numeric`、`row_background_gradient`、`row_gradient_overridden`。它们反映最终拟合与绘制，不改变观测的可用性。
+
+<a id="icon-presets"></a>
+
+### 组件图标契约
+
+`formatting.icons` 选择全局风格。支持逐项格式的实例可以通过 `options.formatting.icons` 覆盖风格。`options.icon` 为 `null` 时使用实例的有效风格，空字符串隐藏该实例的图标，非空文本保存固定图标。候选选择和手动输入保存相同的原始字符，因此切换继承风格为 `ascii` 或 `off` 时，个人图标仍会保留。
+
+`featured`、`rich` 和 `compact` 按作用域和类型选择图标，在终端列宽内为已有内容加入继承的装饰。继承的生命周期符号属于用于拟合的正文。显式图标覆盖仍可主动替换或隐藏组件原来的状态符号。来源失败标记独立于图标覆盖。见[组件图标拟合](rendering.zh-CN.md#component-icons)和[显示配置存储](#显示配置存储与降级)。
 
 ### 图形指标契约
 
@@ -223,7 +234,7 @@ schema 17 保存[外观说明](../APPEARANCE.zh-CN.md)中的字段。core 的 `I
 两个编辑器显示可展开分区和候选样例预览。Enter 展开详情，方向键选择分区，Page Up/Down 滚动，Tab 切换预览范围。
 A 将内存候选接受到草稿；取消保留原草稿。接受不重新读取文件，也不改变打开时的 revision；保存仍是独立的冲突检查事务。
 界面偏好、独立宿主偏好及采集开关不属于便携文件。分区选择保留明确的全局白名单及完整主区／子代理区；当前协议还通过 `review_reuse` 提供经审阅的视觉样式与整组复用，见[草稿复用](../DRAFT_HISTORY.zh-CN.md)。未选状态及本地来源绑定保留，参见[选择性导入](#选择性导入契约)。
-原有 `import` 操作继续供匹配协议的客户端使用。协议 v33 与显示 schema v17 独立演进；前后端资源需匹配重装。
+原有 `import` 操作继续供匹配协议的客户端使用。编辑器协议变更后需重新安装配套的前后端资源。
 
 `preset` 接收 `{draft,preset}`，返回共享 core 展开的 `{draft}`；`import` 接收 `{draft,path,selection?}`，返回验证后的 `{draft}`，不保存，仅显示文件从当前草稿保留刷新选项；`export` 接收 `{draft,path,overwrite}`，写入可移植文件并返回 `{path}`。导出是独立于设置 Save 的显式文件操作。三者不改变安装或打开时 revision，随后 apply 仍使用原 revision。`describe.presets` 由 core 唯一预设定义生成。
 
@@ -233,7 +244,7 @@ A 将内存候选接受到草稿；取消保留原草稿。接受不重新读取
 
 ### 设置与完整外观契约
 
-`display.powerline` 对象使用封闭选项与兼容默认值，schema 17 和编辑器协议 33 要求匹配资源。`describe.options` 与 `editor_fields` 从共享描述生成色块控制及连续行背景。相同预设注册表包含六种原有预设和八套完整方案，最初设置交付引入其中前三套。setup 使用独立的只读检查与仅保存显示服务，不在编辑器协议新增安装操作。[实现与验收](setup-appearance.zh-CN.md)。
+`display.powerline` 对象使用固定选项与兼容默认值。`describe.options` 与 `editor_fields` 从共享描述生成色块控制及连续行背景。快速配置使用同一预设注册表，图标风格可独立于 Powerline 调整。设置向导的配置检查、保存审阅后的显示以及应用接入由独立服务处理。见[设置实现](setup-appearance.zh-CN.md)。
 
 ### 数据源协议
 
@@ -256,7 +267,7 @@ GitHub 自动刷新租约及观测身份包含实际分支和提交。每个适�
 
 包审核提供 `package_status`（`prefix: string|null`、非负整数 `offset`）、`package_review_start`（`owner`、`request`）及 `package_review_status`／`package_review_cancel`（`id`、`owner`）。request 包含 `action`（`check`、`update`、`rollback`、`recover-package`、`restore-config`）、`prefix`、`expected_revision` 和可空的 `target`、`channel`、`backup_id`、`expected_integrity`。元数据检查与已验证 dry-run 分开；配置还原返回独立文件审核，不宣称产物验证。
 
-状态返回当前后端版本、安装身份、兼容原因、未完成事务及每页最多 16 条历史记录。作业版本为 1，状态为 running／complete／failed／cancelled，临时文件与安装 journal 独立。外部编辑器使用 `package_review_status` 读取已知审核作业的进度。交接后通过该执行保留的控制入口请求 `package_execute_status`。原生窗格按需查询进度。取消按所有者核对，身份或修订变化会使审核失效。前后端资源需匹配。其他接口版本见 [CLI 参考](../reference/cli.zh-CN.md#协议与-schema-版本)。
+状态返回当前后端版本、安装身份、兼容原因、未完成事务及每页最多 16 条历史记录。作业版本为 1，状态为 running／complete／failed／cancelled，临时文件与安装 journal 独立。两种编辑器都使用 `package_review_status` 读取已知审核作业的进度。交接后通过该执行保留的控制入口请求 `package_execute_status`。取消按所有者核对，身份或修订变化会使审核失效。前后端资源需匹配。其他接口版本见 [CLI 参考](../reference/cli.zh-CN.md#协议与-schema-版本)。
 
 包执行记录独立版本为 1，持有保留控制入口。进度读取不改写记录，进程身份区分已停止与无法确认。包历史／未完成事务的 `running` 为 `true`、`false` 或 `null`（无法确认）；未知执行器保留记录，并阻止恢复／替换，直到确认退出或身份不同。清理绑定修订并保守保护。回退审核在替换前核对每个已存格式是否落在目标包的读取范围内，包括来源注册表 v4。需要恢复旧格式字节时，使用经审核的配置恢复流程。
 
@@ -265,6 +276,8 @@ GitHub 自动刷新租约及观测身份包含实际分支和提交。每个适�
 随包编译的 ESM 后端已实现全部 UI v33 操作（含预览 span）、runtime v3 及 v1/v2 observe/read 兼容操作，以及 `config`、`render`、`render-subagents`、`hook`、`slash-hook`。schema 与 stdout／stderr 分工保持兼容，UI 预览和 dry-run 不重写活动配置。直接 slash 修改调用同一加锁配置服务，并按已保存的界面语言呈现最终 block 决策。
 
 `/statusline-configure` 将 `{configDir, backend: LaunchSpec, cwd}` 传入可注入的编辑器启动器。结果涵盖 updated、already-current、cancelled、interrupted、timed-out、error；识别出的命令始终阻止模型扩展，结果文字按 Unicode 字符数限长。集成选择原生终端启动器，将私有结果租约与父进程身份、后端 argv、配置及 nonce 绑定；等待配置锁后在锁内再次检查保存许可。测试同时覆盖隔离的真实 PTY、tmux 弹窗、Windows 控制台与注入启动器。
+
+保存已提交但编辑器无法确认结果时，终端会话通过私有结果文件和启动器把未确认状态传给 Hook。不能根据退出码、超时或本地化文字推断是否已写入。启动后收不到确认也需要核对。编辑器仍打开时使用只读的保存状态检查。退出后先重新打开原目标核对，再决定是否重新保存。
 
 配置帮助及参数诊断在显示前解析界面偏好，包括显式配置目录。`--` 之后的字面值不能触发帮助或重定向存储。机器 JSON 目录及输出语言选择独立于界面语言；人类文案例外在迁移对照器中逐字段精确登记。
 
@@ -286,7 +299,7 @@ Client 编辑器首次打开时读取目录和配置，保留完整草稿及数�
 | `io_error` | 文件操作失败，检查消息及回滚诊断 |
 | `internal_error` | 意外后端故障，检查 stderr |
 
-错误保留稳定 `code` 与英文 `message`，`localization` 为 null 或 `{key,params,fallback}`；参数可以包含嵌套消息及标量值。前端校验该形状，再按当前语言渲染，外部程序详情保持原值。判断使用错误码／消息键，不使用翻译文字。`describe` 与现有机器可读目录保留英文基准元数据。生成契约、严格 TypeScript 校验及包内资源清单均使用配置协议 v33，UI 偏好 schema v1 与运行协议 v3 保持独立。
+错误保留稳定的 `code` 与英文 `message`。`localization` 为 `null` 或 `{key,params,fallback}`。参数可以包含嵌套消息对象及标量值。前端校验结构，再按当前语言呈现，并保留外部程序详情。判断使用稳定的错误码和消息键。`describe` 与机器可读目录保留英文基准元数据。
 
 见[翻译架构与贡献规则](i18n.zh-CN.md)。
 
@@ -294,9 +307,15 @@ Client 编辑器首次打开时读取目录和配置，保留完整草稿及数�
 
 ## 兼容与迁移
 
-支持的旧显示文件只在内存规范化；读取、预览和导入审阅不自动重写文件，明确保存才执行归属／修订检查、备份和原子事务。较旧 schema 不能声明之后引入的字段；当前 apply 要求 read 返回的完整 schema-17 草稿。旧来源注册表不产生新的命令或自动许可，旧任务缺失执行结果时保留未知。
+支持的旧显示文件只在内存规范化。读取、预览和导入审阅保留原始字节，显式保存才执行归属与修订检查、备份和原子事务。`apply` 要求 `read` 返回的完整当前草稿。旧来源注册表不产生新的命令或自动许可，旧任务缺失执行结果时保留未知。
 
-降级前用当前软件包恢复与目标版本兼容的备份，再交接匹配的后端与 Mod 资源；不要手改 schema 数字。包审核必须在替换前拒绝不兼容显示／来源配置。详见[版本管理](../PACKAGE_MANAGEMENT.zh-CN.md)。
+<a id="display-storage-and-downgrade"></a>
+
+### 显示配置存储与降级
+
+编辑器草稿使用当前显示格式。配置存有新图标风格时，`storageDisplay` 写入 v18。判定检查全局风格及两个作用域的每个逐项覆盖，包括禁用实例。其余配置写入 v17。个人固定图标在两种格式中均可使用。用户默认文件、每个 Profile 的显示配置以及导出的嵌套显示对象采用相同规则。读取器拒绝把新风格写成 v17 或更早的格式。
+
+包审核按目标包的读取范围检查用户默认配置与每个 Profile，包括未绑定项目的条目。切换所有新风格为兼容选项并保存，可将相应配置写回 v17。也可以恢复与目标兼容的备份。恢复使用备份的原始字节。降级使用文件原有的 schema 数字和匹配的后端与 Mod 资源。见[版本管理](../PACKAGE_MANAGEMENT.zh-CN.md)及 [CLI 版本参考](../reference/cli.zh-CN.md#协议与-schema-版本)。
 
 <a id="候选安装与恢复"></a>
 
@@ -335,6 +354,8 @@ Client 编辑器首次打开时读取目录和配置，保留完整草稿及数�
 | 31 | 17 | [十二种语言及原始验收](history/deliveries/language-expansion.zh-CN.md#final-release) |
 | 32 | 17 | [跟随当前分支的 GitHub 来源](#数据源协议) |
 | 33 | 17 | [共享快捷键偏好](#界面偏好与消息操作) |
+| 34 | 18 | [组件图标预设与自适应装饰](#icon-presets) |
+| 35 | 18 | [分编辑器快捷键覆盖](#界面偏好与消息操作) |
 
 ### v1.3.0 历史端口
 

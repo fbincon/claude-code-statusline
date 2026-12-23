@@ -61,7 +61,11 @@ export function matchText(text: string, query: string, field = '', prepared?: Re
 }
 
 type SearchField = readonly [string, string, ReturnType<typeof normalize>?];
-const fieldCache = new WeakMap<CatalogItem, {customLabel: string | null; fields: SearchField[]}>();
+type SearchFields = Pick<CatalogItem, 'scope' | 'id' | 'label' | 'description' | 'group'> & {
+  customLabel: string | null;
+  fields: SearchField[];
+};
+const fieldCache = new WeakMap<CatalogItem, SearchFields>();
 
 function preparedField(name: string, value: string): SearchField {
   return [name, value, normalize(value)];
@@ -69,7 +73,8 @@ function preparedField(name: string, value: string): SearchField {
 
 export function fields(item: CatalogItem, customLabel: string | null = null): readonly SearchField[] {
   const cached = fieldCache.get(item);
-  if (cached) {
+  if (cached && cached.scope === item.scope && cached.id === item.id && cached.label === item.label &&
+      cached.description === item.description && cached.group === item.group) {
     if (cached.customLabel !== customLabel) {
       cached.fields[1 + LANGUAGES.length] = preparedField('custom_label', customLabel ?? '');
       cached.customLabel = customLabel;
@@ -85,7 +90,10 @@ export function fields(item: CatalogItem, customLabel: string | null = null): re
     preparedField('category.id', item.group),
     ...LANGUAGES.map(code => preparedField('category.' + messageOrigin('catalog.categories.' + item.group, code), t('catalog.categories.' + item.group, code, {}, item.group))),
   ];
-  fieldCache.set(item, {customLabel, fields: result});
+  fieldCache.set(item, {
+    scope: item.scope, id: item.id, label: item.label, description: item.description, group: item.group,
+    customLabel, fields: result,
+  });
   return result;
 }
 

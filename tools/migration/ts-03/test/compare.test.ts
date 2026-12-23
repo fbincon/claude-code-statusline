@@ -1,6 +1,6 @@
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
-import { PROTOCOL_VERSION, OPERATIONS } from '@fbincon/statusline-core/contracts/ui';
-import { regionalLanguageDifference } from '../compare.js';
+import { FORMAT_CHOICES, PROTOCOL_VERSION, OPERATIONS, type PreviewResult } from '@fbincon/statusline-core/contracts/ui';
+import { iconModeDifference, regionalLanguageDifference } from '../compare.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compare } from '../compare.js';
@@ -45,6 +45,27 @@ test('frozen subagent preview admits the marked session effort at its original c
   assert(compare(before, { [caseId]: { ...frozen, value: [configured, inherited.replace('~high', 'high')] } }).length > 0);
   assert(compare(before, { [caseId]: { ...frozen, value: [configured, inherited.replace('246;226;183', '255;226;183')] } }).length > 0);
   assert(compare({ other: frozen }, { other: after[caseId] }).length > 0);
+});
+
+test('frozen editor preview admits only the classic boundaries between subagent semantic groups', () => {
+  const caseId = 'ui-preview';
+  const original = JSON.parse(readFileSync(join(fixtures, 'expected.json'), 'utf8'))[caseId] as { value: { response: { result: PreviewResult } } };
+  const updated = structuredClone(original);
+  const rows = updated.value.response.result.subagents;
+  for (const row of rows) for (const index of [3, 5, 7]) {
+    assert.equal(row[index]!.text, ' · ');
+    row[index]!.text = ' | ';
+  }
+  const differences = () => compare({ [caseId]: original }, { [caseId]: updated });
+  assert.deepEqual(differences(), []);
+  rows[0]![1]!.text = ' | ';
+  assert.deepEqual(differences(), ['ui-preview/value/response/result/subagents/0/1/text: value or type differs']);
+  rows[0]![1]!.text = ' · ';
+  rows[0]![3]!.bold = true;
+  assert.deepEqual(differences(), ['ui-preview/value/response/result/subagents/0/3/bold: value or type differs']);
+  rows[0]![3]!.bold = false;
+  rows[0]![3]!.text = ' / ';
+  assert.deepEqual(differences(), ['ui-preview/value/response/result/subagents/0/3/text: value or type differs']);
 });
 
 test('approved default-collection difference is bound to one frozen stdout and rejects other changes', () => {
@@ -116,4 +137,14 @@ test('runtime v3 changes only the fallback envelope version for malformed frozen
   assert(runtimeProtocolDifference('runtime-invalid', '/value/0/stdout', before, after));
   assert(!runtimeProtocolDifference('runtime-v2-dedup-order', '/value/0/stdout', before, after));
   assert(!runtimeProtocolDifference('runtime-invalid', '/value/0/stdout', before, after.replace('invalid', 'changed')));
+});
+
+test('icon modes extend only the exact frozen describe choice lists', () => {
+  const before = ['legacy', 'unicode', 'ascii', 'off'], after = [...FORMAT_CHOICES.icons];
+  const path = '/value/response/result/formatting_options/icons';
+  assert(iconModeDifference('ui-describe', path, before, after));
+  assert(!iconModeDifference('ui-describe', path, before, [...after, 'unknown']));
+  assert(!iconModeDifference('ui-describe', path, before.slice(1), after));
+  assert(!iconModeDifference('ui-read', path, before, after));
+  assert(!iconModeDifference('ui-describe', path.replace('/icons', '/labels'), before, after));
 });

@@ -7,7 +7,7 @@ import { safeTarget } from '../integration/paths.js';
 import { recoverFiles } from './files.js';
 import { reconcile, trackedHost } from './official.js';
 import { previousBinding } from '../integration/ownership.js';
-import { integrationHandoffPending } from '../management/store.js';
+import { integrationHandoffPrefix } from '../management/store.js';
 export function administration<T>(context: InstallContext, dryRun: boolean, action: (tracked: InstallContext) => T): T {
     assertClear(context.configDir, true);
     if (dryRun)
@@ -25,6 +25,7 @@ export interface RecoveryResult {
         id: string;
         kind: string;
         outcome: string;
+        packagePrefix?: string;
     }[];
 }
 export function recover(context: InstallContext, dryRun = false): RecoveryResult {
@@ -38,10 +39,13 @@ export function recover(context: InstallContext, dryRun = false): RecoveryResult
             return result;
         const binding = previousBinding(context.configDir, context.io);
         if (!binding) throw new RecoveryRequired('Plugin refresh has no owned installation binding');
-        if (integrationHandoffPending(context.configDir, binding)) {
+        const packagePrefix = integrationHandoffPrefix(context.configDir, binding);
+        if (packagePrefix) {
             // The retained package runner reconciles these intents using the
             // target's capabilities. Do not reinstall its own bundled plugins.
-            return { ...result, transactions: [...result.transactions, ...remaining.map(id => ({ id, kind: 'plugin-refresh', outcome: 'recover --package' }))] };
+            return { ...result, transactions: [...result.transactions, ...remaining.map(id => ({
+                id, kind: 'plugin-refresh', outcome: 'recover --package', packagePrefix,
+            }))] };
         }
         const bound = { ...context, launch: binding };
         if (remaining.includes(AGENT_ROWS.name) && (!dryRun || !pending(context.configDir).length)) {

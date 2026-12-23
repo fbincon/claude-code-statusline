@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderTask, renderPayload, previewRows } from '@fbincon/statusline-core/rendering/subagents';
-import { displayWidth } from '@fbincon/statusline-core/rendering/layout';
+import { displayWidth, strip } from '@fbincon/statusline-core/rendering/layout';
+import { sampleSource } from '@fbincon/statusline-core/rendering/extensions';
 import { BY_SCOPE } from '@fbincon/statusline-core/config/catalog';
+import { newInstance } from '@fbincon/statusline-core/editor/instances';
 import { config, agentConfig, task, env, NOW, cli } from './render-support.js';
 test('per-render preparation observes configuration changes and measures full Unicode strings', () => {
     const cfg = agentConfig(['name', 'tokens']), tasks = Array.from({ length: 32 }, (_, i) => task({ id: String(i), name: 'é👩🏽‍💻中文', tokenCount: 1000 + i }));
     for (const count of [0, 8, 32]) {
         const rows = renderPayload({ columns: 35, tasks: tasks.slice(0, count) }, cfg, env, NOW);
         assert.equal(rows.length, count);
-        assert.ok(rows.every(row => row.content.startsWith('é👩🏽‍💻中文 · ') && displayWidth(row.content) <= 35));
+        assert.ok(rows.every(row => row.content.startsWith('é👩🏽‍💻中文 | ') && displayWidth(row.content) <= 35));
     }
     cfg.subagents.instances.find(node => node.type_id === 'tokens')!.enabled = false;
     cfg.use_colors = true;
@@ -22,8 +24,8 @@ test('per-render preparation observes configuration changes and measures full Un
 const statuses = { pending: '…', running: '⏱', completed: '✓', failed: '✗', killed: '■', paused: '⏳', waiting: '⏳', 'new-state': '?' };
 test('tests.rendering.test_subagent_statusline.RendererTests.test_default_exact_output_and_task_order', () => {
     assert.deepEqual(renderPayload({ columns: 100, tasks: [task(), task({ id: 'task-2', name: 'Review' })] }, config(), env, NOW), [
-        { id: 'task-1', content: '⏱ 1m 18s · Explore · sonnet-5/high · Context 58% left · searching auth flow' },
-        { id: 'task-2', content: '⏱ 1m 18s · Review · sonnet-5/high · Context 58% left · searching auth flow' },
+        { id: 'task-1', content: '⏱ 1m 18s · Explore | sonnet-5/high | Context 58% left | searching auth flow' },
+        { id: 'task-2', content: '⏱ 1m 18s · Review | sonnet-5/high | Context 58% left | searching auth flow' },
     ]);
 });
 test('tests.rendering.test_subagent_statusline.RendererTests.test_all_statuses_and_unknown', () => {
@@ -52,13 +54,66 @@ test('Unicode status formatting preserves each lifecycle state', () => {
     status.icon = null;
     status.label = null;
     status.formatting.icons = 'off';
+    assert.equal(renderTask(task(), name, env, 80, NOW), 'Explore');
     name.subagents.instances.find(node => node.id === 'name')!.enabled = false;
     assert.equal(renderTask(task(), name, env, 80, NOW), '');
 });
-test('classic and compact preserve the subagent separator and relative preview directories', () => {
-    for (const separator_style of ['classic', 'compact'] as const) {
+const separatorStyles = [['classic', ' | '], ['compact', ' · ']] as const;
+test('classic and compact distinguish subagent group boundaries in the relative directory preview', () => {
+    for (const [separator_style, outer] of separatorStyles) {
         const cfg = agentConfig(['status', 'name', 'current-dir'], {}, { separator_style, directory_style: 'project-relative' });
-        assert.deepEqual(previewRows(cfg, 80, env), ['⏱ Explore · src', '✓ Reviewer · tests']);
+        assert.deepEqual(previewRows(cfg, 80, env), ['⏱ Explore' + outer + 'src', '✓ Reviewer' + outer + 'tests']);
+    }
+});
+test('subagent fitting recomputes semantic adjacency after a component is hidden or omitted', () => {
+    for (const [separator_style, outer] of separatorStyles) {
+        const cfg = agentConfig(['model', 'current-dir', 'effort'], {}, { separator_style, directory_style: 'basename' });
+        const combined = 'sonnet-5 · high';
+        for (const priority of [50, 20]) {
+            cfg.subagents.instances.find(node => node.id === 'current-dir')!.options.priority = priority;
+            assert.equal(renderTask(task(), cfg, env, 80, NOW), ['sonnet-5', 'project', 'high'].join(outer));
+            assert.equal(renderTask(task({ cwd: null }), cfg, env, 80, NOW), combined);
+            assert.equal(renderTask(task(), cfg, env, displayWidth(combined), NOW), combined);
+        }
+    }
+});
+test('repeated subagent instances use component types, and each side of a spacer has its own boundaries', () => {
+    for (const [separator_style, outer] of separatorStyles) {
+        const cfg = agentConfig(['status', 'name', 'model', 'effort', 'task', 'current-dir'], {}, { separator_style, directory_style: 'basename' });
+        const nodes = cfg.subagents.instances;
+        nodes[0]!.id = 'status-copy';
+        const model = newInstance('model', nodes, nodes[2]);
+        model.options.label = 'Mirror';
+        nodes.splice(3, 0, model);
+        const literal = (text: string) => ({ ...newInstance('text', nodes), text });
+        nodes.splice(5, 0, literal('甲'), literal('乙'), newInstance('external-value', nodes), newInstance('external-value', nodes), newInstance('spacer', nodes));
+        const left = ['⏱ Explore', 'sonnet-5 · Mirror sonnet-5 · high', '甲', '乙', 'Sample: 42', 'Sample: 42'].join(outer);
+        const right = ['searching auth flow', 'project'].join(outer), columns = 120;
+        assert.equal(renderTask(task(), cfg, { ...env, source: sampleSource }, columns, NOW),
+            left + ' '.repeat(columns - displayWidth(left) - displayWidth(right)) + right);
+    }
+});
+test('adaptive subagent items retain semantic separators and explicit groups keep their internal spaces', () => {
+    for (const [separator_style, outer] of separatorStyles) {
+        const cfg = agentConfig(['status', 'name', 'model', 'effort', 'context-used', 'tokens', 'current-dir'], {}, { separator_style, directory_style: 'basename' });
+        const indicator = cfg.subagents.instances.find(node => node.id === 'context-used')!.options;
+        Object.assign(indicator, { presentation: 'adaptive', bar_style: 'ascii', bar_width: 4 });
+        indicator.formatting.labels = 'off';
+        const status = cfg.subagents.instances.find(node => node.id === 'status')!.options;
+        const render = (tokenCount: number | null = 84000) => renderTask(task({ tokenCount }), cfg, env, 100, NOW);
+        for (const explicit of [false, true]) {
+            cfg.subagents.groups = explicit
+                ? [{ id: 'context', member_ids: ['context-used', 'tokens'], primary_id: 'context-used', link_visibility: true, shared_powerline: true }]
+                : [];
+            const inside = explicit ? ' ' : ' · ';
+            status.formatting.icons = 'legacy';
+            indicator.max_width = null;
+            assert.equal(render(), ['⏱ Explore', 'sonnet-5 · high', '[##--] 42% used' + inside + '84K tokens', 'project'].join(outer));
+            status.formatting.icons = 'off';
+            indicator.max_width = displayWidth('42% used');
+            assert.equal(render(), ['Explore', 'sonnet-5 · high', '42% used' + inside + '84K tokens', 'project'].join(outer));
+            assert.equal(render(null), ['Explore', 'sonnet-5 · high', 'project'].join(outer));
+        }
     }
 });
 test('tests.rendering.test_subagent_statusline.RendererTests.test_status_elapsed_combined_and_icon_only_fallback', () => {
@@ -75,8 +130,8 @@ test('tests.rendering.test_subagent_statusline.RendererTests.test_status_elapsed
 });
 test('tests.rendering.test_subagent_statusline.RendererTests.test_model_effort_context_elapsed_tokens_and_directory', () => {
     const cfg = agentConfig(['model-with-effort', 'context-used', 'elapsed', 'tokens', 'current-dir'], {}, { directory_style: 'basename' });
-    assert.equal(renderTask(task({ effort: 7, startTime: NOW + 1000 }), cfg, env, 100, NOW), 'sonnet-5/7 · Context 42% used · 0m 00s · 84K tokens · project');
-    assert.ok(renderTask(task({ effort: null }), cfg, env, 100, NOW).startsWith('sonnet-5 ·'));
+    assert.equal(renderTask(task({ effort: 7, startTime: NOW + 1000 }), cfg, env, 100, NOW), 'sonnet-5/7 | Context 42% used | 0m 00s | 84K tokens | project');
+    assert.ok(renderTask(task({ effort: null }), cfg, env, 100, NOW).startsWith('sonnet-5 |'));
 });
 test('tests.rendering.test_subagent_statusline.RendererTests.test_context_remaining_rounding_and_format', () => {
     for (const [tokenCount, left] of [[84000, 58], [18500, 91], [83000, 58], [0, 100], [200000, 0]])
@@ -141,10 +196,12 @@ test('tests.rendering.test_subagent_statusline.RendererTests.test_preview_is_det
 test('tests.rendering.test_subagent_statusline.WidthAndSanitizationTests.test_every_path_is_single_line_and_within_columns', () => {
     const value = task({ name: '探索器👩🏽‍💻é'.repeat(5), label: '第一行\n第二行\t\x1b[31m注入'.repeat(8), cwd: '/项目/' + '很长目录/'.repeat(10) });
     const cfg = agentConfig([...BY_SCOPE.subagent.keys()].filter(id => !['status', 'elapsed', 'text', 'spacer', 'external-value'].includes(id)), {}, { use_colors: true });
-    for (const columns of [100, 50, 30, 20, 10, 5, 2, 1]) {
+    for (const [style] of separatorStyles) for (const columns of [100, 50, 30, 20, 10, 5, 2, 1]) {
+        cfg.separator_style = style;
         const content = renderPayload({ columns, tasks: [value] }, cfg, env, NOW)[0]!.content;
         assert.ok(displayWidth(content) <= columns);
         assert.doesNotMatch(content, /[\n\r\t]|\x1b\[31m/u);
+        assert.doesNotMatch(strip(content), /^\s*[·|]|[·|]\s*$/u);
         if (content.includes('\x1b['))
             assert.ok(content.endsWith('\x1b[0m'));
     }

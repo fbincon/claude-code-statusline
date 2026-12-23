@@ -19,7 +19,7 @@
 - **组合清晰布局：** 独立组件副本、联动分组、显式行、左右布局、条件显示、颜色、渐变和自适应百分比指标。[组件与布局](docs/COMPOSITION.zh-CN.md) · [外观](docs/APPEARANCE.zh-CN.md)。
 - **从方案开始：** 八套完整显示方案与六种原有预设均可继续编辑；支持命名方案、项目绑定及选择性样式／整组复用。[完整方案](docs/SCHEMES.zh-CN.md) · [项目绑定](docs/PROFILES.zh-CN.md)。
 - **先审阅再保存：** 样例场景、宽度预览、导入差异、共享撤销／重做和当前文件比较帮助核对草稿。[草稿历史与复用](docs/DRAFT_HISTORY.zh-CN.md)。
-- **跟踪任务和代理：** 区分会话与单代理指标，任务计时覆盖子代理工作及主代理收尾，并提供可搜索的任务证据查看器。[任务详情](docs/TASK_DETAILS.zh-CN.md)。
+- **跟踪任务和代理**时，可在 Claude Code 输入 `/statusline-task`，或打开外部编辑器的**设置 → 任务详情**。查看任务结果与耗时，按名称或 ID 查找子代理，核对失败状态的来源。[任务详情](docs/TASK_DETAILS.zh-CN.md)。
 - **接入明确的数据源：** 本地 JSON、GitHub 检查与命令值，分别审阅启用、刷新及可选链接。[扩展指南](docs/EXTENSIONS.zh-CN.md)。
 - **分别选择界面与输出语言：** English、简体中文、繁體中文（台灣）、繁體中文（香港）、日本語、한국어、Español、Français、Deutsch、Português (Brasil)、Русский 和 Bahasa Indonesia。
 - **诊断与恢复：** 检查明确提供的输入、审阅软件包变更，并显式恢复兼容配置备份。[输入诊断](docs/DIAGNOSTICS.zh-CN.md) · [版本管理](docs/PACKAGE_MANAGEMENT.zh-CN.md)。
@@ -93,7 +93,7 @@ Windows 使用 `claude-statusline.cmd`，或用 Node 调用安装后的 JavaScri
 | `/statusline-config` | 使用 Claude 问答向导，或在本地执行受支持的带参数命令 | [问答向导](docs/USER_GUIDE.zh-CN.md#statusline-config-问答向导) |
 | `claude-statusline config ...` | 检查设置或通过脚本指定准确值 | [CLI 配置配方](docs/USER_GUIDE.zh-CN.md#常用配置配方) |
 
-在会话内编辑器使用键盘前，先单击 Client 区域。在任一编辑器按 **Ctrl+P** 打开快速配置，选择方案并预览草稿。保存会将草稿应用到当前显示的用户、方案或项目。[快速配置](docs/USER_GUIDE.zh-CN.md#快速配置文本编辑与说明) · [全部方案](docs/SCHEMES.zh-CN.md)。
+在会话内编辑器使用键盘前，先单击 Client 区域。在任一编辑器按 **Ctrl+P** 打开快速配置，按用途浏览并预览高亮方案。查看改动后可保存到当前显示的目标。[快速配置](docs/USER_GUIDE.zh-CN.md#快速配置文本编辑与说明) · [全部方案](docs/SCHEMES.zh-CN.md) · [自定义快捷键](docs/EDITORS.zh-CN.md#customize-keyboard-shortcuts)。
 
 ### 语言设置
 

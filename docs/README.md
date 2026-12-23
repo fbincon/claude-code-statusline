@@ -18,6 +18,7 @@
 | Configure a display in an editor | [Configuration editors](EDITORS.md) |
 | Choose interface or output language | [Language and save behavior](USER_GUIDE.md#language-and-save-behavior) |
 | Build a display | [Recipes](USER_GUIDE.md#configuration-recipes) · [Built-in display schemes](SCHEMES.md) · [Appearance](APPEARANCE.md) · [Components and layout](COMPOSITION.md) · [Draft history and reuse](DRAFT_HISTORY.md) |
+| Choose a style or a glyph for one component | [Component icons](APPEARANCE.md#component-icons) |
 | Reuse settings across projects | [Profiles and project bindings](PROFILES.md) |
 | Understand metrics, tasks and optional data | [Metric definitions](DISPLAY_ITEMS.md) · [Task details](TASK_DETAILS.md) · [Extensions](EXTENSIONS.md) |
 | Diagnose setup or output | [Troubleshooting](USER_GUIDE.md#troubleshooting) · [Input diagnosis](DIAGNOSTICS.md) |

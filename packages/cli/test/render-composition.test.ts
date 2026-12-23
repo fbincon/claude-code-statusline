@@ -169,7 +169,8 @@ test('tests.rendering.test_appearance.AppearanceRenderingTests.test_legacy_previ
         // The completed sample now matches the preview session model for effort fallback.
         const inherited = row.language === 'zh-CN' ? 'opus/~高' : 'opus/~high';
         const subagents = row.subagents.map((line: string) => line.replace('haiku-4-5', inherited));
-        assert.deepEqual(agentsPreview(cfg, row.width, source), subagents);
+        // Compact retains the historical all-dot boundaries for standalone subagent items.
+        assert.deepEqual(agentsPreview(updateDisplay(cfg, { separator_style: 'compact' }), row.width, source), subagents);
     }
 });
 const clean = { kind: 'ok', branch: 'main', upstream: 'origin/main', upstream_gone: false, staged: 0, unstaged: 0, conflicts: 0, untracked: 0, ahead: 0, behind: 0 };

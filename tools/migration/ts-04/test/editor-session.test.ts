@@ -45,8 +45,19 @@ test('external shortcut changes stage independently and apply on save and reopen
     assert.equal(await other.key({ key: 'Z' }), 'save');
 
     f.e.page = 'settings'; f.e.setting = 'keyboard-shortcuts';
-    await press('return'); await press('return'); await press('delete'); // Unavailable while capturing.
-    await press('g', true); await press('delete');
+    await press('return'); await press('return'); await press('delete');
+    const panel = f.e.shortcuts.panel!;
+    assert.equal(panel.capture, false);
+    assert.deepEqual(panel.draft, { save: 'Delete' });
+    assert.deepEqual((await f.backend.request('read_editor_shortcuts')).bindings, { save: 'Z' });
+    await press('return'); await press('tab'); // Focus navigation is unavailable while capturing.
+    assert.equal(panel.capture, true);
+    assert.equal(panel.message?.key, 'shortcuts.unavailable-key');
+    await press('g', true);
+    assert.equal(panel.capture, false);
+    assert.deepEqual(panel.draft, { save: 'Delete' });
+    await press('delete');
+    assert.deepEqual(panel.draft, {});
     await press('tab'); await press('return');
     assert.equal(fs.existsSync(shortcutPath), false);
     await press('g', true);
@@ -62,7 +73,7 @@ test('remapped terminal search accepts bound characters and Esc retains its guar
         bindings: { save: 'Z', search: 'Y', close: 'M' }, expected_revision: null,
     });
     f.state.notice('An unrelated message');
-    assert.match(text(f.state, 64, 18).split('\n')[3]!, /Y edit/u);
+    assert.match(text(f.state, 64, 18).split('\n')[3]!, /Y search/u);
     assert.ok(text(f.state, 64, 18).includes('M/Esc ' + tMessage('ui.hints.close', 'en')));
     assert.deepEqual(f.keys('z'), ['save']);
     assert.equal(f.e.search.main, '');
@@ -72,9 +83,10 @@ test('remapped terminal search accepts bound characters and Esc retains its guar
     assert.deepEqual(f.keys('escape'), [null]);
     assert.equal(f.state.input, null);
     assert.equal(f.e.search.main, 'x');
+    assert.match(text(f.state, 64, 18).split('\n')[3]!, /Y edit/u);
     f.keys({ key: 'g', ctrl: true }, { key: 'a', ctrl: true });
     assert.equal(f.e.adding, true);
-    assert.match(text(f.state, 64, 18).split('\n')[3]!, /Y edit/u);
+    assert.match(text(f.state, 64, 18).split('\n')[3]!, /Y search/u);
     f.keys('y', 'z');
     assert.equal(f.e.listContext('main').search, 'z');
     assert.deepEqual(f.keys('escape', 'escape'), [null, null]);
@@ -271,13 +283,32 @@ test('tests.ui.test_advanced_forms.AdvancedFormsTests.test_transfer_input_is_def
     const exported = fs.readFileSync(path);
     const draft = JSON.parse(exported.toString('utf8')).draft;
     assert.equal(fs.existsSync(f.displayPath), false);
-    f.e.setting = 'preset-select';
-    f.keys('right');
-    f.e.setting = 'preset-apply';
-    const revision = f.e.baseline.revision;
+    const revision = f.e.baseline.revision, original = structuredClone(f.e.draft), files = f.bytes();
+    assert.equal(original.display.schema_version, 18);
+    assert.deepEqual(draft, { ...original, display: { ...original.display, schema_version: 17 } });
+    const undoCount = f.e.history.undo.length;
+    f.e.setting = 'quick-setup';
     await f.session.key({ key: 'return' });
+    const quick = f.e.quick;
+    assert.ok(quick);
+    assert.equal(quick.load, 'ready');
+    const firstPreset = quick.preset;
+    await f.session.key({ key: 'right' });
+    assert.notEqual(quick.preset, firstPreset);
+    assert.equal(quick.load, 'ready');
+    const candidate = structuredClone(quick.candidate);
+    assert.notDeepEqual(candidate, original);
+    await f.session.key({ key: 'return' });
+    assert.equal(quick.step, 'review');
+    assert.deepEqual(f.e.draft, original);
+    assert.equal(f.e.history.undo.length, undoCount);
+    assert.deepEqual(f.bytes(), files);
+    await f.session.key({ key: 'return' });
+    assert.equal(f.e.quick, null);
+    assert.deepEqual(f.e.draft, candidate);
+    assert.equal(f.e.history.undo.length, undoCount + 1);
     assert.equal(f.e.baseline.revision, revision);
-    assert.equal(fs.existsSync(f.displayPath), false);
+    assert.deepEqual(f.bytes(), files);
     f.e.setting = 'import-file';
     f.keys('return');
     const input = f.state.input;
@@ -291,9 +322,9 @@ test('tests.ui.test_advanced_forms.AdvancedFormsTests.test_transfer_input_is_def
     assert.ok(f.e.review);
     assert.deepEqual(f.e.draft, beforeReview);
     await f.session.key({ key: 'a' });
-    assert.deepEqual(f.e.draft, draft);
+    assert.deepEqual(f.e.draft, original);
     assert.equal(f.e.baseline.revision, revision);
-    assert.equal(fs.existsSync(f.displayPath), false);
+    assert.deepEqual(f.bytes(), files);
     assert.deepEqual(fs.readFileSync(path), exported);
     assert.equal(f.calls.some(c => c.operation === 'apply'), false);
 });

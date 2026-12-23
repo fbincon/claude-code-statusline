@@ -75,7 +75,7 @@ export function componentDetailPending(editor: Editor, language: Language): stri
   return save ? t(editor.profileDecision ? 'component_detail.return_target' : 'component_detail.return_save', language, { save }) : '';
 }
 
-export function componentDetailPage(editor: Editor, language: Language, width: number, capacity: number, key?: string) {
+export function componentDetailPage(editor: Editor, language: Language, width: number, capacity: number, key?: string, showExplanationResult = true) {
   const explanation = editor.explanation;
   const inspect = editor.itemInspection;
   const detail = inspect ?? explanation ?? editor.detail;
@@ -118,7 +118,7 @@ export function componentDetailPage(editor: Editor, language: Language, width: n
       { kind: 'body', text: tr('layout_field', { field: targetField(inspect.field, language) }) },
       { kind: 'body', text: tr('draft_value', { value: current }) }, ...identifiers], width);
   } else if (explanation) {
-    rows = [...explanationRows(editor, language, width, false), ...wrapItemDetailRows(extra, width)];
+    rows = [...explanationRows(editor, language, width, false, showExplanationResult), ...wrapItemDetailRows(extra, width)];
   } else {
     const guidance = guidanceRows(definition, language, width, false);
     rows = [...wrapItemDetailRows(extra, width), ...guidance.slice(0, -1), ...wrapItemDetailRows(identifiers, width), ...guidance.slice(-1)];

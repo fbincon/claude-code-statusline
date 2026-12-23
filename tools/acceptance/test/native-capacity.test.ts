@@ -88,6 +88,29 @@ test('capacity validation and batch failures preserve diagnostics without relaxi
     }
 });
 
+test('capacity uses the pinned Native validator and rejects an unrelated warning before running any cases', t => {
+    for (const version of ['2.1.326', '2.1.332', '2.1.310']) {
+        const f = fixture(t), strict = version === '2.1.310';
+        const calls: string[][] = [];
+        assert.throws(() => nativeCapacity({ executable: 'fixture-host', args: [], version }, f.destination, f.logs, (_, args) => {
+            calls.push([...args]);
+            if (strict) return { status: 1, stderr: 'strict rejection' };
+            return { status: 0, stdout: JSON.stringify({
+                target: join(f.destination, '.claude-plugin/plugin.json'), success: true, strict: false,
+                manifest: { errors: [], warnings: [] },
+                contents: [{ type: 'hooks', file: join(f.destination, 'tests/capacity-register.ts'), errors: [],
+                    warnings: [{ message: 'error TS5097: An import path can only end with a \'.ts\' extension when \'allowImportingTsExtensions\' is enabled.' },
+                        { message: 'error TS2345: incompatible icon picker' }] }],
+            }) };
+        }), strict ? /capacity validation failed/u : /TS2345: incompatible icon picker/u);
+        assert.deepEqual(calls, [['plugin', 'validate', strict ? '--strict' : '--json', f.destination]]);
+        assert(fs.existsSync(join(f.logs, 'native-capacity-validate.log')));
+    }
+    const f = fixture(t);
+    assert.throws(() => nativeCapacity({ executable: 'fixture-host', args: [], version: '2.1.332' }, f.destination, f.logs,
+        () => ({ status: 0, stdout: '{}', stderr: 'unexpected diagnostic' })), /Unexpected capacity validator stderr/u);
+});
+
 test('capacity refuses reused destinations and validation logs before copying source or invoking a host', t => {
     for (const destinationExists of [true, false]) {
         const f = fixture(t), directory = destinationExists ? f.destination : f.logs;

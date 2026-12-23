@@ -15,7 +15,7 @@ import { changesView, openChanges, openSaveConflict, performChanges, changesKey,
 import { defaultDisplay, defaultItem } from '../src/config/display.js';
 import { DEFAULT_HOST, validateDraft } from '../src/config/draft.js';
 import { nodes } from '../src/editor/instances.js';
-import { pickerInstanceSelection } from '../src/editor/navigation.js';
+import { listSelection } from '../src/editor/navigation.js';
 import { ITEMS } from '../src/config/catalog.js';
 import type { ConfigTarget, DescribeResult, Draft, ReadResult, ResolvedConfiguration, Operation, ProfilesResult, ResultFor, SourceDefinition } from '../src/contracts/ui.js';
 
@@ -38,6 +38,56 @@ test('history groups edits, preserves immutable snapshots and bindings, forks re
   const before=copyDraft(e.draft),steps=e.history.undo.length;e.beginSave();assert.equal(e.undo(),false);assert.equal(e.commitDraft(initial),false);e.saveFailed('io_error');assert.equal(e.undo(),false);assert.equal(e.history.undo.length,steps);
   assert.equal(e.reconcileSave(read(before,'1'.repeat(64))),'saved');assert.equal(e.history.undo.length,0);
 });
+
+test('undoing the addition of the inspected component returns to a valid filtered list', () => {
+  const e = editor(), candidate = copyDraft(e.draft);
+  const added = { ...structuredClone(candidate.display.instances[0]!), id: 'recent-copy' };
+  added.options.label = 'Focus Only ZQY';
+  candidate.display.instances.push(added);
+  assert(e.commitDraft(candidate));
+  e.filter('main', 'Focus Only ZQY');
+  assert.equal(e.selected.main, added.id);
+  e.detail = { scope: 'main', id: added.id };
+  e.setting = 'item:label';
+
+  assert(e.undo());
+  assert.equal(e.detail, null);
+  assert.deepEqual(e.listContext('main'), { search: 'Focus Only ZQY', category: 'all', selected: '' });
+  assert.equal(e.visible('main').length, 0);
+  assert(e.undo(true));
+  assert.equal(e.detail, null);
+  assert.equal(e.selected.main, added.id);
+});
+
+test('a confirmed save keeps the detail of the same instance on the same target', () => {
+  const e = editor(), original = e.draft.display.instances[0]!;
+  const configuration: ResolvedConfiguration = { target: { kind: 'profile', id: 'named' }, profile_id: 'named',
+    profile_name: 'Named', project_root: null, reason: 'profile', shared_projects: [] };
+  e.baseline.configuration = configuration;
+  const detail = { scope: 'main', id: original.id } as const;
+  e.detail = detail;
+  e.setting = 'item:label';
+  const saved = copyDraft(e.draft);
+  saved.display.instances[0]!.options.label = 'Custom label';
+  assert(e.commitDraft(saved));
+  assert.equal(e.history.undo.length, 1);
+  e.beginSave();
+  e.committed({ ...read(saved, '1'.repeat(64)), configuration });
+  assert.equal(e.history.undo.length, 0);
+  assert.equal(e.modified, false);
+  assert.deepEqual(e.detail, detail);
+  assert.equal(e.setting, 'item:label');
+
+  const replaced = copyDraft(saved);
+  replaced.display.instances[0]!.type_id = 'thinking';
+  e.committed({ ...read(replaced, '2'.repeat(64)), configuration });
+  assert.equal(e.detail, null);
+
+  e.detail = detail;
+  e.committed(read(replaced, '3'.repeat(64)));
+  assert.equal(e.detail, null);
+});
+
 test('definitive save conflicts retain scoped drafts and history without requiring reconciliation',()=>{
   const targets: (ConfigTarget | undefined)[] = [undefined,{kind:'user'},{kind:'profile',id:'shared'},{kind:'project',path:'/project'}];
   for (const code of ['configuration_conflict','profile_conflict']) for (const target of targets) {
@@ -215,6 +265,53 @@ test('catalog adds after a group in activation order and restores the configured
   assert.deepEqual(e.order.main, ['a', 'b', duration, literal, 'c', 'd']);
 });
 
+test('catalog history restores insertion and return positions through redo and a new branch', () => {
+  const e = editor(grouped());
+  e.openPicker('main');
+  const picker = e.picker!;
+  const add = (type: string) => {
+    e.filter('main', type);
+    assert.equal(e.pickerAction('main'), 'add');
+    e.activatePicker('main');
+    return e.typeStates('main').get(type)!.firstId;
+  };
+  const duration = add('session-duration');
+  const effort = add('effort');
+  assert.deepEqual(e.order.main, ['a', 'b', duration, effort, 'c', 'd']);
+  assert(e.undo());
+  assert.equal(e.picker, picker);
+  assert.deepEqual([picker.anchor, picker.changed, picker.search, picker.selected], [duration, duration, 'effort', 'effort']);
+  assert.equal(picker.notice, null);
+  assert.equal(e.pickerAction('main'), 'add');
+  assert(e.undo(true));
+  assert.deepEqual([picker.anchor, picker.changed], [effort, effort]);
+  assert.equal(e.pickerAction('main'), 'disable');
+  assert(e.undo());
+  const literal = add('text');
+  const order = ['a', 'b', duration, literal, 'c', 'd'];
+  assert.deepEqual(e.order.main, order);
+  assert.deepEqual(e.draft.display.layout.rows, [['a', 'b', duration, literal], ['c', 'd']]);
+  assert.equal(e.history.redo.length, 0);
+  assert.equal(e.undo(true), false);
+  assert.equal(picker.notice, null);
+  assert.equal(e.compositionError.key, 'history.no_redo');
+  assert(e.undo());
+  assert(e.undo());
+  assert.equal(picker.anchor, 'a');
+  assert(e.undo(true));
+  assert(e.undo(true));
+  assert.deepEqual(e.order.main, order);
+  assert.equal(picker.anchor, literal);
+  e.closePicker();
+  assert.equal(e.selected.main, literal);
+
+  e.selectItem('main', 'c');
+  e.openPicker('main');
+  assert(e.undo());
+  assert.equal(e.picker?.anchor, 'c');
+  assert.equal(e.picker?.changed, '');
+});
+
 test('catalog adds an unconfigured type and toggles the same instance without duplicating it', () => {
   for (const scope of ['main', 'subagent'] as const) {
     const opening = draft(), e = editor(opening);
@@ -337,6 +434,15 @@ test('catalog requires explicit instance selection when a type has multiple copi
     assert.equal(instanceSelection()?.selectedId, 'saved-second');
     assert.deepEqual(e.typeStates(scope).get('effort'), { count: 2, enabled: true, enabledCount: 1, firstId: 'saved-label' });
     assert.equal(e.pickerAction(scope), 'disable');
+    assert(e.undo());
+    assert.deepEqual(e.draft, opening);
+    assert.equal(instanceSelection()?.selectedId, 'saved-second');
+    assert.equal(e.pickerAction(scope), 'enable');
+    const currentNotice = () => e.picker?.notice;
+    assert.equal(currentNotice(), null);
+    assert(e.undo(true));
+    assert.deepEqual(e.draft, expected);
+    assert.equal(instanceSelection()?.selectedId, 'saved-second');
     e.activatePicker(scope);
     assert.deepEqual(e.draft, opening);
     assert.equal(e.picker?.notice?.key, 'composition.picker_disabled');
@@ -356,17 +462,38 @@ test('catalog requires explicit instance selection when a type has multiple copi
   }
 });
 
+test('catalog history returns from an instance list when undo removes a copy', () => {
+  const e = editor();
+  const original = e.selected.main;
+  const typeId = e.instance('main', original)!.type_id;
+  assert(e.instanceAction('main', 'copy'));
+  const copy = e.selected.main;
+  e.openPicker('main');
+  e.filter('main', typeId);
+  e.activatePicker('main');
+  e.selectPickerInstance('main', copy);
+  assert(e.undo());
+  assert.equal(e.picker?.instances, null);
+  assert.equal(e.picker?.selected, typeId);
+  assert.equal(e.picker?.anchor, original);
+  assert.equal(e.pickerAction('main'), 'disable');
+  assert(e.undo(true));
+  assert.equal(e.picker?.anchor, copy);
+  assert.equal(e.picker?.instances, null);
+  assert.equal(e.pickerAction('main'), 'choose-instance');
+});
+
 test('catalog instance navigation selects a row explicitly and pages by the visible capacity', () => {
   const ids = ['a', 'b', 'c', 'd', 'e'];
   for (const key of ['up', 'down', 'home', 'pageup', 'pagedown'])
-    assert.equal(pickerInstanceSelection(ids, '', 2, key), 'a');
-  assert.equal(pickerInstanceSelection(ids, '', 2, 'end'), 'e');
-  assert.equal(pickerInstanceSelection(ids, '', 2, 'return'), '');
-  assert.equal(pickerInstanceSelection(ids, 'b', 2, 'pagedown'), 'd');
-  assert.equal(pickerInstanceSelection(ids, 'd', 2, 'pageup'), 'b');
-  assert.equal(pickerInstanceSelection(ids, 'd', 2, 'down'), 'e');
-  assert.equal(pickerInstanceSelection(ids, 'e', 2, 'down'), 'e');
-  assert.equal(pickerInstanceSelection([], '', 2, 'pagedown'), '');
+    assert.equal(listSelection(ids, '', 2, key), 'a');
+  assert.equal(listSelection(ids, '', 2, 'end'), 'e');
+  assert.equal(listSelection(ids, '', 2, 'return'), '');
+  assert.equal(listSelection(ids, 'b', 2, 'pagedown'), 'd');
+  assert.equal(listSelection(ids, 'd', 2, 'pageup'), 'b');
+  assert.equal(listSelection(ids, 'd', 2, 'down'), 'e');
+  assert.equal(listSelection(ids, 'e', 2, 'down'), 'e');
+  assert.equal(listSelection([], '', 2, 'pagedown'), '');
 });
 
 test('a catalog spacer refusal or cancelled repair preserves the draft and the insertion anchor', () => {

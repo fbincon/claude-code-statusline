@@ -13,17 +13,27 @@ export function translatedShortcuts(groups: Shortcut[][], language: Language = '
     ...(h.short ? { short: label(h.short) } : {}) })));
 }
 
+export function noticeShortcuts(view: View): readonly string[] {
+  const notice = view.localized?.message;
+  if (!notice || notice.fallback !== view.message) return [];
+  switch (notice.key) {
+    case 'shortcuts.host-preferences-pending': return ['apply', 'close'];
+    case 'preset.staged':
+    case 'preset.staged_choose_target':
+    case 'preset.same_pending':
+    case 'preset.same_choose_target': return ['save'];
+    default: return [];
+  }
+}
+
 export function preferenceLabel(preference: View['preferences'][number], language: Language = 'en'): string {
   const spec = specFor(preference);
   return spec ? t('preferences.' + spec.id + '.label', language, {}, preference.row.label) : preference.row.label;
 }
 
-function groupKey(group: string): string {
-  return 'groups.' + group.toLowerCase().replaceAll(' / ', '.').replaceAll(' ', '-');
-}
-
 export { fieldMessage } from '../editor/forms.ts';
-import { fieldMessage, itemDecorationValue } from '../editor/forms.ts';
+import { fieldMessage, iconModeLabel, itemDecorationValue } from '../editor/forms.ts';
+import { settingGroupKey } from '../editor/settings.ts';
 import { hintLine } from '../editor/hints.ts';
 
 const VALUE_KEYS = new Set(['on','off','inherit','default','ansi','full','home','project-relative','basename','classic','compact','powerline','terminal','git-dirty','nonzero','used-at-least',
@@ -37,8 +47,8 @@ function valueLabel(value: string, language: Language) {
 export function settingPresentation(view: View, rows: SettingRow[]): SettingRow[] {
   const language = view.language ?? 'en';
   return rows.map(row => {
-    let label = row.key === 'keyboard-shortcuts' ? text('settings.keyboard-shortcuts') : fieldMessage(row, view);
-    let group = t(groupKey(row.group), language, {}, row.group);
+    let label = row.labelKey ? text(row.labelKey) : fieldMessage(row, view);
+    let group = t(settingGroupKey(row.group), language, {}, row.group);
     let value = ('valueRaw' in row ? itemDecorationValue(row.key, row.valueRaw, language) : undefined) ?? row.value;
     let valueHint = row.valueHint;
     let host: SettingRow['host'];
@@ -47,7 +57,7 @@ export function settingPresentation(view: View, rows: SettingRow[]): SettingRow[
       const spec = p ? specFor(p) : PREFERENCE_SPECS.find(s => 'host-' + s.id === row.key);
       if (spec) {
         label = text('preferences.' + spec.id + '.label');
-        group = t('native.host_group', language, {group: text(groupKey(spec.group))});
+        group = t('native.host_group', language, {group: text(settingGroupKey(spec.group))});
         const entry = text('preferences.' + spec.id + '.entry');
         const actual = p?.latest === undefined ? p?.row : p.latest;
         const format = (value: View['preferences'][number]['value']) => typeof value === 'boolean'
@@ -67,17 +77,19 @@ export function settingPresentation(view: View, rows: SettingRow[]): SettingRow[
     else if (row.key === 'ui-language') {
       // All autonyms remain recognizable in either interface language.
     } else if (row.key === 'item:cost_rate_basis') value = t('cost_rate.basis.' + value, language);
+    else if (row.key === 'field:formatting.icons' || row.key === 'item:icons') value = iconModeLabel(value, language);
     else if (row.key === 'item:effort_fallback' && value === 'session') value = t('effort_fallback.session', language);
     else if (row.key === 'item:foreground_gradient' || row.key === 'item:background_gradient' || row.key === 'field:powerline.row_background_gradient')
       value = value === 'off' ? t('values.off', language) : t('gradients.preset.' + value, language, {}, value);
     else if (row.key === 'item:presentation') value = t('indicators.presentation.' + value, language);
     else if (row.key === 'field:statusline_language') {
       value = LANGUAGE_NAMES[view.editor!.draft.display.statusline_language];
-    } else if (row.key === 'preset-select') value = t('presets.' + value, language);
-    else if (row.key === 'item-guidance') {
+    } else if (row.key === 'item-guidance') {
       valueHint = hintLine('native.actions.item-guidance', language, { enter: 'Enter' });
       value = valueHint.text;
-    } else if (['preset-apply','import-file','export-file'].includes(row.key)) value = t('native.actions.' + row.key, language);
+    } else if (row.key === 'import-file' || row.key === 'export-file') value = t('native.actions.' + row.key, language);
+    else if (row.form?.valueRaw === null) value = t('values.inherit', language);
+    else if (row.labelKey && !row.key.endsWith('base_ref')) value = t('values.' + value, language, {}, value);
     else if (!row.key.endsWith(':label') && !row.key.endsWith(':icon') && !row.key.endsWith(':text') && !row.key.endsWith('base_ref')) value = valueLabel(value, language);
     return {...row, label: t(label.key, language, label.params, row.label), group, value, ...(valueHint && { valueHint }), ...(host && {host})};
   });

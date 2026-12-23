@@ -19,7 +19,7 @@ A configurable Claude Code status line for Linux, Windows and macOS. See model a
 - **Compose a readable display:** independent component copies, linked groups, explicit rows, left/right layout, conditional visibility, colors, gradients and adaptive percentage indicators. [Composition](docs/COMPOSITION.md) · [Appearance](docs/APPEARANCE.md).
 - **Start from a scheme:** eight complete display schemes and six original presets remain editable. Save named schemes, bind projects and reuse selected styles or whole groups. [Schemes](docs/SCHEMES.md) · [Project bindings](docs/PROFILES.md).
 - **Review before saving:** sample scenarios, width previews, import differences, shared undo/redo and current-file comparison help inspect a draft. [Draft history and reuse](docs/DRAFT_HISTORY.md).
-- **Follow tasks and agents:** separate session and per-agent metrics, task timing through agent work and main wrap-up, and a searchable task-evidence viewer. [Task details](docs/TASK_DETAILS.md).
+- **Follow tasks and agents** with `/statusline-task` or **Settings → Task details** in the external editor. Check the task result and elapsed time, find subagents by name or ID and inspect the source of a reported failure. [Task details](docs/TASK_DETAILS.md).
 - **Add explicit data sources:** local JSON, GitHub checks and command values, with separately reviewed activation, refresh and optional links. [Extensions](docs/EXTENSIONS.md).
 - **Choose interface and output languages independently:** English, 简体中文, 繁體中文（台灣）, 繁體中文（香港）, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Русский and Bahasa Indonesia.
 - **Diagnose and recover:** inspect supplied input, review package changes and restore compatible configuration backups explicitly. [Input diagnosis](docs/DIAGNOSTICS.md) · [Package management](docs/PACKAGE_MANAGEMENT.md).
@@ -104,7 +104,7 @@ Both editors default on for compatible hosts and preserve saved choices. Native 
 | `/statusline-config` | Use the Claude wizard or run supported argument commands locally | [Question-and-answer wizard](docs/USER_GUIDE.md#statusline-config-wizard) |
 | `claude-statusline config ...` | Inspect settings or set exact values from scripts | [CLI configuration recipes](docs/USER_GUIDE.md#configuration-recipes) |
 
-Click the Client region once before using the keyboard in the in-session editor. In either editor, **Ctrl+P** opens Quick setup to select a scheme and preview the draft. Save applies the draft to the displayed user, profile or project. [Quick setup](docs/USER_GUIDE.md#quick-setup-text-editing-and-explanation) · [All schemes](docs/SCHEMES.md).
+Click the Client region once before using the keyboard in the in-session editor. In either editor, **Ctrl+P** opens Quick setup. Browse by purpose, preview the highlighted scheme and review it before saving to the displayed target. [Quick setup](docs/USER_GUIDE.md#quick-setup-text-editing-and-explanation) · [All schemes](docs/SCHEMES.md) · [Customize keyboard shortcuts](docs/EDITORS.md#customize-keyboard-shortcuts).
 
 ### Language settings
 

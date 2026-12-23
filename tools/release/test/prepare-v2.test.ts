@@ -7,11 +7,29 @@ import test, { type TestContext } from 'node:test';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { createCoveragePlan, historyCounts, COVERAGE_ACTIVATION, COVERAGE_ACTIVATION_PATH } from '../../checks/ci-coverage.js';
 import type { PhysicalIdentity } from '../../checks/ci-fragment.js';
+import { sourceDisplaySchemas } from '../../checks/ci-section-evidence.js';
 import { runtimeInputs } from '../../checks/runtime-inputs.js';
 import { assessEvidence, assessEvidenceDirectory } from '../prepare.js';
 import { sectionFixtureReport, sectionFixtureEntries, writeSectionLogs } from './fixtures/v2-sections.js';
 import { repoRoot } from '../../migration/ts-03/common.js';
 const archive = 'b'.repeat(64);
+test('display migration evidence derives both schema versions from the candidate source', () => {
+    const path = 'packages/core/src/config/display.ts';
+    const entries = (text: string) => new Map([[path, Buffer.from(text)]]);
+    const historical = 'export const SCHEMA_VERSION = 16;\n';
+    const current = 'export const SCHEMA_VERSION = 18;\nexport const LEGACY_DISPLAY_SCHEMA = 17;\n';
+    assert.deepEqual(sourceDisplaySchemas(entries(historical)), { schema: 16, migrationSchema: 16 });
+    assert.deepEqual(sourceDisplaySchemas(entries(current)), { schema: 18, migrationSchema: 17 });
+    for (const source of [
+        current + 'export const SCHEMA_VERSION: number = 19;\n',
+        current + 'export const LEGACY_DISPLAY_SCHEMA = 16;\n',
+        current.replace(' = 17;', ' = 18;'),
+        current.replace(' = 17;', ' = SCHEMA_VERSION - 1;'),
+        historical + 'export { LEGACY_DISPLAY_SCHEMA } from "./defaults.js";\n',
+    ]) {
+        assert.throws(() => sourceDisplaySchemas(entries(source)));
+    }
+});
 function scenario(t: TestContext, agentRows = false) {
     const root=mkdtempSync(join(tmpdir(),'prepare-v2-')),original=process.cwd(),repository=join(root,'repository'),directory=join(root,'evidence');
     t.after(()=>{process.chdir(original);removeTree(root);assert(!existsSync(root));});
@@ -67,7 +85,7 @@ test('AgentRow source requires the original third Mod execution on each supporti
     assert.throws(() => assess());
 });
 test('physical readiness rejects section substitution, incomplete short transitions, wrong actors and stale evidence', t=>{
-    const {plan,assess,context,directory}=scenario(t);
+    const {plan,assess,context,directory,entries}=scenario(t);
     assert.equal(assess().status,'pass');
     const short=plan.producers.find(p=>p.host && p.depth==='short')!;
     const full=plan.producers.find(p=>p.stage==='history'&&p.depth==='full')!;
@@ -84,9 +102,12 @@ test('physical readiness rejects section substitution, incomplete short transiti
     rejects(main,v=>{v.report.installation.commit='0'.repeat(40);});
     rejects(main,v=>{v.report.source_tests.suite='product-runtime-suite';});
     rejects(full,v=>{delete v.report.history.sequence.previous_release.editor_execution;});
+    const { schema } = sourceDisplaySchemas(entries);
+    rejects(full,v=>{v.report.history.sequence.schema_migration.to=schema;});
     rejects(short,v=>{v.report.history.depth='full';});
     rejects(short,v=>{v.report.history.observations[2].package_version=v.report.history.target_version;});
     rejects(short,v=>{v.report.history.observations[1].bindings=[];});
+    rejects(short,v=>{v.report.history.observations[1].display_schema=schema;});
     rejects(short,v=>{v.report.history.observations[2].third_party_keep='lost';});
     rejects(short,v=>{v.report.history.schema_restore.restore_exit_code=2;});
     rejects(short,v=>{v.report.history.explicit_disable.native_preference=true;});

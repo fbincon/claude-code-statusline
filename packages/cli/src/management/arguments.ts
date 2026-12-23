@@ -62,7 +62,9 @@ export function managementOptions(argv: readonly string[]): ManagementOptions {
         const key = name === '--config-dir' ? 'configDir' : name === '--restore-config' ? 'restoreConfig' : name.slice(2);
         (result as any)[key] = value;
     }
-    if (result.version && result.channel || result.check && command !== 'update' || result.channel && command !== 'update' || result.package && command !== 'recover' || result.restoreConfig && command !== 'recover' || command === 'recover' && Number(result.package) + Number(!!result.restoreConfig) !== 1 || result.restoreConfig && result.version)
+    if (result.check && result.dryRun)
+        throw new ArgumentError('--check and --dry-run are mutually exclusive');
+    if (result.version && result.channel || result.check && command === 'recover' || result.channel && command !== 'update' || result.package && command !== 'recover' || result.restoreConfig && command !== 'recover' || command === 'recover' && Number(result.package) + Number(!!result.restoreConfig) !== 1 || result.restoreConfig && result.version)
         throw new ArgumentError('incompatible package options');
     if (result.json && !result.check && !result.dryRun)
         throw new ArgumentError('--json requires --check or --dry-run');

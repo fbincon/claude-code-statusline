@@ -51,23 +51,6 @@ export function searchHandoff(editor: Editor, scope: Scope, event: TextKey & { s
   return ['up', 'down', 'pageup', 'pagedown'].includes(event.key) ? 'navigate' : null;
 }
 
-export const SETTING_KEYS = [
-  'colors',
-  'palette',
-  'preview-background',
-  'directory-style',
-  'separator-style',
-  'padding',
-  'refresh_interval',
-  'vim-indicator',
-  'scope-labels',
-  'settings-subagent-statusline',
-] as const;
-
-export function settingsKeys(advanced: boolean): string[] {
-  return [...SETTING_KEYS, ...(advanced ? ['host-theme', 'host-verbose'] : [])];
-}
-
 export function itemKey(scope: string, id: string): string {
   return `item-${scope}:${id}`;
 }
@@ -101,7 +84,7 @@ export function pageSelection(
   return keys[Math.min(keys.length - 1, page * window.size + offset)] || '';
 }
 
-export function pickerInstanceSelection(keys: readonly string[], selectedId: string, capacity: number, key: string): string {
+export function listSelection(keys: readonly string[], selectedId: string, capacity: number, key: string): string {
   if (!keys.length) return '';
   if (key === 'home') return keys[0]!;
   if (key === 'end') return keys[keys.length - 1]!;

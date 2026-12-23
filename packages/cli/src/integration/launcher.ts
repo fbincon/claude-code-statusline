@@ -57,11 +57,12 @@ export async function launchEditor(request: EditorRequest, environment: Launcher
             if (!identity && existsSync(join(invocation.directory, 'started.json')))
                 identity = started(invocation.directory, request.configDir, invocation.request.nonce);
             if (identity && existsSync(invocation.result)) {
-                const result = readResult(invocation.result, request.configDir), code = running.code();
-                if (code !== null && code !== result.exit_code && (launcher.kind !== 'macos-terminal' || code !== 0))
+                const { outcome, message, exit_code, save_unconfirmed } = readResult(invocation.result, request.configDir);
+                const code = running.code();
+                if (code !== null && code !== exit_code && (launcher.kind !== 'macos-terminal' || code !== 0))
                     throw new Error('Editor result conflicts with launcher exit');
                 if (!processMatches(identity.pid, identity.token) && (launcher.kind === 'macos-terminal' || code !== null))
-                    return { outcome: result.outcome, message: result.message };
+                    return { outcome, message, ...(save_unconfirmed && { save_unconfirmed }) };
             }
             if (now() >= expires)
                 throw new Error('Interactive editor timed out without a confirmed result');
@@ -77,7 +78,10 @@ export async function launchEditor(request: EditorRequest, environment: Launcher
         }
     }
     catch (error) {
-        return { outcome: 'error', message: 'Interactive status line configuration failed: ' + (error instanceof Error ? error.message : String(error)) };
+        const detail = error instanceof Error ? error.message : String(error);
+        // A launch without a verified result may have reached a save.
+        return running ? { outcome: 'error', message: detail, save_unconfirmed: true }
+            : { outcome: 'error', message: 'Interactive status line configuration failed: ' + detail };
     }
     finally {
         if (invocation) {

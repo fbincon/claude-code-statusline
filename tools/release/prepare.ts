@@ -1,4 +1,4 @@
-import { compareVersions, PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
+import { compareVersions } from '@fbincon/statusline-core/management/compatibility';
 import { HISTORICAL_RELEASES, type HistoricalRelease } from '../acceptance/historical-releases.js';
 import { VERSION } from '@fbincon/statusline-core/release';
 /** Read-only candidate readiness, never uploads, tags or publishes. */
@@ -21,11 +21,11 @@ import { parseOfficialTestSummary, verifyOfficialTestBatches, type OfficialTestR
 import { sha256 as digestBytes } from '../build/files.js';
 import { coverageVersionAt, coverageVersionInArchive, historyCounts, verifyCoveragePlan, type CoveragePlan } from '../checks/ci-coverage.ts';
 import { validateFragmentIdentity } from '../checks/ci-fragment.ts';
-import { validateSectionEvidence, validateInstalledDetails, verifySectionLogBytes, SECTION_INPUT_PATHS, sectionInputsAt } from '../checks/ci-section-evidence.ts';
+import { validateSectionEvidence, validateInstalledDetails, verifySectionLogBytes, SECTION_INPUT_PATHS, sectionInputsAt, sourceDisplaySchemas } from '../checks/ci-section-evidence.ts';
 import { AGENT_ROWS_MANIFEST, officialModsForHost } from '../checks/runtime-inputs.ts';
 export const INSTALL_TARGETS = ['ubuntu-24.04-x64', 'windows-2025-x64', 'windows-11-arm-x64', 'macos-14-arm64', 'macos-15-arm64', 'macos-15-intel-x64', 'macos-26-arm64', 'macos-26-intel-x64'];
 export const HOST_TARGETS = [...['2.1.287', '2.1.288', '2.1.289', '2.1.294', '2.1.296', '2.1.310'].map(host => 'linux-' + host), ...['win32', 'darwin'].flatMap(os => ['2.1.288', '2.1.289', '2.1.294', '2.1.296', '2.1.310'].map(host => os + '-' + host))];
-function versionSequence(value: any, official: boolean, historical: HistoricalRelease = '3.7.0'): void {
+function versionSequence(value: any, official: boolean, schema: number, historical: HistoricalRelease = '3.7.0'): void {
     assert(value && typeof value === 'object', 'Missing version-management receipt');
     assert.equal(value.cases, 7);
     assert.equal(value.historical_version, historical);
@@ -54,13 +54,12 @@ function versionSequence(value: any, official: boolean, historical: HistoricalRe
         assert.equal(execution.model_calls,0);assert(Array.isArray(execution.operation_timings)&&execution.operation_timings.length>=30,'Incomplete editor-execution operations');
         for(const operation of execution.operation_timings)assert(operation&&typeof operation.command==='string'&&Number.isFinite(operation.elapsed_ms)&&operation.elapsed_ms>=0);
     }
-    const schema = PACKAGE_COMPATIBILITY.read.display[1];
     assert.deepEqual(value.schema_migration, schema > 13 ? { from: 13, to: schema, old_version_refused: true, backup_restored: true } : null);
     assert(Array.isArray(value.operation_timings) && value.operation_timings.length === (official ? 20 : 19) + (schema > 13 ? 3 : 0), 'Incomplete version-operation evidence');
     for (const operation of value.operation_timings)
         assert(operation && typeof operation.command === 'string' && operation.command.length > 0 && Number.isFinite(operation.elapsed_ms) && operation.elapsed_ms >= 0, 'Invalid version-operation evidence');
     if (historical === '3.7.0' && compareVersions(VERSION, '3.8.0') > 0) {
-        versionSequence(value.previous_release, official, '3.8.0');
+        versionSequence(value.previous_release, official, schema, '3.8.0');
         assert.equal(value.previous_release.host, value.host);
     }
 }
@@ -127,6 +126,7 @@ function officialLogs(report: any, root: string): void {
 export function assessEvidence(reports: any[], commit: string, sha256: string, sourceEntries: ReadonlyMap<string, Uint8Array>) {
     assert.equal(coverageVersionInArchive(sourceEntries), 1, 'Activated source requires physical evidence');
     const officialSources = officialInputs(sourceEntries);
+    const { migrationSchema } = sourceDisplaySchemas(sourceEntries);
     const typesUnavailable: string[] = [], seen = new Set<string>();
     for (const report of reports) {
         assert.equal(report.status, 'pass', 'Failed/skipped evidence cannot pass');
@@ -145,14 +145,14 @@ export function assessEvidence(reports: any[], commit: string, sha256: string, s
         if (INSTALL_TARGETS.includes(report.target)) {
             assert.equal(Object.keys(report.checks).length, compareVersions(VERSION, '3.15.0') >= 0 ? 27 : 26); assert(Object.values(report.checks).every(value => value === true));
             validateInstalledDetails(report, LANGUAGES, compareVersions(VERSION,'3.10.0')>=0);
-            assert.equal(report.checks.version_management, true); versionSequence(report.version_management, false);
+            assert.equal(report.checks.version_management, true); versionSequence(report.version_management, false, migrationSchema);
             if (compareVersions(VERSION, '3.15.0') >= 0) {
                 assert.equal(report.checks.i18n_workflow, true);
                 assert.deepEqual(report.i18n_workflow, { languages: LANGUAGES, combinations: LANGUAGES.length ** 2, effective_resources: true, readonly_preview: true, save_reopen: true, installed_modules: true, model_calls: 0 });
             }
         } else {
             hostDetails(report, commit, sha256, officialSources, typesUnavailable);
-            versionSequence(report.package_management, true); assert.equal(report.package_management.host, report.host);
+            versionSequence(report.package_management, true, migrationSchema); assert.equal(report.package_management.host, report.host);
         }
     }
     const runtimeTargets = INSTALL_TARGETS.flatMap(target => NODE_RUNTIME_CASES.map(runtime => target + '@' + runtime));

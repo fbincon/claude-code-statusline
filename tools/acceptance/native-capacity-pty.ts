@@ -17,9 +17,12 @@ import { nativeCapacityData } from '../generation/native-capacity.js';
 import { openPty } from '../migration/ts-04/test/pty.js';
 import { Capture, cellColors, cellColumn, showsInputCaret, type Cell } from '../migration/ts-04/capture.js';
 import { EDITOR_SHORTCUTS_FILENAME, type Draft } from '@fbincon/statusline-core/contracts/ui';
+import { CONFIG_FILENAME, SCHEMA_VERSION, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { diagnosisJourney, prepareDiagnosisJourney } from './editor-usability/diagnosis.js';
+import { selectSetting, verifyCatalogPaging, verifySettingsOrder } from './editor-usability/navigation.js';
+import { navigationLatencyJourney, prepareNavigationLatency } from './editor-usability/navigation-latency.js';
 import { prepareSourceJourney, sourcesJourney } from './editor-usability/sources.js';
 import { open as openChoice, snapshot, type EditorJourney } from './editor-usability/terminal.js';
 import { dropApplyReplyFile, verifyInitialFocus, workflowJourney } from './editor-usability/workflow.js';
@@ -28,21 +31,37 @@ import { prepareSaveReadback, saveReadbackJourney, saveReadbackScenarios } from 
 import { prepareSourceFeedback, sourceFeedbackJourney } from './editor-usability/source-feedback.js';
 import { taskDetailsJourney } from './editor-usability/tasks.js';
 import { itemIdentitiesJourney, prepareItemIdentities } from './editor-usability/item-identities.js';
+import { openPresetSettings, preparePresetTarget, presetJourney } from './editor-usability/presets.js';
+import { iconPresetsJourney } from './editor-usability/icon-presets.js';
+import { narrowShortcutConflictJourney, scopedShortcutJourney, shortcutModifierJourney } from './editor-usability/shortcut-journeys.js';
 
+const shortcutCases: readonly { name: string; action: string; external?: boolean; language?: Language }[] = [
+    { name: 'editor-shortcuts', action: 'editor-shortcuts' },
+    { name: 'native-remapped-preset', action: 'shortcut-preset' },
+    { name: 'native-shortcut-modifiers-and-catalog', action: 'shortcut-modifiers' },
+    { name: 'scoped-editor-shortcuts', action: 'shortcut-scopes' },
+    { name: 'terminal-shortcut-conflict-narrow', action: 'shortcut-conflict', external: true, language: 'zh-CN' },
+];
+const taskCases = ['native-task-viewer', 'native-task-docked', 'external-task-viewer'];
 const { values } = parseArgs({ options: {
     artifact: { type: 'string' }, commit: { type: 'string' }, output: { type: 'string' },
     claude: { type: 'string', default: 'claude' }, 'component-picker': { type: 'boolean' }, 'header-controls': { type: 'boolean' },
     'editor-shortcuts': { type: 'boolean' }, 'version-installation': { type: 'boolean' }, 'item-details': { type: 'boolean' },
     'editor-usability': { type: 'string' }, 'only-case': { type: 'string' },
 } });
-if (!values.artifact || !values.commit || !values.output) throw new Error('Require --artifact TGZ --commit SHA --output NEW_DIRECTORY [--claude EXECUTABLE] [--component-picker | --header-controls | --editor-shortcuts | --version-installation | --item-details | --editor-usability SUITE [--only-case NAME]]');
+if (!values.artifact || !values.commit || !values.output) throw new Error('Require --artifact TGZ --commit SHA --output NEW_DIRECTORY [--claude EXECUTABLE] [--component-picker | --header-controls | --editor-shortcuts | --version-installation | --item-details | --editor-usability SUITE] [--only-case NAME]');
 const usability = values['editor-usability'];
-const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities'];
+const navigationLatency = usability === 'navigation-latency';
+const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities', 'presets', 'icon-presets', 'navigation-latency'];
 assert(usability === undefined || ['sources', 'workflow', 'diagnosis', ...installedSuites].includes(usability), 'Unknown editor usability suite: ' + usability);
-assert(!values['only-case'] || usability, '--only-case requires an editor usability suite');
 const probeInstalled = !!usability && installedSuites.includes(usability);
-assert([values['component-picker'], values['header-controls'], values['editor-shortcuts'], values['version-installation'], values['item-details'], usability]
-    .filter(Boolean).length <= 1, 'Select one focused PTY journey');
+const focused = [values['component-picker'], values['header-controls'], values['editor-shortcuts'],
+    values['version-installation'], values['item-details'], usability].filter(Boolean);
+assert(focused.length <= 1, 'Select one focused PTY journey');
+assert(!values['only-case'] || usability ||
+    values['editor-shortcuts'] && shortcutCases.some(item => item.name === values['only-case']) ||
+    !focused.length && taskCases.includes(values['only-case']),
+    '--only-case requires an editor usability suite, a named shortcut journey or a named task journey');
 if (process.platform !== 'linux') throw new Error('This receipt covers Linux PTYs only');
 const artifact = verifyDelivery(resolve(values.artifact), values.commit);
 assert.deepEqual(artifact.source.source_hashes, sourceHashes(), 'PTY collector differs from the candidate source');
@@ -185,6 +204,8 @@ const detailPreview = detailLabel + ' Opus high';
 const pickerCopyType = 'context-remaining';
 const pickerCopyId = 'catalog-context-second';
 const pickerCopyLabels = ['Context first', 'Context second'] as const;
+const pickerLanguages = ['en', 'zh-CN'] as const;
+const pickerActions = ['picker-save', 'picker-discard'] as const;
 
 function reportRange(text: string) {
     const match = /\b(\d+)–(\d+)\/(\d+)\b/u.exec(text);
@@ -196,6 +217,19 @@ function showsText(screen: Capture, text: string, bold: boolean): boolean {
         const start = cellColumn(row, text);
         return start >= 0 && row.slice(start, start + displayWidth(text))
             .every(cell => !cell.data.trim() || cell.bold === bold);
+    });
+}
+
+function selectedInFrame(screen: Capture, label: string): boolean {
+    const width = displayWidth(label);
+    return screen.buffer.some(row => {
+        const start = cellColumn(row, label);
+        if (start < 0) return false;
+        const inverse = (cell: Cell) => cell.reverse || cell.bg === 'ffffff' && cell.fg === '000000';
+        const end = start + width;
+        const emptyFieldCaret = row[end]?.data === ':' && row[end + 2]?.data === ' ' && inverse(row[end + 2]!);
+        return row.slice(0, start).slice(-6).some(cell => cell.data === '›') ||
+            row.slice(start, end).filter(cell => cell.data.trim()).every(inverse) || emptyFieldCaret;
     });
 }
 
@@ -212,6 +246,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     else fs.cpSync(template, config, { recursive: true });
     const cli = (argv: string[], stdin?: string) => command(installed.node, [publicBin, ...argv], { ...env, CLAUDE_CONFIG_DIR: config }, 30000, stdin);
     const data = caseData(fixtureName), draft = (fixtureName === 'import-four-gradients' ? data.review.result.draft : data.draft) as Draft;
+    if (navigationLatency) prepareNavigationLatency(draft);
     const pickerSave = action === 'picker-save';
     const pickerDiscard = action === 'picker-discard';
     if (pickerSave || pickerDiscard) {
@@ -235,8 +270,11 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const profileTargets = action === 'usability-profile-targets';
     const taskDetails = action === 'usability-tasks';
     const itemIdentities = action === 'usability-item-identities';
+    const presets = action === 'usability-presets';
+    const iconPresets = action === 'usability-icon-presets';
     const readback = saveReadbackScenarios.find(scenario => action === 'usability-save-readback-' + scenario);
-    const audit = sourceJourney || workflow || diagnosis || probeInstalled;
+    const shortcutAudit = action === 'shortcut-modifiers' || action === 'shortcut-scopes' || action === 'shortcut-conflict';
+    const audit = sourceJourney || workflow || diagnosis || probeInstalled || shortcutAudit;
     if (sourceJourney) prepareSourceJourney(draft, project, action === 'usability-source-disabled', args =>
         command(installed.node, [installed.entry, ...args], { ...env, CLAUDE_CONFIG_DIR: config }));
     if (diagnosis) prepareDiagnosisJourney(draft, project);
@@ -250,7 +288,15 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         draft.display.formatting.model_name = 'short';
     }
     record(join(config, '.claude.json'), { hasCompletedOnboarding: true, theme: 'dark', projects: { [project]: { hasTrustDialogAccepted: true } } });
-    record(join(config, 'claude-statusline.json'), draft.display);
+    if (presets || iconPresets) draft.display.statusline_language = language;
+    if (iconPresets) {
+        const installedDisplay = JSON.parse(fs.readFileSync(join(config, CONFIG_FILENAME), 'utf8'));
+        assert.equal(installedDisplay.schema_version, SCHEMA_VERSION);
+        assert.equal(installedDisplay.formatting.icons, 'featured');
+        draft.display.formatting.icons = installedDisplay.formatting.icons;
+        draft.display.instances = draft.display.instances.filter(node => node.id === 'model-with-effort');
+    }
+    record(join(config, CONFIG_FILENAME), storageDisplay(draft.display));
     record(join(config, 'statusline-ui.json'), { schema_version: 1, ui_language: language });
     const shortcutPath = join(config, EDITOR_SHORTCUTS_FILENAME);
     let legacyShortcuts: { bytes: Buffer; mode: number } | undefined;
@@ -262,11 +308,19 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         legacyShortcuts = { bytes: fs.readFileSync(shortcutPath), mode: fs.statSync(shortcutPath).mode };
     } else if (action === 'shortcut-preset') {
         record(shortcutPath, { schema_version: 1, bindings: { save: 'Q', close: 'Z', 'close-picker': 'Z' } });
+    } else if (action === 'shortcut-scopes') {
+        record(shortcutPath, { schema_version: 1, bindings: { save: 'Z' } });
     }
-    if (data.profiles?.library) { const { revision: _, ...library } = data.profiles.library; record(join(config, 'claude-statusline-profiles.json'), library); }
+    if (data.profiles?.library) {
+        const { revision: _, ...library } = data.profiles.library;
+        record(join(config, 'claude-statusline-profiles.json'), {
+            ...library, profiles: library.profiles.map((profile: { display: Draft['display'] }) => ({ ...profile, display: storageDisplay(profile.display) })),
+        });
+    }
     if (data.sources?.library) { const { revision: _, ...library } = data.sources.library; record(join(config, 'claude-statusline-sources.json'), library); }
     if (readback) prepareSaveReadback(config, project, readback, cli);
     if (profileTargets) prepareProfileTargets(config, cli);
+    if (presets) preparePresetTarget(config, project, language, cli);
     const importPath = join(config, 'identical-display.json');const imported=structuredClone(draft.display);if(action==='style-reuse'){imported.instances[0]!.options.foreground='#abcdef';imported.instances[0]!.options.label='Copied style';}record(importPath, imported);
     const diagnosticPath=join(config,'explicit input 中文.json');record(diagnosticPath,{session_id:'explicit-file',version:'2.1.310',model:{id:'File-input-model'},context_window:{used_percentage:95,remaining_percentage:5}});
     const taskEvidence=taskFixture(config,'task-pty');
@@ -282,6 +336,9 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     }
     const displayPath = join(config, 'claude-statusline.json');
     const before = fs.readFileSync(displayPath), beforeMode = fs.statSync(displayPath).mode;
+    const pickerPreferencePaths = [displayPath, ...['settings.json', 'statusline-ui.json', EDITOR_SHORTCUTS_FILENAME].map(file => join(config, file))];
+    const pickerPreferences = () => pickerPreferencePaths.map(snapshot);
+    const beforePicker = pickerSave || pickerDiscard ? pickerPreferences() : null;
     const preferences = itemDetails ? ['settings.json', 'statusline-ui.json'].map(file => {
         const path = join(config, file);
         return { path, bytes: fs.readFileSync(path), mode: fs.statSync(path).mode };
@@ -289,6 +346,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     fs.writeFileSync(join(config, 'backend.jsonl'), '');
     const hostLog = join(directory, 'host.log'), environment = { ...env, CLAUDE_CONFIG_DIR: config, COLORTERM: 'truecolor',
         ...(audit ? { STATUSLINE_EDITOR_USABILITY: '1' } : {}),
+        ...(presets ? { STATUSLINE_EDITOR_PROBE_PRESETS: '1' } : {}),
+        ...(navigationLatency || iconPresets ? { STATUSLINE_EDITOR_PROBE_PREVIEWS: '1' } : {}),
         ...(probeInstalled ? { STATUSLINE_EDITOR_PROBE_ENTRY: installed.entry, STATUSLINE_EDITOR_PROBE_BIN: publicBin,
             NODE_OPTIONS: '--import=' + pathToFileURL(probe).href } : {}) };
     const nativeTask = action === 'native-task' || !external && taskDetails;
@@ -309,15 +368,20 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     };
     const completed = (operation: string) => records().some(row => row.operation === operation && row.phase === 'complete' && row.status === 0);
     const applyRequests = () => records().filter(row => row.operation === 'apply' && row.phase === 'request').length;
-    const read = () => {
-        const bytes = p.captured(), next = bytes.subarray(offset); offset = bytes.length; screen.feed(next);
+    const readPty = () => {
+        const previous = offset, next = p.captured(previous);
+        offset += next.length;
         if (next.includes(Buffer.from('\x1b[6n'))) p.send('\x1b[1;1R');
+        return { bytes: next, offset: previous };
+    };
+    const read = () => {
+        screen.feed(readPty().bytes);
         const text = screen.buffer.map(row => row.map(cell => cell.data).join('')).join('\n');
         if (!accepted && !external && text.includes('ANTHROPIC_API_KEY')) { p.send('\x1b[A\r'); accepted = true; }
         if (fs.existsSync(hostLog)) {
             const log = fs.readFileSync(hostLog, 'utf8');
             assert(!failures.test(log), 'Host refused a presentation');
-            if (audit || pickerSave || pickerDiscard || action === 'editor-shortcuts')
+            if (audit || nativeTask || pickerSave || pickerDiscard || action === 'editor-shortcuts')
                 assert(!/\[API REQUEST\]/u.test(log), 'The UI journey submitted a model request');
         }
         return text;
@@ -338,18 +402,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     let reopened = 0;
     const journey: EditorJourney = { external, language, project, config, read, key, until, frame: capture, cli, requests: records,
         evidence: (name, value) => record(join(directory, name + '.json'), value),
-        selected(label) {
-            read();
-            const width = displayWidth(label);
-            return screen.buffer.some(row => {
-                const start = cellColumn(row, label);
-                const inverse = (cell: Cell) => cell.reverse || cell.bg === 'ffffff' && cell.fg === '000000';
-                const end = start + width;
-                const emptyFieldCaret = row[end]?.data === ':' && row[end + 2]?.data === ' ' && inverse(row[end + 2]!);
-                return start >= 0 && (row.slice(0, start).slice(-6).some(cell => cell.data === '›') ||
-                    row.slice(start, end).filter(cell => cell.data.trim()).every(inverse) || emptyFieldCaret);
-            });
-        },
+        selected(label) { read(); return selectedInFrame(screen, label); },
         resize(nextColumns, nextRows) {
             columns = nextColumns;
             rows = nextRows;
@@ -390,6 +443,48 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         },
         requestCount: operation => records().filter(row => row.operation === operation && row.phase === 'request').length,
     };
+    type ExternalWait = (label: string, matches?: (text: string, screen: Capture) => boolean) => Promise<string>;
+    const runExternal = async (label: string, scenario: (
+        tty: ReturnType<typeof openPty>, wait: ExternalWait, resize: (width: number, height: number) => void,
+        view: Pick<EditorJourney, 'read' | 'selected'>,
+    ) => Promise<void>) => {
+        const child = openPty(config, 120, 30, environment, language, {
+            executable: installed.node, args: [shim, 'configure', '--config-dir', config], cwd: project,
+        });
+        let capture = new Capture(120, 30), offset = 0;
+        const screenText = () => {
+            const bytes = child.captured(offset);
+            capture.feed(bytes); offset += bytes.length;
+            return capture.buffer.map(row => row.map(cell => cell.data).join('')).join('\n');
+        };
+        const resize = (width: number, height: number) => {
+            offset = child.captured().length;
+            capture = new Capture(width, height);
+            child.resize(width, height);
+        };
+        const wait: ExternalWait = async (value, matches = text => text.includes(value)) => {
+            let frame = '';
+            await child.wait(() => {
+                frame = screenText();
+                return matches(frame, capture);
+            });
+            steps.push({ name: label + ': ' + value, elapsed_ms: Date.now() - start });
+            return frame;
+        };
+        try {
+            await scenario(child, wait, resize, {
+                read: screenText,
+                selected: value => { screenText(); return selectedInFrame(capture, value); },
+            });
+            await child.exited();
+            assert.equal(child.child.exitCode, 0);
+            assert.deepEqual(child.attributes(), child.before);
+        } finally {
+            fs.writeFileSync(join(directory, label + '.txt'), screenText());
+            fs.writeFileSync(join(directory, label + '.ansi'), child.captured());
+            await child.close();
+        }
+    };
     const focusBody = async () => {
         for (let y = 0; y < screen.buffer.length; y++) {
             const row = screen.buffer[y]!, x = row.findIndex((cell, i) => cell.data === '[' && row[i + 1]?.data === 'x' && row[i + 2]?.data === ']');
@@ -409,7 +504,10 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             else await focusBody();
         }
         if (!nativeTask) capture('before');
-        if (sourceJourney) {
+        if (navigationLatency) {
+            await navigationLatencyJourney(journey, { send: p.send, read: readPty, exited: () => p.child.exitCode !== null }, screen, draft);
+            capture('after-navigation');
+        } else if (sourceJourney) {
             await sourcesJourney(journey, action === 'usability-source-disabled');
         } else if (workflow) {
             await workflowJourney(journey);
@@ -423,9 +521,16 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         } else if (readback) {
             await saveReadbackJourney(journey, readback);
         } else if (taskDetails) {
-            await taskDetailsJourney(journey);
+            await taskDetailsJourney(journey, label => {
+                read();
+                return selectedInFrame(screen, label);
+            });
         } else if (itemIdentities) {
             await itemIdentitiesJourney(journey);
+        } else if (presets) {
+            await presetJourney(journey, initialColumns, initialRows);
+        } else if (iconPresets) {
+            await iconPresetsJourney(journey);
         } else if (header) {
             const retry = '[ ' + t('native.hooks.register.retry', language) + ' ]';
             const close = '[ ' + t('native.hooks.register.close', language) + ' ]';
@@ -464,6 +569,10 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await until(text => !text.includes(title) && !text.includes(retry) && !text.includes(close), 'Close dismissed the pane');
             assert(!records().some(row => row.operation === 'apply'), 'Closing applied the draft');
         } else if (pickerSave || pickerDiscard) {
+            if (pickerSave) {
+                await verifySettingsOrder(journey);
+                await verifyCatalogPaging(journey, matrix.description.catalog.filter(item => item.scope === 'main'), initialColumns, initialRows);
+            }
             const marker = (text: string, value: string, label: string) =>
                 text.split('\n').some(line => /›\s+\[([x –])\]/u.exec(line)?.[1] === value && line.includes(label));
             const instanceRow = (text: string, value: string, index: 0 | 1, selected: boolean) => {
@@ -486,15 +595,21 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 const [label, value] = scope === 'main' ? ['Main/Session', 'claude-opus high'] : ['Explore', 'sonnet-5/high'];
                 return rows.some(line => line.includes(label)) && rows.some(line => line.includes(value)) === enabled;
             };
-            const pickerTitle = t('composition.picker', language);
-            const instancesTitle = t('composition.picker_instances', language);
+            // Some locales also use the catalog title as the Add shortcut's label.
+            const pickerTitle = '─ ' + t('composition.picker', language);
+            const instancesTitle = '─ ' + t('composition.picker_instances', language);
+            const addedToDraft = t('composition.picker_added', language);
             const enabledInDraft = t('composition.picker_enabled', language);
             const disabledInDraft = t('composition.picker_disabled', language);
             const openCatalogKey = external ? '\x01' : 'a';
+            const undoKey = external ? '\x1a' : '\x1f';
+            const redoKey = '\x12';
             const format = t(external ? 'ui.drawing.item_format_2' : 'native.ui.client.draw.item_format', language).trim();
             const filter = external ? t('catalog.search.field', language) + ' [' : t('native.ui.client.draw.filter', language);
             const modelCategory = 'Ctrl+F ' + t('catalog.categories.model', language);
+            const allCategories = t('catalog.categories.all', language);
             const modelWithEffort = 'model-with-effort';
+            const noStaleNotice = (text: string) => ![addedToDraft, enabledInDraft, disabledInDraft].some(message => text.includes(message));
             const editQuery = async (id: string) => {
                 await key('/', 'open search');
                 await key('\x15', 'clear search');
@@ -502,14 +617,17 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             };
             for (const scope of ['main', 'subagent'] as const) {
                 if (scope === 'subagent') await key(external ? '\t' : '2', 'switch to subagents');
+                const configuredTitle = !external && scope === 'subagent'
+                    ? t('composition.configured_subagents', language, { state: t('values.on', language) })
+                    : t('composition.configured_title', language);
                 const catalog = matrix.description.catalog.filter(item => item.scope === scope);
                 const categories = ['all', ...new Set(catalog.map(item => item.group))];
                 await key('\x06', 'choose a category');
-                await until(text => text.includes('› All categories'), 'category choices visible');
+                await until(text => text.includes('› ' + allCategories), 'category choices visible');
                 await key('\x1b[H', 'first category');
                 for (let i = 0; i < categories.indexOf('model'); i++) await key('\x1b[B', 'next category');
                 await key('\r', 'confirm Model category');
-                const totals = t('composition.category_counts', 'en', {
+                const totals = t('composition.category_counts', language, {
                     configured: 1, unconfigured: catalog.filter(item => item.group === 'model').length - 1,
                 });
                 await until(text => text.includes(totals), 'configured and unconfigured counts visible');
@@ -539,6 +657,17 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 await key(' ', 'disable the same instance from the catalog');
                 await until(text => text.includes(disabledInDraft) && marker(text, '–', modelLabel) && modelPreview(text, scope, false),
                     'the disabled type stays selected and the model leaves the sample');
+                const filteredType = (text: string, enabled: boolean) => text.includes(pickerTitle) &&
+                    text.includes(filter + modelWithEffort) && text.includes(modelCategory) &&
+                    marker(text, enabled ? 'x' : '–', modelLabel) && modelPreview(text, scope, enabled);
+                await key(undoKey, 'undo the disabled type without leaving the catalog');
+                await until(text => filteredType(text, true) && noStaleNotice(text) &&
+                    (scope !== 'main' || text.includes(t('history.counts', language, { undo: 2, redo: 1 }))),
+                    'undo restores the same type, filters and model sample');
+                capture(scope + '-catalog-undo');
+                await key(redoKey, 'redo the disabled type without leaving the catalog');
+                await until(text => filteredType(text, false) && noStaleNotice(text), 'redo removes the model from the sample while keeping the same type and filters');
+                capture(scope + '-catalog-redo');
                 await key('\r', 'enable the same instance again');
                 await until(text => text.includes(enabledInDraft) && marker(text, 'x', modelLabel) && modelPreview(text, scope, true),
                     'the enabled type stays selected and the model returns to the sample');
@@ -558,18 +687,34 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                     for (let i = 0; i < index; i++) await key('\x1b[B', 'next catalog type');
                     await until(text => marker(text, ' ', label), 'unconfigured ' + id);
                     await key(id === 'effort' ? '\r' : ' ', 'add ' + id + ' to draft');
-                    await until(text => text.includes(pickerTitle) && text.includes('Added to draft') && marker(text, 'x', label),
+                    await until(text => text.includes(pickerTitle) && text.includes(addedToDraft) && marker(text, 'x', label),
                         'selected type updated in place');
+                    if (id === 'effort') {
+                        await key(undoKey, 'undo the first addition in the catalog');
+                        await until(text => text.includes(pickerTitle) && marker(text, ' ', label) && noStaleNotice(text),
+                            'undo returns the new type to unconfigured');
+                        await key(redoKey, 'redo the first addition in the catalog');
+                        await until(text => text.includes(pickerTitle) && marker(text, 'x', label) && noStaleNotice(text),
+                            'redo restores the new instance');
+                        await key(undoKey, 'undo before adding the type again');
+                        await until(text => text.includes(pickerTitle) && marker(text, ' ', label), 'the added instance is removed');
+                        await key('\r', 'add the same type after undo');
+                        await until(text => text.includes(addedToDraft) && marker(text, 'x', label), 'a new edit follows undo');
+                        await key(redoKey, 'check that the new edit cleared redo');
+                        await until(text => text.includes(pickerTitle) && marker(text, 'x', label) &&
+                            text.includes(t('history.no_redo', language)) && noStaleNotice(text),
+                            'the new edit cleared redo without duplicating the selected type');
+                    }
                 }
                 await key('\r', 'disable the newly added model');
                 await until(text => text.includes(disabledInDraft) && marker(text, '–', modelOnlyLabel), 'the new instance remains configured when disabled');
                 await key(' ', 'enable the newly added model again');
                 await until(text => text.includes(enabledInDraft) && marker(text, 'x', modelOnlyLabel), 'the new instance can be enabled again');
                 await key('\x07', 'return to the configured list');
-                await until(text => text.includes('Configured components') && text.includes(filter + modelWithEffort) &&
+                await until(text => text.includes(configuredTitle) && text.includes(filter + modelWithEffort) &&
                     text.includes(modelCategory) && !text.includes(pickerTitle), 'configured filters restored');
                 await key('\x07', 'clear the configured list filters');
-                await until(text => text.includes('All categories') && !text.includes(filter + modelWithEffort), 'all configured instances visible');
+                await until(text => text.includes(allCategories) && !text.includes(filter + modelWithEffort), 'all configured instances visible');
 
                 await editQuery(pickerCopyType);
                 await key('\r', 'accept the configured query');
@@ -594,6 +739,14 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 await until(text => text.includes(instancesTitle) && text.includes(disabledInDraft) &&
                     instanceRow(text, 'x', 0, false) && instanceRow(text, ' ', 1, true),
                     'only the selected second instance was disabled');
+                const secondInstance = (text: string, enabled: boolean) => text.includes(instancesTitle) &&
+                    instanceRow(text, 'x', 0, false) && instanceRow(text, enabled ? 'x' : ' ', 1, true);
+                await key(undoKey, 'undo on the selected second instance');
+                await until(text => secondInstance(text, true) && noStaleNotice(text), 'undo enables only the selected copy and stays in its instance list');
+                capture(scope + '-instance-undo');
+                await key(redoKey, 'redo on the selected second instance');
+                await until(text => secondInstance(text, false) && noStaleNotice(text), 'redo disables only the selected copy and stays in its instance list');
+                capture(scope + '-instance-redo');
                 await key(' ', 'enable the selected second instance for readback');
                 await until(text => text.includes(enabledInDraft) && instanceRow(text, 'x', 1, true),
                     'the same instance remains selected after enabling');
@@ -601,12 +754,11 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 await until(text => text.includes(pickerTitle) && !text.includes(instancesTitle) &&
                     text.includes(filter + pickerCopyType) && marker(text, 'x', '(2/2)'), 'catalog selection and query restored with both instances enabled');
                 await key('\x07', 'return to the configured instances');
-                await until(text => text.includes('Configured components') && !text.includes(pickerTitle) &&
+                await until(text => text.includes(configuredTitle) && !text.includes(pickerTitle) &&
                     text.includes(filter + pickerCopyType) && marker(text, 'x', pickerCopyLabels[1]),
                     'the last toggled instance is selected in the configured list');
             }
-            assert.deepEqual(fs.readFileSync(displayPath), before);
-            assert.equal(fs.statSync(displayPath).mode, beforeMode);
+            assert.deepEqual(pickerPreferences(), beforePicker, 'Catalog and settings navigation must preserve configuration files and modes');
             assert.equal(applyRequests(), 0, 'Activating configured or catalog rows applied the draft');
             await until(text => text.includes(draftSample), 'draft sample identified before save');
             capture('after');
@@ -616,7 +768,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                     await p.exited();
                 } else {
                     await key('s', 'save with Native S');
-                    await until(text => completed('apply') && /saved/iu.test(text), 'saved draft visible');
+                    await until(text => completed('apply') && text.includes(title) && !text.includes(title + ' *'), 'saved draft visible');
                 }
                 assert.equal(applyRequests(), 1, 'Explicit save must apply the draft exactly once');
                 const saved = JSON.parse(fs.readFileSync(displayPath, 'utf8')) as Draft['display'];
@@ -675,10 +827,22 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await until(text=>text.split('\n').some(line=>line.includes('›')&&line.includes(label)),'read-only entry selected');
             await key('\r','open read-only view');
             if(action==='external-task'){
-                await key('task-pty\r','read explicit task');await until(text=>text.includes('captured-task'),'task identity visible');
-                await key('/agent-alpha\r','search agent');await key('e','show evidence');await key('r','manual refresh');
-                await until(text=>text.includes('captured-task'),'task retained');capture('after');await key('q','return to editor');
-                assert.deepEqual(fs.readFileSync(taskEvidence.path),taskEvidence.bytes);
+                const elapsed = t('task.overview.elapsed', language, { value: '2.0s' });
+                const lifecycleFile = snapshot(taskEvidence.path);
+                await key('task-pty\r', 'read explicit task');
+                await until(text => text.includes('captured-task') && text.includes(elapsed), 'task and total time visible');
+                await key('/agent-alpha\r', 'search subagents');
+                await key('e', 'open the selected subagent sources');
+                await until(text => text.includes(t('task.sources.agent_title', language)) && text.includes('task_store'),
+                    'the subagent sources show the original record');
+                await key('r', 'refresh while viewing sources');
+                await until(text => text.includes(t('task.sources.agent_title', language)) && text.includes('agent-alpha'),
+                    'refresh retained the subagent sources');
+                capture('after');
+                await key('e', 'return to the task overview');
+                await until(text => text.includes(elapsed), 'read-only overview restored');
+                await key('q', 'return to editor');
+                assert.deepEqual(snapshot(taskEvidence.path), lifecycleFile);
             } else {
                 await until(text=>text.includes('Local status'),'local status boundary visible');
                 const installationGroup = '─ ' + t('package.ui.installation_actions', 'en') + ' ─';
@@ -766,7 +930,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         } else if(nativeTask){
             const selected = () => {
                 read();
-                return screen.buffer.map(line => line.map(cell => cell.bold ? cell.data : ' ').join('').trim()).join('\n');
+                return screen.buffer.filter(line => line.some(cell => cell.data === '›'))
+                    .map(line => line.map(cell => cell.data).join('').trim()).join('\n');
             };
             const clickText = async (text: string) => {
                 read();
@@ -779,8 +944,9 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 }
                 assert.fail('No visible report row contains ' + text);
             };
-            await taskInputJourney(config, { key, read, until, selected, capture, clickText,
-                reads: () => records().filter(row => row.operation === 'task_details' && row.phase === 'complete').length }, compactTask);
+            await taskInputJourney(config, { key, read, until, selected, capture, clickText, resize: journey.resize,
+                reads: () => records().filter(row => row.operation === 'task_details' && row.phase === 'complete').length,
+                readRequests: () => journey.requestCount('task_details') }, compactTask);
         } else if(action==='colors') {
             await key(external?'\t\t\t':'4','settings');await key('\x1b[H','first setting');
             for(let i=0;i<80&&!/›.*Statusline theme/u.test(read());i++)await key('\x1b[B','find theme');
@@ -795,6 +961,16 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await key('\r','edit file path');await key(diagnosticPath,'insert explicit input path');await key('\r','accept path');
             await key('\x1b[B'.repeat(4)+'\r','diagnose input only');await until(text=>(external||completed('diagnose_file'))&&text.includes('File diagnosis output')&&text.includes('File-input-model')&&text.includes('Evidence: supplied input only'),'file result visible');capture('after');
             await key('\x07','back to form');await key('\x07','back to retained editor');
+        } else if (action === 'shortcut-modifiers') {
+            await shortcutModifierJourney(journey);
+        } else if (action === 'shortcut-scopes') {
+            await scopedShortcutJourney(journey, (label, scenario) => runExternal(label, (tty, wait, _resize, view) => scenario({
+                ...view, external: true, language,
+                async key(bytes, step) { tty.send(bytes); steps.push({ name: label + ': ' + step, elapsed_ms: Date.now() - start }); },
+                async until(predicate, step) { await wait(step, predicate); },
+            })));
+        } else if (action === 'shortcut-conflict') {
+            await narrowShortcutConflictJourney(journey);
         } else if (action === 'editor-shortcuts') {
             const preference = shortcutPath, languageBytes = fs.readFileSync(join(config, 'statusline-ui.json'));
             const settingsPath = join(config, 'settings.json');
@@ -818,41 +994,6 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 await until(() => journey.selected(shortcutSetting), 'native shortcut setting identifies the in-panel save');
                 await key('\r', 'open native shortcut list');
                 await until(text => /›.*Save display/u.test(text), 'native save binding selected');
-            };
-            type ExternalWait = (label: string, matches?: (text: string, screen: Capture) => boolean) => Promise<string>;
-            const runExternal = async (label: string, journey: (
-                tty: ReturnType<typeof openPty>, wait: ExternalWait, resize: (width: number, height: number) => void,
-            ) => Promise<void>) => {
-                const child = openPty(config, 120, 30, environment, 'en', { executable: installed.node, args: [shim, 'configure', '--config-dir', config], cwd: project });
-                let capture = new Capture(120, 30);
-                let offset = 0;
-                const screenText = () => {
-                    const bytes = child.captured(); capture.feed(bytes.subarray(offset)); offset = bytes.length;
-                    return capture.buffer.map(row => row.map(cell => cell.data).join('')).join('\n');
-                };
-                try {
-                    const resize = (width: number, height: number) => {
-                        offset = child.captured().length;
-                        capture = new Capture(width, height);
-                        child.resize(width, height);
-                    };
-                    await journey(child, async (value, matches = text => text.includes(value)) => {
-                        let frame = '';
-                        await child.wait(() => {
-                            frame = screenText();
-                            return matches(frame, capture);
-                        });
-                        steps.push({ name: label + ': ' + value, elapsed_ms: Date.now() - start });
-                        return frame;
-                    }, resize);
-                    await child.exited();
-                    assert.equal(child.child.exitCode, 0);
-                    assert.deepEqual(child.attributes(), child.before);
-                } finally {
-                    fs.writeFileSync(join(directory, label + '.txt'), screenText());
-                    fs.writeFileSync(join(directory, label + '.ansi'), child.captured());
-                    await child.close();
-                }
             };
             await openNativeSettings();
             await until(text => text.includes('Skipped unavailable or conflicting keys'), 'incompatible legacy shortcuts reported');
@@ -937,7 +1078,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await runExternal('terminal-custom', async (tty, wait) => {
                 await wait(customSave);
                 await wait('the remapped Search key is shown beside the terminal search field', text => text.split('\n').some(line =>
-                    line.includes(terminalFilter) && line.includes('Y ' + t('ui.hints.edit', language))));
+                    line.includes(terminalFilter) && line.includes('Y ' + t('ui.hints.search', language))));
                 await wait(customClose);
                 tty.send('yz');
                 await wait('terminal search treats Z as input with a caret on the trailing blank', (_text, screen) => screen.buffer.some(row => {
@@ -1170,24 +1311,24 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             });
             assert.deepEqual(fs.readFileSync(settingsPath), savedSettings);
         } else if (action === 'shortcut-preset') {
-            await key('4', 'open native Settings');
-            await key('\x1b[F', 'start at the last setting');
-            const selected = (text: string) => text.split('\n').some(line => /›.*Expand selected preset/u.test(line));
-            for (let i = 0; i < 16 && !selected(read()); i++) await key('\x1b[A', 'find the preset action');
-            await until(selected, 'native preset action selected');
-            await key('\r', 'expand the selected preset into the draft');
-            const notice = t('preset.staged', 'en', { save: 'Q', preset: t('presets.minimal', 'en') });
+            await openPresetSettings(journey);
+            await until(text => text.includes(t('quick.title', 'en')) && completed('preset'), 'the default preset is ready');
+            await key('\r', 'review the highlighted preset');
+            await until(() => journey.selected(t('quick.fine_tune', 'en')), 'the draft action is selected');
+            await key('\r', 'put the preset in the draft');
+            const notice = t('preset.staged', 'en', { save: 'Q', preset: t('presets.daily-development', 'en') });
             await until(text => text.includes(notice) && text.includes('Configure Status Line *') && completed('preset'), 'dirty preset shows the current Q save key');
             assert.equal(applyRequests(), 0);
             capture('remapped-preset');
         } else if (action === 'quick') {
             await key('\x10', 'quick setup'); await until(text => text.includes(t('quick.title', 'en')) && text.includes(t('quick.scenario', 'en')), 'quick setup visible');
-            await key('\r', 'choose scenario'); await until(text => /appearance/iu.test(text), 'candidate appearance visible'); capture('after');
+            await key('a', 'adjust the highlighted preset');
+            await until(text => text.includes(t('fields.global.theme.label', 'en')), 'candidate appearance visible');
+            capture('after');
             await key(external ? '\x1b' : '\x07', 'cancel quick setup');
         } else if (action === 'import') {
-            await key(external ? '\t\t\t' : '4', 'settings'); await key('\x1b[F', 'last setting');
-            for (let i = 0; i < 8 && !/›.*Import file/u.test(read()); i++) await key('\x1b[A', 'find import setting');
-            await until(text => /›.*Import file/u.test(text), 'import field selected');
+            await key(external ? '\t\t\t' : '4', 'settings');
+            await selectSetting(journey, t('settings.import-file', language));
             await key('\r', 'edit import path'); await key('\x15', 'clear path'); await key(importPath, 'insert literal path'); await key('\r', 'review import');
             await until(text => /no (changes|differences)/iu.test(text), 'identical import review visible'); capture('after');
             await key('\x07', 'cancel import');
@@ -1349,7 +1490,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         if (external) {
             if (!pickerSave && !sourceJourney && p.child.exitCode === null && (!probeInstalled || read().includes(title))) p.send('\x1b');
             if (pickerDiscard || ['version-status', 'package-cleanup', 'external-task'].includes(action)) {
-                await until(text => text.includes(t('ui.exit.unsaved','en')) && text.includes('› ' + t('ui.exit.keep','en')), 'keep dirty draft selected');
+                await until(text => text.includes(t('ui.exit.unsaved', language)) && text.includes('› ' + t('ui.exit.keep', language)), 'keep dirty draft selected');
                 await key('\x1b[B\r', 'confirm discard');
             }
             await p.exited(); assert.equal(p.child.exitCode, 0); assert.deepEqual(p.attributes(), p.before);
@@ -1359,6 +1500,17 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             const closeKey = action === 'shortcut-preset' ? 'z' : 'q';
             const mustReview = workflow || pickerDiscard || action === 'shortcut-preset' || action === 'tall';
             const beforeClose = snapshot(displayPath), beforeApplies = applyRequests();
+            const componentRows = () => {
+                read();
+                return screen.buffer.flatMap((row, y) => {
+                    const line = row.map(cell => cell.data).join('');
+                    const match = /(?:^|│)\s*(›?)\s*(\[[x ]\] +[^│]+)│?\s*$/u.exec(line);
+                    if (!match) return [];
+                    const label = match[2]!.trimEnd(), selected = match[1] === '›';
+                    return [{ label, selected, y, x: selected ? cellColumn(row, '› ' + label) : -1 }];
+                });
+            };
+            const originalRows = workflow ? componentRows() : [];
             await key(closeKey, 'close without another save');
             if (mustReview) {
                 const described = (text: string) => text.includes(review) && text.includes(t('native.close.loss.display', language)) &&
@@ -1367,12 +1519,42 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                 capture('close-review');
                 if (workflow) {
                     const keep = t('native.close.keep', language);
+                    const guide = t('native.close.resume_keys', language);
+                    const index = originalRows.findIndex(row => row.selected);
+                    assert(index >= 0 && originalRows.length > 1, 'The dirty draft needs an identifiable selected component and a neighbor');
+                    const original = originalRows[index]!;
+                    const next = originalRows[index + 1] ?? originalRows[index - 1]!;
+                    const arrow = originalRows[index + 1] ? '\x1b[B' : '\x1b[A';
+                    assert.notEqual(original.label, next.label, 'The two components must have distinct visible identities');
+                    const componentState = () => componentRows().map(({ label, selected }) => ({ label, selected }));
                     await until(text => text.includes('c: ' + keep), 'the focused close review offers Keep editing');
                     await key('c', 'use the displayed key to keep editing without saving or discarding');
                     await until(text => text.includes(title + ' *') && !text.includes(review), 'close cancellation retained the dirty draft');
+                    assert.deepEqual(componentState(), originalRows.map(({ label, selected }) => ({ label, selected })));
                     assert.equal(applyRequests(), beforeApplies);
                     assert.deepEqual(snapshot(displayPath), beforeClose);
-                    await focusBody();
+                    const moved = () => componentRows().find(row => row.selected)?.label === next.label;
+                    const firstKeyAt = Date.now();
+                    await key(arrow, 'try the first navigation key without clicking the editor');
+                    await until(text => moved() || text.includes(guide) && Date.now() - firstKeyAt >= 800,
+                        'first key navigated or the host displayed the click instruction');
+                    if (!moved()) {
+                        const retained = componentRows().find(row => row.selected);
+                        assert.equal(retained?.label, original.label);
+                        assert(retained && retained.x >= 0 && read().includes(guide));
+                        capture('close-resume-click-instruction');
+                        const at = `${retained.x + 4};${retained.y + 1}`;
+                        await key(`\x1b[<0;${at}M\x1b[<0;${at}m`,
+                            'click the selected component as instructed');
+                        assert.equal(componentRows().find(row => row.selected)?.label, original.label);
+                        await key(arrow, 'navigate after following the click instruction');
+                        await until(text => moved() && !text.includes(guide), 'navigation resumed and cleared the click instruction');
+                    } else {
+                        await until(text => !text.includes(guide), 'direct navigation cleared the click instruction');
+                    }
+                    assert(read().includes(title + ' *'));
+                    assert.deepEqual(componentRows().map(row => row.label), originalRows.map(row => row.label));
+                    capture('close-resume-navigation');
                     await key(closeKey, 'reopen the close review');
                     await until(described, 'explicitly choose what happens to the same draft');
                 }
@@ -1386,8 +1568,11 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             assert.deepEqual(snapshot(displayPath), beforeClose);
         }
         if (action === 'shortcut-preset') assert.equal(applyRequests(), 0, 'Discarding the native preset requested a configuration save');
-        if (pickerDiscard) assert.equal(applyRequests(), 0, 'Discarding the catalog draft requested a configuration save');
-        if (action !== 'save' && action !== 'editor-shortcuts' && !pickerSave && !sourceJourney && !workflow && !readback && !profileTargets && !sourceFeedback && !itemIdentities) {
+        if (pickerDiscard) {
+            assert.equal(applyRequests(), 0, 'Discarding the catalog draft requested a configuration save');
+            assert.deepEqual(pickerPreferences(), beforePicker, 'Discarding catalog edits changed persisted bytes or modes');
+        }
+        if (action !== 'save' && action !== 'editor-shortcuts' && action !== 'shortcut-modifiers' && !pickerSave && !sourceJourney && !workflow && !readback && !profileTargets && !sourceFeedback && !itemIdentities && !presets && !iconPresets) {
             assert.deepEqual(fs.readFileSync(displayPath), before, 'Cancelled journey changed display configuration');
             if (pickerDiscard || header || action === 'shortcut-preset' || itemDetails) assert.equal(fs.statSync(displayPath).mode, beforeMode, 'Cancelled journey changed display file mode');
         }
@@ -1427,27 +1612,28 @@ function usabilityActions(suite: string): string[] {
     if (suite === 'save-readback') return saveReadbackScenarios.map(scenario => 'save-readback-' + scenario);
     return [suite];
 }
-const expectedJourneys = values['only-case'] ? 1 : usability ? 4 * usabilityActions(usability).length : values['editor-shortcuts'] ? 2 : values['header-controls'] ? 3 :
-    values['component-picker'] || values['version-installation'] || values['item-details'] ? 4 : 43;
+const expectedJourneys = values['only-case'] ? 1 : usability ? (navigationLatency ? 2 : 4) * usabilityActions(usability).length : values['editor-shortcuts'] ? shortcutCases.length : values['header-controls'] ? 3 :
+    values['component-picker'] ? 2 * pickerLanguages.length * pickerActions.length :
+        values['version-installation'] || values['item-details'] ? 4 : 43;
 try {
     record(request, { host, version, launch: { executable: installed.node, args: [probeInstalled ? installed.entry : shim] } });
     fs.copyFileSync(fileURLToPath(new URL('../migration/ts-04/test/installed-driver.js', import.meta.url)), driver);
     if (!probeInstalled) prepareHost(template, join(installed.temporary, 'prepared.json'));
     if (usability) {
-        for (const external of [false, true]) for (const language of ['en', 'zh-CN'] as const) {
+        for (const external of navigationLatency ? [false] : [false, true]) for (const language of ['en', 'zh-CN'] as const) {
             const name = (external ? 'external' : 'native') + '-' + language;
             for (const action of usabilityActions(usability))
                 await runCase(name + '-' + action, usability === 'workflow' ? 'profiles-list-2-w72' : 'plain-main-w72', 'usability-' + action, external, language);
         }
     } else if (values['editor-shortcuts']) {
-        await runCase('editor-shortcuts', 'plain-main-w72', 'editor-shortcuts');
-        await runCase('native-remapped-preset', 'plain-main-w72', 'shortcut-preset');
+        for (const item of shortcutCases) await runCase(item.name, 'plain-main-w72', item.action, item.external, item.language);
     } else if (values['header-controls']) {
         for (const language of ['de', 'pt-BR', 'en'] as const)
             await runCase('native-header-' + language, 'plain-main-w72', 'header-controls', false, language);
     } else if (values['component-picker']) {
-        for (const external of [false, true]) for (const action of ['picker-save', 'picker-discard']) {
-            await runCase((external ? 'external-' : 'native-') + action, 'plain-main-w72', action, external);
+        for (const external of [false, true]) for (const language of pickerLanguages) for (const action of pickerActions) {
+            const name = (external ? 'external-' : 'native-') + action + (language === 'en' ? '' : '-' + language);
+            await runCase(name, 'plain-main-w72', action, external, language);
         }
     } else if (values['version-installation']) {
         for (const external of [false, true]) for (const action of ['version-status', 'package-cleanup']) {
@@ -1480,7 +1666,8 @@ finally {
     record(join(output, 'report.json'), { status: reports.length === expectedJourneys && reports.every(row => row.status === 'pass') ? 'pass' : 'fail', commit: artifact.source.commit, tarball_sha256: artifact.sha256,
         ...(runError && { error: runError, last_case: currentCase }),
         platform: process.platform, arch: process.arch, os: release(), host: version?.join('.'),
-        ...(usability ? { usability, ...(values['only-case'] && { only_case: values['only-case'] }), node: process.version, node_sha256: sha256(fs.readFileSync(process.execPath)),
+        ...(values['only-case'] && { only_case: values['only-case'] }),
+        ...(usability ? { usability, node: process.version, node_sha256: sha256(fs.readFileSync(process.execPath)),
             host_sha256: sha256(fs.readFileSync(host.executable)), source_manifest_sha256: artifact.source.source_manifest_sha256 } : {}),
         ...(probeInstalled && { installed_package: { name: installedManifest.name, version: installedManifest.version,
             application_version: installedManifest.application_version, commit: installedManifest.commit, manifest_sha256: sha256(manifestBytes),

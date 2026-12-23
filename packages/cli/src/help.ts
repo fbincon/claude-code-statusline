@@ -1,4 +1,5 @@
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
+import type { CONFIG_ACTIONS } from './config/arguments.js';
 const COMMANDS: Readonly<Record<string, string>> = {
     update: 'update_package',
     rollback: 'rollback_package',
@@ -19,7 +20,7 @@ const COMMANDS: Readonly<Record<string, string>> = {
     hook: 'record_a_claude_lifecycle_hook_received_on_stdin',
     'slash-hook': 'handle_claude_statusline_slash_command_hooks',
 };
-const CONFIG: Readonly<Record<string, string>> = {
+const CONFIG = {
     show: 'show_effective_configuration',
     'list-items': 'list_supported_display_items',
     'set-items': 'replace_enabled_items_and_their_order',
@@ -39,9 +40,27 @@ const CONFIG: Readonly<Record<string, string>> = {
     alignment: 'row_alignment',
     reset: 'restore_display_and_host_defaults',
     language: 'language',
+    shortcuts: 'shortcuts',
     profile: 'display_profiles',
     project: 'project_bindings',
-};
+} satisfies Readonly<Record<typeof CONFIG_ACTIONS[number] | 'shortcuts' | 'profile' | 'project', string>>;
+
+export function shortcutHelpText(language: Language): string {
+    return [
+        t('cli.usage', language) + 'claude-statusline [--language LANGUAGE] config [--config-dir PATH] shortcuts COMMAND',
+        '',
+        '  show [ACTION] [--json]',
+        '  check [PATH] [--json]',
+        '  set ACTION KEY [--scope shared|terminal|native] [--dry-run] [--expected-revision REV] [--json]',
+        '  reset [ACTION] [--scope shared|terminal|native] [--preset] [--dry-run] [--expected-revision REV] [--json]',
+        '  import PATH [--overwrite] [--dry-run] [--expected-revision REV] [--source-revision REV] [--json]',
+        '  export PATH [--overwrite] [--json]',
+        '',
+        t('shortcuts.cli-help-reset', language),
+        t('shortcuts.cli-help-revisions', language),
+        '',
+    ].join('\n');
+}
 /** Human help is localized; command and option identifiers remain stable. */
 export function helpText(command: string | undefined, language: Language): string {
     const config = command === 'config';
@@ -81,7 +100,7 @@ export function helpText(command: string | undefined, language: Language): strin
     if (['update','rollback','recover'].includes(command??'')) lines.push('',
         '  update --check [--version EXACT | --channel latest|beta] [--json]',
         '  update [--version EXACT | --channel latest|beta]',
-        '  rollback [--version EXACT]',
+        '  rollback [--version EXACT] [--check | --dry-run] [--json]',
         '  recover --package [--version EXACT]',
         '  recover --restore-config BACKUP_ID',
         '  --prefix PATH --config-dir PATH --dry-run --yes',

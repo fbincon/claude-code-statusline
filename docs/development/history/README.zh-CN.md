@@ -20,12 +20,14 @@
 
 | 领域 | 交付记录 |
 | --- | --- |
-| 编辑器可用性 | [编辑器对象、保存范围与恢复](deliveries/editor-context-and-save-targets.zh-CN.md) · [编辑器的保存目标与操作反馈](deliveries/editor-save-targets.zh-CN.md) · [内置与外部编辑器可用性](deliveries/editor-usability.zh-CN.md) |
+| 组件图标 | [组件图标预设](deliveries/component-icon-presets.zh-CN.md) |
+| 内置显示方案 | [在快速配置中选择 Powerline 实心箭头](deliveries/powerline-quick-appearance.zh-CN.md) · [双编辑器方案浏览与快速配置](deliveries/preset-browser.zh-CN.md) |
+| 编辑器可用性 | [Native 编辑器连续导航提速](deliveries/native-navigation.zh-CN.md) · [两个编辑器的进度跟踪与预览更新](deliveries/editor-refresh.zh-CN.md) · [编辑器翻页、命令帮助与子代理行分隔符](deliveries/editor-experience.zh-CN.md) · [编辑器对象、保存范围与恢复](deliveries/editor-context-and-save-targets.zh-CN.md) · [编辑器的保存目标与操作反馈](deliveries/editor-save-targets.zh-CN.md) · [内置与外部编辑器可用性](deliveries/editor-usability.zh-CN.md) |
 | v3.17.0 AgentRow 与编辑器 | [AgentRow 与编辑器交付](deliveries/v3-17-0.zh-CN.md#final-release) |
 | v3.18.0 语言 | [发布语言就绪](deliveries/v3-18-0-language-readiness.zh-CN.md) |
 | v3.18.0 编辑器与子代理 | [稳定版交付](deliveries/v3-18-0.zh-CN.md#final-release) |
 | 子代理行兼容 | [AgentRow 与旧版子代理行兼容](deliveries/agent-row-compatibility.zh-CN.md) · [子代理行稳定性](deliveries/subagent-row-stability.zh-CN.md) · [会话确认期间的子代理行稳定性](deliveries/subagent-row-confirmation.zh-CN.md) |
-| 编辑器快捷键 | [快捷键操作区与固定详情](deliveries/editor-shortcut-toolbar.zh-CN.md) · [版本与快捷键面板](deliveries/editor-panel-layout.zh-CN.md) · [项目格式与快捷键提示](deliveries/editor-hint-clarity.zh-CN.md) · [两种编辑器的自定义快捷键](deliveries/editor-shortcuts.zh-CN.md) · [快捷键可靠性](deliveries/editor-shortcut-reliability.zh-CN.md) · [组件列表快捷键](deliveries/editor-list-shortcuts.zh-CN.md) · [终端设置快捷键](deliveries/terminal-settings-shortcuts.zh-CN.md) · [快捷键修复与保存确认](deliveries/editor-shortcut-correctness.zh-CN.md) |
+| 编辑器快捷键 | [两端共用与分端快捷键](deliveries/scoped-editor-shortcuts.zh-CN.md) · [快捷键操作区与固定详情](deliveries/editor-shortcut-toolbar.zh-CN.md) · [版本与快捷键面板](deliveries/editor-panel-layout.zh-CN.md) · [项目格式与快捷键提示](deliveries/editor-hint-clarity.zh-CN.md) · [两种编辑器的自定义快捷键](deliveries/editor-shortcuts.zh-CN.md) · [快捷键可靠性](deliveries/editor-shortcut-reliability.zh-CN.md) · [组件列表快捷键](deliveries/editor-list-shortcuts.zh-CN.md) · [终端设置快捷键](deliveries/terminal-settings-shortcuts.zh-CN.md) · [快捷键修复与保存确认](deliveries/editor-shortcut-correctness.zh-CN.md) |
 | 编辑器文本输入 | [两种编辑器的原位输入光标](deliveries/editor-input-caret.zh-CN.md) · [两种编辑器的搜索导航](deliveries/editor-search-navigation.zh-CN.md) |
 | 外部编辑器刷新 | [任务报告、作业进度与列表重读](deliveries/external-editor-live-refresh.zh-CN.md) |
 | 组件编辑 | [组件目录实例启停](deliveries/component-catalog-toggle.zh-CN.md) · [项目格式说明](deliveries/item-format-explanations.zh-CN.md) · [分组移动](deliveries/editor-group-movement.zh-CN.md) · [目录状态与连续添加](deliveries/component-catalog.zh-CN.md) |
@@ -38,7 +40,7 @@
 | 语言 | [十二语言扩展](deliveries/language-expansion.zh-CN.md) · [I18N-02 生命周期](deliveries/i18n-02-delivery.zh-CN.md) · [Node 与地区语言](deliveries/node-regional-languages.zh-CN.md) · [香港术语](deliveries/zh-hk-terminology.zh-CN.md) |
 | CI 维护 | [精简发布 CI](deliveries/release-ci-simplification.zh-CN.md) · [Actions 任务记录分页](deliveries/ci-attempt-pagination.zh-CN.md) · [macOS runner 迁移](deliveries/macos-runner-migration.zh-CN.md) · [Issue #157 实测](deliveries/ci-maintenance-delivery.zh-CN.md#ci-rollout) · [CI-01 固定 Actions](deliveries/ci-maintenance-delivery.zh-CN.md#ci-01) |
 | 外观、草稿与复用 | [权限快照与主栏样式](deliveries/permission-mode-and-render-styles.zh-CN.md) · [语义分隔符](deliveries/semantic-group-separators.zh-CN.md) · [自适应行与场景](deliveries/adaptive-row-scenarios.zh-CN.md) · [草稿历史与复用](deliveries/draft-history-and-reuse.zh-CN.md) · [外观／预览／诊断](deliveries/appearance-preview-diagnosis.zh-CN.md) · [context-remaining 范围](deliveries/context-remaining-range.zh-CN.md) |
-| 任务、来源与软件包 | [版本与安装导航](deliveries/version-installation-navigation.zh-CN.md) · [子代理会话强度](deliveries/subagent-session-effort.zh-CN.md) · [GitHub 跟随当前分支](deliveries/github-current-branch.zh-CN.md) · [子代理状态栏](deliveries/subagent-statusline.zh-CN.md) · [任务计时生命周期](deliveries/task-timer-lifecycle.zh-CN.md) · [任务／版本审阅](deliveries/task-version-review.zh-CN.md) · [来源／命令／包执行](deliveries/source-command-package-management.zh-CN.md) · [扩展交付](deliveries/extensions.zh-CN.md#已完成的验收与交付) · [npm 打包依赖脚本](deliveries/npm-bundled-dependency-scripts.zh-CN.md) |
+| 任务、来源与软件包 | [原生窗格与终端的任务详情](deliveries/task-viewer.zh-CN.md) · [版本与安装导航](deliveries/version-installation-navigation.zh-CN.md) · [子代理会话强度](deliveries/subagent-session-effort.zh-CN.md) · [GitHub 跟随当前分支](deliveries/github-current-branch.zh-CN.md) · [子代理状态栏](deliveries/subagent-statusline.zh-CN.md) · [任务计时生命周期](deliveries/task-timer-lifecycle.zh-CN.md) · [任务／版本审阅](deliveries/task-version-review.zh-CN.md) · [来源／命令／包执行](deliveries/source-command-package-management.zh-CN.md) · [扩展交付](deliveries/extensions.zh-CN.md#已完成的验收与交付) · [npm 打包依赖脚本](deliveries/npm-bundled-dependency-scripts.zh-CN.md) |
 | 设置与配置 | [首次设置／完整方案](deliveries/setup-appearance.zh-CN.md) · [配置体验](deliveries/configuration-experience.zh-CN.md) · [方案／项目／任务](deliveries/profiles-projects-tasks.zh-CN.md) · [真实输入诊断](deliveries/real-input-diagnostics.zh-CN.md) · [原生标题与恢复控件](deliveries/native-header-recovery-controls.zh-CN.md) |
 | 早期里程碑及修复 | [M4–M7](deliveries/m4-m7-delivery.zh-CN.md) · [M8–M9](deliveries/m8-m9-delivery.zh-CN.md) · [M10–M12](deliveries/m10-m12-delivery.zh-CN.md) · [正确性维护](deliveries/correctness-maintenance.zh-CN.md) |
 | 迁移后审查 | [问题盘点](migration/post-migration-review.zh-CN.md) · [修复](migration/post-migration-fixes.zh-CN.md) · [外部 TUI 一致性](migration/external-tui-parity.zh-CN.md) · [外部 TUI 回归](migration/external-tui-regressions.zh-CN.md) |
@@ -159,6 +161,7 @@
 
 | 版本 | 实现 | 报告 |
 | --- | --- | --- |
+| [PR #340](https://github.com/fbincon/claude-code-statusline/pull/340) | TypeScript | [Native 编辑器连续按键响应](performance/native-navigation.zh-CN.md) |
 | v3.1.4 | TypeScript | [PERF-01 迁移后性能](performance/perf-01.zh-CN.md) |
 | v2.0.0 | Python | [组件实例渲染](performance/performance-v2.0.0.zh-CN.md) |
 | v1.13.0 | Python | [多语言与搜索性能](performance/performance-v1.13.0.zh-CN.md) |

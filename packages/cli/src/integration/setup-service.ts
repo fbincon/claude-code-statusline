@@ -4,7 +4,7 @@ import type { Draft } from '@fbincon/statusline-core/contracts/ui';
 import type { SetupConnection, SetupFacts } from '@fbincon/statusline-core/editor/setup';
 import { text, type LocalizedText } from '@fbincon/statusline-core/i18n/messages';
 import { supportedNode, NODE_RUNTIME_RANGE } from '@fbincon/statusline-core/node-runtime';
-import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import { FEATURE_FILENAME, NATIVE_FILENAME, RUNTIME_FILENAME } from '@fbincon/statusline-core/config/backend-preferences';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
@@ -18,7 +18,7 @@ import { BINDING_FILE } from './ownership.js';
 import { SKILL, EXTERNAL, OWNER_FILE, NATIVE, RUNTIME, AGENT_ROWS, type InstallContext, type ChangeResult } from './model.js';
 import { AGENT_ROW_ROUTE_FILE } from './agent-row-paths.js';
 import { safeTarget } from './paths.js';
-import { install } from './install.js';
+import { FIRST_INSTALL_ICONS, install } from './install.js';
 import { doctor } from './doctor.js';
 import { owner } from './mod-ownership.js';
 
@@ -109,6 +109,13 @@ export function inspectSetup(context: InstallContext, project = process.cwd()): 
     for (const path of paths) if (!displayPaths.has(path)) check(() => { facts.fingerprints[path] = fingerprint(context, path); });
     facts.canSave &&= facts.draft !== null;
     facts.canIntegrate &&= facts.canSave;
+    const displayPath = join(context.configDir, CONFIG_FILENAME);
+    const firstDisplayPaths = [displayPath, join(context.configDir, PROFILES_FILENAME), join(context.configDir, BINDING_FILE)];
+    if (facts.canSave && !facts.hasDisplay && facts.resources.includes(displayPath) &&
+        firstDisplayPaths.every(path => facts.fingerprints[path] === 'absent')) {
+        facts.initialIcons = FIRST_INSTALL_ICONS;
+        facts.checks.push({ level: 'OK', message: text('install.initial_icons_planned') });
+    }
     return facts;
 }
 export function assertSetupUnchanged(context: InstallContext, inspection: SetupInspection, displaySaved = false): void {
@@ -137,7 +144,7 @@ export function applySetup(context: InstallContext, inspection: SetupInspection,
         if (!integrate) return result;
         result.installed = install(context, { beforeCommit: () => {
             assertSetupUnchanged(context, inspection, true);
-            if (hash(context.io.read(join(context.configDir, CONFIG_FILENAME))) !== hash(jsonBytes(result.saved!.effective.display)))
+            if (hash(context.io.read(join(context.configDir, CONFIG_FILENAME))) !== hash(jsonBytes(storageDisplay(result.saved!.effective.display))))
                 throw new ConfigError('setup.conflict', {}, 'configuration_conflict');
         } });
         result.stage = 'integration'; report('integration', result.installed.changed);

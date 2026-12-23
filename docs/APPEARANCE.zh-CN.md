@@ -1,4 +1,4 @@
-# 条件显示、颜色与 Powerline
+# 条件显示、图标、颜色与 Powerline
 
 [English](APPEARANCE.md) | **简体中文**
 
@@ -8,7 +8,39 @@
 
 ## 配置外观
 
-在“设置”页选择状态栏主题和分隔样式；按 Ctrl+E 打开显示项详情，编辑颜色及适用的条件规则。两个编辑器使用固定样例预览未保存草稿，保存后才生效，取消保留原配置。这些设置独立于 Claude 宿主主题、界面语言和原生预览背景。
+在**设置 → 外观**中选择状态栏主题或分隔符样式。按 Ctrl+E 打开显示项详情，编辑颜色及适用的条件规则。两个编辑器均用固定样例预览未保存的草稿。保存后改动生效，取消则保留已保存的配置。这些设置独立于 Claude 宿主主题、界面语言和 Client 预览背景。[设置分组](EDITORS.zh-CN.md#settings-groups)
+
+<a id="component-icons"></a>
+
+## 组件图标
+
+在**设置 → 格式 → 图标**中设置主栏和自定义子代理行共用的风格，也可在**快速配置 → 外观**中试用。图标风格独立于主题、分隔符及 Powerline 边界字形。[快速配置](SCHEMES.zh-CN.md#editor-quick-setup)
+
+| 风格 | 显示效果 |
+| --- | --- |
+| 精选 `featured` | 在模型、工作目录和 Git 项上添加精选图标，例如 `🤖 claude-opus high`、`📂 src`。首次接入时如需初始化显示配置，默认使用此风格。 |
+| 丰富 `rich` | 为每个有候选图标的组件使用首选字形。 |
+| 简约 `compact` | 为适用组件使用一列符号，例如模型与推理强度使用 `✦`，Git 使用 `↗`。 |
+| `legacy`、`unicode`、`ascii`、`off` | 原有的传统、Unicode、ASCII 和关闭模式。内置回退采用 `legacy`。 |
+
+精选、丰富和简约风格根据现有行布局的余量添加自动图标。空间不足时，渲染器可以收起装饰图标，尽量保留正文。组件标签、数值、单位及生命周期状态保留各自含义。例如，任务耗时和子代理状态继续区分运行、完成及失败。终端变宽或变窄时，保存的风格保持原样。
+
+在组件详情中，**图标预设**可覆盖该实例的全局风格。主栏和子代理行分开计数，共有 77 项支持**选择图标**，每项提供三个候选。点选的字形和**自定义图标**中输入的文字都是固定覆盖，继承的风格切到 ASCII 或关闭时仍会显示。将该覆盖设为 `inherit` 可跟随风格，清空并确认可隐藏图标。静态文字可手动设定图标，弹性留白没有图标控件。主栏任务总耗时及子代理两项状态组件在新风格中使用随状态变化的符号。[编辑器操作](EDITORS.zh-CN.md#formats-and-layouts)
+
+组件图标使用 Unicode 字符，无需专用图标字体。具体字形和 Emoji 颜色取决于终端和字体。Emoji 本身通常占两列，后面再加一个空格。遇到缺字可换一个字形或切换到 ASCII 风格。要让已固定图标的实例也跟随 ASCII，可清除各自的覆盖。[CLI 命令](reference/cli.zh-CN.md#component-icons)
+
+## 普通分隔符
+
+**分隔符样式**同时作用于主栏和自定义子代理行。默认的 `classic` 在语义相同的相邻显示项之间用中点，组间或独立项之间用竖线。`compact` 在顶层单元之间统一使用中点。两种样式都保留显式组件组内部的空格。
+
+下面的同一条英文子代理样例依次使用 `classic` 和 `compact`。
+
+```text
+⏱ 1m 18s · Explore | sonnet-5/high | Context 58% left | searching auth flow
+⏱ 1m 18s · Explore · sonnet-5/high · Context 58% left · searching auth flow
+```
+
+升级后，已有的 `classic` 设置也会让子代理行在组间显示竖线。渲染器可以直接读取原有设置。要让主栏和子代理行的顶层单元都使用中点，请选择 `compact`。[分隔符和语义分组](reference/cli.zh-CN.md#分隔符和语义分组)
 
 ## 主题与逐项颜色
 
@@ -81,7 +113,7 @@ claude-statusline config instance main set context-remaining bar-style ascii
 
 ### 自适应指标
 
-选择 `presentation adaptive` 时，固定行先缩短内置标签，再将短条缩至四格，随后退回数字，最后才按原有优先级省略。自定义标签和图标保持完整；数字仍放不下时省略整个指标。逐项 `max_width`、组件组和两个作用域使用相同规则。自动布局保留正常换行，仅对超出完整行宽的单位进行自适应。
+选择 `presentation adaptive` 时，固定行先缩短内置标签，再将短条缩至四格，随后退回数字，最后才按原有优先级省略。自适应额度开启标签时，即使只显示数字，也会保留五小时、每周等窗口的短标签。仍放不下时省略整个指标。自定义标签和图标保持完整，已手动关闭的标签继续隐藏。逐项 `max_width`、组件组和两个作用域使用相同规则。自动布局保留正常换行，仅对超出完整行宽的单位进行自适应。
 
 自适应进度条及其数字回退沿用普通进度条的配色和警告／危险颜色。
 
@@ -91,24 +123,24 @@ claude-statusline config instance main set context-remaining presentation adapti
 
 样例解释与输入诊断会报告表示方式的缩减，保持“已用／剩余”和百分比的含义。[实现与验证](development/adaptive-row-scenarios.zh-CN.md#共享表示与最终着色)。
 
-普通子代理行在 `classic` 和 `compact` 样式下均使用中点。主状态栏使用各样式对应的顶层分隔符。[分隔符和语义分组](reference/cli.zh-CN.md#分隔符和语义分组)
-
 ## 基础 Powerline
 
-```text
+Powerline 默认关闭，启用后默认用 ASCII `>` 作为箭头分隔符。要显示实心箭头，请在运行 Claude Code 的终端配置中选择支持 Powerline 字形的字体，例如 **JetBrainsMono Nerd Font Mono**。[Nerd Fonts 下载](https://www.nerdfonts.com/font-downloads)。
+
+```sh
 claude-statusline config set separator-style powerline
-claude-statusline config set powerline-glyph ascii
+claude-statusline config set colors on
+claude-statusline config set powerline-separator arrow
 claude-statusline config set powerline-glyph powerline
-claude-statusline config set separator-style classic
 ```
 
-Powerline 默认关闭，开启后默认使用 `>`。选择 `powerline` 字形时，前一背景明确且相邻背景不同时使用 U+E0B0，其他边界使用 `>`。请自行选择支持该字形的字体，或恢复 `ascii`；无色输出使用 ASCII。
+选择 `powerline` 字形时，前一色块有背景色且相邻背景色不同时使用 U+E0B0。开启首端装饰时，实心箭头方向相反（U+E0B2）。相邻背景同色、箭头所用的色块没有背景色或关闭颜色时，使用对应的 ASCII 箭头。如果终端显示方框或其他符号，请检查字体，或用 `claude-statusline config set powerline-glyph ascii` 切回 ASCII。也可以在[快速配置预览](SCHEMES.zh-CN.md#quick-setup-powerline)中试用两种字形。
 
 每个可见显示项形成一个色块，复合项目保留内部内容。左右各一格内边距及分隔字符计入宽度；窄的显式行／子代理行先减少装饰，再按优先级适配和完整字素裁剪。自动行按色块换行，过长色块仅在完整字素边界拆分。行尾恢复样式，默认背景不会泄漏到后续内容。原有自动／显式布局和逐项宽度设置继续适用。
 
 ## 色块控制与跨行配色
 
-两种编辑器的设置页与 CLI 共用以下选项。这些是 Powerline 的全局**色块内部**设置，Claude 宿主整体 `padding` 仍然独立。
+在任一编辑器中打开**设置 → Powerline**，或使用以下 CLI 选项。这些全局选项控制 Powerline 色块。Claude 的宿主选项 `padding` 控制主状态栏外围的留白。
 
 | CLI 选项 | 可选值 | 默认 |
 | --- | --- | --- |
@@ -153,7 +185,7 @@ claude-statusline config instance main set context-remaining foreground-gradient
 
 ## 连续行背景
 
-连续背景为启用颜色的 Powerline 行提供一条渐变；它与 `powerline-color-mode continuous` 的色板轮换相互独立。
+连续行背景为启用颜色的 Powerline 行绘制一条渐变，覆盖色块继承的背景色，包括 `powerline-color-mode continuous` 轮换得到的颜色。关闭行渐变即可看到轮换的色块。显式组件配色和逐项渐变仍会生效。
 
 ```sh
 claude-statusline config set powerline-row-background-gradient lagoon
@@ -164,7 +196,7 @@ claude-statusline config set powerline-row-background-gradient off
 
 背景在可见性、宽度适配、分组和换行之后绘制。共享背景组作为一个色块；显式组件／主实例背景及独立背景渐变覆盖行渐变并打断连续区间。spacer 同样打断区间，对齐留白保持终端默认背景且不占渐变单元格。分隔符和端饰使用最终边缘颜色，告警前景与对比度保护继续有效。链接与完整字素保留。
 
-可使用[完整方案](SCHEMES.zh-CN.md)预览自适应指标和连续背景；方案选择不授予来源权限。
+在快速配置中，已启用的内置行渐变会随选择的主题更新。**实心箭头 + 连续配色**关闭行渐变，以显示轮换的色块。选择**恢复方案外观**可还原方案的设置。关闭颜色或改用非 Powerline 分隔符会暂停显示渐变。普通设置和 CLI 中的主题与行背景仍分开设置。参见[预览 Powerline 实心箭头](SCHEMES.zh-CN.md#quick-setup-powerline)。
 
 ## 可视选色与样例场景
 
@@ -190,13 +222,13 @@ claude-statusline config set powerline-row-background-gradient off
 
 ## 配置兼容与恢复
 
-当前显示 schema 包含 Powerline 色块控制、可选的连续行背景及自适应呈现（`presentation: adaptive`）。当前编辑器协议传输完整草稿，须使用同一软件包的资源；运行时、生命周期、portable 封装、UI 偏好与方案集合／导出版本分别独立演进，当前值见[协议与 schema 版本](reference/cli.zh-CN.md#协议与-schema-版本)。
+显示配置包含组件图标风格、Powerline 色块控制、可选的连续行背景及自适应呈现（`presentation: adaptive`）。编辑器协议传输完整草稿，须使用同一软件包的资源。运行时、生命周期、可移植封装、界面偏好与方案集合及导出版本分别独立演进。[协议与 schema 版本](reference/cli.zh-CN.md#协议与-schema-版本)
 
-较早的显示 schema 只在内存中迁移；读取、预览、`setup --dry-run` 和 `install --dry-run` 保留原始字节。明确保存显示或安装时先备份再写入当前 schema。缺失的 Powerline 控制默认为两侧留白、箭头分隔、不启用起始端帽、有尾端帽和语义配色，保留原有 Powerline 输出。既有值保持原样，省略的渐变与对齐保持关闭。非法控制值与未来 schema 会被拒绝，导入审阅包含新字段。ASCII 状态表示也会保留任务／代理状态，不再将所有状态替换成相同通用图标。
+读取、预览、`setup --dry-run` 和 `install --dry-run` 保留原始字节。明确写入时会备份有改动的文件，并根据保存的图标风格选择所需的显示 schema。缺失的 Powerline 控制默认为两侧留白、箭头分隔、不启用起始端帽、有尾端帽和语义配色。省略的渐变与对齐保持关闭。校验会拒绝非法控制值与未来 schema，导入审阅可查看这些设置的变化。ASCII 风格对已知任务和代理状态使用不同的文字标记。
 
-降级前保存／导出当前配置，使用当前软件包的 `recover --restore-config BACKUP_ID` 显式恢复升级前的兼容显示备份，再按[版本管理指南](PACKAGE_MANAGEMENT.zh-CN.md)退回旧包并刷新匹配的接入资源。不要只修改 schema 数字，也不要期望旧软件保留新字段。恢复操作见[用户指南](USER_GUIDE.zh-CN.md#备份与回滚)。
+降级前先备份或导出当前显示设置，再使用当前软件包准备兼容的显示和 Profile 文件。具体步骤见[配置恢复与图标兼容](PACKAGE_MANAGEMENT.zh-CN.md#单独恢复配置)。
 
-渐变从显示 schema 14／编辑器协议 23 引入，新增主题从 schema 16 引入。当前版本与读取范围见[协议与 schema 版本](reference/cli.zh-CN.md#协议与-schema-版本)；较早 schema 的只读迁移保留既有默认行为。旧文件读取仅在内存迁移，保存才备份。主区／子代理选择性导入包含其组件渐变，仅全局导入不会修改渐变。方案复制与导出保留渐变，旧程序拒绝新 schema，不会静默删除选项。
+渐变从显示 schema 14 和编辑器协议 23 引入，新增主题从 schema 16 引入。选择性导入主栏或子代理区时会一并导入对应实例的渐变。方案复制与导出保留渐变。
 
 ## 相关指南
 

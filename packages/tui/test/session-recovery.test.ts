@@ -142,6 +142,44 @@ test('external uncertain saves freeze mutations and reconcile four outcomes with
   }
 });
 
+test('external editor timeout reports an unresolved save even if source cleanup fails', async (context) => {
+    for (const [language, status] of [['en', 'pending'], ['zh-CN', 'unknown']] as const) {
+        const state = fixture(language), editor = state.editor;
+        assert(editor.toggle('main', editor.selected.main));
+        const submitted = editor.beginSave();
+        if (status === 'unknown') editor.saveFailed('io_error');
+        editor.sourceDraftRegistered = true;
+        const input = Object.assign(new PassThrough(), {
+            isTTY: true, isRaw: false, setRawMode(value: boolean) { this.isRaw = value; return this; },
+        });
+        const output = Object.assign(new PassThrough(), { isTTY: true, columns: 80, rows: 24 });
+        context.after(() => { input.end(); output.resume(); });
+        const operations: string[] = [];
+        let detachPayload: unknown;
+        const backend = { request(operation: string, payload: unknown) {
+            operations.push(operation);
+            if (operation === 'source_draft') {
+                detachPayload = payload;
+                throw new Error('Source detach reply lost');
+            }
+            assert.equal(operation, 'preview');
+            return state.preview;
+        } } as Backend;
+        const result = await new Session(state, backend).run({
+            input: input as never, output: output as never, term: 'xterm-256color', deadline: 1, now: () => 1,
+        });
+        assert.deepEqual(result, {
+            outcome: 'timed-out', exit_code: 0, save_unconfirmed: true,
+            message: t('ui.session.external_editor_save_unconfirmed', language),
+        });
+        assert.equal(editor.saveState, status);
+        assert.deepEqual(editor.pendingSave, submitted);
+        assert.equal(input.isRaw, false);
+        assert.deepEqual(operations, ['source_draft'], 'a terminal that timed out before opening does not start a preview');
+        assert.deepEqual(detachPayload, { owner: editor.sourceDraftOwner, bindings: [], close: true });
+    }
+});
+
 test('external save verification reports changed project binding even when the new scheme has the submitted content', async () => {
   const state = fixture(), editor = state.editor;
   const target = { kind: 'project', path: '/project/current' } as const;

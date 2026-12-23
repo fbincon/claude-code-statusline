@@ -1,6 +1,7 @@
 import type { ClientElements, RenderElement } from 'claude-code';
 import { clip, displayWidth } from '../layout.ts';
 import { styles } from '../theme.ts';
+import { paintFresh, type PaintPart } from '../frame.ts';
 import { spanLine } from './shortcuts.ts';
 import type { TextSpan } from './shortcuts.ts';
 
@@ -18,16 +19,17 @@ export function section(
   height: number,
   framed: boolean,
   terminalBackground = false,
+  part: PaintPart = paintFresh,
 ): RenderElement {
   const edge = { ...styles.muted, backgroundColor: styles.text.backgroundColor };
   const label = clip(title, sectionTitleColumns(width));
   const titleSpans: TextSpan[] = [{ text: ' ' + label + ' ', style: { ...styles.accent, bold: true } }];
   const used = titleSpans.reduce((n, s) => n + displayWidth(s.text), 0);
-  const top = spanLine(ui, [
+  const top = part(['section', width, framed, label], () => spanLine(ui, [
     { text: framed ? '╭─' : '─', style: edge },
     ...titleSpans,
     { text: '─'.repeat(Math.max(0, width - used - (framed ? 3 : 1))) + (framed ? '╮' : ''), style: edge },
-  ], width);
+  ], width));
   const bodyHeight = Math.max(0, height - (framed ? 2 : 1));
   const body = children.slice(0, bodyHeight);
   const side = () => ui.Box({ width: 1, height: bodyHeight, flexShrink: 0, children: [

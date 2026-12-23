@@ -49,7 +49,9 @@ test('tests.integration.test_cli.CliTests.test_experimental_slash_help_is_one_bl
     assert.equal(result.status, 0);
     assert.equal(result.stderr, '');
     assert.equal(result.stdout.split('\n').length, 2);
-    assert.deepEqual(JSON.parse(result.stdout), { decision: 'block', reason: 'Usage: /statusline-configure' });
+    const { decision, reason } = JSON.parse(result.stdout);
+    assert.equal(decision, 'block');
+    assert.match(reason, /^Usage: \/statusline-configure\n.*supported external terminal/u);
 });
 test('tests.integration.test_cli.CliTests.test_hot_paths_do_not_import_curses_or_slash_launcher', t => {
     const f = setup(t);

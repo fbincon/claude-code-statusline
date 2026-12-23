@@ -2,20 +2,22 @@
 
 **English** | [简体中文](TASK_DETAILS.zh-CN.md)
 
-Inspect existing task timing, checklists, agents and source evidence. Choose the Native pane, standalone terminal viewer or noninteractive CLI; none starts collection.
+Check the task status, timing, checklist progress and agents. The report uses existing records and shows which sources support its values.
 
 ## Open a task report
 
-With the native editor installed, run `/statusline-task` in a supported Claude Code terminal. If the conversation input still has focus, use **Ctrl+X then Tab** to focus the pane or click a control. Click the report body to use report-reading keys.
+With the native editor installed, run `/statusline-task` in a supported Claude Code terminal. It opens details for the current session. If the conversation input still has focus, press **Ctrl+X then Tab** to focus the pane or click a control. Click the report body to use body shortcuts.
 
-The standalone terminal viewer needs neither the Native pane nor an installed configuration editor:
+In the external editor, open **Settings → Task details**. Copy the full session ID (`session_id`) from the **Session ID** statusline item or your existing session metadata. Press Tab to switch to the optional task ID and Enter to read. Reopening from Settings in the same editor process fills in the last submitted IDs for you to confirm. Closing the viewer returns to the same Settings item and preserves the display draft, editing target and unresolved save state.
+
+To open the standalone viewer, run either command in an interactive terminal. This entry does not require the installed native or external editor.
 
 ```sh
 claude-statusline task view --session-id SESSION_ID
 claude-statusline --language zh-CN task view --session-id SESSION_ID --prompt-id PROMPT_ID --config-dir "/path/to/config"
 ```
 
-The external configuration editor also offers **Task details** in Settings. Use the required `session_id` from your status-line input or existing session metadata. Press Tab to switch to the optional prompt ID and Enter to read. Returning preserves the display draft, editing target and unresolved save state. Standalone `task view` requires a TTY. For noninteractive output, run one of these commands.
+For noninteractive output, use `task show`.
 
 ```sh
 claude-statusline task show --session-id SESSION_ID
@@ -23,45 +25,52 @@ claude-statusline task show --session-id SESSION_ID --prompt-id PROMPT_ID --json
 claude-statusline task show --session-id SESSION_ID --config-dir "/path/to/config"
 ```
 
-Session and prompt IDs come from your supplied statusline input or existing session metadata. Pass `--session-id` explicitly; the CLI does not read statusline stdin or search other sessions to guess an identity. Without `--prompt-id`, it uses an explicit current-task pointer from existing state. Conflicting pointers, missing tasks and ambiguous aliases remain unavailable.
+Pass the session ID explicitly to the CLI. The task ID in the interface corresponds to `--prompt-id`. Leave it blank to follow the current task recorded for the session, or supply an ID to keep viewing that task. To pin a task you are viewing, find its full ID in **Sources & times** and enter it using the task selection key (S by default). The task sources also show the resolved ID when you enter an alias.
 
-Command descriptions and initial titles use the loaded interface language. A task-read failure retains that language. Reopening or requesting an immediate refresh reloads preferences. Automatic reads keep the current interface language. When preferences are unreadable, the native pane and interactive `task view` show guidance and use English as the default. An explicit language selection remains in use. `task show` returns a single report and falls back to English silently. Tall native panes reduce the visible page to fit host capacity while retaining the complete report for paging.
+Command descriptions and initial titles use the loaded interface language. The viewer loads preferences on the first report read and on immediate refresh. Automatic reads use the current interface language, including when a task read fails. When preferences are unreadable, the native pane and interactive `task view` show guidance and use English as the default. An explicit language selection remains in use. `task show` falls back to English silently.
 
 ## Reading controls
 
-| Action | Native pane controls | Report body / standalone terminal viewer |
+The overview starts with the status, followed by timing, checklist progress and the agent tree. In **Settings → Task details**, the footer shows the active bindings. Use Tab when the terminal footer offers more shortcuts. Use M to cycle through native control groups. A narrow pane may show symbols in place of some button labels.
+
+The task can finish even if one of its agents fails. The first row shows the task result. The agent heading counts failures separately. To inspect a failure, select the agent with P/N in the native controls or ↑/↓ in the terminal, then press E. Press E again to return to that agent. Long IDs are shortened in the overview. The sources page shows the full values.
+
+| Action | Native pane controls | Native report body / terminal default |
 | --- | --- | --- |
-| Search names/IDs | G, or Enter when the default Search button has focus | `/` |
-| Filter observed statuses | F | F |
-| Show/hide evidence | E | E |
-| Edit session/prompt identity | S | S; Tab switches fields |
-| Select previous/next row | P/N | ↑/↓; Home/End select first/last row |
+| Search agent names or IDs | G | `/` |
+| Cycle through observed agent statuses | F | F |
+| Clear search and status filters | C | Ctrl+U |
+| Open sources or return to the overview | E | E |
+| Review or change the selected IDs | S | S |
+| Move through the report | P/N | ↑/↓, or Home/End for the first/last row |
 | Page up/down | K/J | Page Up/Down or K/J |
-| Expand/collapse an agent | Z | ←/→ or Enter |
-| Read published state immediately | R | R |
-| Close | Q; Esc returns focus to Claude | Q; outside field editing, Esc or Ctrl+G closes; while editing a field, Esc or Ctrl+G cancels the field |
+| Expand or collapse an agent's children | Z | ←/→ or Enter |
+| Read the latest published state | R | R |
+| Pause/resume automatic reads | U | U |
+| Close the viewer | Q | Q |
 
-Native letter controls need pane focus; report-reading keys need body focus. After opening a native field, click it or press Ctrl+X then Tab. When the ⏎ submit hint appears, type or paste the complete value, including spaces, and press Enter. Tab to **Cancel**, then Enter, restores the previous value. Active fields handle their own input keys.
+Native control shortcuts work when the controls have focus and the button is visible. With body focus you can use the body shortcuts directly. Esc gives focus back to Claude. After opening a native field, click it or press Ctrl+X then Tab. When the ⏎ hint appears, type or paste your value, including spaces, then press Enter. To cancel, Tab to **Cancel** and press Enter.
 
-An empty prompt field shows **Following current task**. The report follows the published task pointer and shows the task it resolves to on each read. A supplied prompt ID shows **Fixed task ID**. If that ID is an alias, the report also shows the resolved ID. In the external editor’s **Task details** page and in `task view`, leave the report open to follow changes. Both reread running tasks every two seconds. After a task finishes or when its status or identity is unavailable, they check every ten seconds. For an immediate read, press R in standalone `task view` or your current refresh shortcut in **Settings → Task details** (default R). The native pane reads on demand.
+In a terminal viewer, Esc or Ctrl+G cancels an active field, returns from the sources page to the overview, or closes from the overview. If you have yet to confirm a session in Settings, one press returns to Settings. Q closes from the overview or the sources page. While editing IDs, Tab switches fields.
 
-Automatic reads pause while you edit a field. Search is case-insensitive, and matching children retain their parents as context. The initial view shows the summary and all statuses. The external viewer uses the agent names present in the published report.
+Agent search is case-insensitive. Search and status filters keep the parents of matching agents visible. The count shows matches out of all recorded agents. Clear the filters to restore the previous position and expand or collapse the tree again. Agents without a known name appear by ID. Refresh and resizing keep a selected row that still exists. Selecting another task resets the task's reading position. Native panes page through the report within the available height and host capacity.
 
-Short panes reserve space for the selected report row and page by the actual body height. Use S to inspect identities when the heading is compact. Refresh and resizing retain a selected row that still exists. Selecting another task resets task-specific reading state.
-
-If both the task record and the live record are unreadable, the report shows the read failure. Check the session ID or retry after correcting the files. A failed refresh can retain the last successful report for the same session and task, with its original read time. When one source is readable, inspect the evidence available from that source. If an explicitly entered task ID has no match in the readable records, verify the session and task IDs before reading again.
+Leave the report visible to follow updates. While a task is running, the terminal viewer reads about every 2 seconds and the native pane every 2.5 seconds. Completed tasks and unavailable states are checked about every 10 seconds. Automatic reads pause while a field is open. While paused, use the read key for a single update. See [follow task and job progress](EDITORS.md#follow-task-and-job-progress).
 
 ## Read the evidence
 
-If there is no current task or its pointers disagree, the report opens with that status. Evidence is grouped by source when expanded.
+If there is no current task or its records disagree, the overview explains the problem. If an entered task ID has no match, verify both IDs before reading again. When both records are unreadable, check the session ID or retry after correcting the files. If a failed refresh keeps an earlier report for the same selection, its original read time is available on the sources page. The report can still show values from a source that is readable.
 
-- **Task total time** uses the existing lifecycle timer and frozen terminal duration.
-- **Active time** is shown only when native execution and waiting coverage support it. Missing starts, incomplete waits or unreliable clocks do not become zero.
-- **Checklist completed / total**, such as `3/5`, counts completed checklist tasks. It is not an agent ratio or a percentage of elapsed time.
-- **Agents** includes only identities attributable to the selected task. Known parent relationships are shown; unknown parents and inconsistent cycles are disclosed.
-- **Evidence** identifies each source, scope, observation time and freshness. The pane's read time is not substituted for a source observation time.
+Use the sources key (E by default) to open **Sources & times** for the task, or **Subagent sources** when an agent row is selected. Press the same key to return to the overview at your previous reading position for that task. The sources page lists each source and its scope, status, observation time and freshness. The report's read time tells you when the viewer read the records. Each observation keeps its own timestamp.
 
-The native pane may read current agent names from the host on demand. Those names are joined only to already-attributed IDs, are identified as a supplied snapshot, and are not persisted. The CLI may therefore display IDs where the pane displays names. Stale states remain visibly stale; a heartbeat for another task does not refresh an older running record or advance its elapsed time. Completed tasks retain their frozen durations. A terminal state does not prove that all historical events were observed.
+- **Total time** is time since the task started, including waits. Once a task ends, the report retains its recorded duration.
+- **Active time** uses execution and wait records. If an agent keeps working while the main task waits for it, that time still counts. Overlapping work counts once. The value is unavailable when starts or waits are missing or the clock is unreliable.
+- **Checklist progress**, such as `3/5`, counts completed checklist items out of the recorded total. The overview flags incomplete or stale checklist records.
+- **Agents** lists identities attributable to the selected task. The tree shows known parent relationships. **Record limitations** in the task sources explains missing parents and inconsistent relationships.
+
+The viewer labels stale running states as the last recorded state. A heartbeat for a different task cannot make that state current or advance its displayed elapsed time. A recorded end describes the task outcome. Earlier events may still be missing.
+
+When you open or explicitly refresh a report for the current Claude session, the native pane may read agent names from the host. Automatic refresh reuses that snapshot with its original observation time. The pane attaches those names only to agents already attributed to the task and keeps them in memory. Sources identifies them as names supplied by Claude Code. The terminal viewer or CLI may show IDs where the pane can show names.
 
 Heartbeats are labelled with session scope. Agent and checklist evidence retain their own timestamps and ages; future checklist counts are unavailable. Future native prompt or turn observations cannot supply current status or refresh task timing. Independently valid frozen history remains available. An observed terminal lifecycle event takes precedence over agent-list snapshots.
 
@@ -71,6 +80,6 @@ The response is a read model over existing task and live stores; current version
 
 Inspection reads bounded known files. It does not scan transcripts, reconcile or repair stores, perform network queries, make model calls, enable collectors or change timing/attribution rules. Existing collector opt-outs remain effective. Disabled or missing collection may leave parts of the report unavailable.
 
-Reinstall after upgrading to register the additional native command. If the native editor is disabled or the host cannot place the pane, use the CLI. Native UI support is validated per fixed terminal host; it is not inferred for web, mobile or other Claude clients.
+Reinstall after upgrading to register the native command. If the pane asks for more space, enlarge the terminal. Use the CLI if the native editor is disabled or the host cannot place the pane. Native UI validation covers specific terminal hosts only.
 
 For renderer visibility or supplied-input association, use [input diagnosis](DIAGNOSTICS.md). For status and reason codes in `task show`, see the [CLI task output](reference/cli.md#task-show) and [live-state views](development/live.md#state-views). For display schemes and project selection, see [profiles](PROFILES.md).

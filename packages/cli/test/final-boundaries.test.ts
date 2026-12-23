@@ -15,7 +15,14 @@ import { renderEnvironment } from '../src/rendering/environment.js';
 import { runtimeContext } from '../src/runtime/context.js';
 import { loadRuntime } from '../src/config/backend-preferences.js';
 test('tests.config.test_transfer.TransferTests.test_all_presets_are_editable_and_preserve_unrelated_appearance', t => {
-    const f = setup(t), original = updateDisplay(defaultDisplay(), { use_colors: false, palette: 'ansi', directory_style: 'home' });
+    const f = setup(t), initial = defaultDisplay();
+    const original = updateDisplay(initial, {
+        use_colors: false, palette: 'ansi', directory_style: 'home', theme: 'blossom',
+        separator_style: 'powerline', powerline_glyph: 'powerline', scope_labels: 'always',
+        powerline: { ...initial.powerline, color_mode: 'continuous', row_background_gradient: ['#123456', '#abcdef'] },
+        formatting: { ...initial.formatting, icons: 'off', labels: 'short', allowance: 'used' },
+    });
+    const unchanged = JSON.stringify(original);
     let serial = 0;
     for (const name of ['developer','minimal','monitoring','multi-agent','left-right','repeated-metrics']) {
         const display = applyPreset(original, name, () => 'unique-' + serial++);
@@ -23,10 +30,15 @@ test('tests.config.test_transfer.TransferTests.test_all_presets_are_editable_and
         assert.equal(display.use_colors, false);
         assert.equal(display.palette, 'ansi');
         assert.equal(display.directory_style, 'home');
+        for (const key of ['theme', 'separator_style', 'powerline_glyph', 'powerline', 'scope_labels'] as const)
+            assert.deepEqual(display[key], original[key]);
+        for (const key of ['icons', 'labels', 'allowance', 'thresholds'] as const)
+            assert.deepEqual(display.formatting[key], original.formatting[key]);
         assert.equal(display.formatting.model_name, 'short');
         assert.equal(display.formatting.number_format, 'compact');
         assert.deepEqual(selected(updateDisplay(display, { separator_style: 'compact' })), selected(display));
     }
+    assert.equal(JSON.stringify(original), unchanged);
     const multi = applyPreset(original, 'multi-agent', () => 'unused');
     assert.equal(multi.subagents.hide_completed, true);
     assert.equal(multi.subagents.row_limit, 6);

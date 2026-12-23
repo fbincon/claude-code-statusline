@@ -4,21 +4,29 @@
 
 日常操作见[配置编辑器](../EDITORS.zh-CN.md)，本页维护实现与验收说明。
 
-当前 Native 容量与恢复采用有界可见帧，并新增三平台 Claude 2.1.310 门禁；详见[实现与验收](native-capacity.zh-CN.md)。
+原生容量和恢复使用有界可见帧。容量指南记录投影预算和固定宿主的验证要求。[实现与验收](native-capacity.zh-CN.md)
 
 从 v1.3.0 起提供当前 Claude Code 终端 session 内的 Client TUI。`/statusline-configure-native` 打开 Mod 面板；`/statusline-configure` 通过平台启动器打开外部 TypeScript TUI。正式版默认启用两者，按偏好及宿主版本分别降级。
 
 ## 源码结构与检查
 
-`mods/statusline-native` 是唯一 Mod 源码，安装身份仍为 `statusline-native@claude-statusline-local`。`hooks/register.ts` 负责宿主 API、命令、后端请求、保存生命周期与输入批次串行处理；`lib/editor/` 负责草稿、排序及数值规则；`lib/client/` 负责消息校验、按键和设置；`lib/session.ts` 生成独立的有界可见帧。`ui/client/` 负责 Client 输入和绘制，`ui/components/` 提供共享板块，`ui/layout.ts` 计算单元格预算。测试对应 backend、client、editor、integration、UI。外部 TypeScript 界面位于 `packages/tui`，平台启动器独立维护，双编辑器共用 CLI 配置服务。
+原生编辑器 Mod 源码位于 `mods/statusline-native`，安装身份为 `statusline-native@claude-statusline-local`。`hooks/register.ts` 注册宿主 hooks，负责配置编辑器生命周期、保存、关闭和输入批次串行处理。`hooks/task-details.ts` 负责任务窗格、任务观测和输入。`hooks/host.ts` 处理共用的后端请求及进程错误。
+
+2.1.289 和 2.1.294 等旧版宿主会在加载模块时检查钩子如何使用 `$`。将 `$.env.get`、`$.process.run` 等调用保留在钩子所在的文件内，向共享后端提供对应操作的回调。即使 TypeScript 检查通过，把 `$` 传给导入的函数也可能导致两个命令都无法加载。
+
+`lib/editor/` 负责草稿、排序及数值规则。`lib/client/` 负责消息校验、按键和设置。`lib/session.ts` 生成独立的有界可见帧。`ui/client/` 负责 Client 输入和绘制，`ui/components/` 提供共享板块，`ui/layout.ts` 计算单元格预算。测试对应 backend、client、editor、integration、UI。外部 TypeScript 界面位于 `packages/tui`，平台启动器独立维护，双编辑器共用 CLI 配置服务。
 
 `ui/client/help.ts` 根据状态选择底部快捷键并计算换行预算。绘制与键盘分页共同使用 `editorLayout`。完整提示组换行放在 `ui/components/shortcuts.ts`。大标题 **Configure Status Line** 使用宿主主题强调色。Main/Subagents 优先显示 Tab、选择方向键和当前切换键，随后显示搜索或清筛，再显示 A/D/X（添加／复制／移除）等组件操作。Settings 用 H 展开或收起偏好，展开后显示 A。逐项格式用 Ctrl+G 返回。普通字母快捷键在非编辑且无 Ctrl/Meta 时兼容 ASCII 大小写。Esc 仍由宿主管理。
 
 两个编辑器共用 Core 的组件搜索按键判断。Client 先结束搜索编辑，再执行结果导航，或用当前生效的 Ctrl 组合键打开选中项详情。Page Up/Down 使用页脚变化后的结果列表分页预算。搜索提示显示当前可用操作及其绑定。[组件搜索步骤](../EDITORS.zh-CN.md#find-items-and-inspect-requirements)
 
+两端沿用 Core 的列表和表单分页规则，各自使用当前视图的可用行数。绘制和按键处理采用同一容量，以选中项 ID 确定当前页。表单先按稳定的分组 ID 分页，再翻译标题。长报告和说明保留逐行阅读。[Core 导航实现](../../packages/core/src/editor/navigation.ts) · [编辑器导航](../EDITORS.zh-CN.md#pages-and-navigation)
+
+Core 维护共用设置的顺序、适用编辑器、标签、操作提示和保存范围。Client 与终端编辑器各自处理输入，按设置类型应用到显示、宿主或独立偏好。展开 Claude 偏好时，Client 将这些选项接在基础设置之后。[共用设置描述](../../packages/core/src/editor/settings.ts) · [设置分组](../EDITORS.zh-CN.md#settings-groups)
+
 32×12 下先缩短说明，再省略 V/R/Esc 等次要提示；详情／计数行让出空间，保留当前操作、选中项及一行实际样例预览。缩放保留状态，绘制与导航使用同一预算重新计算。本次展示改动不改变协议或配置 schema。
 
-快捷键面板使用共享核心控制器。三个按钮位于列表上方，Tab 提示说明当前焦点将移向哪里。动作筛选按 ID 保留选中项。共享布局把选中项的键位详情固定在下沿，绘制与 Page Up／Page Down 按同一预算计算可见列表行。32×12 下使用短标签保留三个按钮，恢复指引可以使用可选详情的空间。终端和 Client 使用各自的主题绘制共享的按钮和按键片段。[使用步骤](../EDITORS.zh-CN.md#customize-keyboard-shortcuts)
+快捷键面板使用[共享控制器](../../packages/core/src/editor/shortcut-settings.ts)。左右方向键在列表中切换范围，在操作区选择按钮，在冲突详情中切换冲突。筛选按动作 ID 保留选中项。[面板布局](../../packages/core/src/editor/shortcut-view.ts)为绘制和 Page Up／Page Down 提供相同的可见行预算。32×12 下优先显示恢复指引和冲突信息，其次显示可选键位详情。[可滚动详情](../../packages/core/src/editor/shortcut-review.ts)按分派规则逐页列出按键，建议键须通过整套候选配置校验。终端和 Client 使用各自的主题绘制共享的按钮和按键片段。[使用步骤](../EDITORS.zh-CN.md#customize-keyboard-shortcuts)
 
 开发使用 Node.js 24.21.0／npm 11.19.0、匹配的后端和固定宿主。每个宿主重新生成官方声明，不能复用其他版本类型。固定宿主清单和适用容量检查由 [CI 维护](ci-maintenance.zh-CN.md)及[容量／恢复](native-capacity.zh-CN.md)定义，2.1.296 类型声明缺口单独报告。
 
@@ -52,9 +60,21 @@ Native Mod 注册 `/statusline-configure-native` 和 `/statusline-task`；外部
 
 编辑器通过 `focus: true` 请求宿主聚焦面板。点击编辑器正文后，Client 开始接收键盘输入。Esc 将键盘交还 Claude，面板关闭由宿主管理。[配置编辑器](../EDITORS.zh-CN.md)
 
+选择**继续编辑**关闭确认页并保留当前页面和选中项。宿主在 `full` 布局下可通过 API 将键盘焦点交给 Client。停靠或内嵌窗格请求窗口焦点，并提示点击编辑器正文。全屏窗格的焦点请求被拒绝时也会显示该提示。
+
+可见任务、来源及包进度自动刷新时，会在读取前及应用结果前查询宿主，确认对应窗格仍然显示。完整报告留在宿主，自动刷新与手动键入引起的更新共用投影预算。[任务浏览与版本审核](task-version-review.zh-CN.md)
+
 面板请求正文 72×24，实际空间与位置由宿主分配。正文不足 32×12 时，提示显示宿主分配的尺寸和所需最小尺寸。绘制与导航共用布局预算，缩放后保留草稿及选中字段。启用与禁用实例均保留位置，仅启用项渲染；互斥规则来自共享 catalog。
 
-预览使用固定样例及生产格式，最多显示三行并报告溢出行数。草稿或宽度变化重新请求，导航及高度变化复用缓存。Client 输入采用累积有序批次、确认及去重；宿主会冻结端口对象，所以只传递独立可见帧，完整草稿保留在宿主。旧 props、旧 epoch 和迟到预览不能替换当前状态。
+组件目录的类型列表、实例列表和已配置列表共用草稿历史。撤销和重做时恢复仍有效的插入位置和选中项 ID，并清除上一条目录提示。Client 的快捷键解析保留已有的目录返回键，必要时在目录内为历史操作使用可用键。[草稿历史操作](../DRAFT_HISTORY.zh-CN.md#历史与变更审阅)
+
+预览使用固定样例及生产格式，最多显示三行并报告溢出行数。样例宽度取自容量适配后的可见帧，缩放后若宽度和预览对象均相同，可复用原结果。预览可见时，宿主至多读取一个样例并保留最新待处理请求。预览隐藏后暂停样例读取。在已加载的导入审阅页滚动时，候选配置不变就复用已有样例。
+
+Client 按顺序保留输入。在上一次回复到达前，可以继续发送不带修饰键的 ↑／↓。未确认的按键数量达到 `ARROW_WINDOW` 后，后续方向键先在本地排队，等回执腾出空间后成批发送。窗口尺寸变化或按下其他键时，可以立即发送队首尚未确认的输入。重试沿用原序号，回执持续推进时不重发。绘制失败时停止输入和重试，防止后续消息覆盖故障通知。
+
+宿主跳过已确认的事件，依次执行每个新按键，包括在列表边界反向的操作，然后为整批按键返回一帧完整画面。在尺寸稳定的草稿页移动选中项时，Client 直接显示回复。切换页签、打开弹窗或收到新样例等操作仍会请求宿主重绘窗格。
+
+检查当前选中项时，使用 `ui.find({ in: clientKey, key })` 或 `ui.drawn({ in: clientKey })` 读取已挂载 Client 的内容。外层 Pane 上一次绘制的 props 可能早于直接回复。完整草稿保留在宿主，旧 props、旧 epoch 和迟到预览不能替换当前状态。[投影与容量](native-capacity.zh-CN.md#展示边界)
 
 重复执行原生命令会请求聚焦现有面板并保留草稿。外部 TUI 和 Client 可同时打开；保存共用短期文件锁和打开时版本，先保存者生效，旧草稿提示冲突且不覆盖新配置。Client 冲突时保留草稿，r 明确丢弃重载。保存结果未知时，从当前页面返回编辑器，按 K 只读核对原提交目标。核对后编辑器保持打开。
 
@@ -76,15 +96,15 @@ Client 故障时保留宿主已接收的草稿。Client 外保留 Retry/Close �
 
 ## 外部 TUI
 
-`packages/tui` 在共享纯编辑规则及注入后端之上实现外部终端编辑器。`session.ts` 打开会话、读取描述／配置／界面偏好并运行事件循环；`state.ts` 保存编辑器状态，并把文档操作交给共享 core 管理器；`drawing.ts` 与 `drawing/` 绘制带颜色的单元格帧；`layout.ts` 计算尺寸与分页预算；`navigation.ts` 为长表单分页；`setup.ts` 运行持久安装设置流程；`task-viewer.ts` 提供只读任务页面；`theme.ts` 映射编辑器调色板。该包只依赖 `@fbincon/statusline-core` 与 `@fbincon/statusline-platform`，不导入 CLI 服务。
+`packages/tui` 在共享纯编辑规则及注入后端之上实现外部终端编辑器。`session.ts` 打开会话、读取描述、配置和界面偏好，并运行事件循环。`state.ts` 保存编辑器状态，并把草稿操作交给共享 Core 管理器。`drawing.ts` 与 `drawing/` 绘制带颜色的单元格帧。`layout.ts` 计算视口尺寸和共享导航所用的容量。`setup.ts` 运行持久安装流程，`task-viewer.ts` 提供只读任务页面，`theme.ts` 映射编辑器调色板。该包只依赖 `@fbincon/statusline-core` 与 `@fbincon/statusline-platform`。
 
 `claude-statusline configure [--config-dir PATH] [--user|--profile NAME_OR_ID|--project PATH]` 是直接启动入口。`/statusline-configure` 斜杠入口要求 schema v1 的 `experimental_slash_tui` 偏好及已核验的 Claude Code 2.1.258+ 宿主，随后使用平台启动器；`install --experimental-slash-tui` / `--no-experimental-slash-tui` 持久化该入口。启动器选择终端适配器，并传递私有请求／结果目录、nonce、截止时间及后端 `LaunchSpec`；配置锁内会再次复核撤销。
 
-编辑器通过注入的 `Backend.request` 边界调用当前 UI 协议操作，仅通过 `Backend.control` 执行包管理进程操作。它以 `read` 的 revision 打开，并使用该 revision 提交 `apply`；冲突保留草稿。已安装前端与后端资源必须匹配。当前版本见 [CLI 参考](../reference/cli.zh-CN.md#协议与-schema-版本)，封装与保存规则见[共享契约](contracts.zh-CN.md#传输与操作)及[修订与事务](contracts.zh-CN.md#revision-与事务)。
+编辑器通过注入的 `Backend.request` 边界调用当前 UI 协议操作，通过 `Backend.control` 执行包管理进程操作。CLI 提供可取消的 `Backend.observe`，用于读取可见进度、检查库修订、生成样例和诊断文件。读取在终端输入循环之外完成，界面只接纳当前请求的结果。编辑器以 `read` 的 revision 打开，并使用该 revision 提交 `apply`。冲突保留草稿。已安装前端与后端资源必须匹配。详见 [CLI 参考](../reference/cli.zh-CN.md#协议与-schema-版本)、[响应封装](contracts.zh-CN.md#传输与操作)及[修订与事务](contracts.zh-CN.md#revision-与事务)。
 
 用户操作见[配置编辑器：终端页面区域与底部提示](../EDITORS.zh-CN.md#terminal-page-regions-and-footer)。历史对等与回归证据保留在[外部 TUI 对等记录](history/migration/external-tui-parity.zh-CN.md)和[外部 TUI 回归记录](history/migration/external-tui-regressions.zh-CN.md)；终端单元格重建不代表人工桌面验收。
 
-快捷键预设、动作分发和冲突场景由共享 core 定义。两端从独立界面偏好读取改绑，并把当前键传入提示。外部编辑器优先为带标签的搜索框分配列宽，再排布操作提示，搜索输入错误显示在说明区。下方的 Linux 安装后快捷键验证在同一隔离配置中执行两端的保存、读取和恢复。
+快捷键预设、动作分派和冲突场景由共享 core 定义。先解析分端覆盖和继承，再计算页面内的替代键。录入、分派及映射表之外的直接按键处理都要保留宿主能区分的修饰键信息。外部编辑器优先为带标签的搜索框分配列宽，再排布操作提示，搜索输入错误显示在说明区。下方的 Linux 安装后 `--editor-shortcuts` 流程在隔离配置中覆盖共用改键与恢复、跨端覆盖及重读、拒绝不支持的修饰键组合、目录重做和最小窗口冲突审阅。用 `--only-case` 可复现单项流程，单独运行只覆盖所选用例。
 
 ## 持久安装与恢复
 
@@ -112,9 +132,12 @@ npm run test:installed -- --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --rep
 npm run test:mods -- --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --report dist/validation/native/mods.json
 npm run capture:native-capacity -- --editor-shortcuts --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --output dist/validation/native/editor-shortcuts
 npm run capture:native-capacity -- --component-picker --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --output dist/validation/native/component-picker
+npm run capture:native-capacity -- --editor-usability navigation-latency --artifact "$ARTIFACT" --commit "$SOURCE_COMMIT" --output dist/validation/native/navigation-latency
 ```
 
-验证组件搜索时，检查首个导航键即可操作结果、Tab 保留当前页及选中项、当前 Ctrl 组合键可从搜索框打开详情。记录组件目录继承的查询和分类。
+导航诊断分别打开英语、简体中文的已安装窗格，等样例显示后，分别测试单按、定时连按和一次写入多个方向键，覆盖中途反向、列表边界和紧接着按 Enter。它检查最终选中项、切换目标、移动期间的样例请求次数，以及保存文件的内容和权限。每个用例的 `navigation-latency.json` 记录实际发键时间、终端字节偏移、观测到的选中行，以及最后一次发键到选中项到位的耗时。比较时应使用相同宿主、终端尺寸和夹具。终端提供同步帧标记时按标记识别帧边界，否则按每段连续 PTY 输出的最后一次观测检查顺序。耗时会随宿主调度而变化，测量范围到终端输出为止，不含物理键盘和显示器延迟。
+
+验证组件搜索时，检查首个导航键即可操作结果、Tab 保留当前页签及选中项、当前 Ctrl 组合键可从搜索框打开详情。核对组件目录继承的查询和分类。验收分页时，在两个编辑器中跨过页边界并缩放视口，核对可见条目和选中字段。验收目录时，分别在主栏与子代理范围内检查停用、撤销和重做前后的草稿及焦点，并覆盖含有多个实例的组件类型。
 
 固定候选需核实实际加载、首次点击、Space/Enter、切页和排序、数值 Ctrl+G、保存/完成/取消、Esc 焦点及关闭、窄窗/CJK、偏好、冲突和继续同一 session。Windows/macOS 真人检查与 CI 分开记录。
 

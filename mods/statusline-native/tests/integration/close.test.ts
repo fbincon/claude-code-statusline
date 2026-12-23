@@ -38,10 +38,19 @@ for (const [columns, rows] of [[32, 12], [72, 26]] as const) for (const language
       expect(await ui.find({ type: 'Text', text: tr(key) })).toBeDefined();
     expect((await ui.find({ type: 'Button', key: 'keep-editing' }))?.props.autoFocus).toBe(true);
     expect(fixture.closes).toHaveLength(0);
+    const opens = fixture.opens.length;
+    if (columns === 32) fixture.behavior.paneUnavailableReason = 'Focus stayed with the composer';
     await ui.press({ key: 'keep-editing' });
+    fixture.behavior.paneUnavailableReason = undefined;
+    const reopenedPane = fixture.opens.slice(opens).at(-1) as { id?: string; focus?: boolean } | undefined;
+    expect(reopenedPane?.id).toBe(PANE.requestId);
+    expect(reopenedPane?.focus).toBe(true);
     expect((await presentation(ui)).epoch).toBe(initial.epoch);
     expect(JSON.stringify(previewDraft(fixture))).toBe(working);
     expect((await presentation(ui)).frame.some(node => node[1].key === 'item-main:model-with-effort')).toBe(true);
+    expect(await visibleText(ui)).toContain(tr('native.close.resume_keys'));
+    await keys(ui, 'down');
+    expect(await visibleText(ui)).not.toContain(tr('native.close.resume_keys'));
 
     await keys(ui, 'z');
     expect(await ui.find({ type: 'Button', key: 'discard-and-close' })).toBeDefined();

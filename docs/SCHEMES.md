@@ -4,7 +4,7 @@
 
 **English** | [简体中文](SCHEMES.zh-CN.md)
 
-After installation, choose a scheme or preset in either editor or from the CLI. A candidate takes effect when you save the display draft.
+Use Quick setup in either editor to browse the built-in schemes by purpose and see each one with the same sample data. Review the candidate before placing it in your draft, saving it to the editing target or keeping it as a separate named copy.
 
 ## Schemes, presets and profiles
 
@@ -16,57 +16,72 @@ After installation, choose a scheme or preset in either editor or from the CLI. 
 | User default | An independently saved display snapshot used when no project binding matches; later profile edits do not automatically update it |
 | Project binding | A user-side association from a project root to a profile, rather than another display copy or a source permission grant |
 
-Selecting a scheme or preset produces a candidate. Accept it in the editor, then save to the current target. [Editing targets, default activation and project resolution](PROFILES.md#choose-an-editing-target).
+The editor header identifies the target for Save. See [editing targets, default activation and project resolution](PROFILES.md#choose-an-editing-target).
 
 <a id="editor-quick-setup"></a>
 
 ## Quick setup in either editor
 
-In `/statusline-configure-native` or `claude-statusline configure`, press **Ctrl+P** or choose **Settings → Quick setup**. Up/Down highlights a use case while the preview shows the draft you brought in. Press Enter to generate the candidate for that use case. On the appearance page, use Left/Right to adjust a field. Press End and then Enter to activate **Continue to sample**. Tab switches between the main and subagent samples, and PgUp/PgDn scrolls the source requirements. Use the separate [first-use setup](SETUP.md) wizard to review and install Claude integration.
+In `/statusline-configure-native` or `claude-statusline configure`, open Settings and choose **Built-in presets · Quick setup**. The default shortcut is **Ctrl+P**. Use Up/Down to browse schemes and Left/Right to jump between groups. The highlighted scheme loads a read-only sample. Tab switches between main and subagent rows, and PgUp/PgDn scrolls the details. Use the displayed shortcuts for sample scenario, width and row navigation (Ctrl+V, Ctrl+W and Ctrl+N by default).
+
+While browsing, use the keys shown in the footer. By default, **C** compares the candidate with the draft you brought in. Press it again or press Enter to return to the candidate. **A** opens **Appearance**. Use Left/Right to adjust the theme, colors, palette, separator or icon style. Choose **Back to presets** when you finish. Manual adjustments follow you as you switch schemes during this visit. **Reset appearance** clears those adjustments and restores each scheme's opening values. A theme change also updates an enabled built-in Powerline row gradient. [Component icons](APPEARANCE.md#component-icons) · [Continuous row backgrounds](APPEARANCE.md#continuous-row-backgrounds)
+
+Press Enter on the candidate to **Review changes**. The review identifies the display target, any prior unsaved edits and settings that the candidate replaces. With Save selected, scroll the details to see affected projects and any pending changes to shared host settings that Save will also apply.
 
 On the review page, choose an action.
 
-- **Continue editing this draft** accepts the candidate as the current draft.
-- **Save this draft** saves to the current target with the revision check, backup and transaction. Review of a shared profile shows the count and paths of bound projects.
-- **Save as a named copy** writes the reviewed candidate to a separate profile and keeps the original draft in the editor. The result identifies the written copy and any earlier display changes you still have to save.
+- **Stage for editing** places the candidate in the display draft. A changed draft can be undone. The result shows whether Save is still needed and which key to press.
+- **Save and continue** in the in-session editor or **Save and exit** in the terminal editor checks the revision and saves to the target shown above. If the previous target is unavailable, **Stage for editing** → **Choose save target** keeps the candidate in the draft while you choose. Cancelling the chooser leaves the draft unsaved. Undo restores your earlier edits.
+- **Save as a named scheme** saves a new copy and keeps the original target and draft. The result identifies the copy and any edits you still have to save. Reusing a name requires confirming the replacement and reviewing the affected projects. If you overwrite the profile you are editing, a clean draft follows the newly saved profile. Different unsaved edits stay in the draft.
 
-Backspace returns one step. Ctrl+G cancels and keeps the draft from before Quick setup. Esc also cancels in the external editor. Choosing a preset or scheme preserves existing collector preferences and the subagent enablement switch; subagent row contents are rebuilt from the selected preset or scheme. An explicit interface language change saves immediately, output language saves with the display draft, and Claude preferences use their separate Apply action.
+Backspace returns to browsing from the appearance or review page. Ctrl+G cancels and keeps the draft from before Quick setup. Esc also cancels in the external editor. Use the separate [first-use setup](SETUP.md) wizard to review and apply Claude integration.
+
+<a id="quick-setup-powerline"></a>
+
+### Preview solid Powerline arrows
+
+Highlight **Ocean (two rows)** and open **Appearance**. Try the combination or adjust the glyph and colors separately. Tab switches the sample between main and subagent rows.
+
+- **Solid arrows + continuous colors**. With colors enabled and the Powerline arrow separator selected, press Enter on this action. It selects solid glyphs, rotates theme colors across visible blocks and turns off the candidate's continuous row background. The theme, block layout and component overrides remain in place, including per-component gradients.
+- **Glyph and block colors**. Use Left/Right to switch between ASCII and Powerline glyphs or choose how block colors are assigned. Colors can follow the component's meaning, rotate across rows or restart on each row. Changing either field on its own preserves the current row background.
+
+During the same visit, the combination carries over to other built-in Powerline schemes, and their row gradients stay off when you change the theme. Original presets retain any custom row gradient they inherit. Use **Reset appearance** to restore the highlighted scheme's own glyphs, colors and gradient.
+
+Check the preview before you save, using a terminal font that supports Powerline glyphs. Reapplying a complete scheme in a new visit starts with its defaults, including ASCII in the built-in Powerline schemes. Restarting Claude Code uses the saved display. To reuse an adjusted scheme, choose **Save as a named scheme**. See [font setup and ASCII fallback](APPEARANCE.md#basic-powerline).
 
 ## Built-in schemes
 
-The eight complete schemes below expand into ordinary editable instances, layouts and appearance settings. The [usage demonstrations](SHOWCASE.md) provide ready-to-follow workflows and non-Powerline variants; selecting a built-in scheme uses its defaults shown here.
+The eight complete schemes below expand into editable instances, layouts and appearance settings. Layout counts describe configured rows, including any disabled items. The preview shows the rows produced by the available data and width.
 
-| ID / shareable JSON | Main display and default appearance | Subagents and requirements |
-| --- | --- | --- |
-| [`daily-development`](../examples/schemes/daily-development.json) | Model/effort, directory, Git, context and task time; compact separators and terminal theme. A second-row session-cost item starts disabled | Default agent template; Claude input, local Git and task observations |
-| [`agent-focus`](../examples/schemes/agent-focus.json) | Task time, context and Git, plus observed run state, progress and agent count; compact separators and terminal theme | State, name, model, context, elapsed and task; hide completed agents, retain failures, no row limit |
-| [`quota-watch`](../examples/schemes/quota-watch.json) | Context, five-hour/weekly limits and resets, then observed cost/spending/cache; compact separators and terminal theme | Host quota/cost fields; absent or expired limits are omitted, never converted to zero |
-| [`powerline-daily`](../examples/schemes/powerline-daily.json) | Two rows of model, directory, Git, context, task time and cost; ocean theme, adaptive indicators and Powerline row gradient | State, name, model, context, elapsed and task; cost requires a host observation |
-| [`agent-workbench`](../examples/schemes/agent-workbench.json) | Task/context/Git plus a linked activity group; slate theme, adaptive indicators and Powerline row gradient | Hide completed agents, retain failures, at most six rows; live activity requires separately enabled collection |
-| [`quota-cost`](../examples/schemes/quota-cost.json) | Aligned quota/reset columns, context/spending and cost/rate rows; ember theme, adaptive indicators and Powerline row gradient | Host quota/cost observations; cost rate retains its defined time basis |
-| [`narrow-terminal`](../examples/schemes/narrow-terminal.json) | Model, short directory, context and task time; automatic layout, compact separators and terminal theme | State, name, context and elapsed; short adaptive indicators and priority fitting |
-| [`light-readable`](../examples/schemes/light-readable.json) | Two rows of model, directory, Git, context, task time and cost; light theme, adaptive indicators and Powerline row gradient | State, name, model, context, elapsed and task; use a light terminal background |
+| Group | Scheme | ID / shareable JSON | Main layout | What to look for |
+| --- | --- | --- | --- | --- |
+| Daily & narrow | **Daily compact** | [`daily-development`](../examples/schemes/daily-development.json) | 2 rows | Model, directory, Git, context and task time in a compact row. The second row's session cost starts off. |
+| Daily & narrow | **Ocean (two rows)** | [`powerline-daily`](../examples/schemes/powerline-daily.json) | 2 rows | Project details above context, task time and observed cost. Ocean theme with a continuous Powerline background. |
+| Daily & narrow | **Light (two rows)** | [`light-readable`](../examples/schemes/light-readable.json) | 2 rows | The same two-row layout with a light theme and a pale Powerline gradient. Use a light terminal background. |
+| Daily & narrow | **Narrow adaptive** | [`narrow-terminal`](../examples/schemes/narrow-terminal.json) | Automatic | A short directory, adaptive context and task time. Subagent rows show state, name, context and elapsed time. |
+| Agents | **Agent overview** | [`agent-focus`](../examples/schemes/agent-focus.json) | 2 rows | Task time, context and Git, plus observed run state, progress and agent count. Completed agents are hidden and failed agents remain visible. |
+| Agents | **Agent workbench** | [`agent-workbench`](../examples/schemes/agent-workbench.json) | 2 rows | A linked activity group, Slate theme and up to six subagent rows. State, name, elapsed time and task take priority on narrow screens. |
+| Quotas & cost | **Quota overview** | [`quota-watch`](../examples/schemes/quota-watch.json) | 3 rows | Five-hour and weekly windows, reset times and available cost or cache data. Missing or expired allowances are omitted. |
+| Quotas & cost | **Quota and rates** | [`quota-cost`](../examples/schemes/quota-cost.json) | 4 rows | Quota and reset columns, context and spending, plus cost and rate. Ember theme with a continuous Powerline background. |
 
-Compact numbers, stable instance IDs, priorities and width limits are included. Schemes retain output language, subagent enablement and the Git comparison base. They cannot enable collectors, authorize external sources, change independent host preferences or replace project bindings. Built-in updates do not replace a saved copy. Missing live/host data retains the component's unavailable-data behavior.
+Built-in schemes retain output language, subagent enablement and the Git comparison base. Subagent row contents are rebuilt from the selected scheme. Live agent activity needs separately enabled collection. The scheme preview uses a fixed sample without granting access to sources or adjusting Claude preferences. Updates to the built-in definitions apply the next time you choose a scheme. Your saved copies retain their own display settings.
 
-Powerline is a display choice, not a requirement. To keep a selected scheme's items and colors with compact separators, set `separator-style compact` before saving. Powerline backgrounds then have no effect; ordinary foreground colors and eligible foreground gradients still apply. The terminal background and font remain independently controlled. [Appearance controls](APPEARANCE.md).
-
-The six original preset IDs also remain available: `minimal`, `developer`, `monitoring`, `multi-agent`, `left-right` and `repeated-metrics`. Unlike complete schemes, those presets preserve the selected global theme and separator.
+To use a scheme's items and colors with compact separators, adjust the separator before saving. This pauses the Powerline background and preserves ordinary foreground colors and eligible foreground gradients. The [usage demonstrations](SHOWCASE.md) also provide non-Powerline variants.
 
 <a id="original-presets"></a>
 
 ### Original presets
 
-| Preset | Choose it for | Main layout | Subagent defaults |
-| --- | --- | --- | --- |
-| `minimal` | A compact everyday view | Auto: model/effort, directory, context remaining, task timer | Existing five items |
-| `developer` | Git, cumulative usage and session cost | Two rows: model/directory/Git; context remaining/tokens/timer/cost | Existing five items |
-| `monitoring` | Quotas, resets, cache and session accounting | Three rows: context/allowances; resets/cache/TTL; cost/duration/API duration/requests/cache misses | Existing five items |
-| `multi-agent` | Bounded agent rows and task labels | Two rows: model/directory/Git; context remaining/tokens/timer | Existing five items, hide completed, up to six rows, task width 48 |
-| `left-right` | Left/right placement | One row: model/effort, Git, spacer, context remaining | status, name, spacer, elapsed |
-| `repeated-metrics` | Comparing two formats of one metric | Two input-token instances, full and compact | Existing five items |
+These six presets use the current theme, separator, colors and directory style. They rebuild the selected components, layouts and individual item options. Use the preview to check how much information fits.
 
-These presets preserve the selected global theme and separator and rebuild subagent rows from their defaults. Both presets and complete schemes expand into editable configuration; optional data may remain unavailable.
+| Group | Preset | ID | Main layout | What to look for |
+| --- | --- | --- | --- | --- |
+| Keep theme | **Minimal four** | `minimal` | Automatic | Model, directory, context remaining and task time. |
+| Keep theme | **Developer detail** | `developer` | 2 rows | Model, directory and Git on the first row, then context, cumulative usage, time and cost. |
+| Keep theme | **Agent list** | `multi-agent` | 2 rows | Development and context in the main display. Up to six subagent rows with completed agents hidden. |
+| Keep theme | **Session stats** | `monitoring` | 3 rows | Quotas and resets, cache details, session and API accounting. |
+| Examples | **Left and right** | `left-right` | 1 row | Model and Git on the left, context on the right. Subagent rows put state and name on the left and elapsed time on the right. |
+| Examples | **Number comparison** | `repeated-metrics` | 1 row | The same input token observation in full and compact formats. |
 
 ## CLI and sharing
 
@@ -89,7 +104,7 @@ claude-statusline config profile activate daily-development
 claude-statusline config profile export daily-development my-scheme.json
 ```
 
-The current generated files use the current single-profile format and display schema; see [protocol and schema versions](reference/cli.md#protocol-and-schema-versions). They contain no project bindings, collection switches, host preferences or external-capability grants. Import saves a named profile; activation and project binding remain explicit. Older captured scheme files retain their original format and artifact identities in the [setup gallery](images/setup-appearance/README.md) and [adaptive-scenario gallery](images/adaptive-row-scenarios/README.md).
+The generated files use the single-profile format and the display schema required by their saved settings. They contain no project bindings, collection switches, host preferences or external-capability grants. Import saves a named Profile, and you can activate or bind it separately. Older captured scheme files retain their original formats and artifact identities. [Protocol and schema versions](reference/cli.md#protocol-and-schema-versions) · [Setup gallery](images/setup-appearance/README.md) · [Adaptive-scenario gallery](images/adaptive-row-scenarios/README.md)
 
 ## Related guides
 

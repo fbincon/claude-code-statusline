@@ -22,7 +22,7 @@ function sampleRowLabel(id: string, language: Language): string {
   return Number.isSafeInteger(number) ? t('explain.row.preview-agent', language, { number }) : t('explain.row.other', language, { id });
 }
 
-export function explanationRows(editor: Editor, language: Language, width: number, includeName = true): ItemDetailRow[] {
+export function explanationRows(editor: Editor, language: Language, width: number, includeName = true, showResult = true): ItemDetailRow[] {
   const view = editor.explanation;
   if (!view) return [];
   const tr = (key: string, params: Record<string, unknown> = {}) => t('explain.' + key, language, params);
@@ -33,7 +33,8 @@ export function explanationRows(editor: Editor, language: Language, width: numbe
     for (const example of def.examples) rows.push({ kind: 'example', text: example, prefix: 'indent' });
   }
 
-  const result = view.result;
+  const result = showResult ? view.result : null;
+  const error = showResult ? view.error : '';
   const item = result?.instances.find(instance => instance.id === view.id);
   const draft = editor.instance(view.scope, view.id);
   const configuration = draft ? [itemDetailBullet(tr(draft.enabled ? 'reason.configured_on' : 'reason.configured_off'))] : [];
@@ -45,9 +46,9 @@ export function explanationRows(editor: Editor, language: Language, width: numbe
   }
   rows.push(...itemDetailSection(tr('configuration'), configuration));
   const identity: ItemDetailBlock = { kind: 'note', text: t('component_detail.instance_id', language, { id: `${view.scope}:${view.id}` }) };
-  if (view.error || !result || !item) {
-    const status = view.error || (result ? tr('unavailable') : tr('loading'));
-    const feedback: ItemDetailBlock = { kind: view.error || result ? 'error' : 'note', text: status };
+  if (error || !result || !item) {
+    const status = error || (result ? tr('unavailable') : tr('loading'));
+    const feedback: ItemDetailBlock = { kind: error || result ? 'error' : 'note', text: status };
     if (includeName) rows.push({ kind: 'body', text: '' }, feedback);
     else rows.unshift(feedback);
     rows.push(identity);

@@ -107,8 +107,8 @@ test('preset/import only replace drafts; export includes unsaved draft and cance
   const imported = copyDraft(fixture.store.draft);
   imported.display.formatting.number_format = 'grouped';
   imported.host.padding = 7;
-  const expanded = copyDraft(imported);
-  expanded.host.padding = 5;
+  const expanded = copyDraft(fixture.store.draft);
+  expanded.display.formatting.number_format = 'compact';
   fixture.behavior.process = (request, next) => {
     if (request.operation === 'preset') return {value:reply({draft:expanded})};
     if (request.operation === 'review_import') return {value:reply({draft:imported,changes:differences(request.payload.draft, imported)})};
@@ -119,10 +119,15 @@ test('preset/import only replace drafts; export includes unsaved draft and cance
   await $.command.run(RUN);
   const ui = await $.ui.mount(PANE);
   await keys(ui, '4');
-  await selectSetting(ui, 'preset-apply');
+  await selectSetting(ui, 'quick-setup');
+  await keys(ui, 'return', 'return');
+  const review = t('quick.title', 'en') + ' · ' + t('quick.review', 'en');
+  for (let i = 0; i < 12 && !(await visibleText(ui)).includes(review); i++) await ui.redraw();
+  expect(await visibleText(ui)).toContain(review);
+  expect(fixture.calls.some((c) => c.operation === 'apply')).toBe(false);
   await keys(ui, 'return');
   expect(fixture.calls.some((c) => c.operation === 'preset')).toBe(true);
-  expect((await visibleText(ui)).replace(/ +/gu, ' ')).toContain(t('preset.staged', 'en', { save: 'Q', preset: t('presets.minimal', 'en') }));
+  expect((await visibleText(ui)).replace(/ +/gu, ' ')).toContain(t('preset.staged', 'en', { save: 'Q', preset: t('presets.daily-development', 'en') }));
   expect(fixture.store.draft.host.padding).toBe(0);
   await selectSetting(ui, 'import-file');
   await keys(ui, 'return', {key:'u',ctrl:true}, '/', '中', 'space', '文', '.', 'j', 's', 'o', 'n', 'return');

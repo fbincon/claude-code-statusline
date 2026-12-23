@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
+import { KeyDecoder } from '@fbincon/statusline-platform/terminal/input';
 import { ansiFrame, frame } from '../src/drawing.js';
 import type { State } from '../src/state.js';
 import { fixture, plain } from './fixtures.js';
@@ -27,6 +28,87 @@ test('typing Ctrl+C during shortcut capture preserves the staged binding and dis
   press('g', true);
   assert.equal(panel.capture, false);
   assert.equal(press('c', true), 'interrupt');
+});
+
+test('distinguishable modifier combinations preserve the draft, capture, and active text input', () => {
+  const state = fixture(), editor = state.editor, decoder = new KeyDecoder();
+  const press = (bytes: string) => decoder.push(bytes).map(event => state.key(event));
+  press(' ');
+  const dirty = structuredClone(editor.draft), history = structuredClone(editor.history);
+  for (const bytes of ['\x1b[115;6u', '\x1b[99;6u', '\x1b[103;6u', '\x1b[116;6u', '\x1b[13;5u'])
+    assert.deepEqual(press(bytes), [null]);
+  assert.equal(editor.changeReview, null);
+  assert.deepEqual(editor.draft, dirty);
+  assert.deepEqual(editor.history, history);
+  assert.deepEqual(press('\x13'), ['save']);
+
+  editor.shortcuts.open();
+  press('\r');
+  const panel = editor.shortcuts.panel!;
+  for (const bytes of ['\x1bs', '\x1b\r', '\x1b[99;6u', '\x1b[103;6u', '\x1b[115;6u', '\x1b[13;5u']) {
+    assert.deepEqual(press(bytes), [null]);
+    assert.equal(panel.capture, true);
+    assert.equal(panel.message?.key, 'shortcuts.unsupported-modifiers');
+    assert.deepEqual(panel.draft, {});
+  }
+  press('\x07');
+  press('\x07');
+  assert.equal(editor.shortcuts.panel, null);
+
+  editor.page = 'settings';
+  editor.setting = 'import-file';
+  press('\r');
+  press('\x15');
+  press('input.json');
+  for (const bytes of ['\x1b[13;5u', '\x1b[27;3;13~', '\x1b[1;2D', '\x1b[103;6u', '\x1b[99;6u'])
+    assert.deepEqual(press(bytes), [null]);
+  assert.equal(state.key({ key: 'return', ctrl: true }), null);
+  assert.equal(editor.pendingTransfer, null);
+  assert.equal(state.input?.kind === 'path' && state.input.buffer, 'input.json');
+  assert.deepEqual(press('\r'), ['transfer']);
+
+  press('\x07');
+  state.key({ key: 'escape' });
+  press('\x1b[B');
+  assert.equal(state.exitChoice, 'discard');
+  assert.deepEqual(press('\x1b[13;6u\x1b[103;6u\x1b[99;6u'), [null, null, null]);
+  assert.equal(state.exitChoice, 'discard');
+  assert.deepEqual(editor.draft, dirty);
+  assert.deepEqual(press('\r'), ['cancel']);
+});
+
+test('terminal function keys, Delete, and Ctrl+/ run their bindings outside text input', () => {
+  const state = fixture(), editor = state.editor, decoder = new KeyDecoder();
+  const press = (bytes: string) => decoder.push(bytes).map(event => state.key(event));
+  const baseline = structuredClone(editor.draft);
+  assert.deepEqual(press('\x1b[15~\x1f'), [null, null]);
+  assert.equal(editor.search.main, '');
+  assert.deepEqual(editor.draft, baseline);
+
+  editor.shortcuts.snapshot = { ...editor.shortcuts.snapshot, schema_version: 2,
+    bindings: { terminal: { save: 'F5' }, undo: 'Ctrl+/', 'preview-scenario': 'Delete' } };
+  press(' ');
+  assert.deepEqual(press('\x1b[15~'), ['save']);
+  press('\x1b[3~');
+  assert.equal(editor.previewScenario, 'warning');
+  press('/');
+  press('query');
+  assert.deepEqual(press('\x1b[15~\x1f'), [null, null]);
+  assert.equal(state.input?.kind, 'search');
+  assert.equal(editor.search.main, 'query');
+  press('\x1b[H\x1b[3~');
+  assert.equal(editor.search.main, 'uery');
+  assert.equal(editor.previewScenario, 'warning');
+  assert.equal(editor.modified, true);
+  press('\x07');
+  assert.deepEqual(press('\x1f'), [null]);
+  assert.deepEqual(editor.draft, baseline);
+  for (const bytes of ['\x1b[47;5u', '\x1b[27;5;47~']) {
+    press(' ');
+    assert.equal(editor.modified, true);
+    assert.deepEqual(press(bytes), [null]);
+    assert.deepEqual(editor.draft, baseline);
+  }
 });
 
 test('moving the external text caret preserves suffix columns and editing preserves literal spaces', () => {

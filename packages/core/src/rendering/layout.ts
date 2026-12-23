@@ -160,44 +160,42 @@ export function ensureReset(text: string, reset = styles.RESET): string {
     }
     return text.endsWith(reset) ? text : text + reset;
 }
-export function layoutSegments(segments: readonly (LayoutSegment | string)[], width: number, separator = '\x1b[90m | \x1b[0m', reset = styles.RESET): string[] {
+export function layoutSegments<T extends LayoutSegment>(
+    segments: readonly (T | string)[], width: number, separator = '\x1b[90m | \x1b[0m', reset = styles.RESET,
+    refine?: (row: readonly (T | { text: string })[], columns: number) => readonly LayoutSegment[],
+): string[] {
     width = Math.max(MIN_CONTENT_WIDTH, Math.trunc(width));
     const separatorWidth = displayWidth(separator), rows: string[] = [];
-    let current = '', currentWidth = 0;
+    let current: (T | { text: string })[] = [], currentWidth = 0;
+    const emit = () => {
+        if (!current.length) return;
+        const shaped: readonly LayoutSegment[] = refine?.(current, width) ?? current;
+        rows.push(ensureReset(shaped.map(segment => segment.paint?.(segment.text, 0) ?? segment.text).join(separator), reset));
+        current = [];
+        currentWidth = 0;
+    };
     for (const value of segments) {
-        const segment = typeof value === 'string' ? { text: value } : value;
+        const segment: LayoutSegment | T = typeof value === 'string' ? { text: value } : value;
         if (!segment.text)
             continue;
         const size = displayWidth(segment.text);
         if (size <= width) {
-            const text = segment.paint?.(segment.text, 0) ?? segment.text;
-            if (current && currentWidth + separatorWidth + size <= width) {
-                current += separator + text;
-                currentWidth += separatorWidth + size;
-            }
-            else {
-                if (current)
-                    rows.push(ensureReset(current, reset));
-                current = text;
-                currentWidth = size;
-            }
+            if (current.length && currentWidth + separatorWidth + size > width) emit();
+            currentWidth += (current.length ? separatorWidth : 0) + size;
+            current.push(segment);
             continue;
         }
-        if (current) {
-            rows.push(ensureReset(current, reset));
-            current = '';
-            currentWidth = 0;
-        }
+        emit();
         let offset = 0;
         const chunks = splitAnsiText(segment.text, width, segment.prefer_slash_breaks).map(chunk => {
             const painted = segment.paint?.(chunk, offset) ?? chunk;
             offset += styledUnits(chunk).length; return painted;
         });
         rows.push(...chunks.slice(0, -1).map(chunk => ensureReset(chunk, reset)));
-        current = chunks.at(-1)!;
-        currentWidth = displayWidth(current);
+        const text = chunks.at(-1)!;
+        current = [{ text }];
+        currentWidth = displayWidth(text);
     }
-    if (current)
-        rows.push(ensureReset(current, reset));
+    emit();
     return rows;
 }

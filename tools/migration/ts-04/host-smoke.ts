@@ -2,6 +2,8 @@ import * as fs from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { LEGACY_DISPLAY_SCHEMA } from '@fbincon/statusline-core/config/display';
+import { t } from '@fbincon/statusline-core/i18n/messages';
 import { claudeLaunch } from '@fbincon/statusline-platform/commands';
 import { installCandidate, officialEnvironment } from './package.js';
 import { openPty } from './test/pty.js';
@@ -22,7 +24,21 @@ try {
     fs.mkdirSync(project);
     fs.writeFileSync(join(config, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, theme: 'dark', projects: { [project]: { hasTrustDialogAccepted: true } } }));
     const main = pathToFileURL(join(f.modules, 'statusline-cli/dist/src/main.js')).href;
-    fs.writeFileSync(shim, `import fs from 'node:fs';import {main} from ${JSON.stringify(main)};const args=process.argv.slice(2);const raw=['ui','runtime','render','render-subagents','hook','slash-hook'].includes(args[0])?fs.readFileSync(0,'utf8'):'';let operation=null;try{operation=JSON.parse(raw).operation??null}catch{}fs.appendFileSync(${JSON.stringify(receipt)},JSON.stringify({argv:args,operation,phase:'request'})+'\\n',{mode:0o600});process.exitCode=await main(args,{launch:{executable:process.execPath,args:[${JSON.stringify(shim)}]},hostVersion:()=>${JSON.stringify(version)},stdin:()=>raw});fs.appendFileSync(${JSON.stringify(receipt)},JSON.stringify({argv:args,operation,phase:'complete',status:process.exitCode})+'\\n',{mode:0o600});\n`);
+    fs.writeFileSync(shim, `import fs from 'node:fs';
+import {main} from ${JSON.stringify(main)};
+const args = process.argv.slice(2);
+const raw = ['ui', 'runtime', 'render', 'render-subagents', 'hook', 'slash-hook'].includes(args[0]) ? fs.readFileSync(0, 'utf8') : '';
+let operation = null, preset;
+try {
+    const request = JSON.parse(raw);
+    operation = request.operation ?? null;
+    preset = operation === 'preset' ? request.payload?.preset : undefined;
+} catch { /* Only JSON requests have operations. */ }
+const record = event => fs.appendFileSync(${JSON.stringify(receipt)}, JSON.stringify({argv: args, operation, preset, ...event}) + '\\n', {mode: 0o600});
+record({phase: 'request'});
+process.exitCode = await main(args, {launch: {executable: process.execPath, args: [${JSON.stringify(shim)}]}, hostVersion: () => ${JSON.stringify(version)}, stdin: () => raw});
+record({phase: 'complete', status: process.exitCode});
+`);
     const request = join(f.temporary, 'host-request.json'), driver = join(f.temporary, 'prepare-host.mjs');
     fs.writeFileSync(request, JSON.stringify({ host, version, launch: { executable: f.node, args: [shim] } }));
     fs.copyFileSync(fileURLToPath(new URL('./test/installed-driver.js', import.meta.url)), driver);
@@ -36,13 +52,16 @@ try {
     const added = spawnSync(f.node,[shim,'source','add','sample','--file',sourceSpec],{cwd:project,env,encoding:'utf8',timeout:30000});
     if (added.status !== 0) throw new Error('Source fixture creation failed: '+added.stderr);
     p = openPty(config, 120, 36, env, 'en', { executable: host.executable, args: [...host.args, '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}'], cwd: project });
-    let offset = 0, confirmed = false, sent = false, manager = false, sourcesOpened = false, sourceReviewed = false, quickOpened = false, saved = false, taskOpened = false, taskRendered = false;
+    let offset = 0, confirmed = false, sent = false, manager = false, sourcesOpened = false, sourceReviewed = false;
+    let quickOpened = false, quickSelected = false, quickReviewed = false, quickStaged = false, saved = false, taskOpened = false, taskRendered = false;
+    const dailyLabel = t('presets.daily-development', 'en'), quotaLabel = t('presets.quota-watch', 'en');
     const screen = new Capture(120, 36);
     let byteOffset = 0;
     const start = Date.now();
     let records: {
         argv: string[];
         operation: string | null;
+        preset?: string;
         phase?: string;
         status?: number;
     }[] = [];
@@ -61,7 +80,8 @@ try {
             p.send('/statusline-configure-native\r');
             sent = true;
         }
-        records = fs.existsSync(receipt) ? fs.readFileSync(receipt, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+        const log = fs.existsSync(receipt) ? fs.readFileSync(receipt, 'utf8') : '';
+        records = log.slice(0, log.lastIndexOf('\n') + 1).split('\n').filter(Boolean).map(line => JSON.parse(line));
         if (!sourcesOpened && records.some(row => row.argv[0] === 'ui' && row.operation === 'preview') && output.includes('Click')) {
             // In this captured 120x36 frame the Client occupies columns 49-120;
             // its first item is on row 8. Focus that observed Client region.
@@ -88,17 +108,22 @@ try {
             p.send('\x07');
             await new Promise(resolve => setTimeout(resolve, 200));
             p.send('\x10');
-            await new Promise(resolve => setTimeout(resolve, 200));
-            p.send('\x1b[F\r');
             quickOpened = true;
         }
-        if (quickOpened && !saved && records.some(row => row.operation === 'preset' && row.phase === 'complete' && row.status === 0)) {
-            // The last stable preset is quota-watch. Review, continue editing, save/close.
-            await new Promise(resolve => setTimeout(resolve, 200));
-            p.send('\x1b[F\r');
-            await new Promise(resolve => setTimeout(resolve, 200));
+        if (quickOpened && !quickSelected && visible.includes('› ' + dailyLabel)) {
+            p.send('\x1b[C\x1b[C');
+            quickSelected = true;
+        }
+        if (quickSelected && !quickReviewed && visible.includes('› ' + quotaLabel) &&
+            records.some(row => row.operation === 'preset' && row.preset === 'quota-watch' && row.phase === 'complete' && row.status === 0)) {
             p.send('\r');
-            await new Promise(resolve => setTimeout(resolve, 200));
+            quickReviewed = true;
+        }
+        if (quickReviewed && !quickStaged && visible.includes('› ' + t('quick.fine_tune', 'en'))) {
+            p.send('\r');
+            quickStaged = true;
+        }
+        if (quickStaged && !saved && visible.includes(t('preset.staged', 'en', { preset: quotaLabel, save: 'S' }))) {
             p.send('f');
             saved = true;
         }
@@ -117,7 +142,7 @@ try {
     const display = join(config, 'claude-statusline.json');
     const completed = (operation: string) => records.some(row => row.operation === operation && row.phase === 'complete' && row.status === 0);
     const savedDisplay = fs.existsSync(display) ? JSON.parse(fs.readFileSync(display, 'utf8')) : null;
-    const completeSchemeSaved = savedDisplay?.schema_version === 16 && savedDisplay.theme === 'terminal'
+    const completeSchemeSaved = savedDisplay?.schema_version === LEGACY_DISPLAY_SCHEMA && savedDisplay.theme === 'terminal'
         && JSON.stringify(savedDisplay.layout.rows[0]) === JSON.stringify(['context-used', 'five-hour-limit', 'weekly-limit']);
     report = { status: taskRendered && commands.includes('runtime') && ['apply','profiles_read','preset','task_details','sources_read','source_review'].every(completed) && completeSchemeSaved ? 'pass' : 'unverified', host: version, source: f.packed.source, tarball_sha256: f.packed.sha256, installed_resources: true, real_host_commands: commands, native_operations: operations, display_saved: fs.existsSync(display), complete_scheme_saved: completeSchemeSaved, task_pane_rendered: taskRendered, model_calls: 0, credentials: 'synthetic key and unreachable loopback API', physical_visual_acceptance: false };
     fs.writeFileSync(reportPath.replace(/\.json$/u, '.terminal.bin'), p.captured());
