@@ -20,8 +20,11 @@ test('preview background remembers immediately across cancel/reopen without chan
   await ui.unmount();
   await $.command.run(RUN);
   const reopened = await $.ui.mount(PANE);
+  await keys(reopened, '4');
+  await selectSetting(reopened, 'preview-background');
   expect(await visibleText(reopened)).toContain('dark');
   expect(JSON.stringify(fixture.store.draft)).toBe(before);
+  expect(fixture.calls.some(call => call.operation === 'apply')).toBe(false);
   await reopened.unmount();
 });
 

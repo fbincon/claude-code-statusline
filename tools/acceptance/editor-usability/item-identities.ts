@@ -93,7 +93,20 @@ export async function itemIdentitiesJourney(j: EditorJourney): Promise<void> {
     await captureWhen(j, 'main-before-group', tr('composition.configured_title'), mainMarker);
 
     await j.key('\x02', 'open component groups on Main');
-    const scopeTitle = (scope: string) => tr('preview.group_scope', { scope: tr('composition.groups.' + scope) });
+    const scopeTitle = (scope: string) => tr('preview.subject.draft') + ' · ' + tr('preview.scope.' + scope);
+    if (j.external) {
+        const scope = tr('composition.groups.main');
+        const instruction = tr('composition.groups.need_available_explicit', { scope, groups: 'Ctrl+B' });
+        const action = 'Enter ' + tr('composition.groups.switch_scope');
+        const compact = (value: string) => value.replace(/[│\s]/gu, '');
+        await j.until(screen => screen.includes(tr('composition.groups.scope', { scope })) && screen.includes(action) &&
+            compact(screen).includes(compact(instruction)) && !screen.includes(scopeTitle('main')),
+        'the 64-column Main group page gives the space to its visible instructions and action');
+        j.frame('main-group-compact-guidance');
+        await j.key(nextKey.input, 'the hidden sample key does not advance this guidance page');
+        keepFiles();
+        j.resize(120, 32);
+    }
     await captureWhen(j, 'main-group-preview', scopeTitle('main'), mainMarker);
     await advanceSample(scopeTitle('main'), mainMarker, nextMarker);
     j.frame('main-group-next-row');
@@ -113,6 +126,7 @@ export async function itemIdentitiesJourney(j: EditorJourney): Promise<void> {
     await j.key(enter, 'stage a group for the two subagent components');
     await captureWhen(j, 'group-staged', tr('composition.groups.title'), agentMarker);
     keepFiles();
+    if (j.external) j.resize(64, 18);
     await j.key(back, 'return to Main with the staged agent group');
     await j.until(screen => screen.includes(tr('composition.configured_title')), 'main component list');
     await j.key(home, 'select Shelf A');
@@ -122,7 +136,7 @@ export async function itemIdentitiesJourney(j: EditorJourney): Promise<void> {
         await open(j, prefix);
         await captureWhen(j, 'color-' + field, tr('colors.' + field), labels[0], tr('colors.inherit'));
         if (field === 'foreground') {
-            await advanceSample(tr('colors.candidate_preview'), mainMarker, nextMarker);
+            await advanceSample(tr('preview.subject.candidate'), mainMarker, nextMarker);
             j.frame('color-candidate-next-row');
         }
         await j.key(down, 'focus the terminal default color');

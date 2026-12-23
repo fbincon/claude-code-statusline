@@ -10,7 +10,8 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { claudeLaunch } from '@fbincon/statusline-platform/commands';
 import type { LaunchSpec } from '@fbincon/statusline-core/integration/binding';
-import { isolatedHostEnvironment } from './mod-types.js';
+import { checkModValidation, isolatedHostEnvironment } from './mod-types.js';
+import { AGENT_ROW_HOSTS } from '../checks/runtime-inputs.js';
 import { repoRoot } from '../migration/ts-03/common.js';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { retainLog } from './diagnostics.js';
@@ -40,7 +41,8 @@ export function nativeCapacitySourceInventory(originalSource: Readonly<Record<st
     return Object.fromEntries(Object.entries(files).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 }
 
-export function nativeCapacity(host: LaunchSpec, destination: string, logs = destination + '-logs', execute: OfficialTestExecute = (file, args, options) => spawnSync(file, args, options)) {
+export function nativeCapacity(host: LaunchSpec & { version?: string }, destination: string, logs = destination + '-logs',
+    execute: OfficialTestExecute = (file, args, options) => spawnSync(file, args, options)) {
     assert(!fs.existsSync(destination), 'Native capacity requires a fresh destination');
     assert(!fs.existsSync(join(logs, 'native-capacity-validate.log')), 'Use a new native capacity log directory');
     const source = join(repoRoot, 'mods/statusline-native');
@@ -64,14 +66,19 @@ export function nativeCapacity(host: LaunchSpec, destination: string, logs = des
     assert.equal(copied.test_files.length, NATIVE_CAPACITY_TEST_FILES);
     assert.deepEqual(officialTestInventory(source).source_files, originalSource, 'Native source changed while preparing capacity tests');
     const environment = isolatedHostEnvironment(process.env, destination + '-config');
+    // Use the same pinned validator and exact diagnostic checks as the shipped Native Mod.
+    const runtimeValidation = AGENT_ROW_HOSTS.find(version => version === host.version);
     const started = performance.now();
     let result: ReturnType<OfficialTestExecute>;
-    try { result = execute(host.executable, [...host.args, 'plugin', 'validate', '--strict', destination], { cwd: repoRoot, env: environment, encoding: 'utf8', timeout: NATIVE_CAPACITY_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }); }
+    try { result = execute(host.executable, [...host.args, 'plugin', 'validate', runtimeValidation ? '--json' : '--strict', destination], { cwd: repoRoot, env: environment, encoding: 'utf8', timeout: NATIVE_CAPACITY_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }); }
     catch (error) { result = { status: null, error: error instanceof Error ? error : new Error(String(error)) }; }
     const elapsed_ms = performance.now() - started, output = (result.stdout ?? '') + (result.stderr ?? '');
     const log = retainLog(logs, 'native-capacity-validate.log', output + (result.error ? '\n' + String(result.error) : ''));
     assert(result.status === 0 && !result.error && !result.signal && elapsed_ms <= NATIVE_CAPACITY_TIMEOUT_MS, 'Native capacity validation failed; see ' + log);
-    const validation = { status: 'pass', timeout_ms: NATIVE_CAPACITY_TIMEOUT_MS, elapsed_ms, log, log_sha256: hash(fs.readFileSync(join(logs, log))) };
+    if (runtimeValidation) assert(!result.stderr?.trim(), 'Unexpected capacity validator stderr; see ' + log);
+    const warnings = runtimeValidation && checkModValidation(result.stdout ?? '', destination, runtimeValidation);
+    const validation = { status: 'pass', timeout_ms: NATIVE_CAPACITY_TIMEOUT_MS, elapsed_ms, log, log_sha256: hash(fs.readFileSync(join(logs, log))),
+        ...(warnings ? { host_validator_warnings: warnings } : {}) };
     assert.deepEqual(officialTestInventory(destination), copied, 'Capacity validation changed its source copy');
     // The host runs test files concurrently within one invocation. Run the same
     // bounded files serially so seven sandboxes cannot exhaust host memory.
@@ -91,5 +98,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     if (!values.output) throw new Error('Require --output NEW_DIRECTORY');
     const destination = resolve(values.output);
     if (fs.existsSync(destination)) throw new Error('Capacity output directory already exists');
-    console.log(JSON.stringify(nativeCapacity(claudeLaunch(values.claude), destination)));
+    const host = claudeLaunch(values.claude);
+    const banner = spawnSync(host.executable, [...host.args, '--version'], { encoding: 'utf8', timeout: 10000,
+        env: isolatedHostEnvironment(process.env, destination + '-config') });
+    assert.equal(banner.status, 0, 'Could not identify the capacity host');
+    const version = banner.stdout.match(/^(\d+\.\d+\.\d+)(?:\s|$)/u)?.[1];
+    assert(version, 'Unrecognized capacity host version');
+    console.log(JSON.stringify(nativeCapacity({ ...host, version }, destination)));
 }

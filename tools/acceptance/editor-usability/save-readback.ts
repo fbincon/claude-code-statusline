@@ -5,8 +5,9 @@ import {
     PROTOCOL_VERSION, type ApplyResult, type Draft, type Operation, type ProfileCollection, type ReadResult, type ResultFor,
 } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
+import { storageDisplay } from '@fbincon/statusline-core/config/display';
 import { sha256 } from '../../build/files.js';
-import { back, captureWhen, down, enter, snapshot, type EditorJourney } from './terminal.js';
+import { back, captureWhen, down, enter, pageDown, snapshot, type EditorJourney } from './terminal.js';
 import { dropBeforeApplyFile, dropApplyReplyFile } from './transport.js';
 
 export const saveReadbackScenarios = ['saved', 'not-committed', 'changed', 'reordered', 'rebound'] as const;
@@ -88,8 +89,10 @@ function changeDisk(j: EditorJourney, scenario: SaveReadbackScenario, applied: A
 }
 
 export async function saveReadbackJourney(j: EditorJourney, scenario: SaveReadbackScenario): Promise<void> {
-    const tr = (key: string) => t(key, j.language);
+    const tr = (key: string, params: Record<string, unknown> = {}) => t(key, j.language, params);
     const title = tr('native.ui.client.draw.configure_status_line');
+    const detached = (screen: string) => ['detached_target', 'detached_compact']
+        .some(key => screen.includes('* ' + tr('profiles.' + key, { name: originalProfile })));
     const label = tr('items.main.session-cost-rate.label');
     const profile = scenario === 'rebound' ? originalProfile : null;
     const initial = files(j.config);
@@ -101,7 +104,7 @@ export async function saveReadbackJourney(j: EditorJourney, scenario: SaveReadba
     assert.deepEqual(opening.configuration.target, { kind: 'project', path: j.project });
     assert.equal(opening.configuration.profile_name, profile);
     assert(opening.installed);
-    assert.deepEqual(persistedDisplay(initial, profile), opening.draft.display);
+    assert.deepEqual(persistedDisplay(initial, profile), storageDisplay(opening.draft.display));
     assert(!opening.draft.display.instances.some(item => item.type_id === costRate), 'Start with an unconfigured type');
     if (j.external) j.resize(64, 18);
     await captureWhen(j, 'readback-initial-target', profile ?? tr('profiles.user'), tr('composition.configured_title'));
@@ -143,7 +146,7 @@ export async function saveReadbackJourney(j: EditorJourney, scenario: SaveReadba
     const afterApply = files(j.config);
     assert.equal(backups().length, initialBackups.length + writes.length);
     if (skipped) assert.deepEqual(afterApply, initial);
-    else assert.deepEqual(persistedDisplay(afterApply, profile), submitted.display);
+    else assert.deepEqual(persistedDisplay(afterApply, profile), storageDisplay(submitted.display));
     if (profile) assert.deepEqual(afterApply.display, initial.display);
     else assert.deepEqual(afterApply.profiles, initial.profiles);
     const concurrent = scenario === 'changed' || scenario === 'reordered' || scenario === 'rebound';
@@ -158,22 +161,23 @@ export async function saveReadbackJourney(j: EditorJourney, scenario: SaveReadba
     const beforeCheck = files(j.config);
     const checkBackups = backups();
     assert.equal(checkBackups.length, initialBackups.length + writes.length + Number(concurrent));
-    assert.deepEqual(persistedDisplay(beforeCheck, scenario === 'rebound' ? newProfile : profile), expected.display);
+    assert.deepEqual(persistedDisplay(beforeCheck, scenario === 'rebound' ? newProfile : profile), storageDisplay(expected.display));
     if (scenario === 'rebound') {
-        assert.deepEqual(persistedDisplay(beforeCheck, originalProfile), submitted.display);
+        assert.deepEqual(persistedDisplay(beforeCheck, originalProfile), storageDisplay(submitted.display));
         assert.deepEqual(beforeCheck.display, initial.display);
     }
 
     const checkAt = j.requests().length;
     await j.key(j.external ? '\x0b' : 'k', 'press the displayed verification key');
-    const message = scenario === 'rebound' ? 'editor.target_changed'
+    const message = scenario === 'rebound' ? 'editor.readback_project_changed'
         : scenario === 'saved' ? j.external ? 'editor.saved' : 'native.hooks.register.the_submitted_tool_configuration_is_saved'
         : skipped ? j.external ? 'editor.not_committed' : 'native.hooks.register.no_tool_changes_were_committed_review_the_draft'
         : 'editor.readback_conflict';
     const conclusion = tr(message).split(/[.。；;]/u)[0]!;
     const keptConflict = scenario === 'changed' || scenario === 'reordered';
     await captureWhen(j, 'checked-result', conclusion, ...(keptConflict ? ['Ctrl+T'] : []));
-    assert.equal(j.read().includes(title + ' *'), scenario !== 'saved', 'Only an established save clears the draft');
+    if (scenario === 'rebound') assert(detached(j.read()), 'Changed project retains the visibly identified draft without a save target');
+    else assert.equal(j.read().includes(title + ' *'), scenario !== 'saved', 'Only an established save clears the draft');
     const checks = j.requests().slice(checkAt);
     const verification = checks.filter(row => row.operation === 'read' && row.phase === 'request');
     assert.equal(verification.length, 1);
@@ -205,6 +209,68 @@ export async function saveReadbackJourney(j: EditorJourney, scenario: SaveReadba
         componentsAfterCheck: [diskComponents(beforeCheck, profile), ...(scenario === 'rebound' ? [diskComponents(beforeCheck, newProfile)] : [])],
         prior: fileEvidence(initial), afterApply: fileEvidence(afterApply), afterCheck: fileEvidence(beforeCheck) });
 
+    if (scenario === 'rebound') {
+        assert(opening.configuration.profile_id && current.configuration?.profile_id);
+        const profileIds = [opening.configuration.profile_id, current.configuration.profile_id];
+        const saveKey = j.external ? /Ctrl\+S/u : /(?:^|[\s·│])S(?:[\s/·]|$)/u;
+        await j.until(screen => screen.split('\n').some(line => saveKey.test(line) && line.includes(tr('profiles.choose_save_target'))),
+            'the actual save key now opens a target choice');
+        j.frame('readback-choose-target-key');
+        const decisionAt = j.requests().length;
+        await j.key(j.external ? '\x13' : 's', 'use the displayed save key to open the target decision');
+        const keep = tr('profiles.keep_draft');
+        await j.until(screen => screen.includes(tr('profiles.resolve_title')) && j.selected(keep), 'keeping this draft is the default target action');
+        const facts = [
+            tr('profiles.project_uses', { name: newProfile }), tr('profiles.project_draft_origin', { name: originalProfile }),
+            tr('profiles.original_save_unverified', { name: originalProfile }), tr('profiles.continue_original', { name: originalProfile }),
+            tr('profiles.open_project', { name: newProfile }),
+        ];
+        const compact = (value: string) => value.replace(/[│\s]/gu, '');
+        const unread = new Set(facts);
+        for (let page = 0; page < 8; page++) {
+            const frame = j.read(), panel = j.external ? frame : frame.split('\n').map(line => {
+                const edge = line.indexOf('│');
+                return edge < 0 ? '' : line.slice(edge + 1);
+            }).join('');
+            const visible = compact(panel);
+            for (const fact of unread) if (visible.includes(compact(fact))) unread.delete(fact);
+            j.frame('readback-target-review-' + page);
+            if (!unread.size) break;
+            await j.key(pageDown, 'read the original draft and current project targets');
+        }
+        assert.deepEqual([...unread], [], 'The choice identifies both targets and the outstanding save question');
+        assert(j.selected(keep), 'Reading the target facts keeps the safe default selected');
+        await j.key(enter, 'leave the target decision with the original draft retained');
+        await j.until(screen => detached(screen) && screen.includes(tr('profiles.choose_save_target')), 'the original draft is still waiting for a target');
+        j.frame('readback-target-retained');
+        await j.key('/', 'find the enabled component in the retained draft');
+        await j.key(costRate, 'filter the draft by the submitted component type');
+        await j.key('\t', 'return the filter to the configured component list');
+        await j.until(screen => screen.split('\n').some(line => line.includes('[x]') && line.includes(label)),
+            'the retained component is visibly enabled');
+        j.frame('readback-target-retained-component');
+        await j.key(back, 'clear the filter while keeping the draft');
+        const decisions = j.requests().slice(decisionAt).filter(row => row.phase === 'request');
+        assert(decisions.some(row => row.operation === 'profiles_read'), 'The target choice reads the actual scheme library');
+        assert(decisions.every(row => row.operation !== 'apply' && row.operation !== 'profiles_apply'), 'Choosing or keeping the target must not write');
+
+        const independentlyRead = profileIds.map(id => otherClient(j, 'read', { target: { kind: 'profile', id } }));
+        for (const [index, result] of independentlyRead.entries()) {
+            assert.equal(result.configuration?.profile_id, profileIds[index]);
+            assert.deepEqual(result.draft, submitted, 'Both separately addressed profiles contain the same display and host fields');
+        }
+        const project = otherClient(j, 'read', { target: opening.configuration.target });
+        assert.deepEqual(project.configuration, current.configuration);
+        assert.equal(project.revision, current.revision);
+        assert.deepEqual(project.draft, submitted);
+        assert.deepEqual(files(j.config), beforeCheck);
+        assert.deepEqual(backups(), checkBackups);
+        j.evidence('readback-target-decision', { openingTarget: opening.configuration, currentTarget: project.configuration,
+            explicitTargetReads: independentlyRead.map(row => ({ target: row.configuration, revision: row.revision })),
+            projectRevision: project.revision, originalFiles: fileEvidence(beforeCheck), retainedFiles: fileEvidence(files(j.config)),
+            choiceRequests: decisions.map(row => row.operation), backupCount: checkBackups.length });
+    }
+
     if (keptConflict) {
         await j.key('\x14', 'open history for the retained draft using the displayed key');
         await captureWhen(j, 'retained-draft-history', tr('history.title'));
@@ -224,7 +290,33 @@ export async function saveReadbackJourney(j: EditorJourney, scenario: SaveReadba
         await j.until(screen => screen.includes(tr('ui.exit.unsaved')) && j.selected(tr('ui.exit.keep')), 'continue editing is the default');
         await j.key(down, 'select explicit discard');
         await j.key(enter, 'close without writing the retained draft');
-    } else await j.key('q', 'discard the retained draft and close');
+    } else {
+        await j.key('q', 'review closing the retained draft');
+        await captureWhen(j, 'retained-draft-close-review', tr('native.close.title'), tr('native.close.loss.display'), 'd: ' + tr('native.close.discard'));
+        await j.key('d', 'discard the retained draft and close');
+        await j.until(screen => !screen.includes(tr('native.close.title')) && !screen.includes(title) && !detached(screen) && screen.includes('❯'),
+            'the editor closed to the host prompt');
+    }
+    if (scenario === 'rebound') {
+        const reopenAt = j.requests().length;
+        await j.reopenSaved();
+        const reopened = j.requests().slice(reopenAt).find(row => row.operation === 'read' && row.phase === 'complete' && row.status === 0)?.result as ReadResult;
+        assert(reopened, 'Normal entry records the actual persisted display read');
+        assert.deepEqual(reopened.configuration, current.configuration);
+        assert.equal(reopened.revision, current.revision);
+        assert.deepEqual(reopened.draft, current.draft);
+        await j.until(screen => screen.includes(newProfile) && !screen.includes(title + ' *') && !detached(screen),
+            'normal entry opens the current project scheme as clean');
+        await j.key('/', 'find the component on the reopened project scheme');
+        await j.key(costRate, 'filter the reopened configured list');
+        await j.key('\t', 'return to the reopened results');
+        await j.until(screen => screen.split('\n').some(line => line.includes('[x]') && line.includes(label)),
+            'the reopened current scheme visibly contains the enabled component');
+        j.frame('readback-rebound-reopened');
+        await j.key(back, 'clear the reopened filter');
+        if (j.external) await j.key('\x1b', 'close the clean reopened editor');
+        j.evidence('readback-rebound-reopened', { target: reopened.configuration, revision: reopened.revision, files: fileEvidence(files(j.config)) });
+    }
     assert.equal(j.requestCount('apply'), 1);
     assert.deepEqual(files(j.config), beforeCheck);
 }

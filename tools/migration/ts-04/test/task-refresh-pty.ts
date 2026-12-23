@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
+import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
+import { t } from '@fbincon/statusline-core/i18n/messages';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { mirrorState, newRecord, type TaskStore } from '@fbincon/statusline-core/runtime/tasks/model';
 import { applyPrompt, finishRecord, reopenForContinuation } from '@fbincon/statusline-core/runtime/tasks/transitions';
@@ -19,19 +21,20 @@ export function installedTaskEvidence(languages: number, foreground: Awaited<Ret
 
 const mark = (pty: Pty) => pty.captured().toString('utf8').length;
 const snapshot = (path: string) => existsSync(path) ? { bytes: readFileSync(path), mode: statSync(path).mode } : null;
+const draftSample = t('preview.subject.draft', 'en');
+const latestFrame = (output: string) => output.slice(Math.max(0, output.lastIndexOf('\x1b[H')));
 
 // A status that appeared in an earlier frame must never satisfy a later transition.
 async function waitForFrame(pty: Pty, start: number, expected: string[], limit = 20_000): Promise<void> {
     await pty.wait(output => {
-        const fresh = output.slice(start);
-        const frame = fresh.slice(Math.max(0, fresh.lastIndexOf('\x1b[H')));
+        const frame = latestFrame(output.slice(start));
         const visible = stripVTControlCharacters(frame);
         return expected.every(text => (text.startsWith('\x1b') ? frame : visible).includes(text));
     }, limit);
 }
 
 async function openEmbeddedTask(pty: Pty, session: string): Promise<void> {
-    await waitForFrame(pty, 0, ['Preview (sample data)']);
+    await waitForFrame(pty, 0, [draftSample]);
     const start = mark(pty);
     pty.send(' \t\t\t\x1b[F');
     await waitForFrame(pty, start, ['Configure Status Line *', 'Settings / global options', '› ']);
@@ -42,7 +45,7 @@ async function openEmbeddedTask(pty: Pty, session: string): Promise<void> {
         if (raw.slice(raw.lastIndexOf('\x1b[H')).includes('› Task details:')) {
             const selected = raw.length;
             pty.send('\r');
-            await waitForFrame(pty, selected, ['Tab: session/task']);
+            await waitForFrame(pty, selected, [t('task.viewer.session_required', 'en')]);
             pty.send(session + '\r');
             return;
         }
@@ -65,7 +68,8 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
         atomicWrite(path, bytes);
         return { bytes, mode: statSync(path).mode };
     };
-    const configFiles = () => ['settings.json', 'claude-statusline.json'].map(name => snapshot(join(config, name)));
+    const configFiles = () => ['settings.json', 'claude-statusline.json', 'statusline-ui.json', EDITOR_SHORTCUTS_FILENAME]
+        .map(name => snapshot(join(config, name)));
     const original = configFiles();
     const start = (argv: string[]) => openPty(config, 64, 18, env, 'en', {
         executable: launch.executable, args: [...launch.args, '--language', 'en', ...argv, '--config-dir', config], cwd,
@@ -78,15 +82,53 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
         const standalone = start(['task', 'view', '--session-id', session, '--prompt-id', first]);
         ptys.push(standalone);
         await openEmbeddedTask(embedded, session);
-        const running = 'Observed state: Running', completed = 'Observed state: Completed';
-        await Promise.all(ptys.map(pty => waitForFrame(pty, 0, [first, running, '\x1b[18;1H'])));
+        const running = t('task.value.running', 'en'), completed = t('task.value.completed', 'en');
+        const automatic = t('ui.refresh.auto', 'en'), paused = t('ui.refresh.paused', 'en');
+        const identities = [t('task.viewer.following', 'en', { value: first }), t('task.viewer.fixed', 'en', { value: first })];
+        await Promise.all(ptys.map((pty, index) => waitForFrame(pty, 0, [identities[index]!, running, automatic, '\x1b[18;1H'])));
         const report = embedded.captured().toString('utf8');
-        assert(!report.slice(report.lastIndexOf('\x1b[H')).includes('Preview (sample data)'));
+        assert(!stripVTControlCharacters(report.slice(report.lastIndexOf('\x1b[H'))).includes(draftSample));
         await Promise.all(ptys.map(pty => {
             const before = mark(pty);
             pty.resize(100, 30);
             return waitForFrame(pty, before, [first, running, '\x1b[30;1H']);
         }));
+
+        const changeRefresh = (key: string, mode: string, phase: string) => Promise.all(ptys.map((pty, index) => {
+            const before = mark(pty);
+            pty.send(key);
+            return waitForFrame(pty, before, [identities[index]!, mode, running + ' · ' + phase]);
+        }));
+        const main = t('task.value.main', 'en'), wrapUp = t('task.value.resuming_main', 'en');
+        await changeRefresh('u', paused, main);
+        const sources = t('task.sources.title', 'en');
+        const captured = t('task.captured', 'en', { value: '' }).trim();
+        await Promise.all(ptys.map(async (pty, index) => {
+            let before = mark(pty);
+            pty.send('e');
+            await waitForFrame(pty, before, [sources, session, first, captured, 'task_store']);
+            before = mark(pty);
+            pty.send('e');
+            await waitForFrame(pty, before, [identities[index]!, running + ' · ' + main, paused]);
+            const overview = stripVTControlCharacters(latestFrame(pty.captured().toString('utf8')));
+            assert(!overview.includes(captured), 'The overview no longer shows the source read time');
+        }));
+        assert.deepEqual(snapshot(path), evidence);
+        turn.phase = 'resuming_main';
+        turn.updated_wall_ns = now();
+        evidence = publish();
+        const pausedSince = performance.now();
+        await Promise.all(ptys.map((pty, index) => pty.wait(output => {
+            const visible = stripVTControlCharacters(latestFrame(output));
+            for (const label of [identities[index]!, paused, running + ' · ' + main]) assert(visible.includes(label), visible);
+            return performance.now() - pausedSince >= 4000;
+        })));
+        await changeRefresh('r', paused, wrapUp);
+        assert.deepEqual(snapshot(path), evidence);
+        turn.phase = 'main';
+        turn.updated_wall_ns = now();
+        evidence = publish();
+        await changeRefresh('u', automatic, main);
 
         // From here through the new prompt, the test writes only the store.
         // Enter, R, resize and focus events would disguise a missed idle update.
@@ -104,7 +146,7 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
         };
         const completionMs = await observe(() => {
             assert(finishRecord(turn, 'completed', initial, null, null, 'hook_stop', 'stop'));
-        }, [first, completed, 'Task total time: 2.0s']);
+        }, [first, completed, t('task.overview.elapsed', 'en', { value: '2.0s' })]);
         const continuationMs = await observe(() => {
             assert(reopenForContinuation(store, turn, now()));
         }, [first, running]);
@@ -117,7 +159,7 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
         const beforeReturn = mark(embedded);
         standalone.send('q');
         embedded.send('q');
-        await waitForFrame(embedded, beforeReturn, ['Configure Status Line *', '› Task details:', 'Preview (sample data)']);
+        await waitForFrame(embedded, beforeReturn, ['Configure Status Line *', '› Task details:', draftSample]);
         const beforeUndo = mark(embedded);
         embedded.send('\x1a');
         await waitForFrame(embedded, beforeUndo, ['Configure Status Line ·', '› Task details:']);

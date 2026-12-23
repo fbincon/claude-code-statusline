@@ -2,12 +2,12 @@ import type { CatalogItem } from '../contracts/ui.js';
 import { t, type Language } from '../i18n/messages.js';
 import { itemDetailBullet, itemDetailSection, wrapItemDetailRows, type ItemDetailBlock, type ItemDetailRow } from './item-detail.js';
 
-export function guidanceRows(item: CatalogItem, language: Language, width: number): ItemDetailRow[] {
+export function guidanceRows(item: CatalogItem, language: Language, width: number, includeName = true): ItemDetailRow[] {
   const guide = item.guidance;
   const tr = (key: string, params: Record<string, unknown> = {}) => t('guidance.' + key, language, params);
   const component = `items.${item.scope}.${item.id}`;
   const rows: ItemDetailBlock[] = [
-    { kind: 'heading', text: t(component + '.label', language, {}, item.label) },
+    ...(includeName ? [{ kind: 'heading' as const, text: t(component + '.label', language, {}, item.label) }] : []),
     { kind: 'body', text: t(component + '.description', language, {}, item.description) },
   ];
   const configured = item.id === 'text' || item.id === 'spacer';
@@ -46,6 +46,7 @@ export function guidanceRows(item: CatalogItem, language: Language, width: numbe
     setup.push({ kind: 'note', text: tr('setup_restart') });
   }
   rows.push(...itemDetailSection(tr('setup'), setup));
-  rows.push({ kind: 'body', text: '' }, { kind: 'note', text: tr('static') }, { kind: 'note', text: `${item.scope}:${item.id}` });
+  rows.push({ kind: 'body', text: '' }, { kind: 'note', text: tr('static') },
+    { kind: 'note', text: t('component_detail.type_id', language, { id: `${item.scope}:${item.id}` }) });
   return wrapItemDetailRows(rows, width);
 }

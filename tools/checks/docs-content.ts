@@ -3,23 +3,27 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BY_SCOPE, ITEMS, NODE_TYPES } from '@fbincon/statusline-core/config/catalog';
-import { SCHEMA_VERSION, defaultDisplay, isSchema, validateDisplay } from '@fbincon/statusline-core/config/display';
-import { COMPLETE_SCHEMES, PRESET_PRESENTATION } from '@fbincon/statusline-core/config/presets';
-import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, OPERATIONS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
+import { SCHEMA_VERSION, defaultDisplay, isSchema, storageDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
+import { requestObject } from '@fbincon/statusline-core/config/draft';
+import { applyPreset, COMPLETE_SCHEMES, PRESET_PRESENTATION } from '@fbincon/statusline-core/config/presets';
+import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, FORMAT_CHOICES, OPERATIONS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { PROTOCOL_VERSION as RUNTIME_PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/runtime';
 import { EDITOR_PAGES } from '@fbincon/statusline-core/editor/draft';
-import { reservedNativeKeys, shortcutAliases } from '@fbincon/statusline-core/editor/shortcut-map';
+import { QUICK_GROUPS } from '@fbincon/statusline-core/editor/quick-catalog';
+import { isShortcutDocument, reservedNativeKeys, shortcutAliases, shortcutKeys, shortcutSchema } from '@fbincon/statusline-core/editor/shortcut-map';
 import { definition } from '@fbincon/statusline-core/extensions/model';
 import { LANGUAGES, LANGUAGE_NAMES } from '@fbincon/statusline-core/i18n/registry';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { readJson } from '@fbincon/statusline-core/json-read';
-import { PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
+import { PACKAGE_COMPATIBILITY, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL } from '@fbincon/statusline-core/management/compatibility';
 import { AGENT_ROW_MINIMUM, LEGACY_ROW_RANGES } from '@fbincon/statusline-core/integration/agent-row-capabilities';
 import { MAX_REQUESTS, MAX_TASKS, MAX_TOOLS, MAX_TURNS } from '@fbincon/statusline-core/runtime/live/model';
 import { DEVELOPMENT_CONTENT_PATHS, DOCUMENT_CONTENT_PATHS } from './impact-documentation.js';
 import { developmentFacts, sourceReader, type SourceReader } from './docs-source-facts.js';
 import { checkInterfaceVersions, checkNpmScripts, documentationProse, NUMBER, numericClaims } from './docs-markdown.js';
 import { OPTIONS } from '@fbincon/statusline-cli/config/operations';
+import { EDITOR_SHORTCUTS_MAX_BYTES, parseShortcutDocument } from '@fbincon/statusline-cli/config/shortcut-document';
+import { shortcutHelpText } from '@fbincon/statusline-cli/help';
 import { parseAdministration } from '@fbincon/statusline-cli/integration/arguments';
 import { AGENT_ROWS, NATIVE } from '@fbincon/statusline-cli/integration/model';
 import { splitCommand } from '@fbincon/statusline-platform/commands';
@@ -63,8 +67,28 @@ export function sourceExample(markdown: string, id: 'local' | 'github' | 'comman
 }
 export function displayExample(markdown: string) {
     const value = exampleJson(markdown, 'display-config');
-    assert(value && typeof value === 'object' && 'schema_version' in value && isSchema(value.schema_version, SCHEMA_VERSION), 'Example must use the current display schema');
-    return validateDisplay(value);
+    const display = validateDisplay(value);
+    assert(value && typeof value === 'object' && 'schema_version' in value &&
+        isSchema(value.schema_version, storageDisplay(display).schema_version), 'Example must use the storage schema required by its icon modes');
+    return display;
+}
+export function shortcutPreferenceExample(markdown: string, scope: 'shared' | 'scoped') {
+    const source = example(markdown, 'editor-shortcuts-' + scope, 'json');
+    const document = parseShortcutDocument(Buffer.from(source));
+    const schema_version = scope === 'shared' ? shortcutSchema({}) : EDITOR_SHORTCUTS_SCHEMA_VERSION;
+    assert(document && document !== 'future' && document.schema_version === schema_version, 'Shortcut preference example uses the wrong schema');
+    assert(isShortcutDocument(document), 'Invalid shortcut preference example');
+    assert.equal(shortcutSchema(document.bindings), schema_version, 'Shortcut preference example differs from the required save schema');
+    assert.equal(document.bindings.save, 'Z', 'Shortcut preference example must retain the shared Save binding');
+    if (scope === 'scoped') {
+        assert.equal(document.bindings.terminal?.save, null, 'Scoped example must select the terminal Save preset');
+        assert.equal(document.bindings.native?.save, 'J', 'Scoped example must override the Client Save binding');
+    }
+    assert.deepEqual(shortcutKeys('terminal', 'list', document.bindings, 'save'),
+        scope === 'shared' ? ['Z'] : shortcutKeys('terminal', 'list', {}, 'save'), 'Terminal Save differs from the shortcut preference example');
+    assert.deepEqual(shortcutKeys('native', 'list', document.bindings, 'save'),
+        scope === 'shared' ? ['Z'] : ['J'], 'Client Save differs from the shortcut preference example');
+    return document;
 }
 export function configSetOptions(markdown: string): string[] {
     const start = '<!-- cli-set-options:start -->', end = '<!-- cli-set-options:end -->';
@@ -81,6 +105,18 @@ const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'e
 const han = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十'];
 function count(value: string): number { return /^\d+$/u.test(value) ? Number(value) : Math.max(words.indexOf(value.toLowerCase()), han.indexOf(value)); }
 
+function presetTable(body: string, heading: string): string[][] {
+    const section = body.replaceAll('\r\n', '\n').split('\n' + heading + '\n')[1]?.split(/\n(?:#{1,6} |<a id=)/u)[0];
+    assert(section, 'Missing scheme catalog section ' + heading);
+    const lines = section.split('\n').filter(line => line.startsWith('| '));
+    assert(lines.length >= 3, 'Missing scheme catalog table ' + heading);
+    return lines.slice(2).map(line => {
+        const cells = line.split('|').slice(1, -1).map(cell => cell.trim());
+        assert.equal(cells.length, 5, 'Expected group, localized name, ID, layout and description');
+        return cells.slice(0, 4);
+    });
+}
+
 export function contentErrors(pages: Documents, root = process.cwd(), readSource: SourceReader = sourceReader(root)): string[] {
     const errors: string[] = [];
     const page = (path: string) => { const value = pages.get(path); assert(value !== undefined, 'Missing page'); return value; };
@@ -90,7 +126,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
     const metricCounts = ['main', 'subagent'].map(scope => ITEMS.filter(item => item.scope === scope && !(NODE_TYPES as readonly string[]).includes(item.id)).length);
     const defaults = defaultDisplay();
     const defaultCounts = [defaults.instances, defaults.subagents.instances].map(instances => instances.filter(item => item.enabled && !(NODE_TYPES as readonly string[]).includes(item.type_id)).length);
-    const originals = PRESET_PRESENTATION.filter(preset => !(COMPLETE_SCHEMES as readonly string[]).includes(preset.id));
+    const complete = new Set<string>(COMPLETE_SCHEMES);
+    const originals = PRESET_PRESENTATION.filter(preset => !complete.has(preset.id));
     const scripts = new Set(Object.keys(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts as Record<string, string>));
     const skillActions = readFileSync(join(root, 'packages/cli/resources/statusline-config/SKILL.md'), 'utf8')
         .match(/argument-hint: "\[([^\]]+)\]"/u)?.[1]?.split('|') ?? [];
@@ -123,6 +160,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
         });
         check(guide, body => {
             assert(body.includes(tabOrder), 'Editor page order differs from the shared editor');
+            const browser = t('settings.quick-setup', suffix ? 'zh-CN' : 'en');
+            assert(body.includes('**' + browser + '**'), 'Missing the built-in scheme browser entry ' + browser);
             const declaration = body.match(/^(?:Supported codes are|语言代码为) (.+)$/mu)?.[1]?.split(/[.。]/u)[0];
             assert(declaration, 'Missing supported language declaration');
             assert.deepEqual([...declaration.matchAll(/`([^`]+)`/gu)].map(match => match[1]), [...LANGUAGES], 'Supported language codes differ from registry');
@@ -169,15 +208,18 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
         check(`docs/EDITORS${suffix}.md`, body => {
             const rows = body.split(/\r?\n/u);
             const language = suffix ? 'zh-CN' : 'en';
-            for (const [id, keys] of [
-                ['find-items-and-inspect-requirements', ['guidance.title', 'guidance.overview', 'guidance.requirements']],
-                ['sample-preview-and-colors', ['explain.title', 'explain.examples', 'explain.requirements']],
+            for (const [id, keys, object] of [
+                ['find-items-and-inspect-requirements', ['guidance.title', 'guidance.overview', 'guidance.requirements'],
+                    t('component_detail.type', language, { scope: t('component_detail.main', language), name: t('items.main.thinking.label', language) })],
+                ['sample-preview-and-colors', ['explain.title', 'explain.examples', 'explain.requirements', 'preview.subject.whole-draft'],
+                    t('component_detail.instance', language, { ordinal: ' #2', state: t('values.off', language) })],
             ] as const) {
                 const section = body.split(`<a id="${id}"></a>`)[1]?.split('<a id=')[0];
                 for (const key of keys) {
                     const label = t(key, language);
                     assert(section?.includes(`**${label}**`), 'Missing editor item detail label ' + label);
                 }
+                assert(section?.includes(`**${object}**`), 'Missing current editor detail example ' + object);
             }
             const terminal = rows.find(row => row.startsWith('| `claude-statusline configure` |'));
             const dimensions = terminal?.match(/(\d+)×(\d+)/u);
@@ -186,8 +228,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             const client = rows.find(row => row.startsWith('| `/statusline-configure-native` |'));
             assert.equal(client?.match(/(\d+\.\d+\.\d+)\+/u)?.[1], NATIVE.minimum.join('.'), 'Client minimum host differs from integration');
             numericClaims(documentationProse(body), suffix
-                ? 'slash 启动的编辑器在 ' + NUMBER + ' 分钟后取消且不保存'
-                : 'The slash-launched editor cancels without saving after ' + NUMBER + ' minutes',
+                ? '通过斜杠命令启动的编辑器在 ' + NUMBER + ' 分钟后超时'
+                : 'The slash-launched editor times out after ' + NUMBER + ' minutes',
             [DEADLINE_SECONDS / 60], 'Slash-launched editor timeout differs from the terminal bridge');
             const undo = rows.find(row => row.startsWith(suffix ? '| 撤销 |' : '| Undo |'));
             const keyboard = body.split('<a id="keyboard-controls"></a>')[1]?.split('### ', 3);
@@ -206,18 +248,71 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             const customization = body.split('<a id="customize-keyboard-shortcuts"></a>')[1]?.split('<a id="text-input"></a>')[0];
             for (const key of reservedNativeKeys('save'))
                 assert(customization?.includes(key), 'Missing Claude host restriction ' + key);
+            const apply = t('shortcuts.action.apply-color', language);
+            const colorExample = customization?.split(/\r?\n/u).find(line => line.includes(`**${apply}**`));
+            for (const surface of ['terminal', 'native'] as const) {
+                const nextRow = shortcutAliases(surface, 'colors', {}, 'preview-row');
+                const fallback = shortcutAliases(surface, 'colors', { 'apply-color': nextRow }, 'preview-row');
+                assert(nextRow !== fallback && colorExample?.includes(`**${nextRow}**`) && colorExample.includes(`**${fallback}**`),
+                    'Color picker fallback example differs from active shortcuts');
+            }
+            const close = t('native.close.keep', language);
+            const saveSection = body.split('<a id="save-cancel-and-recover"></a>')[1]?.split('<a id=')[0];
+            assert(saveSection?.includes(`**${close}**`), 'Missing the Client close confirmation default ' + close);
+            const presets = body.split('<a id="presets-import-review-and-export"></a>')[1]?.split('<a id=')[0];
+            for (const key of ['settings.quick-setup', 'native.settings.quick-setup']) {
+                const label = t(key, language);
+                assert(presets?.includes('**' + label + '**'), 'Missing the unified editor preset entry ' + label);
+            }
+            for (const surface of ['terminal', 'native'] as const) {
+                const binding = shortcutAliases(surface, 'settings', {}, 'quick-setup');
+                assert(presets?.includes('**' + binding + '**'), 'Missing the quick setup shortcut for ' + surface);
+            }
+        });
+        check(`docs/DRAFT_HISTORY${suffix}.md`, body => {
+            const language = suffix ? 'zh-CN' : 'en';
+            const directions = t('history.comparison.2', language);
+            assert(body.includes(`**${directions}**`), 'Missing current file to draft comparison ' + directions);
+            for (const surface of ['terminal', 'native'] as const) {
+                for (const action of ['compare-saved', 'export-draft', 'discard-to-saved'] as const) {
+                    const binding = shortcutAliases(surface, 'history', {}, action);
+                    assert(body.includes(`**${binding}**`), 'Missing history action ' + `${action} (${binding})`);
+                }
+            }
         });
         check(schemes, body => {
+            const language = suffix ? 'zh-CN' : 'en';
+            const quick = body.split('<a id="editor-quick-setup"></a>')[1]?.split(/\r?\n## /u)[1];
+            for (const key of ['settings.quick-setup', 'native.settings.quick-setup', 'quick.reset', 'quick.back', 'quick.review', 'quick.fine_tune',
+                'quick.save_stay', 'quick.save_exit', 'quick.choose_target', 'quick.copy', 'quick.powerline.apply']) {
+                const label = t(key, language);
+                assert(quick?.includes('**' + label + '**'), 'Missing Quick setup control ' + label);
+            }
             const counts = body.match(suffix ? /下方([^\s]+?)套完整方案/u : /The (\w+) complete schemes below/u);
             assert.equal(count(counts?.[1] ?? ''), COMPLETE_SCHEMES.length, 'Scheme count differs from registry');
-            const ids = [...body.matchAll(/^\| \[`([^`]+)`\]\(\.\.\/examples\/schemes\/[^)]+\)/gmu)].map(match => match[1]);
-            assert.deepEqual(ids, [...COMPLETE_SCHEMES], 'Scheme IDs differ from registry');
-            const originalLine = body.split('\n').find(line => /original preset IDs|种原有预设也继续可用/u.test(line));
-            assert(originalLine, 'Missing original preset IDs');
-            const originalCount = originalLine.match(suffix ? /^([^\s]+?)种原有预设/u : /^The (\w+) original preset IDs/u);
+            const originalCount = body.match(suffix ? /^这([^\s]+?)种预设沿用/mu : /^These (\w+) presets use/mu);
             assert.equal(count(originalCount?.[1] ?? ''), originals.length, 'Original preset count differs from registry');
-            const declared = [...originalLine.matchAll(/`([^`]+)`/gu)].map(match => match[1]);
-            assert.deepEqual(declared.sort(), originals.map(preset => preset.id).sort(), 'Original preset IDs differ from registry');
+            const groupedPresets = QUICK_GROUPS.flatMap(group => group.ids.map(id => ({ id, group: group.id })));
+            assert.deepEqual(groupedPresets.map(preset => preset.id).sort(), PRESET_PRESENTATION.map(preset => preset.id).sort(),
+                'Quick setup groups differ from the preset registry');
+            for (const isComplete of [true, false]) {
+                const heading = isComplete
+                    ? (suffix ? '## 内置方案' : '## Built-in schemes')
+                    : (suffix ? '### 原有预设' : '### Original presets');
+                const expected = groupedPresets.filter(({ id }) => complete.has(id) === isComplete).map(({ group, id }) => {
+                    let sequence = 0;
+                    const layout = applyPreset(defaults, id, () => 'docs-item-' + ++sequence).layout;
+                    const rows = layout.rows.length;
+                    const shownLayout = layout.mode === 'auto' ? (suffix ? '自动' : 'Automatic') : rows + (suffix ? ' 行' : rows === 1 ? ' row' : ' rows');
+                    return [
+                        t('quick.group.' + group, language),
+                        '**' + t('presets.' + id, language) + '**',
+                        isComplete ? '[`' + id + '`](../examples/schemes/' + id + '.json)' : '`' + id + '`',
+                        shownLayout,
+                    ];
+                });
+                assert.deepEqual(presetTable(body, heading), expected, 'Scheme groups, IDs, localized names or layouts differ from the browser');
+            }
         });
         for (const base of ['docs/COMPOSITION', 'docs/EXTENSIONS', 'docs/SCHEMES', 'docs/reference/cli', 'docs/USER_GUIDE', 'docs/DISPLAY_ITEMS']) check(base + suffix + '.md', body => {
             // A compatibility range such as v1–v17 is not a current-version claim.
@@ -227,6 +322,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                 assert(schemas.length && protocols.length, 'Missing centralized current interface versions');
                 const rowLabel = suffix ? 'AgentRow Mod 协议' : 'AgentRow Mod protocol';
                 assert(body.includes(`| ${rowLabel} | ${AGENT_ROWS.protocol} |`), 'AgentRow protocol differs from the plugin integration');
+                const editor = body.match(/`editor_protocol`\s+(\d+)\b/gu) ?? [];
+                assert.deepEqual(editor, [`\`editor_protocol\` ${PACKAGE_COMPATIBILITY.editor_protocol}`], 'Editor protocol differs from package compatibility');
                 const declared = body.match(/`agent_rows_protocol`\s+(\d+)\b/gu) ?? [];
                 assert.deepEqual(declared, [`\`agent_rows_protocol\` ${PACKAGE_COMPATIBILITY.agent_rows_protocol}`], 'AgentRow protocol differs from package compatibility');
             }
@@ -244,20 +341,54 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
         });
         for (const base of ['docs/COMPOSITION', 'docs/DRAFT_HISTORY']) check(base + suffix + '.md', body => { example(body, 'alignment-review', 'text'); });
         check(`docs/SETUP${suffix}.md`, body => {
+            const language = suffix ? 'zh-CN' : 'en';
+            for (const key of ['setup.keep', 'setup.keep_defaults', 'setup.choose', 'setup.save', 'setup.integrate']) {
+                const label = t(key, language);
+                assert(body.includes('**' + label + '**'), 'Missing first-use setup option ' + label);
+            }
             example(body, 'setup-powershell', 'powershell');
             setupReplacementPreview(body);
         });
         check(`docs/reference/cli${suffix}.md`, body => {
             displayExample(body);
-            const shortcuts = body.split(/\r?\n/u).find(line => line.startsWith(suffix ? '| 编辑器快捷键偏好 |' : '| Editor shortcut preferences |'));
-            assert.equal(Number(shortcuts?.split('|')[2]?.trim()), EDITOR_SHORTCUTS_SCHEMA_VERSION, 'Editor shortcut preference schema differs from core');
+            shortcutPreferenceExample(body, 'shared');
+            shortcutPreferenceExample(body, 'scoped');
+            const shortcutForms = shortcutHelpText(suffix ? 'zh-CN' : 'en').split('\n')
+                .filter(line => line.startsWith('  ')).map(line => 'claude-statusline config shortcuts ' + line.trim());
+            assert.deepEqual(example(body, 'cli-shortcuts-syntax', 'text').split('\n'), shortcutForms, 'Shortcut command syntax differs from CLI help');
+            for (const id of ['cli-shortcuts-edit', 'cli-shortcuts-transfer']) example(body, id, 'text');
+            const lines = body.split(/\r?\n/u);
+            const shortcuts = lines.filter(line => line.startsWith(suffix ? '| 编辑器快捷键偏好 |' : '| Editor shortcut preferences |'));
+            assert.equal(shortcuts.length, 1, 'Expected one editor shortcut preference version row');
+            const cells = shortcuts[0]!.split('|').map(cell => cell.trim());
+            const sharedSchema = shortcutSchema({});
+            assert.equal(cells[2], String(EDITOR_SHORTCUTS_SCHEMA_VERSION), 'Editor shortcut preference schema differs from core');
+            const range = (suffix ? /^读取 (\d+)–(\d+) 时保留文件原样。/u : /^Reads schemas (\d+)–(\d+) without rewriting\./u).exec(cells[3]!);
+            assert.deepEqual(range?.slice(1).map(Number), [sharedSchema, EDITOR_SHORTCUTS_SCHEMA_VERSION], 'Shortcut preference read range differs from core');
             assert(body.includes('| `' + EDITOR_SHORTCUTS_FILENAME + '` |'), 'Missing the canonical editor shortcut preference filename');
-            const sourceRange = body.split(/\r?\n/u).filter(row => row.startsWith('| ') && row.includes('`sources`'));
-            assert.equal(sourceRange.length, 1, 'Expected one source registry read range');
-            const bounds = /^\| [^|]+\| `\[(\d+), (\d+)\]` \|$/u.exec(sourceRange[0]!);
-            assert.deepEqual(bounds?.slice(1).map(Number), PACKAGE_COMPATIBILITY.read.sources, 'Source registry read range differs from package compatibility');
+            const prose = documentationProse(body);
+            numericClaims(prose, (suffix ? '文件上限为 ' : 'accept shortcut files up to ') + NUMBER + ' KiB',
+                [EDITOR_SHORTCUTS_MAX_BYTES / 1024], 'Shortcut file size limit differs from the reader');
+            numericClaims(prose, suffix
+                ? 'Schema ' + EDITOR_SHORTCUTS_SCHEMA_VERSION + ' 要求协议 ' + NUMBER + ' 或更新版本'
+                : 'Schema ' + EDITOR_SHORTCUTS_SCHEMA_VERSION + ' requires protocol ' + NUMBER + ' or later',
+                [SCOPED_SHORTCUTS_PROTOCOL], 'Scoped shortcut protocol threshold differs from package compatibility');
+            numericClaims(prose, suffix
+                ? '改绑了 pause-progress 的旧 schema ' + sharedSchema + ' 文件要求协议 ' + NUMBER + ' 或更新版本'
+                : 'Earlier schema ' + sharedSchema + ' files that override pause-progress require protocol ' + NUMBER + ' or later',
+                [PAUSE_PROGRESS_PROTOCOL], 'Legacy progress shortcut protocol threshold differs from package compatibility');
+            for (const key of ['display', 'sources'] as const) {
+                const rows = lines.filter(row => row.startsWith('| ') && row.includes('`' + key + '`'));
+                assert.equal(rows.length, 1, 'Expected one read range for ' + key);
+                const bounds = /^\| [^|]+\| `\[(\d+), (\d+)\]` \|$/u.exec(rows[0]!);
+                assert.deepEqual(bounds?.slice(1).map(Number), PACKAGE_COMPATIBILITY.read[key], 'Read range differs from package compatibility for ' + key);
+            }
             assert.deepEqual(configSetOptions(body).sort(), [...OPTIONS].sort(), 'Set option IDs differ from CLI');
-            for (const id of ['cli-order', 'cli-layout', 'cli-semantic-separators', 'cli-profile-target', 'cli-recover', 'cli-style-reuse', 'cli-group-reuse', 'cli-diagnose', 'cli-task'])
+            const iconRow = lines.find(line => line.startsWith('| `icons` |'))?.split('|');
+            assert.deepEqual([...(iconRow?.[2] ?? '').matchAll(/`([^`]+)`/gu)].map(match => match[1]), [...FORMAT_CHOICES.icons],
+                'Icon styles differ from core');
+            assert.equal(iconRow?.[3]?.trim(), '`' + defaults.formatting.icons + '`', 'Icon fallback differs from core');
+            for (const id of ['cli-order', 'cli-layout', 'cli-icons', 'cli-semantic-separators', 'cli-profile-target', 'cli-recover', 'cli-style-reuse', 'cli-group-reuse', 'cli-diagnose', 'cli-task'])
                 example(body, id, 'text');
         });
     }
@@ -282,14 +413,21 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                     numeric(NUMBER + (zh ? ' 宿主' : ' hosts'), [facts.hosts], 'Host count differs from the matrix');
                     numeric(NUMBER + (zh ? ' 类检查' : ' check categories'), [facts.installedCategories], 'Installed check category count differs');
                     break;
-                case 'docs/development/contracts':
+                case 'docs/development/contracts': {
                     numeric(zh ? '全部 ' + NUMBER + ' 项' : 'all ' + NUMBER + ' current OPERATIONS', [OPERATIONS.length], 'Operation count differs from core');
                     for (const operation of OPERATIONS.filter(name => name.endsWith('_editor_shortcuts'))) expected('`' + operation + '`', 'Missing shortcut operation ' + operation);
                     numeric(NUMBER + (zh ? ' 个主栏类型和 ' : ' main and ') + NUMBER + (zh ? ' 个子代理类型' : ' subagent types'),
                         [mainTypeCount!, subagentTypeCount!], 'Catalog type count differs from core');
-                    numeric((zh ? '显示 schema ' : 'Display schema ') + NUMBER, [SCHEMA_VERSION], 'Display schema differs from core');
-                    numeric((zh ? '协议 ' : 'Protocol ') + NUMBER + (zh ? ' 要求' : ' requires'), [PROTOCOL_VERSION], 'Editor protocol differs from core');
+                    const request = exampleJson(body, 'editor-read');
+                    requestObject(request, ['protocol_version', 'operation', 'payload'], 'request');
+                    assert(isSchema(request.protocol_version, PROTOCOL_VERSION), 'Read example requires the current editor protocol');
+                    assert.equal(request.operation, 'read', 'Expected a read operation');
+                    requestObject(request.payload, [], 'read payload');
+                    const history = body.split(zh ? '<a id="功能契约演进"></a>' : '<a id="feature-contract-evolution"></a>')[1]?.split(/\r?\n### /u)[0];
+                    const latest = history?.split(/\r?\n/u).filter(row => /^\| \d+ \|/u.test(row)).at(-1);
+                    assert(latest?.startsWith(`| ${PROTOCOL_VERSION} | ${SCHEMA_VERSION} |`), 'Latest protocol history row differs from core');
                     break;
+                }
                 case 'docs/development/i18n':
                     for (const code of LANGUAGES) expected('`' + code + '`', 'Missing language ' + code);
                     break;
@@ -335,6 +473,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                     const segment = zh ? body.match(/顶层动作：(.+?)。/u)?.[1] : body.match(/top-level actions are (.+?)\./u)?.[1];
                     assert(segment, 'Missing skill action list');
                     assert.deepEqual([...segment.matchAll(/`([^`]+)`/gu)].map(match => match[1]), skillActions, 'Skill actions differ from the canonical template');
+                    for (const [command, key] of [['config', 'config_description'], ['configure', 'tui_description']] as const)
+                        expected('`/statusline-' + command + '` — ' + t('slash.' + key, zh ? 'zh-CN' : 'en'), 'Skill menu description differs from the installed language');
                     break;
                 }
                 case 'docs/development/source-command-package-management':

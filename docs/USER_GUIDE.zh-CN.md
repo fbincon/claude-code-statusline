@@ -74,7 +74,7 @@ claude-statusline setup
 claude-statusline doctor
 ```
 
-后续调整显示时，在 Claude 中打开 `/statusline-configure-native`，或在终端运行 `claude-statusline configure`。按 Ctrl+P 选择方案或预设，检查样例预览，再保存。详见[编辑器操作](EDITORS.zh-CN.md)。
+后续调整显示时，在 Claude 中打开 `/statusline-configure-native`，或在终端运行 `claude-statusline configure`。按 Ctrl+P 浏览内置方案，高亮即可查看样例，再按 Enter 查看改动并选择保存方式。详见[编辑器操作](EDITORS.zh-CN.md)。
 
 首次设置的 TTY 条件、预演、分阶段保存与恢复见[首次设置](SETUP.zh-CN.md)；离线安装、直接 `install` 及已有接入冲突见[安装与接入](#安装与接入)。
 
@@ -151,11 +151,13 @@ Windows 使用 `claude-statusline.cmd`，或明确的 Node/JavaScript 入口。�
 
 安装器将本工具拥有的状态栏命令、计时及子代理 hooks、配置 skills 和兼容的编辑器接入合并到用户配置中，保留无关设置与 hooks。实际修改前创建备份，并通过原子写入保存；重复安装是幂等的。
 
+所选目录没有显示文件、Profile 库、安装绑定、本工具的技能归属标记或可核验的卸载备份，且 Claude 的主栏和子代理行均未设置状态栏命令时，直接安装会保存**精选**图标风格。清除全部接入痕迹后，该目录可能会被视为首次安装。重装和升级会保留已有图标设置，包括没有显示文件的老安装所用的传统风格。已有安装可以在**设置 → 格式 → 图标**中试用其他风格，也可以运行 `claude-statusline config set icons featured`。[组件图标](APPEARANCE.zh-CN.md#component-icons)
+
 没有保存偏好时，两个编辑器入口默认启用。显式参数优先于已保存偏好，已保存偏好优先于默认值；不兼容的接入暂挂，但保留偏好。原生计时和高级实时采集分别管理偏好；新安装默认关闭两种采集；用 `install --native-timing` 显式启用计时，或用 `install --live-metrics` 启用完整采集。现有有效的 padding、刷新间隔和 Vim 指示器选项保留；首次安装默认每秒刷新。
 
 ### 安装前预览
 
-`claude-statusline install --dry-run` 只报告是否需要修改，不写入配置、资源或备份。
+`claude-statusline install --dry-run` 会报告是否需要修改，以及是否会初始化精选图标配置。此操作保留现有配置、资源和备份。
 
 ### 处理已有 statusline 或同名 skill
 
@@ -219,6 +221,8 @@ claude-statusline --language en config --help
 前两行读取已保存偏好；`--json` 输出稳定的偏好对象。`reset` 保存英文。可选的 `--language` 放在子命令前，仅在当前调用中覆盖已保存偏好，不写入文件；使用该参数打开的编辑器仍可在设置页保存新的语言。独立配置目录示例：`claude-statusline config --config-dir /path/to/config language set zh-CN`。
 
 切换立即保存，保留当前页面、选中字段、搜索、输入内容和显示草稿，重新计算终端布局并绘制翻译文字。保存／取消继续只控制显示修改；语言写入失败时保留上一次语言并显示错误。其他窗口在重开或执行现有重新加载操作时读取新偏好。任一语言下均可搜索稳定 ID、全部十二种语言的名称与说明，以及自定义标签。
+
+`/statusline-config` 和 `/statusline-configure` 的菜单说明采用安装技能时已保存的界面语言。切换语言后，在同一配置目录运行 `claude-statusline install` 并重启 Claude Code，即可刷新这两条说明。保留原语言的说明也不影响命令使用。会话内编辑器和任务查看器在注册命令时读取界面语言。
 
 偏好文件为 `<CLAUDE_CONFIG_DIR>/statusline-ui.json`，使用当前偏好 schema。缺失或无效偏好回退英文，读取不修复文件。显式 set/reset 会备份并修复损坏文件，但拒绝覆盖未来 schema。重装、升级、普通卸载、显示 reset、预设及可移植导入／导出均保留此独立偏好。
 
@@ -303,7 +307,7 @@ claude-statusline config enable tokens
 
 ### 恢复显示与宿主默认值但保留安装
 
-`config reset` 恢复显示默认值；本工具接管安装时，还会把宿主 padding、刷新间隔和 Vim 指示器恢复为默认值。
+`config reset` 恢复内置显示默认值，包括传统图标。本工具接管安装时，还会恢复默认的宿主 padding、刷新间隔和 Vim 指示器。已绑定项目继续使用各自的 Profile。
 
 ```bash
 claude-statusline config reset
@@ -334,7 +338,7 @@ Windows 使用 `claude-statusline.cmd configure`。要求当前 CLI 接管安装
 
 在 Claude Code 中无参数运行 `/statusline-configure`，需 2.1.258+ 和受支持的启动器。它与会话内入口独立启用，见[安装组合](#编辑器安装组合与兼容性)。保存、取消或错误会返回原会话中的简短结果；启动器及超时条件见[打开编辑器](EDITORS.zh-CN.md#open-an-editor)。启动失败时可直接在终端运行 `claude-statusline configure`。
 
-内置和外部编辑器共用「设置 → 快捷键」。这里可以改键并恢复预设。[自定义快捷键](EDITORS.zh-CN.md#customize-keyboard-shortcuts)
+在任一编辑器打开「设置 → 界面 → 快捷键」。在列表里用左右方向键选择共用或单独为某一端改键。按 `?` 查看按键适用的页面或处理冲突。也可以直接运行 `claude-statusline config shortcuts show save` 查看各页的保存键。[自定义快捷键](EDITORS.zh-CN.md#customize-keyboard-shortcuts) · [预览或迁移快捷键](reference/cli.zh-CN.md#shortcut-commands)
 
 <a id="external-tui-sections"></a>
 <a id="外部-tui-的分组与页面层级"></a>
@@ -439,9 +443,9 @@ Main 和 Subagents 显示已配置实例；每个副本独立设置格式、颜�
 
 ## 格式、布局与预设
 
-默认设置保留现有外观。使用 Settings 统一设置格式，通过逐项详情表单覆盖单个条目，保存前检查 Preview。
+设置页可调整模型名、数字、标签、图标、剩余额度或使用比例、重置时间样式及风险颜色。可统一设置格式，也可按 Ctrl+E 单独调整一个实例。保存前请检查预览。[显示选项参考](reference/cli.zh-CN.md#显示与宿主选项)
 
-Settings 可调整模型名、数字、标签、图标、剩余额度或使用比例、重置时间样式与风险颜色。完整值域与默认值见[显示选项参考](reference/cli.zh-CN.md#显示与宿主选项)。
+精选、丰富和简约图标风格按行宽余量显示。你也可以给某个实例选定字形，例如为模型选 `🤖`，或输入自己的图标。[图标风格与预设](APPEARANCE.zh-CN.md#component-icons)
 
 阈值默认关闭，warning-threshold 默认 70、critical-threshold 默认 90，警告必须低于严重阈值。
 
@@ -451,7 +455,7 @@ claude-statusline config set number-format grouped
 claude-statusline config set threshold-colors on
 ```
 
-风险颜色默认关闭，警告 70%、严重 90%，始终按实际使用比例判断，包括显示剩余额度时。缺失观测保持不可用，零值保留，过期额度／重置数据隐藏。预设展开为普通可编辑配置，保留颜色、调色板、目录／分隔符风格、刷新选项及当前子代理启用状态。
+风险颜色默认关闭，警告 70%、严重 90%，始终按实际使用比例判断，包括显示剩余额度时。缺失观测保持不可用，零值保留，过期额度及重置数据会隐藏。
 
 <a id="显式布局与子-agent-显示条件"></a>
 
@@ -475,11 +479,9 @@ claude-statusline config set subagent-task-max-width 48
 
 ### 预设与可移植配置
 
-六种原始预设及其布局汇总见[原有预设](SCHEMES.zh-CN.md#原有预设)。另有同时设置全局外观的[八套完整方案](SCHEMES.zh-CN.md)。展开后都可继续编辑，可选数据仍可能不可用。
+[方案目录](SCHEMES.zh-CN.md)收录八套完整方案和六种原有预设。两者都会重建显示组件、布局和逐项覆盖，并按用途优先保留关键信息。完整方案还会设置全局外观，原有预设沿用当前主题、颜色、调色板、目录和分隔符设置。
 
-预设改变显示草稿，不开启采集；保留输出／界面语言和宿主设置，重建逐项覆盖，保存前可继续编辑。
-
-minimal/developer/monitoring/multi-agent 预设展开为可编辑草稿，使用模型简称与紧凑数字，保留颜色／调色板／目录样式和刷新选项，重建逐项覆盖，并按预设顺序分配递减的保留优先级。`--dry-run` 输出已验证草稿，不保存。导入接受可移植文件或兼容的仅显示配置文件；仅显示文件保留当前刷新选项。
+所有预设都保留输出语言、界面语言、宿主设置和采集选择，保存前可继续编辑。`--dry-run` 只输出已验证的草稿。导入接受可移植文件和兼容的仅显示配置文件。仅显示文件会保留当前刷新选项。
 
 实际的 `config preset` 与 `config import` 写入会随草稿保存宿主设置，因此要求本工具接管已安装状态栏；请先运行 `claude-statusline install`。`--dry-run` 与 `config export` 不需要归属。
 
@@ -517,7 +519,7 @@ Client Settings 中 Claude 偏好独立 Apply；显示 Save/Finish 不隐式应�
 
 ### 快速配置
 
-在 `/statusline-configure-native` 或 `claude-statusline configure` 中，选择设置页的“快速配置”。选择、预览、保存或取消候选的步骤见[方案指南](SCHEMES.zh-CN.md#editor-quick-setup)。
+在 `/statusline-configure-native` 或 `claude-statusline configure` 的设置页选择**内置方案 · 快速配置**，也可按默认快捷键 **Ctrl+P**。预览随高亮方案更新，选择保存方式前可以对照进入前的草稿。参见[快速配置](SCHEMES.zh-CN.md#editor-quick-setup)。
 
 ### 文本输入
 
@@ -814,7 +816,7 @@ macOS 上会话内 Client 可能打开但鼠标或键盘焦点不可靠；该问
 Terminal.app 用户可按以下步骤检查：
 
 1. 在运行 Claude Code 的终端窗口中选择**显示 → 允许鼠标报告**（View → Allow Mouse Reporting），确认菜单项旁有勾号。Apple 说明新窗口默认勾选此项，因此应检查当前窗口的实际状态。见 [Apple 官方鼠标报告说明](https://support.apple.com/zh-cn/guide/terminal/trmlc69728a5/mac)。
-2. 运行 `/statusline-configure-native`，用鼠标点击 **Client 正文区域**一次，再检查 Tab 是否切页、方向键是否移动选择、Space 是否勾选条目。若按键仍进入会话输入框，说明 Client 尚未获得焦点。Client 可以收键后，用 `Q` 丢弃测试修改并退出。
+2. 运行 `/statusline-configure-native`，用鼠标点击 **Client 正文区域**一次，再检查 Tab 是否切页、方向键是否移动选择、Space 是否勾选条目。若按键仍进入会话输入框，说明 Client 尚未获得焦点。检查完毕后，按 `Q`，再选择 **放弃并关闭** 丢弃测试修改。
 3. 若仍不能正常操作，记录 macOS 版本、终端名称与版本、`claude --version` 输出、是否经过 tmux 或 SSH，以及哪些点击或按键无效。运行 `claude-statusline doctor` 检查接入与后端绑定；诊断结果不代表鼠标事件或 Client 焦点已验证。排查期间可在独立终端运行 `claude-statusline configure`，或使用 `claude-statusline config ...` 配置。
 
 **以上是检查建议，尚未在维护者反馈的 macOS 环境验证有效。** Apple 说明“允许鼠标报告”只允许事件传递给应用，应用本身还须启用鼠标报告；仅勾选菜单不能启用应用的鼠标报告行为，也不保证 Client 获得焦点。Apple 还列出 Command+R 为[切换此选项的快捷键](https://support.apple.com/zh-cn/guide/terminal/trmlshtcts/mac)，使用后应确认菜单实际状态。
@@ -860,7 +862,7 @@ claude-statusline config show
 
 当前显示 schema 使用实例 ID 记录顺序和行边界。读取兼容的旧格式时在内存转换，实际保存或安装执行迁移前会备份原字节。使用匹配的编辑器资源和后端，切换版本前核对目标包支持的格式与条目。[配置格式](reference/cli.zh-CN.md#配置文件) · [协议与 schema 版本](reference/cli.zh-CN.md#协议与-schema-版本) · [组合迁移与恢复](COMPOSITION.zh-CN.md#迁移导入导出与恢复)
 
-降级前使用新版关闭或移除旧版无法管理的接入，包括适用的实时采集和会话内编辑器。根据备份 `metadata.json` 恢复兼容显示文件，或在 schema 兼容时移除不支持的条目 ID。随后安装旧包、运行 `install` 和 `doctor`，并重启 Claude Code。可移植导出可另行保留当前显示选择，供以后恢复。
+降级前使用新版准备兼容的显示及 Profile 文件，并关闭旧版无法管理的接入。若想在去掉新图标风格的同时保留布局，可把全局及逐项风格切回旧版支持的值，并保存每份受影响的显示配置。也可以恢复兼容备份。更换软件包前先审核目标版本，再运行该版本的 `install` 和 `doctor`，并重启 Claude Code。[版本管理](PACKAGE_MANAGEMENT.zh-CN.md#单独恢复配置)
 
 Claude 宿主版本跨过功能门槛时，各接入独立按偏好暂挂或恢复；明确关闭及宿主中主动禁用的插件保持关闭。历史变化见[变更记录](../CHANGELOG.zh-CN.md)。
 

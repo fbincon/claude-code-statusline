@@ -11,6 +11,7 @@ import type {
   ClientKeyEvent,
   On,
   ProcessRunResult,
+  UiPane,
 } from 'claude-code';
 import {
   THEME_VALUES, MAIN_ITEM_IDS, ITEM_DEFAULTS, OPERATIONS,
@@ -26,6 +27,7 @@ import type {
   Scope,
 } from '../lib/generated-contracts.ts';
 import { copyDraft } from '../lib/editor/draft.ts';
+import { shortcutSchema } from '../lib/editor/shortcut-map.ts';
 
 export function component(type_id: string, enabled = true): import('../lib/generated-contracts.ts').InstanceDraft {
   return {id:type_id,type_id,enabled,text:type_id==='text'?'':null,options:{...ITEM_DEFAULTS,visibility:'always',formatting:{}}};
@@ -33,7 +35,7 @@ export function component(type_id: string, enabled = true): import('../lib/gener
 
 export const BASE: Draft = {
   display: {
-    schema_version: 17, groups: [],
+    schema_version: 18, groups: [],
     theme: "classic",
     powerline_glyph: "ascii",
     powerline: { padding: "both", separator: "arrow", start_cap: false, end_cap: true, color_mode: "semantic" },
@@ -177,7 +179,7 @@ export function reply(result: unknown): ProcessRunResult {
 
 export function sample(text: string) {
   return {
-    sample: true,
+    sample: true as const,
     main: [[{ text, bold: false, background: null, foreground: null }]],
     subagents: [],
   };
@@ -208,20 +210,29 @@ export function hostRows(): ConfigRow[] {
 type ProcessReply = { value: ProcessRunResult } | { deny: string };
 interface Behavior {
   editorPaneStillOpen?: boolean;
+  panes?: () => readonly UiPane[];
+  paneUnavailableReason?: string;
+  denyClose?: (id: string) => string | undefined;
   beforePaneList?: () => Promise<void>;
   process?: (
     request: any,
     next: () => ProcessReply,
   ) => ProcessReply | Promise<ProcessReply>;
+  configList?: () => ConfigRow[];
   configSet?: (key: string, value: ConfigValue) => ConfigSetResult;
 }
 
-export function setup(on: On, executableOverride: string | undefined = '/tmp/bin with spaces/claude-statusline') {
+export function setup(on: On, executableOverride: string | undefined = '/tmp/bin with spaces/claude-statusline',
+  options: { mockClock?: boolean } = {}) {
   const calls: { operation: string; payload: any; argv: readonly string[] }[] =
     [];
   const configCalls: { key: string; value: unknown }[] = [];
   const opens: unknown[] = [];
   const closes: unknown[] = [];
+  const toasts: string[] = [];
+  const logs: string[] = [];
+  const panes = new Map<string, UiPane>();
+  let shownPane: string | undefined;
   const behavior: Behavior = {};
   const store = {
     uiLanguage: 'en' as import('../lib/i18n/index.ts').Language,
@@ -236,6 +247,8 @@ export function setup(on: On, executableOverride: string | undefined = '/tmp/bin
     configReads: 0,
     opens,
     closes,
+    toasts,
+    logs,
     store,
     behavior,
     commands: [] as CommandInfo[],
@@ -261,26 +274,35 @@ export function setup(on: On, executableOverride: string | undefined = '/tmp/bin
   }));
   on('ui.open', ($, e) => {
     opens.push(e);
+    if (behavior.paneUnavailableReason) return { value: { isPlaced: false, reason: behavior.paneUnavailableReason } };
+    shownPane = e.id;
+    panes.set(e.id, { id: e.id, title: e.title ?? e.id, isShown: true, isFocused: e.focus === true, isPlaced: true });
     return { value: { isPlaced: true } };
   });
   on('ui.close', ($, e) => {
     closes.push(e);
+    const deny = behavior.denyClose?.(e.id);
+    if (deny) return { deny };
+    panes.delete(e.id);
+    if (shownPane === e.id) shownPane = [...panes.keys()].at(-1);
     return { value: undefined };
   });
   // Event dispatch is testable here; API focus is verified through real PTYs.
   on('ui.focus', () => ({}));
-  on('clock.after', () => ({ value: undefined }));
+  if (!options.mockClock)
+    on('clock.after', ($, e) => e.ms === 0 ? { value: undefined } : { deny: 'Advance delayed reads with the test clock' });
   on('ui.panes', async () => {
     await behavior.beforePaneList?.();
-    return { value: behavior.editorPaneStillOpen
-      ? [{ id: PANE.requestId, title: 'Editor', isShown: true, isFocused: true, isPlaced: true }] : [] };
+    return { value: behavior.panes?.() ?? (behavior.editorPaneStillOpen
+      ? [{ id: PANE.requestId, title: 'Editor', isShown: true, isFocused: true, isPlaced: true }]
+      : [...panes.values()].map(pane => ({ ...pane, isShown: pane.id === shownPane, isFocused: pane.id === shownPane && pane.isFocused }))) };
   });
-  on('ui.toast', () => ({ value: undefined }));
-  on('ui.log', () => ({ value: undefined }));
+  on('ui.toast', ($, e) => { toasts.push(e.text); return { value: undefined }; });
+  on('ui.log', ($, e) => { logs.push(e.text); return { value: undefined }; });
   on('ui.message', () => ({}));
   on('config.list', () => {
     fixture.configReads++;
-    return { value: store.rows };
+    return { value: behavior.configList?.() ?? store.rows };
   });
   on('config.set', ($, e) => {
     configCalls.push({ key: e.key, value: e.value });
@@ -317,7 +339,7 @@ export function setup(on: On, executableOverride: string | undefined = '/tmp/bin
           return { value: output(JSON.stringify({ protocol_version: PROTOCOL_VERSION, error: { code: 'configuration_conflict', message: localization.fallback, localization } }), 2) };
         }
         const bindings = request.payload.bindings;
-        store.shortcuts = { schema_version: 1, bindings, revision: Object.keys(bindings).length ? '3'.repeat(64) : null, warning: null };
+        store.shortcuts = { schema_version: shortcutSchema(bindings), bindings, revision: Object.keys(bindings).length ? '3'.repeat(64) : null, warning: null };
         return { value: reply(store.shortcuts) };
       }
       if (request.operation === 'source_draft')
@@ -383,31 +405,28 @@ export async function selectSetting(ui: any, key: string): Promise<void> {
   // of traversing the whole tool form for each independent host-row assertion.
   const host = key.startsWith('host-');
   await keys(ui, host ? 'end' : 'home');
+  const client = await clientKey(ui);
   for (let i = 0; i < 100; i++) {
-    const { frame, epoch } = await presentation(ui);
-    const index = frame.findIndex(node => node[1].key === 'setting-' + key);
-    if (index >= 0 && nodeText(frame, index).startsWith('›')) return;
-    // This navigation never changes the mount epoch. Reuse the observed frame
-    // instead of querying the same Client again just to obtain its key.
-    await ui.key({ in: 'statusline-client-' + epoch, key: host ? 'up' : 'down' });
+    if (await selectedSetting(ui, key, client)) return;
+    await ui.key({ in: client, key: host ? 'up' : 'down' });
   }
   throw new Error('Setting could not be selected: ' + key);
 }
 
-/** Inspect only what the Client actually displays, not a private Editor snapshot. */
+/** Last enclosing Pane projection. A direct Client reply can already be newer. */
 export async function presentation(ui: any): Promise<ClientProps> {
   return (await ui.find({ type: 'Client' }))!.props.props as ClientProps;
 }
 export function nodeText(frame: Frame, index: number): string {
   return frame[index]![2].map(child => typeof child === 'string' ? child : nodeText(frame, child)).join('');
 }
-export async function selectedSetting(ui: any, key: string): Promise<boolean> {
-  const { frame } = await presentation(ui);
-  const index = frame.findIndex(node => node[1].key === 'setting-' + key);
-  return index >= 0 && nodeText(frame, index).startsWith('›');
+export async function selectedSetting(ui: any, key: string, client?: string): Promise<boolean> {
+  const row = await ui.find({ in: client ?? await clientKey(ui), key: 'setting-' + key });
+  return !!row?.text.startsWith('›');
 }
 export async function visibleText(ui: any): Promise<string> {
-  return (await presentation(ui)).frame.flatMap(node => node[2].filter(child => typeof child === 'string')).join(' ');
+  const strings = (node: any): string[] => typeof node === 'string' ? [node] : (node.children ?? []).flatMap(strings);
+  return strings(await ui.drawn({ in: await clientKey(ui) })).join(' ');
 }
 export function previewDraft(fixture: ReturnType<typeof setup>): Draft {
   const call = fixture.calls.filter(call => call.operation === 'preview' || call.operation === 'explain').at(-1);

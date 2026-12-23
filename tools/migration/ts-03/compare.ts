@@ -5,7 +5,7 @@ import { canonical, decode, isLosslessNumber } from '@fbincon/statusline-core/js
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { checkBaseline, fixtures, repoRoot } from './common.js';
 import { VERSION } from '@fbincon/statusline-core/release';
-import { THEME_VALUES, PROTOCOL_VERSION, PRESETS, OPERATIONS } from '@fbincon/statusline-core/contracts/ui';
+import { EDITOR_FIELDS, FORMAT_CHOICES, THEME_VALUES, PROTOCOL_VERSION, PRESETS, OPERATIONS } from '@fbincon/statusline-core/contracts/ui';
 import type { CatalogItem } from '@fbincon/statusline-core/contracts/ui';
 import { ITEMS } from '@fbincon/statusline-core/config/catalog';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
@@ -66,6 +66,13 @@ const subagentPreviewChanges: Record<string, [unknown, unknown]> = {
   'preview-subagent-model/value/1': [agentModelStyle('haiku-4-5'), agentModelStyle('opus')],
   'preview-subagent-effort/value': [[agentModelStyle('high')], [agentModelStyle('high'), agentModelStyle('~high')]],
   'ui-preview/value/response/result/subagents/1/4/text': ['haiku-4-5', 'opus/~high'],
+  // Classic adopts group boundaries between the task, model, context and trailing task spans.
+  'ui-preview/value/response/result/subagents/0/3/text': [' · ', ' | '],
+  'ui-preview/value/response/result/subagents/0/5/text': [' · ', ' | '],
+  'ui-preview/value/response/result/subagents/0/7/text': [' · ', ' | '],
+  'ui-preview/value/response/result/subagents/1/3/text': [' · ', ' | '],
+  'ui-preview/value/response/result/subagents/1/5/text': [' · ', ' | '],
+  'ui-preview/value/response/result/subagents/1/7/text': [' · ', ' | '],
 };
 
 function subagentPreviewDifference(id: string, path: string, before: unknown, after: unknown): boolean {
@@ -89,6 +96,18 @@ export function regionalLanguageDifference(id: string, path: string, before: unk
   }
   return false;
 }
+
+const globalIconField = EDITOR_FIELDS.global.findIndex(field => field.key === 'formatting.icons');
+const itemIconField = EDITOR_FIELDS.item.findIndex(field => field.key === 'icons');
+export function iconModeDifference(id: string, path: string, before: unknown, after: unknown): boolean {
+  if (id !== 'ui-describe') return false;
+  const root = '/value/response/result';
+  const item = path === root + '/editor_fields/item/' + itemIconField + '/choices';
+  if (!item && path !== root + '/editor_fields/global/' + globalIconField + '/choices' && path !== root + '/formatting_options/icons') return false;
+  const prefix = item ? ['inherit'] : [];
+  return canonical(before) === canonical([...prefix, 'legacy', 'unicode', 'ascii', 'off']) &&
+    canonical(after) === canonical([...prefix, ...FORMAT_CHOICES.icons]);
+}
 export function compare(expected: unknown, actual: unknown, differences: readonly Difference[] = []): string[] {
   const errors: string[] = [], used = new Set<Difference>();
   const permitted = new Map<string, string>([['cli-help', '/value/stdout'], ['cli-unknown-command', '/value/stderr'], ['cli-config-refused', '/value/stderr']]);
@@ -104,6 +123,7 @@ export function compare(expected: unknown, actual: unknown, differences: readonl
     if (runtimeDefaultDifference(id, path, a, b)) return;
     if (runtimeProtocolDifference(id, path, a, b)) return;
     if (regionalLanguageDifference(id, path, a, b)) return;
+    if (iconModeDifference(id, path, a, b)) return;
     if (lifecycleReplayDifference(id, path, a, b)) return;
     if (subagentPreviewDifference(id, path, a, b)) return;
     if(id==='ui-describe'&&['/value/response/result/editor_fields/global/0/choices','/value/response/result/options/theme/choices'].includes(path)&&canonical(a)===canonical(['classic','dark','light','terminal'])&&canonical(b)===canonical(THEME_VALUES))return;

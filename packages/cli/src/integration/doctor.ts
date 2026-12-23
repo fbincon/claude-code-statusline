@@ -10,25 +10,27 @@ import { ConfigError, object } from '@fbincon/statusline-core/config/validation'
 import { safeInteger } from '@fbincon/statusline-core/json';
 import { supportedNode, NODE_RUNTIME_RANGE } from '@fbincon/statusline-core/node-runtime';
 import { readJson } from '@fbincon/statusline-core/json-read';
-import { CONFIG_FILENAME, SCHEMA_VERSION } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { FEATURE_FILENAME } from '@fbincon/statusline-core/config/backend-preferences';
 import { atLeast } from '../config/service.js';
 import { hostFromSettings } from '../config/host.js';
 import { safeTarget } from './paths.js';
 import { readDisplay, readSettings, decodeUtf8 } from '../config/storage.js';
+import { readPreferences } from '../config/preferences.js';
 import { loadFeature, loadNative, loadRuntime } from '../config/backend-preferences.js';
 import { readEditorShortcuts } from '../config/editor-shortcuts.js';
 import { localizedError } from '../errors.js';
 import { SKILL, EXTERNAL, OWNER_FILE, HOOKS, SUBAGENT_HOOKS, NATIVE, RUNTIME, VERSION, type InstallContext, type Diagnostic, type ModSpec } from './model.js';
 import { skillOwned } from './ownership.js';
 import { owner, registered, cacheOwned } from './mod-ownership.js';
-import { bundledFiles, renderSkill } from './resources.js';
+import { bundledFiles, skillMenuStatus } from './resources.js';
 import { bindingValues, bindingMatches, commandPreflight } from './mods.js';
 import { pending, readJournal, refreshIntents } from '../recovery/journal.js';
 import { GitInvocation, GitPolicyError } from '@fbincon/statusline-platform/git';
 import { colorCapability } from '@fbincon/statusline-platform/terminal/capabilities';
 import { captureWindowsModes } from '@fbincon/statusline-platform/terminal/windows-modes';
 import { agentRowDiagnostics } from './agent-row-diagnostics.js';
+import { cliCommandHint } from './command-hint.js';
 export function pathCollisions(context: InstallContext, environment: NodeJS.ProcessEnv = process.env): Diagnostic[] {
     const path = which('claude-statusline', environment);
     if (!path || sameLaunchEntry(path, context.launch))
@@ -47,10 +49,16 @@ export function pathCollisions(context: InstallContext, environment: NodeJS.Proc
     catch { /* The path is still a collision even if unreadable. */ }
     return [{ level: 'WARN', message: `PATH selects another ${python ? 'Python/pipx ' : ''}entry: ${path}. Integration uses the explicit Node/JS binding. Keep the Python environment available for rollback.` }];
 }
-export function schemaDiagnostic(source: number, supported = SCHEMA_VERSION): Diagnostic {
-    return { level: source < supported ? 'WARN' : 'OK', message: text(source < supported ? 'doctor.doctor.display_config_schema_v_is_valid_and' : 'doctor.doctor.display_config_schema_v', { display_source_schema: source, SCHEMA_VERSION: supported }) };
+export function schemaDiagnostic(source: number, storedVersion: number): Diagnostic {
+    const needsMigration = source < storedVersion;
+    return {
+        level: needsMigration ? 'WARN' : 'OK',
+        message: text(needsMigration ? 'doctor.doctor.display_config_schema_v_is_valid_and' : 'doctor.doctor.display_config_schema_v', {
+            display_source_schema: source, SCHEMA_VERSION: needsMigration ? storedVersion : source,
+        }),
+    };
 }
-export function doctor(context: InstallContext): Diagnostic[] {
+export function doctor(context: InstallContext, findLauncher = chooseLauncher): Diagnostic[] {
     const { configDir, launch, version, io } = context, rows: Diagnostic[] = [];
     const add = (level: Diagnostic['level'], key: string, params: Record<string, unknown> = {}) => rows.push({ level, message: text(key, params) });
     const capture = (action: () => void) => { try {
@@ -60,10 +68,13 @@ export function doctor(context: InstallContext): Diagnostic[] {
         rows.push({ level: 'ERROR', message: error instanceof ConfigError ? localizedError(error) : String(error) });
     } };
     capture(() => {
-        for (const id of refreshIntents(configDir)) add('ERROR', 'recovery.pending', { id, phase: 'restore-disabled' });
+        const addPending = (id: string, phase: string) => add('ERROR', 'recovery.pending', {
+            id, phase, command: cliCommandHint(launch, 'recover', '--config-dir', configDir, '--dry-run'),
+        });
+        for (const id of refreshIntents(configDir)) addPending(id, 'restore-disabled');
         for (const path of pending(configDir)) {
             const journal = readJournal(configDir, path);
-            add('ERROR', 'recovery.pending', { id: journal.id, phase: journal.phase });
+            addPending(journal.id, journal.phase);
         }
     });
     rows.push({ level: supportedNode(process.versions.node) ? 'OK' : 'ERROR', message: `Node runtime: ${process.versions.node}; supported ${NODE_RUNTIME_RANGE}; ${process.platform}/${process.arch}` }, ...pathCollisions(context));
@@ -111,14 +122,31 @@ export function doctor(context: InstallContext): Diagnostic[] {
             add('OK', 'doctor.doctor.display_config_built_in_defaults');
         else {
             const schema = safeInteger((readJson(decodeUtf8(raw)) as Record<string, unknown>).schema_version);
-            rows.push(schemaDiagnostic(schema));
+            rows.push(schemaDiagnostic(schema, storageDisplay(display).schema_version));
         }
         agentRowDiagnostics(context, settings, display, rows);
     });
     const shortcuts = readEditorShortcuts(configDir, io);
     if (shortcuts.warning) rows.push({ level: 'WARN', message: shortcuts.warning });
+    const preferences = readPreferences(configDir, io);
+    if (preferences.warning) rows.push({ level: 'WARN', message: preferences.warning });
+    function checkSkillMenu(name: typeof SKILL | typeof EXTERNAL, root: string, owned: boolean): void {
+        const external = name === EXTERNAL;
+        const status = owned ? skillMenuStatus(launch, external, preferences.ui_language, io.read(join(root, 'SKILL.md'))) : 'mismatch';
+        if (status === 'refresh') {
+            add('WARN', 'doctor.doctor.skill_menu_refresh', {
+                name, command: cliCommandHint(launch, 'install', '--config-dir', configDir),
+            });
+            return;
+        }
+        const valid = status === 'current';
+        if (external)
+            add(valid ? 'OK' : 'ERROR', valid ? 'doctor.doctor.skill_and_owner_marker' : 'doctor.doctor.skill_is_missing_or_not_owned_2', { EXPERIMENTAL_SLASH_COMMAND_NAME: name });
+        else
+            add(valid ? 'OK' : 'ERROR', valid ? 'doctor.doctor.skill' : 'doctor.doctor.skill_is_missing_or_not_owned', { SLASH_COMMAND_NAME: name });
+    }
     const primary = join(configDir, 'skills', SKILL);
-    capture(() => { const valid = io.read(join(primary, 'SKILL.md'))?.equals(renderSkill(launch)) === true && skillOwned(io.read(join(primary, OWNER_FILE))); add(valid ? 'OK' : 'ERROR', valid ? 'doctor.doctor.skill' : 'doctor.doctor.skill_is_missing_or_not_owned', { SLASH_COMMAND_NAME: SKILL }); });
+    capture(() => checkSkillMenu(SKILL, primary, skillOwned(io.read(join(primary, OWNER_FILE)))));
     capture(() => {
         const enabled = loadFeature(configDir, VERSION, io), supported = atLeast(version, [2, 1, 258]), preferencePath = join(configDir, FEATURE_FILENAME), raw = io.read(preferencePath);
         if (raw !== null && process.platform !== 'win32' && (fs.statSync(preferencePath).mode & 0o777) !== 0o600)
@@ -132,14 +160,15 @@ export function doctor(context: InstallContext): Diagnostic[] {
         if (!enabled || !supported)
             add(hasArtifacts ? 'ERROR' : enabled ? 'WARN' : 'OK', hasArtifacts ? enabled ? 'doctor.doctor.is_suspended_but_owned_artifacts_remain_rerun' : 'doctor.doctor.is_disabled_but_owned_artifacts_remain_rerun' : enabled ? 'doctor.doctor.suspended_on_claude_code_requires_2_1' : 'doctor.doctor.disabled', { EXPERIMENTAL_SLASH_COMMAND_NAME: EXTERNAL, version_text: version?.join('.') ?? 'unknown' });
         else {
-            const valid = owned && io.read(join(root, 'SKILL.md'))?.equals(renderSkill(launch, true)) === true;
-            add(valid ? 'OK' : 'ERROR', valid ? 'doctor.doctor.skill_and_owner_marker' : 'doctor.doctor.skill_is_missing_or_not_owned_2', { EXPERIMENTAL_SLASH_COMMAND_NAME: EXTERNAL });
+            checkSkillMenu(EXTERNAL, root, owned);
             let validHook = false;
             try { validHook = ownedHooks.length === 1 && safeInteger(ownedHooks[0]!.timeout) === HOOK_TIMEOUT_SECONDS; }
             catch { /* Report a malformed timeout as an invalid hook. */ }
             add(validHook ? 'OK' : 'ERROR', validHook ? 'doctor.doctor.hook_exactly_one_600s' : 'doctor.doctor.hook_expected_one_600s_hook_in_exactly', { EXPERIMENTAL_SLASH_COMMAND_NAME: EXTERNAL, timeout_seconds: HOOK_TIMEOUT_SECONDS });
-            if (!chooseLauncher(process.env))
-                add('WARN', 'doctor.doctor.no_supported_interactive_launcher_is_installed_install');
+            if (!findLauncher(process.env))
+                add('WARN', 'doctor.doctor.no_supported_interactive_launcher_is_installed_install', {
+                    command: cliCommandHint(launch, 'configure', '--config-dir', configDir),
+                });
         }
     });
     for (const spec of [NATIVE, RUNTIME])
@@ -179,5 +208,5 @@ function modDiagnostics(context: InstallContext, spec: ModSpec, rows: Diagnostic
     commandPreflight(configDir, spec);
     if (settings.disableAllHooks === true)
         add('WARN', 'native_loading_restricted_by_disableallhooks_rerun_install');
-    add('WARN', 'native_session_loading_unverified_restart_in_a');
+    add('WARN', 'native_session_loading_unverified_restart_in_a', spec === RUNTIME ? { plugin: spec.name } : {});
 }

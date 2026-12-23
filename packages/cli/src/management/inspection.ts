@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { VERSION } from '@fbincon/statusline-core/release';
 import { PackageError } from '@fbincon/statusline-core/management/package';
 import { compatibility, runtimeCompatibility } from '@fbincon/statusline-core/management/compatibility';
+import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
 import type { PackageHistoryRow, PackageStatus } from '@fbincon/statusline-core/contracts/ui';
 import { globalPackageRoot, productIdentity, productRoot, readPackageManifest } from '@fbincon/statusline-platform/npm';
 import { resolvedPath, which } from '@fbincon/statusline-platform/commands';
@@ -13,7 +14,7 @@ import { previousBinding } from '../integration/ownership.js';
 import { safeTarget } from '../integration/paths.js';
 import { createStorage } from '../config/storage.js';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
-import { configurationBytes, configurationHashes, configurationCompatibility, readSnapshot } from './configuration.js';
+import { packageConfigurationBytes, configurationHashes, reviewConfiguration, readSnapshot, type ConfigBytes } from './configuration.js';
 import { MANAGEMENT_ROOT, operationPath, pendingPath, readInstallation, readOperation, type PackageOperation } from './store.js';
 export interface InspectionContext {
     configDir: string;
@@ -61,9 +62,10 @@ export function inspectPackage(context: InspectionContext, explicit: string | nu
     catch {
         reasons.push('host');
     }
-    let hashes: Record<string, string | null> = {};
+    let bytes: ConfigBytes | undefined, hashes: Record<string, string | null> = {};
     try {
-        hashes = configurationHashes(configurationBytes(configDir));
+        bytes = packageConfigurationBytes(configDir);
+        hashes = configurationHashes(bytes);
     }
     catch (error) {
         reasons.push(packageReason(error));
@@ -81,8 +83,11 @@ export function inspectPackage(context: InspectionContext, explicit: string | nu
                 reasons.push(...runtimeCompatibility(declared, process.versions.node, process.platform + '-' + process.arch, host, binding !== null));
                 if (binding && (binding.args.length !== 1 || resolvedPath(binding.args[0]!) !== identity.entry))
                     reasons.push('prefix_ambiguous');
-                if (configurationCompatibility(configurationBytes(configDir), declared).length)
-                    reasons.push('configuration');
+                if (bytes) {
+                    const review = reviewConfiguration(bytes, declared);
+                    if (review.conflicts.some(name => name !== EDITOR_SHORTCUTS_FILENAME)) reasons.push('configuration');
+                    if (review.shortcutSchema) reasons.push('shortcut_schema');
+                }
             }
         }
         catch (error) {
@@ -117,7 +122,8 @@ export function inspectPackage(context: InspectionContext, explicit: string | nu
                 backup = 'invalid';
             }
         const states=(operation.executors??[]).map(p=>processAlive(p.pid,p.token));
-        return { id: operation.id, version: operation.version, created: operation.created, stage: operation.stage, backup,
+        const stage = operation.stage === 'complete' && !operation.after && operation.results?.error === 'conflict' ? 'reviewed' : operation.stage;
+        return { id: operation.id, version: operation.version, created: operation.created, stage, backup,
             running: states.includes(true)?true:states.includes(null)?null:false };
     };
     const records: PackageHistoryRow[] = [];

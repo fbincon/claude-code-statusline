@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
+import { readLimitedInput } from '@fbincon/statusline-platform/input';
 import { modFailureDetail } from '../integration/mod-diagnostic.js';
 import type { InstallContext } from '../integration/model.js';
 const [requestPath, receipt] = process.argv.slice(2);
@@ -17,10 +18,22 @@ try {
             safeTarget(request.configDir, path);
             let hash: string | null = null;
             try {
+                const limit = 32 * 1024 * 1024;
                 const stat = fs.lstatSync(path);
-                if (!stat.isFile() || stat.size > 32 * 1024 * 1024)
+                if (!stat.isFile() || stat.size > limit)
                     throw new Error('Invalid configuration file');
-                hash = createHash('sha256').update(fs.readFileSync(path)).digest('hex');
+                const fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+                try {
+                    const opened = fs.fstatSync(fd);
+                    if (!opened.isFile() || opened.size > limit)
+                        throw new Error('Invalid configuration file');
+                    const raw = readLimitedInput(limit, fd, opened.size);
+                    if (raw.length > limit)
+                        throw new Error('Configuration file is oversized');
+                    hash = createHash('sha256').update(raw).digest('hex');
+                } finally {
+                    fs.closeSync(fd);
+                }
             }
             catch (error) {
                 if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
@@ -54,7 +67,7 @@ try {
             return host.run(bundledValidation ? ['validate', folder] : args, values, json);
         } };
     } };
-    const result = install(context, { dryRun: request.dryRun, beforeCommit: guard });
+    const result = install(context, { dryRun: request.dryRun, initializeDisplay: false, beforeCommit: guard });
     const diagnostics = request.dryRun ? [] : doctor(context);
     const valid = !result.failed && !diagnostics.some((row: any) => row.level === 'ERROR');
     fs.writeFileSync(receipt!, JSON.stringify({ valid, detail: result.failed ? modFailureDetail(result.messages) : undefined }) + '\n', { mode: 0o600 });

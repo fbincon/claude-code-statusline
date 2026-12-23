@@ -1,29 +1,33 @@
 import { changesView } from '@fbincon/statusline-core/editor/change-review';
 import { reuseView } from '@fbincon/statusline-core/editor/reuse-manager';
 import { packageNotice, packageView } from '@fbincon/statusline-core/editor/package-view';
+import { packageCanPause } from '@fbincon/statusline-core/editor/package-manager';
 import { diagnosisPage } from '@fbincon/statusline-core/editor/diagnosis-view';
+import { compactLayoutField } from '@fbincon/statusline-core/editor/component-detail';
 import { colorsView } from '@fbincon/statusline-core/editor/color-manager';
+import { iconPickerView } from '@fbincon/statusline-core/editor/icon-picker';
 import { alignmentsView } from '@fbincon/statusline-core/editor/alignment-manager';
 import { groupsView } from '@fbincon/statusline-core/editor/group-manager';
 import { prependLine, sectionDivider, type EditorLine } from '@fbincon/statusline-core/editor/hints';
-import { sourcesView } from '@fbincon/statusline-core/editor/source-manager';
+import { sourceCanPause, sourcesView } from '@fbincon/statusline-core/editor/source-manager';
 import { profilesView } from '@fbincon/statusline-core/editor/profile-manager';
-import { quickView } from '@fbincon/statusline-core/editor/quick-setup';
+import { quickContext, quickView } from '@fbincon/statusline-core/editor/quick-setup';
 /** Page content, using one bounded canvas and shared terminal geometry. */
 import { clip, displayWidth } from '@fbincon/statusline-core/unicode/index';
-import { catalogMarker, instanceName } from '@fbincon/statusline-core/editor/instances';
-import { catalogEmptyLine, pageWindow } from '@fbincon/statusline-core/editor/navigation';
-import { reviewRows } from '@fbincon/statusline-core/editor/import-review';
+import { catalogMarker, compactInstanceName, instanceName } from '@fbincon/statusline-core/editor/instances';
+import { catalogEmptyLine, formWindow, pageWindow, searchMatchSummary } from '@fbincon/statusline-core/editor/navigation';
+import { importReviewCapacity, importReviewHeading, reviewRows } from '@fbincon/statusline-core/editor/import-review';
 import { matchText, segments, snippet } from '@fbincon/statusline-core/editor/search';
 import { renderMessage, t } from '@fbincon/statusline-core/i18n/messages';
-import { formWindow, type dimensions, type Panel } from '../layout.js';
+import type { dimensions, Panel } from '../layout.js';
 import { externalTaskRows, packageRefreshError, packageRefreshInterval } from '../report-refresh.js';
+import { listObservationNotice } from '../list-observation.js';
 import { paint, heading } from '../theme.js';
 import type { State } from '../state.js';
 import { Canvas, column, paintLine } from './canvas.js';
-import { fieldLabel, fieldValue, groupKey, itemExample, taskReportStatus } from './presentation.js';
+import { fieldLabel, fieldValue, groupKey, itemExample, taskReportStatus, taskRowSpans } from './presentation.js';
 
-export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof dimensions>, panel: Panel): string | EditorLine {
+export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof dimensions>, panel: Panel, readingTask = false): string | EditorLine {
     const e = state.editor;
     const width = panel.innerWidth;
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, state.language, params);
@@ -37,7 +41,8 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
         return page.summary;
     };
     if (e.changeReview || e.reuse) {
-        (e.changeReview ? changesView(e, state.language, width, panel.innerHeight - 1) : reuseView(e, state.language, width, panel.innerHeight - 1)).forEach(drawRow);
+        (e.changeReview ? changesView(e, state.language, width, panel.innerHeight - 1)
+            : reuseView(e, state.language, width, panel.innerHeight - 1, e.shortcuts.hint(state.shortcutContext, 'save'))).forEach(drawRow);
         return '';
     }
     if (e.packages) {
@@ -48,14 +53,13 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
         const error = packageRefreshError(e.packages);
         if (error) return renderMessage(error, state.language);
         if (e.packages.message) return packageNotice(e.packages, state.language, e.shortcuts, true);
+        if (e.packages.paused && packageCanPause(e.packages)) return tr('ui.refresh.paused');
         return packageRefreshInterval(e.packages) === null ? '' : tr('ui.refresh.auto');
     }
     if (e.taskViewer) {
-        externalTaskRows(e.taskViewer, width, panel.innerHeight - 1).forEach((row, index) => {
-            if (row.heading) canvas.content(panel, index, [heading(row.text, row.selected)], row.selected);
-            else drawRow(row, index);
-        });
-        return taskReportStatus(e.taskViewer);
+        externalTaskRows(e.taskViewer, width, panel.innerHeight - 1).forEach((row, index) =>
+            canvas.content(panel, index, taskRowSpans(row, width), row.selected));
+        return taskReportStatus(e.taskViewer, readingTask);
     }
     if (e.diagnosis) {
         const page = diagnosisPage(e, state.language, width, panel.innerHeight - 1);
@@ -65,6 +69,7 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
         });
         return page.summary;
     }
+    if (e.itemInspection) return drawItemDetail();
     if (e.colors) {
         colorsView(e, state.language, width, panel.innerHeight - 1).forEach((row, index) => {
             if ('spans' in row) {
@@ -72,6 +77,10 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
                 canvas.content(panel, index, spans, row.selected);
             } else drawRow(row, index);
         });
+        return '';
+    }
+    if (e.iconPicker) {
+        iconPickerView(e, state.language, width, panel.innerHeight - 1).forEach(drawRow);
         return '';
     }
     if (e.alignmentManager) {
@@ -87,27 +96,36 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
             if (row.heading) canvas.content(panel, index, [heading(row.text)]);
             else drawRow(row, index);
         });
-        return '';
+        if (sourceCanPause(e)) return tr(e.sources.paused ? 'ui.refresh.paused' : 'ui.refresh.auto');
+        return renderMessage(listObservationNotice(e) ?? '', state.language);
     }
     if (e.profiles) {
-        profilesView(e, state.language, width, panel.innerHeight - 1).forEach(drawRow);
+        profilesView(e, state.language, width, panel.innerHeight - 1, e.shortcuts.hint(state.shortcutContext, 'save')).forEach(drawRow);
+        const notice = listObservationNotice(e);
+        if (notice) return renderMessage(notice, state.language);
         return panel === size.content ? tr('profiles.sample') : '';
     }
 
     if (e.explanation) return drawItemDetail();
     if (e.quick) {
-        quickView(e.quick, state.language, width, panel.innerHeight - 1, e.baseline.configuration?.shared_projects).forEach(drawRow);
-        return tr('quick.steps');
+        quickView(e.quick, state.language, width, panel.innerHeight,
+            quickContext(e, state.language, 'terminal')).forEach((row, index) => {
+            if (row.kind === 'heading') canvas.content(panel, index, [heading(row.text)]);
+            else drawRow(row, index);
+        });
+        return '';
     }
     if (e.review) {
         const review = e.review;
-        const capacity = Math.max(1, panel.innerHeight - 1);
+        const capacity = importReviewCapacity(review, panel.innerHeight - 1);
+        const metadata = panel.innerHeight > 2 ? importReviewHeading(review, state.language, width) : '';
+        if (metadata) canvas.content(panel, 0, [heading(metadata)]);
         const values = reviewRows(review, state.language, width);
         const start = Math.min(review.scroll, Math.max(0, values.length - capacity));
         review.scroll = start;
         values.slice(start, start + capacity).forEach((row, index) => {
             const selected = row.heading && row.section === review.selected;
-            canvas.content(panel, index, [row.heading ? heading(row.text, selected) : paint(row.text)], selected);
+            canvas.content(panel, index + Number(!!metadata), [row.heading ? heading(row.text, selected) : paint(row.text)], selected);
         });
         return `${start + 1}–${Math.min(values.length, start + capacity)}/${values.length}`;
     }
@@ -132,32 +150,31 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
     if (state.input?.kind === 'category') {
         const input = state.input;
         const values = e.categories(state.scope);
-        const capacity = Math.max(1, panel.innerHeight - 1);
-        const selected = values.indexOf(input.selected);
-        const start = Math.max(0, selected - capacity + 1);
-        values.slice(start, start + capacity).forEach((value, index) => {
+        const { start, end } = pageWindow(values, input.selected, size.categoryHeight);
+        values.slice(start, end).forEach((value, index) => {
             const active = value === input.selected;
             canvas.content(panel, index, [paint((active ? '› ' : '  ') + tr('catalog.categories.' + value), false, active)], active);
         });
-        return `${selected + 1}/${values.length}`;
+        return `${values.indexOf(input.selected) + 1}/${values.length}`;
     }
 
     if (state.form) {
         const values = state.rows();
-        const window = formWindow(values, values.findIndex(row => row.key === e.setting),
-            state.scroll[e.detail ? 'detail' : e.page] ?? 0, size.formHeight);
+        const window = formWindow(values, e.setting, size.formHeight);
         const labelWidth = Math.min(44, Math.max(24, Math.floor(width / 2)),
             Math.max(...values.map(row => displayWidth(fieldLabel(row, state)) + 1)));
         canvas.content(panel, 0, [paint('  ' + column(tr('ui.drawing.option').trim(), labelWidth) +
             '  ' + tr('ui.drawing.value').trim(), true)]);
         window.lines.forEach((entry, index) => {
-            if (entry.index === undefined) {
+            if (entry.index === null) {
                 canvas.content(panel, index + 1, [heading(sectionDivider(tr(groupKey(entry.group)), width))]);
                 return;
             }
             const row = values[entry.index]!;
             const selected = row.key === e.setting;
-            const prefix = (selected ? '› ' : '  ') + column(fieldLabel(row, state) + ':', labelWidth) + '  ';
+            let label = compactLayoutField(e, row.key, state.language, labelWidth - 1) ?? fieldLabel(row, state);
+            if (row.key === 'quick-setup' && displayWidth(label) >= labelWidth) label = tr('quick.title');
+            const prefix = (selected ? '› ' : '  ') + column(label + ':', labelWidth) + '  ';
             const isInput = state.input && (state.input.kind === 'numeric' ? state.input.field === row.key : (state.input.kind === 'field' || state.input.kind === 'path') && state.input.key === row.key);
             if (isInput) {
                 const value = state.inputDisplay(width - displayWidth(prefix));
@@ -165,20 +182,21 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
                 return;
             }
             const value = fieldValue(row, state);
-            const spans = row.kind === 'action'
+            const spans = row.key === 'quick-setup'
+                ? [paint(prefix, false, selected), paint('Enter', true, selected), paint('/', false, selected), paint(value, true, selected)]
+                : row.kind === 'action'
                 ? [paint(prefix, false, selected), paint('Enter', true, selected), paint(' ' + value, false, selected)]
                 : [paint(prefix + value, false, selected)];
             canvas.content(panel, index + 1, spans, selected);
         });
-        return tr('ui.drawing.fields', { value0: window.start + 1, end: window.end, value2: values.length });
+        return tr('ui.drawing.fields', { value0: values.length ? window.start + 1 : 0, end: window.end, value2: values.length });
     }
 
     const { category, search: query, selected: selectedId } = e.listContext(scope);
     const values = e.matches(scope);
     const types = e.adding ? e.typeStates(scope) : null;
     const enabled = types ? null : new Set(e.items(scope));
-    const start = state.scroll[state.listScrollKey] ?? 0;
-    const end = Math.min(values.length, start + size.listHeight);
+    const { start, end } = pageWindow(values.map(({ item }) => item.id), selectedId, size.listHeight);
     const itemWidth = Math.min(30, Math.max(18, Math.floor(width / 3)));
     canvas.content(panel, 0, [paint('  ' + column(tr('ui.drawing.on').trim(), 5) +
         column(tr('ui.drawing.item').trim(), itemWidth) + ' ' + tr('ui.drawing.description').trim(), true)]);
@@ -186,9 +204,10 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
         const selected = item.id === selectedId;
         const type = types?.get(item.id);
         const marker = types ? catalogMarker(type) : enabled?.has(item.id) ? 'x' : ' ';
-        const label = types ? tr(`items.${scope}.${item.id}.label`) : e.instanceLabel(scope, item.id, state.language);
+        const name = item.custom_label || tr(`items.${scope}.${item.type_id ?? item.id}.label`);
+        const label = item.ordinal ? `${name} (${item.ordinal})` : name;
         const suffix = type && type.count > 1 ? ` (${type.enabledCount}/${type.count})` : '';
-        const shown = column(clip(label, itemWidth - displayWidth(suffix)) + suffix, itemWidth);
+        const shown = column(compactInstanceName(name, item.ordinal, itemWidth - displayWidth(suffix)) + suffix, itemWidth);
         const description = tr(`items.${scope}.${item.type_id ?? item.id}.description`);
         const labelMatch = query ? matchText(label, query) : null;
         const hint = !!query && (!labelMatch || labelMatch.rank > match.rank);
@@ -209,6 +228,7 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
     const current = values.find(({ item }) => item.id === selectedId)?.item;
     if (current) canvas.content(panel, size.listHeight + 1, [paint(itemExample(current, state.language))]);
     const range = values.length > size.listHeight ? ` · ${start + 1}–${end}/${values.length}` : '';
+    if (query) return searchMatchSummary(e, scope, values.map(({ item }) => item), state.language) + range;
     if (types) return tr('composition.catalog_enabled', {
         enabled: values.filter(({ item }) => types.get(item.id)?.enabled).length, total: values.length,
     }) + range;

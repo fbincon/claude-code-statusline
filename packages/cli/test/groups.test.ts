@@ -259,7 +259,10 @@ test('CLI, both editors shared group operations, import and save conflicts use t
     const rows = groupsView(e, language, 64, 12);
     assert(rows.length <= 12); assert(!rows.some(row => row.text.includes('composition.groups.')));
     groupsKey(e, { key: 'escape' }); assert.deepEqual(e.draft, saved.draft, 'cancel discards uncommitted form choices');
-    e.groupManager!.cursor = 1; groupsKey(e, { key: 'enter' }); groupsKey(e, { key: 'enter' });
+    assert.equal(e.groupManager!.page, 'actions', 'cancel returns to the selected group actions');
+    assert.equal(e.groupManager!.selected, 'group');
+    groupsKey(e, { key: 'enter' });
+    assert.equal(e.groupManager!.page, 'form');
     e.groupManager!.cursor = 4; groupsKey(e, { key: 'right' }); e.groupManager!.cursor = 5; groupsKey(e, { key: 'enter' });
     assert.equal(e.draft.display.groups[0]!.shared_powerline, true);
     assert.deepEqual(readFileSync(f.displayPath), bytes, 'group editing does not save implicitly');

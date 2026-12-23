@@ -4,15 +4,15 @@ import { groupScope, reconcileGroups, insertionAfter } from './groups.js';
 import type { ExplanationView } from './explanation.js';
 import type { SourceManager } from './source-manager.js';
 import type { ProfileManager } from './profile-manager.js';
-import type { ProfileTargetDecision } from './profile-target.js';
+import { projectTargetDecision, type ProfileTargetDecision } from './profile-target.js';
 import type { QuickSetup } from './quick-setup.js';
 import { t, text, type Language } from '../i18n/messages.js';
-import { emptyHistory, remember, snapshot, boundHistory, clone, semantic, type DraftHistory } from './history.js';
+import { emptyHistory, remember, snapshot, boundHistory, clone, semantic, type DraftHistory, type PickerPosition } from './history.js';
 import { repairStructure, type StructureProposal } from './structure.js';
 import { configurationIdentity, openChanges, targetIdentity, type ChangeReview } from './change-review.js';
 import { EditorShortcuts } from './shortcut-settings.js';
 import type { EditorSurface } from './shortcut-map.js';
-import { componentTypes, instanceName, instanceUnit, nodes, newInstance, reconcileRows, swapAdjacentUnits } from './instances.js';
+import { componentTypes, instanceName, instanceUnit, nodes, newInstance, reconcileRows, swapAdjacentUnits, type InstanceIdentity } from './instances.js';
 import { BackendError, isDraft } from './backend.js';
 import type {
   CatalogItem,
@@ -47,6 +47,13 @@ export function copyDraft(draft: Draft): Draft {
 export function sameDraft(left: Draft, right: Draft): boolean {
   return semantic(left) === semantic(right);
 }
+
+export function sharedHostSaved(before: Draft, saved: ReadResult): LocalizedText | null {
+  if (semantic(before.host) === semantic(saved.draft.host)) return null;
+  if (semantic(before.display) === semantic(saved.draft.display)) return text('settings.shared_host_saved');
+  return text('settings.display_and_shared_host_saved', { name: saved.configuration?.profile_name ?? text('profiles.user') });
+}
+
 export const isSaveConflict = (code: string): boolean => code === 'configuration_conflict' || code === 'profile_conflict';
 export const definitiveSaveRefusal = (code: string): boolean => isSaveConflict(code) || ['invalid_request','invalid_configuration','not_installed','ownership_mismatch','unsupported_protocol','unsupported_operation'].includes(code);
 export interface PendingSave {
@@ -73,6 +80,35 @@ type PickerActivation =
   | { action: 'choose-instance' }
   | { action: 'enable' | 'disable'; instanceId: string };
 
+type CatalogRow = CatalogItem & { type_id?: string; custom_label?: string | null; ordinal?: number };
+type ListInstance = Pick<InstanceDraft, 'id' | 'type_id'> & { label: string | null };
+type ListDefinition = Pick<CatalogItem, 'id' | 'group' | 'label' | 'description'> & { item: CatalogItem };
+interface ListMatch {
+  id: string;
+  definition: CatalogItem;
+  label: string | null;
+  ordinal: number | undefined;
+  match: Match;
+}
+interface ListMatches {
+  picker: boolean;
+  category: string;
+  search: string;
+  order: string[];
+  definitions: ListDefinition[];
+  instances: ListInstance[];
+  matches: ListMatch[];
+}
+const listMatches = new WeakMap<Editor, Partial<Record<Scope, ListMatches>>>();
+
+function listLabel(node: InstanceDraft): string | null {
+  return node.options.label || (node.type_id === 'text' ? node.text : null);
+}
+
+function catalogRow(row: ListMatch): CatalogRow {
+  return { ...row.definition, id: row.id, type_id: row.definition.id, custom_label: row.label, ordinal: row.ordinal };
+}
+
 /** Pure tool draft. Persistence and host configuration calls live in the hook. */
 export class Editor {
   draft: Draft;
@@ -91,10 +127,12 @@ export class Editor {
   picker: Picker | null = null;
   detail: { scope: Scope; id: string } | null = null;
   guidanceScroll: number | null = null;
+  itemInspection: import('./component-detail.js').ItemInspection | null = null;
   review: ReviewState | null = null;
   quick: QuickSetup | null = null;
   diagnosis: import('./diagnosis-view.js').DiagnosisView | null = null;
   colors: import('./color-manager.js').ColorManager | null = null;
+  iconPicker: import('./icon-picker.js').IconPicker | null = null;
   explanation: ExplanationView | null = null;
   profiles: ProfileManager | null = null;
   profileDecision: ProfileTargetDecision | null = null;
@@ -106,9 +144,8 @@ export class Editor {
   groupManager: GroupManager | null = null;
   alignmentManager: AlignmentManager | null = null;
   compositionError: LocalizedText = text('composition.invalid');
-  preset = 'minimal';
-  path = 'statusline.json';
-  pendingTransfer: 'import' | 'export' | 'preset' | null = null;
+  transferPaths = { import: 'statusline.json', export: 'statusline-draft.json' };
+  pendingTransfer: 'import' | 'export' | null = null;
   setting = 'colors';
   activeNumeric: NumericField | null = null;
   selected: Record<Scope, string>;
@@ -122,6 +159,12 @@ export class Editor {
   saveState: 'idle' | 'pending' | 'unknown' = 'idle';
   pendingSave: PendingSave | null = null;
   mutationGeneration = 0;
+  private reviewedSaveRevision: string | null = null;
+  private pickerOpening = 0;
+
+  get reviewedSave(): boolean {
+    return this.reviewedSaveRevision === this.baseline.revision;
+  }
 
   canMutateDraft(generation = this.mutationGeneration): boolean {
     if (this.packageLocked) { this.compositionError=text('package.ui.editor_locked');return false; }
@@ -136,6 +179,7 @@ export class Editor {
   beginSave(): PendingSave {
     if (this.profileDecision) throw new BackendError('profile_target_required', text('profiles.resolve_before_save'));
     if (!this.canMutateDraft()) throw new Error('A display save is already unresolved');
+    this.reviewedSaveRevision = null;
     const { revision, configuration, installation } = this.baseline;
     this.pendingSave = {
       draft: copyDraft(this.draft), revision, installation: clone(installation),
@@ -177,10 +221,18 @@ export class Editor {
     }
     this.pendingSave = null;
     this.setSaveState('idle');
-    if (!sameTarget) return 'target_changed';
+    if (!sameTarget) {
+      const decision = projectTargetDecision(this, current);
+      if (decision) this.retainProfileDraft({ ...decision,
+        receipt: text('profiles.original_save_unverified', { name: decision.name }),
+      });
+      return 'target_changed';
+    }
     return current.revision === submitted.revision ? 'not_committed' : 'conflict';
   }
   saveReadbackMessage(outcome: ReturnType<Editor['reconcileSave']>): LocalizedText {
+    if (outcome === 'target_changed' && this.profileDecision?.kind === 'project-changed')
+      return text('editor.readback_project_changed');
     return outcome === 'conflict'
       ? text('editor.readback_conflict', { history: this.shortcuts.hint('list', 'history') })
       : text('editor.' + outcome);
@@ -207,24 +259,45 @@ export class Editor {
     };
   }
 
-  private restoreDraft(draft: Draft): void {
+  private pickerPosition(): PickerPosition | undefined {
+    const picker = this.picker;
+    return picker ? { opening: this.pickerOpening, anchor: picker.anchor, changed: picker.changed } : undefined;
+  }
+
+  private restoreDraft(draft: Draft, options: { pickerPosition?: PickerPosition; preserveDetail?: boolean } = {}): void {
+    const detail = options.preserveDetail && !this.picker ? this.detail : null;
+    const instance = detail ? this.instance(detail.scope, detail.id) : undefined;
     this.draft = copyDraft(draft);
     for (const scope of ['main', 'subagent'] as const) {
-      this.order[scope] = nodes(this.draft,scope).map(i=>i.id);
-      if (!this.order[scope].includes(this.selected[scope])) this.selected[scope] = this.order[scope][0] || '';
+      const order = this.order[scope] = nodes(this.draft, scope).map(node => node.id);
+      if (!order.includes(this.selected[scope])) this.selected[scope] = order[0] ?? '';
+      if (this.picker?.scope !== scope && this.filtered(scope) && !this.matches(scope, this.selected[scope]).length)
+        this.selected[scope] = this.visible(scope)[0]?.id ?? '';
     }
     const picker = this.picker;
-    if (picker?.instances) {
-      const instances = this.pickerInstances(picker.scope);
-      if (instances.length < 2) picker.instances = null;
-      else this.selectPickerInstance(picker.scope, picker.instances.selectedId);
+    if (picker) {
+      // The current query, category and selection belong to the open picker.
+      const position = options.pickerPosition;
+      if (position?.opening === this.pickerOpening) {
+        picker.anchor = position.anchor;
+        picker.changed = position.changed;
+      }
+      const order = this.order[picker.scope];
+      if (picker.anchor && !order.includes(picker.anchor)) picker.anchor = this.selected[picker.scope];
+      if (picker.changed && !order.includes(picker.changed)) picker.changed = '';
+      if (picker.instances) {
+        if (this.pickerInstances(picker.scope).length < 2) picker.instances = null;
+        else this.selectPickerInstance(picker.scope, picker.instances.selectedId);
+      }
     }
     this.buffers = { padding: String(draft.host.padding), refresh_interval: String(draft.host.refresh_interval) };
     this.fieldErrors = {};
     this.fieldErrorMessages = {};
     this.activeNumeric = null;
-    this.detail = null;
+    // The same catalog type in the same scope has the same form fields.
+    this.detail = detail && instance && this.instance(detail.scope, detail.id)?.type_id === instance.type_id ? detail : null;
     this.guidanceScroll = null;
+    this.itemInspection = null;
     this.explanation = null;
     this.review = null; this.alignmentManager = null;
   }
@@ -233,7 +306,7 @@ export class Editor {
   commitDraft(draft: Draft, label: LocalizedText = text('history.edit')): boolean {
     if (!this.canMutateDraft() || !isDraft(draft)) return false;
     if (semantic(this.draft) === semantic(draft)) return true;
-    remember(this.history, this.draft, label);
+    remember(this.history, this.draft, label, this.pickerPosition());
     this.draft = copyDraft(draft); this.mutationGeneration++;
     for (const scope of ['main', 'subagent'] as const) {
       this.order[scope] = nodes(this.draft, scope).map(n => n.id);
@@ -248,15 +321,16 @@ export class Editor {
   }
   undo(redo = false): boolean {
     if (!this.canMutateDraft() || this.numericBefore) return false;
+    if (this.picker) this.picker.notice = null;
     const source = redo ? this.history.redo : this.history.undo, target = redo ? this.history.undo : this.history.redo;
     const entry = source.pop();
     if (!entry) {
       this.compositionError = text(redo ? 'history.no_redo' : 'history.no_undo');
       return false;
     }
-    target.push(snapshot(this.draft, entry.label)); boundHistory(this.history);
-    this.restoreDraft(entry.draft); this.mutationGeneration++;
-    this.groupManager = null; this.colors = null; this.structureProposal = null; this.changeReview = null;
+    target.push(snapshot(this.draft, entry.label, this.pickerPosition())); boundHistory(this.history);
+    this.restoreDraft(entry.draft, { pickerPosition: entry.picker, preserveDetail: true }); this.mutationGeneration++;
+    this.groupManager = null; this.colors = null; this.iconPicker = null; this.structureProposal = null; this.changeReview = null;
     return true;
   }
   applyStructure(draft: Draft, confirmation?: LocalizedText): boolean {
@@ -280,9 +354,18 @@ export class Editor {
     if (this.picker && addition?.scope === this.picker.scope) this.recordPickerAddition(this.picker, addition.id);
     this.structureProposal = null; this.changeReview = null; this.groupManager = null; this.alignmentManager = null; return true;
   }
+  canAdoptRevision(current: ReadResult, generation: number, target: string): boolean {
+    return !this.packageLocked && !this.profileDecision && this.saveState === 'idle' &&
+      generation === this.mutationGeneration && current.installed &&
+      targetIdentity(current) === target && targetIdentity(this.baseline) === target;
+  }
+
   adoptRevision(current: ReadResult, generation: number, target: string): boolean {
-    if (!this.canMutateDraft(generation) || targetIdentity(current) !== target || targetIdentity(this.baseline) !== target || !current.installed) return false;
-    this.baseline = { ...current, draft: copyDraft(current.draft) }; this.mutationGeneration++; return true;
+    if (!this.canAdoptRevision(current, generation, target)) return false;
+    this.baseline = { ...current, draft: copyDraft(current.draft) };
+    this.reviewedSaveRevision = current.revision;
+    this.mutationGeneration++;
+    return true;
   }
 
   get adding(): boolean { return this.picker !== null; }
@@ -291,8 +374,8 @@ export class Editor {
   get inDraftView(): boolean {
     return !this.adding && this.guidanceScroll === null && !this.shortcuts.panel &&
       !(this.changeReview || this.reuse || this.packages || this.taskViewer || this.diagnosis ||
-        this.colors || this.alignmentManager || this.groupManager || this.sources || this.profiles ||
-        this.explanation || this.quick || this.review);
+        this.colors || this.iconPicker || this.alignmentManager || this.groupManager || this.sources || this.profiles ||
+        this.explanation || this.itemInspection || this.quick || this.review);
   }
 
   get detailItem(): CatalogItem | undefined {
@@ -302,12 +385,16 @@ export class Editor {
     return this.picker?.scope === scope ? this.catalog(scope).find(item => item.id === id) : this.definition(scope, id);
   }
 
-  get modified(): boolean {
+  get draftModified(): boolean {
     return (
-      this.profileDecision !== null || !sameDraft(this.draft, this.baseline.draft) ||
+      !sameDraft(this.draft, this.baseline.draft) ||
       this.buffers.padding !== String(this.draft.host.padding) ||
       this.buffers.refresh_interval !== String(this.draft.host.refresh_interval)
     );
+  }
+
+  get modified(): boolean {
+    return this.profileDecision !== null || this.draftModified;
   }
 
   catalog(scope: Scope): CatalogItem[] {
@@ -337,15 +424,21 @@ export class Editor {
     return this.catalog(scope).find(i=>i.id===(this.instance(scope,id)?.type_id ?? id));
   }
 
-  instanceLabel(scope: Scope, id: string, language: Language = 'en'): string {
+  instanceIdentity(scope: Scope, id: string, language: Language = 'en'): InstanceIdentity | undefined {
     const node = this.instance(scope, id);
-    if (!node) return t(`items.${scope}.${id}.label`, language);
+    if (!node) return undefined;
     const peers = nodes(this.draft, scope).filter(instance => instance.type_id === node.type_id);
-    const name = instanceName(scope, node, language);
-    return peers.length > 1 ? `${name} (${peers.indexOf(node) + 1})` : name;
+    return { id, typeId: node.type_id, scope, name: instanceName(scope, node, language),
+      ordinal: peers.indexOf(node) + 1, count: peers.length, enabled: node.enabled };
   }
 
-  visible(scope: Scope): CatalogItem[] { return this.matches(scope).map(result => result.item); }
+  instanceLabel(scope: Scope, id: string, language: Language = 'en'): string {
+    const instance = this.instanceIdentity(scope, id, language);
+    if (!instance) return t(`items.${scope}.${id}.label`, language);
+    return instance.count > 1 ? `${instance.name} (${instance.ordinal})` : instance.name;
+  }
+
+  visible(scope: Scope): CatalogItem[] { return this.matchedList(scope).map(catalogRow); }
 
   listContext(scope: Scope): Readonly<ItemListContext> {
     if (this.picker?.scope === scope) return this.picker;
@@ -365,30 +458,70 @@ export class Editor {
     }
   }
 
-  matches(scope: Scope, onlyId?: string): {item: CatalogItem & {type_id?:string;custom_label?:string|null;ordinal?:number}; match: Match}[] {
-    const catalog = new Map(this.catalog(scope).map(item=>[item.id as string,item]));
+  private matchedList(scope: Scope): readonly ListMatch[] {
     const picker = this.picker?.scope === scope;
     const { category, search } = this.listContext(scope);
-    const order = picker ? [...catalog.keys()] : this.order[scope];
-    const candidates = onlyId === undefined ? order : order.filter(id => id === onlyId);
+    const order = picker ? [] : this.order[scope];
+    const definitions = this.catalog(scope);
+    const instances = picker ? [] : nodes(this.draft, scope);
+    const cached = listMatches.get(this);
+    const current = cached?.[scope];
+    // The Editor also exposes mutable drafts and list order. Compare only the values
+    // used by matching and ranking, so cursor moves can share the same result.
+    if (current && picker === current.picker && category === current.category && search === current.search &&
+        order.length === current.order.length && order.every((id, index) => id === current.order[index]) &&
+        definitions.length === current.definitions.length && definitions.every((item, index) => {
+          const previous = current.definitions[index]!;
+          return item === previous.item && item.id === previous.id && item.group === previous.group &&
+            item.label === previous.label && item.description === previous.description;
+        }) && instances.length === current.instances.length && instances.every((node, index) => {
+          const previous = current.instances[index]!;
+          return node.id === previous.id && node.type_id === previous.type_id && listLabel(node) === previous.label;
+        })) return current.matches;
+
+    const catalog = new Map(definitions.map(item => [item.id, item]));
+    const instanceIndex = new Map<string, { node: ListInstance; ordinal: number }>();
+    const typeCounts = new Map<string, number>();
+    const instanceValues = instances.map(node => ({ id: node.id, type_id: node.type_id, label: listLabel(node) }));
+    for (const node of instanceValues) {
+      const ordinal = (typeCounts.get(node.type_id) ?? 0) + 1;
+      typeCounts.set(node.type_id, ordinal);
+      if (!instanceIndex.has(node.id)) instanceIndex.set(node.id, { node, ordinal });
+    }
     const searching = normalize(search).characters.length > 0;
-    return candidates.flatMap(id=> {
-      const node = picker ? undefined : this.instance(scope,id);
-      const definition = catalog.get(node?.type_id ?? id);
-      if (!definition || (category !== 'all' && definition.group !== category)) return [];
-      const peers = node ? nodes(this.draft,scope).filter(i=>i.type_id===node.type_id) : [];
-      const item = {...definition,id,type_id:definition.id,custom_label:node?.options.label || (node?.type_id==='text'?node.text:null),ordinal:peers.length>1?peers.indexOf(node!)+1:undefined};
+    const matches: ListMatch[] = [];
+    for (const id of picker ? catalog.keys() : order) {
+      const instance = instanceIndex.get(id);
+      const definition = catalog.get(instance?.node.type_id ?? id);
+      if (!definition || (category !== 'all' && definition.group !== category)) continue;
+      const label = instance?.node.label ?? null;
       const match = searching
-        ? bestMatch(fields(definition,item.custom_label),search)
-        : {rank:5,positions:[],text:id,field:'id'};
-      return match ? [{item,match}] : [];
-    }).sort((a,b)=>a.match.rank-b.match.rank);
+        ? bestMatch(fields(definition, label), search)
+        : { rank: 5, positions: [], text: id, field: 'id' };
+      const ordinal = instance && typeCounts.get(instance.node.type_id)! > 1 ? instance.ordinal : undefined;
+      if (match) matches.push({ id, definition, label, ordinal, match });
+    }
+    if (searching) matches.sort((a, b) => a.match.rank - b.match.rank);
+    const next = {
+      picker, category, search, order: [...order], instances: instanceValues, matches,
+      definitions: definitions.map(item => ({ item, id: item.id, group: item.group, label: item.label, description: item.description })),
+    };
+    if (cached) cached[scope] = next;
+    else listMatches.set(this, { [scope]: next });
+    return matches;
+  }
+
+  matches(scope: Scope, onlyId?: string): { item: CatalogRow; match: Match }[] {
+    const matches = this.matchedList(scope);
+    return (onlyId === undefined ? matches : matches.filter(row => row.id === onlyId))
+      .map(row => ({ item: catalogRow(row), match: { ...row.match, positions: [...row.match.positions] } }));
   }
 
   openPicker(scope: Scope): void {
     if (this.picker) return;
     const { search, category, selected: anchor } = this.listContext(scope);
     const typeId = this.instance(scope, anchor)?.type_id;
+    this.pickerOpening++;
     this.picker = { scope, search, category, selected: '', anchor, changed: '', notice: null, instances: null };
     const visible = this.visible(scope);
     this.picker.selected = visible.find(item => item.id === typeId)?.id ?? visible[0]?.id ?? '';
@@ -535,9 +668,9 @@ export class Editor {
       this.search[scope] = value;
     }
     const { selected: id } = this.listContext(scope);
-    const matches = this.matches(scope), selected = matches.find(result => result.item.id === id);
+    const matches = this.matchedList(scope), selected = matches.find(result => result.id === id);
     if (!selected || selected.match.rank > matches[0]!.match.rank) {
-      this.selectItem(scope, matches[0]?.item.id ?? '');
+      this.selectItem(scope, matches[0]?.id ?? '');
     }
   }
 
@@ -611,19 +744,21 @@ export class Editor {
 
   retainProfileDraft(decision: ProfileTargetDecision): void {
     this.profileDecision = decision;
+    this.reviewedSaveRevision = null;
     this.structureProposal = null;
     this.changeReview = null;
     this.mutationGeneration++;
   }
 
   committed(current: ReadResult): void {
-    if (this.picker && configurationIdentity(this.baseline.configuration) !== configurationIdentity(current.configuration))
-      this.picker.instances = null;
+    const sameTarget = configurationIdentity(this.baseline.configuration) === configurationIdentity(current.configuration);
+    if (this.picker && !sameTarget) this.picker.instances = null;
     this.profileDecision = null;
+    this.reviewedSaveRevision = null;
     this.pendingSave=null;this.setSaveState('idle');
-    this.numericBefore = null; this.history = emptyHistory(); this.structureProposal = null; this.changeReview = null;
+    this.numericBefore = null; this.history = emptyHistory(); this.structureProposal = null; this.changeReview = null; this.iconPicker = null;
     this.baseline = { ...current, draft: copyDraft(current.draft) };
-    this.restoreDraft(current.draft); this.mutationGeneration++;
+    this.restoreDraft(current.draft, { preserveDetail: sameTarget }); this.mutationGeneration++;
     if (this.picker) this.picker.notice = null;
     this.cancelNumeric();
   }

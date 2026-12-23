@@ -6,6 +6,7 @@ import { processToken, processMatches } from '../processes.js';
 import { decodeUtf8 } from '../utf8.js';
 import { decode, isLosslessNumber, safeInteger } from '@fbincon/statusline-core/json';
 import type { LaunchSpec } from '@fbincon/statusline-core/integration/binding';
+import { isEditorOutcome, isConfirmedEditorSave, type EditorOutcome } from '@fbincon/statusline-core/terminal/editor-result';
 export const RESULT_ENV = 'CLAUDE_STATUSLINE_SLASH_RESULT', DEADLINE_ENV = 'CLAUDE_STATUSLINE_SLASH_DEADLINE_SECONDS';
 export const REQUEST_ENV = 'CLAUDE_STATUSLINE_EDITOR_REQUEST', NONCE_ENV = 'CLAUDE_STATUSLINE_EDITOR_NONCE';
 export const RESULT_LIMIT = 16 * 1024;
@@ -14,12 +15,10 @@ export const STARTUP_TIMEOUT_MS = 30_000;
 const EXIT_GRACE_MS = 15_000;
 export const LAUNCH_TIMEOUT = STARTUP_TIMEOUT_MS + DEADLINE_SECONDS * 1000 + EXIT_GRACE_MS;
 export const HOOK_TIMEOUT_SECONDS = (LAUNCH_TIMEOUT + EXIT_GRACE_MS) / 1000;
-export interface BridgeResult {
-    schema_version: 1;
-    outcome: 'updated' | 'already-current' | 'cancelled' | 'interrupted' | 'timed-out' | 'error';
-    exit_code: number;
-    message: string;
-}
+export type BridgeResult = EditorOutcome & (
+    { schema_version: 1; save_unconfirmed?: never } |
+    { schema_version: 2; save_unconfirmed: true }
+);
 export interface Request {
     schema_version: 1;
     nonce: string;
@@ -86,15 +85,24 @@ export function readPrivate(path: string, configDir: string): Buffer {
 }
 export function readResult(path: string, configDir: string): BridgeResult {
     const value = strict(readPrivate(path, configDir));
-    if (!object(value) || Object.keys(value).sort().join(',') !== 'exit_code,message,outcome,schema_version' || value.schema_version !== 1 || !['updated', 'already-current', 'cancelled', 'interrupted', 'timed-out', 'error'].includes(String(value.outcome)) || typeof value.exit_code !== 'number' || !Number.isInteger(value.exit_code) || value.exit_code < 0 || value.exit_code > 255 || typeof value.message !== 'string' || /[\x00-\x08\x0b-\x1f\x7f]/u.test(value.message))
+    if (!object(value) || !isEditorOutcome(value.outcome) ||
+        typeof value.exit_code !== 'number' || !Number.isInteger(value.exit_code) || value.exit_code < 0 || value.exit_code > 255 ||
+        typeof value.message !== 'string' || /[\x00-\x08\x0b-\x1f\x7f]/u.test(value.message))
         throw new Error('Invalid interactive editor result');
-    if (['updated', 'already-current', 'cancelled', 'timed-out'].includes(String(value.outcome)) && value.exit_code !== 0)
+    const keys = Object.keys(value).sort().join(',');
+    const confirmed = isConfirmedEditorSave(value.outcome);
+    const legacy = value.schema_version === 1 && keys === 'exit_code,message,outcome,schema_version';
+    const unconfirmed = value.schema_version === 2 && keys === 'exit_code,message,outcome,save_unconfirmed,schema_version' &&
+        value.save_unconfirmed === true && !confirmed;
+    if (!legacy && !unconfirmed)
+        throw new Error('Invalid interactive editor result');
+    if ((confirmed || value.outcome === 'cancelled' || value.outcome === 'timed-out') && value.exit_code !== 0)
         throw new Error('Successful result has an abnormal exit');
     return value as unknown as BridgeResult;
 }
-export function writeResult(path: string, configDir: string, outcome: Omit<BridgeResult, 'schema_version'>): void {
+export function writeResult(path: string, configDir: string, outcome: EditorOutcome): void {
     resultPath(configDir, path);
-    const body = json({ schema_version: 1, ...outcome });
+    const body = json({ schema_version: outcome.save_unconfirmed ? 2 : 1, ...outcome });
     if (Buffer.byteLength(body) > RESULT_LIMIT)
         throw new Error('Interactive result exceeds 16 KiB');
     atomicWrite(path, body);

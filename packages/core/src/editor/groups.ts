@@ -12,7 +12,7 @@ export function validGroups(value: unknown, nodes: readonly InstanceDraft[], lay
         !id(g.id) || ids.has(g.id) || !id(g.primary_id) || typeof g.link_visibility !== 'boolean' || typeof g.shared_powerline !== 'boolean' ||
         !Array.isArray(g.member_ids) || g.member_ids.length < 2 || !g.member_ids.every(id) || !g.member_ids.includes(g.primary_id)) return false;
     const primary = byId.get(g.primary_id);
-    if (!primary || ['text', 'spacer'].includes(primary.type_id)) return false;
+    if (!primary || !groupPrimary(primary)) return false;
     const memberIds = g.member_ids as string[];
     const start = nodes.findIndex(n => n.id === memberIds[0]);
     if (start < 0 || !g.member_ids.every((member, index) => nodes[start + index]?.id === member && !members.has(member) && byId.get(member)?.type_id !== 'spacer')) return false;
@@ -21,6 +21,26 @@ export function validGroups(value: unknown, nodes: readonly InstanceDraft[], lay
   });
 }
 export function groupScope(display: DisplayDraft, scope: Scope) { return scope === 'main' ? display : display.subagents; }
+
+/** Consecutive available runs share the same boundaries as the persisted group validator. */
+export function groupMemberRuns(display: DisplayDraft, scope: Scope, editing: string | null): InstanceDraft[][] {
+  const { instances, groups } = groupScope(display, scope);
+  const used = new Set(groups.filter(group => group.id !== editing).flatMap(group => group.member_ids));
+  const rows = scope === 'main' && display.layout.mode === 'explicit'
+    ? new Map(display.layout.rows.flatMap((row, index) => row.map(id => [id, index] as const))) : null;
+  const runs: InstanceDraft[][] = [];
+  let current: InstanceDraft[] | undefined;
+  for (const node of instances) {
+    if (node.type_id === 'spacer' || used.has(node.id)) { current = undefined; continue; }
+    if (!current || (rows && rows.get(current[0]!.id) !== rows.get(node.id))) { current = []; runs.push(current); }
+    current.push(node);
+  }
+  return runs.filter(run => run.length >= 2 && run.some(groupPrimary));
+}
+
+export function groupPrimary(node: InstanceDraft): boolean {
+  return node.type_id !== 'text' && node.type_id !== 'spacer';
+}
 /** Deletion dissolves a primary's group; ordering never silently removes a group. */
 export function reconcileGroups(groups: readonly GroupDraft[], nodes: readonly InstanceDraft[]): GroupDraft[] {
   const ids = new Set(nodes.map(n => n.id));

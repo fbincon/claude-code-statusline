@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { SourceContext, SourceDefinition, SourceInspection, SourceJob } from '@fbincon/statusline-core/contracts/ui';
+import type { SourceContext, SourceDefinition, SourceInspection, SourceJob, SourcesResult } from '@fbincon/statusline-core/contracts/ui';
+import { BackendError } from '@fbincon/statusline-core/editor/backend';
 import { Editor } from '@fbincon/statusline-core/editor/draft';
 import { newInstance } from '@fbincon/statusline-core/editor/instances';
-import { openSources, sourcesControls, sourcesKey, sourcesView } from '@fbincon/statusline-core/editor/source-manager';
+import { openSources, performSourceAction, sourcesControls, sourcesKey, sourcesView, type SourceBackend } from '@fbincon/statusline-core/editor/source-manager';
 import { sourceObservationLines } from '@fbincon/statusline-core/editor/source-summary';
-import { t } from '@fbincon/statusline-core/i18n/messages';
+import { t, text } from '@fbincon/statusline-core/i18n/messages';
 import { fixture } from './fixtures.js';
 
 const context: SourceContext = { project: '/project', session: null, agent: null, branch: null, head: null };
@@ -81,6 +82,157 @@ test('duplicate source IDs and the real type or scope restriction are readable o
             m.selected = source.id;
             assert.equal(sourcesControls(editor).enter, 'sources.bind');
         }
+    }
+});
+
+test('binding choices keep the old source, candidate, scope and enabled state visible at narrow widths', () => {
+    const state = fixture(), editor = state.editor;
+    const oldName = 'Long resource name matching the beginning of the other resource';
+    const prior = { ...source, name: oldName }, next = { ...prior, id: 'source-b', enabled: false };
+    const first = newInstance('external-value', editor.draft.display.instances);
+    first.options.label = 'Long component name with original instance';
+    first.source = { binding: 'link-a', hint: oldName };
+    editor.draft.display.instances.push(first);
+    const second = newInstance('external-value', editor.draft.display.instances);
+    second.options.label = 'Long component name with duplicate instance';
+    second.enabled = false;
+    editor.draft.display.instances.push(second);
+    openSources(editor);
+    const m = editor.sources!;
+    Object.assign(m, { page: 'bind', library: { ...registry, sources: [prior, next], bindings: [{ id: 'link-a', source_id: prior.id }] },
+        selected: next.id, context, effect: null });
+    const screen = () => sourcesView(editor, 'en', 30, 8);
+    const firstFrame = screen();
+    assert.match(firstFrame.find(row => row.selected)!.text, /on · Main · .+ \(1\)/u);
+    assert(firstFrame.some(row => /^From .+ \(1\)$/u.test(row.text)));
+    assert(firstFrame.some(row => /^To .+ \(2\)$/u.test(row.text)));
+    sourcesKey(editor, { key: 'tab' }, 'en', 30, 8);
+    assert.equal(sourcesControls(editor).enter, null);
+    const allDetails = screen().map(row => row.text).join(' ');
+    let seen = allDetails;
+    for (let i = 0; i < 8; i++) {
+        sourcesKey(editor, { key: 'pagedown' }, 'en', 30, 8);
+        seen += ' ' + screen().map(row => row.text).join(' ');
+    }
+    assert(seen.includes('[source-a]') && seen.includes('[source-b]'));
+    assert(seen.includes('original instance'));
+    sourcesKey(editor, { key: 'g', ctrl: true }, 'en', 30, 8);
+    sourcesKey(editor, { key: 'down' }, 'en', 30, 8);
+    assert.match(screen().find(row => row.selected)!.text, /off · Main · .+ \(2\)/u);
+    assert(screen().some(row => row.text === t('sources.binding_from', 'en', { source: t('sources.binding_none', 'en') })));
+    assert.equal(m.effect, null);
+    assert.equal(editor.history.undo.length, 0);
+});
+
+test('source conflict review retains entered fields and requires separate save against the read revision', async () => {
+    const { editor } = fixture();
+    editor.shortcuts.snapshot.bindings = { 'save-source': 'Ctrl+B', 'reload-sources': 'J' };
+    const latest: SourcesResult = { ...registry, revision: 'latest', sources: [{ ...source, name: 'Saved name', revision: 'r2',
+        settings: { ...source.settings, path: '/new-disk.json', unit: 'ms' } }] };
+    const requests: { operation: string; payload: unknown }[] = [];
+    let failRead = true;
+    const backend: SourceBackend = { request(operation, payload) {
+        requests.push({ operation, payload });
+        if (operation === 'sources_apply' && (payload as { expected_revision: string }).expected_revision === registry.revision)
+            throw new BackendError('conflict', text('sources.error.conflict'));
+        if (operation === 'sources_read' && failRead) throw new BackendError('read_failed', text('sources.failed'));
+        return latest as never;
+    } };
+    openSources(editor);
+    const m = editor.sources!;
+    Object.assign(m, { library: registry, context, selected: source.id, action: 'edit', page: 'actions', effect: null });
+    const key = async (key: string, ctrl = false) => {
+        if (sourcesKey(editor, { key, ctrl }, 'en', 32, 8) === 'sources') await performSourceAction(editor, backend);
+    };
+    const draftBefore = JSON.stringify(editor.draft);
+    await key('return');
+    await key('u', true);
+    sourcesKey(editor, { key: '/entered.json', paste: true });
+    await key('b', true);
+    assert.equal(m.page, 'form-conflict');
+    assert.equal(m.fields[1]!.input.value, '/entered.json');
+    assert.equal(sourcesControls(editor).reload, 'form');
+    assert.equal(sourcesControls(editor).enter, null);
+    await key('b', true);
+    await key('r');
+    assert.deepEqual(requests.map(row => row.operation), ['sources_apply']);
+
+    await key('j');
+    assert.equal(m.message?.key, 'sources.failed');
+    assert.equal(m.fields[1]!.input.value, '/entered.json');
+    failRead = false;
+    await key('j');
+    assert.equal(m.library?.revision, registry.revision);
+    const review = m.formConflict?.reviewed;
+    assert(review?.changed && review.disables);
+    assert.deepEqual(review.changes.find(change => change.key === 'path'), { key: 'path', saved: '/new-disk.json', entered: '/entered.json' });
+    assert.equal(sourcesControls(editor).enter, 'sources.form_continue');
+    await key('g', true);
+    assert.equal(sourcesControls(editor).enter, 'sources.form_keep');
+    await key('down');
+    assert.equal(sourcesControls(editor).enter, 'sources.form_discard');
+    await key('up');
+    await key('return');
+    assert.equal(sourcesControls(editor).enter, 'sources.form_continue');
+    await key('return');
+    assert.equal(m.page, 'form');
+    assert.equal(m.library?.revision, latest.revision);
+    assert.equal(m.fields[1]!.input.value, '/entered.json');
+    assert.equal(m.fields.find(field => field.key === 'unit')?.input.value, 'ms');
+    assert.equal(m.fields.find(field => field.key === 'name')?.input.value, 'Saved name');
+    assert.deepEqual(requests.map(row => row.operation), ['sources_apply', 'sources_read', 'sources_read']);
+    await key('b', true);
+    assert.deepEqual(requests.at(-1), { operation: 'sources_apply', payload: { action: 'edit', id: source.id, expected_revision: latest.revision,
+        source: { name: 'Saved name', kind: source.kind, scope: source.scope, ttl_seconds: source.ttl_seconds,
+            settings: { ...source.settings, path: '/entered.json', unit: 'ms' } } } });
+    assert.equal(JSON.stringify(editor.draft), draftBefore);
+});
+
+test('source conflict blocks edits for a removed definition and retains inputs for a new duplicate ID', async () => {
+    for (const editing of [true, false]) {
+        const { editor } = fixture();
+        openSources(editor);
+        const m = editor.sources!;
+        const initial = { ...registry, sources: editing ? [source] : [] };
+        const requests: string[] = [];
+        Object.assign(m, { library: initial, context, selected: editing ? source.id : null, action: 'edit',
+            page: editing ? 'actions' : 'kind', effect: null });
+        const backend: SourceBackend = { request(operation) {
+            requests.push(operation);
+            if (operation === 'sources_apply') throw new BackendError('conflict', text('sources.error.conflict'));
+            return { ...initial, sources: editing ? [] : [source], revision: 'fresh' } as never;
+        } };
+        const send = async (key: Parameters<typeof sourcesKey>[1]) => {
+            if (sourcesKey(editor, key, 'en', 32, 8) === 'sources') await performSourceAction(editor, backend);
+        };
+        await send({ key: 'return' });
+        if (!editing) {
+            await send({ key: source.id, paste: true });
+            await send({ key: 'tab' });
+        }
+        await send({ key: 'u', ctrl: true });
+        await send({ key: '/entered.json', paste: true });
+        await send({ key: 's', ctrl: true });
+        await send({ key: 'r' });
+        assert.equal(m.fields[1]!.input.value, '/entered.json');
+        assert.equal(m.formConflict?.reviewed?.duplicate, !editing);
+        if (editing) {
+            assert.equal(sourcesControls(editor).enter, null);
+            await send({ key: 'return' });
+            assert.equal(m.page, 'form-conflict');
+            await send({ key: 'g', ctrl: true });
+            await send({ key: 'down' });
+            await send({ key: 'return' });
+            assert.equal(m.page, 'list');
+            assert.equal(m.fields.length, 0);
+        } else {
+            await send({ key: 'return' });
+            assert.equal(m.page, 'form');
+            assert.equal(m.cursor, 0);
+            assert.equal(m.message?.key, 'sources.error.duplicate_id');
+            assert.equal(m.fields[1]!.input.value, '/entered.json');
+        }
+        assert.deepEqual(requests, ['sources_apply', 'sources_read']);
     }
 });
 

@@ -1,7 +1,7 @@
 import { openReuse, performReuse, reuseKey, reuseView } from '../src/editor/reuse-manager.js';
 import { BackendError } from '../src/editor/backend.js';
 import { LANGUAGES } from '../src/i18n/registry.js';
-import { t } from '../src/i18n/messages.js';
+import { messageOrigin, t, text } from '../src/i18n/messages.js';
 import { textInput } from '../src/editor/text-input.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,14 +11,13 @@ import { repairStructure } from '../src/editor/structure.js';
 import { reuseDraft } from '../src/editor/reuse.js';
 import { compatibleSource } from '../src/editor/source-compatibility.js';
 import { draftBindings } from '../src/editor/source-manager.js';
-import { changesView, openChanges, performChanges, changesKey } from '../src/editor/change-review.js';
+import { changesView, openChanges, openSaveConflict, performChanges, changesKey, reviewedSaveNotice } from '../src/editor/change-review.js';
 import { defaultDisplay, defaultItem } from '../src/config/display.js';
 import { DEFAULT_HOST, validateDraft } from '../src/config/draft.js';
 import { nodes } from '../src/editor/instances.js';
-import { pickerInstanceSelection } from '../src/editor/navigation.js';
+import { listSelection } from '../src/editor/navigation.js';
 import { ITEMS } from '../src/config/catalog.js';
-import { text } from '../src/i18n/messages.js';
-import type { ConfigTarget, DescribeResult, Draft, ReadResult, ResolvedConfiguration, Operation, ResultFor, SourceDefinition } from '../src/contracts/ui.js';
+import type { ConfigTarget, DescribeResult, Draft, ReadResult, ResolvedConfiguration, Operation, ProfilesResult, ResultFor, SourceDefinition } from '../src/contracts/ui.js';
 
 const draft = (): Draft => ({ display:defaultDisplay(),host:{...DEFAULT_HOST} });
 const read = (d=draft(), revision='0'.repeat(64)):ReadResult => ({draft:d,revision,installed:true,installation:{},backend_version:'test',capabilities:{} as ReadResult['capabilities']});
@@ -39,6 +38,56 @@ test('history groups edits, preserves immutable snapshots and bindings, forks re
   const before=copyDraft(e.draft),steps=e.history.undo.length;e.beginSave();assert.equal(e.undo(),false);assert.equal(e.commitDraft(initial),false);e.saveFailed('io_error');assert.equal(e.undo(),false);assert.equal(e.history.undo.length,steps);
   assert.equal(e.reconcileSave(read(before,'1'.repeat(64))),'saved');assert.equal(e.history.undo.length,0);
 });
+
+test('undoing the addition of the inspected component returns to a valid filtered list', () => {
+  const e = editor(), candidate = copyDraft(e.draft);
+  const added = { ...structuredClone(candidate.display.instances[0]!), id: 'recent-copy' };
+  added.options.label = 'Focus Only ZQY';
+  candidate.display.instances.push(added);
+  assert(e.commitDraft(candidate));
+  e.filter('main', 'Focus Only ZQY');
+  assert.equal(e.selected.main, added.id);
+  e.detail = { scope: 'main', id: added.id };
+  e.setting = 'item:label';
+
+  assert(e.undo());
+  assert.equal(e.detail, null);
+  assert.deepEqual(e.listContext('main'), { search: 'Focus Only ZQY', category: 'all', selected: '' });
+  assert.equal(e.visible('main').length, 0);
+  assert(e.undo(true));
+  assert.equal(e.detail, null);
+  assert.equal(e.selected.main, added.id);
+});
+
+test('a confirmed save keeps the detail of the same instance on the same target', () => {
+  const e = editor(), original = e.draft.display.instances[0]!;
+  const configuration: ResolvedConfiguration = { target: { kind: 'profile', id: 'named' }, profile_id: 'named',
+    profile_name: 'Named', project_root: null, reason: 'profile', shared_projects: [] };
+  e.baseline.configuration = configuration;
+  const detail = { scope: 'main', id: original.id } as const;
+  e.detail = detail;
+  e.setting = 'item:label';
+  const saved = copyDraft(e.draft);
+  saved.display.instances[0]!.options.label = 'Custom label';
+  assert(e.commitDraft(saved));
+  assert.equal(e.history.undo.length, 1);
+  e.beginSave();
+  e.committed({ ...read(saved, '1'.repeat(64)), configuration });
+  assert.equal(e.history.undo.length, 0);
+  assert.equal(e.modified, false);
+  assert.deepEqual(e.detail, detail);
+  assert.equal(e.setting, 'item:label');
+
+  const replaced = copyDraft(saved);
+  replaced.display.instances[0]!.type_id = 'thinking';
+  e.committed({ ...read(replaced, '2'.repeat(64)), configuration });
+  assert.equal(e.detail, null);
+
+  e.detail = detail;
+  e.committed(read(replaced, '3'.repeat(64)));
+  assert.equal(e.detail, null);
+});
+
 test('definitive save conflicts retain scoped drafts and history without requiring reconciliation',()=>{
   const targets: (ConfigTarget | undefined)[] = [undefined,{kind:'user'},{kind:'profile',id:'shared'},{kind:'project',path:'/project'}];
   for (const code of ['configuration_conflict','profile_conflict']) for (const target of targets) {
@@ -106,7 +155,8 @@ test('lost receipt retains the editable draft when a write is absent, reordered,
   }
 });
 test('save readback keeps a project draft when the matching content came from another target', () => {
-  const configuration: ResolvedConfiguration = { target: { kind: 'project', path: '/project/sub' }, profile_id: 'current',
+  const projectPath = '/project/sub';
+  const configuration: ResolvedConfiguration = { target: { kind: 'project', path: projectPath }, profile_id: 'current',
     profile_name: 'Current scheme', project_root: '/project', reason: 'profile', shared_projects: ['/project'] };
   const cases: Partial<ResolvedConfiguration>[] = [
     { profile_id: 'other', profile_name: 'Other scheme' },
@@ -122,12 +172,22 @@ test('save readback keeps a project draft when the matching content came from an
     const before = JSON.stringify(e.baseline), history = JSON.stringify(e.history);
     const submitted = e.beginSave();
     e.saveFailed('io_error');
-    assert.equal(e.reconcileSave({ ...read(submitted.draft, '1'.repeat(64)), configuration: { ...configuration, ...changed } }), 'target_changed');
+    const current = { ...read(submitted.draft, '1'.repeat(64)), configuration: { ...configuration, ...changed } };
+    assert.equal(e.reconcileSave(current), 'target_changed');
     assert.equal(e.saveState, 'idle');
     assert.equal(e.pendingSave, null);
     assert.equal(JSON.stringify(e.baseline), before);
     assert.equal(JSON.stringify(e.history), history);
     assert.deepEqual(e.draft, next);
+    const decision = e.profileDecision;
+    assert(decision?.kind === 'project-changed');
+    assert.equal(decision.name, configuration.profile_name);
+    assert.equal(decision.profileId, configuration.profile_id);
+    assert.equal(decision.path, projectPath);
+    assert.deepEqual(decision.observed, changed.target ? null : current);
+    assert.deepEqual(decision.receipt, text('profiles.original_save_unverified', { name: configuration.profile_name }));
+    assert.deepEqual(e.saveReadbackMessage('target_changed'), text('editor.readback_project_changed'));
+    assert.throws(() => e.beginSave(), error => error instanceof BackendError && error.code === 'profile_target_required');
   }
   const e = editor();
   e.baseline.configuration = configuration;
@@ -203,6 +263,53 @@ test('catalog adds after a group in activation order and restores the configured
   assert.deepEqual(e.order.main, ['a', 'b', duration, 'c', 'd']);
   assert(e.undo(true));
   assert.deepEqual(e.order.main, ['a', 'b', duration, literal, 'c', 'd']);
+});
+
+test('catalog history restores insertion and return positions through redo and a new branch', () => {
+  const e = editor(grouped());
+  e.openPicker('main');
+  const picker = e.picker!;
+  const add = (type: string) => {
+    e.filter('main', type);
+    assert.equal(e.pickerAction('main'), 'add');
+    e.activatePicker('main');
+    return e.typeStates('main').get(type)!.firstId;
+  };
+  const duration = add('session-duration');
+  const effort = add('effort');
+  assert.deepEqual(e.order.main, ['a', 'b', duration, effort, 'c', 'd']);
+  assert(e.undo());
+  assert.equal(e.picker, picker);
+  assert.deepEqual([picker.anchor, picker.changed, picker.search, picker.selected], [duration, duration, 'effort', 'effort']);
+  assert.equal(picker.notice, null);
+  assert.equal(e.pickerAction('main'), 'add');
+  assert(e.undo(true));
+  assert.deepEqual([picker.anchor, picker.changed], [effort, effort]);
+  assert.equal(e.pickerAction('main'), 'disable');
+  assert(e.undo());
+  const literal = add('text');
+  const order = ['a', 'b', duration, literal, 'c', 'd'];
+  assert.deepEqual(e.order.main, order);
+  assert.deepEqual(e.draft.display.layout.rows, [['a', 'b', duration, literal], ['c', 'd']]);
+  assert.equal(e.history.redo.length, 0);
+  assert.equal(e.undo(true), false);
+  assert.equal(picker.notice, null);
+  assert.equal(e.compositionError.key, 'history.no_redo');
+  assert(e.undo());
+  assert(e.undo());
+  assert.equal(picker.anchor, 'a');
+  assert(e.undo(true));
+  assert(e.undo(true));
+  assert.deepEqual(e.order.main, order);
+  assert.equal(picker.anchor, literal);
+  e.closePicker();
+  assert.equal(e.selected.main, literal);
+
+  e.selectItem('main', 'c');
+  e.openPicker('main');
+  assert(e.undo());
+  assert.equal(e.picker?.anchor, 'c');
+  assert.equal(e.picker?.changed, '');
 });
 
 test('catalog adds an unconfigured type and toggles the same instance without duplicating it', () => {
@@ -327,6 +434,15 @@ test('catalog requires explicit instance selection when a type has multiple copi
     assert.equal(instanceSelection()?.selectedId, 'saved-second');
     assert.deepEqual(e.typeStates(scope).get('effort'), { count: 2, enabled: true, enabledCount: 1, firstId: 'saved-label' });
     assert.equal(e.pickerAction(scope), 'disable');
+    assert(e.undo());
+    assert.deepEqual(e.draft, opening);
+    assert.equal(instanceSelection()?.selectedId, 'saved-second');
+    assert.equal(e.pickerAction(scope), 'enable');
+    const currentNotice = () => e.picker?.notice;
+    assert.equal(currentNotice(), null);
+    assert(e.undo(true));
+    assert.deepEqual(e.draft, expected);
+    assert.equal(instanceSelection()?.selectedId, 'saved-second');
     e.activatePicker(scope);
     assert.deepEqual(e.draft, opening);
     assert.equal(e.picker?.notice?.key, 'composition.picker_disabled');
@@ -346,17 +462,38 @@ test('catalog requires explicit instance selection when a type has multiple copi
   }
 });
 
+test('catalog history returns from an instance list when undo removes a copy', () => {
+  const e = editor();
+  const original = e.selected.main;
+  const typeId = e.instance('main', original)!.type_id;
+  assert(e.instanceAction('main', 'copy'));
+  const copy = e.selected.main;
+  e.openPicker('main');
+  e.filter('main', typeId);
+  e.activatePicker('main');
+  e.selectPickerInstance('main', copy);
+  assert(e.undo());
+  assert.equal(e.picker?.instances, null);
+  assert.equal(e.picker?.selected, typeId);
+  assert.equal(e.picker?.anchor, original);
+  assert.equal(e.pickerAction('main'), 'disable');
+  assert(e.undo(true));
+  assert.equal(e.picker?.anchor, copy);
+  assert.equal(e.picker?.instances, null);
+  assert.equal(e.pickerAction('main'), 'choose-instance');
+});
+
 test('catalog instance navigation selects a row explicitly and pages by the visible capacity', () => {
   const ids = ['a', 'b', 'c', 'd', 'e'];
   for (const key of ['up', 'down', 'home', 'pageup', 'pagedown'])
-    assert.equal(pickerInstanceSelection(ids, '', 2, key), 'a');
-  assert.equal(pickerInstanceSelection(ids, '', 2, 'end'), 'e');
-  assert.equal(pickerInstanceSelection(ids, '', 2, 'return'), '');
-  assert.equal(pickerInstanceSelection(ids, 'b', 2, 'pagedown'), 'd');
-  assert.equal(pickerInstanceSelection(ids, 'd', 2, 'pageup'), 'b');
-  assert.equal(pickerInstanceSelection(ids, 'd', 2, 'down'), 'e');
-  assert.equal(pickerInstanceSelection(ids, 'e', 2, 'down'), 'e');
-  assert.equal(pickerInstanceSelection([], '', 2, 'pagedown'), '');
+    assert.equal(listSelection(ids, '', 2, key), 'a');
+  assert.equal(listSelection(ids, '', 2, 'end'), 'e');
+  assert.equal(listSelection(ids, '', 2, 'return'), '');
+  assert.equal(listSelection(ids, 'b', 2, 'pagedown'), 'd');
+  assert.equal(listSelection(ids, 'd', 2, 'pageup'), 'b');
+  assert.equal(listSelection(ids, 'd', 2, 'down'), 'e');
+  assert.equal(listSelection(ids, 'e', 2, 'down'), 'e');
+  assert.equal(listSelection([], '', 2, 'pagedown'), '');
 });
 
 test('a catalog spacer refusal or cancelled repair preserves the draft and the insertion anchor', () => {
@@ -429,6 +566,135 @@ test('conflict review preserves draft, exports it and rejects changed targets or
   changesKey(e,{key:'k'},'en',80,18);assert.equal(e.baseline.revision,current.revision);assert.deepEqual(e.draft,d);assert.equal(e.history.undo.length,1);
   openChanges(e);e.changeReview!.current={...current,installation:{main:{state:'foreign'}}};changesKey(e,{key:'k'},'en',80,18);assert(e.changeReview);assert.equal(e.baseline.revision,current.revision);
   changesKey(e,{key:'l'},'en',80,18);assert(e.changeReview!.confirm);changesKey(e,{key:'escape'},'en',80,18);assert.deepEqual(e.draft,d);
+});
+
+test('a narrow history comparison keeps its direction and active actions while showing the overwrite', async () => {
+  for (const language of ['en', 'zh-CN'] as const) {
+    const e = editor();
+    const current = read(copyDraft(e.draft), '2'.repeat(64));
+    current.draft.host.padding = 7;
+    e.shortcuts.snapshot.bindings = { 'compare-saved': 'B' };
+    e.toggle('main', e.selected.main);
+    const draftBefore = copyDraft(e.draft);
+    let reads = 0;
+    const backend = { request<O extends Operation>(operation: O): ResultFor<O> {
+      assert.equal(operation, 'read');
+      reads++;
+      return current as ResultFor<O>;
+    } };
+    const press = (key: string, ctrl = false) => changesKey(e, { key, ctrl }, language, 32, 7);
+    const visible = () => changesView(e, language, 32, 7).map(row => row.text).join('\n');
+    openSaveConflict(e);
+    await performChanges(e, backend);
+    assert.equal(reads, 1);
+    assert(visible().includes(t('history.comparison.1', language)));
+    assert(visible().includes(t('history.action', language, { key: 'B', label: t('history.compare', language) })));
+    assert(visible().includes(t('history.action', language, { key: 'K', label: t('history.adopt', language) })));
+    press('l');
+    assert(e.changeReview!.confirm);
+    press('g', true);
+    assert(!e.changeReview!.confirm);
+    assert.equal(press('b'), 'changes');
+    await performChanges(e, backend);
+    assert.equal(reads, 2);
+    press('tab');
+    press('down');
+    press('return');
+    const details = [visible()];
+    for (let step = 0; step < 8; step++) {
+      press('pagedown');
+      const text = visible();
+      assert(text.includes(t('history.comparison.2', language)));
+      details.push(text);
+    }
+    assert(details.join('\n').includes(t('review.before', language, { value: '7' })));
+    assert(details.join('\n').includes(t('review.after', language, { value: '0' })));
+    assert.equal(press('k'), 'adopted');
+    assert.equal(reads, 2);
+    assert.equal(e.baseline.revision, current.revision);
+    assert.equal(e.history.undo.length, 1);
+    assert.deepEqual(e.draft, draftBefore);
+    assert.equal(reviewedSaveNotice(e, language), t('history.adopted_pending', language));
+    openChanges(e);
+    assert(visible().includes(t('history.comparison.2', language)));
+    assert.equal(e.beginSave().revision, current.revision);
+    assert.equal(reviewedSaveNotice(e, language), '');
+  }
+});
+
+test('equivalent display cannot adopt a changed project target or clear an unknown write', async () => {
+  const target = { kind: 'project', path: '/work/project' } as const;
+  const configuration = { target, profile_id: 'a', profile_name: 'Scheme A', project_root: '/work', reason: 'profile', shared_projects: ['/work'] } as const;
+  for (const unknown of [false, true]) {
+    const e = editor();
+    e.baseline.configuration = { ...configuration, shared_projects: ['/work'] };
+    e.toggle('main', e.selected.main);
+    const initial = copyDraft(e.draft);
+    const current = { ...e.baseline, revision: '1'.repeat(64), configuration: { ...e.baseline.configuration, profile_id: 'b', profile_name: 'Scheme B' } };
+    if (unknown) { e.beginSave(); e.saveFailed('io_error'); }
+    openSaveConflict(e);
+    await performChanges(e, { request<O extends Operation>(operation: O): ResultFor<O> {
+      assert.equal(operation, 'read');
+      return current as ResultFor<O>;
+    } });
+    for (const language of ['en', 'zh-CN'] as const) {
+      assert.equal(messageOrigin('history.values_equal', language), language);
+      const screen = () => changesView(e, language, 32, 7).map(row => row.text).join('\n');
+      const compared = screen();
+      assert(compared.includes(t('history.comparison.1', language)));
+      assert(compared.includes(t('history.values_equal', language)));
+      assert(!compared.includes(t('review.empty', language)));
+      assert(!compared.includes(t('history.action', language, { key: 'K', label: t('history.adopt', language) })));
+      changesKey(e, { key: 'tab' }, language, 32, 7);
+      assert(screen().includes(t('history.comparison.2', language)));
+      assert(!screen().includes(t('history.values_equal', language)));
+      changesKey(e, { key: 'tab' }, language, 32, 7);
+      changesKey(e, { key: 'tab' }, language, 32, 7);
+    }
+    assert.equal(changesKey(e, { key: 'k' }, 'en', 32, 7), null);
+    assert.deepEqual(e.draft, initial);
+    assert.equal(e.baseline.configuration?.profile_id, 'a');
+    assert.equal(changesKey(e, { key: 'q' }, 'en', 32, 7), unknown ? null : 'target-changed');
+    if (unknown) { assert.equal(e.saveState, 'unknown'); assert(e.pendingSave); }
+    else {
+      assert.equal(e.profileDecision?.kind, 'project-changed');
+      assert.throws(() => e.beginSave(), BackendError);
+    }
+  }
+});
+
+test('adopting an already matching draft requires no save and preserves history', async () => {
+  const e = editor();
+  e.toggle('main', e.selected.main);
+  const current = read(copyDraft(e.draft), '1'.repeat(64));
+  openSaveConflict(e);
+  await performChanges(e, { request<O extends Operation>(operation: O): ResultFor<O> {
+    assert.equal(operation, 'read');
+    return current as ResultFor<O>;
+  } });
+  assert.equal(changesKey(e, { key: 'k' }, 'en', 64, 12), 'adopted');
+  assert.equal(reviewedSaveNotice(e, 'en'), t('history.adopted_equal', 'en'));
+  assert.equal(e.baseline.revision, current.revision);
+  assert.equal(e.history.undo.length, 1);
+  assert.equal(e.modified, false);
+});
+
+test('a display reload finding a new project target retains the original draft', async () => {
+  const e = editor(), target = { kind: 'project', path: '/work' } as const;
+  e.baseline.configuration = { target, profile_id: 'a', profile_name: 'Scheme A', project_root: '/work', reason: 'profile', shared_projects: ['/work'] };
+  e.toggle('main', e.selected.main);
+  const draftBefore = copyDraft(e.draft);
+  const current = { ...e.baseline, revision: '1'.repeat(64), configuration: { ...e.baseline.configuration, profile_id: 'b', profile_name: 'Scheme B' } };
+  openChanges(e);
+  assert.equal(changesKey(e, { key: 'l' }, 'en', 64, 12), null);
+  assert.equal(changesKey(e, { key: 'return' }, 'en', 64, 12), 'changes');
+  assert.equal(await performChanges(e, { request<O extends Operation>(operation: O, payload?: unknown): ResultFor<O> {
+    assert.equal(operation, 'read');
+    assert.deepEqual(payload, { target });
+    return current as ResultFor<O>;
+  } }), 'target-changed');
+  assert.equal(e.profileDecision?.kind, 'project-changed');
+  assert.deepEqual(e.draft, draftBefore);
 });
 test('rebinding filters source type and scope without enabling sources',()=>{
   const node={id:'x',type_id:'github-ci',enabled:true,text:null,options:defaultItem()};const source={kind:'github',scope:{project:'/p',session:null,agent:null},enabled:false} as SourceDefinition;
@@ -517,4 +783,47 @@ test('narrow group review pages retain visible policy decisions, mappings and se
   assert(reuseView(e,'en',32,4).some(row=>row.text.includes('Expand dependencies')));
   reuseKey(e,{key:'down'},'en',32,4);assert(reuseView(e,'en',32,4).some(row=>row.text.startsWith(t('values.off','en')+':')));
   reuseKey(e,{key:'end'},'en',32,4);assert(reuseView(e,'en',32,4).some(row=>row.text.includes('alignments:')));
+});
+
+test('self reuse retains the existing draft and gives the actual return and save sequence only when pending', () => {
+  for (const language of ['en', 'zh-CN'] as const) for (const dirty of [false, true]) {
+    const e = editor();
+    if (dirty) {
+      const change = copyDraft(e.draft); change.host.padding = 7;
+      e.commitDraft(change);
+    }
+    const before = copyDraft(e.draft), generation = e.mutationGeneration;
+    e.shortcuts.snapshot.bindings = { 'close-reuse': 'J', save: 'Z' };
+    openReuse(e, 'style');
+    const send = (key: string) => reuseKey(e, { key }, language, 64, 10);
+    for (const key of ['return', 'down', 'return', 'end', 'return']) send(key);
+    assert.equal(e.reuse!.result!.changes.length, 0);
+    send('a');
+    const text = reuseView(e, language, 64, 10, 'Z').map(row => row.text).join('\n');
+    assert(text.includes(t(dirty ? 'reuse.same_pending' : 'reuse.same', language)));
+    assert.equal(text.includes(t('reuse.return_save', language, { close: 'J', save: 'Z', page: t('native.tabs.main', language) })), dirty);
+    assert.equal(e.mutationGeneration, generation);
+    assert.equal(e.modified, dirty);
+    assert.deepEqual(e.draft, before);
+    send('z'); assert.equal(e.reuse?.page, 'complete');
+    send('j'); assert.equal(e.reuse, null);
+  }
+});
+
+test('empty reuse libraries and groups show a return or scope action without a false review choice', async () => {
+  const e = editor();
+  openReuse(e, 'groups');
+  const send = (key: string) => reuseKey(e, { key }, 'en', 64, 12);
+  send('end'); assert.equal(send('return'), 'reuse');
+  const library: ProfilesResult = { version: 1, profiles: [], bindings: [], revision: '1'.repeat(64) };
+  await performReuse(e, { request<O extends Operation>(operation: O): ResultFor<O> {
+    assert.equal(operation, 'profiles_read'); return library as ResultFor<O>;
+  } });
+  assert(reuseView(e, 'en', 64, 12).some(row => row.text === t('reuse.empty_library', 'en')));
+  send('return'); assert.equal(e.reuse!.page, 'profiles');
+  send('backspace'); send('return');
+  const choices = reuseView(e, 'en', 64, 12).map(row => row.text);
+  assert(choices.includes(t('reuse.empty_groups', 'en')));
+  assert(!choices.some(line => line.includes(t('reuse.review', 'en'))));
+  send('return'); assert.equal(e.reuse!.scope, 'subagent');
 });

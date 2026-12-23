@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { defaultDisplay } from '@fbincon/statusline-core/config/display';
+import { defaultDisplay, SCHEMA_VERSION, storageDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { DEFAULT_HOST } from '@fbincon/statusline-core/config/draft';
 import { clone, ConfigError } from '@fbincon/statusline-core/config/validation';
 import { PROTOCOL_VERSION, EDITOR_SHORTCUTS_FILENAME, type Draft, type EditorShortcutsResult } from '@fbincon/statusline-core/contracts/ui';
@@ -18,11 +18,12 @@ import { readPreferences, setLanguage } from '../src/config/preferences.js';
 import { configCommand, itemListing, parseSlashArguments } from '../src/config/commands.js';
 import { selection, setOption } from '../src/config/operations.js';
 import { importFile, exportFile } from '../src/config/transfer.js';
-import { doctor } from '../src/integration/doctor.js';
+import { doctor, schemaDiagnostic } from '../src/integration/doctor.js';
 import { installContext } from '../src/integration/install.js';
 type Reply = {
     result: {
         draft: Draft;
+        schema_version: EditorShortcutsResult['schema_version'];
         revision: string;
         installed: boolean;
         installation: Record<string, {
@@ -39,6 +40,7 @@ type Reply = {
         message: string;
         localization: {
             key: string;
+            params: Record<string, unknown>;
         };
     };
 };
@@ -87,6 +89,98 @@ test('shared shortcuts validate overlapping bindings and use a separate revision
     assert.throws(() => exportFile(path, display.draft, f.root, true), ConfigError);
 });
 
+test('scoped shortcuts use schema 2 and preserve nested overrides through readback and transactions', t => {
+    const f = setup(t), path = join(f.root, EDITOR_SHORTCUTS_FILENAME);
+    const shared = { save: 'Z' };
+    const initial = f.call('set_editor_shortcuts', { bindings: shared, expected_revision: null });
+    assert.equal(initial.status, 0);
+    assert.equal(initial.response.result.schema_version, 1);
+    const original = fs.readFileSync(path);
+    const bindings = {
+        ...shared,
+        terminal: { 'remove-item': 'U', 'copy-item': 'Ctrl+X' },
+        native: { save: null, 'remove-item': 'X' },
+    };
+    const saved = f.call('set_editor_shortcuts', { bindings, expected_revision: initial.response.result.revision });
+    assert.equal(saved.status, 0, JSON.stringify(saved.response));
+    assert.equal(saved.response.result.schema_version, 2);
+    assert.deepEqual(saved.response.result.bindings, bindings);
+    assert.deepEqual(fs.readFileSync(path), jsonBytes({ schema_version: 2, bindings: {
+        native: { 'remove-item': 'X', save: null }, save: 'Z', terminal: { 'copy-item': 'Ctrl+X', 'remove-item': 'U' },
+    } }));
+    assert.deepEqual(f.call('read_editor_shortcuts').response.result, saved.response.result);
+    const prior = backups(f.root);
+    assert.equal(prior.length, 1);
+    assert.deepEqual(fs.readFileSync(join(f.root, 'backups/statusline', prior[0]!, EDITOR_SHORTCUTS_FILENAME + '.before')), original);
+
+    const raw = Buffer.from(JSON.stringify({ bindings, schema_version: 2 }));
+    fs.writeFileSync(path, raw);
+    const mode = fs.statSync(path).mode, revision = createHash('sha256').update(raw).digest('hex');
+    const reordered = { native: { 'remove-item': 'X', save: null }, terminal: { 'copy-item': 'Ctrl+X', 'remove-item': 'U' }, ...shared };
+    assert.deepEqual(f.call('set_editor_shortcuts', { bindings: reordered, expected_revision: revision }).response.result,
+        { ...saved.response.result, revision });
+    assert.equal(f.call('set_editor_shortcuts', { bindings: shared, expected_revision: initial.response.result.revision }).response.error.code, 'configuration_conflict');
+    assert.deepEqual(fs.readFileSync(path), raw);
+    assert.equal(fs.statSync(path).mode, mode);
+    assert.deepEqual(backups(f.root), prior);
+
+    const reverted = f.call('set_editor_shortcuts', { bindings: shared, expected_revision: revision });
+    assert.equal(reverted.status, 0);
+    assert.equal(reverted.response.result.schema_version, 1);
+    assert.deepEqual(fs.readFileSync(path), original);
+    const [backup] = backups(f.root).filter(name => !prior.includes(name));
+    assert.ok(backup);
+    assert.deepEqual(fs.readFileSync(join(f.root, 'backups/statusline', backup, EDITOR_SHORTCUTS_FILENAME + '.before')), raw);
+});
+
+test('a schema 1 file that saved pause-progress remains readable and upgrades on explicit save', t => {
+    const f = setup(t), path = join(f.root, EDITOR_SHORTCUTS_FILENAME);
+    const bindings = { save: 'Z', 'pause-progress': 'M' };
+    const raw = Buffer.from('{"bindings":{"save":"Z","pause-progress":"M"},"schema_version":1}');
+    fs.writeFileSync(path, raw, { mode: 0o640 });
+    const mode = fs.statSync(path).mode, revision = createHash('sha256').update(raw).digest('hex');
+    assert.deepEqual(f.call('read_editor_shortcuts').response.result, { schema_version: 1, revision, bindings, warning: null });
+    assert.deepEqual(fs.readFileSync(path), raw);
+    assert.equal(fs.statSync(path).mode, mode);
+    assert.deepEqual(backups(f.root), []);
+
+    const saved = f.call('set_editor_shortcuts', { bindings, expected_revision: revision });
+    assert.equal(saved.status, 0);
+    assert.equal(saved.response.result.schema_version, 2);
+    assert.notEqual(saved.response.result.revision, revision);
+    assert.deepEqual(f.call('read_editor_shortcuts').response.result, saved.response.result);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path, 'utf8')), { schema_version: 2, bindings });
+    const [backup] = backups(f.root);
+    assert.ok(backup);
+    assert.deepEqual(fs.readFileSync(join(f.root, 'backups/statusline', backup, EDITOR_SHORTCUTS_FILENAME + '.before')), raw);
+});
+
+test('shortcut reads reject features outside each schema without rewriting the file', t => {
+    const f = setup(t), path = join(f.root, EDITOR_SHORTCUTS_FILENAME);
+    for (const raw of [
+        jsonBytes({ schema_version: 1, bindings: { terminal: { save: 'J' } } }),
+        jsonBytes({ schema_version: 1, bindings: { save: 'F8' } }),
+        jsonBytes({ schema_version: 1, bindings: { save: 'Delete' } }),
+        jsonBytes({ schema_version: 1, bindings: { undo: 'Ctrl+/' } }),
+        jsonBytes({ schema_version: 2, bindings: { save: null } }),
+        jsonBytes({ schema_version: 2, bindings: { native: { save: 'Ctrl+X' } } }),
+        jsonBytes({ schema_version: 2, bindings: { terminal: { save: 'Ctrl+A' } } }),
+        Buffer.from('{"schema_version":2,"bindings":{"native":{"save":null,"save":"J"}}}'),
+    ]) {
+        fs.writeFileSync(path, raw, { mode: 0o640 });
+        const mode = fs.statSync(path).mode;
+        const read = f.call('read_editor_shortcuts');
+        assert.equal(read.status, 0);
+        assert.equal(read.response.result.schema_version, 1);
+        assert.equal(read.response.result.revision, createHash('sha256').update(raw).digest('hex'));
+        assert.deepEqual(read.response.result.bindings, {});
+        assert.equal((read.response.result.warning as EditorShortcutsResult['warning'])?.key, 'shortcuts.invalid');
+        assert.deepEqual(fs.readFileSync(path), raw);
+        assert.equal(fs.statSync(path).mode, mode);
+    }
+    assert.deepEqual(backups(f.root), []);
+});
+
 test('damaged shortcuts use defaults until an explicit repair, with future schemas and failed saves protected', t => {
     const f = setup(t), path = join(f.root, EDITOR_SHORTCUTS_FILENAME);
     const damaged = Buffer.from('{"schema_version":1,"bindings":{"save":"S","save":"Q"}}');
@@ -97,7 +191,7 @@ test('damaged shortcuts use defaults until an explicit repair, with future schem
     assert.deepEqual(fs.readFileSync(path), damaged);
     assert.equal(f.call('set_editor_shortcuts', { bindings: {}, expected_revision: revision }).status, 0);
     assert.equal(fs.existsSync(path), false);
-    const future = Buffer.from('{"schema_version":2,"bindings":{"save":"Z"}}');
+    const future = Buffer.from('{"schema_version":3,"bindings":{"save":"Z"}}');
     fs.writeFileSync(path, future, { mode: 0o640 });
     const next = f.call('read_editor_shortcuts').response.result;
     assert.equal((next.warning as EditorShortcutsResult['warning'])?.key, 'shortcuts.future');
@@ -277,12 +371,70 @@ test('tests.ui.test_apply_protocol.ApplyProtocolTests.test_legacy_file_is_read_w
     const raw = Buffer.from(JSON.stringify(legacy, null, 4));
     fs.writeFileSync(f.displayPath, raw);
     const current = f.read();
-    assert.equal(current.draft.display.schema_version, 17);
+    assert.equal(current.draft.display.schema_version, SCHEMA_VERSION);
     assert.deepEqual(fs.readFileSync(f.displayPath), raw);
     const saved = f.save(current);
     assert.equal(saved.status, 0);
     assert.deepEqual(fs.readFileSync(join(saved.response.result.backup_dir!, 'claude-statusline.json.before')), raw);
     assert.equal(JSON.parse(fs.readFileSync(f.displayPath, 'utf8')).schema_version, 17);
+});
+test('saving an icon style uses the necessary disk schema and preserves chosen icons on return to v17', t => {
+    const f = setup(t), portable = join(f.root, 'portable.json');
+    configCommand(['instance', 'main', 'set', 'model-with-effort', 'icon', '🤖'], f.service);
+    const fileBefore = fs.readFileSync(f.displayPath);
+    const startingDraft = f.read().draft;
+    assert.equal(JSON.parse(fileBefore.toString()).schema_version, 17);
+    assert.deepEqual(validateDisplay(JSON.parse(fileBefore.toString())), startingDraft.display);
+    assert.equal(schemaDiagnostic(17, storageDisplay(startingDraft.display).schema_version).level, 'OK');
+    assert.equal(schemaDiagnostic(16, storageDisplay(startingDraft.display).schema_version).level, 'WARN');
+    for (const mode of ['featured', 'rich', 'compact']) {
+        configCommand(['set', 'icons', mode], f.service);
+        const current = f.read();
+        assert.equal(current.draft.display.formatting.icons, mode);
+        const newFile = fs.readFileSync(f.displayPath), prior = backups(f.root);
+        assert.equal(JSON.parse(newFile.toString()).schema_version, 18);
+        exportFile(portable, current.draft, f.root, true);
+        const exported = JSON.parse(fs.readFileSync(portable, 'utf8'));
+        assert.equal(exported.draft.display.schema_version, 18);
+        assert.deepEqual(importFile(portable, startingDraft), current.draft);
+        assert.deepEqual(fs.readFileSync(f.displayPath), newFile);
+        assert.deepEqual(backups(f.root), prior);
+
+        current.draft.display.formatting.icons = 'legacy';
+        const reverted = f.save(current);
+        assert.equal(reverted.status, 0, JSON.stringify(reverted.response));
+        assert.deepEqual(fs.readFileSync(join(reverted.response.result.backup_dir!, 'claude-statusline.json.before')), newFile);
+        assert.deepEqual(fs.readFileSync(f.displayPath), fileBefore, 'Changing back to a legacy mode preserves the original configuration');
+        assert.deepEqual(reverted.response.result.draft, startingDraft);
+        assert.equal(f.save(f.read()).response.result.changed, false);
+    }
+    exportFile(portable, startingDraft, f.root, true);
+    assert.equal(JSON.parse(fs.readFileSync(portable, 'utf8')).draft.display.schema_version, 17);
+    assert.deepEqual(importFile(portable, startingDraft), startingDraft);
+});
+
+test('legacy display schemas reject new icon modes in globals and hidden instance options', () => {
+    const original = defaultDisplay();
+    const oldShape = {
+        schema_version: 3, items: ['git'], use_colors: true, palette: 'default',
+        directory_style: 'full', separator_style: 'classic', scope_labels: 'off',
+        subagents: { enabled: true, visibility: 'all', hide_completed: false, row_limit: null, task_max_width: null, items: ['name'], item_options: {} },
+        formatting: original.formatting, item_options: {}, layout: { mode: 'auto', rows: [] },
+    };
+    assert.equal(validateDisplay(oldShape).schema_version, SCHEMA_VERSION);
+    const newModeRequiresSchema = (error: unknown) => error instanceof ConfigError && error.key === 'icons.schema';
+    assert.throws(() => validateDisplay({ ...oldShape, formatting: { ...oldShape.formatting, icons: 'featured' } }), newModeRequiresSchema);
+    assert.throws(() => validateDisplay({
+        ...oldShape, item_options: { git: { label: null, icon: null, priority: 50, max_width: null, formatting: { icons: 'rich' } } },
+    }), newModeRequiresSchema);
+    for (const scope of ['main', 'subagent'] as const) {
+        const candidate = clone(original);
+        const area = scope === 'main' ? candidate : candidate.subagents;
+        area.instances[0]!.enabled = false;
+        area.instances[0]!.options.formatting.icons = 'compact';
+        assert.equal(storageDisplay(candidate).schema_version, 18);
+        assert.throws(() => validateDisplay({ ...candidate, schema_version: 17 }), newModeRequiresSchema);
+    }
 });
 test('tests.ui.test_apply_protocol.ApplyProtocolTests.test_fresh_snapshot_cannot_save_foreign_installation', t => {
     const f = setup(t), original = fs.readFileSync(f.settingsPath);
@@ -409,9 +561,17 @@ test('tests.config.test_ui_preferences.UiPreferenceTests.test_protocol_preferenc
 test('tests.config.test_transfer.TransferTests.test_existing_file_and_live_config_are_protected', t => {
     const f = setup(t), value = draft(f.service.read()), target = join(f.root, 'portable.json');
     exportFile(target, value, f.root);
-    const raw = fs.readFileSync(target);
-    assert.throws(() => exportFile(target, value, f.root));
+    const raw = fs.readFileSync(target), mode = fs.statSync(target).mode;
+    const rejected = f.call('export', { draft: value, path: target, overwrite: false });
+    assert.equal(rejected.status, 2);
+    assert.equal(rejected.response.error.code, 'io_error');
+    assert.equal(rejected.response.error.localization.key, 'errors.transfer.export_exists');
+    assert.equal(rejected.response.error.localization.params.path, target);
+    assert(rejected.response.error.message.includes(target));
+    assert(!rejected.response.error.message.includes('.statusline-export-'));
     assert.deepEqual(fs.readFileSync(target), raw);
+    assert.equal(fs.statSync(target).mode, mode);
+    assert(!fs.readdirSync(f.root).some(name => name.startsWith('.statusline-export-')));
     for (const name of ['settings.json', 'claude-statusline.json', 'claude-statusline-native.json', 'claude-statusline-runtime.json', 'claude-statusline-features.json', 'statusline-ui.json', 'statusline_runtime/private.json', 'statusline-native/binding.json', 'statusline-runtime/binding.json', 'statusline-agent-rows', 'statusline-agent-rows/hooks.ts', 'statusline_runtime/agent-row-route.json'])
         assert.throws(() => exportFile(join(f.root, name), value, f.root, true), ConfigError);
 });
@@ -423,7 +583,7 @@ test('tests.config.test_transfer.TransferTests.test_export_import_roundtrip_cont
 });
 test('read, dry-run, export and import review preserve display bytes and backups', t => {
     const f = setup(t), value = { display: defaultDisplay(), host: clone(DEFAULT_HOST) };
-    fs.writeFileSync(f.displayPath, jsonBytes(value.display));
+    fs.writeFileSync(f.displayPath, jsonBytes(storageDisplay(value.display)));
     const before = fs.readFileSync(f.displayPath), prior = backups(f.root);
     assert.match(configCommand(['preset', 'minimal', '--dry-run'], f.service), /schema_version/);
     const path = join(f.root, 'portable.json');
@@ -586,7 +746,7 @@ test('tests.config.test_config_commands.HostAndTransactionTests.test_v1_is_read_
     assert.deepEqual(fs.readFileSync(f.displayPath), raw);
     const result = setOption(f.service, 'scope-labels', 'always');
     assert.deepEqual(fs.readFileSync(join(result.backup_dir!, 'claude-statusline.json.before')), raw);
-    assert.equal(result.effective.display.schema_version, 17);
+    assert.equal(result.effective.display.schema_version, SCHEMA_VERSION);
     assert.equal(result.effective.display.scope_labels, 'always');
     assert.deepEqual(result.effective.display.instances.filter(n => n.enabled).map(n => n.id), ['git']);
 });
@@ -611,7 +771,7 @@ test('tests.config.test_config_commands.ParserAndFormattingTests.test_slash_pars
 });
 test('tests.config.test_config_commands.ParserAndFormattingTests.test_show_and_list_json_are_machine_readable', t => {
     const f = setup(t, false), shown = JSON.parse(configCommand(['show', '--json'], f.service));
-    assert.equal(shown.display.schema_version, 17);
+    assert.equal(shown.display.schema_version, SCHEMA_VERSION);
     assert.deepEqual(Object.keys(shown.subagent_statusline), ['enabled', 'installed', 'state']);
     for (const [args, count] of [[['list-items', '--json'], 67], [['subagents', 'list-items', '--json'], 17]] as const)
         assert.equal(JSON.parse(configCommand(args, f.service)).length, count);
@@ -717,7 +877,7 @@ test('tests.config.test_transfer.TransferTests.test_display_only_v1_v2_import_ke
         const path = join(f.root, 'legacy.json'), raw = jsonBytes(value);
         fs.writeFileSync(path, raw);
         const imported = importFile(path, current);
-        assert.equal(imported.display.schema_version, 17);
+        assert.equal(imported.display.schema_version, SCHEMA_VERSION);
         assert.deepEqual(imported.host, current.host);
         assert.deepEqual(fs.readFileSync(path), raw);
     }

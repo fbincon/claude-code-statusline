@@ -221,7 +221,7 @@ test('external shortcuts show a top toolbar, pinned details and a compact footer
         assert.ok(group > title + 1 && group < footer);
         assert.ok(screen.slice(title + 2, group).some(row => row.includes('选项') && row.includes('已生效键') &&
             (width < 80 || row.includes('默认键'))));
-        assert.equal(screen.some(row => row.includes(t('ui.drawing.preview_sample_data', 'zh-CN'))), false);
+        assert.equal(screen.some(row => row.includes(t('preview.subject.draft', 'zh-CN'))), false);
         if (height >= 20) assert.equal(bottom, footer - 1);
         else assert.equal(bottom, -1);
         assert.ok(screen[(bottom < 0 ? footer : bottom) - 1]?.includes('内置 S [S]'));
@@ -245,7 +245,7 @@ test('external shortcuts show a top toolbar, pinned details and a compact footer
     state.key({ key: 'task-evidence', paste: true }, 120, 30);
     state.key({ key: 'return' }, 120, 30);
     const filtered = plain(state, 120, 30);
-    assert.ok(filtered.some(row => row.includes('› 切换任务证据')));
+    assert.ok(filtered.some(row => row.includes('› ' + t('shortcuts.action.task-evidence', 'zh-CN'))));
     const bottom = filtered.findIndex(row => row.startsWith('└─'));
     assert.equal(bottom, 28);
     assert.ok(filtered[bottom - 1]?.includes('外部 E [E]'));
@@ -265,10 +265,10 @@ test('actions contain one bold Enter and item format identifies its scope and re
             state.key({ key: 'g', ctrl: true });
         }
         state.editor.page = 'settings';
-        for (const key of ['preset-apply', 'import-file', 'export-file', 'keyboard-shortcuts']) {
+        for (const key of ['quick-setup', 'import-file', 'export-file', 'keyboard-shortcuts']) {
             state.editor.setting = key;
             const value = frame(state, 120, 30);
-            const label = key === 'keyboard-shortcuts' ? t('shortcuts.title', language) : t('settings.' + key, language);
+            const label = t(key === 'quick-setup' ? 'quick.title' : 'settings.' + key, language);
             const row = value.rows.find(row => row.some(span => span.reverse && span.text.includes(label)))!;
             assert.equal(row.map(span => span.text).join('').match(/Enter/gu)?.length, 1);
             assert.ok(row.some(span => span.text === 'Enter' && span.bold && span.reverse));
@@ -369,13 +369,13 @@ test('the search field and essential list controls stay visible in every languag
                     const value = query.trimEnd() || t('ui.drawing.type_to_search', language);
                     assert.ok(field.startsWith(t('catalog.search.field', language) + ' [' + value), label);
                     assert.ok(field.includes(']'), label);
-                    assert.ok(field.includes('/ ' + t('ui.hints.edit', language)), label);
+                    assert.ok(field.includes('/ ' + t(query ? 'ui.hints.edit' : 'ui.hints.search', language)), label);
                     assert.ok(keys(17).includes('Tab'), label);
                     if (e.listContext(state.scope).selected) {
                         assert.ok(keys(17).includes('↑↓'), label);
                         assert.ok(keys(17).includes('Enter/Space'), label);
                     }
-                    assert.deepEqual(keys(16).slice(0, 3), ['Ctrl+S', 'Esc', 'Ctrl+C'], label);
+                    assert.deepEqual(keys(16).slice(0, 3), ['Ctrl+S', 'Esc', 'Ctrl+P'], label);
                     const controls = [1, 3, 16, 17].flatMap(keys);
                     assert.ok(controls.includes('Ctrl+F'), label);
                     if (e.listContext(state.scope).selected) assert.ok(controls.includes('Ctrl+E'), label);
@@ -472,16 +472,17 @@ test('list hints show active remaps while the catalog retains its own activation
     e.shortcuts.snapshot.bindings = { save: 'Z', close: 'M', 'toggle-item': 'T', search: '?', category: 'Ctrl+Q', 'add-item': 'O' };
     e.chooseCategory(state.scope, 'model');
     const output = plain(state, 64, 18);
-    assert.match(output.at(-2)!, /^Z save and exit · M\/Esc close · Ctrl\+C interrupt/u);
-    assert.match(output.at(-1)!, /Tab page · ↑↓ select · T toggle/u);
-    assert.match(output[3]!, /\? edit/u);
+    assert.match(output.at(-2)!, /^Z save · M\/Esc close · Ctrl\+P .+ · Ctrl\+C interrupt/u);
+    assert.match(plain(state, 96, 24).at(-2)!, /^Z save and exit · M\/Esc close · Ctrl\+P /u);
+    assert.match(output.at(-1)!, /Tab tabs · ↑↓ select · T toggle/u);
+    assert.match(output[3]!, /\? search/u);
     assert.ok(output.some(row => row.includes('Ctrl+Q ')));
     assert.ok(output.some(row => /\bO(?: catalog|\/Ctrl\+D)/u.test(row)));
     assert.ok(!output.at(-1)!.includes('Enter/Space'));
     state.key({ key: 'o' });
     const catalog = plain(state, 80, 24);
     assert.match(catalog.at(-2)!, /^Enter\/Space disable · Ctrl\+G\/Esc back · Z save and exit/u);
-    assert.match(catalog[3]!, /\? edit/u);
+    assert.match(catalog[3]!, /\? search/u);
     assert.ok(catalog.some(row => row.includes('Ctrl+Q ')));
 });
 
@@ -511,7 +512,8 @@ test('pending configuration input marks modifications without marking open or pa
         !span.reverse && span.text === 'n' && row[index - 1]?.text.endsWith('输入 A.jso'))));
     assert.equal(state.modified, false);
     assert.equal(state.key({ key: 'return' }, 64, 18), 'transfer');
-    assert.equal(state.editor.path, path);
+    assert.equal(state.editor.transferPaths.import, path);
+    assert.equal(state.editor.transferPaths.export, 'statusline-draft.json');
 });
 
 test('small terminals retain title, current dimensions and complete exit bindings', () => {

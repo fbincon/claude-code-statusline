@@ -74,7 +74,7 @@ Check setup's integration result, **restart Claude Code in a trusted terminal**,
 claude-statusline doctor
 ```
 
-For later display changes, open `/statusline-configure-native` in Claude or run `claude-statusline configure` in a terminal. Press Ctrl+P to choose a scheme or preset, inspect the sample preview, then Save. See [editor operations](EDITORS.md).
+For later display changes, open `/statusline-configure-native` in Claude or run `claude-statusline configure` in a terminal. Press Ctrl+P to browse built-in schemes. Highlight a scheme to see its sample, then press Enter to review and choose how to save. See [editor operations](EDITORS.md).
 
 [First-use setup](SETUP.md) covers TTY conditions, dry runs, separate commits and recovery. For offline installation, direct `install` or existing integration conflicts, see [installation and integration](#installation-and-integration).
 
@@ -151,11 +151,13 @@ Windows uses `claude-statusline.cmd` or the explicit Node/JavaScript entry. Rest
 
 The installer merges owned status-line commands, timing/subagent hooks, configuration skills, and compatible editor integrations into the user configuration. It preserves unrelated settings and hooks, backs up actual changes, and uses atomic writes. Repeated installation is idempotent.
 
+Direct installation saves the **Featured** icon style when the selected directory has no display file, Profile library, installation binding, owned skill marker, verified uninstall backup or Claude status-line command for the main or subagent scope. A directory with all traces removed can look like a first installation. Reinstallation and upgrades preserve existing icon choices, including the implicit traditional display of earlier installations without a display file. To try a different style in an established installation, open **Settings → Formatting → Icons** or use `claude-statusline config set icons featured`. [Component icons](APPEARANCE.md#component-icons)
+
 The two editor entries default on when there is no saved preference. Explicit parameters override saved preferences; saved preferences override defaults. Unsupported integrations suspend without losing the preference. Native timing and advanced collection have independent preferences; fresh installs default to both collectors off. Enable timing explicitly with `install --native-timing` or complete collection with `install --live-metrics`. Existing valid padding, refresh, and Vim-indicator choices remain; a new installation refreshes once per second.
 
 ### Preview installation
 
-`claude-statusline install --dry-run` reports whether files would change without writing settings, resources, or backups.
+`claude-statusline install --dry-run` reports whether files would change and whether it would initialize the Featured display. It leaves settings, resources and backups untouched.
 
 ### Handle an existing status line or skill with the same name
 
@@ -215,6 +217,8 @@ claude-statusline --language en config --help
 The first two lines read the saved preference; `--json` emits the stable preference object. `reset` saves English. Put the optional `--language` before the command; it overrides the saved preference for that invocation without writing it. An editor opened with that override can still save a new language through Settings. For an isolated directory use `claude-statusline config --config-dir /path/to/config language set zh-CN`.
 
 A switch saves immediately and preserves the current page, selected field, search, input and display draft. It recomputes terminal layout and redraws translated text. Save/cancel continues to govern display changes only; a failed language write keeps the previous language and reports the error. Other open windows read the new preference when reopened or through their existing reload action. Search matches IDs, names and descriptions in all twelve languages, and custom labels in any interface language.
+
+The menu descriptions for `/statusline-config` and `/statusline-configure` use the interface language saved when you install the skills. After changing languages, run `claude-statusline install` in the same configuration directory and restart Claude Code to refresh those two descriptions. You can keep using the commands while their descriptions are in the previous language. The in-session editor and task viewer read the interface language when they register their commands.
 
 The preference is `<CLAUDE_CONFIG_DIR>/statusline-ui.json`, using the current preferences schema. Missing or invalid preferences fall back to English; reading never repairs the file. Explicit set/reset backs up and repairs corrupt preferences, but refuses a newer schema. Reinstall, upgrades, ordinary uninstall, display reset, presets and portable import/export preserve this independent preference.
 
@@ -311,7 +315,7 @@ The second command appends `tokens` to the end rather than restoring its previou
 
 ### Reset display and host defaults while keeping the installation
 
-`config reset` restores display defaults and, when this tool owns the installation, resets host padding, refresh and Vim-indicator values to defaults.
+`config reset` restores the built-in display defaults, including traditional icons. When this tool owns the installation, it also restores the default host padding, refresh and Vim-indicator values. Bound projects keep their Profiles.
 
 ```bash
 claude-statusline config reset
@@ -342,7 +346,7 @@ On Windows use `claude-statusline.cmd configure`. The current CLI must own the i
 
 Run `/statusline-configure` without arguments inside Claude Code, using 2.1.258+ and a supported launcher. This entry is enabled independently of Client; see [installation combinations](#editor-installation-combinations-and-compatibility). Save, cancellation and errors return a short result to the original conversation. [Opening an editor](EDITORS.md#open-an-editor) covers launchers and timeouts. If launching fails, run `claude-statusline configure` directly in a terminal.
 
-Open **Settings → Keyboard shortcuts** in either editor to change or restore the shared bindings. [Customize keyboard shortcuts](EDITORS.md#customize-keyboard-shortcuts)
+Open **Settings → Interface → Shortcuts** in either editor. Use Left/Right in the list to edit shared keys or override them for one editor. Press `?` to check which pages use a key or resolve a conflict. To inspect Save without opening an editor, run `claude-statusline config shortcuts show save`. [Customize keyboard shortcuts](EDITORS.md#customize-keyboard-shortcuts) · [Preview or transfer shortcuts](reference/cli.md#shortcut-commands)
 
 <a id="external-tui-sections"></a>
 <a id="external-tui-sections-and-page-hierarchy"></a>
@@ -445,9 +449,9 @@ Main and Subagents show configured instances. Each copy has independent formatti
 
 ## Formatting, layouts and presets
 
-Defaults retain the existing appearance. Use global Settings choices for consistent formatting and item-detail forms for specific overrides; inspect Preview before saving.
+Settings covers model names, numbers, labels, icons, allowance balance and utilization, reset-time styles and risk colors. Use the global controls for consistent formatting, and open a specific instance with Ctrl+E for its own choices. Check Preview before saving. [Display option reference](reference/cli.md#display-and-host-options)
 
-Settings covers model names, numbers, labels, icons, allowance balance/utilization, reset-time styles, and risk colors. All accepted values and defaults are in the [display option reference](reference/cli.md#display-and-host-options).
+The Featured, Rich and Compact icon styles use the space available in the row. You can also choose a glyph for one instance, such as `🤖` for the model, or type your own. [Icon styles and presets](APPEARANCE.md#component-icons)
 
 Warning defaults to 70, critical to 90; thresholds default off. Set warning-threshold and critical-threshold with warning below critical.
 
@@ -457,7 +461,7 @@ claude-statusline config set number-format grouped
 claude-statusline config set threshold-colors on
 ```
 
-Risk colors default off, with warning 70% and critical 90%. Colors use actual utilization even when an allowance displays remaining balance. Missing observations stay unavailable, zero remains zero, and expired allowance/reset data is suppressed. Preset fields become normal editable configuration; colors, palette, directory/separator style, refresh and current subagent enablement are retained.
+Risk colors default off, with warning 70% and critical 90%. Colors use actual utilization even when an allowance displays remaining balance. Missing observations stay unavailable, zero remains zero, and expired allowance/reset data is suppressed.
 
 ### Explicit layout and subagent visibility
 
@@ -479,11 +483,9 @@ With a positive limit, the AgentRow Mod gives eligible top-level tasks priority 
 
 ### Presets and portable configuration
 
-The six original presets and their layouts are summarized in [original presets](SCHEMES.md#original-presets). The [eight complete schemes](SCHEMES.md) also set global appearance. Both expand into editable configuration; optional data may remain unavailable.
+The [scheme catalog](SCHEMES.md) lists the eight complete schemes and the six original presets. Both rebuild display components, layouts and individual overrides. Each assigns priorities to keep the information most useful for its purpose. Complete schemes also set global appearance. The original presets keep the current theme, colors, palette, directory and separator settings.
 
-Presets change display drafts, not collector enablement. They preserve output/interface language and host settings, rebuild item overrides, and remain editable before saving.
-
-Presets minimal/developer/monitoring/multi-agent expand to editable drafts. They use short models and compact numbers, preserve colors/palette/directory style and refresh options, and rebuild item overrides with descending priorities in preset order. `--dry-run` prints a validated draft without saving. Imports accept portable envelopes or compatible display-only files; display-only files retain current refresh options.
+All presets retain output language, interface language, host settings and collector choices. You can edit the resulting display before saving. `--dry-run` prints a validated draft. Imports accept portable envelopes and compatible display-only files. Display-only files retain the current refresh options.
 
 Real `config preset` and `config import` writes save host settings as part of the draft, so they require this tool to own the installed status line; run `claude-statusline install` first. `--dry-run` variants and `config export` do not require ownership.
 
@@ -521,7 +523,7 @@ Claude preferences are applied separately in Client Settings. Display Save/Finis
 
 ### Quick setup
 
-In `/statusline-configure-native` or `claude-statusline configure`, choose **Settings → Quick setup**. The [scheme guide](SCHEMES.md#editor-quick-setup) covers choosing, previewing, saving and cancelling a candidate.
+In `/statusline-configure-native` or `claude-statusline configure`, choose **Built-in presets · Quick setup** in Settings or press the default **Ctrl+P**. The preview follows the highlighted scheme. You can compare it with the opening draft before choosing a save action. See [Quick setup](SCHEMES.md#editor-quick-setup).
 
 ### Text input
 
@@ -839,7 +841,7 @@ On macOS, the in-session Client pane may open without reliable mouse or keyboard
 For Terminal.app, try these checks:
 
 1. In the Terminal window running Claude Code, choose **View → Allow Mouse Reporting** and confirm the menu item is checked. Apple documents this option as selected by default in new windows, so inspect its actual state. See [Apple's mouse reporting guide](https://support.apple.com/guide/terminal/turn-on-mouse-reporting-trmlc69728a5/mac).
-2. Run `/statusline-configure-native`, then click inside the **Client content region** once. Check that Tab changes pages, the arrow keys move selection and Space toggles an item. If keys still go to the conversation input, Client focus has not been established. Use `Q` to discard test edits once Client input works.
+2. Run `/statusline-configure-native`, then click inside the **Client content region** once. Check that Tab changes pages, the arrow keys move selection and Space toggles an item. If keys still go to the conversation input, Client focus has not been established. After checking input, press `Q` and choose **Discard and close** to discard test edits.
 3. If interaction still fails, record the macOS version, terminal name/version, output of `claude --version`, whether tmux or SSH is involved, and which clicks/keys fail. Run `claude-statusline doctor` to check integration and backend binding. These diagnostics do not verify mouse delivery or Client focus. Use `claude-statusline configure` in a standalone terminal, or `claude-statusline config ...`, while troubleshooting the session entry.
 
 **These are suggested checks, not a verified fix for the reported macOS environment.** Apple explains that Allow Mouse Reporting permits events to reach an application; the application must also enable mouse reporting. The menu setting alone does not activate that behavior or guarantee Client focus. Apple also lists Command+R as a [toggle for this setting](https://support.apple.com/guide/terminal/keyboard-shortcuts-trmlshtcts/mac); check the menu state after using it.
@@ -885,7 +887,7 @@ Restart Claude Code. Installation synchronizes command paths, skill templates, h
 
 The current display schema stores instance IDs in ordering and rows. Reads of supported older formats convert in memory. A save or installation that migrates the file first backs up the old bytes. Use matching editor resources and backend, and check the target package's format and item support before switching versions. [Configuration formats](reference/cli.md#configuration-files) · [Protocol and schema versions](reference/cli.md#protocol-and-schema-versions) · [Composition migration and recovery](COMPOSITION.md#migration-transfer-and-recovery)
 
-Before downgrading, use the newer package to disable/remove integrations that the older package cannot manage, including live collection and the in-session editor (Client) as applicable. Restore a compatible display backup using its `metadata.json`, or remove unsupported item IDs where schema compatibility permits. Then install the old package, run `install` and `doctor`, and restart Claude Code. A portable export can separately retain current display choices for later reuse.
+Before downgrading, use the newer package to prepare compatible display and Profile files and disable any integrations the older package cannot manage. To keep your layout when reverting from the new icon styles, switch the global and per-instance modes back to supported values and save each affected display. You can also restore a compatible backup. Check the target package before replacing it, run its `install` and `doctor`, and restart Claude Code. [Version management](PACKAGE_MANAGEMENT.md#separate-configuration-restoration)
 
 Crossing a Claude host-version requirement independently suspends or restores the corresponding integration according to saved preferences. Explicit disablement and user-disabled plugins remain disabled. [Historical changes](../CHANGELOG.md).
 

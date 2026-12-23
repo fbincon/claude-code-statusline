@@ -9,6 +9,9 @@ import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { AGENT_ROW_PROTOCOL_BYTES, retainedAgentRowInputs } from './agent-row-inputs.js';
 import { agentRowAccess, agentRowLoaded, agentRowReady, beginAgentRowBatch, confirmAgentRowBatch, type AgentRowIdentity } from './agent-row-route.js';
 
+// The Mod's streaming reader has its own limit in lib/batch.ts. Request and
+// backend working bounds still use AGENT_ROW_PROTOCOL_BYTES.
+const MOD_STREAM_BYTES = 4 * 1024 * 1024;
 const PASS = '{"protocol":1,"mode":"pass","rows":[]}\n';
 
 function identityOf(value: Record<string, unknown>): AgentRowIdentity | undefined {
@@ -53,7 +56,11 @@ export async function agentRowCommand(args: readonly string[], defaultDirectory?
                 ? { reuse: terminal.key, unchanged: true } : { unavailable: true }) }) + '\n';
         }
         const { renderAgentRowFrame } = await import('../rendering/agent-rows.js');
-        const frame = await renderAgentRowFrame(data, target, { mode: batch.mode, files: terminal?.files });
+        // Reserve the possible reuse key or 36-character confirmation UUID and the newline.
+        const envelope = JSON.stringify({ protocol: 1, mode: batch.mode, rows: [], reuse: terminal?.key,
+            confirmation: batch.revision ? 'x'.repeat(36) : undefined });
+        const maxRowBytes = MOD_STREAM_BYTES - Buffer.byteLength(envelope) + 1;
+        const frame = await renderAgentRowFrame(data, target, { mode: batch.mode, files: terminal?.files, maxRowBytes });
         // The route and this session's authorization may have changed during collection.
         const mode = agentRowAccess(target, identity, verification);
         if (mode === 'pass') return PASS;
@@ -63,7 +70,7 @@ export async function agentRowCommand(args: readonly string[], defaultDirectory?
         const reuse = mode === 'mod' && frame.reusable && applicable ? terminal?.key : undefined;
         const result = { protocol: 1, mode, rows, reuse };
         const response = JSON.stringify(result);
-        if (Buffer.byteLength(response) + 1 > AGENT_ROW_PROTOCOL_BYTES) return unavailable();
+        if (Buffer.byteLength(response) + 1 > MOD_STREAM_BYTES) return unavailable();
         let confirmation: string | undefined;
         if (batch.revision && applicable) {
             try {
@@ -77,7 +84,7 @@ export async function agentRowCommand(args: readonly string[], defaultDirectory?
         }
         if (!confirmation) return response + '\n';
         const confirmed = JSON.stringify({ ...result, confirmation }) + '\n';
-        return Buffer.byteLength(confirmed) <= AGENT_ROW_PROTOCOL_BYTES ? confirmed : response + '\n';
+        return Buffer.byteLength(confirmed) <= MOD_STREAM_BYTES ? confirmed : response + '\n';
     } catch {
         return PASS;
     }

@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, statS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { main } from '@fbincon/statusline-cli/main';
 import { baseEnvironment, presentation } from '@fbincon/statusline-cli/rendering/environment';
 import { ProfileService } from '@fbincon/statusline-cli/config/profiles';
@@ -14,14 +15,16 @@ import { refreshGithub } from '@fbincon/statusline-cli/sources/providers';
 import { contextFor } from '@fbincon/statusline-cli/sources/context';
 import { commandFor, splitCommand } from '@fbincon/statusline-platform/commands';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
-import { defaultDisplay, defaultItem } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, defaultDisplay, defaultItem, SCHEMA_VERSION, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { ITEMS } from '@fbincon/statusline-core/config/catalog';
+import { autoIcon } from '@fbincon/statusline-core/icons';
 import { Editor, copyDraft } from '@fbincon/statusline-core/editor/draft';
 import { changesKey } from '@fbincon/statusline-core/editor/change-review';
 import { editGroup } from '@fbincon/statusline-core/editor/groups';
 import { configuredRows } from '@fbincon/statusline-core/rendering/items';
-import { SOURCE_REGISTRY_VERSION, type DescribeResult, type ReadResult } from '@fbincon/statusline-core/contracts/ui';
-import { contentDocuments, example, setupReplacementPreview, sourceExample } from '../docs-content.js';
+import { strip } from '@fbincon/statusline-core/rendering/layout';
+import { EDITOR_SHORTCUTS_FILENAME, PROTOCOL_VERSION, SOURCE_REGISTRY_VERSION, type DescribeResult, type ReadResult } from '@fbincon/statusline-core/contracts/ui';
+import { contentDocuments, displayExample, example, setupReplacementPreview, shortcutPreferenceExample, sourceExample } from '../docs-content.js';
 
 const pages = contentDocuments(process.cwd());
 type Reply = { code: number; out: string; err: string };
@@ -331,6 +334,173 @@ for (const suffix of ['', '.zh-CN']) {
             }
         }
         assert.equal(f.configuration.read().display.layout.mode, 'auto');
+    });
+    test(`documented shortcut preference formats read without changing storage (${suffix || 'en'})`, async t => {
+        const f = fixture(t), path = join(f.configDir, EDITOR_SHORTCUTS_FILENAME);
+        for (const scope of ['shared', 'scoped'] as const) {
+            const document = shortcutPreferenceExample(body, scope);
+            const supplied = Buffer.from(example(body, 'editor-shortcuts-' + scope, 'json') + '\n');
+            writeFileSync(path, supplied, { mode: 0o600 });
+            const before = snapshot(f.configDir);
+            const read = await f.call(['ui'], JSON.stringify({ protocol_version: PROTOCOL_VERSION, operation: 'read_editor_shortcuts', payload: {} }));
+            assert.equal(read.code, 0, read.err);
+            assert.deepEqual(JSON.parse(read.out), {
+                protocol_version: PROTOCOL_VERSION,
+                result: { ...document, revision: createHash('sha256').update(supplied).digest('hex'), warning: null },
+            });
+            assert.deepEqual(snapshot(f.configDir), before, 'Reading shortcut preferences preserves configuration files and modes');
+        }
+    });
+    test(`documented shortcut editing and reviewed transfer use the public CLI (${suffix || 'en'})`, async t => {
+        const f = fixture(t), target = join(f.root, 'Target Claude Config');
+        const exported = join(f.root, 'Shortcut backup 中文.json');
+        const preference = join(f.configDir, EDITOR_SHORTCUTS_FILENAME), targetPreference = join(target, EDITOR_SHORTCUTS_FILENAME);
+        f.values.set('/path/to/shortcut config', f.configDir);
+        f.values.set('/path/to/target shortcut config', target);
+        f.values.set('./shortcut backup.json', exported);
+        const command = (line: string, directory: string, ...args: string[]) => {
+            const argv = f.line(line);
+            assert.deepEqual(argv, ['config', '--config-dir', directory, 'shortcuts', ...args, '--json']);
+            return argv;
+        };
+        const json = async (argv: string[], status = 0) => {
+            const reply = await f.call(argv);
+            assert.equal(reply.code, status, argv.join(' ') + '\n' + reply.out + reply.err);
+            assert.equal(reply.err, '');
+            return JSON.parse(reply.out);
+        };
+        const revision = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
+        const protectedFiles = () => ['settings.json', CONFIG_FILENAME].map(name => {
+            const file = join(f.configDir, name);
+            return [readFileSync(file), statSync(file).mode];
+        });
+        const initialDisplay = protectedFiles();
+        const edit = lines('cli-shortcuts-edit');
+        assert.equal(edit.length, 6);
+        const initial = snapshot(f.configDir);
+        const defaults = await json(command(edit[0]!, f.configDir, 'show', 'save'));
+        assert.equal(defaults.revision, null);
+        assert.deepEqual(defaults.effective.save.terminal.list, ['Ctrl+S']);
+        assert.deepEqual(defaults.effective.save.native.list, ['S']);
+        const empty = await json(command(edit[1]!, f.configDir, 'check'));
+        assert.equal(empty.valid, true);
+        assert.equal(empty.revision, null);
+        assert.equal(empty.warning, null);
+        const setPreview = await json(command(edit[2]!, f.configDir, 'set', 'save', 'z', '--dry-run', '--expected-revision', 'absent'));
+        assert.equal(setPreview.dry_run, true);
+        assert.equal(setPreview.changed, true);
+        assert.equal(setPreview.expected_revision, null);
+        assert.deepEqual(setPreview.bindings, { save: 'Z' });
+        assert.deepEqual(snapshot(f.configDir), initial, 'Showing and previewing shortcuts preserve all configuration bytes and modes');
+        const saved = await json(command(edit[3]!, f.configDir, 'set', 'save', 'z', '--expected-revision', 'absent'));
+        assert.equal(saved.revision, revision(preference));
+        await json(command(edit[4]!, f.configDir, 'reset', 'save', '--scope', 'native', '--preset'));
+        const scoped = await json(command(edit[5]!, f.configDir, 'show', 'save'));
+        assert.deepEqual(scoped.bindings, { save: 'Z', native: { save: null } });
+        assert.deepEqual(scoped.effective.save.terminal.list, ['Z']);
+        assert.deepEqual(scoped.effective.save.native.list, ['S']);
+        assert.deepEqual(protectedFiles(), initialDisplay);
+
+        mkdirSync(target, { mode: 0o700 });
+        writeFileSync(targetPreference, example(body, 'editor-shortcuts-shared', 'json') + '\n', { mode: 0o600 });
+        const transfer = lines('cli-shortcuts-transfer');
+        assert.equal(transfer.length, 4);
+        const sourceConfig = snapshot(f.configDir), initialTarget = snapshot(target);
+        const exportedResult = await json(command(transfer[0]!, f.configDir, 'export', exported));
+        assert.equal(exportedResult.path, exported);
+        const backup = readFileSync(exported), backupMode = statSync(exported).mode;
+        const exportedDocument = { schema_version: scoped.schema_version, bindings: scoped.bindings };
+        assert.deepEqual(JSON.parse(backup.toString('utf8')), exportedDocument);
+        const checkArgs = command(transfer[1]!, target, 'check', exported);
+        const checked = await json(checkArgs);
+        assert.equal(checked.valid, true);
+        assert.equal(checked.source_revision, revision(exported));
+        const previewArgs = command(transfer[2]!, target, 'import', exported, '--dry-run');
+        const review = await json(previewArgs);
+        assert.equal(review.dry_run, true);
+        assert.equal(review.changed, true);
+        assert.equal(review.requires_overwrite, true);
+        assert.equal(review.expected_revision, revision(targetPreference));
+        assert.equal(review.source_revision, checked.source_revision);
+        assert.equal(review.schema_version, exportedDocument.schema_version);
+        assert.deepEqual(review.bindings, exportedDocument.bindings);
+        for (const argv of [checkArgs, previewArgs]) {
+            const reply = await f.call(argv.slice(0, -1));
+            assert.equal(reply.code, 0, reply.err);
+            assert(reply.out.includes('--source-revision') && reply.out.includes(review.source_revision));
+            if (argv === previewArgs) assert.match(reply.out, /\bsave\b[^\n]*→/u);
+        }
+        assert.deepEqual(snapshot(target), initialTarget, 'Checking and reviewing imports preserve the destination');
+        f.values.set('TARGET_REV', review.expected_revision);
+        f.values.set('SOURCE_REV', review.source_revision);
+        const apply = command(transfer[3]!, target, 'import', exported, '--overwrite',
+            '--expected-revision', review.expected_revision, '--source-revision', review.source_revision);
+        assert.equal((await json(apply.filter(arg => arg !== '--overwrite'), 2)).error.localization.key, 'shortcuts.cli-overwrite');
+        assert.deepEqual(snapshot(target), initialTarget);
+        writeFileSync(exported, Buffer.concat([backup, Buffer.from('\n')]));
+        assert.equal((await json(apply, 2)).error.localization.key, 'shortcuts.cli-source-changed');
+        assert.deepEqual(snapshot(target), initialTarget);
+        writeFileSync(exported, backup);
+        const committed = await json(apply);
+        assert.equal(committed.dry_run, false);
+        assert.equal(committed.changed, true);
+        assert.equal(committed.revision, revision(targetPreference));
+        assert.deepEqual(JSON.parse(readFileSync(targetPreference, 'utf8')), exportedDocument);
+        const committedTarget = snapshot(target);
+        assert.equal((await json(apply, 2)).error.code, 'configuration_conflict');
+        assert.deepEqual(snapshot(target), committedTarget);
+        assert.deepEqual(snapshot(f.configDir), sourceConfig, 'Transfer preserves the exported configuration');
+        assert.deepEqual(readFileSync(exported), backup, 'Applying an import preserves the source bytes');
+        assert.equal(statSync(exported).mode, backupMode);
+    });
+    test(`documented editor read and CLI icon examples preserve the compatible display format (${suffix || 'en'})`, async t => {
+        const f = fixture(t);
+        const path = join(f.configDir, CONFIG_FILENAME);
+        const expectedDisplay = displayExample(body);
+        const supplied = Buffer.from(example(body, 'display-config', 'json') + '\n');
+        writeFileSync(path, supplied);
+        const mode = statSync(path).mode;
+        const request = example(pages.get(`docs/development/contracts${suffix}.md`)!, 'editor-read', 'json');
+        const read = await f.call(['ui'], request);
+        assert.equal(read.code, 0, read.err);
+        const envelope = JSON.parse(read.out) as { protocol_version: number; result: ReadResult };
+        assert.equal(envelope.protocol_version, PROTOCOL_VERSION);
+        assert.deepEqual(envelope.result.draft.display, expectedDisplay);
+        assert.deepEqual(readFileSync(path), supplied);
+        assert.equal(statSync(path).mode, mode);
+
+        const commands = lines('cli-icons').map(f.line);
+        const instance = ['config', 'instance', 'main', 'set', 'model-with-effort'];
+        assert.deepEqual(commands, [
+            ['config', 'set', 'icons', 'featured'],
+            [...instance, 'icons', 'compact'],
+            [...instance, 'icon', '🤖'],
+            [...instance, 'icon', 'inherit'],
+            [...instance, 'icons', 'inherit'],
+        ]);
+        const legacy = storageDisplay(defaultDisplay()).schema_version;
+        const persistedSchema = () => JSON.parse(readFileSync(path, 'utf8')).schema_version;
+        const env = baseEnvironment(await presentation(expectedDisplay.statusline_language));
+        const value = 'docs-model';
+        const output = () => configuredRows({ model: { id: value } }, f.configuration.read().display, 120, env).map(strip).join('\n');
+        const featured = autoIcon('main', 'model-with-effort', 'featured');
+        const compact = autoIcon('main', 'model-with-effort', 'compact');
+        assert(featured && compact && featured !== compact);
+        const change = async (argv: string[], schema: number, text: string) => {
+            const reply = await f.call(argv);
+            assert.equal(reply.code, 0, reply.err);
+            assert.equal(persistedSchema(), schema);
+            assert.equal(output(), text);
+        };
+        assert.equal(persistedSchema(), SCHEMA_VERSION);
+        assert.equal(output(), featured + ' ' + value);
+        await change(['config', 'set', 'icons', 'legacy'], legacy, value);
+        await change(commands[0]!, SCHEMA_VERSION, featured + ' ' + value);
+        await change(commands[1]!, SCHEMA_VERSION, compact + ' ' + value);
+        await change(commands[2]!, SCHEMA_VERSION, '🤖 ' + value);
+        await change(['config', 'set', 'icons', 'legacy'], SCHEMA_VERSION, '🤖 ' + value);
+        await change(commands[3]!, SCHEMA_VERSION, compact + ' ' + value);
+        await change(commands[4]!, legacy, value);
     });
     test(`CLI reference separates user defaults from project Profiles across reset (${suffix || 'en'})`, async t => {
         const f = fixture(t), profiles = new ProfileService(f.configuration);

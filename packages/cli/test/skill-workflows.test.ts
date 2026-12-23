@@ -4,7 +4,8 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { DisplayDraft, Scope } from '@fbincon/statusline-core/contracts/ui';
+import { EDITOR_SHORTCUTS_FILENAME, type DisplayDraft, type Scope } from '@fbincon/statusline-core/contracts/ui';
+import { LANGUAGES, t as translate } from '@fbincon/statusline-core/i18n/messages';
 import { defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
@@ -111,11 +112,32 @@ test('incompatible type selection retains grouped and aligned configuration byte
     }
 });
 
+test('slash shortcut requests explain the terminal or editor route without forwarding user arguments', async t => {
+    const f = fixture(t);
+    const command = (process.platform === 'win32' ? 'claude-statusline.cmd' : 'claude-statusline') + ' config shortcuts --help';
+    fs.writeFileSync(join(f.configDir, EDITOR_SHORTCUTS_FILENAME), jsonBytes({ schema_version: 2, bindings: { terminal: { save: 'F5' } } }));
+    for (const language of LANGUAGES) {
+        fs.writeFileSync(join(f.configDir, 'statusline-ui.json'), jsonBytes({ schema_version: 1, ui_language: language }));
+        const before = files(f.configDir);
+        for (const command_args of ['shortcuts', 'shortcuts reset', 'shortcuts import "untrusted filename" --overwrite']) {
+            const response = await handlePayload({ hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command',
+                command_name: 'statusline-config', command_args }, f.context);
+            const result = JSON.parse(response!);
+            assert.equal(result.decision, 'block');
+            assert.ok(result.reason.includes(translate('slash.shortcuts_terminal_only', language, { command })), language);
+            assert.ok(result.reason.includes(command));
+            assert.doesNotMatch(result.reason, /untrusted filename|--overwrite/u);
+            assert.deepEqual(files(f.configDir), before);
+        }
+    }
+});
+
 test('advanced slash commands use the same literal arguments and saved display as terminal configuration', async t => {
     const terminal = fixture(t), hook = fixture(t), label = 'Label 中文 ; $(echo no) `value`';
     for (const args of [
         ['item', 'main', 'model-with-effort', 'foreground', 'ansi:5'],
         ['instance', 'main', 'set', 'model-with-effort', 'label', label],
+        ['instance', 'main', 'set', 'model-with-effort', 'label', '--', '--help'],
         ['group', 'main', 'list', '--json'], ['alignment', 'list', '--json'], ['layout', 'auto'], ['preset', 'minimal'],
     ]) {
         const expected = configCommand(args, terminal.service);
@@ -125,7 +147,7 @@ test('advanced slash commands use the same literal arguments and saved display a
         const actual = JSON.parse(response);
         assert.equal(actual.decision, 'block');
         assert.deepEqual(hook.service.read().display, terminal.service.read().display);
-        if (args[0] === 'instance') assert.equal(hook.service.read().display.instances[0]!.options.label, label);
+        if (args[0] === 'instance') assert.equal(hook.service.read().display.instances[0]!.options.label, args.at(-1));
         if (['group', 'alignment'].includes(args[0]!)) assert.equal(actual.reason, expected);
     }
     const before = files(hook.configDir);

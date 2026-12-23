@@ -5,22 +5,32 @@ import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { PACKAGE_NAME } from '@fbincon/statusline-core/release';
-import { PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
-import { defaultDisplay } from '@fbincon/statusline-core/config/display';
+import { PACKAGE_COMPATIBILITY, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL } from '@fbincon/statusline-core/management/compatibility';
+import { CONFIG_FILENAME, defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
+import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import { PackageError } from '@fbincon/statusline-core/management/package';
+import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
 import { Npm, globalPackageRoot, globalPackageBin, productIdentity, type NpmLayout, type RegistryPackage } from '@fbincon/statusline-platform/npm';
 import { managementOptions, managementRequest } from '../src/management/arguments.js';
 import { manage, mutationAuthorized, type ManagementEnvironment } from '../src/management/service.js';
 import { pendingPath, readInstallation, readOperation, operationPath, saveOperation, startOperation, observeOperation } from '../src/management/store.js';
 import { processToken } from '@fbincon/statusline-platform/processes';
-import { assertConfiguration, CONFIG_FILES, configurationBytes, configurationCompatibility, configurationHashes, readSnapshot, saveSnapshot } from '../src/management/configuration.js';
+import { assertConfiguration, CONFIG_FILES, configurationBytes, configurationCompatibility, configurationHashes, packageConfigurationBytes, readSnapshot, saveSnapshot } from '../src/management/configuration.js';
 import { AGENT_ROW_ROUTE_FILE } from '../src/integration/agent-row-paths.js';
 import { idleRoute } from '../src/integration/agent-row-state.js';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
-function product(prefix: string, version: string) {
+import { shellQuote } from '@fbincon/statusline-platform/terminal/launchers';
+import { t as translate, type Language } from '@fbincon/statusline-core/i18n/messages';
+import { BINDING_FILE } from '../src/integration/ownership.js';
+import { NATIVE, OWNER } from '../src/integration/model.js';
+import { main } from '../src/main.js';
+import { readEditorShortcuts, setEditorShortcuts } from '../src/config/editor-shortcuts.js';
+import { EDITOR_SHORTCUTS_MAX_BYTES } from '../src/config/shortcut-document.js';
+import { createStorage } from '../src/config/storage.js';
+function product(prefix: string, version: string, compatibility = PACKAGE_COMPATIBILITY) {
     const root = globalPackageRoot(prefix);
     fs.mkdirSync(root, { recursive: true });
-    fs.writeFileSync(join(root, 'package.json'), JSON.stringify({ name: PACKAGE_NAME, version, bin: { 'claude-statusline': 'bin/claude-statusline.js' }, statuslineCompatibility: PACKAGE_COMPATIBILITY }));
+    fs.writeFileSync(join(root, 'package.json'), JSON.stringify({ name: PACKAGE_NAME, version, bin: { 'claude-statusline': 'bin/claude-statusline.js' }, statuslineCompatibility: compatibility }));
     const files: Record<string, string> = {};
     for (const path of ['bin/claude-statusline.js', 'node_modules/@fbincon/statusline-cli/dist/src/entry.js', 'node_modules/@fbincon/statusline-core/dist/src/release.js']) {
         const absolute = join(root, path);
@@ -63,9 +73,57 @@ test('script mutations require exact version, prefix and yes; help and legacy re
         assert.throws(() => mutationAuthorized(managementOptions(args), false));
     mutationAuthorized(managementOptions(['update', '--version', '3.8.0', '--prefix', '/p', '--yes']), false);
     mutationAuthorized(managementOptions(['update', '--check', '--json']), false);
+    for (const command of ['update', 'rollback']) {
+        mutationAuthorized(managementOptions([command, '--check', '--json']), false);
+        mutationAuthorized(managementOptions([command, '--dry-run', '--json']), false);
+        assert.throws(() => managementOptions([command, '--check', '--dry-run']), /mutually exclusive/);
+    }
     assert(managementRequest(['--language', 'ja', 'recover', '--package']));
     assert(!managementRequest(['recover', '--dry-run']));
     assert(!managementRequest(['update', '--help']));
+});
+test('ordinary recovery reports handoff to the verified package prefix and keeps the pending work', async t => {
+    const f = fixture(t), before = productIdentity(f.layout.root, f.prefix)!;
+    const operation = startOperation(f.configDir, f.prefix, '3.9.0', f.layout.registry, before, 'update');
+    operation.integrated = true;
+    operation.stage = 'integrating';
+    saveOperation(operation);
+    f.write(BINDING_FILE, {
+        owner: OWNER, schema_version: 1, backend_version: before.version,
+        launch: { executable: process.execPath, args: [before.entry] },
+        refresh_disabled: [NATIVE.name],
+    });
+    removeTree(before.entry);
+    assert(!fs.existsSync(before.entry));
+    const paths = [pendingPath(f.prefix), operationPath(operation), join(f.configDir, BINDING_FILE)];
+    const snapshot = () => paths.map(path => ({ bytes: fs.readFileSync(path), mode: fs.statSync(path).mode }));
+    const original = snapshot(), untouched = join(f.temporary, 'other configuration');
+    const quote = process.platform === 'win32' ? (path: string) => "'" + path.replaceAll("'", "''") + "'" : shellQuote;
+    let output = '', stderr = '';
+    const run = async (language: Language, command: string, ...flags: string[]) => {
+        output = stderr = '';
+        return main(['--language', language, command, '--config-dir', f.configDir, ...flags], {
+            configDir: untouched, hostVersion: () => [2, 1, 258],
+            stdout: value => { output += value; }, stderr: value => { stderr += value; },
+        });
+    };
+    for (const language of ['en', 'zh-CN'] as const) {
+        for (const dryRun of [true, false]) {
+            assert.equal(await run(language, 'recover', ...(dryRun ? ['--dry-run'] : [])), 0, stderr);
+            const suffix = `recover --package --prefix ${quote(f.prefix)} --config-dir ${quote(f.configDir)}`;
+            const waiting = translate('recovery.package_pending', language, { id: NATIVE.name, command: '' });
+            assert(waiting.includes(NATIVE.name), waiting);
+            assert(output.startsWith(waiting) && output.trimEnd().endsWith(suffix), output);
+            assert.equal(stderr, '');
+            assert.deepEqual(snapshot(), original);
+        }
+        assert.equal(await run(language, 'doctor'), 1, stderr);
+        const pending = output.split('\n').find(line => line.startsWith('[ERROR]') && line.includes('restore-disabled'));
+        assert(pending && pending.includes(NATIVE.name), output);
+        assert(pending.endsWith(`recover --config-dir ${quote(f.configDir)} --dry-run`), output);
+        assert.deepEqual(snapshot(), original);
+        assert(!fs.existsSync(untouched));
+    }
 });
 test('check, preview, refusal and unknown prerelease channels never mutate installation or configuration', async (t) => {
     const f = fixture(t);
@@ -201,6 +259,9 @@ test('configuration restoration is separate, revision checked and never restores
     f.write('claude-statusline.json', { ...defaultDisplay(), schema_version: PACKAGE_COMPATIBILITY.read.display[1] + 1 });
     f.write('claude-statusline-native.json', { schema_version: 1, native_editor: false });
     f.write('settings.json', { env: { NEW: 'preserved' } });
+    f.write(EDITOR_SHORTCUTS_FILENAME, { schema_version: 2, bindings: { terminal: { save: 'F8' } } });
+    const shortcutsPath = join(f.configDir, EDITOR_SHORTCUTS_FILENAME);
+    const shortcutsBefore = { bytes: fs.readFileSync(shortcutsPath), mode: fs.statSync(shortcutsPath).mode };
     f.clear();
     const args = f.args('recover', ['--restore-config', id]);
     assert.equal(await manage(args, { ...f.options, confirm: async () => { f.write('claude-statusline.json', { ...defaultDisplay(), use_colors: false }); return true; } }), 2);
@@ -210,7 +271,9 @@ test('configuration restoration is separate, revision checked and never restores
     assert.deepEqual(JSON.parse(fs.readFileSync(join(f.configDir, 'claude-statusline.json'), 'utf8')), defaultDisplay());
     assert.equal(JSON.parse(fs.readFileSync(join(f.configDir, 'claude-statusline-native.json'), 'utf8')).native_editor, false);
     assert.deepEqual(JSON.parse(fs.readFileSync(join(f.configDir, 'settings.json'), 'utf8')), { env: { NEW: 'preserved' } });
+    assert.deepEqual({ bytes: fs.readFileSync(shortcutsPath), mode: fs.statSync(shortcutsPath).mode }, shortcutsBefore);
     const transaction = readOperation(f.configDir, f.prefix, id);
+    assert(transaction.snapshot && !Object.hasOwn(transaction.snapshot, EDITOR_SHORTCUTS_FILENAME));
     fs.unlinkSync(join(dirname(operationPath(transaction)), 'snapshot', 'claude-statusline.json'));
     f.clear();
     assert.equal(await manage(args, f.options), 2);
@@ -224,6 +287,331 @@ test('nested profile schemas, corrupt sources and unknown configuration formats 
     assert.equal(f.state().replacements, 0);
     assert(!fs.existsSync(pendingPath(f.prefix)));
 });
+
+test('rollback to 3.18.0 detects new icon styles in displays and unbound Profiles before replacement', async t => {
+    const f = fixture(t), previousVersion = '3.18.0';
+    const current = product(f.prefix, '3.18.1');
+    const compatibility = structuredClone(PACKAGE_COMPATIBILITY);
+    compatibility.read.display = [1, 17];
+    compatibility.editor_protocol = 33;
+    const metadata = f.npm.metadata.bind(f.npm);
+    f.npm.metadata = async (...args) => ({ ...await metadata(...args), compatibility });
+    const conflicts: string[][] = [];
+    f.options.review = review => { if ('configuration_conflicts' in review) conflicts.push(review.configuration_conflicts); };
+    f.npm.installArchive = async (_archive, where) => {
+        assert.notEqual(where, f.prefix, 'Review and cancellation must leave the installation in place');
+        product(where, previousVersion, compatibility);
+    };
+    const paths = [CONFIG_FILENAME, PROFILES_FILENAME];
+    const snapshot = () => paths.map(name => {
+        const path = join(f.configDir, name);
+        return { bytes: fs.readFileSync(path), mode: fs.statSync(path).mode };
+    });
+    const classic = defaultDisplay();
+    classic.instances[0]!.options.icon = '🤖';
+    const graphic = structuredClone(classic);
+    graphic.formatting.icons = 'featured';
+    const library = (display: Parameters<typeof storageDisplay>[0]) => ({
+        version: 1, profiles: [{ id: 'p', name: 'Unbound', display: storageDisplay(display) }], bindings: [],
+    });
+    const rollback = f.args('rollback', ['--version', previousVersion]);
+    for (const [display, profile, expected] of [
+        [graphic, classic, [CONFIG_FILENAME]],
+        [classic, graphic, [PROFILES_FILENAME]],
+        [graphic, graphic, paths],
+    ] as const) {
+        f.clear();
+        f.write(CONFIG_FILENAME, storageDisplay(display));
+        f.write(PROFILES_FILENAME, library(profile));
+        const before = snapshot();
+        assert.equal(await manage([...rollback, '--dry-run'], f.options), 2);
+        assert.deepEqual(conflicts.at(-1), expected);
+        assert.match(f.state().output, /"icon_schema"/);
+        assert.match(f.state().output, /v17/);
+        assert.deepEqual(snapshot(), before);
+        assert.equal(fs.existsSync(pendingPath(f.prefix)), false);
+    }
+    f.write(CONFIG_FILENAME, storageDisplay(classic));
+    f.write(PROFILES_FILENAME, library(classic));
+    const before = snapshot();
+    assert.equal(await manage([...rollback, '--dry-run'], f.options), 0, f.state().output);
+    assert.deepEqual(conflicts.at(-1), []);
+    assert.deepEqual(snapshot(), before);
+    let confirmed = false;
+    assert.equal(await manage(rollback, { ...f.options, confirm: async () => { confirmed = true; return false; } }), 0, f.state().output);
+    assert.equal(confirmed, true);
+    assert.deepEqual(snapshot(), before);
+    assert.deepEqual(productIdentity(f.layout.root, f.prefix), current);
+    assert.equal(fs.existsSync(pendingPath(f.prefix)), false);
+});
+
+test('rollback metadata checks distinguish legacy and scoped shortcut files without touching the installation', async t => {
+    const f = fixture(t), current = product(f.prefix, '3.18.1');
+    const targetVersion = '3.18.0', path = join(f.configDir, EDITOR_SHORTCUTS_FILENAME);
+    const metadata = f.npm.metadata.bind(f.npm);
+    let protocol: number;
+    f.npm.metadata = async (...args) => ({ ...await metadata(...args), compatibility: { ...PACKAGE_COMPATIBILITY, editor_protocol: protocol } });
+    f.npm.download = async () => assert.fail('A metadata check or incompatible target must not download an archive');
+    const scoped = { schema_version: 2, bindings: { save: 'Z', terminal: { 'remove-item': 'J' } } };
+    const legacy = { schema_version: 1, bindings: { save: 'Z' } };
+    const pause = { schema_version: 1, bindings: { save: 'Z', 'pause-progress': 'M' } };
+    const projectedPause = { schema_version: 1, bindings: { save: 'Z', 'pause-progress': 'Ctrl+D' } };
+    const future = { ...scoped, schema_version: 3 };
+    const invalid = { schema_version: 1, bindings: { save: 'Ctrl+A' } };
+    const cases = [
+        [legacy, PAUSE_PROGRESS_PROTOCOL - 2, true],
+        [legacy, PAUSE_PROGRESS_PROTOCOL - 1, true],
+        [pause, PAUSE_PROGRESS_PROTOCOL - 1, false],
+        [pause, PAUSE_PROGRESS_PROTOCOL, true],
+        [projectedPause, PAUSE_PROGRESS_PROTOCOL - 1, false],
+        [projectedPause, PAUSE_PROGRESS_PROTOCOL, true],
+        [pause, PAUSE_PROGRESS_PROTOCOL - 1, false, EDITOR_SHORTCUTS_MAX_BYTES],
+        [pause, PAUSE_PROGRESS_PROTOCOL - 1, true, EDITOR_SHORTCUTS_MAX_BYTES + 1],
+        [scoped, SCOPED_SHORTCUTS_PROTOCOL - 1, false],
+        [scoped, SCOPED_SHORTCUTS_PROTOCOL, true],
+        [future, SCOPED_SHORTCUTS_PROTOCOL - 1, true],
+        [invalid, SCOPED_SHORTCUTS_PROTOCOL - 1, true],
+    ] as const;
+    for (const [document, version, compatible, size] of cases) {
+        protocol = version;
+        f.write(EDITOR_SHORTCUTS_FILENAME, document);
+        if (size !== undefined) fs.writeFileSync(path, JSON.stringify(document).padEnd(size, ' '));
+        if (document === projectedPause) {
+            const current = readEditorShortcuts(f.configDir, createStorage());
+            assert.equal(current.warning?.key, 'shortcuts.ignored-bindings');
+            assert.deepEqual(current.bindings, { save: 'Z' });
+        }
+        if (size !== undefined && size > EDITOR_SHORTCUTS_MAX_BYTES)
+            assert.equal(readEditorShortcuts(f.configDir, createStorage()).warning?.key, 'shortcuts.read-failed');
+        const initial = { bytes: fs.readFileSync(path), mode: fs.statSync(path).mode };
+        for (const flag of compatible ? ['--check'] : ['--check', '--dry-run']) {
+            f.clear();
+            assert.equal(await manage(f.args('rollback', ['--version', targetVersion, flag, '--json']), f.options), compatible ? 0 : 2, f.state().output);
+            const review = JSON.parse(f.state().output);
+            assert.deepEqual(review.reasons, compatible ? [] : ['shortcut_schema']);
+            assert.deepEqual(review.configuration_conflicts, compatible ? [] : [EDITOR_SHORTCUTS_FILENAME]);
+            assert.equal(review.target, targetVersion);
+            assert.equal(review.compatible, compatible);
+            assert.equal(review.artifact_verified, false);
+            assert.deepEqual({ bytes: fs.readFileSync(path), mode: fs.statSync(path).mode }, initial);
+            assert.deepEqual(productIdentity(f.layout.root, f.prefix), current);
+            assert.equal(fs.existsSync(pendingPath(f.prefix)), false);
+            assert.equal(fs.existsSync(join(f.configDir, 'statusline_runtime', 'install.lock')), false);
+        }
+    }
+});
+
+test('rollback metadata checks skip staging and dry runs verify an isolated archive', async t => {
+    const f = fixture(t), previousVersion = '3.7.1', current = productIdentity(f.layout.root, f.prefix);
+    const download = f.npm.download.bind(f.npm);
+    let downloads = 0, staged = 0;
+    f.npm.download = async (candidate, where) => {
+        downloads++;
+        return download(candidate, where);
+    };
+    f.npm.installArchive = async (_archive, prefix) => {
+        assert.notEqual(prefix, f.prefix);
+        staged++;
+        product(prefix, previousVersion);
+    };
+    for (const [flag, verified, count] of [['--check', false, 0], ['--dry-run', true, 1]] as const) {
+        f.clear();
+        assert.equal(await manage(f.args('rollback', ['--version', previousVersion, flag, '--json']), f.options), 0, f.state().output);
+        const review = JSON.parse(f.state().output);
+        assert.equal(review.target, previousVersion);
+        assert.equal(review.artifact_verified, verified);
+        assert.equal(downloads, count);
+        assert.equal(staged, count);
+        assert.deepEqual(productIdentity(f.layout.root, f.prefix), current);
+        assert(!fs.existsSync(f.configDir));
+        assert(!fs.existsSync(pendingPath(f.prefix)));
+    }
+});
+
+for (const phase of ['confirmation', 'before mutation', 'installing'] as const) {
+    test('shortcut changes during ' + phase + ' invalidate the package review before replacement', async t => {
+        const f = fixture(t), context = { configDir: f.configDir, origin: f.options.origin, hostVersion: () => null };
+        const current = productIdentity(f.layout.root, f.prefix)!;
+        const initialRevision = inspectPackage(context, f.prefix).revision;
+        const shortcutFile = { schema_version: 1, bindings: { save: 'Z' } };
+        const change = () => f.write(EDITOR_SHORTCUTS_FILENAME, shortcutFile);
+        const options: ManagementEnvironment = { ...f.options };
+        if (phase === 'confirmation') options.confirm = async () => { change(); return true; };
+        else if (phase === 'before mutation') options.beforeMutation = change;
+        else options.checkpoint = stage => { if (stage === 'installing') change(); };
+        const failures: string[] = [];
+        options.failure = reason => failures.push(reason);
+        assert.equal(await manage(f.args(), options), 2, f.state().output);
+        assert.deepEqual(failures, ['conflict']);
+        assert.equal(f.state().replacements, 0);
+        assert.deepEqual(productIdentity(f.layout.root, f.prefix), current);
+        const path = join(f.configDir, EDITOR_SHORTCUTS_FILENAME);
+        assert.equal(fs.readFileSync(path, 'utf8'), JSON.stringify(shortcutFile));
+        assert.notEqual(inspectPackage(context, f.prefix).revision, initialRevision);
+        assert.equal(fs.existsSync(pendingPath(f.prefix)), false);
+        assert.equal(readInstallation(f.configDir, f.prefix), null);
+        if (phase === 'installing') {
+            const row = inspectPackage(context, f.prefix).history[0]!;
+            assert.equal(row.stage, 'reviewed');
+            assert.deepEqual(readOperation(f.configDir, f.prefix, row.id).results,
+                { package: false, integration: false, error: 'conflict' });
+            f.clear();
+            assert.equal(await manage(f.args(), f.options), 0, f.state().output);
+            assert.equal(fs.existsSync(pendingPath(f.prefix)), false);
+            assert.equal(fs.readFileSync(path, 'utf8'), JSON.stringify(shortcutFile));
+        }
+    });
+}
+
+test('a rejected rollback before npm leaves new scoped keys usable and permits a fresh package review', async t => {
+    const f = fixture(t), original = product(f.prefix, '3.18.1');
+    const old = { ...PACKAGE_COMPATIBILITY, editor_protocol: SCOPED_SHORTCUTS_PROTOCOL - 1 };
+    const metadata = f.npm.metadata.bind(f.npm);
+    f.npm.metadata = async (...args) => ({ ...await metadata(...args), compatibility: old });
+    f.npm.installArchive = async (_archive, prefix) => {
+        assert.notEqual(prefix, f.prefix);
+        product(prefix, '3.18.0', old);
+    };
+    const args = f.args('rollback', ['--version', '3.18.0']);
+    const document = { schema_version: 2, bindings: { native: { save: null }, terminal: { save: 'F8' } } };
+    const reasons: string[] = [];
+    assert.equal(await manage(args, { ...f.options, failure: reason => reasons.push(reason), checkpoint(stage) {
+        if (stage === 'installing') f.write(EDITOR_SHORTCUTS_FILENAME, document);
+    } }), 2);
+    assert.deepEqual(reasons, ['conflict']);
+    assert.deepEqual(productIdentity(f.layout.root, f.prefix), original);
+    assert.equal(fs.existsSync(pendingPath(f.prefix)), false);
+    assert.equal(readInstallation(f.configDir, f.prefix), null);
+    f.clear();
+    assert.equal(await manage([...args, '--check', '--json'], f.options), 2);
+    assert.deepEqual(JSON.parse(f.state().output).reasons, ['shortcut_schema']);
+    assert.deepEqual(readEditorShortcuts(f.configDir, createStorage()).bindings, document.bindings);
+});
+
+test('a change during final verification preserves the replaced package transaction for recovery', async t => {
+    const f = fixture(t), validate = f.npm.validateStaged.bind(f.npm);
+    let passes = 0;
+    const changed = { terminal: { save: 'F8' } };
+    f.npm.validateStaged = async (prefix, target) => {
+        const result = await validate(prefix, target);
+        if (prefix === f.prefix && ++passes === 2) setEditorShortcuts(f.configDir, changed, null, createStorage());
+        return result;
+    };
+    assert.equal(await manage(f.args(), f.options), 2);
+    const pending = readOperation(f.configDir, f.prefix);
+    assert.equal(pending.stage, 'uncertain');
+    assert.deepEqual(pending.results, { package: true, integration: false, error: 'conflict' });
+    assert.equal(readInstallation(f.configDir, f.prefix), null);
+    assert.equal(await manage(f.args('recover', ['--package', '--yes']), f.options), 0, f.state().output);
+    assert.equal(f.state().replacements, 1);
+    assert.equal(fs.existsSync(pendingPath(f.prefix)), false);
+    assert.deepEqual(readEditorShortcuts(f.configDir, createStorage()).bindings, changed);
+});
+
+for (const installFails of [false, true]) {
+    test('a shortcut writer cannot overlap npm replacement and can save after npm ' + (installFails ? 'fails' : 'completes'), async t => {
+        const f = fixture(t), io = createStorage(), original = setEditorShortcuts(f.configDir, { save: 'Z' }, null, io);
+        const path = join(f.configDir, EDITOR_SHORTCUTS_FILENAME);
+        const snapshot = () => ({ bytes: fs.readFileSync(path), mode: fs.statSync(path).mode });
+        const initial = snapshot(), changed = { terminal: { save: 'F8' } };
+        const { spawnSync } = await import('node:child_process');
+        const writer = `
+            import { setEditorShortcuts } from ${JSON.stringify(new URL('../src/config/editor-shortcuts.js', import.meta.url).href)};
+            import { configurationLockPath, createStorage } from ${JSON.stringify(new URL('../src/config/storage.js', import.meta.url).href)};
+            import { FileLockBusyError, lock } from ${JSON.stringify(import.meta.resolve('@fbincon/statusline-platform/files'))};
+            const io = createStorage();
+            let busy = false;
+            io.lock = (directory, callback) => {
+                let release;
+                try { release = lock(configurationLockPath(directory), true); }
+                catch (error) { busy = error instanceof FileLockBusyError; throw error; }
+                try { return callback(); } finally { release(); }
+            };
+            const [directory, revision, serialized] = process.argv.slice(1);
+            try {
+                const result = setEditorShortcuts(directory, JSON.parse(serialized), revision, io);
+                console.log(JSON.stringify(result));
+            } catch (error) {
+                console.log(JSON.stringify({ busy, key: error.key, code: error.code }));
+            }
+        `;
+        const install = f.npm.installArchive.bind(f.npm), validate = f.npm.validateStaged.bind(f.npm);
+        let attempted = false;
+        f.npm.installArchive = async (archive, prefix) => {
+            if (prefix === f.prefix) {
+                await new Promise<void>(resolve => setImmediate(resolve));
+                attempted = true;
+                const attempt = spawnSync(process.execPath,
+                    ['--input-type=module', '-e', writer, f.configDir, original.revision!, JSON.stringify(changed)],
+                    { encoding: 'utf8', timeout: 10_000 });
+                assert.equal(attempt.status, 0, attempt.error?.message ?? attempt.stderr);
+                assert.deepEqual(JSON.parse(attempt.stdout), { busy: true, key: 'shortcuts.write-failed', code: 'io_error' });
+                assert.deepEqual(snapshot(), initial);
+            }
+            await install(archive, prefix);
+            if (prefix === f.prefix && installFails) throw new PackageError('timeout');
+        };
+        f.npm.validateStaged = async (prefix, target) => {
+            if (prefix === f.prefix) assert.deepEqual(readEditorShortcuts(f.configDir, io), original);
+            return validate(prefix, target);
+        };
+        const failures: string[] = [];
+        assert.equal(await manage(f.args(), { ...f.options, failure: reason => failures.push(reason) }), installFails ? 2 : 0, f.state().output);
+        assert.deepEqual(failures, installFails ? ['timeout'] : []);
+        assert(attempted);
+        assert.equal(f.state().replacements, 1);
+        assert.deepEqual(snapshot(), initial);
+        assert.deepEqual(setEditorShortcuts(f.configDir, changed, original.revision, io).bindings, changed);
+    });
+}
+
+for (const observed of ['original', 'incomplete', 'target'] as const) {
+    test('recovery with newer shortcuts handles a recorded ' + observed + ' installation safely', async t => {
+        const f = fixture(t), before = product(f.prefix, '3.9.1'), targetVersion = '3.9.0';
+        const compatibility = { ...PACKAGE_COMPATIBILITY, editor_protocol: SCOPED_SHORTCUTS_PROTOCOL - 1 };
+        const metadata = f.npm.metadata.bind(f.npm);
+        f.npm.metadata = async (...args) => ({ ...await metadata(...args), compatibility });
+        const installArchive = f.npm.installArchive.bind(f.npm);
+        f.npm.installArchive = async (archive, prefix) => {
+            await installArchive(archive, prefix);
+            product(prefix, targetVersion, compatibility);
+        };
+        const operation = startOperation(f.configDir, f.prefix, targetVersion, f.layout.registry, before, 'rollback');
+        operation.target = await f.npm.metadata(targetVersion, f.layout);
+        operation.beforeCompatibility = PACKAGE_COMPATIBILITY;
+        operation.snapshot = saveSnapshot(f.configDir, dirname(operationPath(operation)), packageConfigurationBytes(f.configDir));
+        operation.stage = observed === 'original' ? 'reviewed' : 'uncertain';
+        saveOperation(operation);
+        f.write(EDITOR_SHORTCUTS_FILENAME, { schema_version: 2, bindings: { terminal: { save: 'F8' } } });
+        const path = join(f.configDir, EDITOR_SHORTCUTS_FILENAME);
+        const snapshot = () => ({ bytes: fs.readFileSync(path), mode: fs.statSync(path).mode });
+        const initial = snapshot();
+        if (observed !== 'original') {
+            const replacement = product(f.prefix, targetVersion, compatibility);
+            if (observed === 'incomplete') {
+                removeTree(replacement.entry);
+                assert.equal(fs.existsSync(replacement.entry), false);
+            }
+        }
+        const operationBytes = fs.readFileSync(operationPath(operation));
+        const recover = f.args('recover', ['--package', '--version', targetVersion]);
+        assert.equal(await manage([...recover, '--dry-run', '--json'], f.options), observed === 'original' ? 2 : 0, f.state().output);
+        const review = JSON.parse(f.state().output);
+        assert.deepEqual(review.reasons, observed === 'original' ? ['shortcut_schema'] : []);
+        assert.deepEqual(review.configuration_conflicts, [EDITOR_SHORTCUTS_FILENAME]);
+        assert.equal(review.artifact_verified, observed !== 'original');
+        assert.deepEqual(fs.readFileSync(operationPath(operation)), operationBytes);
+        assert.deepEqual(snapshot(), initial);
+        f.clear();
+        assert.equal(await manage([...recover, '--yes'], f.options), observed === 'original' ? 2 : 0, f.state().output);
+        assert.equal(productIdentity(f.layout.root, f.prefix)?.version, observed === 'original' ? before.version : targetVersion);
+        assert.equal(f.state().replacements, observed === 'incomplete' ? 1 : 0);
+        assert.equal(fs.existsSync(pendingPath(f.prefix)), observed === 'original');
+        assert.deepEqual(snapshot(), initial);
+        if (observed === 'original') assert.deepEqual(fs.readFileSync(operationPath(operation)), operationBytes);
+        else assert.equal(readOperation(f.configDir, f.prefix, operation.id).stage, 'complete');
+    });
+}
 
 test('downgrade compatibility detects a registry containing a following GitHub source', t => {
     const f = fixture(t), name = 'claude-statusline-sources.json';

@@ -2,7 +2,7 @@ import { unboundDisplay } from '@fbincon/statusline-core/extensions/portable';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ConfigTarget, DisplayDraft, ProfileCollection, ProfileProjectReview, ProfilesResult } from '@fbincon/statusline-core/contracts/ui';
-import { CONFIG_FILENAME, validateDisplay } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, isSchema, storageDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { validateDraft } from '@fbincon/statusline-core/config/draft';
 import { configTarget, findProfile, profileName, profileError, PROFILES_FILENAME, MAX_PROFILES_BYTES, validateProfiles, importProfile, PROFILE_FORMAT, PROFILE_VERSION } from '@fbincon/statusline-core/config/profiles';
 import { object, ConfigError, clone } from '@fbincon/statusline-core/config/validation';
@@ -59,16 +59,28 @@ export class ProfileService {
     private publish(action: string, loaded: ReturnType<ProfileService['load']>, display: DisplayDraft, collection: ProfileCollection, requestedSettings = loaded.settings, materializeDefault = false): string | null {
         const { configDir } = this.service.context, io = this.service.io;
         collection = validateProfiles(collection);
-        const library = jsonBytes(collection);
+        const profiles = collection.profiles.map(profile => ({ ...profile, display: storageDisplay(profile.display) }));
+        const library = jsonBytes({ ...collection, profiles });
         if (library.length > MAX_PROFILES_BYTES) profileError('size');
+        let libraryChanged = !equalSettings(collection, loaded.collection);
+        // Normalized drafts cannot distinguish a hand-written v18 file with only legacy styles.
+        // An explicit profile save can repair its schema without rewriting formatting-only differences.
+        if (!libraryChanged && (action === 'profile-save' || action === 'profile-display' && !materializeDefault) &&
+            loaded.collectionRaw && !loaded.collectionRaw.equals(library)) {
+            const original = readJson(decodeUtf8(loaded.collectionRaw)) as ProfileCollection;
+            libraryChanged = profiles.some((profile, index) =>
+                !isSchema(original.profiles[index]!.display.schema_version, profile.display.schema_version));
+        }
         const bound = new Set([...loaded.collection.bindings, ...collection.bindings].map(b=>b.profile_id));
-        const affectsDisplay = materializeDefault || !equalSettings(display, loaded.display) ||
+        const defaultChanged = !equalSettings(display, loaded.display);
+        const affectsDisplay = materializeDefault || defaultChanged ||
             !equalSettings(collection.bindings, loaded.collection.bindings) ||
             [...bound].some(id=>!equalSettings(collection.profiles.find(p=>p.id===id)?.display ?? null, loaded.collection.profiles.find(p=>p.id===id)?.display ?? null));
         const settings = affectsDisplay ? reconcileAgentRowSettings(this.service, requestedSettings, display, collection) : requestedSettings;
+        const displayBytes = defaultChanged || materializeDefault ? jsonBytes(storageDisplay(display)) : null;
         const changes = [
-            ...(!equalSettings(display, loaded.display) || materializeDefault && !loaded.displayRaw?.equals(jsonBytes(display)) ? [{ ...artifact(join(configDir, CONFIG_FILENAME), loaded.displayRaw), desired: jsonBytes(display) }] : []),
-            ...(!equalSettings(collection, loaded.collection) ? [{ ...artifact(join(configDir, PROFILES_FILENAME), loaded.collectionRaw), desired: library }] : []),
+            ...(displayBytes && !loaded.displayRaw?.equals(displayBytes) ? [{ ...artifact(join(configDir, CONFIG_FILENAME), loaded.displayRaw), desired: displayBytes }] : []),
+            ...(libraryChanged ? [{ ...artifact(join(configDir, PROFILES_FILENAME), loaded.collectionRaw), desired: library }] : []),
             ...(!equalSettings(settings, loaded.settings) ? [{ ...artifact(join(configDir, 'settings.json'), loaded.settingsRaw), desired: jsonBytes(settings) }] : []),
         ];
         return commit(configDir, action, changes, io);
@@ -162,6 +174,7 @@ export class ProfileService {
         }
     }
     export(path: string, name: string, display: unknown, overwrite = false) {
-        return { path: exportBytes(path, jsonBytes({ format: PROFILE_FORMAT, version: PROFILE_VERSION, name: profileName(name), display: unboundDisplay(validateDisplay(display)) }), this.service.context.configDir, overwrite) };
+        const portable = storageDisplay(unboundDisplay(validateDisplay(display)));
+        return { path: exportBytes(path, jsonBytes({ format: PROFILE_FORMAT, version: PROFILE_VERSION, name: profileName(name), display: portable }), this.service.context.configDir, overwrite) };
     }
 }

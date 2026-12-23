@@ -51,8 +51,8 @@
           "options": {
             "label": null,
             "icon": null,
-            "priority": 95,
-            "max_width": 24,
+            "priority": 99,
+            "max_width": 16,
             "formatting": {},
             "foreground": null,
             "background": null,
@@ -70,7 +70,7 @@
             "bar_width": 4,
             "label": null,
             "icon": null,
-            "priority": 90,
+            "priority": 87,
             "max_width": null,
             "formatting": {},
             "foreground": null,
@@ -87,7 +87,7 @@
           "options": {
             "label": null,
             "icon": null,
-            "priority": 85,
+            "priority": 98,
             "max_width": null,
             "formatting": {},
             "foreground": null,
@@ -103,8 +103,8 @@
     "formatting": {
       "model_name": "short",
       "number_format": "compact",
-      "labels": "off",
-      "icons": "ascii",
+      "labels": "legacy",
+      "icons": "legacy",
       "allowance": "remaining",
       "reset_format": "countdown",
       "reset_timezone": "local",
@@ -129,7 +129,7 @@
         "options": {
           "label": null,
           "icon": null,
-          "priority": 90,
+          "priority": 100,
           "max_width": null,
           "formatting": {},
           "foreground": null,

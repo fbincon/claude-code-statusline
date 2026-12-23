@@ -1,7 +1,9 @@
 import { PROTOCOL_VERSION } from '../../lib/generated-contracts.ts';
 import { expect, test } from 'claude-code/testing';
 import { copyDraft } from '../../lib/editor/draft.ts';
-import { setup, START, RUN, PANE, keys, reply, selectSetting, output, previewDraft, visibleText } from '../fixtures.ts';
+import { differences } from '../../lib/editor/import-differences.ts';
+import { t } from '../../lib/i18n/index.ts';
+import { component, nodeText, presentation, setup, START, RUN, PANE, keys, reply, selectSetting, output, previewDraft, visibleText } from '../fixtures.ts';
 
 const change = {section:'host',kind:'change',scope:null,item_id:null,path:['host','padding'],before:0,after:7,
   label:{key:'review.fields.padding',params:{},fallback:'Padding'}};
@@ -73,3 +75,57 @@ test('invalid imports and post-acceptance save conflicts preserve the draft', {t
   expect(fixture.calls.filter(call => call.operation === 'apply').at(-1)!.payload.expected_revision).toBe('0'.repeat(64));
   await ui.unmount();
 });
+
+for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [[32, 12], [72, 26]] as const) {
+  test(`single-row import sample follows its real request at ${columns}×${rows} in ${language}`, { timeoutMs: 20000 }, async ($, on) => {
+    const fixture = setup(on), base = copyDraft(fixture.store.draft);
+    fixture.store.uiLanguage = language;
+    fixture.store.shortcuts = { ...fixture.store.shortcuts, bindings: { 'preview-width': 'J' }, revision: '3'.repeat(64) };
+    const span = (text: string) => [{ text, bold: false, foreground: null, background: null }];
+    fixture.behavior.process = (request, next) => {
+      if (request.operation === 'review_import') {
+        const candidate = copyDraft(request.payload.draft);
+        candidate.display.instances = [{ ...component('text'), id: 'import-candidate', text: 'IMPORTED' }];
+        return { value: reply({ draft: candidate, changes: differences(request.payload.draft, candidate) }) };
+      }
+      if (request.operation === 'preview') return { value: reply({ sample: true, scenario: request.payload.scenario,
+        main: [span(request.payload.draft.display.instances[0]?.text ?? 'ORIGINAL')], subagents: [span('AGENTS')] }) };
+      return next();
+    };
+    await $.session.start(START); await $.command.run(RUN);
+    const ui = await $.ui.mount({ ...PANE, viewport: { columns: 160, rows: 50 },
+      props: { ...PANE.props, bodyColumns: columns, scroll: { offset: 0, bodyRows: rows } } });
+    const sample = async () => {
+      const projected = await presentation(ui);
+      expect([projected.displayColumns, projected.displayRows]).toEqual([columns, rows]);
+      return nodeText(projected.frame, projected.frame.findIndex(node => node[1].key === 'preview-region'));
+    };
+    const previewRequest = () => fixture.calls.filter(call => call.operation === 'preview').at(-1)!.payload;
+    const compact = (value: string) => value.replace(/\s+/gu, '');
+    await keys(ui, '4'); await selectSetting(ui, 'import-file'); await keys(ui, 'return', 'return');
+    const first = await sample();
+    expect(first).toContain('IMPORTED');
+    expect(first).toContain(t(columns < 40 ? 'preview.subject.import.short' : 'preview.subject.import', language));
+    expect(first).toContain(t('preview.scenario.normal', language));
+    await keys(ui, { key: 'v', ctrl: true }, 'j');
+    const warning = await sample();
+    expect(warning).toContain(t('preview.scenario.warning', language));
+    expect(warning).toContain(columns < 40 ? '32c' : '40c');
+    expect(warning).toContain(t('preview.scope.main', language));
+    expect(previewRequest().scenario).toBe('warning');
+    expect(previewRequest().width).toBe(columns < 40 ? 32 : 40);
+    expect(previewRequest().draft.display.instances[0].text).toBe('IMPORTED');
+    await keys(ui, 'tab');
+    expect(await sample()).toContain(t(columns < 40 ? 'preview.scope.subagent.short' : 'preview.scope.subagent', language));
+    expect(await sample()).toContain('AGENTS');
+    await keys(ui, 's');
+    const selecting = compact(await visibleText(ui));
+    expect(selecting).toContain(compact('Enter ' + t('ui.hints.review', language)));
+    expect(selecting).not.toContain(compact('Enter ' + t('ui.hints.details', language)));
+    await keys(ui, 'return', { key: 'g', ctrl: true });
+    expect(await sample()).toContain('ORIGINAL');
+    expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(0);
+    expect(fixture.store.draft).toEqual(base);
+    await ui.unmount();
+  });
+}

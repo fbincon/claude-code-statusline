@@ -2,6 +2,7 @@ import {expect,test} from 'claude-code/testing';
 import {setup,START,RUN,PANE,BASE,readResult,reply,keys,selectSetting,visibleText,previewDraft,presentation} from '../fixtures.ts';
 import type {ProfilesResult,ResolvedConfiguration} from '../../lib/generated-contracts.ts';
 import {LANGUAGES,t} from '../../lib/i18n/index.ts';
+import { semantic } from '../../lib/editor/history.ts';
 
 test('native scheme manager previews, changes target and saves the shared scheme without changing user defaults',async($,on)=>{
   const f=setup(on),original=JSON.stringify(f.store.draft);
@@ -14,8 +15,11 @@ test('native scheme manager previews, changes target and saves the shared scheme
     if(request.operation==='read' && request.payload.target?.kind==='profile')return {value:reply(current())};
     if(request.operation==='apply' && request.payload.target?.kind==='profile'){
       expect(request.payload.expected_revision).toBe(profileRevision);
-      library.profiles[0]!.display=JSON.parse(JSON.stringify(request.payload.draft.display));profileRevision='2'.repeat(64);
-      return {value:reply({...current(),changed:true,backup_dir:'/backup'})};
+      const changed = semantic(request.payload.draft.display) !== semantic(library.profiles[0]!.display);
+      if (changed) {
+        library.profiles[0]!.display=JSON.parse(JSON.stringify(request.payload.draft.display));profileRevision='2'.repeat(64);
+      }
+      return {value:reply({...current(),changed,backup_dir:changed ? '/backup' : null})};
     }
     return next();
   };
@@ -23,10 +27,16 @@ test('native scheme manager previews, changes target and saves the shared scheme
   const ui=await $.ui.mount(PANE);
   await keys(ui,{key:'o',ctrl:true},'down','return');
   expect(f.calls.some(c=>c.operation==='apply')).toBe(false);
-  await keys(ui,'return','4',' ','s');
+  await keys(ui, 'return', '4');
+  await selectSetting(ui, 'colors');
+  await keys(ui, ' ', 's');
   expect(library.profiles[0]!.display.use_colors).toBe(false);
   expect(JSON.stringify(f.store.draft)).toBe(original);
   expect(f.calls.find(c=>c.operation==='apply')!.payload.target).toEqual({kind:'profile',id:'scheme'});
+  const name = configuration.profile_name!;
+  expect(await visibleText(ui)).toContain(t('native.save.display_saved_to', 'en', { name }));
+  await keys(ui, 's');
+  expect(await visibleText(ui)).toContain(t('native.save.display_already_current', 'en', { name }));
   await ui.unmount();
 });
 
@@ -93,7 +103,9 @@ test(`native ${columns}×${rows} ${language} retains a deleted editing target an
   const measured = await presentation(ui);
   expect([measured.columns, measured.rows, measured.displayColumns, measured.displayRows]).toEqual([columns, rows, columns, rows]);
   const select = { key: 'o', ctrl: true } as const;
-  await keys(ui, select, 'down','return','return','d', select, 'down','return','down','down','down','return');
+  await keys(ui, select, 'down','return','return','d', select);
+  expect(await visibleText(ui)).toContain('› ' + t('profiles.current_row', language) + ' · ' + originalName);
+  await keys(ui, 'return','down','down','down','return');
   await keys(ui, 'return');
   expect(library.profiles.length).toBe(1);
   await keys(ui, 'home','down','return','down','down','down','return','up','return');
@@ -102,7 +114,7 @@ test(`native ${columns}×${rows} ${language} retains a deleted editing target an
   await keys(ui, 'return');
   const retained = await visibleText(ui);
   expect(retained).toContain(originalName);
-  expect(retained).toContain(t(columns === 32 ? 'profiles.detached_compact' : 'profiles.detached_target', language, { name: originalName }));
+  expect(retained).toContain(t(columns === 32 ? 'native.draft.detached' : 'profiles.detached_target', language, { name: originalName }));
   expect(retained).toContain(t('profiles.choose_save_target', language));
   expect(retained).toContain('Z');
   const text = retained.replace(/\s/gu, '');

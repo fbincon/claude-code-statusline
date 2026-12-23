@@ -17,8 +17,8 @@ test('native undo alternative and redo retain text-input and pending-save bounda
   const state=view(),e=state.editor!,count=e.draft.display.instances.length;
   handleKey(state,{key:'r',ctrl:true},80,24);expect(state.localized?.message?.key).toBe('history.no_redo');
   e.instanceAction('main','copy');
-  for (const key of ['/', '_']) {
-    handleKey(state,{key,ctrl:true},80,24);expect(e.draft.display.instances.length).toBe(count);
+  for (const event of [{ key: '/', ctrl: true }, { key: '_', ctrl: true }, { key: '_', ctrl: true, shift: true }] as const) {
+    handleKey(state,event,80,24);expect(e.draft.display.instances.length).toBe(count);
     expect(state.localized?.message?.key).toBe('history.counts');
     handleKey(state,{key:'r',ctrl:true},80,24);expect(e.draft.display.instances.length).toBe(count+1);
   }
@@ -29,6 +29,93 @@ test('native undo alternative and redo retain text-input and pending-save bounda
   handleKey(state,{key:'r'},80,24);handleKey(state,{key:'q'},80,24);expect(e.changeReview).toBeNull();
   state.input={kind:'search',scope:'main',original:'',selected:e.selected.main};handleKey(state,{key:'_',ctrl:true},80,24);expect(e.draft.display.instances.length).toBe(count+1);
   state.input=null;state.uncertain=true;handleKey(state,{key:'_',ctrl:true},80,24);expect(e.draft.display.instances.length).toBe(count+1);
+});
+
+test('Native undo of an added component returns focus to an available layout field', () => {
+  for (const review of [false, true]) {
+    const state = view(), e = state.editor!;
+    const key = (value: string, ctrl = false) => handleKey(state, ctrl ? { key: value, ctrl: true } : { key: value }, 80, 24);
+    key('d');
+    const id = e.selected.main;
+    key('3');
+    e.setting = `fit:${id}:max_width`;
+    expect(settingRows(state).some(row => row.key === e.setting)).toBe(true);
+    if (review) {
+      key('t', true);
+      key('u');
+      expect(e.changeReview).not.toBeNull();
+      key('q');
+    } else key('/', true);
+    expect(e.instance('main', id)).toBeUndefined();
+    expect(e.page).toBe('layout');
+    expect(e.setting).toBe('layout.mode');
+  }
+});
+
+test('returning from a renamed Native component leaves no hidden selection in a filtered list', () => {
+  const state = view(), e = state.editor!, id = e.selected.main;
+  const key = (value: string, ctrl = false) => handleKey(state, ctrl ? { key: value, ctrl: true } : { key: value }, 80, 24);
+  e.instance('main', id)!.options.label = 'Only This ZQY';
+  e.filter('main', 'Only This ZQY');
+  expect(e.selected.main).toBe(id);
+  key('e', true);
+  key('return');
+  key('u', true);
+  handleKey(state, { key: 'Renamed', text: true }, 80, 24);
+  key('return');
+  expect(e.instance('main', id)?.options.label).toBe('Renamed');
+  key('g', true);
+  expect(e.detail).toBeNull();
+  expect(e.search.main).toBe('Only This ZQY');
+  expect(e.selected.main).toBe('');
+  key('space');
+  expect(e.instance('main', id)?.enabled).toBe(true);
+});
+
+test('native catalog history preserves Back overrides and leaves input and save states in control', () => {
+  const state = view(), e = state.editor!;
+  const type = 'model-with-effort';
+  const key = (value: string, ctrl = false) => handleKey(state, ctrl ? { key: value, ctrl: true } : { key: value }, 80, 24);
+  e.shortcuts.snapshot.bindings = { undo: 'J', 'close-picker': 'Ctrl+R' };
+  e.chooseCategory('main', 'test');
+  e.filter('main', type);
+  key('a');
+  const context = { scope: 'main', search: type, category: 'test', selected: type };
+  key('j');
+  expect(state.localized?.message?.key).toBe('history.no_undo');
+  key('return');
+  expect(e.instance('main', type)?.enabled).toBe(false);
+  key('t', true);
+  expect(state.localized?.message?.key).toBe('history.no_redo');
+  expect(e.picker?.notice).toBeNull();
+
+  key('/');
+  key('j');
+  expect(e.picker?.search).toBe(type + 'j');
+  key('g', true);
+  key('f', true);
+  key('j');
+  key('g', true);
+  key('e', true);
+  key('j');
+  expect(e.guidanceScroll).toBe(0);
+  key('g', true);
+  state.busy = 'Saving';
+  key('j');
+  state.busy = '';
+  state.uncertain = true;
+  key('j');
+  state.uncertain = false;
+  expect(e.history.undo.length).toBe(1);
+  expect(e.picker).toMatchObject(context);
+  key('j');
+  expect(e.instance('main', type)?.enabled).toBe(true);
+  key('t', true);
+  expect(e.instance('main', type)?.enabled).toBe(false);
+  key('r', true);
+  expect(e.picker).toBeNull();
+  key('j');
+  expect(e.instance('main', type)?.enabled).toBe(true);
 });
 
 test('diagnosis path input owns keys while changes remain undoable in the editor', () => {
@@ -172,6 +259,89 @@ test('Native catalog search and an undersized pane do not activate a component',
   expect(e.history.undo).toHaveLength(1);
 });
 
+test('Native icon choices stay unchanged while the pane is undersized', () => {
+  for (const [columns, rows, cancel] of [
+    [31, 12, { key: 'escape' }],
+    [32, 11, { key: 'g', ctrl: true }],
+  ] as const) {
+    const state = view(), e = state.editor!;
+    const before = JSON.stringify(e.draft);
+    handleKey(state, { key: 'e', ctrl: true }, 32, 12);
+    e.setting = 'choose-icon';
+    const highlight = () => {
+      handleKey(state, { key: 'return' }, 32, 12);
+      handleKey(state, { key: 'down' }, 32, 12);
+      const { cursor, values } = e.iconPicker!;
+      expect(values[cursor]).toBe('🤖');
+      return cursor;
+    };
+    const cursor = highlight();
+
+    for (const key of ['down', 'home', 'end', 'pagedown', 'return']) {
+      expect(handleKey(state, { key }, columns, rows)).toBeNull();
+      expect(e.iconPicker?.cursor).toBe(cursor);
+      expect(state.input).toBeNull();
+      expect(JSON.stringify(e.draft)).toBe(before);
+      expect(e.history.undo).toHaveLength(0);
+    }
+    expect(handleKey(state, { key: 'q' }, columns, rows)).toBe('close');
+    expect(handleKey(state, cancel, columns, rows)).toBeNull();
+    expect(e.iconPicker).toBeNull();
+    expect(e.setting).toBe('choose-icon');
+    expect(JSON.stringify(e.draft)).toBe(before);
+
+    highlight();
+    handleKey(state, { key: 'return' }, columns, rows);
+    handleKey(state, { key: 'return' }, 32, 12);
+    expect(e.instance('main', 'model-with-effort')?.options.icon).toBe('🤖');
+    expect(e.history.undo).toHaveLength(1);
+  }
+});
+
+test('Native custom icons can only be edited and confirmed while the field is visible', () => {
+  const state = view(), e = state.editor!, id = e.selected.main;
+  const press = (event: Parameters<typeof handleKey>[1], columns = 32, rows = 12) => handleKey(state, event, columns, rows);
+  press({ key: 'e', ctrl: true });
+  const chooseIndex = settingRows(state).findIndex(row => row.key === 'choose-icon');
+  const customIcon = '🦉';
+  const enterCustom = () => {
+    press({ key: 'home' });
+    for (let i = 0; i < chooseIndex; i++) press({ key: 'down' });
+    expect(e.setting).toBe('choose-icon');
+    press({ key: 'return' });
+    press({ key: 'end' });
+    press({ key: 'return' });
+    expect(state.input).toMatchObject({ kind: 'field', key: 'item:icon' });
+    press({ key: 'u', ctrl: true });
+    press({ key: customIcon, text: true });
+    expect(state.input).toMatchObject({ buffer: customIcon });
+  };
+
+  enterCustom();
+  press({ key: 'g', ctrl: true }, 31, 12);
+  expect(state.input).toBeNull();
+  expect(e.instance('main', id)?.options.icon).toBeNull();
+  expect(e.history.undo).toHaveLength(0);
+  expect(press({ key: 'q' }, 31, 12)).toBe('close');
+
+  enterCustom();
+  for (const [columns, rows] of [[31, 12], [32, 11]] as const) {
+    press({ key: 'backspace' }, columns, rows);
+    expect(press({ key: 'return' }, columns, rows)).toBeNull();
+    expect(state.input).toMatchObject({ kind: 'field', key: 'item:icon', buffer: customIcon });
+    expect(e.instance('main', id)?.options.icon).toBeNull();
+    expect(e.history.undo).toHaveLength(0);
+  }
+
+  press({ key: 'return' });
+  expect(state.input).toBeNull();
+  expect(e.instance('main', id)?.options.icon).toBe(customIcon);
+  expect(e.history.undo).toHaveLength(1);
+  press({ key: '/', ctrl: true });
+  expect(e.instance('main', id)?.options.icon).toBeNull();
+  expect(e.history.redo).toHaveLength(1);
+});
+
 test('Native search cancellation restores both the query and the prior selected instance', () => {
   const state = view({
     ...BASE, display: { ...BASE.display, instances: [...BASE.display.instances, component('model')] },
@@ -284,6 +454,37 @@ test('ordinary controls accept both cases and Shift without consuming Ctrl or Me
     for (const key of ['h', 'H', 'a', 'A']) expect(handleKey(state, { key }, 80, 24)).toBeNull();
     expect(state.editor!.advanced).toBe(false);
   }
+});
+
+test('modified confirmation and editing keys cannot trigger their ordinary meanings', () => {
+  const state = view(), editor = state.editor!;
+  const press = (event: Parameters<typeof handleKey>[1]) => handleKey(state, event, 80, 24);
+
+  press({ key: 't', ctrl: true, shift: true });
+  expect(editor.changeReview).toBeNull();
+  for (const key of ['return', 'space']) {
+    press({ key, shift: true });
+    expect(editor.draft.display.instances[0]?.enabled).toBe(true);
+  }
+
+  const input = { kind: 'path', action: 'export', buffer: 'draft.json' } as const;
+  state.input = { ...input };
+  for (const event of [
+    { key: 'return', ctrl: true },
+    { key: 'return', shift: true },
+    { key: 'return', meta: true },
+    { key: 'g', ctrl: true, shift: true },
+    { key: 'u', ctrl: true, shift: true },
+  ] as const) {
+    expect(press(event)).toBeNull();
+    expect(state.input).toEqual(input);
+    expect(editor.pendingTransfer).toBeNull();
+  }
+
+  press({ key: ' 狀態', text: true, shift: true });
+  expect(state.input).toMatchObject({ buffer: 'draft.json 狀態' });
+  expect(press({ key: 'return' })).toBe('transfer');
+  expect(editor.transferPaths.export).toBe('draft.json 狀態');
 });
 
 test('mixed-case shortcut characters stay literal in every editing mode', () => {

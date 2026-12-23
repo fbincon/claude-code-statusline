@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
 import { setImmediate } from 'node:timers/promises';
+import type { ReadStream, WriteStream } from 'node:tty';
 import type { PackageControl, PackageExecution, PackageReviewJob, TaskDetails } from '@fbincon/statusline-core/contracts/ui';
-import { packageManager } from '@fbincon/statusline-core/editor/package-manager';
+import { packageKey, packageManager } from '@fbincon/statusline-core/editor/package-manager';
 import { packageNotice, packageView } from '@fbincon/statusline-core/editor/package-view';
 import { receiveTask, taskViewer } from '@fbincon/statusline-core/editor/task-viewer';
 import { t, text } from '@fbincon/statusline-core/i18n/messages';
 import { ForegroundRefresh, type RefreshReason, type RefreshTarget } from '../src/foreground-refresh.js';
 import { externalTaskRows, taskRefresh, packageRefresh, packageRefreshError, packageRefreshInterval } from '../src/report-refresh.js';
 import type { Backend } from '../src/session.js';
+import { runTaskViewer } from '../src/task-viewer.js';
 
 function report(status: string | null = 'running', captured = 0): TaskDetails {
     return {
@@ -25,7 +28,11 @@ function reader(observe: (op: string, payload: unknown, signal: AbortSignal, con
 
 async function update(target: RefreshTarget | null, reason: RefreshReason = 'automatic') {
     assert(target);
-    try { return (await target.read(new AbortController().signal, reason))(); }
+    try {
+        const apply = await target.read(new AbortController().signal, reason);
+        const result = apply();
+        return typeof result === 'boolean' ? result : result.changed;
+    }
     catch (error) { return target.failed(error); }
 }
 
@@ -41,7 +48,11 @@ test('the same fixed task can complete, idle for ten seconds and resume without 
     });
     const refresh = new ForegroundRefresh(() => taskRefresh(view, backend), () => now);
     const writers: boolean[] = [];
-    refresh.bind(apply => writers.push(apply()));
+    const reading: boolean[] = [];
+    refresh.bind(apply => {
+        writers.push(apply());
+        reading.push(refresh.isReading(view));
+    });
     async function tick(time: number) { now = time; refresh.tick(); await setImmediate(); }
     try {
         await tick(0);
@@ -58,12 +69,24 @@ test('the same fixed task can complete, idle for ten seconds and resume without 
         await tick(12000);
         assert.equal(view.report?.status, 'main wrap-up');
         await tick(14000);
-        assert.deepEqual(writers, [true, true, true, false]);
+        assert.deepEqual(writers, [true, true, true, true, false]);
+        assert.deepEqual(reading, [true, false, false, false, false]);
         assert.equal(view.report?.captured_at, new Date(14000).toISOString());
         assert.equal(reads.filter(op => op === 'read_ui_preferences').length, 1);
         refresh.immediate(); await setImmediate();
+        assert.deepEqual(reading.slice(-2), [true, false]);
         assert.equal(reads.filter(op => op === 'read_ui_preferences').length, 2);
     } finally { refresh.close(); }
+});
+
+test('a first or last agent updates the controls even when the agent list is below the viewport', async () => {
+    const view = taskViewer('session');
+    const empty = { ...report(), agents: [] };
+    receiveTask(view, empty);
+    const first = externalTaskRows(view, 76, 2);
+    assert.equal(await update(taskRefresh(view, reader(() => report()))), true);
+    assert.deepEqual(externalTaskRows(view, 76, 2), first);
+    assert.equal(await update(taskRefresh(view, reader(() => empty))), true);
 });
 
 test('task observation compares the visible pane and retains the selected row, filters and latest read time', async () => {
@@ -71,7 +94,8 @@ test('task observation compares the visible pane and retains the selected row, f
     receiveTask(view, first);
     view.query = 'worker';
     view.collapsed = ['agent'];
-    externalTaskRows(view, 80, 8);
+    const visible = externalTaskRows(view, 80, 3);
+    assert(!visible.some(row => row.agent === 'agent'));
     const selection = view.selected, scroll = view.scroll;
     let next = { ...report('completed', 10000), agents: [{ ...first.agents[0]!, status: 'completed' }] };
     const backend = reader(() => next);
@@ -136,27 +160,118 @@ test('identical store failures on automatic task refresh update the screen once'
     assert.equal(await update(taskRefresh(view, backend)), false);
 });
 
-test('clock-only snapshots reuse the wrapped rows of a large agent tree and its evidence', async () => {
+test('unreadable task and live stores back off together, and manual recovery restores the fast interval', async () => {
+    const view = taskViewer('session');
+    let now = 0, unreadable = false;
+    const requests: number[] = [], draws: boolean[] = [];
+    const backend = reader(op => {
+        if (op === 'read_ui_preferences') return { ui_language: 'en', warning: null };
+        assert.equal(op, 'task_details');
+        requests.push(now);
+        const snapshot = report('running', now);
+        if (unreadable) snapshot.evidence = [
+            { source: 'task_store', scope: 'task', status: 'source_unavailable', observed_at: null, freshness: 'unknown' },
+            { source: 'live_store', scope: 'session', status: 'source_unavailable', observed_at: null, freshness: 'unknown' },
+        ];
+        return snapshot;
+    });
+    const refresh = new ForegroundRefresh(() => taskRefresh(view, backend), () => now);
+    refresh.bind(apply => draws.push(apply()));
+    const tick = async (time: number) => { now = time; refresh.tick(); await setImmediate(); };
+    try {
+        await tick(0);
+        const initial = view.report;
+        unreadable = true;
+        await tick(2000);
+        assert.equal(view.report, initial);
+        assert.equal(view.failedSources.length, 2);
+        assert.equal(draws.at(-1), true);
+        await tick(5999);
+        assert.deepEqual(requests, [0, 2000]);
+        await tick(6000);
+        assert.equal(draws.at(-1), false);
+        await tick(13_999);
+        assert.deepEqual(requests, [0, 2000, 6000]);
+        unreadable = false;
+        refresh.immediate();
+        await setImmediate();
+        assert.equal(view.error, null);
+        assert.equal(view.failedSources.length, 0);
+        assert.notEqual(view.report, initial);
+        await tick(15_998);
+        assert.deepEqual(requests, [0, 2000, 6000, 13_999]);
+        await tick(15_999);
+        assert.deepEqual(requests, [0, 2000, 6000, 13_999, 15_999]);
+    } finally { refresh.close(); }
+});
+
+test('standalone task refresh waits for room, reads once while paused and resumes without reloading preferences', async () => {
+    const view = taskViewer('session');
+    const input = Object.assign(new PassThrough(), {
+        isTTY: true, isRaw: false, setRawMode(raw: boolean) { this.isRaw = raw; return this; },
+    });
+    const output = Object.assign(new PassThrough(), { isTTY: true, columns: 80, rows: 3 });
+    output.resume();
+    let now = 0;
+    const reads: string[] = [];
+    const backend = reader(op => {
+        reads.push(op);
+        if (op === 'read_ui_preferences') return { ui_language: 'en', warning: null };
+        assert.equal(op, 'task_details');
+        return report('running', now);
+    });
+    const run = runTaskViewer(view, backend, {
+        now: () => now, term: 'xterm', input: input as unknown as ReadStream, output: output as unknown as WriteStream,
+    });
+    try {
+        await setImmediate();
+        assert.deepEqual(reads, []);
+        output.rows = 12; output.emit('resize');
+        await setImmediate();
+        assert.deepEqual(reads, ['read_ui_preferences', 'task_details']);
+        input.write('u'); await setImmediate();
+        assert.equal(view.paused, true);
+        now = 60_000;
+        output.columns++; output.emit('resize');
+        await setImmediate();
+        assert.equal(reads.length, 2);
+        input.write('rr'); await setImmediate();
+        assert.deepEqual(reads, ['read_ui_preferences', 'task_details', 'read_ui_preferences', 'task_details']);
+        assert.equal(view.paused, true);
+        input.write('u'); await setImmediate();
+        assert.equal(reads.at(-1), 'task_details');
+        assert.equal(reads.length, 5);
+        assert.equal(view.paused, false);
+        input.write('q');
+        assert.equal(await run, 0);
+        assert.equal(input.isRaw, false);
+    } finally {
+        input.end();
+        await run;
+        output.destroy();
+    }
+});
+
+test('clock-only snapshots reuse the rows of a large agent tree', async () => {
     const view = taskViewer('session'), first = report();
     first.agents = Array.from({ length: 256 }, (_, index) => ({
         id: 'agent-' + index, parent_id: null, status: 'running', name: '代理👩‍💻é'.repeat(40),
         evidence: [{ source: 'live_store', scope: String(index), status: 'observed', observed_at: null, freshness: 'current' }],
     }));
     first.evidence = [{ source: 'task_store', scope: 'task', status: 'observed', observed_at: null, freshness: 'current' }];
-    view.evidence = true;
     receiveTask(view, first);
     externalTaskRows(view, 64, 18);
     view.selected = view.rows.at(-1)!.key;
     externalTaskRows(view, 64, 18);
-    const details = () => view.rows.filter(row => row.agent || row.key.includes('evidence:'));
+    const details = () => view.rows.filter(row => row.agent);
     const before = details();
-    assert(before.length > 512);
+    assert.equal(before.length, first.agents.length);
     const next = structuredClone(first);
     next.captured_at = new Date(2000).toISOString();
     next.elapsed_seconds = 4;
     const backend = reader(() => next);
     assert.equal(await update(taskRefresh(view, backend)), false);
-    assert(details().every((row, index) => row === before[index]), 'stable agent/evidence rows were laid out again');
+    assert(details().every((row, index) => row === before[index]), 'stable agent rows were laid out again');
     const changed = structuredClone(next);
     changed.agents.at(-1)!.name = 'An updated agent';
     assert.equal(await update(taskRefresh(view, reader(() => changed))), true);
@@ -234,6 +349,46 @@ test('execution observation retains its control identity and distinguishes unkno
     const late = await packageRefresh(view, backend)!.read(new AbortController().signal, 'manual');
     view.closed = true;
     assert.equal(late(), false);
+});
+
+test('pausing package progress discards a pending status read and keeps the same execution for manual reads', async () => {
+    const view = packageManager(), initial = execution();
+    view.execution = initial;
+    const statuses = [initial, { ...initial, stage: 'download' }, { ...initial, stage: 'verify' }];
+    const backend = reader((op, payload, _signal, control) => {
+        assert.equal(op, 'package_execute_status');
+        assert.deepEqual(payload, { id: initial.id });
+        assert.equal(control, initial.control);
+        const status = statuses.shift();
+        assert(status);
+        return status;
+    });
+    let now = 0;
+    const refresh = new ForegroundRefresh(() => packageRefresh(view, backend), () => now);
+    const queue: (() => boolean)[] = [];
+    refresh.bind(apply => queue.push(apply));
+    try {
+        refresh.tick(); await setImmediate();
+        assert.equal(queue.length, 1);
+        packageKey(view, { key: 'u' });
+        assert.equal(view.paused, true);
+        refresh.tick();
+        assert.equal(queue.shift()!(), false);
+        assert.equal(view.execution, initial);
+        now = 60_000;
+        refresh.tick(); await setImmediate();
+        assert.equal(queue.length, 0);
+        assert.equal(statuses.length, 2);
+        refresh.immediate(); refresh.immediate(); await setImmediate();
+        assert.equal(queue.shift()!(), true);
+        assert.equal(view.execution.stage, 'download');
+        assert.equal(view.paused, true);
+        packageKey(view, { key: 'u' });
+        refresh.tick(); await setImmediate();
+        assert.equal(queue.shift()!(), true);
+        assert.equal(view.execution.stage, 'verify');
+        assert.equal(statuses.length, 0);
+    } finally { refresh.close(); }
 });
 
 test('the externally observed review retains its cancellation notice until the final state arrives', async () => {

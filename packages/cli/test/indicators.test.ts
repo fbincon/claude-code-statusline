@@ -58,7 +58,7 @@ test('indicator configuration has identical CLI/editor validation and portable i
   assert.equal(isDraft({ display: invalid, host: DEFAULT_HOST }), false);
   const { groups, subagents, ...old } = defaultDisplay();
   const { groups: agentGroups, ...oldAgents } = subagents;
-  assert.equal(validateDisplay({ ...old, subagents: oldAgents, schema_version: 10 }).schema_version, 17);
+  assert.equal(validateDisplay({ ...old, subagents: oldAgents, schema_version: 10 }).schema_version, 18);
 });
 
 test('shared editor forms preview, cancel, save and reopen indicator choices in all languages', t => {
@@ -195,6 +195,24 @@ test('adaptive fixed rows degrade semantics before priority omission and auto ro
   const single = updateDisplay(cfg, { instances: cfg.instances.filter(n=>n.type_id==='context-remaining') });
   const auto = rendered(input, cfg, {}, displayWidth(rendered(input,single)));
   assert(auto.includes('\n')); assert(auto.includes('50%'));
+});
+
+test('adaptive quota labels retain the window and respect explicit label overrides', () => {
+  const item = 'weekly-limit', input = { rate_limits: { seven_day: { used_percentage: 36 } } };
+  let display = config([item], { layout: { mode: 'explicit', rows: [[item]] } });
+  display = setField(display, 'presentation', 'adaptive', 'main', item);
+  display = setField(display, 'labels', 'short', 'main', item);
+  const labeled = 'weekly 64% left';
+  assert.match(rendered(input, display, {}, 80), /^Weekly allowance /);
+  assert.equal(rendered(input, display, {}, displayWidth(labeled)), labeled);
+  assert.equal(rendered(input, display, {}, displayWidth(labeled) - 1), '');
+
+  display = setField(display, 'labels', 'off', 'main', item);
+  assert.equal(rendered(input, display, {}, 8), '64% left');
+  display = setField(display, 'label', 'Team week', 'main', item);
+  const custom = 'Team week 64% left';
+  assert.equal(rendered(input, display, {}, displayWidth(custom)), custom);
+  assert.equal(rendered(input, display, {}, displayWidth(custom) - 1), '');
 });
 
 test('all main indicators join their semantic neighbors in every presentation without explicit groups', () => {

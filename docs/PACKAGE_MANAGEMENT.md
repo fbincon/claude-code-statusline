@@ -14,13 +14,15 @@ Press Enter on **Target version** to enter an exact version. With the target bla
 
 Select **Check version metadata** to contact the configured npm registry. Reviews show the result and available next step above the technical details. Upgrade, package rollback and unfinished-package recovery reviews use the dry-run service and temporary staging with scripts disabled. Open **Recovery and history** to inspect retained records and review verified backups for configuration restoration. Package recovery appears when an unfinished transaction has no running executor. An unknown executor status blocks recovery.
 
+The review keeps the requested action, version or channel and installation directory visible while it runs and if it fails or is cancelled. A completed review also identifies the exact result. In **Recovery and history**, check the unfinished transaction and its target version, where known, before proceeding.
+
 When a completed, compatible upgrade review finds that the installed version already matches the target, you can return to editing without replacing the package. For a version change, select the action row to open its confirmation. On review and cleanup pages, the Enter hint follows the selected row. Use the arrows to reach an action from an information row.
 
 Check the action, target version and installation prefix, or the backup, configuration directory and reviewed files for a restore. History cleanup names the selected record and its retained materials. Confirmation starts on Cancel. Use the arrow keys to choose the action and Page Up/Down to read long details.
 
 Use the current back key (default Q) to return one level with the originating row selected. Escape also works in the external editor. Press Ctrl+G to go back or cancel text input in either editor. Claude Code handles Escape in the native pane.
 
-**Current review** and **Execution progress** reopen their reports from the overview. The external editor follows visible progress automatically. Use R to read it immediately in either editor. L reloads local installation status where shown, and C cancels this view’s review before execution. These letter keys follow your shortcut settings.
+**Current review** and **Execution progress** reopen their reports from the overview. Both editors automatically follow the progress of a review or execution while its status is visible. Use the displayed pause or resume key (default U) and the current read key (default R). L reloads local installation status where shown, and C cancels this view’s review before execution. These letter keys follow your shortcut settings. See [follow task and job progress](EDITORS.md#follow-task-and-job-progress).
 
 A verified review is bound to the selected installation, saved configuration revision, exact target and integrity. Changes require a fresh review. Exiting the overview cancels this view’s temporary review or detaches from execution. Reviews use saved configuration and preserve unsaved display drafts and source authorization. Execution and history cleanup each require their own explicit review and run with the current user’s privileges.
 
@@ -32,6 +34,7 @@ Ordinary npm manifest modes `0600`, `0644` and `0664` are supported. Recovery jo
 claude-statusline update --check --json
 claude-statusline update --dry-run
 claude-statusline update
+claude-statusline rollback --check --json
 claude-statusline rollback
 ```
 
@@ -40,6 +43,16 @@ Checks query the configured scoped npm registry, or its default registry. Stable
 The review identifies the current and target package, registry, prefix, absolute Node/JS entry, Node/host compatibility, configuration formats, and artifact integrity. `--check` reports metadata compatibility without downloading the archive; its JSON explicitly reports `artifact_verified: false`. `--dry-run` also verifies a downloaded archive in a temporary staging prefix; when the installation is already current, it can instead return `unchanged: true` and `artifact_verified: false` without downloading. Neither writes the target installation or configuration. Temporary files and ordinary npm cache activity are separate from the target.
 
 Pass `--prefix PATH` when multiple installations exist, and use the same `--config-dir PATH` that owns the integration. The target must be outside the npm cache. Permission failures require choosing or repairing a writable prefix; the product never invokes sudo or an elevation prompt. An installation without Claude integration stays package-only. An integrated installation requires a recognized compatible host and refreshes its owned resources.
+
+### Check shortcuts before rolling back
+
+Choose either `rollback --check --json` for metadata or `rollback --dry-run` for a staged verification. A `shortcut_schema` reason means the target editor cannot read the saved shortcuts. Scope overrides, explicit editor presets, extended keys and newly saved progress bindings need the [current shortcut format](reference/cli.md#editor-shortcut-preferences). A legacy progress binding may also block an older target. The check leaves the file unchanged.
+
+If you still need the older version, first use [`config shortcuts export`](reference/cli.md#shortcut-commands) to save an independent copy. Preview removal of incompatible overrides or keys with `config shortcuts reset ACTION --scope SCOPE --dry-run`. Remove only the changes you reviewed, then run the package check again. A shortcut change invalidates the earlier review. The package backup and `recover --restore-config` exclude shortcuts. When returning to a compatible editor, preview the import of your separate copy before replacing live keys.
+
+If the editor reports skipped legacy bindings, export and partial reset are unavailable. Keep a separate copy of the original `statusline-shortcuts.json` before reviewing the usable keys in the editor. Choose **Save shortcuts** to keep the reviewed map, then check the package again. The original copy preserves the old entries and may fail strict import checks.
+
+If a replacement was interrupted and the original package is missing or incomplete, or the exact target is already installed, `recover --package` can finish that verified target while preserving the shortcut file. Its review still lists `statusline-shortcuts.json` in `configuration_conflicts` when the target cannot read the file. Expect preset keys until you return to a compatible editor.
 
 <a id="package-operation-diagnosis"></a>
 
@@ -57,7 +70,7 @@ Closing the page detaches from execution. Reopen while unfinished to inspect or 
 
 ## Scripted changes
 
-The following is the historical v3.7.0 → v3.8.0 migration example; the current documented version is 3.16.3. On a newer installation, `update --version 3.8.0` is a downgrade and is refused, and older packages have their own configuration-compatibility limits.
+The following commands illustrate the historical v3.7.0 → v3.8.0 migration. On a newer installation, `update --version 3.8.0` is a downgrade and is refused, and older packages have their own configuration-compatibility limits.
 
 ```text
 claude-statusline update --version 3.8.0 --prefix /chosen/prefix --config-dir /chosen/claude --yes
@@ -71,6 +84,8 @@ Automatic transitions are tested from the actual published v3.7.0 archive. Its c
 v3.7.0 itself has no management commands. To move from it, run a newer public manager with `npx @fbincon/claude-code-statusline@3.8.0 update --version 3.8.0 --prefix PATH --config-dir PATH`, or use the retained recovery entry printed by a previous transaction. npm controls the initial npx download; the manager separately reviews the persistent change.
 
 ## Package transaction recovery
+
+If ordinary `recover` reports that a plugin still needs package recovery, its pending transaction remains in place. Preview the package operation with the original prefix and configuration directory. Check the target before continuing with the verified package.
 
 ```text
 claude-statusline recover --package --prefix /chosen/prefix --config-dir /chosen/claude --dry-run
@@ -113,7 +128,9 @@ Replace `pkg-BACKUP_ID` with the exact UUID-based ID printed by the operation. T
 
 When downgrading to a package that predates the AgentRow Mod, the newer recovery runner removes the owned row plugin and cancels any pending handover before the older installer runs. On hosts with a verified callback, enabled custom rows can return to the legacy command. The process preserves third-party row settings and manual plugin disablement.
 
-Restoration validates snapshot hashes, rechecks current revisions under the configuration lock, and backs up the content being replaced through the existing file transaction. Missing or changed snapshots and concurrent edits block it. Incompatible rollback stops before package replacement; restore an applicable snapshot separately, then review rollback again. Do not edit schema numbers to force acceptance.
+Restoration validates snapshot hashes, rechecks current revisions under the configuration lock, and backs up the content being replaced through the existing file transaction. Missing or changed snapshots and concurrent edits block it. A compatibility refusal stops rollback before package replacement. Restore an applicable snapshot separately or save compatible display choices, then review rollback again.
+
+To return to a package that reads the previous display format, export the current display and any Profiles you want to keep for later. In the user default and every affected Profile, set the global icon style to `legacy`, `unicode`, `ascii` or `off`. Also clear or replace new per-instance styles on both pages, including disabled items. Save each display, including affected Profiles with no project bound to them. The current package writes the compatible display format once those styles are gone. Fixed glyph choices remain available to the older renderer. Use `claude-statusline rollback --check` to confirm the target reads all saved displays before proceeding. [Storage rules](reference/cli.md#display-configuration)
 
 ## Earlier or manually installed versions
 

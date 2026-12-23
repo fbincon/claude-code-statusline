@@ -35,6 +35,28 @@ test('presets are reachable and shared overrides replace context-specific aliase
     assert.equal(resolveShortcut('native', 'list', { key: '/', ctrl: true }, bindings), null);
 });
 
+test('progress pause preserves previous U bindings and shares remaps only on progress pages', () => {
+    const bindings = { 'reload-tasks': 'U', 'task-search': 'P', 'close-packages': 'U', save: 'U' };
+    assert.deepEqual(readShortcutBindings(bindings), { bindings, warning: null });
+    for (const [surface, context, pause, previous] of [
+        ['terminal', 'tasks', 'T', 'reload-tasks'],
+        ['native', 'packages', 'P', 'close-packages'],
+        ['terminal', 'sources', 'P', null],
+    ] as const) {
+        assert.equal(shortcutHint(surface, context, {}, 'pause-progress'), 'U');
+        assert.equal(shortcutHint(surface, context, bindings, 'pause-progress'), pause);
+        assert.equal(resolveShortcut(surface, context, { key: 'u' }, bindings), previous);
+        assert.equal(resolveShortcut(surface, context, { key: pause }, bindings), 'pause-progress');
+        assert.equal(resolveShortcut(surface, context, { key: 'm' }, { 'pause-progress': 'M' }), 'pause-progress');
+        for (const flags of [{ paste: true }, { text: true }, { meta: true }, { overflow: true }])
+            assert.equal(resolveShortcut(surface, context, { key: 'u', ...flags }, {}), null);
+    }
+    for (const key of ['S', 'Ctrl+S', 'R', 'Q', 'E']) assert(shortcutConflict({ 'pause-progress': key }), key);
+    assert(!isBindingMap({ 'pause-progress': 'J' }));
+    assert.equal(resolveShortcut('terminal', 'history', { key: 'u' }, {}), 'undo');
+    assert.equal(resolveShortcut('native', 'list', { key: 'u' }, {}), null);
+});
+
 test('configured lists share toggle keys and keep their own save bindings', () => {
     for (const surface of ['terminal', 'native'] as const) {
         const saveKey = { key: 's', ctrl: surface === 'terminal' };
@@ -48,6 +70,44 @@ test('configured lists share toggle keys and keep their own save bindings', () =
         for (const context of ['picker', 'settings', 'detail', 'layout'] as const)
             assert.equal(resolveShortcut(surface, context, { key: 'return' }, {}), null);
     }
+});
+
+test('catalogs use the editor history shortcuts and respect remaps and text input flags', () => {
+    for (const surface of ['terminal', 'native'] as const) {
+        const undo = surface === 'terminal' ? 'z' : '/';
+        assert.equal(resolveShortcut(surface, 'picker', { key: undo, ctrl: true }, {}), 'undo');
+        assert.equal(resolveShortcut(surface, 'picker', { key: 'r', ctrl: true }, {}), 'redo');
+        const bindings = { undo: 'J', redo: 'M' };
+        assert.equal(shortcutConflict(bindings), null);
+        assert.equal(resolveShortcut(surface, 'picker', { key: undo, ctrl: true }, bindings), null);
+        assert.equal(resolveShortcut(surface, 'picker', { key: 'j' }, bindings), 'undo');
+        assert.equal(resolveShortcut(surface, 'picker', { key: 'm' }, bindings), 'redo');
+        for (const flags of [{ paste: true }, { text: true }, { meta: true }, { overflow: true }])
+            assert.equal(resolveShortcut(surface, 'picker', { key: 'j', ...flags }, bindings), null);
+    }
+    assert.equal(resolveShortcut('native', 'picker', { key: '_', ctrl: true }, {}), 'undo');
+});
+
+test('Native catalog Back keeps saved shortcuts and only the conflicting catalog history key falls back', () => {
+    for (const [bindings, history, back, alternate] of [
+        [{ 'close-picker': 'Ctrl+R' }, 'redo', 'Ctrl+R', 'Ctrl+T'],
+        [{ undo: 'J', 'close-picker': 'J' }, 'undo', 'J', 'Ctrl+/'],
+        [{ undo: 'Q', close: 'M', 'close-history': 'H' }, 'undo', 'Q', 'Ctrl+/'],
+        [{ redo: 'J', 'close-picker': 'J', 'item-details': 'Ctrl+R', save: 'Ctrl+N', 'preview-row': 'Ctrl+Q', history: 'W', category: 'Ctrl+T' }, 'redo', 'J', 'Ctrl+W'],
+    ] as const) {
+        const key = (binding: string) => ({ key: binding.at(-1)!.toLowerCase(), ctrl: binding.startsWith('Ctrl+') });
+        assert.deepEqual(readShortcutBindings(bindings), { bindings, warning: null });
+        assert.equal(shortcutHint('native', 'picker', bindings, history), alternate);
+        assert.equal(shortcutHint('native', 'picker', bindings, 'close-picker'), back);
+        assert.equal(resolveShortcut('native', 'picker', key(back), bindings), 'close-picker');
+        assert.equal(resolveShortcut('native', 'picker', key(alternate), bindings), history);
+        for (const surface of ['terminal', 'native'] as const)
+            assert.equal(resolveShortcut(surface, 'list', key(back), bindings), history);
+        assert.equal(resolveShortcut('terminal', 'picker', key(back), bindings), history);
+    }
+    assert.ok(shortcutConflict({ undo: 'J', redo: 'J' }));
+    assert.deepEqual(readShortcutBindings({ undo: 'Ctrl+Z', 'close-picker': 'Ctrl+R' }),
+        { bindings: { 'close-picker': 'Ctrl+R' }, warning: text('shortcuts.ignored-bindings', { keys: 'Ctrl+Z' }) });
 });
 
 test('group and color paging preserve existing color apply bindings even when both actions use the same key', () => {
@@ -69,6 +129,26 @@ test('group and color paging preserve existing color apply bindings even when bo
                 assert.equal(resolveShortcut(surface, context, { ...event, text: true }, bindings), null);
             }
         }
+    }
+});
+
+test('shortcut settings expose the active and pending color paging keys on both surfaces', () => {
+    for (const surface of ['terminal', 'native'] as const) for (const language of ['en', 'zh-CN'] as const) {
+        const keys = new EditorShortcuts(surface);
+        keys.snapshot.bindings = { 'apply-color': 'Ctrl+N' };
+        keys.open();
+        keys.key({ key: '/' }, language, 32, 12);
+        keys.key({ key: 'Ctrl+P', paste: true }, language, 32, 12);
+        keys.key({ key: 'return' }, language, 32, 12);
+        keys.key({ key: 'end' }, language, 32, 12);
+        assert.equal(keys.panel!.selected, 'preview-row');
+        const active = { general: 'Ctrl+N', colors: 'Ctrl+P' };
+        assert(panelText(keys, language).includes(t('shortcuts.preview-row-context', language, active)));
+        keys.panel!.draft['apply-color'] = 'J';
+        assert(panelText(keys, language).includes(t('shortcuts.preview-row-context-active', language, active)));
+        assert(panelText(keys, language).includes(t('shortcuts.preview-row-context-pending', language, { ...active, colors: 'Ctrl+N' })));
+        assert.equal(keys.action('colors', { key: 'p', ctrl: true }), 'preview-row');
+        assert.equal(keys.action('colors', { key: 'n', ctrl: true }), 'apply-color');
     }
 });
 
@@ -284,7 +364,7 @@ test('filter input matches labels and action IDs, preserves selection, and leave
     assert.equal(panel.query, 'task-evidence');
     for (const [width, height] of [[32, 12], [96, 30]] as const) {
         const view = shortcutPanelView(keys, 'zh-CN', width, height);
-        assert.ok(view.body.some(row => row.selected && row.text.includes('切换任务证据')));
+        assert.ok(view.body.some(row => row.selected && row.text.includes(t('shortcuts.action.task-evidence', 'zh-CN'))));
         assert.deepEqual(view.body.filter(row => row.kind === 'group').map(row => row.text.split(/ +/u)[1]), ['任务详情']);
     }
     press('return');
@@ -306,6 +386,21 @@ test('filter input matches labels and action IDs, preserves selection, and leave
     press('tab');
     assert.equal(press('return'), 'save-shortcuts');
     assert.deepEqual(panel.draft, { 'task-evidence': 'Z' });
+});
+
+test('Chinese task action names fit the minimum shortcut list without losing their labels', () => {
+    for (const language of ['zh-CN', 'zh-TW', 'zh-HK'] as const) {
+        for (const action of ['task-evidence', 'task-identity', 'task-filter', 'task-search'] as const) {
+            const editor = new EditorShortcuts('terminal');
+            editor.open();
+            for (const event of [{ key: '/' }, { key: action, paste: true }, { key: 'return' }])
+                editor.key(event, language, 32, 12);
+            const label = t('shortcuts.action.' + action, language);
+            const row = shortcutPanelView(editor, language, 32, 12).body.find(item => item.selected);
+            assert.equal(editor.panel!.selected, action);
+            assert.ok(row?.text.includes(label), language + ' ' + label + ' ' + row?.text);
+        }
+    }
 });
 
 test('shortcut filtering finds a page by its title and by active, default or staged key', () => {
@@ -561,9 +656,15 @@ test('a lost save reply is read back without resubmitting and a conflict needs a
     });
     assert.deepEqual(calls, ['set_editor_shortcuts', 'read_editor_shortcuts']);
     assert.equal(keys.snapshot.revision, revision);
-    panel.draft.save = 'X';
+    panel.draft.save = 'X'; // Already assigned to Remove in the Client. The backend must not run.
+    let requested = false;
+    await keys.perform('save-shortcuts', async () => { requested = true; throw new Error('Unreachable'); });
+    assert.equal(requested, false);
+    assert.equal(panel.needsReload, false);
+    panel.draft.save = 'M';
+    assert.equal(shortcutConflict(panel.draft), null);
     await keys.perform('save-shortcuts', async () => { throw new BackendError('configuration_conflict', text('shortcuts.changed')); });
     assert.equal(panel.needsReload, true);
-    assert.deepEqual(panel.draft, { save: 'X' });
+    assert.deepEqual(panel.draft, { save: 'M' });
     assert.deepEqual(keys.snapshot.bindings, { save: 'Z' });
 });

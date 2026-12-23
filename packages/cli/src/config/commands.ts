@@ -5,7 +5,7 @@ import { selectiveImport } from './selective-import.js';
 import { editGroup, groupScope, type GroupEdit } from '@fbincon/statusline-core/editor/groups';
 import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { randomUUID } from 'node:crypto';
-import type { Draft, Scope } from '@fbincon/statusline-core/contracts/ui';
+import type { DisplayDraft, Draft, Scope } from '@fbincon/statusline-core/contracts/ui';
 import { DEFAULT_HOST } from '@fbincon/statusline-core/config/draft';
 import { BY_SCOPE } from '@fbincon/statusline-core/config/catalog';
 import { clone, ConfigError } from '@fbincon/statusline-core/config/validation';
@@ -26,13 +26,20 @@ export function formatMutation(result: MutationResult, language: Language): stri
 }
 export function formatEffective(config: EffectiveConfig, language: Language): string {
     const display = config.display, host = config.host;
+    const yesNo = (value: boolean) => t(value ? 'config.value.yes' : 'config.value.no', language);
+    const option = (value: string) => language === 'en' ? value : t('values.' + value, language, {}, value);
+    const items = (nodes: DisplayDraft['instances']) => nodes.filter(node => node.enabled).map(node => node.id).join(', ') || t('config.value.none', language);
+    const rowState = config.subagent_statusline.state;
     const values: Record<string, unknown> = {
-        scope: 'user', config: config.config_path, installed: config.installed ? 'yes' : 'no',
-        items: display.instances.filter(node => node.enabled).map(node => node.id).join(', ') || '(none)',
-        colors: display.use_colors ? 'on' : 'off', palette: display.palette, theme: display.theme, powerline_glyph: display.powerline_glyph,
-        directory_style: display.directory_style, separator_style: display.separator_style, scope_labels: display.scope_labels, statusline_language: display.statusline_language,
-        subagent_items: display.subagents.instances.filter(node => node.enabled).map(node => node.id).join(', ') || '(none)', custom_subagent_rows: display.subagents.enabled ? 'on' : 'off',
-        subagent_statusline: config.subagent_statusline.state, padding: host.padding, refresh_interval: host.refresh_interval, hide_vim_indicator: host.hide_vim_mode_indicator ? 'yes' : 'no',
+        scope: t('config.value.user', language), config: config.config_path, installed: yesNo(config.installed),
+        items: items(display.instances), colors: option(display.use_colors ? 'on' : 'off'), palette: option(display.palette),
+        theme: option(display.theme), powerline_glyph: option(display.powerline_glyph),
+        directory_style: option(display.directory_style), separator_style: option(display.separator_style), scope_labels: option(display.scope_labels),
+        statusline_language: display.statusline_language, subagent_items: items(display.subagents.instances),
+        custom_subagent_rows: option(display.subagents.enabled ? 'on' : 'off'),
+        subagent_statusline: t('config.row_state.' + rowState, language, {}, rowState), padding: host.padding,
+        refresh_interval: host.refresh_interval === 'event' ? option('event') : host.refresh_interval,
+        hide_vim_indicator: yesNo(host.hide_vim_mode_indicator),
     };
     return Object.entries(values).map(([key, value]) => t(`config.show.${key}`, language, { value })).join('\n');
 }
@@ -196,6 +203,12 @@ export function configCommand(argv: readonly string[], service: ConfigurationSer
 export function parseSlashArguments(raw: string): ConfigArguments {
     const args = splitCommand(raw);
     if (!args)
-        throw new ConfigError('errors.commands.invalid_command_arguments', { exc: 'No closing quotation' });
+        throw new ConfigError('errors.commands.invalid_command_arguments', { exc: text('cli.unclosed_quotation') });
+    if (args[0] === 'profile' || args[0] === 'project' || args[0] === 'shortcuts') {
+        const command = process.platform === 'win32' ? 'claude-statusline.cmd' : 'claude-statusline';
+        if (args[0] === 'shortcuts')
+            throw new ConfigError('slash.shortcuts_terminal_only', { command: command + ' config shortcuts --help' });
+        throw new ConfigError('slash.config_terminal_only', { command: command + ' config ' + args[0] });
+    }
     return parseConfig(args);
 }

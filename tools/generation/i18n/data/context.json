@@ -90,6 +90,11 @@
       "description": "Terminal keyboard shortcut action. Switch the refresh interval to the event-only mode in the current display draft.",
       "terms": []
     },
+    "shortcuts.action.pause-progress": {
+      "version": 1,
+      "description": "Keyboard shortcut action for pausing or resuming the current progress view's automatic status reads.",
+      "terms": []
+    },
     "ui.refresh.auto": {
       "version": 1,
       "description": "External editor status. The current view re-reads already available data. This label describes the view only, including when a source or a package job is shown.",
@@ -100,10 +105,27 @@
       "description": "A package review in the external editor has received a cancellation request. The worker has yet to confirm that it stopped.",
       "terms": []
     },
+    "ui.refresh.changed": {
+      "version": 1,
+      "description": "Notice that the saved source or profile list changed elsewhere. The key placeholder shows the current shortcut to reread it.",
+      "terms": []
+    },
     "ui.refresh.checking_timeout": {
       "version": 1,
       "description": "An external source job passed its deadline. The view keeps checking for a final result from the same job.",
       "terms": []
+    },
+    "ui.refresh.pause": {
+      "version": 1,
+      "description": "Short action to pause automatic status reads for the current view.",
+      "terms": [],
+      "cell_budget": 12
+    },
+    "ui.refresh.paused": {
+      "version": 1,
+      "description": "Short status label when automatic reads are paused for the current view.",
+      "terms": [],
+      "cell_budget": 12
     },
     "ui.refresh.read_now": {
       "version": 1,
@@ -113,6 +135,23 @@
     "ui.refresh.read_only": {
       "version": 1,
       "description": "Task report in the external editor. The view displays previously published evidence.",
+      "terms": []
+    },
+    "ui.refresh.resume": {
+      "version": 1,
+      "description": "Short action to resume automatic status reads for the current view.",
+      "terms": [],
+      "cell_budget": 12
+    },
+    "native.close.resume_keys": {
+      "version": 1,
+      "description": "After choosing Keep editing, click the Native editor body again if Claude still has keyboard focus. Put the click action first so it remains visible in a narrow pane.",
+      "terms": [],
+      "cell_budget": 30
+    },
+    "sources.action_unavailable": {
+      "version": 1,
+      "description": "Status when the selected source action has become unavailable, for example when its job ends. Pressing Enter leaves the view in place until the user chooses an available action.",
       "terms": []
     },
     "quick.preset-ready": {

@@ -12,9 +12,11 @@ This named configuration is a **profile**. Built-in complete schemes and origina
 
 ## Choose an editing target
 
-The editor opens the scheme selected for its working directory, or the user default when no binding matches. Its header identifies the editing target, matching root and number of shared project bindings. When switching with a dirty draft, compare the current and next targets and their shared project counts before choosing Save, Discard or Cancel. The default choice is Cancel.
+The editor opens the scheme selected for its working directory, or the user default when no binding matches. Its header identifies the editing target, matching root and number of shared project bindings. The schemes list opens on the current target and distinguishes it from the highlighted row. Follow the action shown for that row. When switching with a dirty draft, compare the current and next targets and their shared project counts before choosing Save, Discard or Cancel. The default choice is Cancel.
 
-The external editor reads the profile list when you open it, return to it or request a reload. A profile that still exists stays selected by its ID even if another editor renames it. Forms and confirmation screens keep the values you are reviewing. Saving still checks the revision you started from.
+Both editors read the profile list when you open it, return to it or request a reload. A profile that still exists stays selected by its ID even if another editor renames it. The external editor prompts you to reload if it detects changes while the list is open. Forms and confirmation screens keep the values you are reviewing. Saving checks the revision you started from.
+
+When a project path is clipped, select the binding and press Tab, or open its actions and choose **View full project path**. Scroll to read the complete path and use Ctrl+G to return.
 
 ```sh
 claude-statusline configure
@@ -23,11 +25,15 @@ claude-statusline configure --profile "Daily development"
 claude-statusline configure --project "/work/project"
 ```
 
-Saving a named scheme updates the display used by every project bound to it. For an independent copy, choose **Save current display as and bind**. Check the scheme name and resolved project root on the confirmation page. Page Up/Down reveals long paths. Confirmation saves the display copy and its binding together. Any pending user-level host settings still need the editor's normal Save action.
+Saving a named scheme updates the display used by every project bound to it. For an independent copy, choose **Save current display as and bind**. Check the scheme name and resolved project root on the confirmation page. Page Up/Down reveals long paths. Confirmation saves the display copy and its binding together. Use the editor's normal Save action for pending shared host fields.
 
 If another editor changes the binding before this editor reads it back, the result identifies the saved copy and the project's current target. You can keep your draft for this session, continue editing the saved copy by its stable ID, or explicitly open the project's current target. Opening the other target asks you to confirm replacing the retained display draft. Pending host settings carry over.
 
-Renaming preserves the scheme ID. Remove a scheme's project bindings before deleting it. When you delete the scheme you are editing, the confirmation opens on Cancel. Confirming deletes the saved scheme and keeps your current display in the editor with its original name and no save target. You can continue editing and save it under a new name, or choose another target and confirm discarding the retained display. Save a copy before ending the session if you want to keep it.
+Ordinary binding and unbinding save the association. If the project's resolved target changes, the editor identifies the binding on disk and the original target of the retained display draft. Choose to continue editing the original scheme, load the current project target after reviewing what will be discarded, or keep the draft and decide later. Use Save to reopen the target decision if you deferred it. After unbinding, the current project may inherit a parent binding or use the user default. Check the resolved root and scheme shown on screen, even when both displays look identical.
+
+If you use **Save current display as** to replace the scheme you are editing, check the result for which display changes have been written and which shared host fields still need Save. When the written candidate differs from your retained draft, review the remaining display changes before saving. Renaming preserves the scheme ID. If the new name already exists, enter another name.
+
+Remove a scheme's project bindings before deleting it. When you delete the scheme you are editing, the confirmation opens on Cancel. Confirming deletes the saved scheme and keeps your current display in the editor with its original name and no save target. You can continue editing and save it under a new name, or choose another target and confirm discarding the retained display. Save a copy before ending the session if you want to keep it.
 
 **Use as default draft** loads a copy for review; ordinary Save activates it. The user default is an independent snapshot: subsequent edits to the named scheme do not change that default. Existing `config set`, `config preset`, `config import` and `config reset` commands continue to operate on the user default. Reset does not remove the personal collection.
 
@@ -71,13 +77,13 @@ After moving a project, unbind the old path and bind the new root. A bound schem
 
 ## Files, conflicts and recovery
 
-The current-format `claude-statusline-profiles.json` file under the Claude user configuration directory contains the collection and bindings. It is created only by a save or binding operation. The existing `claude-statusline.json` remains the user default with the current display schema. Current versions and read ranges are in [protocol and schema versions](reference/cli.md#protocol-and-schema-versions). Collection limits are 128 schemes, 512 bindings and 32 MiB.
+The `claude-statusline-profiles.json` file under the Claude user configuration directory contains the collection and bindings. A save or binding operation creates it. `claude-statusline.json` holds the user default. Each saved target has its own global icon style, per-instance styles and fixed glyphs. The icon style determines which display format a profile needs, including any style on a disabled instance. Collection limits are 128 schemes, 512 bindings and 32 MiB. [Protocol and schema versions](reference/cli.md#protocol-and-schema-versions)
 
 A single exported scheme has format `claude-code-statusline-profile` with the current single-profile version, name and display. It contains no project roots or internal scheme ID, removes local source bindings (`source.binding`) while retaining only hints, and has a 1 MiB transfer limit. This is distinct from the existing `claude-code-statusline` portable envelope, which also carries tool host settings. Use the corresponding import command for each format.
 
 Writes use the shared installation lock, revision checks, immutable backups and recovery journal. A concurrent edit is refused; reload and review instead of forcing an old draft over it. If a save response is lost, refresh saved state before another write. Corrupt collections are retained and reported, while rendering falls back safely.
 
-Older versions continue to render the user-default snapshot and ignore the new collection. Before downgrading after an interrupted transaction, recover it with the newer version. Restore backups through the existing [recovery workflow](USER_GUIDE.md#troubleshooting); keep the collection for a later upgrade.
+Versions from before Profile support read the user default. For packages that support Profiles, rollback checks every saved Profile's display format, including unbound Profiles. Recover an interrupted transaction with the newer package before preparing compatible display files. [Configuration restoration and rollback](PACKAGE_MANAGEMENT.md#separate-configuration-restoration)
 
 ## Selective import
 

@@ -1,57 +1,100 @@
-import type { TaskDetails, TaskEvidence, TaskAgentDetail } from '../contracts/ui.js';
-import { t, text, renderMessage, messageParts, type Language, type LocalizedText } from '../i18n/messages.js';
+import type { TaskDetails, TaskEvidence } from '../contracts/ui.js';
+import { t, text, renderMessage, type Language, type LocalizedText } from '../i18n/messages.js';
 import { inputKey, prefixedInputView, textInput, type TextInput, type TextKey } from './text-input.js';
 import { wrapText } from './text.js';
-import { clipEditorLine, hintLine, type EditorLine } from './hints.js';
-import { clip as clipText, displayWidth } from '../unicode/index.js';
+import type { EditorLine } from './hints.js';
+import { clip, displayWidth } from '../unicode/index.js';
 import { BackendError } from './backend.js';
 import { resolveShortcut } from './shortcut-map.js';
 import type { EditorShortcuts } from './shortcut-settings.js';
+import { taskIdentitySummary, taskText } from './task-format.js';
+import { taskOverview, unavailableStore } from './task-overview.js';
+import { taskAgentRows } from './task-agents.js';
+import { taskSourceRows, taskStatusText } from './task-sources.js';
+
+export { taskIdentitySummary } from './task-format.js';
+export { taskIsActive } from './task-overview.js';
+
 export interface TaskRow extends EditorLine {
     key: string;
     agent?: string;
+    parent?: string | null;
     selected?: boolean;
     heading?: boolean;
+    alert?: boolean;
+    muted?: boolean;
+    foldable?: boolean;
+    context?: boolean;
 }
-export interface TaskViewer {
+interface ReadingPosition {
+    selected: string;
+    scroll: number;
+}
+export interface TaskViewer extends ReadingPosition {
     session: string;
+    paused?: boolean;
     prompt: string | null;
     report: TaskDetails | null;
     failedSources: TaskEvidence[];
     language: Language;
     warning: LocalizedText | null;
     error: LocalizedText | string | null;
+    inputError: LocalizedText | null;
     busy: boolean;
     closed: boolean;
     generation: number;
     query: string;
     status: string;
     evidence: boolean;
+    sourceAgent: string | null;
+    overview: ReadingPosition | null;
+    unfiltered: ReadingPosition | null;
+    selectMatch: boolean;
     collapsed: string[];
-    selected: string;
-    scroll: number;
     rows: TaskRow[];
     capacity: number;
+    viewport?: { width: number; height: number; native: boolean };
     cache: {
         report: TaskDetails | null;
         key: string;
         rows: TaskRow[];
-        agentStart: number;
-        agentEnd: number;
+        agents: ReturnType<typeof taskAgentRows> | null;
     } | null;
     input: 'session' | 'prompt' | 'search' | null;
     sessionInput: TextInput;
     promptInput: TextInput;
     searchInput: TextInput;
 }
+
+/** Keep the latest capture time, but don't repaint solely to advance its clock. */
+export function sameTaskRows(before: readonly TaskRow[], after: readonly TaskRow[]): boolean {
+    return before.length === after.length && before.every((row, index) => {
+        const next = after[index]!;
+        return row.key === next.key && row.selected === next.selected && row.heading === next.heading &&
+            row.muted === next.muted && row.alert === next.alert && row.foldable === next.foldable &&
+            (row.key.startsWith('captured:') || row.text === next.text);
+    });
+}
+
 export function taskViewer(session = '', prompt: string | null = null, language: Language = 'en'): TaskViewer {
-    return { session, prompt, language, report: null, failedSources: [], warning: null, error: null, busy: false, closed: false, generation: 0,
+    return { session, prompt, language, report: null, failedSources: [], warning: null, error: null, inputError: null,
+        sourceAgent: null, overview: null, unfiltered: null, selectMatch: false, busy: false, closed: false, generation: 0,
         query: '', status: '', evidence: false, collapsed: [], selected: '', scroll: 0, rows: [], capacity: 1, cache: null,
         input: session ? null : 'session', sessionInput: textInput(session), promptInput: textInput(prompt ?? ''), searchInput: textInput('') };
 }
-function unavailableStore(entry: TaskEvidence): boolean {
-    return (entry.source === 'task_store' || entry.source === 'live_store') &&
-        ['source_unavailable', 'invalid_field', 'session_mismatch', 'preferences_unavailable'].includes(entry.status);
+function resetReading(view: TaskViewer): void {
+    view.selected = '';
+    view.scroll = 0;
+    view.rows = [];
+    view.cache = null;
+    view.query = '';
+    view.status = '';
+    view.selectMatch = false;
+    view.collapsed = [];
+    view.evidence = false;
+    view.sourceAgent = null;
+    view.overview = null;
+    view.unfiltered = null;
 }
 
 export function receiveTask(view: TaskViewer, report: TaskDetails): void {
@@ -64,13 +107,9 @@ export function receiveTask(view: TaskViewer, report: TaskDetails): void {
         view.cache = null;
         return;
     }
-    if (view.failedSources.length) view.cache = null;
+    if (view.error || view.failedSources.length) view.cache = null;
     view.failedSources = [];
-    if (view.report && view.report.prompt_id !== report.prompt_id) {
-        view.selected = '';
-        view.scroll = 0;
-        view.collapsed = [];
-    }
+    if (view.report && view.report.prompt_id !== report.prompt_id) resetReading(view);
     view.report = report;
     view.collapsed = view.collapsed.filter(id => report.agents.some(agent => agent.id === id));
     view.error = null;
@@ -126,325 +165,323 @@ export async function readTask(view: TaskViewer, backend: {
             view.busy = false;
     }
 }
-const safe = (value: string) => value.replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu, '').replace(/[\p{Cc}\p{Cs}]/gu, '');
-const validIdentity = (value: string) => !!value && [...value].length <= 1024 && !/[\p{Cc}\p{Cs}]/u.test(value);
+const validIdentity = (value: string) => !!value && [...value].length <= 1024 && !/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(value);
+
+/** The compact overview and the paged sources share the same immutable report.
+ * Reuse the tree between ticks when only the task clock changes. */
 export function taskViewerRows(view: TaskViewer, width: number): TaskRow[] {
-    const cacheKey = JSON.stringify([width, view.language, view.query, view.status, view.evidence, view.collapsed, view.busy]);
-    const cache = view.cache?.key === cacheKey ? view.cache : null;
-    if (cache && cache.report === view.report)
-        return cache.rows;
-    const language = view.language, tr = (key: string, params: Record<string, unknown> = {}) => t(key, language, params);
-    const status = (value: string | null) => value === null ? tr('task.unknown') : t('task.value.' + value, language, {}, value);
-    const duration = (value: number | null) => value === null ? tr('task.unknown') : value.toFixed(1) + 's';
-    const rows: TaskRow[] = [], add = (key: string, value: string, options: Pick<TaskRow, 'agent' | 'heading'> = {}) => {
-        wrapText([safe(value)], Math.max(2, width)).forEach((text, index) => rows.push({ key: key + ':' + index, text, ...options }));
-    };
-    const evidence = (prefix: string, values: TaskEvidence[]) => {
-        const sources = new Map<string, TaskEvidence[]>();
-        for (const entry of values) {
-            const group = sources.get(entry.source);
-            if (group) group.push(entry);
-            else sources.set(entry.source, [entry]);
-        }
-        for (const [source, entries] of sources) {
-            add(prefix + ':' + source, tr('task.viewer.source', { source }), { heading: true });
-            entries.forEach((entry, index) => add(prefix + ':' + source + ':' + entry.scope + ':' + index, tr('task.viewer.observation', {
-                scope: entry.scope, status: status(entry.status), time: entry.observed_at ?? tr('task.unknown'), freshness: status(entry.freshness),
-            })));
-        }
-    };
+    const key = JSON.stringify([width, view.language, view.query, view.status, view.evidence, view.sourceAgent,
+        view.collapsed, view.busy, Boolean(view.error)]);
+    const cache = view.cache?.key === key ? view.cache : null;
+    if (cache && cache.report === view.report) return cache.rows;
     const report = view.report;
-    const missingStores = (prefix: string, stores: TaskEvidence[]) => {
-        if (!stores.length) return;
-        add(prefix + '-sources', tr('task.viewer.unavailable_sources', { sources: stores.map(entry => entry.source).join(', ') }));
-    };
-    missingStores('failed', view.failedSources);
-    if (view.evidence) evidence('failed', view.failedSources);
-    if (!report) {
-        add('empty', tr(!view.session ? 'task.viewer.set_session' : view.error ? 'task.viewer.retry_read' :
-            view.busy ? 'profiles.loading' : 'task.viewer.waiting'));
+    if (view.evidence) {
+        const rows = taskSourceRows(view, width);
+        view.cache = { report, key, rows, agents: null };
         return rows;
     }
-    const currentMissing = report.limitations.find(reason =>
-        reason === 'no_current_task' || reason === 'ambiguous_current_task' || reason === 'explicit_task_not_found');
-    if (currentMissing) {
-        add('current', tr('task.limit.' + currentMissing), { heading: true });
-        if (currentMissing === 'explicit_task_not_found' && view.prompt)
-            add('requested', tr('task.prompt', { value: view.prompt }));
-        missingStores('report', report.evidence.filter(unavailableStore));
-        add('captured', tr('task.captured', { value: report.captured_at }));
-        if (view.evidence) evidence('evidence', report.evidence);
-        report.limitations.filter(reason => reason !== currentMissing &&
-            !(currentMissing === 'explicit_task_not_found' && reason === 'task_not_observed')).forEach(reason =>
-            add('limit:' + reason, t('task.limit.' + reason, language, {}, reason)));
-        view.cache = { report, key: cacheKey, rows, agentStart: rows.length, agentEnd: rows.length };
-        return rows;
-    }
-    missingStores('report', report.evidence.filter(unavailableStore));
-    add('captured', tr('task.captured', { value: report.captured_at }));
-    add('status', tr('task.status', { value: status(report.status), phase: status(report.phase) }));
-    add('elapsed', tr('task.elapsed', { value: duration(report.elapsed_seconds) }));
-    add('active', tr('task.active', { value: duration(report.active_seconds) }));
-    add('progress', tr('task.progress', { value: report.progress ? report.progress.completed + '/' + report.progress.total : tr('task.unknown') }));
-    add('agents', tr('task.agents'), { heading: true });
-    // The summary changes every tick. Reuse wrapped agent and evidence rows when
-    // the corresponding immutable snapshot and reading controls still match.
-    const agentStart = rows.length;
-    if (cache && cache.agentEnd > cache.agentStart && cache.report?.agents === report.agents) {
-        for (let index = cache.agentStart; index < cache.agentEnd; index++) rows.push(cache.rows[index]!);
-    } else {
-        const agents = new Map(report.agents.map(agent => [agent.id, agent]));
-        const childrenByParent = new Map<string, TaskAgentDetail[]>();
-        for (const agent of report.agents)
-            if (agent.parent_id) {
-                const children = childrenByParent.get(agent.parent_id) ?? [];
-                children.push(agent);
-                childrenByParent.set(agent.parent_id, children);
-            }
-        const collapsedAgents = new Set(view.collapsed);
-        const matched = new Set(report.agents.filter(agent => (!view.status || (agent.status ?? 'unknown') === view.status) &&
-            (!view.query || (agent.id + '\n' + (agent.name ?? '')).toLowerCase().includes(view.query.toLowerCase()))).map(agent => agent.id));
-        const included = new Set(matched);
-        for (const id of matched) {
-            let parent = agents.get(id)?.parent_id;
-            const seen = new Set([id]);
-            while (parent && agents.has(parent) && !seen.has(parent) && !included.has(parent)) {
-                seen.add(parent);
-                included.add(parent);
-                parent = agents.get(parent)?.parent_id ?? null;
-            }
-        }
-        const visited = new Set<string>(), filtering = !!(view.query || view.status);
-        const append = (agent: TaskAgentDetail, depth: number) => {
-            if (visited.has(agent.id) || !included.has(agent.id))
-                return;
-            visited.add(agent.id);
-            const children = (childrenByParent.get(agent.id) ?? []).filter(child => included.has(child.id));
-            const collapsed = !filtering && collapsedAgents.has(agent.id);
-            add('agent:' + agent.id, '  '.repeat(Math.min(depth, 8)) + (children.length ? collapsed ? '▸ ' : '▾ ' : '  ') +
-                (agent.name ?? agent.id) + ' [' + agent.id + ']: ' + status(agent.status) +
-                (matched.has(agent.id) ? '' : ' · ' + tr('task.viewer.context')), { agent: agent.id });
-            if (view.evidence)
-                evidence('agent-evidence:' + agent.id, agent.evidence);
-            if (!collapsed)
-                children.forEach(child => append(child, depth + 1));
-        };
-        report.agents.filter(agent => !agent.parent_id || !agents.has(agent.parent_id)).forEach(agent => append(agent, 0));
-        // Defensive cycle handling for a malformed wire response; never invent a parent.
-        report.agents.filter(agent => included.has(agent.id) && !visited.has(agent.id) &&
-            !(agent.parent_id && agents.has(agent.parent_id) && collapsedAgents.has(agent.parent_id) && !filtering)).forEach(agent => {
-            let parent = agent.parent_id;
-            const seen = new Set([agent.id]);
-            while (parent && agents.has(parent) && !seen.has(parent)) {
-                if (!filtering && collapsedAgents.has(parent))
-                    return;
-                seen.add(parent);
-                parent = agents.get(parent)?.parent_id ?? null;
-            }
-            if (parent && seen.has(parent))
-                append(agent, 0);
-        });
-        if (!matched.size)
-            add('no-agents', tr(report.agents.length ? 'task.viewer.no_matches' : 'task.viewer.no_agents'));
-    }
-    const agentEnd = rows.length;
-    if (cache?.report?.limitations === report.limitations && (!view.evidence || cache.report.evidence === report.evidence)) {
-        for (let index = cache.agentEnd; index < cache.rows.length; index++) rows.push(cache.rows[index]!);
-    } else {
-        if (view.evidence) {
-            add('sources', tr('task.sources'), { heading: true });
-            evidence('evidence', report.evidence);
-        }
-        report.limitations.forEach(reason => add('limit:' + reason, t('task.limit.' + reason, language, {}, reason)));
-    }
-    view.cache = { report, key: cacheKey, rows, agentStart, agentEnd };
+    const summary = taskOverview(view, width);
+    const agents = !summary.agents ? null : cache?.agents && cache.report?.agents === report?.agents
+        ? cache.agents : taskAgentRows(view, width);
+    const rows = agents ? [...summary.rows, ...agents.rows] : summary.rows;
+    view.cache = { report, key, rows, agents };
     return rows;
-}
-function taskIdentityLine(key: string, language: Language, input: TextInput, width: number): EditorLine {
-    const parts = messageParts(key, language, { value: '' });
-    const field = parts.findIndex(part => part.parameter === 'value');
-    const index = field < 0 ? parts.length : field;
-    const prefix = parts.slice(0, index).map(part => part.text).join('');
-    const suffix = clipText(parts.slice(index + 1).map(part => part.text).join(''), width - displayWidth(prefix) - 1);
-    const line = prefixedInputView(prefix, input, width - displayWidth(suffix));
-    return { ...line, text: line.text + suffix };
 }
 
 export function taskIdentityHelp(language: Language, width: number): string[] {
-    return wrapText([t('task.viewer.session_help', language)], width);
+    return wrapText([t('task.viewer.session_help', language), t('task.viewer.prompt_help', language)], width);
 }
 
-/** Header identity and error remain visible while the evidence body pages. */
-export function taskViewerView(view: TaskViewer, width: number, height: number): TaskRow[] {
-    const tr = (key: string, params: Record<string, unknown> = {}) => t(key, view.language, params);
-    const identity = (field: 'session' | 'prompt', input: TextInput, value: string): TaskRow => {
-        const key = 'task.' + field;
-        return { key: 'identity-' + field, ...(view.input === field ? taskIdentityLine(key, view.language, input, width) : { text: tr(key, { value }) }) };
+function taskInputs(view: TaskViewer, width: number, height: number): TaskRow[] {
+    const tr = (key: string) => t(key, view.language);
+    const field = (id: 'session' | 'prompt' | 'search', label: string, input: TextInput): TaskRow => {
+        const key = 'identity-' + id;
+        // Reserve enough cells for a complete wide character and a short
+        // value even when the translated label fills a narrow terminal.
+        const prefix = clip(tr(label), Math.max(0, width - 6)) + '  ';
+        if (view.input === id) return { key, ...prefixedInputView(prefix, input, width) };
+        const value = input.value || (id === 'prompt' ? tr('task.viewer.current') : '');
+        return { key, text: clip(prefix + taskText(value), width), muted: !input.value };
     };
-    const header: TaskRow[] = [
-        identity('session', view.sessionInput, view.session || tr('task.unknown')),
-        identity('prompt', view.promptInput, view.report?.prompt_id ?? view.prompt ?? tr('task.viewer.current')),
-    ];
-    const detail = view.input === 'session' || view.input === 'prompt'
-        ? hintLine('task.viewer.identity_help', view.language, { tab: 'Tab', enter: 'Enter', back: 'Esc/Ctrl+G' })
-        : view.input === 'search' ? prefixedInputView('/ ', view.searchInput, width)
-        : { text: tr('task.viewer.filter', { status: view.status ? t('task.value.' + view.status, view.language, {}, view.status) : tr('task.viewer.all'), query: view.query || '—' }) };
-    header.push({ key: 'controls', ...detail });
-    if (view.input === 'session' || view.input === 'prompt')
-        taskIdentityHelp(view.language, width).slice(0, Math.max(0, height - 4)).forEach((text, index) =>
-            header.push({ key: 'identity-help-' + index, text }));
-    if (view.error) {
-        header.push({ key: 'error', text: renderMessage(view.error, view.language) });
-        if (view.report && !view.input) header.push({ key: 'retained', text: tr('task.viewer.retained', { time: view.report.captured_at }) });
-    }
-    if (view.warning)
-        header.push({ key: 'warning', text: renderMessage(view.warning, view.language) });
-    // Small inline panes still need a visible selected report row. The identity
-    // editor exposes both full identifiers when the single-line header is clipped.
-    if (!view.input && height <= header.length) {
-        const identity = { key: 'identity', text: header[0]!.text + ' · ' + (view.report?.prompt_id ?? view.prompt ?? tr('task.viewer.current')) };
-        const notices = header.slice(3);
-        const compact = [...notices, identity, header[2]!].slice(0, Math.max(0, height - 1));
-        header.splice(0, header.length, ...compact);
-    }
-    const rows = taskViewerRows(view, width);
-    const previous = view.rows.findIndex(row => row.key === view.selected);
-    let index = rows.findIndex(row => row.key === view.selected);
-    if (index < 0 && view.selected) {
-        const logical = view.selected.replace(/:\d+$/u, '');
-        index = rows.findIndex(row => row.key.replace(/:\d+$/u, '') === logical);
-    }
-    if (index < 0)
-        index = Math.max(0, Math.min(previous, rows.length - 1));
-    view.selected = rows[index]?.key ?? '';
-    view.rows = rows;
-    view.capacity = Math.max(1, height - header.length);
-    view.scroll = Math.max(0, Math.min(view.scroll, index, Math.max(0, rows.length - view.capacity)));
-    if (index >= view.scroll + view.capacity)
-        view.scroll = index - view.capacity + 1;
-    // Body rows were sanitized and wrapped for this width once. Re-scanning every
-    // grapheme on each page or native capacity probe makes large reports costly.
-    const boundedHeader = header.map(row => row.keys?.length || row.caret
-        ? { ...row, ...clipEditorLine(row, Math.max(1, width)) }
-        : { ...row, text: clipText(safe(row.text), Math.max(1, width)) });
-    const body = rows.slice(view.scroll, view.scroll + view.capacity).map(row => ({ ...row,
-        ...(width < 2 ? { text: clipText(row.text, 1) } : {}), selected: row.key === view.selected }));
-    return [...boundedHeader, ...body].slice(0, Math.max(1, height));
+    const fields = view.input === 'search' ? [field('search', 'task.controls.search_agents', view.searchInput)]
+        : [field('session', 'task.viewer.session_required', view.sessionInput),
+            field('prompt', 'task.viewer.prompt_optional', view.promptInput)];
+    const active = fields.find(row => row.key === 'identity-' + view.input)!;
+    const error = view.inputError ? wrapText([renderMessage(view.inputError, view.language)], width)
+        .map((text, index) => ({ key: 'field-error:' + index, text, alert: true })) : [];
+    if (height < fields.length + error.length) return [active, ...error].slice(0, height);
+    if (view.input === 'search') return [...fields, ...error];
+    const help = (key: string) => wrapText([tr(key)], width)
+        .map((text, index) => ({ key: key + ':' + index, text, muted: true }));
+    const session = help('task.viewer.session_help');
+    const prompt = help('task.viewer.prompt_help');
+    const first = [fields[0]!, ...(view.input === 'session' ? error : [])];
+    const second = [fields[1]!, ...(view.input === 'prompt' ? error : [])];
+    const compact = [...first, ...second, ...session, ...prompt];
+    if (compact.length + 1 > height) return compact.slice(0, height);
+    return [...first, ...session, { key: 'gap', text: '' }, ...second, ...prompt];
 }
+
+function taskHeader(view: TaskViewer, width: number, height: number, native: boolean): TaskRow[] {
+    const { report, language } = view;
+    const notices: TaskRow[] = [];
+    if (view.error) {
+        notices.push({ key: 'error', text: renderMessage(view.error, language), alert: true });
+        if (report) {
+            const retained = t('task.overview.retained', language, { time: report.captured_at });
+            notices.push({ key: 'retained', text: !view.evidence && displayWidth(retained) <= width ? retained :
+                t('task.overview.short_retained', language), alert: true });
+        }
+    }
+    const header: TaskRow[] = [];
+    if (!native && !view.evidence && view.session) {
+        header.push({ key: 'identity', text: taskIdentitySummary(view, width), muted: true });
+        if (view.prompt !== null && report?.prompt_id && report.prompt_id !== view.prompt)
+            header.push({ key: 'resolved-prompt', text: t('task.viewer.resolved_id', language, { value: report.prompt_id }), muted: true });
+    }
+    if (view.warning) notices.push({ key: 'warning', text: renderMessage(view.warning, language), alert: true });
+    const filtered: TaskRow[] = [];
+    if (!view.evidence && (view.query || view.status)) {
+        const count = (view.cache?.agents?.matches ?? 0) + '/' + (report?.agents.length ?? 0);
+        const label = t('task.viewer.filter', language, {
+            status: view.status ? taskStatusText(view.status, language) : t('task.viewer.all', language),
+            query: view.query || '—',
+        });
+        filtered.push({ key: 'controls', text: count + ' · ' + label, heading: true });
+    }
+    // Always reserve space for at least one report row. Urgent notices and
+    // active filters take precedence over identifiers in a short viewport.
+    const available = Math.max(0, height - 1);
+    if (view.error && report && available === 1) {
+        const retained = t('task.overview.short_retained', language);
+        const combined = t('task.viewer.read_failed', language) + ' ' + retained;
+        return [{ key: 'retained', text: clip(displayWidth(combined) <= width ? combined : retained, width), alert: true }];
+    }
+    const all = [...header, ...notices, ...filtered];
+    const fitted = all.length > available ? [...notices, ...filtered, ...header].slice(0, available) : all;
+    return fitted.map(row => ({ ...row, text: clip(taskText(row.text), width) }));
+}
+
+function selectedIndex(view: TaskViewer, rows: TaskRow[]): number {
+    if (view.selectMatch) {
+        view.selectMatch = false;
+        const match = rows.findIndex(row => (row.agent && !row.context) || row.key === 'no-agents:0');
+        return Math.max(0, match);
+    }
+    if (!view.selected) return 0;
+    const index = rows.findIndex(row => row.key === view.selected);
+    if (index >= 0) return index;
+    const logical = view.selected.replace(/:\d+$/u, '');
+    const start = rows.findIndex(row => row.key.replace(/:\d+$/u, '') === logical);
+    if (start >= 0) return start;
+    // A removed agent should not silently select an unrelated agent.
+    const previous = view.rows.find(row => row.key === view.selected);
+    if (previous?.agent) {
+        const parent = previous.parent;
+        if (parent) return Math.max(0, rows.findIndex(row => row.agent === parent));
+    }
+    return 0;
+}
+
+/** Keep movement in a batch identical to moving one key per redraw. */
+function selectTaskRow(view: TaskViewer, target: number): void {
+    const index = Math.max(0, Math.min(target, view.rows.length - 1));
+    view.selected = view.rows[index]?.key ?? '';
+    view.scroll = Math.max(0, Math.min(view.scroll, index, view.rows.length - view.capacity));
+    if (index >= view.scroll + view.capacity) view.scroll = index - view.capacity + 1;
+}
+
+/** A Native pane carries its compact identity in the title, outside this area. */
+export function taskViewerView(view: TaskViewer, width: number, height: number, native = false): TaskRow[] {
+    width = Math.max(1, width);
+    height = Math.max(1, height);
+    if (view.input) return taskInputs(view, width, height).map(row =>
+        width < 2 ? { ...row, text: clip(row.text, width) } : row);
+    view.viewport = { width, height, native };
+    const mark = width >= 6;
+    const rows = taskViewerRows(view, mark ? width - 2 : width);
+    const header = taskHeader(view, width, height, native);
+    const index = selectedIndex(view, rows);
+    view.rows = rows;
+    view.capacity = height - header.length;
+    selectTaskRow(view, index);
+    const body = rows.slice(view.scroll, view.scroll + view.capacity).map(row => {
+        const selected = row.key === view.selected;
+        if (height === 1 && view.error) {
+            const notice = view.report ? t('task.overview.short_retained', view.language) : renderMessage(view.error, view.language);
+            return { ...row, text: clip(taskText(notice) + ' · ' + row.text, width), selected, alert: true };
+        }
+        const text = mark ? (selected ? '› ' : '  ') + row.text : clip(row.text, width);
+        return { ...row, text, selected };
+    });
+    return [...header, ...body];
+}
+
 /** A native host field sends the complete replacement on edit or submit. */
 export function replaceTaskField(view: TaskViewer, field: 'session' | 'prompt' | 'search', value: string): boolean {
     const limit = field === 'search' ? 256 : 1024;
     const result = inputKey('', undefined, { key: value, text: true }, limit);
-    if (result.error) {
-        view.error = text('input.' + result.error, { limit });
-        return false;
-    }
-    if (view.error && typeof view.error === 'object' &&
-        ['input.invalid', 'input.limit', 'task.error.input'].includes(view.error.key)) view.error = null;
+    view.inputError = result.error ? text('input.' + result.error, { limit }) : null;
+    if (result.error) return false;
     if (field === 'session') view.sessionInput = result.state;
     else if (field === 'prompt') view.promptInput = result.state;
     else view.searchInput = result.state;
     return true;
 }
+
+function position(view: TaskViewer): ReadingPosition {
+    return { selected: view.selected, scroll: view.scroll };
+}
+
+function showOverview(view: TaskViewer): void {
+    view.evidence = false;
+    view.sourceAgent = null;
+    if (view.overview) Object.assign(view, view.overview);
+    view.overview = null;
+}
+
+function filterAgents(view: TaskViewer, query: string, status: string): void {
+    if (view.evidence) showOverview(view);
+    if (query || status) {
+        view.unfiltered ??= position(view);
+        view.selectMatch = true;
+        view.scroll = 0;
+    } else {
+        if (view.unfiltered) Object.assign(view, view.unfiltered);
+        view.unfiltered = null;
+        view.selectMatch = false;
+    }
+    view.query = query;
+    view.status = status;
+}
+
+function closeTask(view: TaskViewer): 'close' {
+    view.closed = true;
+    view.generation++;
+    return 'close';
+}
+
+function editTask(view: TaskViewer, event: TextKey, cancel: boolean): 'read' | 'close' | null {
+    if (event.overflow) {
+        view.inputError = text('input.overflow');
+        return null;
+    }
+    if (cancel) {
+        view.input = null;
+        view.inputError = null;
+        return view.session ? null : closeTask(view);
+    }
+    if (!event.text && !event.paste && event.key === 'tab' && view.input !== 'search') {
+        view.inputError = null;
+        view.input = view.input === 'session' ? 'prompt' : 'session';
+        return null;
+    }
+    if (!event.text && !event.paste && (event.key === 'return' || event.key === 'enter')) {
+        view.inputError = null;
+        if (view.input === 'search') {
+            filterAgents(view, view.searchInput.value, view.status);
+            view.input = null;
+            return null;
+        }
+        const session = view.sessionInput.value;
+        const prompt = view.promptInput.value || null;
+        if (!validIdentity(session) || prompt && !validIdentity(prompt)) {
+            view.input = validIdentity(session) ? 'prompt' : 'session';
+            view.inputError = text('task.viewer.invalid_id');
+            return null;
+        }
+        if (session !== view.session || prompt !== view.prompt) {
+            // A new identity invalidates the report, not the page's pause choice.
+            view.generation++;
+            view.busy = false;
+            view.report = null;
+            view.failedSources = [];
+            view.error = null;
+            resetReading(view);
+        }
+        view.session = session;
+        view.prompt = prompt;
+        view.input = null;
+        return 'read';
+    }
+    const field = view.input === 'session' ? 'sessionInput' : view.input === 'prompt' ? 'promptInput' : 'searchInput';
+    const limit = field === 'searchInput' ? 256 : 1024;
+    const result = inputKey(view[field].value, view[field], event, limit);
+    view[field] = result.state;
+    view.inputError = result.error ? text('input.' + result.error, { limit }) : null;
+    return null;
+}
+
+/** A terminal read or Client batch can deliver filter, move and sources
+ * without a paint in between. Resolve the new selection before using it. */
+function prepareNavigation(view: TaskViewer): void {
+    const { width, height, native } = view.viewport ?? { width: 80, height: 24, native: false };
+    if (view.selectMatch || view.rows !== taskViewerRows(view, width >= 6 ? width - 2 : width))
+        taskViewerView(view, width, height, native);
+}
+
+/** Move between the task and its agents. Never skip over text that has not
+ * fitted in the viewport. The source page remains a line-by-line reader. */
+function moveTask(view: TaskViewer, key: string): void {
+    prepareNavigation(view);
+    const { rows, capacity, scroll } = view;
+    if (!rows.length) return;
+    let index = Math.max(0, rows.findIndex(row => row.key === view.selected));
+    const row = rows[index]!;
+    if (key === 'up' || key === 'down') {
+        const step = key === 'up' ? -1 : 1;
+        const limit = step > 0 ? Math.min(rows.length - 1, scroll + capacity) : Math.max(0, scroll - 1);
+        let next = index + step;
+        if (!view.evidence) {
+            while (next !== limit && next > 0 && next < rows.length - 1 && !rows[next]!.agent) next += step;
+        }
+        index = next;
+    } else if (key === 'pageup' || key.toLowerCase() === 'k') index -= capacity;
+    else if (key === 'pagedown' || key.toLowerCase() === 'j') index += capacity;
+    else if (key === 'home') index = 0;
+    else if (key === 'end') index = rows.length - 1;
+    else if (row.agent && row.foldable && !view.evidence && !view.query && !view.status &&
+        (key === 'left' || key === 'right' || key === 'enter')) {
+        const folded = view.collapsed.includes(row.agent);
+        if (!folded && key !== 'right') view.collapsed.push(row.agent);
+        else if (folded && key !== 'left') view.collapsed = view.collapsed.filter(id => id !== row.agent);
+    }
+    selectTaskRow(view, index);
+}
+
 export function taskViewerKey(view: TaskViewer, event: TextKey, shortcuts?: EditorShortcuts): 'read' | 'close' | null {
     const key = event.key === 'return' ? 'enter' : event.key;
     const cancel = !event.text && !event.paste && (key === 'escape' || event.ctrl && key.toLowerCase() === 'g');
-    if (view.input) {
-        if (cancel) {
-            view.input = null;
-            return null;
-        }
-        if (!event.text && !event.paste && key === 'tab' && view.input !== 'search') {
-            view.input = view.input === 'session' ? 'prompt' : 'session';
-            return null;
-        }
-        if (!event.text && !event.paste && key === 'enter') {
-            if (view.input === 'search') {
-                view.query = view.searchInput.value;
-                view.input = null;
-                return null;
-            }
-            if (!validIdentity(view.sessionInput.value) || view.promptInput.value && !validIdentity(view.promptInput.value)) {
-                view.error = text('task.error.input');
-                return null;
-            }
-            const changed = view.session !== view.sessionInput.value || view.prompt !== (view.promptInput.value || null);
-            if (changed) {
-                view.generation++;
-                view.busy = false;
-                view.report = null;
-                view.failedSources = [];
-                view.error = null;
-                view.cache = null;
-                view.selected = '';
-                view.scroll = 0;
-                view.collapsed = [];
-                view.query = '';
-                view.status = '';
-            }
-            view.session = view.sessionInput.value;
-            view.prompt = view.promptInput.value || null;
-            view.input = null;
-            return 'read';
-        }
-        const field = view.input === 'session' ? 'sessionInput' : view.input === 'prompt' ? 'promptInput' : 'searchInput';
-        const result = inputKey(view[field].value, view[field], event, field === 'searchInput' ? 256 : 1024);
-        view[field] = result.state;
-        if (result.error)
-            view.error = text('input.' + result.error, { limit: field === 'searchInput' ? 256 : 1024 });
-        return null;
-    }
-    if (event.text || event.paste || event.meta || event.overflow)
-        return null;
+    if (view.input) return editTask(view, event, Boolean(cancel));
+    if (event.text || event.paste || event.meta || event.overflow) return null;
     const action = shortcuts ? shortcuts.action('tasks', event) : resolveShortcut('terminal', 'tasks', event, {});
-    if (cancel || action === 'close-tasks') {
-        view.closed = true;
-        view.generation++;
-        return 'close';
+    if (view.evidence && (cancel || action === 'task-evidence')) {
+        showOverview(view);
+        return null;
     }
-    if (action === 'reload-tasks')
-        return 'read';
-    if (action === 'task-identity') {
+    if (cancel || action === 'close-tasks') return closeTask(view);
+    if (action === 'reload-tasks') return 'read';
+    if (action === 'pause-progress') {
+        if (view.session && !view.busy && !view.closed) view.paused = !view.paused;
+    } else if (action === 'task-identity') {
         view.sessionInput = textInput(view.session);
         view.promptInput = textInput(view.prompt ?? '');
         view.input = 'session';
-        return null;
-    }
-    if (action === 'task-search') {
+    } else if (action === 'task-search') {
         view.searchInput = textInput(view.query);
         view.input = 'search';
-        return null;
-    }
-    if (action === 'task-evidence') {
-        view.evidence = !view.evidence;
-        return null;
-    }
-    if (action === 'task-filter') {
+    } else if (action === 'task-evidence') {
+        prepareNavigation(view);
+        view.overview = position(view);
+        view.sourceAgent = view.rows.find(row => row.key === view.selected)?.agent ?? null;
+        view.evidence = true;
+        view.selected = '';
+        view.scroll = 0;
+    } else if (action === 'task-filter') {
         const statuses = ['', ...new Set(view.report?.agents.map(agent => agent.status ?? 'unknown') ?? [])].sort();
-        view.status = statuses[(statuses.indexOf(view.status) + 1) % statuses.length]!;
-        return null;
-    }
-    if (event.ctrl) return null;
-    let index = Math.max(0, view.rows.findIndex(row => row.key === view.selected));
-    if (key === 'up')
-        index--;
-    if (key === 'down')
-        index++;
-    if (key === 'pageup' || key.toLowerCase() === 'k')
-        index -= view.capacity;
-    if (key === 'pagedown' || key.toLowerCase() === 'j')
-        index += view.capacity;
-    if (key === 'home')
-        index = 0;
-    if (key === 'end')
-        index = view.rows.length - 1;
-    const agent = view.rows[index]?.agent;
-    if (agent && ['left', 'right', 'enter'].includes(key)) {
-        if (key === 'left' || key === 'enter' && !view.collapsed.includes(agent))
-            view.collapsed = [...new Set([...view.collapsed, agent])];
-        else
-            view.collapsed = view.collapsed.filter(id => id !== agent);
-    }
-    view.selected = view.rows[Math.max(0, Math.min(index, view.rows.length - 1))]?.key ?? '';
+        filterAgents(view, view.query, statuses[(statuses.indexOf(view.status) + 1) % statuses.length]!);
+    } else if (event.ctrl && key.toLowerCase() === 'u') {
+        filterAgents(view, '', '');
+    } else if (!event.ctrl) moveTask(view, key);
     return null;
 }

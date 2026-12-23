@@ -3,6 +3,8 @@ import type { ClientElements, RenderElement, TextProps } from 'claude-code';
 /** Host theme tokens follow the applied theme, including auto/custom themes. */
 export const styles = {
   text: { color: 'text', backgroundColor: 'inverseText', dimColor: false },
+  // The host supplies the background of a task pane, including docked panes.
+  paneText: { color: 'text', dimColor: false },
   muted: { color: 'inactive', dimColor: false },
   accent: { color: 'suggestion', dimColor: false },
   error: { color: 'error', dimColor: false },

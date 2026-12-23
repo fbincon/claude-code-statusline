@@ -1,19 +1,18 @@
-import { performChanges, openChanges } from '@fbincon/statusline-core/editor/change-review';
+import { performChanges, openSaveConflict } from '@fbincon/statusline-core/editor/change-review';
 import { performReuse } from '@fbincon/statusline-core/editor/reuse-manager';
 import { performPackage, closePackage } from '@fbincon/statusline-core/editor/package-manager';
-import { diagnosisRequest, receiveDiagnosis, receiveDiagnosisFailure } from '@fbincon/statusline-core/editor/diagnosis-view';
+import { diagnosisRequest, receiveDiagnosis, receiveDiagnosisFailure, type DiagnosisView } from '@fbincon/statusline-core/editor/diagnosis-view';
 import { previewWidth } from '@fbincon/statusline-core/editor/preview-settings';
-import { editorPreviewDraft } from '@fbincon/statusline-core/editor/preview-view';
 import { performSourceAction, closeSources, closeSourceDraft } from '@fbincon/statusline-core/editor/source-manager';
-import { receivePreset } from '@fbincon/statusline-core/editor/quick-setup';
 import { chooseProfileSaveTarget, performProfileAction } from '@fbincon/statusline-core/editor/profile-manager';
 import type { Operation, ResultFor, PackageControl } from '@fbincon/statusline-core/contracts/ui';
 import { createReview } from '@fbincon/statusline-core/editor/import-review';
 import { text, t, renderMessage, type Language } from '@fbincon/statusline-core/i18n/messages';
 import type { Key } from '@fbincon/statusline-core/terminal/key';
+import { EDITOR_OUTCOME_MESSAGES, EDITOR_SAVE_UNCONFIRMED, type EditorOutcome } from '@fbincon/statusline-core/terminal/editor-result';
 import { terminal, type TerminalOptions } from '@fbincon/statusline-platform/terminal/session';
 import { BackendError } from '@fbincon/statusline-core/editor/backend';
-import { copyDraft, isSaveConflict } from '@fbincon/statusline-core/editor/draft';
+import { copyDraft, isSaveConflict, sharedHostSaved } from '@fbincon/statusline-core/editor/draft';
 import { defaultShortcuts } from '@fbincon/statusline-core/editor/shortcut-settings';
 import { EditorRevoked } from '@fbincon/statusline-platform/terminal/bridge';
 import { State } from './state.js';
@@ -21,23 +20,24 @@ import { frame, ansiFrame } from './drawing.js';
 import { dimensions } from './layout.js';
 import { colorCapability } from '@fbincon/statusline-platform/terminal/capabilities';
 import { ForegroundRefresh, type RefreshTarget } from './foreground-refresh.js';
-import { managerRefresh, manualManagerRefresh } from './manager-refresh.js';
+import { managerRefresh, manualManagerRefresh, observeSourceExpiry } from './manager-refresh.js';
+import { listObservationTarget } from './list-observation.js';
 import { packageRefresh, taskRefresh } from './report-refresh.js';
-import type { ObserveOperation } from './observation-backend.js';
-export type { ObserveOperation } from './observation-backend.js';
+import { EditorPreviewReader, type SubmitEditorUpdate } from './preview-reader.js';
+import { observeBackend, type ObserveOperation, type ObserveOptions } from './observation-backend.js';
+export type { ObserveOperation, ObserveOptions } from './observation-backend.js';
 export interface Backend {
     control?<O extends Operation>(control:PackageControl,operation:O,payload?:unknown):ResultFor<O>|Promise<ResultFor<O>>;
     request<O extends Operation>(operation: O, payload?: unknown): ResultFor<O> | Promise<ResultFor<O>>;
-    observe?<O extends ObserveOperation>(operation: O, payload: unknown, signal: AbortSignal, control?: PackageControl): Promise<ResultFor<O>>;
+    observe?<O extends ObserveOperation>(operation: O, payload: unknown, signal: AbortSignal, control?: PackageControl,
+        options?: ObserveOptions): Promise<ResultFor<O>>;
+    watchList?(kind: 'sources' | 'profiles', hint: () => void): () => void;
 }
-export interface Outcome {
-    outcome: 'updated' | 'already-current' | 'cancelled' | 'interrupted' | 'timed-out' | 'error';
-    exit_code: number;
-    message: string;
-}
+export type Outcome = EditorOutcome;
 export const outcome = (kind: Outcome['outcome'], language: Language, exit_code = 0, detail?: string): Outcome => ({
-    outcome: kind, exit_code, message: detail ?? t({ updated: 'ui.session.status_line_configuration_updated', 'already-current': 'ui.session.status_line_configuration_already_current', cancelled: 'ui.session.status_line_configuration_unchanged', interrupted: 'ui.session.interactive_status_line_configuration_interrupted_no_changes', 'timed-out': 'ui.session.interactive_status_line_configuration_timed_out_no', error: 'ui.session.cannot_initialize_terminal_for_configure' }[kind], language),
+    outcome: kind, exit_code, message: detail ?? t(EDITOR_OUTCOME_MESSAGES[kind], language),
 });
+const SIGNAL_EXIT_CODES: Partial<Record<NodeJS.Signals, number>> = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129, SIGBREAK: 131 };
 export function colorCapacity(env: NodeJS.ProcessEnv = process.env): number {
     return colorCapability({environment:env,platform:process.platform,tty:true,windowsVT:false}).colors;
 }
@@ -45,9 +45,13 @@ const localFailure = (error: unknown) => error instanceof BackendError && error.
     ? error.localization : error instanceof Error ? error.message : String(error);
 
 export class Session {
-    private previewKey = '';
-    private explanationKey = '';
-    constructor(public readonly state: State, public readonly backend: Backend, public readonly guard: () => void = () => { }, public languageOverride?: Language) { }
+    private previewSize: readonly [number, number] = [80, 24];
+    private readonly previews: EditorPreviewReader;
+    private submitTerminal: SubmitEditorUpdate | null = null;
+    private diagnosisRead: { view: DiagnosisView; generation: number; controller: AbortController } | null = null;
+    constructor(public readonly state: State, public readonly backend: Backend, public readonly guard: () => void = () => { }, public languageOverride?: Language) {
+        this.previews = new EditorPreviewReader(state, backend, localFailure);
+    }
     static async open(backend: Backend, language?: Language, guard?: () => void, languageOverride?: Language): Promise<Session> {
         const description = await backend.request('describe'), current = await backend.request('read'), preference = await backend.request('read_ui_preferences');
         if (description.backend_version !== current.backend_version)
@@ -61,45 +65,66 @@ export class Session {
         if (warning) state.notice(warning);
         return new Session(state, backend, guard, languageOverride);
     }
-    async preview(columns: number, rows: number): Promise<void> {
-        const state = this.state, e = state.editor;
-        if (e.diagnosis || e.taskViewer || e.packages || e.shortcuts.panel) return;
-        const width = previewWidth(dimensions(columns, rows).preview.innerWidth, e.previewWidth);
-        const draft = editorPreviewDraft(e), view = e.explanation, scenario = e.previewScenario;
-        const key = JSON.stringify([draft, width, scenario]);
-        try {
-            if (view) {
-                const identity = JSON.stringify([key, view.scope, view.id]);
-                if (identity !== this.explanationKey || !view.result) {
-                    const result = await this.backend.request('explain', { draft, scope: view.scope, width, scenario });
-                    if (result.scope !== view.scope || result.width !== width) throw new Error('Explanation response does not match the request');
-                    view.result = result;
-                    view.error = '';
-                    this.explanationKey = identity;
-                }
-                state.preview = view.result.preview;
-            } else if (key !== this.previewKey) {
-                state.preview = await this.backend.request('preview', { draft, width, scenario });
+    async preview(columns: number, rows: number, retryFailed = true): Promise<void> {
+        this.previewSize = [columns, rows];
+        await this.previews.read(columns, rows, retryFailed);
+    }
+    private stopDiagnosis(): void {
+        const read = this.diagnosisRead;
+        this.diagnosisRead = null;
+        if (!read) return;
+        read.controller.abort();
+        read.view.request = null;
+        read.view.busy = false;
+    }
+    private async diagnose(columns: number, rows: number): Promise<void> {
+        const editor = this.state.editor, view = editor.diagnosis!;
+        const width = previewWidth(dimensions(columns, rows).preview.innerWidth, editor.previewWidth);
+        this.stopDiagnosis();
+        const payload = diagnosisRequest(editor, width);
+        const read = this.diagnosisRead = { view, generation: view.generation, controller: new AbortController() };
+        view.busy = true;
+        const current = () => this.diagnosisRead === read && this.state.editor === editor &&
+            editor.diagnosis === view && view.generation === read.generation;
+        const perform = async (): Promise<() => boolean> => {
+            let apply: () => void;
+            try {
+                const result = await observeBackend(this.backend, 'diagnose_file', payload, read.controller.signal);
+                if (result.scope !== payload.scope || result.width !== payload.width)
+                    throw new BackendError('invalid_response', text('diagnose.error.read'));
+                apply = () => receiveDiagnosis(view, result);
+            } catch (error) {
+                apply = () => receiveDiagnosisFailure(view, localFailure(error));
             }
-            state.previewError = null;
-            this.previewKey = key;
-        } catch (error) {
-            state.preview = null;
-            state.previewError = localFailure(error);
-            this.previewKey = '';
-            if (view) view.error = renderMessage(state.previewError, state.language);
-        }
+            return () => {
+                if (!current()) return false;
+                this.diagnosisRead = null;
+                view.busy = false;
+                apply();
+                return true;
+            };
+        };
+        const submit = this.submitTerminal;
+        if (submit) setImmediate(() => { if (current()) void perform().then(submit); });
+        else (await perform())();
+    }
+    private reportVisible(columns: number, rows: number): boolean {
+        const state = this.state, e = state.editor;
+        return dimensions(columns, rows).available && !state.exitChoice && !state.input && !e.shortcuts.panel &&
+            !e.changeReview && !e.reuse && !e.itemInspection && e.saveState !== 'pending';
+    }
+    private managersVisible(): boolean {
+        const e = this.state.editor;
+        return !e.packages && !e.taskViewer && !e.packageLocked && !e.diagnosis && !e.colors && !e.iconPicker && !e.alignmentManager && !e.groupManager;
     }
     private refreshTarget(columns: number, rows: number): RefreshTarget | null {
-        const state = this.state, e = state.editor;
-        if (!e.packages && !e.taskViewer && !e.sources && !e.profiles) return null;
-        if (!dimensions(columns, rows).available || state.exitChoice || state.input || e.shortcuts.panel ||
-            e.changeReview || e.reuse || e.saveState === 'pending') return null;
+        const e = this.state.editor;
+        if ((!e.packages && !e.taskViewer && !e.sources && !e.profiles) || !this.reportVisible(columns, rows)) return null;
         if (e.packages) return packageRefresh(e.packages, this.backend);
         if (e.packageLocked) return null;
         if (e.taskViewer) return taskRefresh(e.taskViewer, this.backend, this.languageOverride);
-        if (e.diagnosis || e.colors || e.alignmentManager || e.groupManager) return null;
-        return managerRefresh(e, this.backend);
+        if (!this.managersVisible()) return null;
+        return managerRefresh(e, this.backend) ?? listObservationTarget(e, this.backend);
     }
     private async readNow(columns: number, rows: number, refresh?: ForegroundRefresh): Promise<void> {
         if (refresh) { refresh.immediate(); return; }
@@ -111,16 +136,24 @@ export class Session {
             apply();
         } catch (error) { target.failed(error); }
     }
-    async key(key: Key, columns = 80, rows = 24, refresh?: ForegroundRefresh): Promise<'save' | Outcome | null> {
+    private exitResult(kind: Exclude<Outcome['outcome'], 'updated' | 'already-current'>, code = 0, detail?: string): Outcome {
+        const { editor, language } = this.state;
+        if (editor.saveState === 'idle')
+            return outcome(kind, language, code, detail);
+        return { ...outcome(kind, language, code, t(EDITOR_SAVE_UNCONFIRMED, language)), save_unconfirmed: true };
+    }
+    async key(key: Key, columns = 80, rows = 24, refresh?: ForegroundRefresh, redraw?: () => Promise<void>): Promise<'save' | Outcome | null> {
         const state = this.state, e = state.editor;
         const effect = state.key(key, columns, rows);
+        if (this.diagnosisRead && (e.diagnosis !== this.diagnosisRead.view || e.diagnosis.generation !== this.diagnosisRead.generation))
+            this.stopDiagnosis();
         const transferInput = effect === 'transfer' && state.input?.kind === 'path' ? state.input : null;
         const hasTransferInput = () => state.editor === e && state.input === transferInput;
-        if (effect === 'save' && !e.profileDecision) return 'save';
         if (effect === 'cancel' || effect === 'interrupt')
-            return outcome(effect === 'cancel' ? 'cancelled' : 'interrupted', state.language, effect === 'interrupt' ? 130 : 0, e.saveState !== 'idle' ? t('editor.save_unknown', state.language, { check: 'Ctrl+K' }) : undefined);
+            return effect === 'cancel' ? this.exitResult('cancelled') : this.exitResult('interrupted', 130);
         try {
             if (effect === 'save') {
+                if (!e.profileDecision) return 'save';
                 this.guard(); await chooseProfileSaveTarget(e, this.backend); return null;
             }
             if (effect === 'reconcile') { await this.reconcile(); return null; }
@@ -140,7 +173,7 @@ export class Session {
                     await this.readNow(columns, rows, refresh);
                 } else {
                     refresh?.invalidate();
-                    await performPackage(view, this.backend, e);
+                    await performPackage(view, this.backend, e, redraw);
                     if (view.closed) e.packages = null;
                 }
                 return null;
@@ -150,20 +183,13 @@ export class Session {
                 return null;
             }
             if (effect === 'diagnoseFile') {
-                const view = e.diagnosis!, generation = view.generation;
-                const width = previewWidth(dimensions(columns, rows).preview.innerWidth, e.previewWidth);
-                view.busy = true;
-                try {
-                    const result = await this.backend.request('diagnose_file', diagnosisRequest(e, width));
-                    if (e.diagnosis === view && view.generation === generation) receiveDiagnosis(view, result);
-                } catch (error) {
-                    if (e.diagnosis === view && view.generation === generation) receiveDiagnosisFailure(view, localFailure(error));
-                } finally {
-                    view.busy = false;
-                }
+                await this.diagnose(columns, rows);
                 return null;
             }
-            if (effect === 'changes') {await performChanges(e,this.backend);return null;}
+            if (effect === 'changes') {
+                if (await performChanges(e, this.backend) === 'target-changed') state.notice('');
+                return null;
+            }
             if (effect === 'reuse') {await performReuse(e,this.backend);return null;}
             if (effect === 'sources' || effect === 'profiles') refresh?.invalidate();
             if (effect === 'sources') await performSourceAction(e,this.backend);
@@ -178,32 +204,22 @@ export class Session {
             else if (effect === 'transfer') {
                 const action = e.pendingTransfer;
                 e.pendingTransfer = null;
-                if (action === 'preset') {
-                    const result = await this.backend.request('preset', { draft: e.quick?.base ?? e.draft, preset: e.preset });
-                    if (e.quick) {
-                        receivePreset(e.quick, result.draft);
-                        state.notice('');
-                    } else {
-                        e.replaceDraft(result.draft);
-                        state.notice(text('shortcuts.preset-expanded', { key: e.shortcuts.hint(state.shortcutContext, 'save') }));
-                    }
-                }
-                else if (action === 'import') {
+                if (action === 'import') {
                     const draft = copyDraft(e.draft);
-                    const result = await this.backend.request('review_import', { draft, path: e.path });
+                    const path = e.transferPaths.import;
+                    const result = await this.backend.request('review_import', { draft, path });
                     if (!hasTransferInput()) return null;
-                    e.review = createReview(result, draft);
+                    e.review = createReview(result, draft, path);
                     state.input = null;
                     state.notice('');
                 }
                 else if (action === 'export') {
-                    const result = await this.backend.request('export', { draft: copyDraft(e.draft), path: e.path, overwrite: false });
+                    const result = await this.backend.request('export', { draft: copyDraft(e.draft), path: e.transferPaths.export, overwrite: false });
                     if (!hasTransferInput()) return null;
                     state.input = null;
                     state.notice(text('ui.session.exported_current_draft_may_be_unsaved', { value0: result.path }));
                 }
             }
-            await this.preview(columns, rows);
         }
         catch (error) {
             if (transferInput && !hasTransferInput()) return null;
@@ -211,6 +227,8 @@ export class Session {
             e.pendingTransfer = null;
             this.failure(error);
             if(this.state.editor.explanation) this.state.editor.explanation.error=this.state.message;
+        } finally {
+            if (!refresh) await this.preview(columns, rows, key.key !== 'resize');
         }
         return null;
     }
@@ -238,7 +256,9 @@ export class Session {
         this.guard();
         if (!e.acceptNumeric())
             throw new BackendError('invalid_draft', Object.values(e.fieldErrors).join('; '));
+        const before = e.baseline.draft;
         const submitted=e.beginSave();
+        this.previews.close();
         let result: ResultFor<'apply'>;
         try {
             result = await this.backend.request('apply', { draft: submitted.draft, expected_revision: submitted.revision,
@@ -249,31 +269,77 @@ export class Session {
             e.saveFailed(code);
             if (e.profileDecision) await chooseProfileSaveTarget(e, this.backend);
             if (isSaveConflict(code)) {
-                openChanges(e);e.changeReview!.effect='read';await performChanges(e,this.backend);
+                openSaveConflict(e);
+                await performChanges(e, this.backend);
+                if (!this.submitTerminal) await this.preview(...this.previewSize);
             }
             throw error;
         }
-        const value = outcome(result.changed ? 'updated' : 'already-current', this.state.language);
+        const saved = result.changed && sharedHostSaved(before, result);
+        const language = this.state.language;
+        const value = outcome(result.changed ? 'updated' : 'already-current', language, 0,
+            saved ? renderMessage(saved, language) : undefined);
+        if (!saved && result.configuration)
+            value.message += ' · ' + (result.configuration.profile_name ?? t('profiles.user', language));
         if (result.backup_dir)
             value.message += t('ui.session.backup', this.state.language, { backup_dir: result.backup_dir });
         return value;
     }
     async run(options: TerminalOptions = {}, colors?: number): Promise<Outcome> {
+        let result: Outcome | undefined;
+        try {
+            result = await this.runTerminal(options, colors);
+            return result;
+        } finally {
+            const { editor } = this.state;
+            try {
+                if (editor.packages) await closePackage(editor.packages, this.backend);
+                if (!editor.packageLocked) {
+                    try { await closeSources(editor, this.backend); }
+                    finally { await closeSourceDraft(editor, this.backend); }
+                }
+            } catch (error) {
+                // A failed detach must preserve a reported unknown save and the original exit code.
+                if (!result?.save_unconfirmed) throw error;
+            }
+        }
+    }
+    private async runTerminal(options: TerminalOptions, colors?: number): Promise<Outcome> {
         const output = options.output ?? process.stdout;
         let selectedColors = colors ?? 16;
-        await this.preview(output.columns || 80, output.rows || 24);
-        const refresh = new ForegroundRefresh(
-            () => this.refreshTarget(output.columns || 80, output.rows || 24), options.now,
-        );
+        const size = () => [output.columns || 80, output.rows || 24] as const;
+        let previewChange: 'open' | 'key' | 'resize' | null = 'open';
+        const refresh = new ForegroundRefresh(() => this.refreshTarget(...size()), options.now);
         let result: 'save' | Outcome;
         try {
             result = await terminal<'save' | Outcome>({
                 ready: capability => { selectedColors = colors ?? capability.colors; },
-                draw: (columns, rows) => ansiFrame(frame(this.state, columns, rows), selectedColors),
-                observe: submit => { refresh.bind(submit); refresh.tick(); },
-                closing: () => refresh.close(),
-                key: async (key, columns, rows) => {
-                    const action=await this.key(key,columns,rows,refresh);
+                draw: (columns, rows) => {
+                    const view = this.state.editor.taskViewer;
+                    return ansiFrame(frame(this.state, columns, rows, view !== null && refresh.isReading(view)), selectedColors);
+                },
+                observe: (submit, columns, rows) => {
+                    this.submitTerminal = submit;
+                    if (previewChange || columns !== this.previewSize[0] || rows !== this.previewSize[1]) {
+                        this.previewSize = [columns, rows];
+                        this.previews.observe(submit, size, previewChange === 'key');
+                        previewChange = null;
+                    }
+                    refresh.bind(submit);
+                    refresh.tick();
+                    const editor = this.state.editor;
+                    if (editor.sources) observeSourceExpiry(editor, submit, () => this.state.editor === editor &&
+                        this.managersVisible() && this.reportVisible(...size()));
+                },
+                closing: () => {
+                    this.submitTerminal = null;
+                    this.previews.close();
+                    this.stopDiagnosis();
+                    refresh.close();
+                },
+                key: async (key, columns, rows, redraw) => {
+                    previewChange = key.key === 'resize' ? 'resize' : 'key';
+                    const action=await this.key(key,columns,rows,refresh,redraw);
                     if(action!=='save') return action;
                     try { return await this.save(); }
                     catch(error) {
@@ -282,21 +348,21 @@ export class Session {
                     }
                 },
                 guard: () => {if(!this.state.editor.packageLocked)this.guard();},
-                interrupted: signal => outcome('interrupted', this.state.language, ({ SIGINT: 130, SIGTERM: 143, SIGHUP: 129, SIGBREAK: 131 } as Partial<Record<NodeJS.Signals, number>>)[signal] ?? 130, this.state.editor.saveState !== 'idle' ? t('editor.save_unknown', this.state.language, { check: 'Ctrl+K' }) : undefined),
-                timeout: () => outcome('timed-out', this.state.language, 0, this.state.editor.saveState !== 'idle' ? t('editor.save_unknown', this.state.language, { check: 'Ctrl+K' }) : undefined),
+                interrupted: signal => this.exitResult('interrupted', SIGNAL_EXIT_CODES[signal] ?? 130),
+                timeout: () => this.exitResult('timed-out'),
             }, options);
             if (result !== 'save')
                 return result;
             if (options.deadline !== undefined && (options.now ?? (() => performance.now()))() >= options.deadline)
-                return outcome('timed-out', this.state.language);
+                return this.exitResult('timed-out');
             return await this.save();
         }
         catch (error) {
             if (error instanceof EditorRevoked)
-                return outcome('interrupted', this.state.language, 130);
+                return this.exitResult('interrupted', 130);
             this.failure(error);
             if(this.state.editor.explanation) this.state.editor.explanation.error=this.state.message;
-            return outcome('error', this.state.language, 2, this.state.message);
-        } finally { if(this.state.editor.packages)await closePackage(this.state.editor.packages,this.backend); if(!this.state.editor.packageLocked){await closeSources(this.state.editor,this.backend); await closeSourceDraft(this.state.editor,this.backend);} }
+            return this.exitResult('error', 2, this.state.message);
+        }
     }
 }

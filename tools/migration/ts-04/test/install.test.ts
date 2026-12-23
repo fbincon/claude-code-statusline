@@ -6,7 +6,7 @@ import { HOOK_TIMEOUT_SECONDS } from '@fbincon/statusline-platform/terminal/brid
 import { owns } from '@fbincon/statusline-cli/integration/ownership';
 import { loadFeature, writeFeature } from '@fbincon/statusline-cli/config/backend-preferences';
 import { FEATURE_FILENAME, parseFeature } from '@fbincon/statusline-core/config/backend-preferences';
-import { CONFIG_FILENAME, defaultDisplay, SCHEMA_VERSION } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, defaultDisplay, LEGACY_DISPLAY_SCHEMA } from '@fbincon/statusline-core/config/display';
 import { renderMessage } from '@fbincon/statusline-core/i18n/messages';
 import { renderSkill } from '@fbincon/statusline-cli/integration/resources';
 import { ITEMS } from '@fbincon/statusline-core/config/catalog';
@@ -130,7 +130,16 @@ test('tests.integration.test_installer.SubagentInstallTests.test_old_or_unknown_
 test('tests.integration.test_installer.SubagentInstallTests.test_foreign_conflict_fails_before_backup_and_force_takes_ownership', t => { const f = fresh(t); f.put('settings.json', { subagentStatusLine: { command: 'foreign' } }); assert.throws(() => f.install()); assert.equal(fs.existsSync(join(f.root, 'backups')), false); const result = f.install({ ...simple, force: true }); assert.equal(JSON.parse(fs.readFileSync(join(result.backupDir!, 'settings.json.before'), 'utf8')).subagentStatusLine.command, 'foreign'); });
 test('tests.integration.test_installer.SubagentInstallTests.test_disabled_rows_keep_foreign_setting_but_install_lifecycle_hooks', t => { const f = fresh(t), display = defaultDisplay(); display.subagents.enabled = false; f.put(CONFIG_FILENAME, display); f.put('settings.json', { subagentStatusLine: { command: 'foreign' } }); f.install(simple); assert.equal(f.json('settings.json').subagentStatusLine.command, 'foreign'); assert.equal(f.json('settings.json').hooks.SubagentStart.length, 1); });
 test('tests.integration.test_installer.SubagentInstallTests.test_uninstall_removes_owned_but_preserves_foreign', t => { const f = fresh(t); f.install(simple); f.host.set('subagentStatusLine', { command: 'foreign' }); f.uninstall(); assert.equal(f.json('settings.json').subagentStatusLine.command, 'foreign'); assert.equal(f.json('settings.json').statusLine, undefined); });
-test('tests.integration.test_installer.SubagentInstallTests.test_dry_run_is_read_only_and_install_backs_up_the_v1_display_migration', t => { const f = fresh(t); const path = f.put(CONFIG_FILENAME, { schema_version: 1, items: ['model'], use_colors: true, palette: 'default', directory_style: 'home', separator_style: 'classic' }); const before = fs.readFileSync(path); f.install({ dryRun: true }); assert.deepEqual(fs.readFileSync(path), before); const result = f.install(simple); assert.equal(f.json(CONFIG_FILENAME).schema_version, SCHEMA_VERSION); assert.deepEqual(fs.readFileSync(join(result.backupDir!, CONFIG_FILENAME + '.before')), before); });
+test('tests.integration.test_installer.SubagentInstallTests.test_dry_run_is_read_only_and_install_backs_up_the_v1_display_migration', t => {
+    const f = fresh(t);
+    const path = f.put(CONFIG_FILENAME, { schema_version: 1, items: ['model'], use_colors: true, palette: 'default', directory_style: 'home', separator_style: 'classic' });
+    const before = fs.readFileSync(path);
+    f.install({ dryRun: true });
+    assert.deepEqual(fs.readFileSync(path), before);
+    const result = f.install(simple);
+    assert.equal(f.json(CONFIG_FILENAME).schema_version, LEGACY_DISPLAY_SCHEMA);
+    assert.deepEqual(fs.readFileSync(join(result.backupDir!, CONFIG_FILENAME + '.before')), before);
+});
 test('tests.integration.test_installer.ResolutionAndDoctorTests.test_config_dir_precedence', async (t) => { const f = fresh(t); let out = ''; assert.equal(await main(['install', '--dry-run', '--config-dir', f.root], { configDir: join(f.temporary, 'wrong'), launch: f.launch, hostVersion: () => null, stdout: value => { out += value; } }), 0); assert.ok(out.includes(f.root)); assert.equal(fs.existsSync(f.root), false); assert.ok(expandUser('~/x').endsWith('/x') || expandUser('~/x').endsWith('\\x')); });
 test('tests.integration.test_installer.ResolutionAndDoctorTests.test_cross_platform_command_formats_and_ownership', t => { const f = fresh(t), launch = { executable: '/path/中文 $` &/node', args: ['/entry 中文 $` &.js'] }; const command = commandFor(launch, 'render'); assert.equal(splitCommand(command)!.length, 3); assert.equal(owns(command, 'render', launch), true); assert.equal(owns(command + ' extra', 'render', launch), false); assert.equal(owns('"/old/pipx/claude-statusline" render', 'render', f.launch), true); });
 test('tests.integration.test_installer.ResolutionAndDoctorTests.test_doctor_accepts_one_complete_configuration', t => { const f = fresh(t); f.install(); const before = snapshot(f.root), rows = doctor(f.context); assert.deepEqual(rows.filter(row => row.level === 'ERROR'), []); assert.ok(rows.some(row => renderMessage(row.message).includes('unverified'))); assert.deepEqual(snapshot(f.root), before); });

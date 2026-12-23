@@ -38,6 +38,7 @@ test('external editor gets 30 minutes and the launcher preserves its result and 
     assert.equal(HOOK_TIMEOUT_SECONDS, 1_860);
     assert.equal(polls, checkpoints.length);
     assert.equal(result.outcome, 'error');
+    assert.equal(result.save_unconfirmed, true);
     assert.match(String(result.message), /timed out without a confirmed result/u);
     assert(requestPath);
     assert.equal(fs.existsSync(dirname(requestPath)), false);
@@ -177,6 +178,17 @@ test('tests.integration.test_slash_tui.ResultValidationTests.test_valid_result_r
         assert.deepEqual(readResult(i.result, f.root), { schema_version: 1, ...value });
     }
 });
+test('unconfirmed results use schema 2 and retain their existing outcomes and exit codes', async (t) => {
+    const f = await fixture(t), invocation = prepare(f.root, f.launch, f.root);
+    t.after(() => cleanup(invocation.directory));
+    for (const [outcome, exit_code] of [['cancelled', 0], ['interrupted', 143], ['timed-out', 0], ['error', 2]] as const) {
+        const result = { outcome, exit_code, message: '保存结果尚未确认。', save_unconfirmed: true } as const;
+        writeResult(invocation.result, f.root, result);
+        assert.deepEqual(readResult(invocation.result, f.root), { schema_version: 2, ...result });
+        if (process.platform !== 'win32')
+            assert.equal(fs.statSync(invocation.result).mode & 0o777, 0o600);
+    }
+});
 test('tests.integration.test_slash_tui.ResultValidationTests.test_result_requires_exact_random_invocation_parent', async (t) => {
     const f = await fixture(t), i = prepare(f.root, f.launch, f.root);
     t.after(() => cleanup(i.directory));
@@ -188,7 +200,15 @@ test('tests.integration.test_slash_tui.ResultValidationTests.test_strict_result_
     const f = await fixture(t), i = prepare(f.root, f.launch, f.root);
     t.after(() => cleanup(i.directory));
     const valid = { schema_version: 1, outcome: 'updated', exit_code: 0, message: 'ok' };
-    for (const value of [{ ...valid, schema_version: true }, { ...valid, outcome: 'unknown' }, { ...valid, exit_code: 2 }, { ...valid, extra: 1 }, { ...valid, message: 'bad\u001b' }]) {
+    const uncertain = { ...valid, schema_version: 2, outcome: 'timed-out', save_unconfirmed: true };
+    for (const value of [
+        { ...valid, schema_version: true }, { ...valid, outcome: 'unknown' }, { ...valid, outcome: ['updated'] },
+        { ...valid, exit_code: 2 }, { ...valid, extra: 1 }, { ...valid, message: 'bad\u001b' },
+        { ...valid, save_unconfirmed: true }, { ...valid, schema_version: 2 },
+        { ...uncertain, schema_version: 3 }, { ...uncertain, save_unconfirmed: false },
+        { ...uncertain, save_unconfirmed: 'true' }, { ...uncertain, outcome: 'already-current' },
+        { ...uncertain, outcome: 'updated' }, { ...uncertain, exit_code: 2 },
+    ]) {
         fs.writeFileSync(i.result, JSON.stringify(value), { mode: 0o600 });
         assert.throws(() => readResult(i.result, f.root));
     }
@@ -211,12 +231,33 @@ test('tests.integration.test_slash_tui.LaunchAndCleanupTests.test_launch_passes_
     assert.equal(result.outcome, 'cancelled');
     assert.equal(fs.existsSync(directory), false);
 });
+test('launcher returns the unconfirmed-save marker from the verified child result', async (t) => {
+    const f = await fixture(t), before = f.bytes();
+    let directory = '';
+    const message = 'Save outcome unconfirmed.';
+    const result = await launchEditor({ configDir: f.root, backend: f.launch, cwd: f.root }, {
+        choose: () => ({ kind: 'gnome', executable: 'gnome' }),
+        run(_argv, _cwd, env) {
+            const path = env.CLAUDE_STATUSLINE_SLASH_RESULT!;
+            directory = dirname(path);
+            fs.writeFileSync(join(directory, 'started.json'), JSON.stringify({
+                schema_version: 1, nonce: env[NONCE_ENV], pid: 99999999, token: 'dead',
+            }), { mode: 0o600 });
+            writeResult(path, f.root, { outcome: 'interrupted', exit_code: 130, message, save_unconfirmed: true });
+            return running(130);
+        },
+    });
+    assert.deepEqual(result, { outcome: 'interrupted', message, save_unconfirmed: true });
+    assert.equal(fs.existsSync(directory), false);
+    assert.deepEqual(f.bytes(), before);
+});
 test('tests.integration.test_slash_tui.LaunchAndCleanupTests.test_selected_tmux_failure_does_not_try_gnome', async (t) => {
     const f = await fixture(t);
     let calls = 0;
     const result = await launchEditor({ configDir: f.root, backend: f.launch, cwd: f.root }, { choose: () => ({ kind: 'tmux', executable: 'tmux', pane: '%7' }), run() { calls++; throw new Error('popup refused'); } });
     assert.equal(calls, 1);
     assert.equal(result.outcome, 'error');
+    assert.equal(result.save_unconfirmed, undefined);
     assert.match(String(result.message), /popup refused/);
 });
 test('tests.integration.test_slash_tui.LaunchAndCleanupTests.test_launcher_timeout_and_missing_result_are_safe_errors', async (t) => {
@@ -224,10 +265,12 @@ test('tests.integration.test_slash_tui.LaunchAndCleanupTests.test_launcher_timeo
     let now = 0, stopped = 0;
     const value = await launchEditor({ configDir: f.root, backend: f.launch, cwd: f.root }, { choose: () => ({ kind: 'gnome', executable: 'gnome' }), run: () => ({ ...running(null), stop() { stopped++; } }), timeoutMs: 100, now: () => now, sleep: async (ms) => { now += ms; } });
     assert.equal(value.outcome, 'error');
+    assert.equal(value.save_unconfirmed, true);
     assert.match(String(value.message), /without a confirmed result/);
     assert.equal(stopped, 1);
     const missing = await launchEditor({ configDir: f.root, backend: f.launch, cwd: f.root }, { choose: () => ({ kind: 'gnome', executable: 'gnome' }), run: () => running(0) });
     assert.equal(missing.outcome, 'error');
+    assert.equal(missing.save_unconfirmed, true);
 });
 test('tests.platforms.test_macos_terminal.InvocationTests.test_open_exit_zero_without_handshake_is_not_editor_success', async (t) => {
     const f = await fixture(t);

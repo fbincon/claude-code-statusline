@@ -9,6 +9,7 @@ import { detailOffset } from './item-detail.ts';
 import { closeSourceDraft } from './source-manager.ts';
 import { chooseProfileSaveTarget } from './profile-manager.ts';
 import { resolveShortcut } from './shortcut-map.ts';
+import { ACTIVE_REFRESH_MS, IDLE_REFRESH_MS } from './refresh-policy.ts';
 import type { EditorShortcuts } from './shortcut-settings.ts';
 import { inputKey, textInput, type TextInput, type TextKey } from './text-input.ts';
 import type { PackageRow } from './package-view.ts';
@@ -41,8 +42,10 @@ interface PagePosition {
 
 export interface PackageManager extends PagePosition {
     owner: string;
+    paused?: boolean;
     status: PackageStatus | null;
     job: PackageReviewJob | null;
+    reviewAttempt: { request: PackageReviewRequest; state: 'starting' | 'failed' | 'cancelled' } | null;
     execution: PackageExecution | null;
     cleanup: PackageCleanupReview | null;
     prefix: string;
@@ -77,7 +80,7 @@ export const PACKAGE_CHANNELS = [null, 'latest', 'beta'] as const;
 export function packageManager(): PackageManager {
     return {
         owner: 'viewer-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2),
-        status: null, job: null, execution: null, cleanup: null,
+        status: null, job: null, reviewAttempt: null, execution: null, cleanup: null,
         prefix: '', target: '', channel: null, historyOffset: 0, cleanupOffset: 0,
         mode: 'status', selected: 'target', part: 0, rowIndex: 0, scroll: 0, detailScroll: 0, parents: [], rows: [], capacity: 1,
         detailLength: 0, detailCapacity: 1,
@@ -104,6 +107,7 @@ function focus(view: PackageManager, selected: string) {
 }
 
 function showPage(view: PackageManager, mode: PackagePage, selected = '') {
+    view.paused = false;
     Object.assign(view, { mode, selected, part: 0, rowIndex: 0, scroll: 0, detailScroll: 0, rows: [] });
 }
 
@@ -114,6 +118,7 @@ function openPage(view: PackageManager, mode: PackagePage, selected = '') {
 }
 
 function leavePage(view: PackageManager) {
+    view.paused = false;
     const parent = view.parents.pop();
     if (view.mode === 'cleanup-confirm') view.cleanupId = null;
     if (view.mode === 'draft' || view.mode === 'execute-confirm') view.draftPrepared = false;
@@ -157,6 +162,22 @@ export function packageProgress(view: PackageManager): PackageExecution | Packag
     return view.execution && view.execution.running !== false ? view.execution : view.job ?? view.execution;
 }
 
+/** A process with unknown liveness must stay protected even after its last reported stage. */
+export function packageProgressInterval(view: PackageManager): number | null {
+    if (view.closed || view.input || view.busy) return null;
+    const progress = packageProgress(view);
+    if (progress && 'control' in progress) {
+        if (progress.running === null) return IDLE_REFRESH_MS;
+        if (progress.state === 'running') return ACTIVE_REFRESH_MS;
+        return progress.running ? IDLE_REFRESH_MS : null;
+    }
+    return progress?.state === 'running' ? ACTIVE_REFRESH_MS : null;
+}
+
+export function packageCanPause(view: PackageManager): boolean {
+    return packageProgressInterval(view) !== null;
+}
+
 /** Keep footer hints and keyboard routing in agreement on the available controls. */
 function selectedPackageCommand(view: PackageManager): PackageCommand | undefined {
     const row = view.rows[view.rowIndex];
@@ -173,7 +194,7 @@ export function packageControls(view: PackageManager) {
         : command?.kind === 'page' ? 'page' : command?.kind === 'effect' && command.effect === 'execute' ? 'confirm'
         : command?.kind === 'effect' && command.effect === 'cleanup-apply' ? 'delete' : 'select';
     const reload = view.mode === 'status' || view.mode === 'installation' || view.mode === 'history' || view.mode === 'review';
-    const cancel = (view.mode === 'status' || view.mode === 'review') && !!view.job &&
+    const cancel = (view.mode === 'status' || view.mode === 'review') && !!view.job && view.job.state !== 'cancelled' &&
         (!view.execution || view.execution.running === false);
     return { pick, pickLabel, reload, cancel, refresh: reload || view.mode === 'execution' || view.mode === 'cleanup',
         scroll: view.mode !== 'cleanup' || !!view.cleanup?.rows.length || !!view.cleanup?.offset || pick };
@@ -241,7 +262,7 @@ async function loadStatus(view: PackageManager, backend: PackageBackend, current
     else if (status.execution) view.execution = status.execution;
 }
 
-async function startReview(view: PackageManager, backend: PackageBackend, current: () => boolean) {
+async function startReview(view: PackageManager, backend: PackageBackend, current: () => boolean, onReviewStart?: () => void | Promise<void>) {
     const status = view.status;
     if (!status?.prefix) throw new BackendError('prefix', text('package.reason_prefix'));
     if (!packageCanReview(view) || view.action === 'recover-package' && !packageCanRecover(view)) return;
@@ -250,7 +271,7 @@ async function startReview(view: PackageManager, backend: PackageBackend, curren
         return;
     }
     const previous = view.job;
-    let target = view.action === 'recover-package' ? status.pending?.version ?? (view.target || null) : view.target || null;
+    let target = view.action === 'recover-package' ? status.pending?.version ?? null : view.target || null;
     let integrity: string | null = null;
     if (!view.reviewInvalidated && view.action === 'update' && previous?.state === 'complete' &&
         previous.request.action === 'check' && previous.request.expected_revision === status.revision && previous.review &&
@@ -266,16 +287,22 @@ async function startReview(view: PackageManager, backend: PackageBackend, curren
     };
     if (previous && !await cancelReview(view, backend, current)) return;
     if (!current()) return;
+    view.reviewAttempt = { request: reviewRequest, state: 'starting' };
+    view.reviewInvalidated = false;
+    view.draftPrepared = false;
+    view.message = null;
+    openPage(view, 'review', 'review-state');
+    if (onReviewStart) {
+        await onReviewStart();
+        if (!current()) return;
+    }
     const job = await request(view, backend, 'package_review_start', { request: reviewRequest, owner: view.owner });
     if (!current()) {
         await request(view, backend, 'package_review_cancel', { id: job.id, owner: view.owner });
         return;
     }
     view.job = job;
-    view.reviewInvalidated = false;
-    view.draftPrepared = false;
-    view.message = null;
-    openPage(view, 'review', 'review-state');
+    view.reviewAttempt = null;
 }
 
 function confirmExecution(view: PackageManager) {
@@ -316,6 +343,7 @@ async function executeReview(view: PackageManager, backend: PackageBackend, curr
 
 function invalidateSavedReview(view: PackageManager) {
     view.job = null;
+    view.reviewAttempt = null;
     view.reviewInvalidated = false;
     view.status = null;
     // Saving or reconciling consumes the review and returns to its originating page.
@@ -336,7 +364,7 @@ function receiveCleanup(view: PackageManager, snapshot: PackageCleanupReview) {
     view.cleanupOffset = snapshot.offset;
 }
 
-export async function performPackage(view: PackageManager, backend: PackageBackend, editor?: Editor): Promise<void> {
+export async function performPackage(view: PackageManager, backend: PackageBackend, editor?: Editor, onReviewStart?: () => void | Promise<void>): Promise<void> {
     const effect = view.effect;
     if (!effect || view.closed) return;
     if (effect === 'close') {
@@ -355,7 +383,7 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
                 await loadStatus(view, backend, current, editor);
                 break;
             case 'start':
-                await startReview(view, backend, current);
+                await startReview(view, backend, current, onReviewStart);
                 break;
             case 'execute':
                 await executeReview(view, backend, current, editor);
@@ -456,12 +484,16 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
                 }
                 break;
             }
-            case 'cancel':
+            case 'cancel': {
+                const request = view.job?.request;
                 if (await cancelReview(view, backend, current) && current()) {
-                    view.message = text('package.cancelled');
-                    if (view.mode === 'review') leavePage(view);
+                    if (view.mode === 'review' && request) {
+                        view.reviewAttempt = { request, state: 'cancelled' };
+                        view.message = null;
+                    } else view.message = text('package.cancelled');
                 }
                 break;
+            }
             case 'status': {
                 const progress = packageProgress(view);
                 if (!progress) break;
@@ -480,6 +512,8 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
             ['arguments', 'conflict', 'integrity', 'identity', 'busy', 'development', 'permission', 'configuration', 'journal'].includes(error.code))
             editor.packageLocked = false;
         if (current()) {
+            if (effect === 'start' && view.reviewAttempt?.state === 'starting')
+                view.reviewAttempt = { ...view.reviewAttempt, state: 'failed' };
             if (effect === 'cleanup-apply' && view.mode === 'cleanup-confirm') {
                 leavePage(view);
                 view.cleanup = null;
@@ -657,6 +691,10 @@ export function packageKey(view: PackageManager, event: TextKey, shortcuts?: Edi
     }
     if (view.busy) return null;
     const controls = packageControls(view);
+    if (action === 'pause-progress') {
+        if (packageCanPause(view)) view.paused = !view.paused;
+        return null;
+    }
     if (action === 'refresh-package' && controls.refresh) {
         view.effect = view.mode === 'cleanup' ? 'cleanup-review' : packageProgress(view) ? 'status' : 'load';
         return 'packages';

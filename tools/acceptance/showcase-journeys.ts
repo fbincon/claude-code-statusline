@@ -232,8 +232,7 @@ export async function collectJourneys(options: { fixture: string; output: string
                 throw new Error('Recording expectation failed: ' + label);
             };
             const key = async (keys: string) => { p.send(keys); await delay(300); text(); };
-            const previewTitle = external ? t('ui.drawing.preview_sample_data', language)
-                : t('native.preview.full', language, { choice: '__CHOICE__', background: '__BACKGROUND__' }).split('__CHOICE__')[0];
+            const previewTitle = t('preview.subject.draft', language);
             const previewState = (observed: Capture, ansi: Buffer) => {
                 const bounds = previewBody(observed.buffer, previewTitle), [x, y, width, height] = bounds;
                 const cells = observed.buffer.slice(y, y! + height!).map(row => row.slice(x, x! + width!));

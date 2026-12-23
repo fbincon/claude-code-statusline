@@ -68,6 +68,14 @@ node "$CANDIDATE_JS" install --config-dir "$CHECK_ROOT/claude-config" --dry-run
 
 新候选产物带有 `dependency_manifests: "sanitized"` 标记。两个验证器都拒绝带标记产物的十个内置依赖清单中的脚本。未带标记的历史包沿用原验证规则。发布 smoke 使用经过校验的 tarball，在启用生命周期脚本、缓存与前缀均为空的环境中运行真实的 `npx`。测试确认首次启动审阅，进入 setup 后取消，检查用户设置文件未写入，删除缓存并用持久入口渲染。在 Windows 上，PowerShell 5.1 在真实控制台中调用所选运行时的 npx CLI。已发布带标记产物的精确版本和渠道检查也在启用脚本时运行只读的 `npx` 审阅。
 
+完整安装验收需要在本地按产品包名构建，首次通过 npm 进入和从历史版本升级都依赖这一身份。`public` 选项只决定本地归档的包名和版本，不会执行发布。
+
+```bash
+npm run candidate:build -- --channel public --commit "$SOURCE_COMMIT" --output "$CHECK_ROOT/product"
+CANDIDATE_TGZ=$(find "$CHECK_ROOT/product" -name '*.tgz' -type f)
+npm run candidate:verify -- --artifact "$CANDIDATE_TGZ" --commit "$SOURCE_COMMIT"
+```
+
 验收时向各执行器提供同一产物和提交，每个平台和固定宿主使用新的报告路径。将示例宿主路径替换为选定的 Claude 可执行文件。安装验收使用隔离 prefix 和配置，并禁用生命周期脚本。官方宿主检查记录准确宿主和对应声明的可用性。
 
 ```bash
@@ -76,6 +84,20 @@ npm run test:installed -- --artifact "$CANDIDATE_TGZ" --commit "$SOURCE_COMMIT" 
 CLAUDE_HOST="/absolute/path/to/fixed-claude"
 npm run test:mods -- --artifact "$CANDIDATE_TGZ" --commit "$SOURCE_COMMIT" \
   --report "$CHECK_ROOT/mods.json" --claude "$CLAUDE_HOST"
+```
+
+在 Linux 上，以下操作会用英文和简体中文验证安装后的两个编辑器，涵盖调整预览宽度、放入草稿、撤销、另存副本，以及保存后重开目标。
+
+```bash
+npm run capture:native-capacity -- --editor-usability presets --artifact "$CANDIDATE_TGZ" \
+  --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/presets"
+```
+
+图标预设流程在安装后的两个编辑器中用英文和简体中文检查首次安装的风格、取消预览、保存个人图标、重开与恢复继承。
+
+```bash
+npm run capture:native-capacity -- --editor-usability icon-presets --artifact "$CANDIDATE_TGZ" \
+  --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/icon-presets"
 ```
 
 按[绑定源码的 CI 规则](ci-maintenance.zh-CN.md#候选包在-prmain-与-tag-之间晋级)选择矩阵和复用证据。记录实际检查、平台与运行时身份、软件包摘要、限制及有意跳过的项目。本地候选报告证明其自身的执行结果。

@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { npmEntry, readTar } from '../build/files.js';
 import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
+import { LEGACY_DISPLAY_SCHEMA } from '@fbincon/statusline-core/config/display';
 import { compareVersions } from '@fbincon/statusline-core/management/compatibility';
 import { HISTORICAL_RELEASES, type HistoricalRelease } from './historical-releases.js';
 import { prepareHistorical } from './historical-inputs.js';
@@ -263,7 +264,7 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
         assert.equal(state().launch.args[0], entry);
         const upgraded = JSON.parse(fs.readFileSync(join(configDir, 'claude-statusline.json'), 'utf8'));
         const previous = JSON.parse(display.toString('utf8'));
-        const schema = manifest.statuslineCompatibility.read.display[1];
+        const schema = LEGACY_DISPLAY_SCHEMA;
         assert.deepEqual(upgraded, { ...previous, schema_version: schema });
         assert.deepEqual(fs.readFileSync(join(configDir, 'claude-statusline-profiles.json')), profiles);
         if (observer) {

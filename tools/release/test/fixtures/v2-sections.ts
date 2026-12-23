@@ -4,12 +4,12 @@ import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { VERSION } from '@fbincon/statusline-core/release';
 import { HISTORICAL_RELEASES } from '../../../acceptance/historical-releases.js';
 import { sha256 } from '../../../build/files.js';
-import { SECTION_CHECKS, SECTION_INPUT_PATHS } from '../../../checks/ci-section-evidence.js';
+import { SECTION_CHECKS, SECTION_INPUT_PATHS, sourceDisplaySchemas } from '../../../checks/ci-section-evidence.js';
 import type { CoveragePlan, CoverageProducer } from '../../../checks/ci-coverage.js';
 import type { PhysicalIdentity } from '../../../checks/ci-fragment.js';
 import { AGENT_ROWS_MANIFEST, officialModsForHost } from '../../../checks/runtime-inputs.js';
 import { repoRoot } from '../../../migration/ts-03/common.js';
-import { receipts, transitions, sourceEntries, officialReceipt, capacityLog, capacityValidationLog, officialLog, schema } from './acceptance.js';
+import { receipts, transitions, sourceEntries, officialReceipt, capacityLog, capacityValidationLog, officialLog } from './acceptance.js';
 
 const base = receipts(), hash = (value: string) => sha256(value), prior = HISTORICAL_RELEASES['3.8.0'];
 const scenario = 'changed host kinds and choices are refused per row while independent rows apply';
@@ -44,8 +44,9 @@ export function sectionFixtureReport(producer: CoverageProducer, plan: CoverageP
         workflow:{languages:LANGUAGES,combinations:LANGUAGES.length**2,effective_resources:true,readonly_preview:true,save_reopen:true,installed_modules:true,model_calls:0},
         pairs:LANGUAGES.flatMap(ui=>LANGUAGES.map(output=>({ui_language:ui,output_language:output,reopened_ui:ui,reopened_output:output,preview_sample:true,readonly_preview:true,render_sha256:hash(output)})))};
     if (stage==='complete'||stage==='history') {
+        const { migrationSchema: schema } = sourceDisplaySchemas(entries);
         if(producer.depth==='full'){
-            const sequence=transitions(!!id.host);
+            const sequence=transitions(!!id.host, false, schema);
             for(const row of [sequence,sequence.previous_release])Object.assign(row,{host:id.host??'version-only-2.1.258',registry:'controlled-loopback'});
             out.history={depth:'full',sequence};
         }else {

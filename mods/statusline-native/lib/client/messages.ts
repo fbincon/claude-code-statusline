@@ -5,6 +5,8 @@ export type NativeKeyEvent = ClientKeyEvent & { text?: true; overflow?: true };
 export const MAX_BATCH = 128;
 export const MAX_PENDING = 512;
 export const MAX_PENDING_TEXT = 32768;
+/** Start accumulating subsequent arrows locally at this many unacknowledged keys. */
+export const ARROW_WINDOW = 4;
 export interface KeyMessage {
   seq: number;
   event: NativeKeyEvent;
@@ -14,6 +16,12 @@ export interface Batch {
   columns: number;
   rows: number;
   events: KeyMessage[];
+}
+
+/** Only plain list movement may wait for the preceding navigation reply. */
+export function isArrow(event: NativeKeyEvent): boolean {
+  return (event.key === 'up' || event.key === 'down') &&
+    !event.ctrl && !event.shift && !event.meta && !event.text && !event.overflow;
 }
 
 const SPECIAL_KEYS = new Set([

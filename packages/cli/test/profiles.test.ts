@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync, readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { defaultDisplay } from '@fbincon/statusline-core/config/display';
+import { defaultDisplay, SCHEMA_VERSION } from '@fbincon/statusline-core/config/display';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
+import { clone } from '@fbincon/statusline-core/config/validation';
 import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { setup, jsonBytes } from './final-support.js';
 import { allFiles } from './runtime-support.js';
@@ -38,6 +39,77 @@ test('scheme round trip preserves display identity and excludes preferences; def
     assert.throws(()=>profiles.export(out,'分享',display));
     const before=allFiles(f.root); profiles.read(); profiles.readTarget({kind:'user'}); profiles.import(out);
     assert.deepEqual(allFiles(f.root),before);
+});
+
+test('a profile saved with legacy choices can leave v18 even if its visible settings are unchanged', t => {
+    const f = setup(t, true), profiles = new ProfileService(f.service);
+    const path = join(f.root, PROFILES_FILENAME), target = { kind: 'profile', id: 'p' };
+    const original = Buffer.from(JSON.stringify({
+        version: 1, profiles: [{ name: 'Classic', id: 'p', display: defaultDisplay() }], bindings: [],
+    }));
+    writeFileSync(path, original, { mode: 0o600 });
+    const save = () => {
+        const { display, host, revision } = profiles.readTarget(target);
+        return profiles.applyTarget({ display, host }, revision, target);
+    };
+    profiles.readTarget(target);
+    assert.deepEqual(readFileSync(path), original);
+    const result = save();
+    assert.deepEqual(readFileSync(join(result.backup_dir!, PROFILES_FILENAME + '.before')), original);
+    const stored = JSON.parse(readFileSync(path, 'utf8'));
+    assert.equal(stored.profiles[0].display.schema_version, 17);
+    const compact = JSON.stringify(stored);
+    writeFileSync(path, compact);
+    assert(!save().changed);
+    assert.equal(readFileSync(path, 'utf8'), compact);
+});
+
+test('mixed Profile formats preserve the project binding and selected icons while saving back to v17', t => {
+    const f = setup(t, true), profiles = new ProfileService(f.service);
+    const libraryPath = join(f.root, PROFILES_FILENAME), exportPath = join(f.root, 'portable-profile.json');
+    const classic = defaultDisplay();
+    classic.instances.find(node => node.type_id === 'git')!.options.icon = '🌿';
+    const graphic = clone(classic);
+    const subagent = graphic.subagents.instances.find(node => node.type_id === 'name')!;
+    subagent.enabled = false;
+    subagent.options.formatting.icons = 'rich';
+    const classicResult = profiles.mutate({ action: 'save', name: 'Classic', display: classic, expected_revision: profiles.read().revision });
+    const result = profiles.mutate({
+        action: 'save', name: 'Graphic', display: graphic, bind_path: f.root, expected_revision: classicResult.revision,
+    });
+    const graphicId = result.profiles.find(profile => profile.name === 'Graphic')!.id;
+    const stored = () => JSON.parse(readFileSync(libraryPath, 'utf8'));
+    const before = readFileSync(libraryPath), bindings = stored().bindings;
+    assert.deepEqual(stored().profiles.map((profile: { display: { schema_version: number } }) => profile.display.schema_version), [17, 18]);
+    const target = { kind: 'project', path: f.root } as const;
+    const selected = profiles.readTarget(target);
+    assert.equal(selected.configuration.profile_id, graphicId);
+    assert.equal(selected.display.schema_version, SCHEMA_VERSION);
+    assert.deepEqual(readFileSync(libraryPath), before);
+    profiles.export(exportPath, 'Graphic', selected.display);
+    assert.equal(JSON.parse(readFileSync(exportPath, 'utf8')).display.schema_version, 18);
+    assert.deepEqual(profiles.import(exportPath).display, selected.display);
+    profiles.mutate({ action: 'activate', id: graphicId, expected_revision: result.revision });
+    assert.equal(JSON.parse(readFileSync(f.displayPath, 'utf8')).schema_version, 18);
+    assert.deepEqual(readFileSync(libraryPath), before);
+
+    const scoped = profiles.readTarget(target);
+    const restoredDisplay = clone(scoped.display);
+    delete restoredDisplay.subagents.instances.find(node => node.type_id === 'name')!.options.formatting.icons;
+    const saved = profiles.applyTarget({ display: restoredDisplay, host: scoped.host }, scoped.revision, target);
+    assert.notEqual(saved.effective.revision, scoped.revision);
+    assert.deepEqual(readFileSync(join(saved.backup_dir!, PROFILES_FILENAME + '.before')), before);
+    assert.deepEqual(stored().profiles.map((profile: { display: { schema_version: number } }) => profile.display.schema_version), [17, 17]);
+    assert.deepEqual(stored().bindings, bindings);
+    assert.deepEqual(saved.effective.display, restoredDisplay);
+    assert.equal(saved.effective.display.instances.find(node => node.type_id === 'git')!.options.icon, '🌿');
+    assert.equal(f.display().subagents.instances.find(node => node.type_id === 'name')!.options.formatting.icons, 'rich');
+    profiles.export(exportPath, 'Graphic', saved.effective.display, true);
+    assert.equal(JSON.parse(readFileSync(exportPath, 'utf8')).display.schema_version, 17);
+    assert.deepEqual(profiles.import(exportPath).display, restoredDisplay);
+    profiles.mutate({ action: 'activate', id: graphicId, expected_revision: profiles.read().revision });
+    assert.equal(JSON.parse(readFileSync(f.displayPath, 'utf8')).schema_version, 17);
+    assert.deepEqual(f.display(), restoredDisplay);
 });
 
 test('nested roots, native path aliases, rename references and missing schemes resolve without prefix leakage', t => {

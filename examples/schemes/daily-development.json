@@ -34,7 +34,7 @@
           "options": {
             "label": null,
             "icon": null,
-            "priority": 50,
+            "priority": 100,
             "max_width": null,
             "formatting": {},
             "foreground": null,
@@ -51,8 +51,8 @@
           "options": {
             "label": null,
             "icon": null,
-            "priority": 50,
-            "max_width": null,
+            "priority": 99,
+            "max_width": 16,
             "formatting": {},
             "foreground": null,
             "background": null,
@@ -68,7 +68,7 @@
           "options": {
             "label": null,
             "icon": null,
-            "priority": 50,
+            "priority": 76,
             "max_width": null,
             "formatting": {},
             "foreground": null,
@@ -85,7 +85,7 @@
           "options": {
             "label": null,
             "icon": null,
-            "priority": 50,
+            "priority": 87,
             "max_width": null,
             "formatting": {},
             "foreground": null,
@@ -102,8 +102,8 @@
           "options": {
             "label": null,
             "icon": null,
-            "priority": 50,
-            "max_width": null,
+            "priority": 96,
+            "max_width": 22,
             "formatting": {},
             "foreground": null,
             "background": null,
@@ -118,8 +118,8 @@
     "formatting": {
       "model_name": "short",
       "number_format": "compact",
-      "labels": "off",
-      "icons": "ascii",
+      "labels": "legacy",
+      "icons": "legacy",
       "allowance": "remaining",
       "reset_format": "countdown",
       "reset_timezone": "local",
@@ -172,8 +172,8 @@
         "options": {
           "label": null,
           "icon": null,
-          "priority": 99,
-          "max_width": 16,
+          "priority": 89,
+          "max_width": 12,
           "formatting": {},
           "foreground": null,
           "background": null,
@@ -188,9 +188,9 @@
         "enabled": true,
         "options": {
           "label": null,
-          "icon": "G",
-          "priority": 98,
-          "max_width": 20,
+          "icon": null,
+          "priority": 87,
+          "max_width": 15,
           "formatting": {},
           "foreground": null,
           "background": null,
@@ -242,9 +242,7 @@
           "icon": null,
           "priority": 95,
           "max_width": null,
-          "formatting": {
-            "labels": "legacy"
-          },
+          "formatting": {},
           "foreground": null,
           "background": null,
           "visibility": "always",

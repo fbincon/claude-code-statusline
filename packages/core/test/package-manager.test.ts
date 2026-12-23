@@ -10,6 +10,33 @@ import { LANGUAGES, t } from '../src/i18n/messages.js';
 const status: PackageStatus = { version: 1, backend_version: 'test', captured_at: '2026-10-28T00:00:00Z', revision: 'a'.repeat(64), prefix: '/prefix', entry: '/prefix/entry', config_dir: '/config', current: '3.10.0', previous: '3.9.2', channel: 'latest', node_version: '24.21.0', host: '2.1.310', compatible: true, reasons: [], pending: null, history: [], offset: 0, total: 0 };
 const request: PackageReviewRequest = { action: 'check', prefix: '/prefix', expected_revision: status.revision, target: null, channel: 'latest', backup_id: null, expected_integrity: null };
 function job(owner: string): PackageReviewJob { return { version: 1, id: 'review-00000000-0000-0000-0000-000000000000', owner, state: 'running', started_at: status.captured_at, finished_at: null, request, review: null, error: null }; }
+
+test('pause is scoped to the current version page and a manual read does not resume the job', async () => {
+    const view = packageManager();
+    view.effect = null;
+    view.mode = 'review';
+    view.job = job(view.owner);
+    const calls: string[] = [];
+    const backend = { request(operation: string) {
+        calls.push(operation);
+        return job(view.owner);
+    } } as PackageBackend;
+    assert.equal(packageKey(view, { key: 'u' }), null);
+    assert.equal(view.paused, true);
+    assert.equal(view.effect, null);
+    assert.equal(packageKey(view, { key: 'r' }), 'packages');
+    await performPackage(view, backend);
+    assert.deepEqual(calls, ['package_review_status']);
+    assert.equal(view.paused, true);
+    assert.equal(packageKey(view, { key: 'q' }), null);
+    assert.equal(view.mode, 'status');
+    assert.equal(view.paused, false);
+    view.mode = 'execute-confirm';
+    packageKey(view, { key: 'u' });
+    assert.equal(view.paused, false);
+    assert.equal(view.effect, null);
+});
+
 test('opening a version page only inspects local state; metadata binds the next verified review to exact bytes', async () => {
     const view = packageManager(), calls: {
         operation: string;
@@ -217,6 +244,69 @@ test('exact versions take priority over the channel sent in a review request', a
     assert(view.job, 'returning from the report keeps the review available');
 });
 
+test('software review preserves the submitted identity on start, failure and cancellation', async () => {
+    const view = openStatus();
+    view.target = '3.9.2';
+    assert.equal(press(view, 'return', 'rollback'), 'packages');
+    let submitted!: PackageReviewRequest;
+    const effects: string[] = [];
+    const backend = { request(operation: string, payload: { request?: PackageReviewRequest }) {
+        effects.push(operation);
+        if (operation === 'package_review_start') {
+            submitted = payload.request!;
+            return { ...job(view.owner), request: submitted, state: 'failed', error: 'registry' };
+        }
+        return { ...job(view.owner), request: submitted, state: 'cancelled' };
+    } } as PackageBackend;
+    const checkScreen = (stage: string, language: 'en' | 'zh-CN') => {
+        const rows = packageView(view, language, 32, 5);
+        const action = t('package.ui.request_action.rollback', language);
+        assert(packageTitle(view, language).includes(action));
+        assert(rows.some(row => row.text.includes(t('package.ui.state_' + stage, language))));
+        assert(rows.some(row => row.text.includes('3.9.2')));
+        assert(rows.some(row => row.text.includes('/prefix')));
+    };
+    await performPackage(view, backend, undefined, () => {
+        assert.deepEqual(effects, []);
+        checkScreen('starting', 'en');
+        checkScreen('starting', 'zh-CN');
+    });
+    assert.equal(submitted.action, 'rollback');
+    view.target = '3.12.0';
+    checkScreen('failed', 'en');
+    assert.equal(press(view, 'c'), 'packages');
+    await performPackage(view, backend);
+    assert.equal(view.mode, 'review');
+    assert.equal(view.job, null);
+    checkScreen('cancelled', 'zh-CN');
+    assert(!packageControls(view).cancel);
+    assert.deepEqual(effects, ['package_review_start', 'package_review_cancel']);
+});
+
+test('a rejected start and an unfinished recovery retain the original installation and selection', async () => {
+    const view = openStatus();
+    view.status = { ...status, pending: { id: recordId(1), version: null, created: null, stage: 'failed', backup: 'verified', running: false } };
+    view.target = '3.99.9';
+    assert.equal(press(view, 'return', 'history'), null);
+    const history = packageView(view, 'en', 72, 14);
+    assert(history.some(row => row.key === 'pending-prefix' && row.text.includes('/prefix')));
+    assert(history.some(row => row.key === 'pending-target'));
+    assert.equal(press(view, 'return', 'recover-package'), 'packages');
+    await performPackage(view, { request(operation, payload) {
+        assert.equal(operation, 'package_review_start');
+        const selected = (payload as { request: PackageReviewRequest }).request;
+        assert.equal(selected.target, null);
+        assert.equal(selected.prefix, '/prefix');
+        throw new BackendError('registry', { key: 'package.reason_registry', fallback: 'Registry error', params: {} });
+    } });
+    assert.equal(view.mode, 'review');
+    assert.equal(view.reviewAttempt?.state, 'failed');
+    const shown = packageView(view, 'en', 72, 12);
+    assert(packageTitle(view, 'en').includes('Recover package'));
+    assert(shown.some(row => row.text.includes('/prefix')));
+    assert(shown.every(row => !row.text.includes('3.99.9')));
+});
+
 function recordId(index: number) {
     return 'pkg-00000000-0000-0000-0000-' + index.toString().padStart(12, '0');
 }
@@ -420,9 +510,11 @@ test('history offers recovery only for a confirmed stopped executor and empty cl
     assert(!view.rows.some(row => row.key === 'recover-package'));
     for (const running of [true, null, false]) {
         view.status = { ...status, pending: { id: recordId(2), version: '3.10.0', created: status.captured_at, stage: 'uncertain', backup: 'verified', running } };
+        assert(isPackageResult('package_status', view.status));
         packageView(view, 'en', 64, 9);
         assert.equal(view.rows.some(row => row.key === 'recover-package'), running === false);
         assert.equal(view.rows.some(row => row.key === 'recovery-wait'), running !== false);
+        if (running === null) assert(view.rows.some(row => row.key === 'recovery-wait' && row.text.includes('unknown')));
     }
     view.mode = 'cleanup';
     view.cleanup = { version: 1, revision: 'b'.repeat(64), prefix: view.prefix, offset: 0, total: 0, uncertain: false, rows: [] };

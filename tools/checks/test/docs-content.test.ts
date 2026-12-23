@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contentDocuments, contentErrors, example, sourceExample } from '../docs-content.js';
 import { ITEMS, NODE_TYPES } from '@fbincon/statusline-core/config/catalog';
-import { SCHEMA_VERSION } from '@fbincon/statusline-core/config/display';
+import { SCHEMA_VERSION, defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, OPERATIONS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
-import { PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
+import { shortcutSchema } from '@fbincon/statusline-core/editor/shortcut-map';
+import { PACKAGE_COMPATIBILITY, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL } from '@fbincon/statusline-core/management/compatibility';
 import { LANGUAGES, LANGUAGE_NAMES } from '@fbincon/statusline-core/i18n/registry';
+import { EDITOR_SHORTCUTS_MAX_BYTES } from '@fbincon/statusline-cli/config/shortcut-document';
 import { developmentFacts, sourceReader, type SourceReader } from '../docs-source-facts.js';
 
 const pages = contentDocuments(process.cwd());
@@ -26,6 +28,7 @@ test('documentation checks reject changed counts, missing IDs/languages/presets 
             [`docs/USER_GUIDE${suffix}.md`, suffix ? '65 个主栏指标' : '65 main metrics', suffix ? '999 个主栏指标' : '999 main metrics'],
             [`docs/USER_GUIDE${suffix}.md`, suffix ? '5 个子代理条目' : '5 subagent items', suffix ? '6 个子代理条目' : '6 subagent items'],
             [`docs/USER_GUIDE${suffix}.md`, suffix ? '八套完整显示方案' : 'eight complete display schemes', suffix ? '九套完整显示方案' : 'nine complete display schemes'],
+            [`docs/USER_GUIDE${suffix}.md`, suffix ? '**内置方案 · 快速配置**' : '**Built-in presets · Quick setup**', '**Preset**'],
             [`docs/USER_GUIDE${suffix}.md`, suffix ? 'Layout、Settings' : 'Layout and Settings', suffix ? 'Settings、Layout' : 'Settings and Layout'],
             [`docs/USER_GUIDE${suffix}.md`, '^22.0.0 || ^24.0.0', '^20.0.0 || ^24.0.0'],
             [`docs/USER_GUIDE${suffix}.md`, '2.1.205', '2.1.999'],
@@ -46,18 +49,37 @@ test('documentation checks reject changed counts, missing IDs/languages/presets 
             [`docs/EDITORS${suffix}.md`, '2.1.287+', '2.1.999+'],
             [`docs/EDITORS${suffix}.md`, suffix ? 'Layout、Settings' : 'Layout and Settings', suffix ? 'Settings、Layout' : 'Settings and Layout'],
             [`docs/EDITORS${suffix}.md`, '1 / 2 / 3 / 4', '1 / 2 / 4 / 3'],
-            [`docs/EDITORS${suffix}.md`, suffix ? '在 30 分钟后取消' : 'saving after 30 minutes', suffix ? '在 570 秒后取消' : 'saving after 570 seconds'],
+            [`docs/EDITORS${suffix}.md`, suffix ? '在 30 分钟后超时' : 'times out after 30 minutes', suffix ? '在 31 分钟后超时' : 'times out after 31 minutes'],
             [`docs/EDITORS${suffix}.md`, '| Enter / Space |', '| Space |'],
             [`docs/EDITORS${suffix}.md`, '| E |', '| J |'],
             [`docs/EDITORS${suffix}.md`, 'Ctrl+/', 'Ctrl+F'],
             [`docs/EDITORS${suffix}.md`, 'Ctrl+Z', 'Ctrl+B'],
             [`docs/EDITORS${suffix}.md`, suffix ? '**数据来源与范围**' : '**Data source and scope**', 'Data'],
             [`docs/EDITORS${suffix}.md`, suffix ? '**参考示例**' : '**Reference examples**', 'Example'],
+            [`docs/EDITORS${suffix}.md`, suffix ? '**主栏组件类型 · 思考模式**' : '**Main type · Thinking**', 'main:thinking'],
+            [`docs/EDITORS${suffix}.md`, suffix ? '**草稿实例 #2 · 关闭**' : '**Draft instance #2 · off**', 'main:i-example'],
+            [`docs/EDITORS${suffix}.md`, suffix ? '**整份草稿样例**' : '**Whole draft sample**', '**Selected instance sample**'],
+            [`docs/EDITORS${suffix}.md`, '**Ctrl+P**', '**Ctrl+J**'],
+            [`docs/EDITORS${suffix}.md`, suffix ? '**继续编辑**' : '**Keep editing**', '**Discard and close**'],
+            [`docs/EDITORS${suffix}.md`, suffix ? '**内置方案 · 快速配置**' : '**Built-in presets · Quick setup**',
+                suffix ? '**待展开的预设**' : '**Preset to expand**'],
+            [`docs/DRAFT_HISTORY${suffix}.md`, suffix ? '**当前文件 → 草稿**' : '**Current file → draft**', '**Draft → current**'],
+            [`docs/DRAFT_HISTORY${suffix}.md`, '**C**', '**V**'],
             [`docs/development/ci-maintenance${suffix}.md`, suffix ? '17 项发版 PR 作业' : '17 release PR jobs', suffix ? '65 项发版 PR 作业' : '65 release PR jobs'],
             [`docs/development/impact-checks${suffix}.md`, suffix ? '360 分钟的托管作业上限' : 'hosted job limit of 360 minutes',
                 suffix ? '377 分钟的托管作业上限' : 'hosted job limit of 377 minutes'],
             [`docs/SCHEMES${suffix}.md`, '`quota-cost`', '`wrong-scheme`'],
+            [`docs/SCHEMES${suffix}.md`, suffix ? '**查看改动**' : '**Review changes**', '**Apply preset**'],
+            [`docs/SCHEMES${suffix}.md`, suffix ? '**实心箭头 + 连续配色**' : '**Solid arrows + continuous colors**', '**Powerline mode**'],
+            [`docs/SCHEMES${suffix}.md`, suffix ? '**另存为命名方案**' : '**Save as a named scheme**', '**Save current display**'],
+            [`docs/SCHEMES${suffix}.md`, suffix ? '| 额度与费用 | **额度速览**' : '| Quotas & cost | **Quota overview**',
+                suffix ? '| 多代理 | **额度速览**' : '| Agents | **Quota overview**'],
+            [`docs/SCHEMES${suffix}.md`, suffix ? '**代理工作台**' : '**Agent workbench**', '**Old scheme name**'],
+            [`docs/SCHEMES${suffix}.md`, '](../examples/schemes/quota-cost.json)', '](../examples/schemes/quota-watch.json)'],
+            [`docs/SCHEMES${suffix}.md`, suffix ? 'narrow-terminal.json) | 自动 |' : 'narrow-terminal.json) | Automatic |',
+                suffix ? 'narrow-terminal.json) | 1 行 |' : 'narrow-terminal.json) | 1 row |'],
             [`docs/SCHEMES${suffix}.md`, '`repeated-metrics`', '`wrong-preset`'],
+            [`docs/SETUP${suffix}.md`, suffix ? '**选择并预览方案**' : '**Choose and preview a scheme**', '**Expand preset**'],
             [`docs/reference/cli${suffix}.md`, (suffix ? '显示 schema ' : 'display schema ') + SCHEMA_VERSION, (suffix ? '显示 schema 999' : 'display schema 999')],
             [`docs/reference/cli${suffix}.md`, (suffix ? '编辑器协议 ' : 'editor protocol ') + PROTOCOL_VERSION, (suffix ? '编辑器协议 999' : 'editor protocol 999')],
             [`docs/reference/cli${suffix}.md`, (suffix ? '| 编辑器快捷键偏好 | ' : '| Editor shortcut preferences | ') + EDITOR_SHORTCUTS_SCHEMA_VERSION,
@@ -65,7 +87,8 @@ test('documentation checks reject changed counts, missing IDs/languages/presets 
             [`docs/reference/cli${suffix}.md`, EDITOR_SHORTCUTS_FILENAME, 'different-shortcuts.json'],
             [`docs/development/contracts${suffix}.md`, '`read_editor_shortcuts`', '`read_shortcut_map`'],
             [`docs/reference/cli${suffix}.md`, `\`[${PACKAGE_COMPATIBILITY.read.sources.join(', ')}]\``, '`[1, 3]`'],
-            [`docs/reference/cli${suffix}.md`, '"schema_version": ' + SCHEMA_VERSION, '"schema_version": ' + (SCHEMA_VERSION - 1)],
+            [`docs/reference/cli${suffix}.md`, `\`[${PACKAGE_COMPATIBILITY.read.display.join(', ')}]\``, '`[1, 2]`'],
+            [`docs/reference/cli${suffix}.md`, '`editor_protocol` ' + PACKAGE_COMPATIBILITY.editor_protocol, '`editor_protocol` 999'],
         ] as const) {
             const changed = new Map(pages), original = changed.get(path!)!;
             assert(original.includes(before!), path); changed.set(path!, original.replaceAll(before!, after!));
@@ -119,6 +142,70 @@ test('documentation checks reject changed counts, missing IDs/languages/presets 
             const path = base + suffix + '.md'; missing.set(path, missing.get(path)!.replaceAll('`git-ahead-behind`', '`unknown-id`'));
         }
         assert(contentErrors(missing).some(error => error.includes('Missing metric ID git-ahead-behind')));
+    }
+});
+test('icon documentation examples distinguish the editor protocol, read range and written display schemas', () => {
+    const legacy = storageDisplay(defaultDisplay()).schema_version;
+    const checkPage = (path: string, edited: string, error?: string) => {
+        const changed = new Map(pages).set(path, edited);
+        const failures = contentErrors(changed);
+        if (error) assert(failures.some(failure => failure.startsWith(path + ':') && failure.includes(error)), failures.join('\n'));
+        else assert.deepEqual(failures, []);
+    };
+    for (const suffix of ['', '.zh-CN']) {
+        const cli = `docs/reference/cli${suffix}.md`, reference = pages.get(cli)!;
+        const iconRow = reference.split(/\r?\n/u).find(line => line.startsWith('| `icons` |'))!;
+        checkPage(cli, reference.replace(iconRow, iconRow.replace('`rich`', '`extra`')), 'Icon styles differ from core');
+        checkPage(cli, reference.replace(iconRow, iconRow.replace('| `legacy` |', '| `featured` |')), 'Icon fallback differs from core');
+
+        const raw = example(reference, 'display-config', 'json');
+        const featured = JSON.parse(raw);
+        assert.equal(featured.formatting.icons, 'featured');
+        const compatible = { ...featured, formatting: { ...featured.formatting, icons: 'legacy' } };
+        const replaceExample = (value: unknown) => reference.replace(/\r\n/gu, '\n').replace(raw, JSON.stringify(value, null, 2));
+        checkPage(cli, replaceExample({ ...featured, schema_version: legacy }), 'icons.schema');
+        checkPage(cli, replaceExample({ ...compatible, schema_version: legacy }));
+        checkPage(cli, replaceExample({ ...compatible, schema_version: SCHEMA_VERSION }), 'Example must use the storage schema required by its icon modes');
+
+        const contracts = `docs/development/contracts${suffix}.md`, body = pages.get(contracts)!;
+        const request = example(body, 'editor-read', 'json');
+        const oldRequest = { ...JSON.parse(request), protocol_version: PROTOCOL_VERSION - 1 };
+        checkPage(contracts, body.replace(request, JSON.stringify(oldRequest)), 'Read example requires the current editor protocol');
+    }
+});
+test('both languages bind shortcut schemas, commands and downgrade thresholds to production', () => {
+    const sharedSchema = shortcutSchema({}), scopedSchema = EDITOR_SHORTCUTS_SCHEMA_VERSION;
+    for (const suffix of ['', '.zh-CN']) {
+        const reference = `docs/reference/cli${suffix}.md`, original = pages.get(reference)!.replaceAll('\r\n', '\n');
+        const shared = example(original, 'editor-shortcuts-shared', 'json');
+        const scoped = example(original, 'editor-shortcuts-scoped', 'json');
+        const syntax = example(original, 'cli-shortcuts-syntax', 'text');
+        const range = suffix ? `读取 ${sharedSchema}–${scopedSchema} 时保留文件原样。` : `Reads schemas ${sharedSchema}–${scopedSchema} without rewriting.`;
+        const protocol = (version: number) => suffix ? `协议 ${version} 或更新版本` : `protocol ${version} or later`;
+        const limit = (kib: number) => (suffix ? '文件上限为 ' : 'accept shortcut files up to ') + kib + ' KiB';
+        for (const [before, after, message] of [
+            [range, range.replace(`${sharedSchema}–${scopedSchema}`, `${scopedSchema}–${scopedSchema}`), 'Shortcut preference read range differs from core'],
+            [protocol(SCOPED_SHORTCUTS_PROTOCOL), protocol(SCOPED_SHORTCUTS_PROTOCOL - 1), 'Scoped shortcut protocol threshold differs from package compatibility'],
+            [protocol(PAUSE_PROGRESS_PROTOCOL), protocol(PAUSE_PROGRESS_PROTOCOL + 1), 'Legacy progress shortcut protocol threshold differs from package compatibility'],
+            [shared, JSON.stringify({ ...JSON.parse(shared), schema_version: scopedSchema }), 'Shortcut preference example uses the wrong schema'],
+            [scoped, scoped.replace(`"schema_version": ${scopedSchema}`, `"schema_version": ${scopedSchema}.0`), 'Shortcut preference example uses the wrong schema'],
+            [scoped, JSON.stringify({ ...JSON.parse(scoped), schema_version: sharedSchema }), 'Shortcut preference example uses the wrong schema'],
+            [scoped, scoped.replace('"native": {"save": "J"}', '"native": {"save": "D"}'), 'Invalid shortcut preference example'],
+            [scoped, scoped.replace('"terminal": {"save": null}', '"terminal": {"save": "Z"}'), 'Scoped example must select the terminal Save preset'],
+            ['<!-- docs-example: editor-shortcuts-scoped -->', '', 'Expected one editor-shortcuts-scoped example'],
+            [syntax, syntax.replace(' [--source-revision REV]', ''), 'Shortcut command syntax differs from CLI help'],
+            ['<!-- docs-example: cli-shortcuts-transfer -->', '', 'Expected one cli-shortcuts-transfer example'],
+            [limit(EDITOR_SHORTCUTS_MAX_BYTES / 1024), limit(64), 'Shortcut file size limit differs from the reader'],
+        ] as const) {
+            assert(original.includes(before) && before !== after, message);
+            const changed = new Map(pages).set(reference, original.replace(before, after));
+            assert(contentErrors(changed).some(error => error.startsWith(reference + ':') && error.includes(message)), message);
+        }
+        const contracts = `docs/development/contracts${suffix}.md`, history = pages.get(contracts)!;
+        const current = `| ${PROTOCOL_VERSION} | ${SCHEMA_VERSION} |`;
+        assert(history.includes(current));
+        assert(contentErrors(new Map(pages).set(contracts, history.replace(current, `| ${PROTOCOL_VERSION - 1} | ${SCHEMA_VERSION} |`)))
+            .some(error => error.startsWith(contracts + ':') && error.includes('Latest protocol history row differs from core')));
     }
 });
 test('documentation examples require unique markers and strict production-compatible JSON', () => {
@@ -188,6 +275,7 @@ test('development content checks reject changed current facts and historical fra
             [`docs/development/adaptive-row-scenarios${suffix}.md`, 'history/deliveries/adaptive-row-scenarios', 'history/missing-record'],
             [`docs/development/architecture${suffix}.md`, 'benchmarks/', 'benchmarkz/'],
             [`docs/development/skill-workflows${suffix}.md`, suffix ? '`show`、`list-items`' : '`show`, `list-items`', suffix ? '`show`、`missing-action`' : '`show`, `missing-action`'],
+            [`docs/development/skill-workflows${suffix}.md`, '`/statusline-configure` — ', '`/statusline-configure` — obsolete '],
             [`docs/development/source-command-package-management${suffix}.md`, suffix ? '300 秒' : '300 seconds', suffix ? '600 秒' : '600 seconds'],
             [`docs/development/task-version-review${suffix}.md`, suffix ? '每 2 秒' : 'every 2 seconds', suffix ? '每 12 秒' : 'every 12 seconds'],
             [`docs/development/task-version-review${suffix}.md`, suffix ? '每 10 秒' : 'every 10 seconds', suffix ? '每 20 秒' : 'every 20 seconds'],

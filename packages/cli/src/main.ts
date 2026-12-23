@@ -106,6 +106,10 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
         const directoryIndex = administrative || args[0] === 'diagnose' || args[0] === 'task' ? args.findIndex(arg => arg === '--config-dir' || arg.startsWith('--config-dir=')) : 1;
         const directoryFlag = args[directoryIndex];
         const requestedDirectory = directoryFlag === '--config-dir' ? args[directoryIndex + 1] : directoryFlag?.startsWith('--config-dir=') ? directoryFlag.slice(13) : undefined;
+        const configOffset = directoryFlag === '--config-dir' ? 3 : directoryFlag?.startsWith('--config-dir=') ? 2 : 1;
+        // Never redirect a scripted shortcut reset to the user's default directory on an empty argument.
+        if (args[0] === 'config' && args[configOffset] === 'shortcuts' && configOffset > 1 && !requestedDirectory?.trim())
+            throw new ArgumentError('--config-dir requires a path', 'cli.option_requires_value', { option: '--config-dir' });
         const rawDirectory = requestedDirectory ?? environment.configDir ?? process.env.CLAUDE_CONFIG_DIR;
         let configDir = resolve(expandUser(rawDirectory?.trim() ? rawDirectory : '~/.claude'));
         if (isLinkOrReparse(configDir)) configDir = resolvedPath(configDir);
@@ -117,8 +121,15 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             const command = args[0];
             if (command && !command.startsWith('-') && !['update', 'rollback', 'setup', 'install', 'uninstall', 'doctor', 'recover', 'config', 'ui', 'runtime', 'configure', 'diagnose', 'task', 'source', 'hook', 'render', 'render-subagents', 'slash-hook'].includes(command)) throw new ArgumentError(`unknown command: ${command}`);
             if (command === 'config') {
-                const offset = directoryFlag === '--config-dir' ? 3 : directoryFlag?.startsWith('--config-dir=') ? 2 : 1;
-                if (!['profile','project'].includes(args[offset] ?? '')) validateConfigHelp(args.slice(offset));
+                if (args[configOffset] === 'shortcuts') {
+                    const [{ validateShortcutHelp }, { shortcutHelpText }] = await Promise.all([
+                        import('./config/shortcut-command.js'), import('./help.js'),
+                    ]);
+                    validateShortcutHelp(args.slice(configOffset + 1));
+                    stdout(shortcutHelpText(language));
+                    return 0;
+                }
+                if (!['profile','project'].includes(args[configOffset] ?? '')) validateConfigHelp(args.slice(configOffset));
             }
             const { helpText } = await import('./help.js');
             stdout(helpText(args[0], language));
@@ -141,9 +152,18 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             }
             if (command === 'recover') {
                 const { recover } = await import('./recovery/service.js');
+                const { cliCommandHint } = await import('./integration/command-hint.js');
                 const result = recover(context, options.dryRun);
                 if (!result.transactions.length) stdout(t('recovery.none', language) + '\n');
-                for (const transaction of result.transactions) stdout(t(options.dryRun ? 'recovery.preview' : 'recovery.result', language, transaction) + '\n');
+                for (const transaction of result.transactions) {
+                    const message = transaction.packagePrefix
+                        ? t('recovery.package_pending', language, {
+                            id: transaction.id,
+                            command: cliCommandHint(context.launch, 'recover', '--package', '--prefix', transaction.packagePrefix, '--config-dir', configDir),
+                        })
+                        : t(options.dryRun ? 'recovery.preview' : 'recovery.result', language, transaction);
+                    stdout(message + '\n');
+                }
                 return 0;
             }
             if (command === 'doctor') {
@@ -206,6 +226,12 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             const { RuntimeProtocol } = await import('./runtime/live/protocol.js');
             const { readLimitedInput } = await import('@fbincon/statusline-platform/input');
             const result = await new RuntimeProtocol(context).handle(environment.stdin ?? (() => readLimitedInput(1048576)));
+            stdout(result.stdout);
+            return result.status;
+        }
+        if (command === 'config' && args[0] === 'shortcuts') {
+            const { shortcutCommand } = await import('./config/shortcut-command.js');
+            const result = shortcutCommand(args.slice(1), configDir, createStorage(environment.now), language);
             stdout(result.stdout);
             return result.status;
         }

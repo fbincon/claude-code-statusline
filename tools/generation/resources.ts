@@ -8,7 +8,7 @@ import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { fixed } from '@fbincon/statusline-core/numbers';
 import { catalogData } from '@fbincon/statusline-core/config/catalog-data';
 import { ROWS, PRESET_PRESENTATION, COMPLETE_SCHEMES, applyPreset } from '@fbincon/statusline-core/config/presets';
-import { defaultDisplay } from '@fbincon/statusline-core/config/display';
+import { defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { PROFILE_FORMAT, PROFILE_VERSION } from '@fbincon/statusline-core/config/profiles';
 import { ITEM_DEFAULTS, FORMAT_CHOICES, FORMAT_DEFAULTS, VISIBILITY_ITEMS } from '@fbincon/statusline-core/contracts/ui';
 import { VERSION } from '@fbincon/statusline-core/release';
@@ -159,6 +159,8 @@ export function unicodeOutputs(root = ROOT): Map<string, string> {
 export function outputs(root = ROOT): Map<string, string> {
   const languageSource = languages(join(root, 'packages/core/resources/i18n'));
   const result = new Map([...languageOutputs(root, languageSource), ...unicodeOutputs(root), ...nativeCapacityFixtures(languageSource)]);
+  result.set('mods/statusline-native/lib/icons.ts', header +
+    utf8(join(root, 'packages/core/src/icons.ts')).replace('./contracts/ui.js', './generated-contracts.ts'));
   for (const [source, destination] of editorSources(root)) {
     let body = utf8(join(root, source));
     const backend = source.endsWith('/backend.ts'), text = source.endsWith('/text.ts');
@@ -178,10 +180,15 @@ export function outputs(root = ROOT): Map<string, string> {
   const codes = languageSource.registry.map(entry => entry.code);
   const mainIds = catalogData.filter(item => item.scope === 'main').map(item => item.id);
   const subagentIds = catalogData.filter(item => item.scope === 'subagent').map(item => item.id);
-  const presets = PRESET_PRESENTATION.map(meta => ({ ...meta, label: meta.id.replaceAll('-', ' ').replace(/\b\w/gu, letter => letter.toUpperCase()), rows: ROWS[meta.id as keyof typeof ROWS], layout_mode: meta.id === 'minimal' ? 'auto' : 'explicit' }));
+  const presets = PRESET_PRESENTATION.map(meta => ({
+    ...meta,
+    label: meta.id.replaceAll('-', ' ').replace(/\b\w/gu, letter => letter.toUpperCase()),
+    rows: ROWS[meta.id as keyof typeof ROWS],
+    layout_mode: applyPreset(defaultDisplay(), meta.id, () => 'duplicate').layout.mode,
+  }));
   for (const id of COMPLETE_SCHEMES) result.set('examples/schemes/' + id + '.json', json({
     format: PROFILE_FORMAT, version: PROFILE_VERSION, name: id,
-    display: applyPreset(defaultDisplay(), id, () => { throw new Error('Built-in schemes require deterministic instance identities'); }),
+    display: storageDisplay(applyPreset(defaultDisplay(), id, () => { throw new Error('Built-in schemes require deterministic instance identities'); })),
   }, 2, false) + '\n');
   const generatedCatalog = { MAIN_ITEM_IDS: mainIds, SUBAGENT_ITEM_IDS: subagentIds, PRESETS: presets };
   result.set('packages/core/src/contracts/generated-catalog.ts', header + Object.entries(generatedCatalog).map(([name, value]) => 'export const ' + name + ' = ' + json(value) + ' as const;\n').join(''));

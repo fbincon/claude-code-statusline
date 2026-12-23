@@ -21,7 +21,7 @@ function fixture(t: TestContext): string {
     return dir;
 }
 
-function interrupt(dir: string, bindings: Record<string, string>, expected: string | null, stage: string): void {
+function interrupt(dir: string, bindings: EditorShortcutsResult['bindings'], expected: string | null, stage: string): void {
     const init = `import { observeTransactions } from ${JSON.stringify(journalModule)};
         observeTransactions((at, journal) => {
             if (journal.action !== 'editor-shortcuts') return;
@@ -48,17 +48,21 @@ function recoveryWarning(result: EditorShortcutsResult): void {
         warning: text('shortcuts.read-failed', { detail: text('shortcuts.read-recovery') }) });
 }
 
-const set: Record<string, string> = { save: 'J' }, changed: Record<string, string> = { save: 'Z' };
-for (const [operation, before, after, stages] of [
-    ['create', {}, changed, ['applied:0', 'committed']],
-    ['replace', set, changed, ['prepared', 'before-write:0', 'applied:0', 'rolling-back', 'committed', 'cleared']],
-    ['delete', set, {}, ['applied:0', 'committed']],
+const set = { save: 'J' }, changed = { save: 'Z' };
+const scoped = { save: 'J', native: { save: null }, terminal: { save: 'Z' } };
+for (const [operation, before, beforeSchema, after, afterSchema, stages] of [
+    ['create', {}, 1, changed, 1, ['applied:0', 'committed']],
+    ['replace', set, 1, changed, 1, ['prepared', 'before-write:0', 'applied:0', 'rolling-back', 'committed', 'cleared']],
+    ['upgrade', set, 1, scoped, 2, ['applied:0', 'committed']],
+    ['delete', set, 1, {}, 1, ['applied:0', 'committed']],
+    ['delete scoped settings', scoped, 2, {}, 1, ['applied:0', 'committed']],
 ] as const) {
     test('shortcut readback agrees with real CLI recovery after interrupted ' + operation, t => {
         const io = createStorage();
         for (const stage of stages) {
             const dir = fixture(t);
             const initial = Object.keys(before).length ? setEditorShortcuts(dir, before, null, io) : readEditorShortcuts(dir, io);
+            assert.equal(initial.schema_version, beforeSchema);
             interrupt(dir, after, initial.revision, stage);
             const disk = state(dir);
             const snapshot = readEditorShortcuts(dir, io);
@@ -66,6 +70,7 @@ for (const [operation, before, after, stages] of [
             const committed = stage === 'committed' || stage === 'cleared';
             if (committed) {
                 assert.equal(snapshot.warning, null);
+                assert.equal(snapshot.schema_version, afterSchema);
                 assert.deepEqual(snapshot.bindings, after);
             } else recoveryWarning(snapshot);
             const recovery = spawnSync(process.execPath, [entry, 'recover', '--config-dir', dir], { encoding: 'utf8', timeout: 15000 });
@@ -73,6 +78,7 @@ for (const [operation, before, after, stages] of [
             assert.deepEqual(pending(dir), []);
             const current = readEditorShortcuts(dir, io);
             assert.equal(current.warning, null);
+            assert.equal(current.schema_version, committed ? afterSchema : beforeSchema, stage);
             assert.deepEqual(current.bindings, committed ? after : before, stage);
             if (committed) assert.deepEqual(current, snapshot);
         }

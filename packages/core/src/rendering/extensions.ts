@@ -1,9 +1,10 @@
 import { grouped } from './numeric-format.js';
-import type { InstanceDraft, SourceView, FormattingDraft } from '../contracts/ui.js';
+import type { InstanceDraft, SourceView, FormattingDraft, Scope } from '../contracts/ui.js';
 import type { RenderEnvironment } from './context.js';
 import { safeLink } from '../terminal/links.js';
 import { sanitizePayloadText } from './formatters.js';
-export function externalPresentation(node: InstanceDraft, view: SourceView | undefined, env: RenderEnvironment, format?: FormattingDraft): {
+import { autoIcon } from '../icons.js';
+export function externalPresentation(node: InstanceDraft, view: SourceView | undefined, env: RenderEnvironment, format?: FormattingDraft, showAutoIcon = true, scope: Scope = 'main'): {
     text: string;
     target: string | null;
 } {
@@ -33,7 +34,12 @@ export function externalPresentation(node: InstanceDraft, view: SourceView | und
     const marker = state ? '! [' + tr(state) + '] ' : '';
     const unit = value.unit ? ' ' + (sanitizePayloadText(value.unit) ?? '') : '';
     // Status is part of the value: hiding labels or overriding an icon cannot conceal it.
-    const icon = node.options.icon ?? (format?.icons === 'ascii' ? '>' : format?.icons === 'unicode' ? '◇' : '');
+    let icon = node.options.icon;
+    if (icon === null && format) {
+        if (format.icons === 'ascii') icon = '>';
+        else if (format.icons === 'unicode') icon = '◇';
+        else if (showAutoIcon) icon = autoIcon(scope, node.type_id, format.icons);
+    }
     return { text: marker + (icon ? icon + ' ' : '') + (format?.labels === 'off' && node.options.label === null ? '' : label + ': ') + (sanitizePayloadText(text) ?? '—') + unit, target };
 }
 export function sampleSource(node: InstanceDraft): SourceView {

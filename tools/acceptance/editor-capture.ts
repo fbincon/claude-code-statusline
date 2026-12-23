@@ -12,15 +12,16 @@ import { sha256 } from '../build/files.js';
 import { sourceHashes } from '../migration/ts-03/common.js';
 import { createAcceptanceEnvelope, validateAcceptanceEnvelope } from '../checks/receipt.ts';
 import { openPty } from '../migration/ts-04/test/pty.js';
-import { Capture, TERMINAL_THEMES, cellColumn, showsInputCaret, verifyColors } from '../migration/ts-04/capture.js';
+import { Capture, TERMINAL_THEMES, XTERM_PALETTE, cellColumn, showsInputCaret, verifyColors } from '../migration/ts-04/capture.js';
 import { renderCapture } from './render-capture.js';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { t } from '@fbincon/statusline-core/i18n/messages';
+import { COMPLETE_SCHEMES } from '@fbincon/statusline-core/config/presets';
 import { EDITOR_PAGES } from '@fbincon/statusline-core/editor/draft';
+import { QUICK_ORDER } from '@fbincon/statusline-core/editor/quick-setup';
 import { dimensions } from '@fbincon/statusline-tui/layout';
 import { Canvas, ansiFrame } from '@fbincon/statusline-tui/drawing/canvas';
-import type { Span } from '@fbincon/statusline-core/contracts/ui';
-import { PRESETS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
+import { PROTOCOL_VERSION, type PreviewResult } from '@fbincon/statusline-core/contracts/ui';
 
 const { values } = parseArgs({ options: { artifact: { type: 'string' }, commit: { type: 'string' }, output: { type: 'string' }, font: { type: 'string', multiple: true }, extended: { type: 'boolean' } } });
 if (!values.artifact || !values.commit || !values.output || !values.font?.length)
@@ -66,7 +67,7 @@ try {
                 pty.send(value);
                 await pty.wait(text => Buffer.byteLength(text) > length &&
                     text.slice(text.lastIndexOf('\x1b[H')).includes(`\x1b[${rows};1H`) &&
-                    (!contains || text.slice(text.lastIndexOf('\x1b[H')).includes(contains)));
+                    (!contains || latestScreen(text).buffer.some(row => cellColumn(row, contains) >= 0)));
             };
             const capture = (page: string, width = columns, height = rows, expectedPreview?: Capture['buffer']) => {
                 const raw = pty.captured();
@@ -76,7 +77,10 @@ try {
                 fs.writeFileSync(join(directory, page + '.ansi'), raw);
                 if (width >= 64 && height >= 18) {
                     for (const [foreground, background] of Object.values(TERMINAL_THEMES)) {
-                        verifyColors(screen.buffer, width, height, foreground, background, ['gradient-selector', 'theme-selector', 'row-background-selector'].includes(page), expectedPreview);
+                        verifyColors(screen.buffer, width, height, foreground, background, {
+                            colorSwatches: ['gradient-selector', 'theme-selector', 'row-background-selector'].includes(page),
+                            fullReport: page.startsWith('task-'), expectedPreview,
+                        });
                     }
                     const panel = dimensions(width, height).content;
                     for (const line of screen.buffer.slice(panel.innerY, panel.innerY + panel.innerHeight)) {
@@ -87,8 +91,9 @@ try {
                 }
                 for (const [theme, [foreground, background]] of Object.entries(TERMINAL_THEMES)) {
                     if (!values.extended && theme !== 'dark') continue;
+                    // Render named ANSI colors with the same palette used by verifyColors.
                     const cells = { columns: width, rows: height, cells: screen.buffer,
-                        terminal_foreground: foreground, terminal_background: background };
+                        terminal_foreground: foreground, terminal_background: background, terminal_palette: XTERM_PALETTE };
                     const name = page + (theme === 'light' ? '-light' : '');
                     const json = JSON.stringify(cells);
                     fs.writeFileSync(join(directory, name + '.json'), json);
@@ -117,62 +122,100 @@ try {
                 });
                 return location!;
             };
-            const schemePreview = async (id: string): Promise<Capture['buffer'] | undefined> => {
-                if (!['powerline-daily','agent-workbench','quota-cost','narrow-terminal','light-readable'].includes(id)) return;
+            const schemePreview = (id: string) => {
                 const request=(operation:string,payload:unknown={})=>JSON.parse(run(['ui'],JSON.stringify({protocol_version:PROTOCOL_VERSION,operation,payload})).toString()).result;
                 const candidate=request('preset',{preset:id,draft:request('read').draft}).draft;
                 assert(candidate,'Preset must return a candidate draft');
-                const panel=dimensions(columns,rows).preview;
-                const sample=request('preview',{draft:candidate,width:panel.innerWidth}).main as Span[][];
-                const canvas=new Canvas(columns,rows),overflow=sample.length>panel.innerHeight;
-                const count=overflow&&panel.innerHeight>1?panel.innerHeight-1:panel.innerHeight;
-                for(let index=0;index<count;index++)canvas.content(panel,index,(sample[index]??[]).map(span=>({...span,reverse:false})));
+                const { preview: panel, secondaryPreview } = dimensions(columns, rows, true);
+                const { main, subagents } = request('preview', { draft: candidate, width: panel.innerWidth }) as PreviewResult;
+                const split = secondaryPreview;
+                const capacity = panel.innerHeight - (split ? 2 : 0);
+                const primary = main.slice(0, main.length > capacity && capacity > 1 ? capacity - 1 : capacity);
+                assert(primary.length, 'No production sample for ' + id);
+                const samples = primary.map((spans, index) => ({ index, spans }));
+                if (split && subagents[0]) samples.push({ index: capacity + 1, spans: subagents[0] });
+                const canvas = new Canvas(columns, rows);
+                for (const { index, spans } of samples) canvas.content(panel, index, spans.map(span => ({ ...span, reverse: false })));
                 const expected=new Capture(columns,rows);expected.feed(ansiFrame(canvas.frame()));
-                await pty.wait(raw=>{
-                    const actual=new Capture(columns,rows);actual.feed(raw.slice(raw.lastIndexOf('\x1b[H')));
-                    for(let y=panel.innerY;y<panel.innerY+count;y++)for(let x=panel.innerX;x<panel.innerX+panel.innerWidth;x++){
-                        const a=actual.buffer[y]![x]!,e=expected.buffer[y]![x]!;
-                        if(a.data!==e.data||a.bg!==e.bg)return false;
-                    }
-                    return true;
+                const check = () => pty.wait(raw => {
+                    const actual = latestScreen(raw);
+                    return samples.every(({ index }) => {
+                        const y = panel.innerY + index;
+                        const first = panel.innerX, last = first + panel.innerWidth;
+                        return actual.buffer[y]!.slice(first, last).every((cell, i) => {
+                            const wanted = expected.buffer[y]![first + i]!;
+                            return cell.data === wanted.data && cell.bg === wanted.bg;
+                        });
+                    });
                 });
-                return expected.buffer;
+                return { check, buffer: expected.buffer };
             };
-            const selectSetting = async (name: string) => {
+            const selectRow = async (label: string) => {
                 await key('\x1b[H');
                 for (let index = 0; index < 64; index++) {
-                    const raw = pty.captured();
-                    const screen = new Capture(columns, rows);
-                    screen.feed(raw.subarray(raw.lastIndexOf(Buffer.from('\x1b[H'))));
-                    if (screen.buffer.some(row => row.some(cell => cell.reverse) &&
-                        row.map(cell => cell.data).join('').includes('› ' + t(name.startsWith('fields.') ? name : 'settings.' + name, language)))) return;
+                    const screen = latestScreen(pty.captured());
+                    if (screen.buffer.some(row => row.some(cell => cell.reverse) && cellColumn(row, label) >= 0)) return;
                     await key('\x1b[B');
                 }
-                throw new Error('Setting not found in installed editor: ' + name);
+                throw new Error('Row not found in installed editor: ' + label);
             };
+            // Match through the separator. Some languages start the block
+            // padding label with the entire label for the host padding field.
+            const selectSetting = (name: string) =>
+                selectRow('› ' + t(name.startsWith('fields.') ? name : 'settings.' + name, language) + ':');
             for (const [index, page] of EDITOR_PAGES.entries()) {
                 if (index) await key('\t');
                 capture(page);
             }
             if (values.extended) {
-                await key('\x1b[Z'); // Start the extended journey in Layout.
-                await key('\x1b[H'); await key('\x1b[B\x1b[B ');
+                // Inspect the task from Settings before changing the display draft.
+                await selectSetting('task-details');
+                await key('\r', t('task.viewer.session_required', language));
+                capture('task-identity');
+                await key('capture-session');
+                await key('\r', t('task.overview.elapsed', language, { value: '2.0s' }));
+                const summary = capture('task-summary');
+                assert(summary.some(row => row.includes('captured-task')));
+                assert(summary.some(row => row.includes(t('task.value.completed', language))));
+                assert(summary.some(row => row.includes('agent-beta')));
+                await key('/agent-alpha\r', 'agent-alpha');
+                await key('e', t('task.sources.agent_title', language));
+                const evidence = capture('task-evidence');
+                assert(evidence.some(row => row.includes(t('task.sources.agent_id', language, { value: 'agent-alpha' }))));
+                assert(!evidence.some(row => row.includes('agent-beta')));
+                await key('r');
+                await key('e', t('task.overview.elapsed', language, { value: '2.0s' }));
+                assert(latestScreen(pty.captured()).buffer.some(row =>
+                    cellColumn(row, '›') >= 0 && cellColumn(row, 'agent-alpha') >= 0));
+                await key('q', t('settings.task-details', language));
+                assert.deepEqual(fs.readFileSync(taskEvidence.path), taskEvidence.bytes);
+
+                await key('\x1b[Z');
+                await key('\x1b[H');
+                await key('\x1b[B\x1b[B ', t('layout.review_title', language));
+                await key('a', t('settings.row-alignment', language));
                 await key('\x1b[H\x1b[B\r', t('alignment.title', language)); capture('alignment-list');
                 await key('\r'); await key('\x1b[B\x1b[C\x1b[B\x1b[C'); capture('alignment-form');
                 await key('\x1b[F\r'); capture('alignment-draft');
-                await key('\r\x1b[B\r'); await key('\x07');
-                await key('\x1b[H\x1b[D');
+                await key('\r\x1b[B\r', t('composition.structure.keep', language));
+                await key('\x1b[B\r', t('alignment.create', language));
+                await key('\x07');
+                await key('\x1b[H\x1b[D', t('layout.review_auto_title', language));
+                await key('a', t('settings.row-alignment', language));
                 await key('\t\t');
                 await key('\x02', t('composition.groups.title', language));
                 capture('groups-list');
                 await key('\x1b[B\r'); capture('groups-form');
                 await key('\x1b[F\r'); capture('groups-draft');
-                await key('\x1b[B\r'); await key('\x1b[F\r');
+                await key('\r\x1b[F\r', t('composition.structure.keep', language));
+                await key('\x1b[B\r', t('composition.groups.create', language));
                 await key('\x07');
                 for (const type of ['context-used', 'session-cost-rate']) {
                     await key('\x01'); await key('/');
                     for (const character of type) await key(character);
-                    await key('\r'); await key('\r'); await key('\x05');
+                    await key('\r'); await key('\r');
+                    await key('\x07'); // Leave the catalog before editing the configured instance.
+                    await key('\x05');
                     await selectSetting(type === 'context-used' ? 'fields.item.presentation.label' : 'fields.item.cost_rate_basis.label');
                     await key('\x1b[C');
                     const screen = capture(type === 'context-used' ? 'indicator-controls' : 'cost-rate-controls');
@@ -187,46 +230,76 @@ try {
                     }
                     await key('\x07'); await key('\x18'); await key('\x1b[H');
                 }
-                await key('\x19', t('sources.title', language));
+                await key('\x19', 'Sample JSON');
                 capture('sources-list');
-                await key('\r');
+                await selectRow('Sample JSON');
+                await key('\r', t('sources.review', language));
                 capture('sources-actions');
-                await key('\x1b[B\r', t('sources.enable_review', language));
+                await selectRow(t('sources.review', language));
+                await key('\r', t('sources.review_title', language));
                 capture('sources-review');
                 await key('\x1b[6~');
                 capture('sources-review-details');
                 await key('\x07');
-                await key('\r');await key('\x1b[B'.repeat(6)+'\r');capture('source-summary');await key('\x07');
-                await key('\x1b[B'.repeat(3)+'\r');capture('source-bindings');await key('\x07');
-                await key('\x1b[B\r');
-                await key('\x1b[B'.repeat(10) + '\r', t('sources.interval', language));
+                await selectRow(t('sources.diagnose', language));
+                await key('\r', t('sources.diagnose', language));
+                capture('source-summary');
+                await key('\x07');
+                await key('\x07', 'Sample GitHub');
+                await selectRow(t('sources.bindings', language));
+                await key('\r', t('sources.bindings', language));
+                capture('source-bindings');
+                await key('\x07', 'Sample GitHub');
+                await selectRow('Sample GitHub');
+                await key('\r', t('sources.auto-review', language));
+                await selectRow(t('sources.auto-review', language));
+                await key('\r', t('sources.policy_unsaved', language));
                 capture('automatic-review');
                 await key('\x1b[C'); capture('automatic-interval');
                 await key('\x07');
-                await key('\x1b[B\x1b[B\r');
+                await key('\x07', 'Sample GitHub');
+                await selectRow(t('sources.add', language));
+                await key('\r', t('sources.command', language));
                 capture('sources-kinds');
-                await key('\x1b[B\x1b[B\r');
+                await selectRow(t('sources.command', language));
+                await key('\r');
                 capture('sources-command');
-                await key('\x07'); await key('\x07');
-                for (const id of ['daily-development', 'agent-focus', 'quota-watch', 'powerline-daily', 'agent-workbench', 'quota-cost', 'narrow-terminal', 'light-readable']) {
-                    await key('\x10', t('quick.title', language));
+                await key('\x07'); await key('\x07'); await key('\x07');
+                const browsePreset = async (id: string) => {
                     await key('\x1b[H');
-                    for (let index = 0; index < PRESETS.findIndex(preset => preset.id === id); index++) await key('\x1b[B');
-                    await key('\r', t('quick.appearance', language));
-                    const expected=await schemePreview(id);
-                    capture('scheme-' + id,columns,rows,expected);
-                    await key('\x1b[F\r', t('quick.review', language));
-                    await key('\x1b[B\x1b[B\r', t('profiles.field.name', language));
-                    await schemePreview(id);
-                    capture('scheme-copy-' + id,columns,rows,expected);
+                    const index = QUICK_ORDER.indexOf(id);
+                    assert(index >= 0, 'Missing built-in scheme in browser: ' + id);
+                    for (let step = 0; step < index; step++) await key('\x1b[B');
+                    const label = t('presets.' + id, language);
+                    await pty.wait(raw => latestScreen(raw).buffer.some(row => cellColumn(row, '› ' + label) >= 0));
+                };
+                for (const id of COMPLETE_SCHEMES) {
+                    await key('\x10', t('quick.title', language));
+                    await browsePreset(id);
+                    const expected = schemePreview(id);
+                    await expected.check();
+                    capture('scheme-' + id, columns, rows, expected.buffer);
+                    await key('\r', t('quick.title', language) + ' · ' + t('quick.review', language));
+                    await key('\x1b[B\x1b[B', t('quick.copy', language));
+                    // The named-copy form fills the pane. Verify the production
+                    // preview at review, then match that candidate in the form.
+                    await expected.check();
+                    const heading = t('quick.candidate_heading', language, { preset: t('presets.' + id, language) });
+                    await key('\r', heading);
+                    const copy = capture('scheme-copy-' + id);
+                    assert(copy.some(row => row.includes(t('profiles.field.name', language))));
                     await key('\x07'); await key('\x07');
                 }
-                await key('\x10',t('quick.title',language));
-                capture('quick-scenario');
-                await key('\r',t('quick.appearance',language));
-                capture('quick-appearance');
-                await key('\x1b[F\r',t('quick.review',language));
-                capture('quick-review');
+                await key('\x10', t('quick.title', language));
+                await browsePreset('daily-development');
+                const expected = schemePreview('daily-development');
+                await expected.check();
+                capture('quick-scenario', columns, rows, expected.buffer);
+                await key('a', t('fields.global.theme.label', language));
+                capture('quick-appearance', columns, rows, expected.buffer);
+                await key('\x7f');
+                await key('\r', t('quick.title', language) + ' · ' + t('quick.review', language));
+                capture('quick-review', columns, rows, expected.buffer);
                 await key('\x07');
                 await key('\x0f',t('profiles.title',language));
                 capture('profiles-list');
@@ -237,8 +310,12 @@ try {
                 await key('\x07'); await key('\x07');
                 await key(' ');
                 await key('\x0f',t('profiles.title',language));
-                await key('\r',t('profiles.dirty',language));
-                capture('profiles-dirty-switch');
+                await selectRow('Capture scheme');
+                await key('\r', t('profiles.action.edit', language));
+                await key('\r', t('profiles.switch_title', language));
+                const switching = capture('profiles-dirty-switch');
+                assert(switching.some(row => row.includes('Capture scheme')));
+                assert(switching.some(row => row.includes(t('profiles.discard', language))));
                 await key('\x07'); await key('\x07'); await key(' ');
                 // Exercise catalog guidance and semantic text focus through installed keys.
                 for (const scope of ['main', 'subagent'] as const) {
@@ -249,7 +326,8 @@ try {
                     await key('\r');
                     await key('\x05', t('guidance.title', language));
                     const guidance = capture('picker-guidance-' + scope);
-                    assert(guidance[1]!.includes(t(`items.${scope}.${type}.label`, language)));
+                    const { innerY } = dimensions(columns, rows).content;
+                    assert(guidance[innerY]!.includes(t(`items.${scope}.${type}.label`, language)));
                     await key('\x1b');
                     await key('\x1b');
                     await key('\x01');
@@ -327,10 +405,6 @@ try {
                 const portable = JSON.parse(fs.readFileSync(portablePath, 'utf8'));
                 portable.draft.host.padding = 2;
                 fs.writeFileSync(portablePath, JSON.stringify(portable));
-                await selectSetting('task-details');await key('\r',t('task.title',language));capture('task-identity');
-                await key('capture-session');await key('\r','captured-task');capture('task-summary');
-                await key('/agent-alpha\r');await key('e');await key('\x1b[F');capture('task-evidence');
-                await key('r');await key('q');
                 await selectSetting('package-management');await key('\r',t('package.ui.title',language));capture('package-local');
                 await key('\x1b[F');capture('package-local-details');await key('q');
                 await selectSetting('import-file');
@@ -371,7 +445,9 @@ try {
             if(values.extended){
                 await pty.close();
                 pty=openPty(config,columns,rows,installed.env,language,{executable:installed.node,args:[installed.entry,'--language',language,'task','view','--session-id','capture-session'],cwd:installed.temporary});
-                await pty.wait(text=>text.includes('captured-task')&&text.includes(`\x1b[${rows};1H`));capture('task-standalone');
+                await pty.wait(text => text.includes('captured-task') &&
+                    text.includes(t('task.overview.elapsed', language, { value: '2.0s' })) && text.includes(`\x1b[${rows};1H`));
+                capture('task-standalone');
                 pty.send('q');await pty.exited();assert.equal(pty.child.exitCode,0);assert.deepEqual(pty.attributes(),pty.before);
                 assert.deepEqual(fs.readFileSync(taskEvidence.path),taskEvidence.bytes);
             }

@@ -1,8 +1,10 @@
 import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { VERSION } from '@fbincon/statusline-core/release';
-import { defaultDisplay } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, LEGACY_DISPLAY_SCHEMA, SCHEMA_VERSION, defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
+import { t } from '@fbincon/statusline-core/i18n/messages';
 import { strip } from '@fbincon/statusline-core/rendering/layout';
+import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { before, after } from 'node:test';
 import { admitInstalledCommand } from '../../../acceptance/installed-admission.js';
 import { installedCase as test } from '../../../acceptance/installed-case.js';
@@ -248,7 +250,7 @@ test('installed gradients preserve foreground, background, warning, group, Unico
     run(['config','set','theme','ocean'],config);
     run(['config','instance','main','set','context-used','foreground-gradient','glacier'],config);
     const saved=ui(config,'read'),savedBytes=fs.readFileSync(join(config,'claude-statusline.json'));
-    assert.equal(saved.draft.display.schema_version,17);assert.equal(saved.draft.display.theme,'ocean');
+    assert.equal(saved.draft.display.schema_version,SCHEMA_VERSION);assert.equal(saved.draft.display.theme,'ocean');
     const scenarios=['warning','critical','missing','source-stale','source-failed','many-agents'];
     for(const scenario of scenarios){const sample=ui(config,'preview',{draft:saved.draft,width:80,scenario});assert.equal(sample.scenario,scenario);assert.equal(sample.sample,true);}
     saved.draft.display.theme='ember';
@@ -622,9 +624,55 @@ test('installed native-editor protocol supports describe, preview, revision-boun
     const missingTasks=join(installed.temporary,'task readonly missing');
     const task=JSON.parse(run(['task','show','--session-id','synthetic-session','--json'],missingTasks));
     assert.equal(task.prompt_id,null); assert.equal(task.version,1); assert.equal(fs.existsSync(missingTasks),false);
+    verifyInstalledIconPresets(config);
     report.profile_project_task_cases = 8;
     checks.native_protocol = true;
 });
+
+function verifyInstalledIconPresets(config: string): void {
+    const path = join(config, CONFIG_FILENAME), readDisplay = () => JSON.parse(fs.readFileSync(path, 'utf8'));
+    const data = JSON.stringify({ model: { id: 'claude-icons' }, effort: { level: 'high' },
+        context_window: { used_percentage: 27, remaining_percentage: 73 } });
+    const render = (columns: number) => strip(run(['render'], config, data, { COLUMNS: String(columns) })).trim();
+    const setIcons = (mode: string) => run(['config', 'set', 'icons', mode], config);
+
+    assert.equal(readDisplay().formatting.icons, 'featured');
+    assert.equal(readDisplay().schema_version, SCHEMA_VERSION);
+    assert.match(render(120), /🤖 claude-icons high/u);
+
+    run(['config', 'set-items', 'model-with-effort', 'context-remaining'], config);
+    run(['config', 'layout', 'explicit', 'model-with-effort,context-remaining'], config);
+    setIcons('off');
+    const baseline = render(120), narrow = displayWidth(baseline) + 2;
+    assert.match(baseline, /claude-icons high.*73%/u);
+    assert.equal(readDisplay().schema_version, LEGACY_DISPLAY_SCHEMA);
+    for (const [mode, model, context] of [
+        ['featured', '🤖', ''], ['compact', '✦', '◔'], ['rich', '🤖', '📊'],
+    ] as const) {
+        setIcons(mode);
+        assert.equal(readDisplay().schema_version, SCHEMA_VERSION);
+        const wide = render(120);
+        assert.equal(wide, model + ' ' + (context ? baseline.replace(' | ', ' | ' + context + ' ') : baseline));
+        assert.equal(render(narrow), baseline, mode + ' yields its inherited icons before losing content');
+    }
+
+    run(['config', 'subagents', 'set-items', 'status', 'model-with-effort'], config);
+    const child = JSON.stringify({ columns: 120, tasks: [{ id: 'agent', model: 'claude-sonnet-5', effort: 'high', status: 'failed' }] });
+    const row = JSON.parse(run(['render-subagents'], config, child));
+    assert.equal(row.id, 'agent');
+    assert.match(strip(row.content), /✗.*🤖 .*sonnet-5.*high/u);
+
+    run(['config', 'instance', 'main', 'set', 'model-with-effort', 'icon', '🧠'], config);
+    const fixed = '🧠 ' + baseline;
+    assert.equal(render(displayWidth(fixed) + 2), fixed);
+    setIcons('off');
+    assert.equal(render(120), fixed);
+    assert.equal(readDisplay().schema_version, LEGACY_DISPLAY_SCHEMA);
+    const before = fs.readFileSync(path), mode = fs.statSync(path).mode;
+    run(['install', '--config-dir', config, '--no-native-editor', '--no-native-timing', '--no-live-metrics'], config);
+    assert.deepEqual(fs.readFileSync(path), before);
+    assert.equal(fs.statSync(path).mode, mode);
+}
 test('installed task viewer is available without installation and shares registered-language bounded reading', async () => {
     const config=join(installed.temporary,'task-viewer-readonly');
     assert(run(['task','--help'],config).includes('view --session-id'));
@@ -632,7 +680,37 @@ test('installed task viewer is available without installation and shares registe
     assert.equal(nonTty.status,2);assert(nonTty.stderr.includes('task show'));assert(!fs.existsSync(config));
     const viewerURL=pathToFileURL(join(installed.modules,'statusline-core/dist/src/editor/task-viewer.js')).href;
     const frameURL=pathToFileURL(join(installed.modules,'statusline-tui/dist/src/task-viewer.js')).href;
-    const program=`import {taskViewer,receiveTask,taskViewerKey,taskViewerView} from ${JSON.stringify(viewerURL)};import {taskFrame} from ${JSON.stringify(frameURL)};const languages=${JSON.stringify(LANGUAGES)};for(const language of languages){const view=taskViewer('session',null,language);receiveTask(view,{version:1,session_id:'session',prompt_id:'prompt',captured_at:'2026-10-28T00:00:00Z',status:'running',phase:'main',elapsed_seconds:0,active_seconds:null,progress:{completed:0,total:1},agents:[{id:'agent',parent_id:null,name:'Agent',status:'running',evidence:[]}],evidence:[],limitations:['independent_snapshots']});taskViewerView(view,80,12);view.selected='agent:agent:0';taskViewerKey(view,{key:'e'});for(const width of [32,80,120]){const frame=taskFrame(view,width,16);if(frame.rows.length!==16||view.selected!=='agent:agent:0')throw Error('Viewer lost reading state');}}console.log(JSON.stringify({languages,views:languages.length*3}));`;
+    const program = `
+import assert from 'node:assert/strict';
+import {taskViewer,receiveTask,taskViewerKey} from ${JSON.stringify(viewerURL)};
+import {taskFrame} from ${JSON.stringify(frameURL)};
+const languages = ${JSON.stringify(LANGUAGES)};
+const captured = '2026-10-28T00:00:00Z';
+for (const language of languages) {
+    const view = taskViewer('session', null, language);
+    receiveTask(view, {
+        version: 1, session_id: 'session', prompt_id: 'prompt', captured_at: captured,
+        status: 'running', phase: 'main', elapsed_seconds: 0, active_seconds: null, progress: {completed: 0, total: 1},
+        agents: [{id: 'agent', parent_id: null, name: 'Worker', status: 'running', evidence: [
+            {source: 'live_store', scope: 'subagent:agent', status: 'observed', observed_at: captured, freshness: 'current'},
+        ]}], evidence: [], limitations: ['independent_snapshots'],
+    });
+    taskFrame(view, 80, 16);
+    taskViewerKey(view, {key: 'down'});
+    const anchor = view.selected;
+    assert.equal(view.rows.find(row => row.key === anchor)?.agent, 'agent', language);
+    taskViewerKey(view, {key: 'e'});
+    for (const width of [32, 80, 120]) {
+        const frame = taskFrame(view, width, 16);
+        assert.equal(frame.rows.length, 16);
+        assert(view.rows.some(row => row.text.includes('live_store')), language + ' lost the source identifier');
+        assert(view.rows.some(row => row.text.includes(captured)), language + ' lost the source time');
+    }
+    taskViewerKey(view, {key: 'e'});
+    taskFrame(view, 32, 16);
+    assert.equal(view.selected, anchor, language + ' lost the subagent selection after resizing and closing sources');
+}
+console.log(JSON.stringify({languages,views:languages.length*3}));`;
     admitInstalledCommand(30000);
     const result=spawnSync(installed.node,['--input-type=module','-e',program],{cwd:installed.directory,env:installed.env,encoding:'utf8',timeout:30000});
     assert.equal(result.status,0,result.stderr);assert.equal(JSON.parse(result.stdout).views,LANGUAGES.length*3);assert(!fs.existsSync(config));
@@ -666,13 +744,30 @@ test('installed setup checks, previews, cancels, saves and integrates in a real 
         } else {
             const pty=openPty(config,100,30,installed.env,'en',{executable:installed.node,args:[driver,installed.modules,'setup-console',config],cwd:installed.directory});
             try {
+                const press = async (keys: string, label: string) => {
+                    pty.send(keys);
+                    await pty.wait(output => strip(output.slice(output.lastIndexOf('\x1b[H'))).includes(t(label, 'en')));
+                };
                 await pty.wait(text=>text.includes('Environment and configuration checks'));
                 if(choice==='cancel') pty.send('\x1b');
                 else {
-                    pty.send('\r');await pty.wait(text=>text.includes('2. Choose a display'));
-                    pty.send('\r');await pty.wait(text=>text.includes('Daily development'));
-                    pty.send('\r');await pty.wait(text=>text.includes('Statusline theme'));
-                    pty.send('\x1b[F\r');await pty.wait(text=>text.includes('4. Review before applying'));
+                    const files = fs.readdirSync(config).sort().map(name => {
+                        const path = join(config, name);
+                        return [name, fs.readFileSync(path), fs.statSync(path).mode] as const;
+                    });
+                    await press('\r', 'setup.choice');
+                    await press('\r', 'preview.subject.preset');
+                    await press('a', 'fields.global.theme.label');
+                    await press('\x7f', 'quick.scenario');
+                    await press('c', 'preview.subject.opening-draft');
+                    await press('c', 'preview.subject.preset');
+                    await press('\r', 'setup.review');
+                    assert.deepEqual(fs.readdirSync(config).sort(), files.map(([name]) => name));
+                    for (const [name, bytes, mode] of files) {
+                        const path = join(config, name);
+                        assert.deepEqual(fs.readFileSync(path), bytes);
+                        assert.equal(fs.statSync(path).mode, mode);
+                    }
                     pty.send((choice==='save'?'\x1b[B':'')+'\r');
                 }
                 await pty.exited();assert.equal(pty.child.exitCode,0,pty.captured().toString('utf8').slice(-3000));
@@ -684,7 +779,8 @@ test('installed setup checks, previews, cancels, saves and integrates in a real 
         assert.equal(fs.existsSync(join(config,'settings.json')),choice==='integrate');
         if(choice!=='cancel') {
             const display=JSON.parse(fs.readFileSync(displayPath,'utf8'));
-            assert.equal(display.schema_version,17);assert.equal(display.theme,'terminal');
+            assert.equal(display.schema_version,SCHEMA_VERSION);assert.equal(display.theme,'terminal');
+            assert.equal(display.formatting.icons,'featured');
             assert.equal(display.instances.find((node:any)=>node.type_id==='session-cost').enabled,false);
         }
     }
@@ -696,7 +792,7 @@ test('installed external editor saves and cancels in a real native terminal', { 
     const displayPath = join(config, 'claude-statusline.json');
     settings.statusLine.command = 'claude-statusline render';
     fs.writeFileSync(settingsPath, JSON.stringify(settings));
-    fs.writeFileSync(displayPath, JSON.stringify(defaultDisplay()), { mode: 0o600 });
+    fs.writeFileSync(displayPath, JSON.stringify(storageDisplay(defaultDisplay())), { mode: 0o600 });
     const pathEnv = { ...installed.env, PATH: dirname(installed.bin) + delimiter + installed.env.PATH };
     const journeyModule = join(installed.temporary, 'installed-editor-journey.mjs');
     if (process.platform === 'win32') fs.copyFileSync(fileURLToPath(new URL('./installed-editor-journey.js', import.meta.url)), journeyModule);
@@ -731,7 +827,7 @@ test('installed external editor saves and cancels in a real native terminal', { 
         else {
             const p = openPty(config, 100, 30, pathEnv, 'en', { executable: installed.node, args: [installed.entry, '--language', 'en', 'configure', '--config-dir', config] });
             try {
-                const journey = installedEditorJourney(config, choice);
+                const journey = installedEditorJourney(config, choice, t('preview.subject.draft', 'en'));
                 while (!journey.complete) {
                     let keys: string | null = null;
                     await p.wait(value => { keys = journey.next(value); return keys !== null; });
@@ -746,16 +842,16 @@ test('installed external editor saves and cancels in a real native terminal', { 
                 await p.close();
             }
         }
-        assert.ok(output.includes('Preview (sample data)'));
+        assert.ok(strip(output).includes(t('preview.subject.draft', 'en')));
         assert.ok(output.includes('\x1b[?1049l'));
         const capture = new Capture(columns, rows);
         capture.feed(output);
         const lastFrame = (capture.lastAlternate ?? capture.buffer).map(row => row.map(cell => cell.data).join('')).join('\n');
-        assert.ok(lastFrame.includes(choice === 'cancel' ? 'Discard unsaved configuration changes?' : 'Preview (sample data)'));
+        assert.ok(lastFrame.includes(choice === 'cancel' ? 'Discard unsaved configuration changes?' : t('preview.subject.draft', 'en')));
         if (choice !== 'cancel') {
             const expected = defaultDisplay();
             expected.instances.find(item => item.id === 'model-with-effort')!.enabled = choice === 'restore';
-            assert.deepEqual(JSON.parse(fs.readFileSync(displayPath, 'utf8')), expected);
+            assert.deepEqual(JSON.parse(fs.readFileSync(displayPath, 'utf8')), storageDisplay(expected));
         } else {
             assert.deepEqual(fs.readFileSync(displayPath), before);
             assert.equal(fs.statSync(displayPath).mode, beforeMode);

@@ -1,4 +1,4 @@
-import type { DiagnoseResult, Scope } from '../contracts/ui.js';
+import { DIAGNOSTIC_PATH_MAX_CODE_POINTS, type DiagnoseResult, type Draft, type Scope } from '../contracts/ui.js';
 import type { Editor } from './draft.js';
 import { copyDraft } from './draft.js';
 import { inputKey, prefixedInputView, textInput, type TextInput, type TextKey } from './text-input.js';
@@ -8,6 +8,8 @@ import { targetLabel } from './profile-manager.js';
 import type { EditorLine } from './hints.js';
 import { itemDetailBullet, itemDetailSection, itemDetailWindow, wrapItemDetailRows, type ItemDetailBlock, type ItemDetailRow } from './item-detail.js';
 
+type DiagnosisSelection = { draft: Draft; path: string; scope: Scope; observed_at: string | null; include_local: boolean };
+
 export interface DiagnosisView {
     path: string;
     scope: Scope;
@@ -15,9 +17,13 @@ export interface DiagnosisView {
     includeLocal: boolean;
     cursor: number;
     input: TextInput | null;
+    inputError: LocalizedText | null;
     result: DiagnoseResult | null;
     visibleOutput: DiagnoseResult['output'];
     error: LocalizedText | string | null;
+    request: DiagnosisSelection | null;
+    reportRequest: DiagnosisSelection | null;
+    reportError: LocalizedText | string | null;
     scroll: number;
     outputScroll: number;
     reportFocus: 'details' | 'output';
@@ -28,24 +34,41 @@ export interface DiagnosisView {
 
 export function openDiagnosis(e: Editor): void {
     e.diagnosis = { path: '', scope: e.detail?.scope ?? (e.page === 'subagents' ? 'subagent' : 'main'),
-        observedAt: '', includeLocal: false, cursor: 0, input: null, result: null, visibleOutput: [], error: null, scroll: 0,
-        outputScroll: 0, reportFocus: 'details', busy: false, report: false, generation: 0 };
+        observedAt: '', includeLocal: false, cursor: 0, input: null, inputError: null, result: null, visibleOutput: [], error: null, scroll: 0,
+        request: null, reportRequest: null, reportError: null, outputScroll: 0, reportFocus: 'details', busy: false, report: false, generation: 0 };
 }
 
 export function receiveDiagnosis(view: DiagnosisView, result: DiagnoseResult): void {
+    const previous = view.result;
+    const reread = !!previous && view.report && !!view.request && view.request === view.reportRequest;
+    if (reread && (result.source !== previous.source || result.scope !== previous.scope ||
+        result.include_local !== previous.include_local || result.observed_at !== previous.observed_at)) {
+        receiveDiagnosisFailure(view, text('diagnose.error.read'));
+        return;
+    }
+    if (view.request && !reread) view.reportRequest = { ...view.request, path: result.source };
+    view.request = null;
     view.result = result;
     // The callback retains an empty record for each hidden task. Only painted
     // cells belong in the editor's output count, scroll window and focus order.
     view.visibleOutput = result.output.filter(row => row.spans.some(span =>
         displayWidth(span.background === null ? span.text.trim() : span.text) > 0));
-    view.error = null;
+    view.reportError = null;
+    if (!reread) view.error = null;
     view.report = true;
-    view.scroll = 0;
-    view.outputScroll = 0;
-    view.reportFocus = 'details';
+    if (!reread) {
+        view.scroll = 0;
+        view.outputScroll = 0;
+    }
+    if (!reread || view.visibleOutput.length <= 1) view.reportFocus = 'details';
 }
 
 export function receiveDiagnosisFailure(view: DiagnosisView, message: LocalizedText | string): void {
+    view.request = null;
+    if (view.report) {
+        view.reportError = message;
+        return;
+    }
     view.error = message;
     if (typeof message === 'string') return;
     switch (message.key) {
@@ -70,17 +93,24 @@ export function diagnosisControls(view: DiagnosisView) {
     if (view.report) return {
         enter: null,
         tab: view.visibleOutput.length > 1 ? view.reportFocus === 'details' ? 'report output' : 'report details' : null,
+        refresh: !!view.reportRequest && !view.busy,
     } as const;
-    return { enter: view.input ? 'accept' : view.cursor === 4 && view.busy ? null : formActions[view.cursor], tab: null };
+    return { enter: view.input ? 'accept' : view.cursor === 4 && view.busy ? null : formActions[view.cursor], tab: null, refresh: false };
 }
 
-export function diagnosisRequest(e: Editor, width: number) { const v = e.diagnosis!; return { draft: copyDraft(e.draft), path: v.path, scope: v.scope, width, observed_at: v.observedAt || null, include_local: v.includeLocal }; }
+export function diagnosisRequest(e: Editor, width: number) {
+    const v = e.diagnosis!;
+    v.request = v.report && v.reportRequest ? v.reportRequest
+        : { draft: copyDraft(e.draft), path: v.path, scope: v.scope, observed_at: v.observedAt || null, include_local: v.includeLocal };
+    return { ...v.request, width };
+}
 export function diagnosisKey(e: Editor, event: TextKey, language: Language = 'en', width = 80, capacity = 8, outputCapacity = 2): 'diagnoseFile' | null {
     const v = e.diagnosis!, key = event.key;
     const cancel = !event.text && !event.paste && !event.meta && (key === 'escape' || event.ctrl && key.toLowerCase() === 'g');
     if (v.input) {
         if (cancel) {
             v.input = null;
+            v.inputError = null;
             return null;
         }
         if (key === 'return' && !event.text && !event.paste && !event.ctrl && !event.meta) {
@@ -90,13 +120,22 @@ export function diagnosisKey(e: Editor, event: TextKey, language: Language = 'en
             else
                 v.observedAt = v.input.value;
             v.input = null;
+            v.inputError = null;
             v.error = null;
         }
-        else
-            v.input = inputKey(v.input.value, v.input, event, v.cursor === 0 ? 4096 : 128).state;
+        else if (event.overflow) {
+            v.inputError = text('input.overflow');
+        }
+        else {
+            const limit = v.cursor === 0 ? DIAGNOSTIC_PATH_MAX_CODE_POINTS : 128;
+            const edited = inputKey(v.input.value, v.input, event, limit);
+            if (edited.error) v.inputError = text('input.' + edited.error, { limit });
+            else if (edited.state.value !== v.input.value) v.inputError = null;
+            v.input = edited.state;
+        }
         return null;
     }
-    if (event.text || event.paste || event.meta)
+    if (event.text || event.paste || event.meta || event.overflow)
         return null;
     if (cancel) {
         if (v.report) {
@@ -109,6 +148,11 @@ export function diagnosisKey(e: Editor, event: TextKey, language: Language = 'en
     }
     if (v.report && v.result) {
         if (event.ctrl) return null;
+        if (key.toLowerCase() === 'r' && diagnosisControls(v).refresh) {
+            v.generation++;
+            v.reportError = null;
+            return 'diagnoseFile';
+        }
         if (key === 'tab' && diagnosisControls(v).tab) {
             v.reportFocus = v.reportFocus === 'details' ? 'output' : 'details';
         } else if (['up', 'down', 'pageup', 'pagedown', 'home', 'end'].includes(key)) {
@@ -168,6 +212,7 @@ function reportLines(e: Editor, language: Language, width: number): ItemDetailRo
     const tr = (key: string, params: Record<string, unknown> = {}) => t('diagnose.' + key, language, params);
     const lines: ItemDetailBlock[] = [
         { kind: 'heading', text: t('diagnosis.visible_rows', language, { rows: view.visibleOutput.length, width: r.width }) },
+        ...(view.reportError ? [{ kind: 'note' as const, text: t('task.viewer.retained', language, { time: r.diagnosed_at }) }] : []),
         { kind: 'body', text: t(r.include_local ? 'diagnosis.with_local' : 'diagnosis.input_only', language) },
         { kind: 'body', text: tr('source', { value: r.source }) },
         { kind: 'body', text: t('diagnosis.target', language, { target: targetLabel(e, language) }) },
@@ -215,7 +260,8 @@ export function diagnosisPage(e: Editor, language: Language, width: number, capa
     if (v.report && v.result) {
         const window = itemDetailWindow(reportLines(e, language, width), v.scroll, count);
         const focus = v.reportFocus === 'details' ? '› ' : '';
-        return { lines: window.rows, summary: { text: focus + t('diagnosis.details', language) + ' ' + window.summary } };
+        const status = v.busy ? t('diagnosis.busy', language) : v.reportError && renderMessage(v.reportError, language);
+        return { lines: window.rows, summary: { text: status || focus + t('diagnosis.details', language) + ' ' + window.summary } };
     }
 
     const fields = [
@@ -240,10 +286,19 @@ export function diagnosisPage(e: Editor, language: Language, width: number, capa
             lines.push({ text: clip((index === v.cursor ? '› ' : '  ') + content, width) });
         }
     }
-    const error = v.error ? wrapItemDetailRows([{ kind: 'error', text: renderMessage(v.error, language) }], width) : [];
+    const fieldError = v.input && v.inputError
+        ? wrapItemDetailRows([{ kind: 'error', text: renderMessage(v.inputError, language) }], width)
+        : [];
+    const error = v.error && !fieldError.length
+        ? wrapItemDetailRows([{ kind: 'error', text: renderMessage(v.error, language) }], width)
+        : [];
+    const visibleFieldError = fieldError.slice(0, count - 1);
     const visibleError = error.slice(0, count - 1);
-    const available = count - visibleError.length;
+    const available = count - visibleError.length - visibleFieldError.length;
     const start = Math.max(0, selected + 1 - available);
-    return { lines: [...visibleError, ...lines.slice(start, start + available)],
-        summary: { text: !visibleError.length && error.length ? error[0]!.text : t('diagnosis.read_only', language) } };
+    const visibleFields = lines.slice(start, start + available);
+    visibleFields.splice(selected + 1 - start, 0, ...visibleFieldError);
+    const hiddenError = !visibleError.length && !visibleFieldError.length ? fieldError[0] ?? error[0] : undefined;
+    return { lines: [...visibleError, ...visibleFields],
+        summary: { text: hiddenError?.text ?? t('diagnosis.read_only', language) } };
 }

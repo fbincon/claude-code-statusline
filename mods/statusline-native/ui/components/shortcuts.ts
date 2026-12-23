@@ -10,6 +10,8 @@ export interface Shortcut {
   labelKey?: string;
   short?: string;
   optional?: number;
+  retainLabel?: boolean;
+  minLabelWidth?: number;
 }
 
 export interface TextSpan {
@@ -25,9 +27,14 @@ export function shortcutRows(groups: readonly (readonly Shortcut[])[], width: nu
     let used = 0;
     for (const hint of group) {
       let label = compact ? hint.short ?? hint.label : hint.label;
-      if (displayWidth(hint.key + ' ' + label) > width) label = hint.short ?? label;
-      const size = displayWidth(hint.key + ' ' + label);
-      if (size > width) continue;
+      let renderedSize = displayWidth(hint.key + ' ' + label);
+      if (renderedSize > width && hint.short !== undefined && hint.short !== label) {
+        label = hint.short;
+        renderedSize = displayWidth(hint.key + ' ' + label);
+      }
+      if (renderedSize > width) continue;
+      const size = hint.minLabelWidth === undefined ? renderedSize
+        : Math.max(renderedSize, Math.min(width, displayWidth(hint.key + ' ') + hint.minLabelWidth));
       if (row.length && used + 3 + size > width) {
         rows.push(row);
         row = [];
@@ -72,7 +79,6 @@ export function spanLine(ui: ClientElements, spans: readonly TextSpan[], width: 
   const runs: TextSpan[] = [];
   for (const span of clipSpans(spans, width)) {
     if (remaining <= 0) break;
-    if (!span.text) continue;
     const text = span.text;
     if (!text) continue;
     const previous = runs[runs.length - 1], keys = Object.keys(span.style ?? {}) as (keyof TextProps)[];

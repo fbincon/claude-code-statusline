@@ -5,6 +5,7 @@ import { effortFallback } from './effort-fallback.ts';
 import { INDICATOR_DEFAULTS } from './indicators.ts';
 import { nodes } from './instances.ts';
 import { t, text as localizedText, type Language, type LocalizedText } from '../i18n/index.ts';
+import { isAutoIconMode } from '../icons.ts';
 /** Canonical descriptors drive tool forms in both editors. */
 import { ITEM_DEFAULTS } from '../generated-contracts.ts';
 import { itemFields, normalizeColor } from './appearance.ts';
@@ -68,6 +69,11 @@ export function itemDecorationValue(key: string, raw: unknown, language: Languag
     return typeof raw === 'string' ? raw : undefined;
 }
 
+export function iconModeLabel(value: string, language: Language): string {
+    const family = isAutoIconMode(value) ? 'icons.mode.' : 'values.';
+    return t(family + value, language, {}, value);
+}
+
 export function itemDecorationNotice(view: FormView): string {
     const e = view.editor;
     if (!e?.detail || !e.inDraftView) return '';
@@ -77,6 +83,7 @@ export function itemDecorationNotice(view: FormView): string {
     const options = e.instance(e.detail.scope, e.detail.id)?.options;
     if (kind === 'preset' && options && options[e.setting === 'item:labels' ? 'label' : 'icon'] !== null)
         return t('item-decoration.custom-active', language);
+    if (e.setting === 'item:icons') return t('icons.mode-help', language);
     return '';
 }
 
@@ -90,6 +97,15 @@ export function layoutFormNotice(view: FormView) {
     if (!e || e.detail || e.page !== 'layout' || !e.inDraftView) return null;
     const language = view.language ?? 'en';
     if (automaticRowBoundary(view)) return hintLine('layout.review_boundary', language, { enter: 'Enter' });
+    const layout = e.draft.display.layout;
+    if (layout.mode === 'explicit' && ['layout.mode', 'layout-mode'].includes(e.setting)) {
+        if (e.draft.display.instances.some(node => node.type_id === 'spacer')) return { text: t('layout.auto_remove_spacers', language) };
+        if (layout.rows.length > 1) return { text: t('layout.review_automatic', language) };
+    }
+    if (layout.mode === 'auto' && e.baseline.draft.display.layout.mode === 'explicit') {
+        const label = t(e.profileDecision ? 'profiles.choose_save_target' : 'ui.hints.save', language);
+        return hintLine('layout.automatic_pending', language, { save: e.shortcuts.hint('layout', 'save') }, { label });
+    }
     if (e.draft.display.layout.mode === 'explicit' && e.baseline.draft.display.layout.mode === 'auto')
         return hintLine('layout.explicit_pending', language, { save: e.shortcuts.hint('layout', 'save') });
     return null;
@@ -168,7 +184,19 @@ export function setFormValue(view: FormView, current: FormRow, raw: string | boo
     const draft = copyDraft(e.draft);
     let confirmation: LocalizedText | undefined;
     if (current.key === 'layout.mode') {
-        draft.display.layout = { ...draft.display.layout, mode: value as 'auto' | 'explicit', rows: value === 'explicit' && draft.display.instances.length ? [draft.display.instances.map(i => i.id)] : [] };
+        const layout = draft.display.layout;
+        if (value === layout.mode) return true;
+        if (value === 'auto') {
+            if (draft.display.instances.some(node => node.type_id === 'spacer')) {
+                setMessage(view, 'message', localizedText('layout.auto_remove_spacers'));
+                return false;
+            }
+            if (layout.rows.length > 1) {
+                const alignments = layout.alignments?.length ?? 0;
+                confirmation = localizedText(alignments ? 'layout.confirm_automatic_alignments' : 'layout.confirm_automatic', { rows: layout.rows.length, alignments });
+            }
+        }
+        draft.display.layout = { ...layout, mode: value as 'auto' | 'explicit', rows: value === 'explicit' && draft.display.instances.length ? [draft.display.instances.map(node => node.id)] : [] };
     }
     else if (current.key.startsWith('break:')) {
         const auto = draft.display.layout.mode === 'auto';

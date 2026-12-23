@@ -146,7 +146,7 @@ export async function sourcesJourney(j: EditorJourney, existing: boolean): Promi
 
     const binds = () => j.requestCount('apply');
     const displaySave = j.external ? '\x13' : 's';
-    const displaySaved = t('native.hooks.register.tool_configuration_saved_later_statusline_refreshes_use_these', j.language);
+    const displaySaved = t('native.save.display_saved_to', j.language, { name: t('profiles.user', j.language) });
     const component = tr('component', { scope: tr('scope_main'), name: componentLabel });
     const bindingNotice = (name: string) => tr(name, { component, save: j.external ? 'Ctrl+S' : 'S' }).split(/[.;。；]/u)[0]!;
     const action = (name: string) => open(j, tr(name));
@@ -157,6 +157,8 @@ export async function sourcesJourney(j: EditorJourney, existing: boolean): Promi
         await j.until(screen => screen.includes(t('composition.configured_title', j.language)), 'configured components returned');
     };
     await action('bind');
+    await captureWhen(j, 'bind-choice', componentLabel, tr('binding_from', { source: tr('binding_none') }),
+        tr('binding_to', { source: sourceId }));
     await open(j, componentLabel);
     await captureWhen(j, 'bound-draft', sourceId, bindingNotice('bound'));
     assert.deepEqual(snapshot(displayPath), saved);
@@ -171,6 +173,8 @@ export async function sourcesJourney(j: EditorJourney, existing: boolean): Promi
     await captureWhen(j, 'source-list-saved-binding', sourceId, tr('add'));
     await open(j, sourceId);
     await action('unbind');
+    await captureWhen(j, 'unbind-choice', componentLabel, tr('binding_from', { source: sourceId }),
+        tr('binding_to', { source: tr('binding_none') }));
     await open(j, componentLabel);
     await captureWhen(j, 'unbound-draft', sourceId, bindingNotice('unbound'));
     assert.deepEqual(snapshot(displayPath), bound);

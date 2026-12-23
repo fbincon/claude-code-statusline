@@ -14,13 +14,15 @@
 
 选择**检查版本元数据**会连接已配置的 npm registry。审核先展示结果和可执行的下一步，再列出技术详情。升级、软件包回退和未完成事务恢复审核使用 dry-run，在临时目录暂存并禁用生命周期脚本。打开**恢复与历史**可检查保留记录，也可选择已验证的备份审阅配置还原。有未完成事务且确认没有正在运行的执行器时，才会提供包事务恢复。执行器状态不明时暂停恢复。
 
+等待、失败或取消时，审核页保留本次请求的动作、版本或渠道和安装目录。完成后也显示实际审核结果。在**恢复与历史**中，先核对未完成的事务和已知的目标版本，再继续操作。
+
 升级审核已完成且兼容性检查通过时，如果安装版本与目标相同，页面会说明已是目标版本，可直接返回编辑。需要更换版本时，选择操作行打开确认页。在审核页和清理页中，Enter 提示随当前选中行变化。光标停在说明行时，可按方向键移到操作行。
 
 升级和回退时核对动作、目标版本与安装前缀，还原时核对备份、配置目录与已审核文件。历史清理会注明选中的记录和即将删除的保留材料。确认页默认选中取消。方向键选择动作，长详情可用 Page Up/Down 翻阅。
 
 按当前返回键（默认 Q）返回上一级，选中条会回到原条目。外部编辑器也支持 Esc。两个编辑器都支持 Ctrl+G 返回或取消文字输入。内部窗格的 Esc 由 Claude Code 管理。
 
-首页的**当前审核**和**执行进度**可重新打开对应报告。外部编辑器自动读取可见的进度，两个编辑器均可按 R 立即查看。页面提示 L 时可重读本机安装状态，C 在执行前取消本视图审核。字母键以当前快捷键设置为准。
+首页的**当前审核**和**执行进度**可重新打开对应报告。两个编辑器都会跟踪当前可见的审核或执行进度。暂停或继续默认用 U，立即重读默认用 R，以当页提示为准。页面提示 L 时可重读本机安装状态，C 在执行前取消本视图审核。字母键以当前快捷键设置为准。详见[跟踪任务与作业进度](EDITORS.zh-CN.md#follow-task-and-job-progress)。
 
 审核绑定所选安装身份、已保存配置修订、精确目标版本及完整性，变化后需重新审核。退出首页时取消本视图的临时审核或分离执行查看。审核依据已保存配置，保留未保存显示草稿及来源授权。执行和历史清理各自需要显式审核，均以当前用户的权限运行。
 
@@ -32,6 +34,7 @@
 claude-statusline update --check --json
 claude-statusline update --dry-run
 claude-statusline update
+claude-statusline rollback --check --json
 claude-statusline rollback
 ```
 
@@ -40,6 +43,16 @@ claude-statusline rollback
 审核列出当前／目标版本、registry、prefix、绝对 Node/JS 入口、Node／宿主兼容性、配置格式及产物完整性。`--check` 只报告元数据兼容性，不下载压缩包，其 JSON 明确显示 `artifact_verified: false`。`--dry-run` 还会下载包并在临时 staging prefix 中验证；若安装已是最新，也可能不下载而直接返回 `unchanged: true` 与 `artifact_verified: false`。两者都不写目标安装或配置；临时文件及正常 npm 缓存活动与目标目录分开。
 
 存在多套安装时指定 `--prefix 路径`，并使用拥有集成的同一 `--config-dir 路径`。目标须位于 npm 缓存之外。权限不足时选择或修复可写 prefix，产品不会运行 sudo 或弹出提权提示。没有 Claude 集成的安装只更换包；已有集成则要求可识别的兼容宿主，并刷新其自有资源。
+
+### 回退前检查快捷键
+
+用 `rollback --check --json` 检查元数据，或用 `rollback --dry-run` 在临时目录校验安装。两者选其一。出现 `shortcut_schema` 表示目标编辑器无法读取已保存的快捷键。分端改绑、强制本端预设、扩展按键和新保存的进度按键需要[当前快捷键格式](reference/cli.zh-CN.md#editor-shortcut-preferences)。旧格式中的进度按键也可能阻止回退。检查会保留文件原样。
+
+如果仍需使用旧版，请先用 [`config shortcuts export`](reference/cli.zh-CN.md#shortcut-commands) 另存一份。用 `config shortcuts reset ACTION --scope SCOPE --dry-run` 预览清除不兼容改绑的结果，只移除已审阅的设置，再重新检查目标包。快捷键变化会让原审核失效。包备份与 `recover --restore-config` 均不包含快捷键。日后换回兼容的编辑器时，可先预览导入这份独立副本，再决定是否替换现用按键。
+
+若编辑器提示已跳过旧改绑，导出和局部重置暂不可用。请先单独复制原始 `statusline-shortcuts.json`，在编辑器核对可用键，选择**保存快捷键**写入核对后的映射，再重新检查目标包。原始副本保留旧条目，可能无法通过严格的导入校验。
+
+若包替换中断，原安装已缺失、残缺，或精确目标已安装，`recover --package` 可完成已验证目标的恢复并原样保留快捷键文件。若目标无法读取该文件，审核结果的 `configuration_conflicts` 仍会列出 `statusline-shortcuts.json`。恢复到兼容的编辑器之前，旧版可能使用预设键。
 
 <a id="包操作诊断"></a>
 
@@ -57,7 +70,7 @@ claude-statusline rollback
 
 ## 脚本操作
 
-以下为 v3.7.0 → v3.8.0 的历史迁移示例；当前文档版本为 3.16.3。在更新版本的安装上，`update --version 3.8.0` 属于降级并会被拒绝，旧版本还有各自的配置兼容限制。
+以下为 v3.7.0 → v3.8.0 的历史迁移示例。在更新版本的安装上，`update --version 3.8.0` 属于降级并会被拒绝，旧版本还有各自的配置兼容限制。
 
 ```text
 claude-statusline update --version 3.8.0 --prefix /chosen/prefix --config-dir /chosen/claude --yes
@@ -71,6 +84,8 @@ claude-statusline rollback --version 3.7.0 --prefix /chosen/prefix --config-dir 
 v3.7.0 本身没有包管理命令。从它升级时，可运行较新的公开管理器：`npx @fbincon/claude-code-statusline@3.8.0 update --version 3.8.0 --prefix PATH --config-dir PATH`，或使用之前事务输出的保留恢复入口。初次 npx 下载由 npm 控制；管理器另行审核持久安装变更。
 
 ## 包事务恢复
+
+普通 `recover` 如果提示插件仍需包恢复，待处理的事务会继续保留。请用原安装前缀和配置目录预演包恢复，核对目标后通过已验证的包继续处理。
 
 ```text
 claude-statusline recover --package --prefix /chosen/prefix --config-dir /chosen/claude --dry-run
@@ -113,7 +128,9 @@ claude-statusline recover --restore-config pkg-BACKUP_ID --prefix /chosen/prefix
 
 降级到尚未提供 AgentRow Mod 的软件包时，较新版本的恢复程序先撤下本工具的子代理行插件，取消待完成的交接，再运行旧安装器。如果宿主支持已验证的命令回调，已启用的自定义行可以恢复到旧命令。此过程保留第三方子代理行设置和手动禁用的插件状态。
 
-恢复先校验快照哈希，在配置锁内重查当前修订，并通过既有文件事务备份被替换内容。快照缺失／变化或并发编辑会阻止操作。不兼容回退在替换包前停止；须单独审核并恢复适用快照，再重新审核回退。不要修改 schema 数字强行兼容。
+恢复先校验快照哈希，在配置锁内重查当前修订，并通过既有文件事务备份被替换内容。快照缺失、变化或并发编辑会阻止操作。兼容性检查不通过时，回退会在替换包前停止。可单独恢复适用快照或保存兼容的显示设置，再重新审核回退。
+
+要退回读取上一版显示格式的软件包，先导出以后还想使用的显示配置及 Profile。将用户默认和所有受影响的 Profile 的全局图标风格改为 `legacy`、`unicode`、`ascii` 或 `off`，并清除或更换主栏和子代理行的逐项新风格。也要检查禁用实例并保存未绑定项目的受影响 Profile。各份显示配置去掉新风格后，当前软件包会按兼容格式保存。旧版渲染器仍可使用固定字形。运行 `claude-statusline rollback --check` 确认目标版本可读取全部已保存的显示配置后再继续。[存储规则](reference/cli.zh-CN.md#显示配置)
 
 ## 更早版本及手动安装
 

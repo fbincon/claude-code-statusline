@@ -43,9 +43,25 @@ Visibility uses the same lazy Git/live snapshots and unrounded usage values as r
 
 Powerline composes visible blocks after fitting, counts padding/boundaries and resets every row. Component foreground gradients work with ordinary separators; Powerline background and continuous-row gradients require colored Powerline output. Adaptive indicators retain numerical meaning while width fitting shortens or removes decoration. [User behavior](../APPEARANCE.md).
 
+<a id="component-icons"></a>
+
+## Component icons
+
+The shared icon catalog maps scope and component type to the candidate glyphs. The featured style decorates the model, current directory and Git or Git branch where those types exist. Rich uses the first candidate for each eligible type. Compact uses the single-cell symbol. Counts use the fixed Unicode tables, including the space after each added glyph. Glyph drawing and alignment on a physical terminal depend on font support and the terminal's own width handling.
+
+The renderer fits the underlying output, then uses available width for inherited decorations. A new style can keep an icon when both the instance width limit and the actual line budget allow it. Decoration leaves the baseline text, line breaks, component visibility, indicator representation and alignment intact. For Powerline this includes the space already reserved for padding and separators. Fitting uses the host's body width for each AgentRow after tree indentation. The same observations feed the unadorned and decorated output.
+
+The main `render` command keeps its existing text budget of `COLUMNS - 2`. For live Claude Code input with `CLAUDECODE=1` and a host version, inherited icons must also fit the visible area. Claude Code 2.1.332 and 2.1.353 leave two cells on each side plus the configured status-line padding on both sides. An ordinary standalone render or preview uses its own width. The host can still clip text that already exceeds its visible area.
+
+An AgentRow batch also has a 4 MiB streaming reply limit. If automatic icons would make the frame too large, the renderer uses the same observations to draw it without those icons. It keeps personal icons, the host order, quotas and upstream row decisions. If even the underlying response is too large, Claude retains its own rows.
+
+Fixed personal icons participate in the original fitting step and follow the normal truncation and omission rules. An inherited lifecycle marker carries state. A source's failure, stale or unavailable marker also belongs to its content and remains independent of decoration. Styling and links are applied through the shared renderer. See [icon precedence](contracts.md#icon-presets) and [adaptive indicators](adaptive-row-scenarios.md).
+
 ## Component instances and layout
 
 `packages/core/src/config/instances.ts` owns identity, legacy mapping and pure instance edits. CLI configuration services apply those rules through existing ownership/revision transactions. `packages/core/src/rendering/components.ts` shares main/subagent fitting, including text and one flexible spacer per applicable row. Observations are reused within a frame while copies format independently. Native generated modules reuse the same pure rules. [Composition](../COMPOSITION.md) · [Shared contracts](contracts.md).
+
+Ordinary subagent rows use the same separator rules to measure fitting candidates and paint the fitted components. The renderer chooses neighboring units after filtering empty output and handles each side of a spacer independently. Test ordinary, repeated-instance, explicit-group and adaptive paths against the same rules. Command callbacks, AgentRow batches, previews and input diagnosis all use this renderer. [Subagent renderer](../../packages/core/src/rendering/subagents.ts) · [Separator rules](../reference/cli.md#separators-and-semantic-groups)
 
 ## TypeScript development renderer
 

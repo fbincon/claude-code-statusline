@@ -1,24 +1,33 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, existsSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, existsSync, readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handlePayload, experimentalReason, safeErrorReason, slashHook } from '../src/integration/slash-hook.js';
 import { UNAVAILABLE_MESSAGE, type EditorLauncher, type EditorResult } from '../src/integration/editor.js';
+import { cliCommandHint } from '../src/integration/command-hint.js';
+import { ConfigurationService } from '../src/config/service.js';
+import { ConfigError } from '@fbincon/statusline-core/config/validation';
+import type { CliEnvironment } from '../src/main.js';
 import { FEATURE_FILENAME } from '@fbincon/statusline-core/config/backend-preferences';
+import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { readDisplay } from '../src/rendering/main.js';
 import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
+import { CONFIG_ACTIONS } from '../src/config/arguments.js';
 import { writeFeature } from '../src/config/backend-preferences.js';
+import { UI_FILENAME } from '../src/config/preferences.js';
 import { lifecycle, promptLine } from './lifecycle-support.js';
 import { collectTask } from '../src/runtime/tasks/collect.js';
+import { t as message } from '@fbincon/statusline-core/i18n/messages';
 function setup(t: TestContext) {
     const configDir = mkdtempSync(join(tmpdir(), 'ts03-slash-'));
-    t.after(() => rmSync(configDir, { recursive: true, force: true }));
+    t.after(() => { removeTree(configDir); assert.equal(existsSync(configDir), false); });
     const launch = { executable: process.execPath, args: [fileURLToPath(new URL('../src/entry.js', import.meta.url))] };
     return { configDir, launch, hostVersion: () => [2, 1, 288], editor: (() => assert.fail('unexpected editor')) as EditorLauncher };
 }
 const payload = (command_args: unknown = '', command_name = 'statusline-config') => ({ hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command', command_name, command_args });
+const fileSnapshot = (path: string) => ({ bytes: readFileSync(path), mode: statSync(path).mode });
 for (const explicit of [true, false]) test(`blocked configuration hides only its own timer, with prompt ID: ${explicit}`, async testContext => {
     const harness = lifecycle(testContext);
     harness.rawEvent('UserPromptSubmit', 1, 'human', { prompt: 'A real task' });
@@ -80,6 +89,14 @@ test('tests.integration.test_slash_hook.SlashHookTests.test_direct_arguments_upd
     assert.equal(JSON.parse((await handlePayload(payload('set scope-labels always'), f))!).decision, 'block');
     assert.equal(readDisplay(f.configDir).scope_labels, 'always');
 });
+test('an I/O failure keeps the transaction diagnostic without promising an unchanged configuration', async t => {
+    const f = setup(t);
+    t.mock.method(ConfigurationService.prototype, 'mutate', () => {
+        throw new ConfigError('errors.service.configuration_update_failed', { exc: 'rollback pending', suffix: '' }, 'io_error');
+    });
+    const result = JSON.parse((await handlePayload(payload('set-items git'), f))!);
+    assert.deepEqual(result, { decision: 'block', reason: 'configuration update failed: rollback pending' });
+});
 test('tests.integration.test_slash_hook.SlashHookTests.test_show_returns_configuration_in_block_reason', async (t) => {
     const result = JSON.parse((await handlePayload(payload('show'), setup(t)))!);
     assert.equal(result.decision, 'block');
@@ -94,6 +111,35 @@ test('tests.integration.test_slash_hook.SlashHookTests.test_help_and_invalid_arg
     assert.ok(result.reason.includes('was not changed'));
     assert.ok(!existsSync(join(f.configDir, CONFIG_FILENAME)));
 });
+test('localized slash help advertises every supported action and parser refusals preserve files', async (t) => {
+    const f = setup(t), preference = join(f.configDir, UI_FILENAME);
+    for (const language of ['en', 'zh-CN'] as const) {
+        writeFileSync(preference, JSON.stringify({ schema_version: 1, ui_language: language }), { mode: 0o600 });
+        const before = fileSnapshot(preference);
+        for (const alias of ['help', '-h', '--help']) {
+            const response = await slashHook(() => JSON.stringify(payload(alias)), f);
+            assert.equal(response.split('\n').length, 2);
+            const { decision, reason } = JSON.parse(response);
+            assert.equal(decision, 'block');
+            assert.ok(reason.startsWith(language === 'en' ? 'Usage: /statusline-config ' : '用法：/statusline-config '));
+            assert.ok(reason.endsWith(CONFIG_ACTIONS.join(', ')));
+            assert.match(reason, language === 'en' ? /model turns/u : /模型回合/u);
+        }
+        for (const [args, en, zh] of [
+            ['show --bad-option', 'unrecognized option', '无法识别的参数：--bad-option'],
+            ['set colors "off', 'No closing quotation', '引号未闭合'],
+            ['"profile" list', 'config profile', 'config profile'],
+            ['project list', 'config project', 'config project'],
+        ] as const) {
+            const { decision, reason } = JSON.parse((await handlePayload(payload(args), f))!);
+            assert.equal(decision, 'block');
+            assert.ok(reason.includes(language === 'en' ? en : zh), reason);
+        }
+        assert.equal(await handlePayload(payload('   '), f), null);
+        assert.deepEqual(readdirSync(f.configDir), [UI_FILENAME]);
+        assert.deepEqual(fileSnapshot(preference), before);
+    }
+});
 test('tests.integration.test_slash_hook.SlashHookTests.test_non_string_arguments_are_rejected', async (t) => {
     const result = JSON.parse((await handlePayload(payload(['show']), setup(t)))!);
     assert.equal(result.decision, 'block');
@@ -102,13 +148,41 @@ test('tests.integration.test_slash_hook.SlashHookTests.test_non_string_arguments
 test('tests.integration.test_slash_hook.ExperimentalSlashHookTests.test_empty_arguments_launch_and_every_outcome_blocks_model', async (t) => {
     const f = setup(t);
     writeFeature(f.configDir, true);
-    const cases = { updated: 'Status line configuration updated. Backup: /backup', 'already-current': 'Status line configuration already current.', cancelled: 'Status line configuration unchanged.', interrupted: 'interrupted; no changes were saved', 'timed-out': 'timed out; no changes were saved', error: 'Interactive status line configuration failed: popup failed' };
-    for (const [outcome, expected] of Object.entries(cases)) {
+    const cases = [
+        ['updated', 'Status line configuration updated. Backup: /backup', 'Status line configuration updated. Backup: /backup'],
+        ['already-current', 'Status line configuration already current. · Work', 'Status line configuration already current. · Work'],
+        ['cancelled', 'Status line configuration unchanged.', 'The external statusline editor closed.'],
+        ['interrupted', 'Interactive status line configuration interrupted; no changes were saved.', 'The external statusline editor was interrupted.'],
+        ['timed-out', 'Interactive status line configuration timed out; no changes were saved.', 'The external statusline editor reached its time limit.'],
+        ['error', 'Interactive status line configuration failed: popup failed', 'Interactive status line configuration failed: popup failed'],
+    ] as const;
+    for (const [outcome, message, expected] of cases) {
         let calls = 0;
-        const result = JSON.parse((await handlePayload(payload('', 'statusline-configure'), { ...f, editor: request => { calls++; assert.deepEqual(request, { configDir: f.configDir, backend: f.launch, cwd: undefined }); return { outcome: outcome as EditorResult['outcome'], message: expected }; } }))!);
-        assert.equal(result.decision, 'block');
-        assert.ok(result.reason.includes(expected));
+        const result = JSON.parse((await handlePayload(payload('', 'statusline-configure'), { ...f, editor: request => {
+            calls++;
+            assert.deepEqual(request, { configDir: f.configDir, backend: f.launch, cwd: undefined });
+            return { outcome, message };
+        } }))!);
+        assert.deepEqual(result, { decision: 'block', reason: expected });
         assert.equal(calls, 1);
+    }
+});
+test('external editor exits with an unconfirmed save tell the user how to check the same target', async (t) => {
+    const f = setup(t), preference = join(f.configDir, UI_FILENAME);
+    for (const language of ['en', 'zh-CN'] as const) {
+        writeFileSync(preference, JSON.stringify({ schema_version: 1, ui_language: language }), { mode: 0o600 });
+        const before = fileSnapshot(preference);
+        for (const outcome of ['cancelled', 'interrupted', 'timed-out', 'error'] as const) {
+            const editor: EditorLauncher = () => ({ outcome, save_unconfirmed: true, message: 'Discarded transport message.' });
+            const result = await slashHook(() => JSON.stringify(payload('', 'statusline-configure')), { ...f, editor });
+            assert.deepEqual(JSON.parse(result), {
+                decision: 'block', reason: message('ui.session.external_editor_save_unconfirmed', language),
+            });
+            assert.equal(result.split('\n').length, 2);
+            assert.doesNotMatch(result, /Ctrl\+K|no changes were saved|未保存/u);
+            assert.deepEqual(readdirSync(f.configDir), [UI_FILENAME]);
+            assert.deepEqual(fileSnapshot(preference), before);
+        }
     }
 });
 test('tests.integration.test_slash_hook.ExperimentalSlashHookTests.test_stable_default_launches_without_a_preference_file', async (t) => {
@@ -120,25 +194,62 @@ test('tests.integration.test_slash_hook.ExperimentalSlashHookTests.test_stable_d
     assert.ok(!existsSync(join(f.configDir, FEATURE_FILENAME)));
 });
 test('tests.integration.test_slash_hook.ExperimentalSlashHookTests.test_help_and_unsupported_arguments_never_launch', async (t) => {
-    const f = setup(t);
-    for (const arg of ['help', '-h', '--help', 'extra', ['bad']]) {
-        const result = JSON.parse((await handlePayload(payload(arg, 'statusline-configure'), f))!);
-        assert.equal(result.decision, 'block');
-        assert.ok(result.reason.includes(typeof arg === 'string' ? 'Usage:' : 'invalid'));
+    const f = setup(t), preference = join(f.configDir, UI_FILENAME);
+    for (const language of ['en', 'zh-CN'] as const) {
+        writeFileSync(preference, JSON.stringify({ schema_version: 1, ui_language: language }), { mode: 0o600 });
+        const before = fileSnapshot(preference), usage = message('slash.tui_usage', language);
+        for (const arg of ['help', '-h', '--help']) {
+            const result = JSON.parse((await handlePayload(payload(arg, 'statusline-configure'), f))!);
+            assert.deepEqual(result, { decision: 'block', reason: usage });
+        }
+        const unsupported = JSON.parse((await handlePayload(payload('extra --help', 'statusline-configure'), f))!);
+        assert.deepEqual(unsupported, { decision: 'block', reason: message('slash.no_arguments', language, { usage }) });
+        const invalid = JSON.parse((await handlePayload(payload(['bad'], 'statusline-configure'), f))!);
+        assert.deepEqual(invalid, { decision: 'block', reason: message('slash.tui_invalid_arguments', language) });
+        assert.deepEqual(readdirSync(f.configDir), [UI_FILENAME]);
+        assert.deepEqual(fileSnapshot(preference), before);
     }
 });
 test('tests.integration.test_slash_hook.ExperimentalSlashHookTests.test_disabled_corrupt_and_suspended_preferences_do_not_launch', async (t) => {
-    const f = setup(t), request = payload('', 'statusline-configure');
+    const f = setup(t), request = payload('', 'statusline-configure'), path = join(f.configDir, FEATURE_FILENAME);
+    const reason = async (environment: CliEnvironment = f) => {
+        const before = fileSnapshot(path);
+        const result = JSON.parse((await handlePayload(request, environment))!);
+        assert.equal(result.decision, 'block');
+        assert.deepEqual(fileSnapshot(path), before);
+        assert.deepEqual(readdirSync(f.configDir), [FEATURE_FILENAME]);
+        return result.reason as string;
+    };
     writeFeature(f.configDir, false);
-    assert.ok(JSON.parse((await handlePayload(request, f))!).reason.includes('disabled'));
-    writeFileSync(join(f.configDir, FEATURE_FILENAME), 'broken');
-    assert.ok(JSON.parse((await handlePayload(request, f))!).reason.includes('repair'));
+    assert.match(await reason(), /disabled.*install --experimental-slash-tui/u);
+    assert.ok((await reason()).includes(cliCommandHint(f.launch, 'install', '--experimental-slash-tui', '--config-dir', f.configDir)));
+    assert.ok((await reason()).includes(cliCommandHint(f.launch, 'configure', '--config-dir', f.configDir)));
+    writeFileSync(path, 'broken');
+    assert.match(await reason(), /doctor.*install --experimental-slash-tui/u);
+    assert.doesNotMatch(await reason(), /install` to repair/u);
+    writeFileSync(path, JSON.stringify({ schema_version: 2, experimental_slash_tui: true }));
+    assert.match(await reason(), /cannot read the external editor entry preference format/u);
+    assert.doesNotMatch(await reason(), /install --experimental-slash-tui/u);
     writeFeature(f.configDir, true);
-    assert.ok(JSON.parse((await handlePayload(request, { ...f, hostVersion: () => [2, 1, 257] }))!).reason.includes('suspended'));
+    assert.match(await reason({ ...f, hostVersion: () => [2, 1, 257] }), /suspended.*2\.1\.258/u);
+    assert.match(await reason({ ...f, hostVersion: () => null }), /claude --version/u);
+    const unreadable = setup(t), unreadablePath = join(unreadable.configDir, FEATURE_FILENAME);
+    mkdirSync(unreadablePath);
+    const invalid = JSON.parse((await handlePayload(request, unreadable))!);
+    assert.equal(invalid.decision, 'block');
+    assert.match(invalid.reason, /Could not read the external editor entry preference/u);
+    assert.doesNotMatch(invalid.reason, /install --experimental-slash-tui/u);
+    assert.ok(statSync(unreadablePath).isDirectory());
 });
 test('tests.integration.test_slash_hook.ExperimentalSlashHookTests.test_unavailable_launcher_returns_documented_fallback', async (t) => {
-    const result = JSON.parse((await handlePayload(payload('', 'statusline-configure'), { ...setup(t), editor: () => ({ outcome: 'error', message: UNAVAILABLE_MESSAGE }) }))!);
-    assert.equal(result.reason, UNAVAILABLE_MESSAGE);
+    const f = setup(t), preference = join(f.configDir, UI_FILENAME);
+    const configure = cliCommandHint(f.launch, 'configure', '--config-dir', f.configDir);
+    for (const language of ['en', 'zh-CN'] as const) {
+        writeFileSync(preference, JSON.stringify({ schema_version: 1, ui_language: language }), { mode: 0o600 });
+        const result = JSON.parse((await handlePayload(payload('', 'statusline-configure'), { ...f, editor: () => ({ outcome: 'error', message: UNAVAILABLE_MESSAGE }) }))!);
+        assert.deepEqual(result, { decision: 'block', reason: message('slash.unavailable', language, { configure }) });
+        assert.ok(result.reason.includes('configure --config-dir'));
+    }
 });
 test('editor boundary preserves exact launch arguments, cwd and bounded Unicode results without starting a terminal', async (t) => {
     const f = setup(t), cwd = '/中文 path', source = '👩'.repeat(2001);

@@ -2,14 +2,22 @@
 
 **English** | [简体中文](setup-appearance.zh-CN.md)
 
-This page describes the setup service, shared setup reducer, complete appearance entries and Powerline rules. Original verification and release evidence is in the [delivery record](history/deliveries/setup-appearance.md#setup-and-complete-appearance-implementation).
+This page describes first-use setup, review and saving of complete display schemes, and Powerline rules. Original verification and release evidence is in the [delivery record](history/deliveries/setup-appearance.md#setup-and-complete-appearance-implementation).
 
 ## Implementation
 
 - The CLI setup service inspects files without write probes or installation locks, fingerprints reviewed resources, and saves the user-default display before independently applying integration. `ConfigurationService.saveDisplay` neither requires existing integration nor applies host preferences. The installer rechecks reviewed resources under its file lock. Durable backups and recovery journals retain partial-commit truth.
-- A shared pure setup reducer and the existing Quick setup reducer drive the terminal wizard. Both configuration editors share Quick setup Save as and all appearance fields; native copies are generated. Host Apply stays independent. Shared-profile saves expose affected projects.
-- Three complete entries extend the existing preset registry. Their single-profile JSON examples are deterministic generator outputs, without project bindings, host preferences or collector authorization. Saved copies retain their own identities and are not refreshed from built-ins.
+- The terminal wizard uses the shared Quick setup browser for candidate selection, draft comparison and appearance adjustments. Confirming a candidate opens the wizard's separate review for saving the display and applying integration. Both configuration editors reuse the same browser, then use their normal save flow or save a named copy.
+- The preset registry drives CLI expansion and the single-profile JSON examples for complete schemes. The generator produces deterministic examples containing only display settings. Saved copies retain their identities and settings when built-in schemes are updated. See [current scheme groups and behavior](../SCHEMES.md).
 - Powerline uses common geometry for explicit rows, automatic wraps, spacers and subagents. Color sequence is assigned after fitting and scoped to one render. Legacy semantic colors and geometry remain defaults. ASCII task/agent indicators retain distinguishable states.
+
+## First-use icon style
+
+The installer and setup wizard detect first use in the selected configuration directory. Automatic initialization requires an absent display file, Profile library and installation binding. Existing main or subagent status-line settings also prevent it, including historical integration and third-party commands under review for replacement. An owned skill marker or an uninstall backup with a verified prior binding for the same directory also counts as a previous installation. An empty backup directory or a failed first attempt alone does not. An older install can lack a display file. Its implicit style stays `legacy`, which is also the rendering fallback for a missing or unreadable display configuration.
+
+On first use, `install` can save `featured` in the user default as part of its installation transaction. The wizard shows it in the candidate that the user reviews, including when starting from a complete scheme. Preset expansion outside first use follows the regular scheme rules. Existing display values and project bindings are preserved by reinstall or managed update. An apparent new directory with all past installation evidence removed is treated like a fresh directory.
+
+Setup fingerprints the observed configuration for the revision check. Its sample can show a new style before any file changes. The final save uses the same disk representation as the other configuration writes, then checks that the installer still has the reviewed bytes. Cancelling before save and installation dry runs preserve the display file. See [display storage](contracts.md#display-storage-and-downgrade).
 
 ## Interfaces and compatibility
 

@@ -52,6 +52,7 @@ test('language persists immediately across cancel and reopening while display dr
   const before = JSON.stringify(fixture.store.draft);
   await keys(ui,'4',' ');
   const draft = JSON.stringify(previewDraft(fixture));
+  expect(draft).not.toBe(before);
   await selectSetting(ui,'ui-language');
   await keys(ui,'right');
   expect((await props()).language).toBe('zh-CN');
@@ -62,6 +63,9 @@ test('language persists immediately across cancel and reopening while display dr
   expect(fixture.calls.some(c=>c.operation==='apply')).toBe(false);
   expect(await ui.find({in: await clientKey(ui),type:'Text',text:'配置状态栏'})).toBeDefined();
   await keys(ui,'q');
+  expect(fixture.closes).toHaveLength(0);
+  await ui.press({ key: 'discard-and-close' });
+  expect(fixture.closes).toHaveLength(1);
   await ui.unmount();
   await $.command.run(RUN);
   const reopened=await $.ui.mount(PANE);
@@ -107,6 +111,52 @@ test('initial shared language and bilingual search keep user text and command sh
   await ui.unmount();
 });
 
+test('both Native commands use the saved menu language and answer help or invalid arguments without opening a pane', {timeoutMs: 20000}, async ($, on) => {
+  const fixture = setup(on);
+  for (const language of ['en', 'zh-CN'] as const) {
+    fixture.store.uiLanguage = language;
+    await $.session.start(START);
+    const requests = fixture.calls.length;
+    for (const [command, description, usage] of [
+      [RUN.command, 'native.hooks.register.open_the_experimental_in_session_client_tui', 'slash.native_usage'],
+      ['statusline-task', 'slash.task_description', 'slash.task_usage'],
+    ] as const) {
+      expect(fixture.descriptions[command]).toBe(t(description, language));
+      const help = t(usage, language);
+      expect(help).toContain('/' + command);
+      for (const args of ['help', '-h', '  --help  '])
+        expect((await $.command.run({ ...RUN, command, args })).text).toBe(help);
+      expect((await $.command.run({ ...RUN, command, args: 'extra --help' })).text)
+        .toBe(t('slash.no_arguments', language, { usage: help }));
+    }
+    expect(fixture.calls).toHaveLength(requests);
+    expect(fixture.opens).toHaveLength(0);
+    expect(fixture.configCalls).toHaveLength(0);
+  }
+});
+
+test('Native command collisions, reloads and unplaced panes use the saved interface language', {timeoutMs: 20000}, async ($, on) => {
+  const fixture = setup(on), language = 'zh-CN';
+  fixture.store.uiLanguage = language;
+  fixture.behavior.editorPaneStillOpen = true;
+  fixture.commands.push({ name: RUN.command, description: 'Other editor', source: 'plugin', plugin: 'other' });
+  await $.session.start(START);
+  expect(fixture.toasts).toContain(t('slash.native_reloaded', language));
+  expect(fixture.logs).toContain(t('slash.command_conflict', language, { command: '/' + RUN.command }));
+  expect(fixture.descriptions[RUN.command]).toBeUndefined();
+  expect((await $.command.run({ ...RUN, args: '--help' })).text).toBe('foreign command');
+  expect(fixture.opens).toHaveLength(0);
+
+  fixture.commands.pop();
+  fixture.behavior.editorPaneStillOpen = false;
+  const detail = 'No terminal surface';
+  fixture.behavior.paneUnavailableReason = detail;
+  await $.session.start(START);
+  expect((await $.command.run(RUN)).text).toBe(t('slash.native_open_failed', language, { detail }));
+  expect((await $.command.run({ ...RUN, command: 'statusline-task' })).text).toBe(t('task.fallback', language));
+  expect(fixture.opens).toHaveLength(2);
+  expect(fixture.configCalls).toHaveLength(0);
+});
 
 test('statusline language previews a display draft and cancel discards it in either interface language', {timeoutMs: 20000}, async ($, on) => {
   const fixture = setup(on);
@@ -132,6 +182,9 @@ test('statusline language previews a display draft and cancel discards it in eit
   expect((await view()).language).toBe('en');
   expect(previewDraft(fixture).display.statusline_language).toBe('zh-CN');
   await keys(ui, 'q');
+  expect(fixture.closes).toHaveLength(0);
+  await ui.press({ key: 'discard-and-close' });
+  expect(fixture.closes).toHaveLength(1);
   await ui.unmount();
   expect(fixture.store.draft.display.statusline_language).toBe('en');
   await $.command.run(RUN);

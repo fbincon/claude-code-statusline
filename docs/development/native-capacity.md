@@ -10,11 +10,13 @@ The host owns the complete Editor, catalog, baseline, draft, manager candidates 
 
 Both `ui.message` and `ui.render` use the same projection. Epochs, generations, cumulative key batches and acknowledgements retain their existing ordering and deduplication. An empty input batch reports an actual Client resize once; actual region dimensions remain separate from the bounded presentation dimensions used for drawing and key paging.
 
-While handling keys, bound the Client-reported viewport by the area assigned to it by its enclosing pane. Some hosts report the larger terminal viewport on a key event. Drawing and keyboard paging must use the same fitted area, including immediately after End or a resize.
+Each view can reuse self-contained subtrees from its last successful projection. Reuse requires the same drawing inputs and starting node index so child references stay valid. Treat the detached nodes as immutable. The total length of stored keys is bounded by `OUTPUT_CHARACTERS`. The host still constructs a complete frame, counts reused nodes against its limits and preflights both props and the drawing. [Navigation and redraws](native.md)
+
+While handling keys, bound the Client-reported viewport by the area assigned to it by its enclosing pane. Some hosts report the larger terminal viewport on a key event. Drawing and keyboard paging must use the same fitted area, including immediately after End or a resize. The sample request and caption use the effective preview width of that area.
 
 Props, the enclosing Pane and the Client drawing have separate preflights: 48,000 conservatively serialized characters, 10,000 values and depth 16. Non-ASCII escape expansion is included. These are internal safety budgets, not an implementation of Claude's validator; actual host mounting remains mandatory. Projection first reduces page height, then display width, retaining the 32×12 minimum, selected content, preview colors and usable paging. The capacity notice leads the section title so clipping and another active notice cannot hide it. An unrepresentable minimum enters recovery instead of trimming the stored configuration.
 
-Blank space uses a single height-bearing Box. Frame sides use fixed nodes, rather than wrappers for every empty row. Preview and chrome runs merge adjacent identical styles after grapheme-safe clipping. Production sample rendering and saved configuration stay independent of presentation fitting.
+Blank space uses a single height-bearing Box. Frame sides use fixed nodes, rather than wrappers for every empty row. Preview and chrome runs merge adjacent identical styles after grapheme-safe clipping. The renderer formats samples from the complete selected draft. Configuration writes retain the regular validation rules.
 
 ## Failure and save outcomes
 
@@ -29,6 +31,8 @@ The [shared contracts](contracts.md) document the current display and editor int
 The [capacity generator](../../tools/generation/native-capacity.ts) builds cases from the production description, shared editor rules and production rendering with injected observations. Cases cover the observed 72×213 geometry, extreme sizes and registered languages. Generated modules are split to meet the host size limit. The [evidence verifier](../../tools/checks/ci-section-evidence.ts) derives the current case count from the immutable source's language registry.
 
 `test:mods` runs product Mod tests and a disposable capacity Mod with the shipped Client and projection code. Applicable cases verify mounting, input acknowledgement or extreme-size projection in the actual host test engine. Integration tests independently inject enclosing-tree preflight failures and actual Client validation failures after successful and uncertain saves. Record caught diagnostic rejections as diagnostic results.
+
+Capacity validation uses the same host rules as Native. On 2.1.326 and 2.1.332 the checker reads the validator’s JSON, verifies the target and rejects any diagnostic outside the [known host warnings](testing.md#current-typescript-checks). Other hosts use strict validation. Validation precedes all seven test batches. The exact-host TypeScript check remains separate.
 
 Select the required installed, runtime and host combinations from [current TypeScript checks](testing.md#current-typescript-checks), bound to one source and artifact digest. Run `npm run mods:prepare` before local Mod tests and use exact declarations for the observed `claude --version`. On 2.1.310, prepare them in an interactive session without submitting a prompt and wait for a complete, stable bundle with the host compiler settings and all required tool declarations. The 2.1.296 declaration gap remains explicitly unavailable.
 

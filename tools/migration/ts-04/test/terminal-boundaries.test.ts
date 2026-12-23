@@ -1,6 +1,8 @@
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
+import { stripVTControlCharacters } from 'node:util';
+import { t as message } from '@fbincon/statusline-core/i18n/messages';
 import { fixture, assert, fs, join, Session } from './support.js';
 import { terminal } from '@fbincon/statusline-platform/terminal/session';
 import { prepare, cleanup, resultPath, readResult, requestGuard } from '@fbincon/statusline-platform/terminal/bridge';
@@ -28,7 +30,7 @@ test('tests.integration.test_cli.CliTests.test_configure_reports_missing_curses_
     // D04 retires curses. A real editor works with no Python/curses executable on PATH.
     const f = await fixture(t), p = openPty(f.root, 80, 24, { PATH: '' });
     try {
-        await p.wait(value => value.includes('Preview (sample data)'));
+        await p.wait(value => stripVTControlCharacters(value).includes(message('preview.subject.draft', 'en')));
         p.send('\x1b');
         await p.exited();
         assert.equal(p.child.exitCode, 0);
