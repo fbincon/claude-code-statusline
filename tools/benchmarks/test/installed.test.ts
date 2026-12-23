@@ -100,7 +100,7 @@ test('artifact mode measures the real installed bin in a fresh child without loa
     put('candidate.json', JSON.stringify({ schema_version: 1, dirty: false, commit: 'a'.repeat(40), application_version: 'fixture',
         files: Object.fromEntries(entries.map(name => [name.replaceAll('\\', '/'), sha256(fs.readFileSync(join(source, name)))])) }));
     const artifact = join(root, 'artifact.tgz');
-    tar.c({ cwd: root, file: artifact, gzip: true, sync: true }, ['package']);
+    tar.createSync({ cwd: root, file: artifact, gzip: true }, ['package']);
     const report = benchmarkInstalled(artifact, join(root, 'output'), ['small'], 1, true, 'command/render-model');
     assert.equal(report.records.length, 1);
     assert.equal(report.records[0]!.samples[0]!.output_sha256, sha256('installed output\n'));

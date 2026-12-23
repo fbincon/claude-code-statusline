@@ -17,18 +17,14 @@ export function files(root: string, prefix = ''): string[] {
 }
 export function readTar(path: string, prefix = 'package/'): Map<string, Buffer> {
     const result = new Map<string, Buffer>(); let size = 0;
-    tar.t({ file: path, sync: true, strict: true, onReadEntry(entry) {
+    tar.listSync({ file: path, strict: true, onEntry(entry) {
         if (!entry.path.startsWith(prefix) || entry.path.includes('\\') || entry.path.split('/').some(part => part === '..' || part === '.') || !['File', 'Directory'].includes(entry.type)) throw new Error('Unsafe tar entry: ' + entry.path);
         if (entry.type === 'Directory') return;
         const name = entry.path.slice(prefix.length);
         if (!name || result.has(name)) throw new Error('Duplicate/empty tar entry');
         size += entry.size;
         if (entry.size > 64 * 1024 * 1024 || size > 256 * 1024 * 1024) throw new Error('Candidate exceeds extraction limit');
-        const chunks: Buffer[] = [];
-        // The synchronous tar reader reuses its input buffer between reads.
-        // Retain owned bytes when an entry spans more than one read.
-        entry.on('data', chunk => chunks.push(Buffer.from(chunk)));
-        entry.on('end', () => result.set(name, Buffer.concat(chunks)));
+        result.set(name, Buffer.from(entry.bytes()));
     } });
     if (!result.size) throw new Error('Empty archive');
     return result;

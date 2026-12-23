@@ -18,7 +18,7 @@ function fixture(t: any) {
             'node_modules/@fbincon/statusline-core/dist/src/release.js': 'export const VERSION = "3.13.0";', ...changes };
         for (const [name, bytes] of Object.entries(files)) { fs.mkdirSync(dirname(join(directory, name)), { recursive: true }); fs.writeFileSync(join(directory, name), bytes); }
         fs.writeFileSync(join(directory, 'candidate.json'), JSON.stringify({ commit, files: Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, hash(bytes)])) }));
-        const file = directory + '.tgz'; tar.c({ file, cwd: directory, sync: true, gzip: true, portable: true, noMtime: true, noDirRecurse: true, prefix: 'package' }, [...Object.keys(files), 'candidate.json']); return file;
+        const file = directory + '.tgz'; tar.createSync({ file, cwd: directory, gzip: true, portable: true, noMtime: true, noDirRecurse: true, prefix: 'package' }, [...Object.keys(files), 'candidate.json']); return file;
     };
 }
 test('maintenance packages retain distinct source hashes while equivalent product members compare equal', t => {

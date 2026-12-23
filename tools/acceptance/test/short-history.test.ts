@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { create } from 'tar';
+import { createSync } from 'tar';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { sha256 } from '../../build/files.js';
 import { historyProfileBudget, officialHistoryProfilePhases, officialTransitionPhases, OFFICIAL_VERSION_SEQUENCE_MS,
@@ -29,7 +29,7 @@ test('short history checks actual installed files, including a non-entry file, a
         'entry.js': 'entry', 'config.js': 'original', ['node_modules/' + missingNative + '/native.node']: 'foreign' })) {
         fs.mkdirSync(dirname(join(source, file)), { recursive: true }); fs.writeFileSync(join(source, file), bytes);
     }
-    create({ cwd: root, file: archive, gzip: true, sync: true, noDirRecurse: true }, [
+    createSync({ cwd: root, file: archive, gzip: true, noDirRecurse: true }, [
         'package/package.json','package/entry.js','package/config.js','package/node_modules/' + missingNative + '/native.node',
     ]);
     fs.cpSync(source, installed, { recursive: true }); removeTree(join(installed, 'node_modules')); assert(!fs.existsSync(join(installed, 'node_modules')));
