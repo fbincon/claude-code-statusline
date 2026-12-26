@@ -64,7 +64,7 @@ test('tests.config.test_display_config.DisplayConfigTests.test_schema_one_loads_
     const f = setup(t), data = { ...legacy(1), items: ['git', 'model-with-effort'], use_colors: false, palette: 'ansi', directory_style: 'home', separator_style: 'compact' }, raw = jsonBytes(data);
     writeFileSync(f.displayPath, raw);
     const cfg = f.display();
-    assert.equal(cfg.schema_version, 18);
+    assert.equal(cfg.schema_version, SCHEMA_VERSION);
     assert.deepEqual(selected(cfg), ['git', 'model-with-effort']);
     assert.equal(cfg.use_colors, false);
     assert.equal(cfg.scope_labels, 'when-subagents');
@@ -119,7 +119,7 @@ test('tests.config.test_formatting.FormattingTests.test_v2_normalizes_without_to
     const raw = jsonBytes(data);
     writeFileSync(f.displayPath, raw);
     const cfg = f.display();
-    assert.equal(cfg.schema_version, 18);
+    assert.equal(cfg.schema_version, SCHEMA_VERSION);
     assert.deepEqual(cfg.formatting, DEFAULT_FORMATTING);
     assert.equal(cfg.subagents.enabled, false);
     assert.deepEqual(readFileSync(f.displayPath), raw);
@@ -170,9 +170,13 @@ test('tests.config.test_formatting.FormattingTests.test_remaining_allowance_uses
     assert.ok(!plain.includes('\x1b'));
 });
 test('tests.config.test_formatting.FormattingTests.test_protocol_one_is_refused_before_reading_settings', t => {
-    const f = setup(t), result = f.protocol.handle('{"protocol_version":1,"operation":"read","payload":{}}');
-    assert.equal(result.status, 2);
-    assert.equal((result.response as any).error.code, 'unsupported_protocol');
+    const f = setup(t);
+    f.io.read = () => assert.fail('Rejected editor protocols must not read settings');
+    for (const protocol_version of [1, 35]) {
+        const result = f.protocol.handle(JSON.stringify({ protocol_version, operation: 'read', payload: {} }));
+        assert.equal(result.status, 2);
+        assert.equal((result.response as any).error.code, 'unsupported_protocol');
+    }
     assert.deepEqual(readdirSync(f.root), []);
 });
 test('tests.config.test_metrics.MetricsConfigTests.test_v3_read_preserves_source_and_formats_until_actual_save', t => {
@@ -181,7 +185,7 @@ test('tests.config.test_metrics.MetricsConfigTests.test_v3_read_preserves_source
     const raw = jsonBytes(data);
     writeFileSync(f.displayPath, raw);
     const cfg = f.display();
-    assert.equal(cfg.schema_version, 18);
+    assert.equal(cfg.schema_version, SCHEMA_VERSION);
     assert.equal(cfg.metrics.branch_diff_base_ref, null);
     assert.equal(cfg.formatting.number_format, 'grouped');
     assert.deepEqual(readFileSync(f.displayPath), raw);
@@ -201,7 +205,7 @@ test('tests.config.test_appearance.AppearanceConfigTests.test_v6_read_migrate_ba
     const raw = jsonBytes(data);
     writeFileSync(f.displayPath, raw);
     const cfg = f.display();
-    assert.equal(cfg.schema_version, 18);
+    assert.equal(cfg.schema_version, SCHEMA_VERSION);
     assert.equal(cfg.instances.find(n => n.id === 'model')!.options.visibility, 'always');
     assert.deepEqual(readFileSync(f.displayPath), raw);
     assert.deepEqual(readdirSync(f.root), ['claude-statusline.json']);

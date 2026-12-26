@@ -29,7 +29,7 @@ export function baseEnvironment(language: Presentation, options: EnvironmentOpti
     const absent = () => { throw new Error('Unselected rendering source was requested'); };
     return { language, links: supportsLinks(process.env), compactStaged: process.platform === 'win32' || process.platform === 'linux' && Boolean(process.env.WSL_INTEROP || process.env.WSL_DISTRO_NAME || release().toLowerCase().includes('microsoft')), now: options.now ?? (() => Date.now() / 1000),
         directory: (value, style, project) => directory(value, style, project, options.home ?? homedir()), basename: pathName, formatDate, hostname: hostName,
-        git: absent, branchDiff: absent, usage: () => null, task: absent, activePoint: () => ({ value: null }), hadSubagents: () => false,
+        git: absent, branchDiff: absent, usage: () => null, task: absent, activePoint: () => ({ value: null }), hasActiveSubagents: () => null,
         live: () => unavailable('not_observed'), agentEndings: () => ({}), ...options.observations };
 }
 /** Import sources for enabled components only; each source is collected lazily by RenderState. */
@@ -98,14 +98,20 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
             env.task = (value, usage) => { const data = object(value) ? value : {}; return { state: collectTask(source.tasks, data.session_id, data.prompt_id, usage.last_prompt, usage.entry), sample: source.context.sample() }; };
         }
     }
-    if (sid && config.scope_labels === 'when-subagents' && !overrides.hadSubagents) {
-        const { TaskStore } = await import('../runtime/tasks/store.js'), store = new TaskStore(await runtime());
-        env.hadSubagents = value => {
-            if (!object(value) || !truth(value.session_id))
-                return false;
-            const record = (truth(value.prompt_id) ? store.state(string(value.session_id), string(value.prompt_id)) : null) ?? store.state(string(value.session_id));
-            return truth(record?.had_subagents);
-        };
+    if (sid && config.scope_labels === 'when-subagents') {
+        const ctx = await runtime();
+        if (config.subagents.enabled && config.subagents.row_limit === 0 && overrides.managesAgentRows === undefined) {
+            const { managesAgentRows } = await import('../integration/agent-row-session.js');
+            env.managesAgentRows = managesAgentRows(ctx.configDir, payload);
+        }
+        if (!overrides.hasActiveSubagents) {
+            const { activeSubagents } = await import('../runtime/active-subagents.js');
+            let active: boolean | null | undefined;
+            env.hasActiveSubagents = () => {
+                if (active === undefined) active = activeSubagents(ctx, payload.session_id);
+                return active;
+            };
+        }
     }
     if (sid && (promptMetrics || has('permission-mode')) && !overrides.live) {
         const [{ LiveStore }, { collectMetrics }] = await Promise.all([import('../runtime/live/store.js'), import('../runtime/live/collect.js')]);

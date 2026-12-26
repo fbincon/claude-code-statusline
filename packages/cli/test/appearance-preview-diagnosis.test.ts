@@ -24,10 +24,11 @@ test('all themes share registration, preserve old identities and require schema 
         assert.deepEqual(validateDisplay(d), d);
         assert.equal(themeDefinition(theme).foreground.length, 6);
         assert.equal(themeDefinition(theme).backgrounds.length, 6);
+        const { scope_label_style: _scopeLabelStyle, ...legacy } = d;
         if (THEME_IDS.indexOf(theme) >= 4)
-            assert.throws(() => validateDisplay({ ...d, schema_version: 15 }));
+            assert.throws(() => validateDisplay({ ...legacy, schema_version: 15 }));
         else
-            assert.equal(validateDisplay({ ...d, schema_version: 15 }).theme, theme);
+            assert.equal(validateDisplay({ ...legacy, schema_version: 15 }).theme, theme);
     }
 });
 test('scenario previews are deterministic, isolated and explain identical production decisions', async (t) => {

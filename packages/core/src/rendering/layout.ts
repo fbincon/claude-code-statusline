@@ -160,16 +160,29 @@ export function ensureReset(text: string, reset = styles.RESET): string {
     }
     return text.endsWith(reset) ? text : text + reset;
 }
+
+/** Add a whole prefix to a fitted row without changing which components fit. */
+export function withRowPrefix(left: string, prefix: string | undefined, separator: string, columns: number, right = ''): string {
+    if (!prefix || !strip(left + right).trim()) return left;
+    const candidate = prefix + (left ? separator + left : '');
+    const reserved = right ? displayWidth(right) + 1 : 0;
+    return displayWidth(candidate) + reserved <= columns ? candidate : left;
+}
+
 export function layoutSegments<T extends LayoutSegment>(
     segments: readonly (T | string)[], width: number, separator = '\x1b[90m | \x1b[0m', reset = styles.RESET,
     refine?: (row: readonly (T | { text: string })[], columns: number) => readonly LayoutSegment[],
+    // A prefitted leading segment can use the live host budget for the first row.
+    firstRowWidth = width,
 ): string[] {
     width = Math.max(MIN_CONTENT_WIDTH, Math.trunc(width));
+    firstRowWidth = Math.min(width, Math.max(MIN_CONTENT_WIDTH, Math.trunc(firstRowWidth)));
     const separatorWidth = displayWidth(separator), rows: string[] = [];
+    const rowWidth = () => rows.length ? width : firstRowWidth;
     let current: (T | { text: string })[] = [], currentWidth = 0;
     const emit = () => {
         if (!current.length) return;
-        const shaped: readonly LayoutSegment[] = refine?.(current, width) ?? current;
+        const shaped: readonly LayoutSegment[] = refine?.(current, rowWidth()) ?? current;
         rows.push(ensureReset(shaped.map(segment => segment.paint?.(segment.text, 0) ?? segment.text).join(separator), reset));
         current = [];
         currentWidth = 0;
@@ -180,7 +193,7 @@ export function layoutSegments<T extends LayoutSegment>(
             continue;
         const size = displayWidth(segment.text);
         if (size <= width) {
-            if (current.length && currentWidth + separatorWidth + size > width) emit();
+            if (current.length && currentWidth + separatorWidth + size > rowWidth()) emit();
             currentWidth += (current.length ? separatorWidth : 0) + size;
             current.push(segment);
             continue;

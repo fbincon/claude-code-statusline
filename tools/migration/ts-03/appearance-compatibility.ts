@@ -2,7 +2,7 @@
 import { LEGACY_DISPLAY_SCHEMA, SCHEMA_VERSION } from '@fbincon/statusline-core/config/display';
 import { canonical, decode } from '@fbincon/statusline-core/json';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
-import { POWERLINE_FIELDS, POWERLINE_OPTIONS } from '@fbincon/statusline-core/contracts/ui';
+import { POWERLINE_FIELDS, POWERLINE_OPTIONS, SCOPE_LABEL_FIELDS } from '@fbincon/statusline-core/contracts/ui';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { revision } from '@fbincon/statusline-platform/hash';
 
@@ -41,11 +41,21 @@ function agentPowerlineBaseline(id: string, value: string): string {
 }
 
 function display(value: unknown, schema: number = SCHEMA_VERSION): unknown {
-    if (!object(value) || canonical(value.schema_version) !== canonical(8) || !Array.isArray(value.instances) || Object.hasOwn(value, 'powerline')) return value;
-    return Object.fromEntries(Object.entries(value).flatMap(([key, item]) => key === 'powerline_glyph'
-        ? [[key, item], ['powerline', defaults]] : key === 'schema_version' ? [[key, schema], ['groups', []]] : [[key, key === 'subagents' && object(item) ? { ...item, groups: [] } : item]]));
+    if (!object(value) || canonical(value.schema_version) !== canonical(8) ||
+        !Array.isArray(value.instances) || Object.hasOwn(value, 'powerline') || Object.hasOwn(value, 'scope_label_style')) return value;
+    return Object.fromEntries(Object.entries(value).flatMap(([key, item]) => {
+        if (key === 'schema_version') return [[key, schema], ['groups', []]];
+        if (key === 'powerline_glyph') return [[key, item], ['powerline', defaults]];
+        if (key === 'scope_labels' && schema === SCHEMA_VERSION)
+            return [[key, item], ['scope_label_style', { text: null, foreground: null, background: null }]];
+        return [[key, key === 'subagents' && object(item) ? { ...item, groups: [] } : item]];
+    }));
 }
 export function appearanceBaseline(id: string, path: string, value: unknown): unknown {
+    // The sample now counts only the running agent. The second agent is completed.
+    if (id === 'preview-main-active-agents' && path === '/value/0' &&
+        value === '\x1b[1;38;2;142;211;211mMain/Session\x1b[0m\x1b[90m | \x1b[0m\x1b[1;38;2;242;181;144mAgents 2\x1b[0m')
+        return value.replace('Agents 2', 'Agents 1');
     if (typeof value === 'string' && path === '/value/0') return mainPowerlineBaseline(id, value);
     if (typeof value === 'string' && path === '/value/0/content') return agentPowerlineBaseline(id, value);
     if (/^display-v[1-8]-read$/u.test(id) && path === '/value/effective') return display(value);
@@ -58,7 +68,7 @@ export function appearanceBaseline(id: string, path: string, value: unknown): un
     if (id === 'portable-roundtrip-review-no-save' && /^\/value\/responses\/[12]\/response\/result\/draft\/display$/u.test(path)) return display(value);
     if (id === 'ui-describe' && path === '/value/response/result/editor_fields/global' && Array.isArray(value) && value.length === 18) {
         const fields = value.map(field => field.key === 'statusline_language' ? { ...field, choices: [...LANGUAGES] } : field);
-        return [...fields.slice(0, 2), ...POWERLINE_FIELDS, ...fields.slice(2)];
+        return [fields[0], ...SCOPE_LABEL_FIELDS, fields[1], ...POWERLINE_FIELDS, ...fields.slice(2)];
     }
     if (id === 'ui-describe' && path === '/value/response/result/options' && object(value) && !Object.hasOwn(value, 'powerline-padding'))
         return { ...value, ...POWERLINE_OPTIONS };

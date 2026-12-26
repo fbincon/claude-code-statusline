@@ -433,7 +433,8 @@ test('legacy display schemas reject new icon modes in globals and hidden instanc
         area.instances[0]!.enabled = false;
         area.instances[0]!.options.formatting.icons = 'compact';
         assert.equal(storageDisplay(candidate).schema_version, 18);
-        assert.throws(() => validateDisplay({ ...candidate, schema_version: 17 }), newModeRequiresSchema);
+        const { scope_label_style: _scopeLabelStyle, ...legacy } = candidate;
+        assert.throws(() => validateDisplay({ ...legacy, schema_version: 17 }), newModeRequiresSchema);
     }
 });
 test('tests.ui.test_apply_protocol.ApplyProtocolTests.test_fresh_snapshot_cannot_save_foreign_installation', t => {

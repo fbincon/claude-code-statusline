@@ -2,11 +2,14 @@
 import { LANGUAGE_NAMES, t, type Language } from '../i18n/index.ts';
 import { displayWidth } from '../unicode.ts';
 import { formRows, type FormRow, type FormView, type SettingRow } from './forms.ts';
+import { scopeLabelColorKey } from './appearance.ts';
 import type { EditorSurface } from './shortcut-map.ts';
 
 const sections = [
     ['groups.appearance', [
-        'colors', 'palette', 'field:theme', 'directory-style', 'separator-style', 'scope-labels', 'field:statusline_language',
+        'colors', 'palette', 'field:theme', 'directory-style', 'separator-style', 'scope-labels',
+        'field:scope_label_style.text', 'field:scope_label_style.foreground', 'field:scope_label_style.background',
+        'field:statusline_language',
     ]],
     ['groups.powerline', [
         'field:powerline_glyph', 'field:powerline.separator', 'field:powerline.padding', 'field:powerline.start_cap',
@@ -61,6 +64,12 @@ export function settingGroupKey(group: string): string {
 
 export function settingActionKey(action: SettingAction): string {
     return action === 'open' ? 'settings.action.open' : 'ui.hints.' + action;
+}
+
+export function compactScopeLabelField(key: string, label: string, language: Language, width: number): string {
+    if (displayWidth(label) <= width) return label;
+    const field = key === 'field:scope_label_style.text' ? 'text' : scopeLabelColorKey(key);
+    return field ? t('settings.scope-label-' + field + '-short', language) : label;
 }
 
 export function settingNotice(row: { noticeKey?: string; detailKey?: string } | undefined, language: Language, width: number): string {
@@ -120,14 +129,17 @@ export function globalSettings(view: FormView, surface: EditorSurface, previewBa
         if ((!form && !control) || (control?.surface && control.surface !== surface)) continue;
         const gradient = id === 'field:powerline.row_background_gradient';
         const kind = form?.spec.kind ?? control!.kind;
-        const action = gradient || id === 'field:theme' ? 'open' : control?.action ?? actions[kind];
+        const action = gradient || id === 'field:theme' || scopeLabelColorKey(id) ? 'open' : control?.action ?? actions[kind];
+        const detailKey = id === 'field:formatting.icons' ? 'icons.mode-help'
+            : id === 'field:scope_label_style.text' ? 'settings.scope-label-text-help'
+            : id === 'field:scope_label_style.background' ? 'settings.scope-label-background-help'
+            : control?.detailKey;
         const labelKey = field ? 'fields.global.' + id.slice(6) + '.label' : (id === 'preview-background' ? 'native.settings.' : 'settings.') + id;
         const key = id === 'custom-subagent-rows' && surface === 'native' ? 'settings-subagent-statusline' : id;
         result.push({ id, key, group, labelKey, label: t(labelKey, 'en', {}, form?.label ?? id),
             value: form?.value ?? control?.value ?? '', kind, action, adjustable: gradient || (kind !== 'text' && kind !== 'action'),
             editable: true, noticeKey: control?.noticeKey ?? 'settings.scope.display',
-            ...(id === 'field:formatting.icons' ? { detailKey: 'icons.mode-help' }
-                : control?.detailKey && { detailKey: control.detailKey }), ...(form && { form }) });
+            ...(detailKey && { detailKey }), ...(form && { form }) });
     }
     return result;
 }

@@ -42,7 +42,7 @@ const environment: Omit<RenderEnvironment, 'language'> = {
     directory: (value, style, project) => directory(value, style, project, home, false), basename: value => pathName(value, false),
     formatDate: (seconds, _utc, withDate) => formatDate(seconds, true, withDate), hostname: () => 'devbox',
     git: absent, branchDiff: absent, usage: () => null, task: absent, activePoint: () => ({ value: null }),
-    hadSubagents: () => false, live: absent, agentEndings: () => ({}),
+    hasActiveSubagents: () => false, live: absent, agentEndings: () => ({}),
 };
 export interface CapacityLanguageSource {
     registry: readonly { code: string }[];

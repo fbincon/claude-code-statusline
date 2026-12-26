@@ -1,5 +1,5 @@
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
-import { FORMAT_CHOICES, PROTOCOL_VERSION, OPERATIONS, type PreviewResult } from '@fbincon/statusline-core/contracts/ui';
+import { EDITOR_FIELDS, FORMAT_CHOICES, PROTOCOL_VERSION, OPERATIONS, SCOPE_LABEL_FIELDS, type PreviewResult } from '@fbincon/statusline-core/contracts/ui';
 import { iconModeDifference, regionalLanguageDifference } from '../compare.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +14,47 @@ import { join } from 'node:path';
 import { fixtures } from '../common.js';
 import { ITEMS } from '@fbincon/statusline-core/config/catalog';
 import { appearanceBaseline } from '../appearance-compatibility.js';
+import { LEGACY_DISPLAY_SCHEMA, SCHEMA_VERSION } from '@fbincon/statusline-core/config/display';
 import { displayWidth, strip } from '@fbincon/statusline-core/rendering/layout';
+
+test('the frozen display shapes gain default scope label styles only in the current draft', () => {
+  const frozen = JSON.parse(readFileSync(join(fixtures, 'expected.json'), 'utf8'));
+  const draftCase = 'display-v8-read';
+  const original = frozen[draftCase].value.effective;
+  const draft = appearanceBaseline(draftCase, '/value/effective', original) as Record<string, unknown>;
+  assert.equal(draft.schema_version, SCHEMA_VERSION);
+  assert.deepEqual(draft.scope_label_style, { text: null, foreground: null, background: null });
+  const wrap = (effective: unknown) => ({ [draftCase]: { value: { effective } } });
+  assert.deepEqual(compare(wrap(original), wrap(draft)), []);
+  assert(compare(wrap(original), wrap({ ...draft, scope_label_style: { ...draft.scope_label_style as object, text: 'different' } })).length);
+  assert.equal(appearanceBaseline('unrelated-display', '/value/effective', original), original);
+
+  const encoded = frozen['portable-roundtrip-review-no-save'].value.portable;
+  const portable = JSON.parse(appearanceBaseline('portable-roundtrip-review-no-save', '/value/portable', encoded) as string);
+  assert.equal(portable.draft.display.schema_version, LEGACY_DISPLAY_SCHEMA);
+  assert(!Object.hasOwn(portable.draft.display, 'scope_label_style'));
+});
+
+test('the frozen describe projection adds only the ordered scope label fields', () => {
+  const original = JSON.parse(readFileSync(join(fixtures, 'expected.json'), 'utf8'))['ui-describe'].value.response.result.editor_fields.global;
+  const wrap = (global: unknown) => ({ 'ui-describe': { value: { response: { result: { editor_fields: { global } } } } } });
+  assert.deepEqual(compare(wrap(original), wrap(EDITOR_FIELDS.global)), []);
+  const reordered = EDITOR_FIELDS.global.filter(field => !field.key.startsWith('scope_label_style.'));
+  assert(compare(wrap(original), wrap([...reordered, ...SCOPE_LABEL_FIELDS])).length);
+  const changed = EDITOR_FIELDS.global.map(field => field.key === 'scope_label_style.text' ? { ...field, maximum: field.maximum + 1 } : field);
+  assert(compare(wrap(original), wrap(changed)).length);
+});
+
+test('the active agent preview excludes the completed sample without changing styles or other cases', () => {
+  const id = 'preview-main-active-agents';
+  const original = JSON.parse(readFileSync(join(fixtures, 'expected.json'), 'utf8'))[id].value[0] as string;
+  const activeOnly = original.replace('Agents 2', 'Agents 1');
+  const wrap = (row: string) => ({ [id]: { value: [row] } });
+  assert.notEqual(activeOnly, original);
+  assert.deepEqual(compare(wrap(original), wrap(activeOnly)), []);
+  assert(compare(wrap(original), wrap(activeOnly.replace('242;181;144', '242;181;145'))).length);
+  assert.equal(appearanceBaseline('another-case', '/value/0', original), original);
+});
 
 test('only the exact narrow Powerline rows restore spacing and the final cap', () => {
   const frozen = JSON.parse(readFileSync(join(fixtures, 'expected.json'), 'utf8'));

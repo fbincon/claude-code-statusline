@@ -1,4 +1,4 @@
-import { scenarioSource, SAMPLE_NOW, SAMPLE_MODEL, SAMPLE_EFFORT } from './sample-scenarios.js';
+import { sampleAgents, scenarioSource, SAMPLE_NOW, SAMPLE_MODEL, SAMPLE_EFFORT } from './sample-scenarios.js';
 import type { PreviewScenario } from '../editor/preview-settings.js';
 import type { UsageObservation } from './context.js';
 export { SAMPLE_NOW } from './sample-scenarios.js';
@@ -14,7 +14,6 @@ export class SampleRenderState extends RenderState {
     override totals(): UsageObservation | null { return { hit: '1.2M', miss: '87.5K', out: '22.4K', last_prompt: null, entry: {}, counts: { hit: 1200000n, miss: 87500n, out: 22400n, input_tokens: 1287500n } }; }
     override rawTotals() { return this.totals()?.counts ?? null; }
     override now() { return SAMPLE_NOW; }
-    override hadSubagents() { return true; }
     override git(): ReturnType<RenderState['git']> { return { text: this.palette.branch + 'Git feature/statusline-tui ↑1 ~2 ?1' + this.palette.reset, group: 'repo' }; }
     override gitData(): Data | null { return { kind: 'ok', branch: 'feature/statusline-tui', oid: 'abc1234', upstream: 'origin/feature/statusline-tui', upstream_gone: false, ahead: 1, behind: 0, staged: 0, unstaged: 2, conflicts: 0, untracked: 1 }; }
     override promptTimer(): ReturnType<RenderState['promptTimer']> { return { text: this.palette.timer + '✓ 1m 42s' + this.palette.reset }; }
@@ -36,7 +35,9 @@ export function samplePreviewData(home: string): Data {
     };
 }
 export function previewRows(config: DisplayDraft, width: number, env: RenderEnvironment, home: string, padding = 0, scenario: PreviewScenario = 'normal'): string[] {
-    env = { ...env, source: scenarioSource(scenario), links: true };
+    const active = sampleAgents(scenario).filter(agent => agent.status === 'running').length;
+    env = { ...env, source: scenarioSource(scenario), links: true,
+        hasActiveSubagents: () => active > 0, managesAgentRows: true };
     width = Math.max(2, Math.trunc(width));
     padding = Math.min(Math.max(0, Math.trunc(padding)), width - 2);
     env.trace?.begin('main','main');
@@ -67,9 +68,14 @@ export function previewRows(config: DisplayDraft, width: number, env: RenderEnvi
         return git;
       }
       override git() { return scenario==='normal'||scenario==='few-agents'||scenario==='many-agents' ? super.git() : RenderState.prototype.git.call(this); }
-      override liveData(): Data { if(scenario==='missing')return {};const data=super.liveData();if(scenario==='zero'||scenario==='no-agents')data['active-agents']={value:0};if(scenario==='many-agents')data['active-agents']={value:24};return data; }
+      override liveData(): Data {
+        if (scenario === 'missing') return {};
+        const data = super.liveData();
+        data['active-agents'] = { value: active };
+        if (!active) data['run-state'] = { value: 'main' };
+        return data;
+      }
       override totals(): UsageObservation | null { if(scenario==='missing')return null;const value=super.totals()!;return scenario==='zero'?{...value,hit:'0',miss:'0',out:'0',counts:{hit:0n,miss:0n,out:0n,input_tokens:0n}}:value; }
-      override hadSubagents() { return !['no-agents','missing'].includes(scenario); }
       override promptTimer() { return scenario==='missing'?null:super.promptTimer(); }
       override activeTimer() { return scenario==='missing'?null:super.activeTimer(); }
       override branchData(): Data { return scenario==='missing'?{value:null,reason:'not_observed'}:scenario==='zero'||scenario==='git-clean'?{value:{files:0,added:0,removed:0},reason:null}:super.branchData(); }

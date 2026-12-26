@@ -71,6 +71,7 @@ export function importReviewCapacity(review: ReviewState, height: number): numbe
 export function formatReviewValue(change: ImportChange, value: unknown, language: Language, draft: Draft): string {
   const tr = (key: string, params?: Record<string, unknown>) => t(key, language, params);
   const field = change.path.at(-1)!;
+  if (change.path[1] === 'scope_label_style' && value === null) return tr('colors.inherit');
   const scope = change.scope ?? (change.section === 'subagent' ? 'subagent' : 'main');
   const nodes = scope === 'main' ? draft.display.instances : draft.display.subagents.instances;
   const component = (type: string) => t('items.' + scope + '.' + type + '.label', language, {}, type);
@@ -229,7 +230,7 @@ function updateSelection(review: ReviewState): void {
   review.result = { draft, changes: differences(review.base!, draft) };
 }
 function selectionLabel(key: ImportField, language: Language): string {
-  if (key === 'main' || key === 'subagent') return t('review.selection.' + key, language);
+  if (key === 'main' || key === 'subagent' || key === 'scope_label_style') return t('review.selection.' + key, language);
   if (key === 'formatting.thresholds') return t('review.selection.thresholds', language);
   const message = ['use_colors','palette','directory_style','separator_style','scope_labels'].includes(key) ? 'review.fields.' + key : 'fields.global.' + key + '.label';
   return t(message, language);

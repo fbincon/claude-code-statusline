@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultDisplay, defaultItem, validateDisplay } from '../src/config/display.js';
+import { SCHEMA_VERSION, defaultDisplay, defaultItem, validateDisplay } from '../src/config/display.js';
 import { parseGradient, gradientName, validGradient, GRADIENT_PRESETS } from '../src/editor/gradients.js';
 import { interpolate, paintGradient, segmentPaint } from '../src/rendering/gradients.js';
 import { strip, styledUnits, displayWidth, layoutSegments } from '../src/rendering/layout.js';
@@ -18,10 +18,11 @@ test('gradient presets expand to normalized portable colors and reject incomplet
     assert.equal(validGradient(value), false);
   const d = defaultDisplay(); d.instances[0]!.options.foreground_gradient = parseGradient('ocean');
   assert.deepEqual(validateDisplay(d), d);
-  assert.throws(()=>validateDisplay({...d,schema_version:13}));
+  const { scope_label_style: _scopeLabelStyle, ...legacy } = d;
+  assert.throws(()=>validateDisplay({...legacy,schema_version:13}));
   const { foreground_gradient: _, ...oldOptions } = d.instances[0]!.options;
   d.instances[0]!.options=oldOptions;
-  assert.equal(validateDisplay({...d,schema_version:13}).schema_version,18);
+  assert.equal(validateDisplay({...legacy,schema_version:13}).schema_version,SCHEMA_VERSION);
   assert.deepEqual(interpolate(['#000000','#ffffff'],.5), ['rgb','#808080']);
 });
 test('visible grapheme endpoints, links, color fallback and no-color text remain intact', () => {

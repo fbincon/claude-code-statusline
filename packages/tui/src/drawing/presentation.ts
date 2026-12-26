@@ -1,6 +1,6 @@
 /** External-editor labels and values; editable text remains canonical. */
 import type { CatalogItem } from '@fbincon/statusline-core/contracts/ui';
-import { fieldMessage, iconModeLabel, itemDecorationValue } from '@fbincon/statusline-core/editor/forms';
+import { fieldMessage, iconModeLabel, itemDecorationValue, scopeLabelStyleValue } from '@fbincon/statusline-core/editor/forms';
 import { CHOOSE_ICON } from '@fbincon/statusline-core/editor/icon-picker';
 import { settingGroupKey } from '@fbincon/statusline-core/editor/settings';
 import { packageTitle } from '@fbincon/statusline-core/editor/package-view';
@@ -80,6 +80,8 @@ export function fieldValue(row: Row, state: State): string {
     }
     const decoration = itemDecorationValue(row.key, row.form?.valueRaw, language);
     if (decoration !== undefined) return decoration;
+    const labelStyle = scopeLabelStyleValue(row.form, language);
+    if (labelStyle !== undefined) return labelStyle;
     if (row.form?.valueRaw === null) {
         return t('values.inherit', language);
     }

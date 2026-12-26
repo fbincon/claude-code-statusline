@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync, readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { defaultDisplay, SCHEMA_VERSION } from '@fbincon/statusline-core/config/display';
+import { defaultDisplay, SCHEMA_VERSION, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import { clone } from '@fbincon/statusline-core/config/validation';
 import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
@@ -45,7 +45,7 @@ test('a profile saved with legacy choices can leave v18 even if its visible sett
     const f = setup(t, true), profiles = new ProfileService(f.service);
     const path = join(f.root, PROFILES_FILENAME), target = { kind: 'profile', id: 'p' };
     const original = Buffer.from(JSON.stringify({
-        version: 1, profiles: [{ name: 'Classic', id: 'p', display: defaultDisplay() }], bindings: [],
+        version: 1, profiles: [{ name: 'Classic', id: 'p', display: { ...storageDisplay(defaultDisplay()), schema_version: 18 } }], bindings: [],
     }));
     writeFileSync(path, original, { mode: 0o600 });
     const save = () => {

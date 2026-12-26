@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BY_SCOPE, ITEMS, NODE_TYPES } from '@fbincon/statusline-core/config/catalog';
-import { SCHEMA_VERSION, defaultDisplay, isSchema, storageDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
+import { SCHEMA_VERSION, SCOPE_LABEL_STYLE_SCHEMA, defaultDisplay, isSchema, storageDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { requestObject } from '@fbincon/statusline-core/config/draft';
 import { applyPreset, COMPLETE_SCHEMES, PRESET_PRESENTATION } from '@fbincon/statusline-core/config/presets';
 import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, FORMAT_CHOICES, OPERATIONS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
@@ -65,11 +65,13 @@ export function sourceExample(markdown: string, id: 'local' | 'github' | 'comman
     if (id === 'github') assert.equal(parsed.settings.branch, null, 'The GitHub example should follow the current branch');
     return value;
 }
-export function displayExample(markdown: string) {
-    const value = exampleJson(markdown, 'display-config');
+export function displayExample(markdown: string, id: 'display-config' | 'scope-label-style-config' = 'display-config') {
+    const value = exampleJson(markdown, id);
     const display = validateDisplay(value);
     assert(value && typeof value === 'object' && 'schema_version' in value &&
-        isSchema(value.schema_version, storageDisplay(display).schema_version), 'Example must use the storage schema required by its icon modes');
+        isSchema(value.schema_version, storageDisplay(display).schema_version), 'Example must use the storage schema required by its display settings');
+    if (id === 'scope-label-style-config')
+        assert(isSchema(value.schema_version, SCOPE_LABEL_STYLE_SCHEMA), 'Scope label style example must show an override');
     return display;
 }
 export function shortcutPreferenceExample(markdown: string, scope: 'shared' | 'scoped') {
@@ -351,6 +353,7 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
         });
         check(`docs/reference/cli${suffix}.md`, body => {
             displayExample(body);
+            displayExample(body, 'scope-label-style-config');
             shortcutPreferenceExample(body, 'shared');
             shortcutPreferenceExample(body, 'scoped');
             const shortcutForms = shortcutHelpText(suffix ? 'zh-CN' : 'en').split('\n')
@@ -358,6 +361,12 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             assert.deepEqual(example(body, 'cli-shortcuts-syntax', 'text').split('\n'), shortcutForms, 'Shortcut command syntax differs from CLI help');
             for (const id of ['cli-shortcuts-edit', 'cli-shortcuts-transfer']) example(body, id, 'text');
             const lines = body.split(/\r?\n/u);
+            const displayRow = lines.filter(line => line.startsWith(suffix ? '| 显示配置 |' : '| Display configuration |') &&
+                line.includes(suffix ? '显示 schema' : 'display schema'));
+            assert.equal(displayRow.length, 1, 'Expected one display configuration version row');
+            const compatibility = displayRow[0]!.split('|')[3]!.trim();
+            const displayRange = (suffix ? /^读取 (\d+)–(\d+) 时保留文件原样。/u : /^Reads schemas (\d+)–(\d+) without rewriting\./u).exec(compatibility);
+            assert.deepEqual(displayRange?.slice(1).map(Number), PACKAGE_COMPATIBILITY.read.display, 'Display configuration read range differs from core');
             const shortcuts = lines.filter(line => line.startsWith(suffix ? '| 编辑器快捷键偏好 |' : '| Editor shortcut preferences |'));
             assert.equal(shortcuts.length, 1, 'Expected one editor shortcut preference version row');
             const cells = shortcuts[0]!.split('|').map(cell => cell.trim());

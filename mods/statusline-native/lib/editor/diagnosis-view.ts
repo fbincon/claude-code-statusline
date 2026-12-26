@@ -221,6 +221,7 @@ function reportLines(e: Editor, language: Language, width: number): ItemDetailRo
         { kind: 'body', text: tr('times', { input: r.observed_at ?? tr('unknown'), now: r.diagnosed_at }) },
         { kind: 'body', text: tr('identity', { session: r.session_id ?? tr('unknown'), prompt: r.prompt_id ?? tr('unknown') }) },
     ];
+    if (r.scope_label_condition) lines.push({ kind: 'body', text: tr('scope.' + r.scope_label_condition) });
     for (const item of r.instances) {
         const component: ItemDetailBlock[] = [];
         for (const row of item.rows) {

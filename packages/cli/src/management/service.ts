@@ -202,7 +202,7 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
         host = integrated ? (options.host ?? detectClaudeVersion)() : null;
         const bytes = packageConfigurationBytes(configDir);
         hashes = configurationHashes(bytes);
-        const { conflicts: configReasons, iconSchema, shortcutSchema } = reviewConfiguration(bytes, target.compatibility);
+        const { conflicts: configReasons, iconSchema, scopeLabelSchema, shortcutSchema } = reviewConfiguration(bytes, target.compatibility);
         // An interrupted replacement may have left no usable previous package.
         // Finish recovery of the verified target while preserving shortcut bytes.
         const resumeTarget = flags.package && observed === target.version;
@@ -214,6 +214,7 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
             reasons.push('runtime');
         if (configReasons.some(name => name !== EDITOR_SHORTCUTS_FILENAME))
             reasons.push('configuration');
+        if (scopeLabelSchema) reasons.push('scope_label_schema');
         if (iconSchema) reasons.push('icon_schema');
         if (shortcutConflict) reasons.push('shortcut_schema');
         const review: PackageReview = { schema_version: 1, action: flags.package ? 'recover-package' : flags.command as 'update' | 'rollback', current: before?.version ?? null, observed_package: observed ?? before?.version ?? null, target: target.version, registry: target.registry, prefix: layout.prefix, entry: join(layout.root, 'node_modules/@fbincon/statusline-cli/dist/src/entry.js'), node: process.execPath, npm_entry: npm.entry, config_dir: configDir, node_version: process.versions.node, node_engine: target.nodeEngine, host: host?.join('.') ?? null, channel, integrated, compatibility: target.compatibility, integrity: target.integrity, compatible: !reasons.length, reasons, configuration_conflicts: configReasons, backup_id: operation?.id ?? history?.transaction ?? null, artifact_verified: false };
@@ -227,7 +228,7 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
             if (!flags.json) {
                 stderr(t('package.reason_' + reasons[0], language) + '\n');
                 for (const reason of reasons.slice(1))
-                    if (reason === 'icon_schema' || reason === 'shortcut_schema')
+                    if (reason === 'icon_schema' || reason === 'scope_label_schema' || reason === 'shortcut_schema')
                         stderr(t('package.reason_' + reason, language) + '\n');
             }
             return 2;

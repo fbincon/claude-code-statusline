@@ -36,6 +36,7 @@ export function diagnosticText(result: DiagnoseResult, language: Language): stri
     const lines = [tr('title'), tr('source', { value: result.source }), tr('times', { input: result.observed_at ?? tr('unknown'), now: result.diagnosed_at }),
         tr('identity', { session: result.session_id ?? tr('unknown'), prompt: result.prompt_id ?? tr('unknown') }), tr('output', { width: result.width }),
         ...result.output.map(row => row.spans.map(span => span.text).join(''))];
+    if (result.scope_label_condition) lines.push(tr('scope.' + result.scope_label_condition));
     for (const item of result.instances) {
         lines.push('', `${t('items.' + result.scope + '.' + item.type_id + '.label', language)} (${item.id})`);
         for (const reason of item.reasons) lines.push('  ' + t('explain.reason.' + reason.code, language));

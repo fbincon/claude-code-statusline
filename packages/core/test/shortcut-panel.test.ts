@@ -4,7 +4,7 @@ import { PROTOCOL_VERSION } from '../src/contracts/ui.js';
 import { BackendError, parseResponse } from '../src/editor/backend.js';
 import { isBindingMap, resolveShortcut, setShortcutBinding, shortcutConflict,
   type EditorSurface, type ShortcutBindings } from '../src/editor/shortcut-map.js';
-import { suggestedShortcutKeys } from '../src/editor/shortcut-review.js';
+import { shortcutReviewPage, suggestedShortcutKeys } from '../src/editor/shortcut-review.js';
 import { EditorShortcuts, shortcutPanelView } from '../src/editor/shortcut-settings.js';
 import type { TextKey } from '../src/editor/text-input.js';
 import { LANGUAGES, t, text, type Language } from '../src/i18n/messages.js';
@@ -91,6 +91,9 @@ for (const surface of ['terminal', 'native'] as const) {
     assert.equal(panel.scope, 'native');
     assert.equal(panel.selected, null);
     assert.match(rows(), /No matching actions/);
+    assert.doesNotMatch(rows(), /\?/u);
+    press('?');
+    assert.equal(panel.review, null);
     press('left');
     assert.equal(panel.scope, 'terminal');
     assert.equal(panel.selected, 'task-search');
@@ -114,43 +117,54 @@ for (const surface of ['terminal', 'native'] as const) {
     assert.equal(panel.selected, 'redo');
     assert.match(rows(100, 30), /Redo\s+\* Ctrl\+R/);
     press('?');
-    assert.match(rows(110, 34), /Ctrl\+R → Ctrl\+T · Component catalog/);
-    assert.match(rows(110, 34), /Close component catalog/);
+    const review = rows(110, 34);
+    assert.match(review, /─ Page exceptions ─+\nClient +Ctrl\+R → Ctrl\+T +Component catalog/);
+    assert.match(review, /Close component catalog/);
     back();
     const saved = setup(surface, panel.draft);
     saved.filter('Ctrl+T');
     saved.press('home');
     assert.match(saved.rows(100, 30), /Client Ctrl\+R \/ Ctrl\+T \/ R/);
+    saved.filter('close-picker');
+    saved.press('delete');
+    saved.filter('redo');
+    saved.press('?');
+    const restored = saved.rows(110, 34);
+    assert.match(restored, /Ctrl\+T → Ctrl\+R +Component catalog/);
+    assert.match(restored, /Before saving · Ctrl\+T is used here because Close component catalog takes Ctrl\+R/);
 
     const progress = setup(surface, { 'close-packages': 'U' });
     progress.filter('pause-progress');
     assert.match(progress.rows(110, 34), /U \/ P/);
     progress.press('?');
-    assert.match(progress.rows(110, 34), /P · Version and installation/);
+    assert.match(progress.rows(110, 34), /\bP +Version and installation/);
   });
 
   test(surface + ' retains a searchable shared key when both editors override it', () => {
     const { panel, press, filter, rows, back } = setup(surface, { save: 'Ctrl+Q', terminal: { save: 'F5' }, native: { save: null } });
     filter('ctrl + q');
     assert.equal(panel.selected, 'save');
-    assert.match(rows(92, 24), /\[Shared Ctrl\+Q\]/);
+    assert.match(rows(92, 24), /\[› Shared\]/);
+    assert.match(rows(92, 24), /Scope binding · Ctrl\+Q/);
     press('return'); press('m');
     press('?');
     const detail = rows(120, 25);
-    assert.match(detail, /Shared · Ctrl\+Q → M/);
-    assert.match(detail, /Terminal editor · F5/);
-    assert.match(detail, /In-session editor · Preset/);
+    assert.match(detail, /Shared · Shared binding Ctrl\+Q → Shared binding M/);
+    assert.match(detail, /Terminal · Editor override F5/);
+    assert.match(detail, /Client · Use preset/);
+    assert.doesNotMatch(detail, /Active → after saving/);
     back();
     filter('F5');
     assert.equal(panel.selected, 'save');
     press('right');
-    assert.match(rows(92, 24), /\[Terminal F5\]/);
+    assert.match(rows(92, 24), /\[› Terminal\]/);
+    assert.match(rows(92, 24), /Scope binding · F5/);
     press('right');
     assert.equal(panel.selected, null);
     filter('save');
-    assert.match(rows(), /Client Preset/);
+    assert.match(rows(92, 24), /Scope binding · Preset/);
     press('delete');
-    assert.match(rows(), /Client Inherit/);
+    assert.match(rows(92, 24), /Scope binding · Inherit/);
   });
 
   test(surface + ' reviews conflicts, moves to the other action, and restores the filter for a swap', () => {
@@ -163,7 +177,7 @@ for (const surface of ['terminal', 'native'] as const) {
     assert.match(rows(100, 30), /Configured components/);
     assert.match(rows(100, 30), /Open component catalog/);
     press('right');
-    assert.match(rows(100, 30), /In-session editor/);
+    assert.match(rows(100, 30), /Client · Ctrl\+A/);
     press('left'); press('return');
     assert.equal(panel.selected, 'add-item');
     assert.equal(panel.query, '');
@@ -175,6 +189,100 @@ for (const surface of ['terminal', 'native'] as const) {
     assert.deepEqual(panel.draft, { save: 'Ctrl+A', 'add-item': 'Ctrl+S' });
     press('tab');
     assert.equal(press('return'), 'save-shortcuts');
+  });
+
+  test(surface + ' keeps range positions fixed and describes the focused controls', () => {
+    const { editor, panel, press, filter, rows } = setup(surface, { save: 'Ctrl+Q' });
+    const scope = () => shortcutPanelView(editor, 'en', 120, 26).body.find(row => row.spans)!;
+    const positions = () => ['Shared', 'Terminal', 'Client'].map(label => scope().text.indexOf(label));
+    const first = positions();
+    assert.match(scope().text, /← → switch scope.*\? view details/);
+    assert.equal(scope().spans!.find(span => span.kind === 'focused')?.text, '[› Shared]');
+    press('right');
+    assert.equal(panel.selected, 'save');
+    assert.deepEqual(positions(), first);
+    const terminal = scope().spans!.find(span => span.kind === 'focused');
+    assert.equal(terminal?.text, '[› Terminal]');
+    press('return'); press('f5');
+    assert.deepEqual(scope().spans!.find(span => span.kind === 'focused'), terminal);
+    press('tab');
+    assert.equal(scope().spans!.some(span => span.kind === 'focused'), false);
+    assert.doesNotMatch(scope().text, /switch scope/);
+    assert.match(rows(120, 26), /choose action/);
+    press('tab');
+    filter('no such action');
+    assert.doesNotMatch(rows(), /\?/u);
+    assert.match(rows(), /←[^\n]*→/);
+  });
+
+  test(surface + ' keeps a review title and section position while scrolling and resizing', () => {
+    const { editor, panel, press, filter, back } = setup(surface, { 'close-picker': 'Ctrl+R' });
+    filter('redo');
+    press('?');
+    const view = (width: number, height: number) => shortcutPanelView(editor, 'en', width, height);
+    const compact = view(32, 12);
+    assert.equal(compact.body[0]!.text, 'Redo');
+    assert.ok(compact.body.some(row => row.text.includes('Page exceptions')));
+    assert.ok(compact.body.some(row => row.text.includes('Ctrl+T')));
+    assert.ok(compact.footer.some(row => row.text.includes('PgUp/PgDn')));
+    press('pagedown');
+    assert.ok(panel.review!.scroll > 0);
+    const anchor = panel.review!.anchor;
+    assert.ok(anchor);
+    assert.equal(view(32, 12).body[0]!.text, 'Redo');
+    view(42, 18);
+    assert.deepEqual(panel.review!.anchor, anchor);
+    assert.match(view(120, 30).body[0]!.text, /^Redo · Shared/);
+    press('end');
+    assert.ok(view(32, 12).body.some(row => row.text === 'ID · redo'));
+    press('home');
+    assert.equal(panel.review!.scroll, 0);
+    back();
+    assert.equal(panel.query, 'redo');
+    assert.equal(panel.selected, 'redo');
+    assert.deepEqual(panel.draft, editor.snapshot.bindings);
+  });
+
+  test(surface + ' pages in both directions without losing rows after a one-line scroll', () => {
+    for (const lang of ['en', 'zh-CN', 'de'] as const) {
+      const width = surface === 'terminal' ? 30 : 32;
+      const page = (scroll: number, movement?: string) =>
+        shortcutReviewPage({ index: 0, scroll }, 'shared', 'redo', {}, { 'close-picker': 'Ctrl+R' },
+          lang, width, 10, 32, movement);
+      const last = page(0, 'end').start;
+      assert.ok(last > 0);
+      for (let start = 0; start <= last; start++) {
+        if (start > 0) {
+          const up = page(start, 'pageup');
+          assert.ok(up.start < start && up.start + up.rows.length >= start, lang + ' up at ' + start);
+        }
+        if (start < last) {
+          const down = page(start, 'pagedown');
+          assert.ok(down.start > start && down.start <= start + page(start).rows.length, lang + ' down at ' + start);
+        }
+      }
+    }
+  });
+
+  test(surface + ' still offers a conflict review with no matching action', () => {
+    const { panel, press, filter, rows, back } = setup(surface);
+    press('left');
+    press('return'); press('a', { ctrl: true });
+    filter('no such action');
+    assert.equal(panel.selected, null);
+    assert.match(rows(100, 24), /\? view conflicts/);
+    press('?');
+    const conflict = rows(100, 24);
+    assert.match(conflict, /Conflicts 1\/1/);
+    assert.match(conflict, /Client · Ctrl\+A/);
+    assert.match(conflict, /Configured components/);
+    assert.doesNotMatch(conflict, /switch conflict/);
+    press('return');
+    assert.equal(panel.selected, 'add-item');
+    back();
+    assert.equal(panel.query, 'no such action');
+    assert.equal(panel.scope, 'native');
+    assert.equal(panel.selected, null);
   });
 }
 

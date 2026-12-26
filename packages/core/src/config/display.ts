@@ -4,18 +4,21 @@ import { validCostRateOptions } from '../editor/cost-rate.js';
 import { validEffortFallback } from '../editor/effort-fallback.js';
 import { validGroups } from '../editor/groups.js';
 import { validIndicatorOptions } from '../editor/indicators.js';
-import type { DisplayDraft, SubagentDraft, InstanceDraft, ItemOptionsDraft, Scope, MetricsDraft } from '../contracts/ui.js';
+import { isScopeLabelText, SCOPE_LABEL_TEXT_MAX_CODE_POINTS } from '../contracts/ui.js';
+import type { DisplayDraft, SubagentDraft, InstanceDraft, ItemOptionsDraft, Scope, MetricsDraft, ScopeLabelStyle } from '../contracts/ui.js';
 import { integer as jsonInteger, canonical, scalarCompare, isLosslessNumber, pythonFloat } from '../json.js';
 import { LANGUAGES, resolveLanguage } from '../i18n/registry.js';
-import { DEFAULT_DISPLAY, DEFAULT_SUBAGENTS, DEFAULT_ITEM, DEFAULT_FORMATTING, DEFAULT_POWERLINE } from './defaults.js';
+import { DEFAULT_DISPLAY, DEFAULT_SUBAGENTS, DEFAULT_ITEM, DEFAULT_FORMATTING, DEFAULT_POWERLINE, DEFAULT_SCOPE_LABEL_STYLE } from './defaults.js';
 import { BY_SCOPE, canonicalItem, conflicts } from './catalog.js';
 import { object, exact, fail, clone, choice, nullableInteger, ConfigError, isSchema } from './validation.js';
 export { isSchema } from './validation.js';
 import * as options from './formatting.js';
 import { reference, SOURCE_TYPES } from '../extensions/model.js';
 
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 export const LEGACY_DISPLAY_SCHEMA = 17;
+export const ICON_DISPLAY_SCHEMA = 18;
+export const SCOPE_LABEL_STYLE_SCHEMA = ICON_DISPLAY_SCHEMA + 1;
 const LEGACY_ICON_MODES: ReadonlySet<string> = new Set(['legacy', 'unicode', 'ascii', 'off']);
 export const CONFIG_FILENAME = 'claude-statusline.json';
 const v1 = ['schema_version', 'items', 'use_colors', 'palette', 'directory_style', 'separator_style'];
@@ -32,16 +35,35 @@ export function defaultDisplay(): DisplayDraft { return clone(DEFAULT_DISPLAY); 
 export function defaultSubagents(): SubagentDraft { return clone(DEFAULT_SUBAGENTS); }
 export function defaultItem(): ItemOptionsDraft { return clone(DEFAULT_ITEM); }
 
-function usesNewIconMode(display: DisplayDraft): boolean {
+export function usesNewIconMode(display: DisplayDraft): boolean {
   const isNewMode = (mode: string | undefined) => mode !== undefined && !LEGACY_ICON_MODES.has(mode);
   const hasOverride = (node: InstanceDraft) => isNewMode(node.options.formatting.icons);
   return isNewMode(display.formatting.icons) ||
     display.instances.some(hasOverride) || display.subagents.instances.some(hasOverride);
 }
 
-/** Keep files readable by older packages when every saved icon mode is supported. */
-export function storageDisplay(display: DisplayDraft): Omit<DisplayDraft, 'schema_version'> & { schema_version: 17 | 18 } {
-  return { ...display, schema_version: usesNewIconMode(display) ? SCHEMA_VERSION : LEGACY_DISPLAY_SCHEMA };
+type StoredDisplay = DisplayDraft | (Omit<DisplayDraft, 'schema_version' | 'scope_label_style'> & {
+  schema_version: typeof LEGACY_DISPLAY_SCHEMA | typeof ICON_DISPLAY_SCHEMA;
+});
+
+/** Write the oldest display schema that can represent every saved option. */
+export function storageDisplay(display: DisplayDraft): StoredDisplay {
+  const { scope_label_style: label, ...legacy } = display;
+  if (Object.values(label).some(value => value !== null)) return { ...display };
+  return { ...legacy, schema_version: usesNewIconMode(display) ? ICON_DISPLAY_SCHEMA : LEGACY_DISPLAY_SCHEMA };
+}
+
+function scopeLabelStyle(value: unknown): ScopeLabelStyle {
+  exact(value, ['text', 'foreground', 'background'], 'scope_label_style');
+  const { text, foreground, background } = value;
+  if (text !== null && !isScopeLabelText(text)) {
+    fail('errors.scope_label_style.text', { maximum: SCOPE_LABEL_TEXT_MAX_CODE_POINTS });
+  }
+  return {
+    text: text?.trim() ? text : null,
+    foreground: options.color(foreground),
+    background: options.color(background),
+  };
 }
 
 function repr(value: unknown): string {
@@ -149,6 +171,7 @@ function scalars(data: Record<string, unknown>, version: number): Omit<DisplayDr
     directory_style: choice(data.directory_style, ['full', 'home', 'project-relative', 'basename'] as const, 'directory_style'),
     separator_style: choice(data.separator_style, ['classic', 'compact', 'powerline'] as const, 'separator_style'),
     scope_labels: version === 1 ? 'when-subagents' as const : choice(data.scope_labels, ['off', 'when-subagents', 'always'] as const, 'scope_labels'),
+    scope_label_style: version >= SCOPE_LABEL_STYLE_SCHEMA ? scopeLabelStyle(data.scope_label_style) : clone(DEFAULT_SCOPE_LABEL_STYLE),
     statusline_language: version >= 6 ? choice(resolveLanguage(data.statusline_language) ?? data.statusline_language, LANGUAGES, 'statusline_language') : 'en' as const,
     theme: version >= 7 ? choice(data.theme, version >= 16 ? THEME_IDS : THEME_IDS.slice(0, 4), 'theme') : 'classic' as const,
     powerline_glyph: version >= 7 ? choice(data.powerline_glyph, ['ascii', 'powerline'] as const, 'powerline_glyph') : 'ascii' as const,
@@ -164,11 +187,17 @@ export function validateDisplay(value: unknown): DisplayDraft {
   catch { return fail('errors.display.schema_version_must_be_1_2_3', { SCHEMA_VERSION, version: repr(value.schema_version) }); }
   if (version > BigInt(SCHEMA_VERSION)) fail('errors.display.schema_version_is_newer_than_supported_version', { version, SCHEMA_VERSION });
   if (version < 1n) fail('errors.display.schema_version_must_be_1_2_3', { SCHEMA_VERSION, version: repr(value.schema_version) });
+  if (version < BigInt(SCOPE_LABEL_STYLE_SCHEMA) && Object.hasOwn(value, 'scope_label_style'))
+    fail('errors.scope_label_style.schema', { minimum: SCOPE_LABEL_STYLE_SCHEMA });
   if (version < 17n && (object(value.powerline) && Object.hasOwn(value.powerline, 'row_background_gradient') || [value.instances, object(value.subagents) ? value.subagents.instances : null].some(nodes => Array.isArray(nodes) && nodes.some(node => object(node) && object(node.options) && node.options.presentation === 'adaptive')))) fail('appearance.schema');
   if (version < 15n && object(value.layout) && Object.hasOwn(value.layout, 'alignments')) fail('alignment.schema');
   if (version < 14n && [value.instances, object(value.subagents) ? value.subagents.instances : null].some(nodes => Array.isArray(nodes) && nodes.some(node => object(node) && object(node.options) && ['foreground_gradient','background_gradient'].some(key => Object.hasOwn(node.options as object, key))))) fail('gradients.schema');
   if (version >= 8n) {
-    exact(value, version === 8n ? v8 : [...current, ...(version >= 12n ? ['groups'] : [])], 'display');
+    exact(value, version === 8n ? v8 : [
+      ...current,
+      ...(version >= 12n ? ['groups'] : []),
+      ...(version >= BigInt(SCOPE_LABEL_STYLE_SCHEMA) ? ['scope_label_style'] : []),
+    ], 'display');
     const nodes = validateInstances(value.instances, 'main');
     const layout = options.layout(value.layout, nodes.map(node => node.id));
     if (layout.mode === 'auto' && nodes.some(node => node.type_id === 'spacer')) fail('composition.errors.main_spacer');
@@ -217,7 +246,7 @@ function orderedDisplay(value: DisplayDraft, sourceSchema: number): DisplayDraft
   if (sourceSchema <= LEGACY_DISPLAY_SCHEMA && usesNewIconMode(value)) fail('icons.schema');
   return { schema_version: SCHEMA_VERSION, groups: value.groups, use_colors: value.use_colors, palette: value.palette,
     directory_style: value.directory_style, separator_style: value.separator_style,
-    scope_labels: value.scope_labels, statusline_language: value.statusline_language,
+    scope_labels: value.scope_labels, scope_label_style: value.scope_label_style, statusline_language: value.statusline_language,
     theme: value.theme, powerline_glyph: value.powerline_glyph, powerline: value.powerline, subagents: value.subagents,
     formatting: value.formatting, layout: value.layout, metrics: value.metrics, instances: value.instances };
 }

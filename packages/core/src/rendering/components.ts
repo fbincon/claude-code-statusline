@@ -15,7 +15,6 @@ export interface Cell<T = unknown> extends IconVariant {
     type?: string;
     spacer?: boolean;
     payload?: T;
-    sequence?: false;
     paint?: import('./gradients.js').Paint;
 }
 export function sameSemanticGroup(first?: string | null, second?: string | null): boolean {
@@ -43,7 +42,9 @@ export function literal(node: InstanceDraft, config: DisplayDraft, scope: Scope 
     }
     return text;
 }
-export function fitRow<T>(cells: readonly Cell<T>[], columns: number, config: DisplayDraft, join: (side: Cell<T>[]) => string, measure: (text: string) => number = layout.displayWidth, observe?: FitObserver, colors = powerline.cursor(), iconColumns = columns): string {
+export function fitRow<T>(cells: readonly Cell<T>[], columns: number, config: DisplayDraft, join: (side: Cell<T>[]) => string,
+    measure: (text: string) => number = layout.displayWidth, observe?: FitObserver, colors = powerline.cursor(), iconColumns = columns,
+    prefix?: powerline.Block, separator = ''): string {
     if (columns < 1)
         return '';
     const divider = cells.findIndex(cell => cell.spacer);
@@ -86,13 +87,16 @@ export function fitRow<T>(cells: readonly Cell<T>[], columns: number, config: Di
             : measure(join(a)) + measure(join(b)) + Number(needsSpacer);
     });
     const fittedLeft = selected.slice(0, left.length), fittedRight = selected.slice(left.length);
-    const a = isPowerline ? powerline.row(fittedLeft, config, decoration, colors, true) : join(fittedLeft);
+    const decorated = isPowerline && prefix && powerline.prefixFits(prefix, fittedLeft, Math.min(columns, iconColumns), config, decoration, fittedRight)
+        ? [prefix, ...fittedLeft] : fittedLeft;
+    let a = isPowerline ? powerline.row(decorated, config, decoration, colors, true) : join(fittedLeft);
     if (divider >= 0) colors.capture?.push({ boundary: true });
     if (isPowerline) powerline.advance(fittedLeft, colors);
     // A spacer divides one physical row; restarting happens once for the whole row.
     const rightConfig = config.powerline.color_mode === 'restart' ? { ...config, powerline: { ...config.powerline, color_mode: 'continuous' as const } } : config;
     const b = isPowerline ? powerline.row(fittedRight, rightConfig, decoration, colors, true) : join(fittedRight);
     if (isPowerline) { powerline.advance(fittedRight, colors); if (config.powerline.color_mode === 'restart') colors.index = 0; }
+    else a = layout.withRowPrefix(a, prefix?.text, separator, Math.min(columns, iconColumns), b);
     if (isPowerline && !a && !b) return '';
     const gap = divider < 0 ? 0 : Math.max(0, columns - measure(a) - measure(b)), reset = config.use_colors ? styles.RESET : '';
     return layout.ensureReset(a + (gap ? reset + ' '.repeat(gap) : '') + b, reset);

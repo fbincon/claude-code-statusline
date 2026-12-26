@@ -19,7 +19,7 @@ import { openEditorQuick, controlQuick, presetDraftResult, quickContext } from '
 import { inputKey, inputView, textInput, type TextInput } from '@fbincon/statusline-core/editor/text-input';
 import type { EditorLine } from '@fbincon/statusline-core/editor/hints';
 import { Editor, copyDraft, cycleEditorPage, type NumericField, type Page } from '@fbincon/statusline-core/editor/draft';
-import { formRows, setFormValue, adjustForm, type FormRow, type SettingRow } from '@fbincon/statusline-core/editor/forms';
+import { formRows, setFormValue, adjustForm, formInputBuffer, formInputLimit, type FormRow, type SettingRow } from '@fbincon/statusline-core/editor/forms';
 import { globalSettings, type GlobalSettingsRow } from '@fbincon/statusline-core/editor/settings';
 import { acceptImport, importReviewCapacity, navigateReview, reviewShortcutContext } from '@fbincon/statusline-core/editor/import-review';
 import { LANGUAGES, text, t, type Language, type LocalizedText } from '@fbincon/statusline-core/i18n/messages';
@@ -412,7 +412,7 @@ export class State {
                     }
                 } else {
                     const value = input.kind === 'search' ? e.listContext(this.scope).search : input.buffer;
-                    const limit = input.kind === 'path' ? 4096 : input.kind === 'numeric' ? 32 : 256;
+                    const limit = input.kind === 'path' ? 4096 : input.kind === 'numeric' ? 32 : input.kind === 'field' ? formInputLimit(input.key) : 256;
                     const result = inputKey(value, input.edit, event, limit);
                     input.edit = result.state;
                     if (result.error) this.notice(text('input.' + result.error, {limit}));
@@ -523,8 +523,10 @@ export class State {
                 e.guidanceScroll = 0;
             else if (row.key === 'import-file' || row.key === 'export-file')
                 this.input = { kind: 'path', key: row.key, buffer: e.transferPaths[row.key === 'import-file' ? 'import' : 'export'] };
-            else if (row.kind === 'integer' || row.kind === 'text')
-                this.input = { kind: 'field', key: row.key, buffer: row.value, original: row.value };
+            else if (row.kind === 'integer' || row.kind === 'text') {
+                const buffer = row.form ? formInputBuffer(row.form) : row.value;
+                this.input = { kind: 'field', key: row.key, buffer, original: buffer };
+            }
             else
                 return this.adjust(1);
             return null;

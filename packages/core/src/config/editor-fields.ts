@@ -33,6 +33,7 @@ export function editLayout(config: DisplayDraft, mode: string, rows?: string[][]
 }
 export function parseField(spec: EditorField, raw: unknown): unknown {
   if (spec.key === 'powerline.row_background_gradient') { try { return parseGradient(raw); } catch { fail('gradients.invalid'); } }
+  if (spec.key === 'scope_label_style.text') return raw;
   if (spec.key === 'statusline_language') raw = resolveLanguage(raw) ?? raw;
   if (spec.kind === 'boolean') {
     if (typeof raw === 'boolean') return raw;

@@ -19,7 +19,7 @@ import type { SampleRequest, View } from '../../lib/session.ts';
 import { preferenceForKey } from '../../lib/preferences.ts';
 import { draftContextLine, pendingCloseParts } from '../../lib/client/draft-context.ts';
 import { settingRows, shortcutContext } from '../../lib/client/settings.ts';
-import { settingNotice } from '../../lib/editor/settings.ts';
+import { compactScopeLabelField, settingNotice } from '../../lib/editor/settings.ts';
 import { catalogEmptyLine, formWindow, pageWindow, searchMatchSummary } from '../../lib/editor/navigation.ts';
 import { clip, column, displayWidth, contentColumns, editorBodySizeLines, headerColumns, MIN_COLUMNS, MIN_ROWS } from '../layout.ts';
 import { editorLayout } from './help.ts';
@@ -110,14 +110,18 @@ export function draw(
     (e.baseline.configuration ? ' · ' + targetLabel(e, language) : '');
   if (e.shortcuts.panel) {
     const shortcuts = shortcutPanelView(e.shortcuts, language, columns, rows);
-    const toolbarStyle = {
-      button: { ...styles.accent, bold: true }, focused: { ...styles.selected, bold: true }, key: styles.key, hint: styles.muted,
+    const shortcutStyle = {
+      button: { ...styles.accent, bold: true }, focused: { ...styles.selected, bold: true },
+      key: styles.key, hint: styles.muted, text: styles.text,
     };
-    const content = shortcuts.toolbar.map(row => spanLine(ui, row.map(({ text, kind }) => ({
-      text, style: toolbarStyle[kind],
-    })), shortcuts.innerWidth));
-    const drawRow = (row: typeof shortcuts.body[number]) => line(row, row.kind === 'group' ? { ...styles.accent, bold: true }
-      : row.kind === 'columns' ? { ...styles.muted, bold: true } : rowStyle(row.selected === true, row.kind !== 'detail'), shortcuts.innerWidth);
+    const shortcutSpans = (values: NonNullable<typeof shortcuts.body[number]['spans']>) => spanLine(ui, values.map(({ text, kind }) => ({
+      text, style: shortcutStyle[kind],
+    })), shortcuts.innerWidth);
+    const content = shortcuts.toolbar.map(shortcutSpans);
+    const drawRow = (row: typeof shortcuts.body[number]) => row.spans ? shortcutSpans(row.spans)
+      : line(row, row.kind === 'group' || row.kind === 'review-title' || row.kind === 'review-section' ? { ...styles.accent, bold: true }
+        : row.kind === 'columns' ? { ...styles.muted, bold: true }
+        : rowStyle(row.selected === true, row.kind !== 'detail' && row.kind !== 'review-note'), shortcuts.innerWidth);
     content.push(...shortcuts.body.map(drawRow));
     if (shortcuts.bottom.length) {
       const gap = shortcuts.bottomOffset - content.length;
@@ -322,7 +326,8 @@ export function draw(
         continue;
       }
       const field = row.key === 'quick-setup' && displayWidth(row.label) >= labelWidth ? tr('quick.title')
-        : compactLayoutField(e, row.key, language, labelWidth - 1) ?? row.label;
+        : compactLayoutField(e, row.key, language, labelWidth - 1)
+          ?? compactScopeLabelField(row.key, row.label, language, labelWidth - 1);
       const label = `${e.setting === row.key ? '›' : ' '} ${column(field + ':', labelWidth)}`;
       const valueWidth = Math.max(1, inner - displayWidth(label + ' '));
       const valueSpans = editing ? inputSpans(inputDisplay(valueWidth), valueWidth)

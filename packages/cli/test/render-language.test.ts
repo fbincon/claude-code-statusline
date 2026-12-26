@@ -154,22 +154,49 @@ test('tests.rendering.test_statusline_preview.PreviewContentTests.test_colors_pa
 });
 test('tests.rendering.test_statusline_preview.PreviewContentTests.test_preview_never_calls_live_or_persistent_sources', () => {
     const fail = () => assert.fail('live or persistent source');
-    assert.ok(previewRows(config([...BY_SCOPE.main.keys()].filter(id => !['text', 'spacer'].includes(id))), 80, { ...env, now: fail, git: fail, usage: fail, live: fail, branchDiff: fail, hostname: fail, task: fail, activePoint: fail, hadSubagents: fail }, '/test/home').length);
+    assert.ok(previewRows(config([...BY_SCOPE.main.keys()].filter(id => !['text', 'spacer'].includes(id))), 80, { ...env, now: fail, git: fail, usage: fail, live: fail, branchDiff: fail, hostname: fail, task: fail, activePoint: fail, hasActiveSubagents: fail }, '/test/home').length);
 });
 test('tests.rendering.test_statusline_scope.ScopeLabelTests.test_off_always_and_conditional_modes', () => {
     const data = { session_id: 'session', prompt_id: 'prompt', model: { id: 'claude-opus' } };
     for (const mode of ['off', 'always', 'when-subagents'] as const)
-        assert.equal(rendered(data, config(['model-with-effort'], { scope_labels: mode }), { hadSubagents: () => true }), (mode === 'off' ? '' : 'Main/Session | ') + 'claude-opus');
-    assert.equal(rendered(data, config(['model-with-effort'], { scope_labels: 'when-subagents' }), { hadSubagents: () => false }), 'claude-opus');
+        assert.equal(rendered(data, config(['model-with-effort'], { scope_labels: mode }), { hasActiveSubagents: () => true }), (mode === 'off' ? '' : 'Main/Session | ') + 'claude-opus');
+    assert.equal(rendered(data, config(['model-with-effort'], { scope_labels: 'when-subagents' }), { hasActiveSubagents: () => false }), 'claude-opus');
 });
 test('tests.rendering.test_statusline_scope.ScopeLabelTests.test_no_subagent_output_remains_byte_compatible', () => {
     const data = { model: { id: 'claude-opus' } };
     assert.deepEqual(configuredRows(data, config(['model-with-effort'], { scope_labels: 'when-subagents' }), 200, env), configuredRows(data, config(['model-with-effort']), 200, env));
 });
+// Keep the historical TS-03 case ID. Completed history now deliberately loses the label.
 test('tests.rendering.test_statusline_scope.ScopeLabelTests.test_completed_agent_history_keeps_label_and_empty_main_stays_empty', () => {
-    const sources = { hadSubagents: () => true }, data = { model: { id: 'claude-opus' } };
-    assert.equal(rendered(data, config(['model-with-effort'], { scope_labels: 'when-subagents' }), sources), 'Main/Session | claude-opus');
-    assert.equal(rendered(data, config([], { scope_labels: 'when-subagents' }), sources), '');
+    const data = { model: { id: 'claude-opus' } };
+    const cfg = config(['model-with-effort'], { scope_labels: 'when-subagents' });
+    for (const active of [false, null])
+        assert.equal(rendered(data, cfg, { hasActiveSubagents: () => active }), 'claude-opus');
+    assert.equal(rendered(data, config([], { scope_labels: 'when-subagents' }), { hasActiveSubagents: () => true }), '');
+});
+test('only an explicit zero limit on managed rows suppresses an active conditional label', () => {
+    const cfg = config(['model'], { scope_labels: 'when-subagents' });
+    cfg.subagents.row_limit = 0;
+    const value = (managesAgentRows: boolean) => rendered({model:{id:'sonnet'}}, cfg,
+        { hasActiveSubagents: () => true, managesAgentRows });
+    assert.equal(value(true), 'sonnet');
+    assert.equal(value(false), 'Main/Session | sonnet');
+    cfg.subagents.enabled = false;
+    assert.equal(value(true), 'Main/Session | sonnet');
+    cfg.subagents.enabled = true;
+    cfg.scope_labels = 'always';
+    assert.equal(value(true), 'Main/Session | sonnet');
+});
+test('preview labels and active counts use the same sample tasks', () => {
+    const cfg = config(['active-agents'], { scope_labels: 'when-subagents' });
+    const never = () => assert.fail('A sample consulted the live session');
+    for (const [scenario, count] of [['normal', 1], ['few-agents', 1], ['many-agents', 12],
+        ['no-agents', 0], ['zero', 0], ['completed-agents', 0]] as const) {
+        const row = previewRows(cfg, 100, { ...env, hasActiveSubagents: never, live: never }, '/test', 0, scenario);
+        assert.deepEqual(row, [(count ? 'Main/Session | ' : '') + 'Agents ' + count], scenario);
+    }
+    cfg.subagents.row_limit = 0;
+    assert.deepEqual(previewRows(cfg, 100, env, '/test'), ['Agents 1']);
 });
 test('tests.rendering.test_statusline_scope.ScopeLabelTests.test_preview_simulates_a_prompt_with_subagents', () => {
     assert.ok(previewRows(config(['model-with-effort'], { scope_labels: 'when-subagents' }), 200, env, '/test/home')[0]!.startsWith('Main/Session | '));

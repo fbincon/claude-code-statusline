@@ -19,6 +19,8 @@ import { ConfigurationService } from '../src/config/service.js';
 import { ConfigurationProtocol } from '../src/ui/protocol.js';
 import { diagnosisAdapter } from '../src/diagnostics/service.js';
 import { diagnosticText } from '../src/diagnostics/command.js';
+import { hook } from '../src/runtime/hook.js';
+import { render } from '../src/rendering/main.js';
 import { main } from '../src/main.js';
 import { SourceService } from '../src/sources/service.js';
 import { newInstance } from '@fbincon/statusline-core/editor/instances';
@@ -27,6 +29,53 @@ import { setField } from '@fbincon/statusline-core/config/editor-fields';
 const draft = (items: string[]): Draft => ({ display: config(items), host: { ...DEFAULT_HOST, padding: 0 } });
 const output = (r: ReturnType<Awaited<ReturnType<typeof diagnosisAdapter>>>) => r.output.map(row => row.spans.map(s => s.text).join('')).join('\n');
 const fail = () => assert.fail('Diagnosis attempted a side effect or host process');
+
+test('main diagnostics and live rendering use session activity, not completed prompt history', async t => {
+    const f = setup(t), current = draft(['model']);
+    current.display.scope_labels = 'when-subagents';
+    writeFileSync(f.displayPath, pythonJson(current.display));
+    const { context } = runtimeSetup(t);
+    let time = 1000;
+    const runtime = { ...context, configDir: f.root, nowMs: () => time,
+        sample: () => ({ wall_ns: BigInt(time) * 1000000n, boot_ns: BigInt(time) * 1000000n, boot_id: 'demo' }) };
+    const input = { session_id: 's', prompt_id: 'current', model: { id: 'sonnet' } };
+    const payload = { draft: current, scope: 'main', width: 80, input };
+    const inspect = await diagnosisAdapter(f.service, { runtime });
+    const step = async (event: string, extra: Record<string, unknown> = {}) => {
+        time += 100;
+        await hook(() => JSON.stringify({ session_id: 's', prompt_id: 'original', hook_event_name: event, ...extra }), runtime);
+    };
+    const check = async (condition: 'active' | 'inactive' | 'unknown') => {
+        const expected = condition === 'active' ? 'Main/Session | sonnet' : 'sonnet';
+        const observed = await render(() => JSON.stringify(input), { configDir: f.root, runtime }, false, '80');
+        assert.equal(observed, expected + '\n');
+        const before = allFiles(runtime.runtimeRoot);
+        const result = inspect(payload);
+        assert.equal(result.scope_label_condition, condition);
+        assert.equal(output(result), expected);
+        assert.deepEqual(allFiles(runtime.runtimeRoot), before);
+        assert(diagnosticText(result, 'en').includes(translate('diagnose.scope.' + condition, 'en')));
+        const response = { exitCode: 0, stdout: JSON.stringify({ protocol_version: PROTOCOL_VERSION, result }), stderr: '' };
+        assert.equal(parseResponse('diagnose', response).scope_label_condition, condition);
+    };
+    await step('UserPromptSubmit', { prompt: 'begin' });
+    await check('unknown');
+    await step('SubagentStart', { agent_id: 'a' });
+    await step('SubagentStart', { agent_id: 'b' });
+    await check('active');
+    await step('SubagentStop', { agent_id: 'a' });
+    await step('UserPromptSubmit', { prompt_id: input.prompt_id, prompt: 'continue' });
+    await check('active');
+    assert.equal(inspect({ ...payload, observed_at: new Date(1000).toISOString() }).scope_label_condition, 'unknown');
+    const isolated = await diagnosisAdapter(f.service, { runtime, files: { read: fail } });
+    const offline = isolated({ ...payload, include_local: false });
+    assert.equal(offline.scope_label_condition, 'unknown');
+    assert.equal(output(offline), 'sonnet');
+    await step('SubagentStop', { agent_id: 'b', background_tasks: [{ type: 'subagent', id: 'b', status: 'running' }] });
+    await check('inactive');
+    current.display.scope_labels = 'off';
+    assert.equal(isolated(payload).scope_label_condition, undefined);
+});
 
 test('adaptive item width limits retain semantic fitting evidence in diagnosis and sample explanations', async t => {
     const f = setup(t), adapter = await diagnosisAdapter(f.service, { files: { read: fail } });

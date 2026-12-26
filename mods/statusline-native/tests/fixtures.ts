@@ -35,7 +35,7 @@ export function component(type_id: string, enabled = true): import('../lib/gener
 
 export const BASE: Draft = {
   display: {
-    schema_version: 18, groups: [],
+    schema_version: 19, groups: [],
     theme: "classic",
     powerline_glyph: "ascii",
     powerline: { padding: "both", separator: "arrow", start_cap: false, end_cap: true, color_mode: "semantic" },
@@ -47,6 +47,7 @@ export const BASE: Draft = {
     directory_style: 'full',
     separator_style: 'classic',
     scope_labels: 'when-subagents',
+    scope_label_style: { text: null, foreground: null, background: null },
     subagents: { groups: [], enabled: true, instances: [component('status-elapsed'),component('name')], visibility: 'all', hide_completed: false, row_limit: null, task_max_width: null },
     formatting: JSON.parse(JSON.stringify(FORMAT_DEFAULTS)),
     layout: { mode: 'auto', rows: [] },

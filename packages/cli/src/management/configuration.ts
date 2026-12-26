@@ -4,7 +4,8 @@ import { CONFIG_FORMATS, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL, typ
 import { PackageError } from '@fbincon/statusline-core/management/package';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { integer } from '@fbincon/statusline-core/json';
-import { LEGACY_DISPLAY_SCHEMA, SCHEMA_VERSION, validateDisplay } from '@fbincon/statusline-core/config/display';
+import { ICON_DISPLAY_SCHEMA, LEGACY_DISPLAY_SCHEMA, SCOPE_LABEL_STYLE_SCHEMA, usesNewIconMode, validateDisplay } from '@fbincon/statusline-core/config/display';
+import type { DisplayDraft } from '@fbincon/statusline-core/contracts/ui';
 import { validateProfiles } from '@fbincon/statusline-core/config/profiles';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { registry } from '@fbincon/statusline-core/extensions/model';
@@ -89,12 +90,18 @@ export function assertReviewedShortcuts(directory: string, expected: ConfigHashe
 export function configurationCompatibility(bytes: ConfigBytes, target: PackageCompatibility): string[] {
     return reviewConfiguration(bytes, target).conflicts;
 }
-export function reviewConfiguration(bytes: ConfigBytes, target: PackageCompatibility): { conflicts: string[]; iconSchema: boolean; shortcutSchema: boolean } {
+export function reviewConfiguration(bytes: ConfigBytes, target: PackageCompatibility): {
+    conflicts: string[];
+    iconSchema: boolean;
+    scopeLabelSchema: boolean;
+    shortcutSchema: boolean;
+} {
     const reasons: string[] = [];
-    let iconSchema = false;
-    const incompatibleDisplay = (version: number) => {
+    let iconSchema = false, scopeLabelSchema = false;
+    const incompatibleDisplay = (version: number, display: DisplayDraft) => {
         const [minimum, maximum] = target.read.display;
-        if (version === SCHEMA_VERSION && maximum === LEGACY_DISPLAY_SCHEMA) iconSchema = true;
+        if (maximum === LEGACY_DISPLAY_SCHEMA && (version === ICON_DISPLAY_SCHEMA || usesNewIconMode(display))) iconSchema = true;
+        if (version === SCOPE_LABEL_STYLE_SCHEMA && maximum < SCOPE_LABEL_STYLE_SCHEMA) scopeLabelSchema = true;
         return version < minimum || version > maximum;
     };
     for (const [name, format] of Object.entries(CONFIG_FORMATS)) {
@@ -108,16 +115,16 @@ export function reviewConfiguration(bytes: ConfigBytes, target: PackageCompatibi
             const version = Number(integer(format === 'profiles' || format === 'sources' ? value.version : value.schema_version));
             const [minimum, maximum] = target.read[format];
             if (format === 'display') {
-                validateDisplay(value);
-                if (incompatibleDisplay(version)) throw new Error();
+                if (incompatibleDisplay(version, validateDisplay(value))) throw new Error();
             } else if (version < minimum || version > maximum) throw new Error();
             if (format === 'profiles') {
-                validateProfiles(value);
-                for (const profile of value.profiles) {
-                    const schema = Number(integer(profile.display.schema_version));
-                    if (incompatibleDisplay(schema))
-                        throw new Error();
+                const collection = validateProfiles(value);
+                let incompatible = false;
+                for (const [index, profile] of collection.profiles.entries()) {
+                    const schema = Number(integer(value.profiles[index].display.schema_version));
+                    if (incompatibleDisplay(schema, profile.display)) incompatible = true;
                 }
+                if (incompatible) throw new Error();
             }
             if (format === 'sources')
                 registry(value);
@@ -136,7 +143,7 @@ export function reviewConfiguration(bytes: ConfigBytes, target: PackageCompatibi
     }
     const shortcutSchema = shortcutCompatibilityConflict(bytes[EDITOR_SHORTCUTS_FILENAME], target.editor_protocol);
     if (shortcutSchema) reasons.push(EDITOR_SHORTCUTS_FILENAME);
-    return { conflicts: reasons, iconSchema, shortcutSchema };
+    return { conflicts: reasons, iconSchema, scopeLabelSchema, shortcutSchema };
 }
 function shortcutCompatibilityConflict(raw: Buffer | null | undefined, editorProtocol: number): boolean {
     if (!raw || raw.length > EDITOR_SHORTCUTS_MAX_BYTES || editorProtocol >= SCOPED_SHORTCUTS_PROTOCOL) return false;

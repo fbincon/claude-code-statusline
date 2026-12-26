@@ -13,8 +13,8 @@ test('legacy Traditional preferences and display schemas normalize without rewri
   const ui = jsonBytes({ schema_version: 1, ui_language: 'zh-Hant' }); writeFileSync(preferences, ui);
   assert.equal(readPreferences(f.root).ui_language, 'zh-TW'); assert.equal(readPreferences(f.root).warning, null);
   assert.deepEqual(readFileSync(preferences), ui);
-  for (const schema of [6, 7, 8]) {
-    const display = schema === 8 ? defaultDisplay() : legacy(schema);
+  for (const schema of [6, 7, 8, 18]) {
+    const display = legacy(schema);
     const raw = jsonBytes({ ...display, statusline_language: 'zh-Hant' }); writeFileSync(f.displayPath, raw);
     assert.equal(f.display().statusline_language, 'zh-TW');
     assert.equal(f.service.read().display.statusline_language, 'zh-TW');

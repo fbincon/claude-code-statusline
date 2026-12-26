@@ -1,4 +1,4 @@
-import type { DisplayDraft, SubagentDraft, ItemOptionsDraft, FormattingDraft, InstanceDraft } from '../contracts/ui.js';
+import type { DisplayDraft, SubagentDraft, ItemOptionsDraft, FormattingDraft, InstanceDraft, ScopeLabelStyle } from '../contracts/ui.js';
 import { ITEM_DEFAULTS, FORMAT_DEFAULTS } from './generated-constants.js';
 import { defaultItems } from './catalog.js';
 
@@ -14,9 +14,11 @@ export const DEFAULT_SUBAGENTS: SubagentDraft = {
 export const DEFAULT_POWERLINE: DisplayDraft['powerline'] = {
   padding: 'both', separator: 'arrow', start_cap: false, end_cap: true, color_mode: 'semantic',
 };
+export const DEFAULT_SCOPE_LABEL_STYLE: ScopeLabelStyle = { text: null, foreground: null, background: null };
 export const DEFAULT_DISPLAY: DisplayDraft = {
-  schema_version: 18, groups: [], use_colors: true, palette: 'default', directory_style: 'full', separator_style: 'classic',
-  scope_labels: 'when-subagents', statusline_language: 'en', theme: 'classic', powerline_glyph: 'ascii', powerline: DEFAULT_POWERLINE,
+  schema_version: 19, groups: [], use_colors: true, palette: 'default', directory_style: 'full', separator_style: 'classic',
+  scope_labels: 'when-subagents', scope_label_style: DEFAULT_SCOPE_LABEL_STYLE,
+  statusline_language: 'en', theme: 'classic', powerline_glyph: 'ascii', powerline: DEFAULT_POWERLINE,
   subagents: DEFAULT_SUBAGENTS, formatting: DEFAULT_FORMATTING,
   layout: { mode: 'auto', rows: [] }, metrics: { branch_diff_base_ref: null },
   instances: defaultItems('main').map(instance),

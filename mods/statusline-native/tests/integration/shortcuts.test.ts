@@ -205,7 +205,8 @@ test('scoped shortcuts preserve a shared key and review a conflict through a fil
     await keys(ui, back);
     expect(await screen()).toContain('Filter save display');
     await keys(ui, 'return', 'z', 'right', 'return', 'delete', 'right', 'backspace');
-    expect(await screen()).toContain('[Client Preset]');
+    expect(await screen()).toContain('[› Client]');
+    expect(await screen()).toContain('Scope binding · Preset');
     expect(await screen()).toContain('Delete inherit');
     expect(await screen()).toContain('Backspace preset');
     await keys(ui, 'tab', 'return');
@@ -222,6 +223,37 @@ test('scoped shortcuts preserve a shared key and review a conflict through a fil
     await keys(ui, back, '1');
     expect(await screen()).toContain('Z save');
     expect(fixture.calls.filter(call => call.operation === 'apply')).toHaveLength(0);
+  } finally {
+    await ui.unmount();
+  }
+});
+
+test('shortcut details retain their title, scoped binding and read-only navigation in the Client', { timeoutMs: 20000 }, async ($, on) => {
+  const fixture = setup(on);
+  await $.session.start(START);
+  await $.command.run(RUN);
+  const ui = await $.ui.mount(PANE);
+  const screen = async () => (await visibleText(ui)).replace(/ +/gu, ' ');
+  const back = { key: 'g', ctrl: true } as const;
+  try {
+    await keys(ui, '4');
+    await selectSetting(ui, 'keyboard-shortcuts');
+    await keys(ui, 'return', 'right');
+    expect(await screen()).toContain('[› Terminal]');
+    expect(await screen()).toContain('switch scope');
+    await keys(ui, 'return', 'j', '?');
+    expect(await screen()).toContain('Effective keys by page');
+    expect(await screen()).toContain('Ctrl+S → J');
+    expect(await screen()).toContain('Binding sources');
+    await ui.redraw({ ...PANE.props, bodyColumns: 32, scroll: { offset: 0, bodyRows: 12 } });
+    expect(await screen()).toContain('Save display');
+    expect(await screen()).toContain('PgUp/PgDn');
+    await keys(ui, 'pagedown', 'end');
+    expect(await screen()).toContain('Save display');
+    await keys(ui, back);
+    expect(await screen()).toContain('[› Terminal]');
+    expect(fixture.calls.filter(call => call.operation === 'set_editor_shortcuts' || call.operation === 'apply')).toHaveLength(0);
+    expect(fixture.store.shortcuts.bindings).toEqual({});
   } finally {
     await ui.unmount();
   }

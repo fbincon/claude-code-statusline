@@ -17,13 +17,15 @@ test('display migration evidence derives both schema versions from the candidate
     const path = 'packages/core/src/config/display.ts';
     const entries = (text: string) => new Map([[path, Buffer.from(text)]]);
     const historical = 'export const SCHEMA_VERSION = 16;\n';
-    const current = 'export const SCHEMA_VERSION = 18;\nexport const LEGACY_DISPLAY_SCHEMA = 17;\n';
+    const icons = 'export const SCHEMA_VERSION = 18;\nexport const LEGACY_DISPLAY_SCHEMA = 17;\n';
+    const current = 'export const SCHEMA_VERSION = 19;\nexport const ICON_DISPLAY_SCHEMA = 18;\nexport const LEGACY_DISPLAY_SCHEMA = 17;\n';
     assert.deepEqual(sourceDisplaySchemas(entries(historical)), { schema: 16, migrationSchema: 16 });
-    assert.deepEqual(sourceDisplaySchemas(entries(current)), { schema: 18, migrationSchema: 17 });
+    assert.deepEqual(sourceDisplaySchemas(entries(icons)), { schema: 18, migrationSchema: 17 });
+    assert.deepEqual(sourceDisplaySchemas(entries(current)), { schema: 19, migrationSchema: 17 });
     for (const source of [
         current + 'export const SCHEMA_VERSION: number = 19;\n',
         current + 'export const LEGACY_DISPLAY_SCHEMA = 16;\n',
-        current.replace(' = 17;', ' = 18;'),
+        current.replace(' = 17;', ' = 19;'),
         current.replace(' = 17;', ' = SCHEMA_VERSION - 1;'),
         historical + 'export { LEGACY_DISPLAY_SCHEMA } from "./defaults.js";\n',
     ]) {

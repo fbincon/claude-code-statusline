@@ -145,10 +145,20 @@ export async function scopedShortcutJourney(j: EditorJourney, terminal: Terminal
         await openShortcuts(peer);
         await peer.key(right, 'choose the terminal-only scope');
         const scope = tr(peer, 'shortcuts.terminal-short');
-        await peer.until(screen => screen.includes('[' + scope + ' ' + tr(peer, 'colors.inherit') + ']'),
+        const binding = (value: string) => tr(peer, 'shortcuts.scope-binding', { binding: value });
+        await peer.until(screen => screen.includes('[› ' + scope + ']') && screen.includes(binding(tr(peer, 'colors.inherit'))),
             'the terminal scope inherits the shared key');
         await recordKey(peer, 'save', f5, 'F5');
-        await peer.until(screen => screen.includes('[' + scope + ' F5]'), 'F5 is staged for the terminal only');
+        await peer.until(screen => screen.includes('[› ' + scope + ']') && screen.includes(binding('F5')),
+            'F5 is staged for the terminal only');
+        await peer.key('?', 'view effective keys before and after saving');
+        await peer.until(screen => screen.includes(tr(peer, 'shortcuts.review-page-bindings')) &&
+            screen.includes('Z → F5') && screen.includes(tr(peer, 'shortcuts.review-binding-sources')),
+        'the shortcut review distinguishes effective keys and where the binding comes from');
+        expectFile(j, shared);
+        await peer.key(back, 'return to the same scope and selection');
+        await peer.until(screen => screen.includes('[› ' + scope + ']') && isActiveRow(screen, action(peer, 'save'), 'Z'),
+            'the terminal scope and saved key survive the read-only review');
         await filter(peer, 'preview-scenario');
         await recordKey(peer, 'preview-scenario', remove, 'Delete');
         expectFile(j, shared);

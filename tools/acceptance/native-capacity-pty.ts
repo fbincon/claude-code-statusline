@@ -17,7 +17,7 @@ import { nativeCapacityData } from '../generation/native-capacity.js';
 import { openPty } from '../migration/ts-04/test/pty.js';
 import { Capture, cellColors, cellColumn, showsInputCaret, type Cell } from '../migration/ts-04/capture.js';
 import { EDITOR_SHORTCUTS_FILENAME, type Draft } from '@fbincon/statusline-core/contracts/ui';
-import { CONFIG_FILENAME, SCHEMA_VERSION, storageDisplay } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, ICON_DISPLAY_SCHEMA, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { diagnosisJourney, prepareDiagnosisJourney } from './editor-usability/diagnosis.js';
@@ -33,6 +33,7 @@ import { taskDetailsJourney } from './editor-usability/tasks.js';
 import { itemIdentitiesJourney, prepareItemIdentities } from './editor-usability/item-identities.js';
 import { openPresetSettings, preparePresetTarget, presetJourney } from './editor-usability/presets.js';
 import { iconPresetsJourney } from './editor-usability/icon-presets.js';
+import { prepareScopeLabelStyle, scopeLabelStyleJourney } from './editor-usability/scope-label-style.js';
 import { narrowShortcutConflictJourney, scopedShortcutJourney, shortcutModifierJourney } from './editor-usability/shortcut-journeys.js';
 
 const shortcutCases: readonly { name: string; action: string; external?: boolean; language?: Language }[] = [
@@ -52,7 +53,7 @@ const { values } = parseArgs({ options: {
 if (!values.artifact || !values.commit || !values.output) throw new Error('Require --artifact TGZ --commit SHA --output NEW_DIRECTORY [--claude EXECUTABLE] [--component-picker | --header-controls | --editor-shortcuts | --version-installation | --item-details | --editor-usability SUITE] [--only-case NAME]');
 const usability = values['editor-usability'];
 const navigationLatency = usability === 'navigation-latency';
-const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities', 'presets', 'icon-presets', 'navigation-latency'];
+const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities', 'presets', 'icon-presets', 'scope-label-style', 'navigation-latency'];
 assert(usability === undefined || ['sources', 'workflow', 'diagnosis', ...installedSuites].includes(usability), 'Unknown editor usability suite: ' + usability);
 const probeInstalled = !!usability && installedSuites.includes(usability);
 const focused = [values['component-picker'], values['header-controls'], values['editor-shortcuts'],
@@ -272,6 +273,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const itemIdentities = action === 'usability-item-identities';
     const presets = action === 'usability-presets';
     const iconPresets = action === 'usability-icon-presets';
+    const scopeLabelStyle = action === 'usability-scope-label-style';
     const readback = saveReadbackScenarios.find(scenario => action === 'usability-save-readback-' + scenario);
     const shortcutAudit = action === 'shortcut-modifiers' || action === 'shortcut-scopes' || action === 'shortcut-conflict';
     const audit = sourceJourney || workflow || diagnosis || probeInstalled || shortcutAudit;
@@ -280,6 +282,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     if (diagnosis) prepareDiagnosisJourney(draft, project);
     if (sourceFeedback) prepareSourceFeedback(draft, project, action.endsWith('-existing'), cli, config);
     if (itemIdentities) prepareItemIdentities(draft, project, config, language);
+    if (scopeLabelStyle) prepareScopeLabelStyle(draft, language);
     if (itemDetails) {
         const item = draft.display.instances[0]!;
         assert.equal(item.type_id, 'model-with-effort');
@@ -291,7 +294,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     if (presets || iconPresets) draft.display.statusline_language = language;
     if (iconPresets) {
         const installedDisplay = JSON.parse(fs.readFileSync(join(config, CONFIG_FILENAME), 'utf8'));
-        assert.equal(installedDisplay.schema_version, SCHEMA_VERSION);
+        assert.equal(installedDisplay.schema_version, ICON_DISPLAY_SCHEMA);
         assert.equal(installedDisplay.formatting.icons, 'featured');
         draft.display.formatting.icons = installedDisplay.formatting.icons;
         draft.display.instances = draft.display.instances.filter(node => node.id === 'model-with-effort');
@@ -347,7 +350,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const hostLog = join(directory, 'host.log'), environment = { ...env, CLAUDE_CONFIG_DIR: config, COLORTERM: 'truecolor',
         ...(audit ? { STATUSLINE_EDITOR_USABILITY: '1' } : {}),
         ...(presets ? { STATUSLINE_EDITOR_PROBE_PRESETS: '1' } : {}),
-        ...(navigationLatency || iconPresets ? { STATUSLINE_EDITOR_PROBE_PREVIEWS: '1' } : {}),
+        ...(navigationLatency || iconPresets || scopeLabelStyle ? { STATUSLINE_EDITOR_PROBE_PREVIEWS: '1' } : {}),
         ...(probeInstalled ? { STATUSLINE_EDITOR_PROBE_ENTRY: installed.entry, STATUSLINE_EDITOR_PROBE_BIN: publicBin,
             NODE_OPTIONS: '--import=' + pathToFileURL(probe).href } : {}) };
     const nativeTask = action === 'native-task' || !external && taskDetails;
@@ -531,6 +534,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await presetJourney(journey, initialColumns, initialRows);
         } else if (iconPresets) {
             await iconPresetsJourney(journey);
+        } else if (scopeLabelStyle) {
+            await scopeLabelStyleJourney(journey);
         } else if (header) {
             const retry = '[ ' + t('native.hooks.register.retry', language) + ' ]';
             const close = '[ ' + t('native.hooks.register.close', language) + ' ]';
@@ -1574,7 +1579,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             assert.equal(applyRequests(), 0, 'Discarding the catalog draft requested a configuration save');
             assert.deepEqual(pickerPreferences(), beforePicker, 'Discarding catalog edits changed persisted bytes or modes');
         }
-        if (action !== 'save' && action !== 'editor-shortcuts' && action !== 'shortcut-modifiers' && !pickerSave && !sourceJourney && !workflow && !readback && !profileTargets && !sourceFeedback && !itemIdentities && !presets && !iconPresets) {
+        if (action !== 'save' && action !== 'editor-shortcuts' && action !== 'shortcut-modifiers' && !pickerSave && !sourceJourney && !workflow && !readback && !profileTargets && !sourceFeedback && !itemIdentities && !presets && !iconPresets && !scopeLabelStyle) {
             assert.deepEqual(fs.readFileSync(displayPath), before, 'Cancelled journey changed display configuration');
             if (pickerDiscard || header || action === 'shortcut-preset' || itemDetails) assert.equal(fs.statSync(displayPath).mode, beforeMode, 'Cancelled journey changed display file mode');
         }

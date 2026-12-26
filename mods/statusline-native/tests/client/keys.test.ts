@@ -5,6 +5,7 @@ import { handleKey } from '../../lib/client/keys.ts';
 import { editorLayout } from '../../ui/client/help.ts';
 import { formWindow, pageWindow } from '../../lib/editor/navigation.ts';
 import { settingRows } from '../../lib/client/settings.ts';
+import { colorDraft } from '../../lib/editor/color-manager.ts';
 import { BASE, component, description, readResult } from '../fixtures.ts';
 
 function view(draft = BASE): View {
@@ -12,6 +13,57 @@ function view(draft = BASE): View {
     preferences: [], preferencesError: '', error: '', previewError: '', previewBusy: false,
     message: '', busy: '', uncertain: false };
 }
+
+test('Native Settings edit and restore the main session label through the shared draft', () => {
+  const state = view(), editor = state.editor!;
+  const key = (value: string, ctrl = false) => handleKey(state, { key: value, ctrl }, 80, 24);
+  const type = (value: string) => handleKey(state, { key: value, text: true }, 80, 24);
+  key('4');
+  editor.setting = 'field:scope_label_style.text';
+  key('e', true);
+  expect(editor.detail).toBeNull();
+  key('return');
+  expect(state.input).toEqual({ kind: 'field', key: editor.setting, buffer: '', original: '' });
+  type('🦊'.repeat(65));
+  expect(state.localized?.message?.key).toBe('input.limit');
+  type('会话 🦊');
+  key('return');
+  expect(editor.draft.display.scope_label_style.text).toBe('会话 🦊');
+  expect(editor.history.undo).toHaveLength(1);
+  key('return');
+  key('u', true);
+  key('return');
+  expect(editor.draft.display.scope_label_style.text).toBeNull();
+  key('/', true);
+  expect(editor.draft.display.scope_label_style.text).toBe('会话 🦊');
+  key('r', true);
+  expect(editor.draft.display.scope_label_style.text).toBeNull();
+
+  for (const field of ['foreground', 'background'] as const) {
+    editor.setting = 'field:scope_label_style.' + field;
+    const original = editor.history.undo.length;
+    key('return');
+    expect(editor.colors?.kind).toBe('solid');
+    key('down');
+    key('return');
+    expect(colorDraft(editor).display.scope_label_style[field]).toBe('default');
+    expect(editor.draft.display.scope_label_style[field]).toBeNull();
+    key('g', true);
+    expect(editor.colors).toBeNull();
+    expect(editor.history.undo).toHaveLength(original);
+
+    key('return');
+    key('down');
+    key('down');
+    key('return');
+    key('s', true);
+    expect(editor.draft.display.scope_label_style[field]).toBe('ansi:0');
+    expect(editor.history.undo).toHaveLength(original + 1);
+    expect(editor.baseline.draft.display.scope_label_style[field]).toBeNull();
+    expect(editor.setting).toBe('field:scope_label_style.' + field);
+  }
+  expect(key('s')).toBe('save');
+});
 
 test('native undo alternative and redo retain text-input and pending-save boundaries', () => {
   const state=view(),e=state.editor!,count=e.draft.display.instances.length;

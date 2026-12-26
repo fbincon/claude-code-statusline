@@ -34,8 +34,13 @@ export const selected = (value: {
     }[];
 }) => value.instances.filter(n => n.enabled).map(n => n.id);
 export function legacy(version: number): any {
-    if (version >= 12) return { ...defaultDisplay(), schema_version: version };
-    if (version >= 9) { const { groups, subagents, ...display } = defaultDisplay(); const { groups: agentGroups, ...legacyAgents } = subagents; return { ...display, subagents: legacyAgents, schema_version: version }; }
+    if (version >= 9) {
+        const { scope_label_style: _scopeLabelStyle, ...baseline } = defaultDisplay();
+        if (version >= 12) return { ...baseline, schema_version: version };
+        const { groups, subagents, ...display } = baseline;
+        const { groups: agentGroups, ...legacyAgents } = subagents;
+        return { ...display, subagents: legacyAgents, schema_version: version };
+    }
     const corpus = JSON.parse(readFileSync(join(repo, 'tests/fixtures/migration/ts-01/cases.json'), 'utf8'));
     return JSON.parse(corpus.cases.find((row: any) => row.id === `display-v${version}-read`).files['config/claude-statusline.json']);
 }

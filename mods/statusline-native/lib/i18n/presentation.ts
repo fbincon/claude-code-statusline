@@ -32,7 +32,7 @@ export function preferenceLabel(preference: View['preferences'][number], languag
 }
 
 export { fieldMessage } from '../editor/forms.ts';
-import { fieldMessage, iconModeLabel, itemDecorationValue } from '../editor/forms.ts';
+import { fieldMessage, iconModeLabel, itemDecorationValue, scopeLabelStyleValue } from '../editor/forms.ts';
 import { settingGroupKey } from '../editor/settings.ts';
 import { hintLine } from '../editor/hints.ts';
 
@@ -50,6 +50,7 @@ export function settingPresentation(view: View, rows: SettingRow[]): SettingRow[
     let label = row.labelKey ? text(row.labelKey) : fieldMessage(row, view);
     let group = t(settingGroupKey(row.group), language, {}, row.group);
     let value = ('valueRaw' in row ? itemDecorationValue(row.key, row.valueRaw, language) : undefined) ?? row.value;
+    const labelStyle = scopeLabelStyleValue(row.form, language);
     let valueHint = row.valueHint;
     let host: SettingRow['host'];
     if (row.key.startsWith('host-')) {
@@ -88,6 +89,7 @@ export function settingPresentation(view: View, rows: SettingRow[]): SettingRow[
       valueHint = hintLine('native.actions.item-guidance', language, { enter: 'Enter' });
       value = valueHint.text;
     } else if (row.key === 'import-file' || row.key === 'export-file') value = t('native.actions.' + row.key, language);
+    else if (labelStyle !== undefined) value = labelStyle;
     else if (row.form?.valueRaw === null) value = t('values.inherit', language);
     else if (row.labelKey && !row.key.endsWith('base_ref')) value = t('values.' + value, language, {}, value);
     else if (!row.key.endsWith(':label') && !row.key.endsWith(':icon') && !row.key.endsWith(':text') && !row.key.endsWith('base_ref')) value = valueLabel(value, language);

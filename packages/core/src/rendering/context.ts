@@ -42,7 +42,9 @@ export interface RenderEnvironment {
     usage(data: unknown): UsageObservation | null;
     task(data: unknown, usage: UsageObservation): TaskObservation;
     activePoint(data: unknown): Data;
-    hadSubagents(data: unknown): boolean;
+    /** Session activity is independent of the current prompt's live counter. */
+    hasActiveSubagents(data: unknown): boolean | null;
+    managesAgentRows?: boolean;
     live(data: unknown, nowMs: number): Data;
     agentEndings(session: string): Readonly<Record<string, AgentEndEvidence>>;
 }

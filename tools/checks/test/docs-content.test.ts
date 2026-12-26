@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contentDocuments, contentErrors, example, sourceExample } from '../docs-content.js';
 import { ITEMS, NODE_TYPES } from '@fbincon/statusline-core/config/catalog';
-import { SCHEMA_VERSION, defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
+import { ICON_DISPLAY_SCHEMA, SCHEMA_VERSION, SCOPE_LABEL_STYLE_SCHEMA, defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, OPERATIONS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { shortcutSchema } from '@fbincon/statusline-core/editor/shortcut-map';
 import { PACKAGE_COMPATIBILITY, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL } from '@fbincon/statusline-core/management/compatibility';
@@ -144,7 +144,7 @@ test('documentation checks reject changed counts, missing IDs/languages/presets 
         assert(contentErrors(missing).some(error => error.includes('Missing metric ID git-ahead-behind')));
     }
 });
-test('icon documentation examples distinguish the editor protocol, read range and written display schemas', () => {
+test('display documentation distinguishes the editor protocol, read range and written display schemas', () => {
     const legacy = storageDisplay(defaultDisplay()).schema_version;
     const checkPage = (path: string, edited: string, error?: string) => {
         const changed = new Map(pages).set(path, edited);
@@ -161,11 +161,24 @@ test('icon documentation examples distinguish the editor protocol, read range an
         const raw = example(reference, 'display-config', 'json');
         const featured = JSON.parse(raw);
         assert.equal(featured.formatting.icons, 'featured');
+        assert.equal(featured.schema_version, ICON_DISPLAY_SCHEMA);
         const compatible = { ...featured, formatting: { ...featured.formatting, icons: 'legacy' } };
         const replaceExample = (value: unknown) => reference.replace(/\r\n/gu, '\n').replace(raw, JSON.stringify(value, null, 2));
         checkPage(cli, replaceExample({ ...featured, schema_version: legacy }), 'icons.schema');
         checkPage(cli, replaceExample({ ...compatible, schema_version: legacy }));
-        checkPage(cli, replaceExample({ ...compatible, schema_version: SCHEMA_VERSION }), 'Example must use the storage schema required by its icon modes');
+        checkPage(cli, replaceExample({ ...compatible, schema_version: ICON_DISPLAY_SCHEMA }), 'Example must use the storage schema required by its display settings');
+        const styleRaw = example(reference, 'scope-label-style-config', 'json');
+        const styled = JSON.parse(styleRaw);
+        assert.equal(styled.schema_version, SCOPE_LABEL_STYLE_SCHEMA);
+        const replaceStyle = (value: unknown) => reference.replace(/\r\n/gu, '\n').replace(styleRaw, JSON.stringify(value, null, 2));
+        const restored = { ...styled, scope_label_style: { text: null, foreground: null, background: null } };
+        checkPage(cli, replaceStyle(restored), 'Example must use the storage schema required by its display settings');
+        const staleRange = suffix ? '读取 1–' + (SCHEMA_VERSION - 1) + ' 时保留文件原样。'
+            : 'Reads schemas 1–' + (SCHEMA_VERSION - 1) + ' without rewriting.';
+        const rightRange = suffix ? '读取 1–' + SCHEMA_VERSION + ' 时保留文件原样。'
+            : 'Reads schemas 1–' + SCHEMA_VERSION + ' without rewriting.';
+        assert(reference.includes(rightRange));
+        checkPage(cli, reference.replace(rightRange, staleRange), 'Display configuration read range differs from core');
 
         const contracts = `docs/development/contracts${suffix}.md`, body = pages.get(contracts)!;
         const request = example(body, 'editor-read', 'json');
