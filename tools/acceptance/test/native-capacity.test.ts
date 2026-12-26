@@ -10,6 +10,37 @@ import { sha256 } from '../../build/files.js';
 import { repoRoot } from '../../migration/ts-03/common.js';
 import { nativeCapacity, nativeCapacitySourceInventory, NATIVE_CAPACITY_TEST_FILES, NATIVE_CAPACITY_TIMEOUT_MS, NATIVE_CAPACITY_TOTAL_CASES } from '../native-capacity.js';
 import { officialTestInventory, verifyOfficialTestBatches } from '../official-tests.js';
+import { checkTaskHostCallbacks, waitForWindowsTaskRead } from '../editor-usability/tasks.js';
+import type { EditorRequest } from '../editor-usability/transport.js';
+
+test('a late Native reply cannot conceal a host input or button timeout', () => {
+    for (const hook of ['ui.input', 'ui.press']) {
+        const log = '[ERROR] statusline-native: ' + hook + ' hook skipped: threw ui.press: statusline-native did not answer within 10000ms\r\n';
+        assert.throws(() => checkTaskHostCallbacks(log + 'Completed'), /missed the host deadline \(10000 ms\)/u);
+    }
+    checkTaskHostCallbacks('[ERROR] ui.press other: other did not answer within 10000ms');
+    checkTaskHostCallbacks('statusline-native did not answer within 10000ms');
+});
+
+test('the ConPTY manual-read barrier requires new successful preferences and task results', async () => {
+    const rows: EditorRequest[] = ['read_ui_preferences', 'task_details'].map(operation =>
+        ({ operation, phase: 'complete', status: 0 }));
+    const observed: string[] = [];
+    await waitForWindowsTaskRead({
+        requests: () => rows,
+        async until(ready, label, timeout) {
+            const operation = observed.length === 0 ? 'read_ui_preferences' : 'task_details';
+            observed.push(label);
+            assert.equal(timeout, 30_000);
+            assert.equal(ready('old data'), false);
+            rows.push({ operation, phase: 'request' }, { operation, phase: 'complete', status: 1 });
+            assert.equal(ready('old data'), false);
+            rows.push({ operation, phase: 'complete', status: 0 });
+            assert.equal(ready(''), true);
+        },
+    }, 'refresh', rows.length);
+    assert.deepEqual(observed, ['refresh preferences', 'refresh backend']);
+});
 
 function fixture(t: test.TestContext) {
     const root = fs.mkdtempSync(join(tmpdir(), 'capacity-batches-')), destination = join(root, 'capacity source 中文'), logs = join(root, 'retained-logs');

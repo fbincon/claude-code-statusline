@@ -32,7 +32,7 @@ import { dropApplyReplyFile, verifyInitialFocus, workflowJourney } from './edito
 import { prepareProfileTargets, profileTargetsJourney } from './editor-usability/profile-targets.js';
 import { prepareSaveReadback, saveReadbackJourney, saveReadbackScenarios } from './editor-usability/save-readback.js';
 import { prepareSourceFeedback, sourceFeedbackJourney } from './editor-usability/source-feedback.js';
-import { taskDetailsJourney } from './editor-usability/tasks.js';
+import { checkTaskHostCallbacks, taskDetailsJourney } from './editor-usability/tasks.js';
 import { itemIdentitiesJourney, prepareItemIdentities } from './editor-usability/item-identities.js';
 import { openPresetSettings, preparePresetTarget, presetJourney } from './editor-usability/presets.js';
 import { iconPresetsJourney } from './editor-usability/icon-presets.js';
@@ -479,7 +479,10 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         if (!accepted && !external && text.includes('ANTHROPIC_API_KEY')) { p.send('\x1b[A\r'); accepted = true; }
         if (fs.existsSync(hostLog)) {
             const log = fs.readFileSync(hostLog, 'utf8');
-            if (windows) observedModelCalls = Math.max(observedModelCalls, countModelCalls(log));
+            if (windows) {
+                observedModelCalls = Math.max(observedModelCalls, countModelCalls(log));
+                checkTaskHostCallbacks(log);
+            }
             assert(!failures.test(log), 'Host refused a presentation');
             if (audit || nativeTask || pickerSave || pickerDiscard || action === 'editor-shortcuts')
                 assert(!/\[API REQUEST\]/u.test(log), 'The UI journey submitted a model request');
@@ -1745,6 +1748,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             const count = countModelCalls(log);
             assert(count >= observedModelCalls, 'Host debug log lost previously observed model requests');
             observedModelCalls = count;
+            retain('host_callback', () => checkTaskHostCallbacks(log));
             assert(terminal && !evidenceErrors.terminal_cleanup, 'Host debug log could not be finalized after the ConPTY cleanup failure');
             return count;
         }) : fs.existsSync(hostLog) ? countModelCalls(fs.readFileSync(hostLog, 'utf8')) : 0;

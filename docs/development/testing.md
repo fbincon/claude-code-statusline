@@ -121,6 +121,8 @@ node dist/typescript/tools/acceptance/native-capacity-pty.js --artifact "$CANDID
 
 Keep the raw terminal capture and original report with the source commit, candidate and host digests. Check that the report records zero model calls and that the ConPTY process group and output pipe were cleaned up. This is automated terminal evidence for the selected case. Record physical and operator acceptance separately.
 
+The Windows task check waits separately for successful preference and report reads using each backend process's 30-second budget. It then checks the completed redraw, including the end of the loading state. A Native callback timeout in the Claude debug log fails the journey even if the data arrives later. Keep the original failure and its terminal capture for comparison.
+
 ### Terminal, physical and paid acceptance
 
 - Run `acceptance:terminal` for explicitly selected interactive scenarios with isolated settings and a source-bound report. Record the operator's observations separately from automated PTY checks. [Terminal runner](../../tools/acceptance/terminal.ts)

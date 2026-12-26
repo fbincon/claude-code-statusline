@@ -18,6 +18,7 @@ import { requestBackend, noArgumentCommandText } from './host.ts';
 /** The host owns task reads and timers. Only the fitted projection goes to the Client. */
 const TASK_COMMAND = 'statusline-task', TASK_PANE = 'statusline-task-details';
 const TASK_ACTIVE_REFRESH_MS = 2_500;
+const TASK_ACTION_READ_WAIT_MS = 4_000;
 const TASK_MIN_COLUMNS = 28, TASK_MIN_ROWS = 4;
 
 function callBackend<O extends 'read_ui_preferences' | 'task_details'>(
@@ -285,8 +286,6 @@ async function refreshTaskDetails($: EngineInterface, options: PluginOptions, st
     return;
   }
   state.reading = request;
-  stopTaskTimer(state);
-  state.refreshSoon = false;
   const refreshGeneration = state.refreshGeneration;
   const current = () => currentTaskRead(state, request) &&
     (!automatic || refreshGeneration === state.refreshGeneration && canFollowTask(state));
@@ -299,11 +298,13 @@ async function refreshTaskDetails($: EngineInterface, options: PluginOptions, st
     if (presence === 'unknown') failed = true;
     return presence === 'shown';
   };
-  if (!automatic) {
-    state.busy = true;
-    $.ui.invalidate('ui.render');
-  }
   try {
+    stopTaskTimer(state);
+    state.refreshSoon = false;
+    if (!automatic) {
+      state.busy = true;
+      $.ui.invalidate('ui.render');
+    }
     if (automatic) {
       if (!await isShown()) return;
     } else {
@@ -365,6 +366,27 @@ async function refreshTaskDetails($: EngineInterface, options: PluginOptions, st
     if (queued && currentTaskRead(state, queued)) await refreshTaskDetails($, options, state, queued.reason);
     else followTask($, options, state);
   }
+}
+
+async function readTaskFromAction($: EngineInterface, options: PluginOptions, state: TaskPaneState,
+  fromClient: boolean): Promise<void> {
+  const logFailure = (failure: unknown) => {
+    try { $.ui.log(renderMessage(failureMessage(failure), state.language), { to: 'debug' }); }
+    catch { /* The original event or pane may already have retired. */ }
+  };
+  const read = refreshTaskDetails($, options, state).catch(logFailure);
+  if (fromClient) return;
+
+  // A manual action can require separate preference and report processes.
+  // Complete the host event before its deadline, keeping the same read in
+  // flight and allowing its ordinary generation checks and redraw to finish.
+  let release!: () => void;
+  const deadline = new Promise<void>(resolve => { release = resolve; });
+  try {
+    const timer = $.clock.after(TASK_ACTION_READ_WAIT_MS, release);
+    try { await Promise.race([read, deadline]); }
+    finally { timer.cancel(); }
+  } catch (failure) { logFailure(failure); }
 }
 
 function taskPaneNotice(state: TaskPaneState, form = false): string {
@@ -469,7 +491,7 @@ async function handleTaskKey($: EngineInterface, options: PluginOptions, state: 
   if (state.input && changed) hideTaskProjection(state);
   if (wasPaused !== state.paused) suspendTaskRefresh(state);
   $.ui.invalidate('ui.render');
-  const read = action === 'read' ? refreshTaskDetails($, options, state) : null;
+  const read = action === 'read' ? readTaskFromAction($, options, state, fromClient) : null;
   // Client focus and the pane's keyboard ring are separate. Reopen the same
   // pane to request the ring for a field, respecting refusals over chat text.
   if (changed && state.fromClient) {

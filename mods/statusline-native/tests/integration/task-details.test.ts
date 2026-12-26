@@ -240,6 +240,99 @@ test('automatic task reads retain the last report and back off on failure from b
     await ui.unmount();
 });
 
+test('a slow manual refresh releases the host action and coalesces repeated requests', async ($, on) => {
+    const fixture = setup(on, undefined, { mockClock: true });
+    const clock = mock.clock(on);
+    let slow = false;
+    fixture.behavior.process = async (request, next) => {
+        if (request.operation === 'read_ui_preferences' && slow) await clock.sleep(7_000);
+        if (request.operation !== 'task_details') return next();
+        if (slow) await clock.sleep(7_000);
+        return { value: reply({ ...activeReport, progress: { completed: slow ? 2 : 1, total: 5 } }) };
+    };
+    await $.session.start(START);
+    await $.command.run(TASK_RUN);
+    const ui = await $.ui.mount(languagePane);
+    await ui.press({ key: 'task-pause' });
+    const client = await taskClient(ui);
+    const preferences = () => fixture.calls.filter(call => call.operation === 'read_ui_preferences').length;
+    const initialPreferences = preferences();
+    const loading = contains(t('profiles.loading', 'en'));
+    slow = true;
+    let accepted = false;
+    const refreshing = ui.press({ key: 'task-refresh' }).then(() => { accepted = true; });
+    await clock.settle();
+    expect(accepted).toBe(false);
+    expect(preferences()).toBe(initialPreferences + 1);
+    expect(taskReads(fixture)).toHaveLength(1);
+
+    await clock.advance(5_000);
+    expect(accepted).toBe(true);
+    await refreshing;
+    expect(await ui.find({ type: 'Text', text: loading })).toBeDefined();
+    await ui.press({ key: 'task-refresh' });
+    expect(preferences()).toBe(initialPreferences + 1);
+    expect(taskReads(fixture)).toHaveLength(1);
+
+    await clock.advance(2_000);
+    expect(taskReads(fixture)).toHaveLength(2);
+    await ui.press({ key: 'task-refresh' });
+    expect(taskReads(fixture)).toHaveLength(2);
+    await clock.advance(7_000);
+    expect(await ui.find({ in: client, type: 'Text', text: checklist('2/5') })).toBeDefined();
+    expect(await ui.find({ type: 'Text', text: loading })).toBeUndefined();
+    expect(await ui.find({ type: 'Text', text: /Paused/u })).toBeDefined();
+    await ui.press({ key: 'task-close' });
+    await ui.unmount();
+});
+
+test('a slow identity submission leaves the pane closable and its late read cannot repaint a reopened pane', async ($, on) => {
+    const fixture = setup(on, undefined, { mockClock: true });
+    const clock = mock.clock(on);
+    let reopening = false;
+    fixture.behavior.process = async (request, next) => {
+        if (request.operation !== 'task_details') return next();
+        const slow = request.payload.session_id === 'slow-session';
+        if (slow) await clock.sleep(14_000);
+        else if (reopening) await clock.sleep(1_000);
+        return { value: reply({ ...activeReport, session_id: request.payload.session_id,
+            prompt_id: request.payload.prompt_id ?? activeReport.prompt_id,
+            progress: { completed: slow ? 5 : 1, total: 5 } }) };
+    };
+    await $.session.start(START);
+    await $.command.run(TASK_RUN);
+    const ui = await $.ui.mount(languagePane);
+    await ui.press({ key: 'task-pause' });
+    await ui.press({ key: 'task-identity' });
+    await ui.input({ key: await taskField(ui, 'session'), kind: 'change', text: 'slow-session' });
+    let accepted = false;
+    const submitted = ui.input({ key: await taskField(ui, 'prompt'), text: 'slow-prompt' }).then(() => { accepted = true; });
+    await clock.settle();
+    expect(accepted).toBe(false);
+    expect(taskReads(fixture)).toHaveLength(2);
+    expect(taskReads(fixture).at(-1)!.payload).toEqual({ session_id: 'slow-session', prompt_id: 'slow-prompt' });
+
+    await clock.advance(5_000);
+    expect(accepted).toBe(true);
+    await submitted;
+    await ui.press({ key: 'task-close' });
+    await ui.unmount();
+    reopening = true;
+    await $.command.run(TASK_RUN);
+    const reopened = await $.ui.mount(languagePane);
+    const client = await taskClient(reopened);
+    expect(taskReads(fixture)).toHaveLength(2);
+    await clock.advance(9_000);
+    expect(taskReads(fixture)).toHaveLength(3);
+    expect(taskReads(fixture).at(-1)!.payload.session_id).toBe('session-test');
+    expect(await reopened.find({ in: client, type: 'Text', text: checklist('5/5') })).toBeUndefined();
+    expect(await reopened.find({ type: 'Text', text: /slow-prompt/u })).toBeUndefined();
+    await clock.advance(1_000);
+    expect(await reopened.find({ in: client, type: 'Text', text: checklist('1/5') })).toBeDefined();
+    await reopened.press({ key: 'task-close' });
+    await reopened.unmount();
+});
+
 test('switching the task during a slow automatic read queues one current read and discards the old result', async ($, on) => {
     const fixture = setup(on, undefined, { mockClock: true });
     const clock = mock.clock(on);

@@ -18,6 +18,8 @@ The external editor checks a running task or job every 2 seconds. It checks an i
 
 Each editor observes its currently visible progress page and pauses automatic reads during input or confirmation. Native task refresh can continue when the pane remains visible and Claude has keyboard focus. The existing focus stays in place during automatic reads. A manual task refresh can wait for a read already in flight. Opening the task viewer or requesting an immediate refresh reloads the interface preferences. A temporary pause belongs to the current page. [Refresh controls](../EDITORS.md#follow-task-and-job-progress)
 
+The Native task toolbar and identity form wait up to four seconds for a manual read. A slower read continues after control returns to the host. The pane keeps its loading indicator and coalesces duplicate refresh requests. A late result can update only the same pane and task selection. Closing or reopening the pane invalidates that result.
+
 ## Review and failure behavior
 
 The package overview, details, channel choices and confirmation pages share Core rows and key handling. A page records its originating row ID, wrapped-line position and scroll when it opens a child. Both editors restore that position on return and keep history and cleanup pagination independent. Both editors follow review and execution by the existing IDs on the overview or progress pages while the corresponding controls are visible.

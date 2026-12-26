@@ -123,6 +123,8 @@ node dist/typescript/tools/acceptance/native-capacity-pty.js --artifact "$CANDID
 
 保留原始终端捕获、原始报告、源码提交、候选包和宿主摘要。核对报告中的模型调用次数为零，并确认 ConPTY 进程组和输出管道已清理。该结果是所选用例的自动化终端证据。实机和人工验收结果单独记录。
 
+Windows 任务检查分别等待界面偏好和任务报告读取成功，沿用每次后端调用的 30 秒限额。随后验证重绘完成、加载提示消失。即使数据稍后到达，只要 Claude 调试日志出现 Native 回调超时，此次旅程就会判为失败。保留原始失败回执和终端捕获以供对照。
+
 ### 终端、实机及付费验收
 
 - 使用 `acceptance:terminal` 运行明确选定的交互场景，使用隔离设置并生成绑定源码的报告。将操作者的观察与自动 PTY 检查分别记录。[终端执行器](../../tools/acceptance/terminal.ts)

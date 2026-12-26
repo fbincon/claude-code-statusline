@@ -2,7 +2,7 @@
 
 **English** | [简体中文](windows-native-tasks-pty.zh-CN.md)
 
-This 2026-12-27 testing change adds Windows x64 coverage for the installed Native task viewer. The scope is validation tooling. This delivery creates no version, tag, Release or npm publication.
+This 2026-12-27 change adds Windows x64 coverage for the installed Native task viewer and keeps slow manual reads from blocking its host actions. This delivery creates no version, tag, Release or npm publication.
 
 ## Changes
 
@@ -10,6 +10,8 @@ This 2026-12-27 testing change adds Windows x64 coverage for the installed Nativ
 | --- | --- |
 | [Installed task viewer](../../testing.md#installed-native-task-journey-on-windows) | The compiled acceptance collector runs the English `native-en-tasks` case with the candidate installed in an isolated prefix and the fixed Claude executable started in ConPTY. The case exercises the existing task viewer assertions. |
 | Terminal and cleanup | The Windows driver collects terminal output and verifies that the managed process group has emptied and the output pipe has closed. |
+| [Manual refresh](../../task-version-review.md) | After four seconds the action returns control to the host while the existing read continues. The tests cover duplicate requests and closing and reopening a pane during a slow read. |
+| Screen capture | The parser applies erase-character controls to incremental redraws, including cells in wide graphemes. A host callback timeout fails the journey even when the subsequent report is correct. |
 | Windows setup preview | The installed console test explicitly selects the scheme browser, waits for its preview and confirms the theme control is visible before cancelling. A saved display can make Keep the initial choice. |
 | Git Bash | The Windows shell checks recognize custom Git installations on `PATH` and preserve the explicit `TS04_GIT_BASH` override. |
 | Windows filesystem fixtures | Locking and publication reject a real NTFS junction. The test checks the exact refusal, directory entries, target bytes and modes. It also exercises file symlinks on POSIX and on Windows accounts permitted to create them. |
@@ -30,6 +32,8 @@ This 2026-12-27 testing change adds Windows x64 coverage for the installed Nativ
 | Documentation | The local `docs:check` run checked 8,101 links and reported no errors. |
 | Cross-platform checks | The first hosted diagnostic found a Windows ARM setup navigation failure and a macOS path alias mismatch. The local Windows suite found the long directory assertion. The PR tracks reruns on the corrected commit. |
 | Local account permissions | The Windows check on `8e543e4e` encountered `EPERM` creating a file symlink. The junction case runs on every Windows account. The diagnostic reports a denied file symlink explicitly. No changes to machine policy are needed. |
+| Slow host | Two isolated task runs on `8e543e4e` missed a host callback deadline. In one, the preference and task processes took about 15 seconds together. The host stopped waiting for the button at ten seconds. The PR records retesting of the revised action and collector. |
+| Focused regressions | The fixed Claude Code 2.1.358 host passed all 33 Native task tests, including the slow refresh and reopen cases. Node 22.0.0 and 24.21.0 each passed the 25 focused platform and terminal cases on the local Windows account. File symlink creation was denied and the real directory junction was exercised. |
 | Terminal timing | A macOS PTY read ended before the shortcut footer. The interruption test now waits for the notice and Ctrl+K on the same redraw. A Node 22.0.0 run on Windows x64 reproduced the ARM runner's stall after the third observation test. The overflow test uses the actual Escape timer and keeps its five-second deadline. |
 | Follow-up on `9007b19b` | Three ConPTY checks, including handle cleanup on failed startup, passed. Git Bash discovery passed the 15 environment and 9 shell cases without an override. The installed 79-step journey passed with zero model calls. An external cancellation stopped the driver, its ConPTY client and its descendant. |
 | Windows shell diagnostic | The setup journey reached all 15 environment checks on `ff010eaf`. The local Git Bash launch failed at the default path. With an explicit Git Bash path, all 15 environment and 9 shell cases passed. This was a filtered check. |
