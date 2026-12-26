@@ -109,7 +109,7 @@ test('Native picker and arrow keys keep the break before Git through undo, redo 
   current.draft.display.layout = { mode: 'explicit', rows: [['model'], ['git', 'tokens']] };
   const e = new Editor(description(), current);
   const view = { editor: e, input: null, preferences: [], busy: '', uncertain: false, message: '', error: '', preview: null } as unknown as View;
-  const key = (name: string, ctrl = false) => handleKey(view, { key: name, ctrl }, 100, 30);
+  const key = (name: string, ctrl?: true) => handleKey(view, ctrl ? { key: name, ctrl } : { key: name }, 100, 30);
   key('a');
   expect(e.adding).toBe(true);
   e.selectItem('main', 'hostname');
