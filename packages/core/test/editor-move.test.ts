@@ -7,6 +7,7 @@ import type { DescribeResult, Draft, GroupDraft, InstanceDraft, ReadResult, Scop
 import { isDraft } from '../src/editor/backend.js';
 import { changesKey } from '../src/editor/change-review.js';
 import { copyDraft, Editor } from '../src/editor/draft.js';
+import { openGroups, groupsKey } from '../src/editor/group-manager.js';
 import { groupScope } from '../src/editor/groups.js';
 
 const members = ['context-tokens', 'dot', 'context-used'];
@@ -97,27 +98,30 @@ test('selecting any group member moves the whole group and retains the selected 
 
 test('adjacent groups of different sizes swap without losing their members or settings', () => {
   const first = ['session-cost', 'worktree'];
-  for (const rows of [[mainOrder], [first, [...members, 'tokens', 'model']]]) {
+  for (const rows of [[['model', ...first, ...members, 'tokens']], [['model', ...first], [...members, 'tokens']]]) {
     const opening = fixture(rows);
     opening.display.groups.push({ ...group('other', first), link_visibility: false });
     const e = editor(opening);
     e.selectItem('main', 'worktree');
     assert(e.move('main', 1));
-    assertOrder(e, 'main', [...members, ...first, 'tokens', 'model']);
-    assert.deepEqual(e.draft.display.layout.rows, rows.length === 1 ? [[...members, ...first, 'tokens', 'model']] : [members, [...first, 'tokens', 'model']]);
+    assertOrder(e, 'main', ['model', ...members, ...first, 'tokens']);
+    const expected = rows.length === 1
+      ? [['model', ...members, ...first, 'tokens']]
+      : [['model'], [...members, ...first, 'tokens']];
+    assert.deepEqual(e.draft.display.layout.rows, expected);
     assert.equal(e.selected.main, 'worktree');
     assert(e.move('main', -1));
     assert.deepEqual(e.draft, opening);
   }
 });
 
-test('crossing an explicit row boundary swaps units between rows as one undoable step', () => {
+test('moving across a row boundary retains the group at the start of its row as one undoable step', () => {
   const opening = fixture([['session-cost', 'worktree'], [...members, 'tokens'], ['model']]);
   const e = editor(opening);
   e.selectItem('main', 'worktree');
   assert(e.move('main', 1));
   assertOrder(e, 'main', ['session-cost', ...members, 'worktree', 'tokens', 'model']);
-  assert.deepEqual(e.draft.display.layout.rows, [['session-cost', ...members], ['worktree', 'tokens'], ['model']]);
+  assert.deepEqual(e.draft.display.layout.rows, [['session-cost'], [...members, 'worktree', 'tokens'], ['model']]);
   const moved = copyDraft(e.draft);
   assert.equal(e.history.undo.length, 1);
   assert(e.undo());
@@ -127,6 +131,66 @@ test('crossing an explicit row boundary swaps units between rows as one undoable
   assert.equal(e.selected.main, 'worktree');
   assert(e.move('main', -1));
   assert.deepEqual(e.draft, opening);
+});
+
+test('a row start moved to the first position leaves no empty row and undo restores the boundary', () => {
+  const opening = fixture([['worktree'], [...members, 'tokens'], ['model']]);
+  const e = editor(opening);
+  e.selectItem('main', 'worktree');
+  assert(e.move('main', 1));
+  assertOrder(e, 'main', [...members, 'worktree', 'tokens', 'model']);
+  assert.deepEqual(e.draft.display.layout.rows, [[...members, 'worktree', 'tokens'], ['model']]);
+  assert(e.move('main', -1));
+  assertOrder(e, 'main', ['worktree', ...members, 'tokens', 'model']);
+  assert.deepEqual(e.draft.display.layout.rows, [['worktree', ...members, 'tokens'], ['model']]);
+  assert(e.undo());
+  assert(e.undo());
+  assert.deepEqual(e.draft, opening);
+});
+
+test('moving a copy preserves a disabled row start by instance ID and deletion promotes its successor', () => {
+  const opening = fixture([['model', 'git'], ['git-second', 'tokens'], ['hostname']]);
+  opening.display.groups = [];
+  Object.assign(opening.display.instances[2]!, { type_id: 'git', enabled: false });
+  const e = editor(opening);
+  e.selectItem('main', 'git');
+  assert(e.instanceAction('main', 'copy'));
+  const copy = e.selected.main;
+  const originalRows = [['model', 'git', copy], ['git-second', 'tokens'], ['hostname']];
+  assert.deepEqual(e.draft.display.layout.rows, originalRows);
+
+  assert(e.move('main', 1));
+  const movedRows = [['model', 'git'], ['git-second', copy, 'tokens'], ['hostname']];
+  assert.deepEqual(e.draft.display.layout.rows, movedRows);
+  assert.equal(e.instance('main', 'git-second')?.enabled, false);
+  assert(e.move('main', -1));
+  assert.deepEqual(e.draft.display.layout.rows, originalRows);
+  assert(e.undo());
+  assert.deepEqual(e.draft.display.layout.rows, movedRows);
+  assert(e.toggle('main', 'git-second'));
+  assert.deepEqual(e.draft.display.layout.rows, movedRows);
+
+  e.selectItem('main', 'git-second');
+  assert(e.instanceAction('main', 'remove'));
+  assert.equal(e.instance('main', 'git-second'), undefined);
+  assert.deepEqual(e.draft.display.layout.rows, [['model', 'git'], [copy, 'tokens'], ['hostname']]);
+  e.selectItem('main', 'hostname');
+  assert(e.instanceAction('main', 'remove'));
+  assert.deepEqual(e.draft.display.layout.rows, [['model', 'git'], [copy, 'tokens']]);
+  assertOrder(e, 'main', ['model', 'git', copy, 'tokens']);
+});
+
+test('moving a row-start group from its management page keeps the break before the group', () => {
+  const opening = fixture([['session-cost', 'worktree'], [...members, 'tokens']]);
+  const e = editor(opening);
+  openGroups(e);
+  for (const key of ['down', 'enter', 'down', 'enter']) groupsKey(e, { key });
+  assertOrder(e, 'main', ['session-cost', ...members, 'worktree', 'tokens']);
+  assert.deepEqual(e.draft.display.layout.rows, [['session-cost'], [...members, 'worktree', 'tokens']]);
+  assert.equal(e.history.undo.length, 1);
+  for (const key of ['enter', 'down', 'down', 'enter']) groupsKey(e, { key });
+  assert.deepEqual(e.draft, opening);
+  assert.equal(e.history.undo.length, 2);
 });
 
 test('a group at the list edge is a silent no-op and filters still block reordering', () => {
@@ -157,10 +221,10 @@ test('spacer collisions and row breaks that split a group give different refusal
   assert.equal(e.history.undo.length, 0);
 });
 
-test('moving a group reviews affected alignment before recording an edit', () => {
+test('moving into a group row reviews affected alignment before recording an edit', () => {
   const opening = fixture([['session-cost', 'worktree'], [...members, 'tokens', 'model']]);
   opening.display.layout.alignments = [{ id: 'metrics', columns: [[
-    { kind: 'instance', id: 'session-cost' }, { kind: 'group', id: 'context-block' },
+    { kind: 'instance', id: 'worktree' }, { kind: 'group', id: 'context-block' },
   ]] }];
   const e = editor(opening);
   e.selectItem('main', 'worktree');
@@ -177,6 +241,7 @@ test('moving a group reviews affected alignment before recording an edit', () =>
   assert(e.move('main', 1));
   assert(e.acceptProposal());
   assertOrder(e, 'main', ['session-cost', ...members, 'worktree', 'tokens', 'model']);
+  assert.deepEqual(e.draft.display.layout.rows, [['session-cost'], [...members, 'worktree', 'tokens', 'model']]);
   assert.deepEqual(e.draft.display.layout.alignments, []);
   assert.equal(e.history.undo.length, 1);
   assert(e.undo());

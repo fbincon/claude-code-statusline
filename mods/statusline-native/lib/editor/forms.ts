@@ -4,6 +4,7 @@ import { COST_RATE_DEFAULTS } from './cost-rate.ts';
 import { effortFallback } from './effort-fallback.ts';
 import { INDICATOR_DEFAULTS } from './indicators.ts';
 import { nodes } from './instances.ts';
+import { rowStarts, rowsFromStarts } from './layout-rows.ts';
 import { t, text as localizedText, type Language, type LocalizedText } from '../i18n/index.ts';
 import { isAutoIconMode } from '../icons.ts';
 /** Canonical descriptors drive tool forms in both editors. */
@@ -139,7 +140,7 @@ export function formRows(view: FormView): FormRow[] {
     }
     if (e.page === 'layout') {
         const result = [row({ key: 'layout.mode', label: 'Layout mode', group: 'Layout', kind: 'choice', choices: ['auto', 'explicit'], minimum: 0, maximum: 0, nullable: false }, 'layout.mode', d.layout.mode)];
-        const starts = new Set(d.layout.rows.slice(1).map((r) => r[0]));
+        const starts = rowStarts(d.layout);
         for (const id of d.instances.map(i => i.id)) {
             const label = e.definition('main', id)!.label;
             if (id !== d.instances[0]?.id)
@@ -200,7 +201,7 @@ export function setFormValue(view: FormView, current: FormRow, raw: string | boo
     }
     else if (current.key.startsWith('break:')) {
         const auto = draft.display.layout.mode === 'auto';
-        const starts = new Set(draft.display.layout.rows.slice(1).map((r) => r[0]));
+        const starts = rowStarts(draft.display.layout);
         const id = current.key.slice(6);
         if (auto) {
             if (!value) return true;
@@ -210,12 +211,7 @@ export function setFormValue(view: FormView, current: FormRow, raw: string | boo
             starts.add(id);
         else
             starts.delete(id);
-        const rows: typeof draft.display.layout.rows = [];
-        for (const item of draft.display.instances.map(i => i.id)) {
-            if (!rows.length || starts.has(item))
-                rows.push([]);
-            rows[rows.length - 1]!.push(item);
-        }
+        const rows = rowsFromStarts(draft.display.instances, starts);
         draft.display.layout = { ...draft.display.layout, mode: 'explicit', rows };
     }
     else if (current.key.startsWith('fit:')) {

@@ -1,11 +1,12 @@
 import { GRADIENT_KEYS, parseGradient } from '../editor/gradients.js';
 import { supportsEffortFallback } from '../editor/effort-fallback.js';
 import { reconcileGroups, insertionAfter } from '../editor/groups.js';
-import type { DisplayDraft, InstanceDraft, Scope, LayoutDraft, ItemOptionsDraft, SubagentDraft } from '../contracts/ui.js';
+import { layoutAfterReorder, reconcileRows, rowStarts, rowsFromStarts } from '../editor/layout-rows.js';
+import type { DisplayDraft, GroupDraft, InstanceDraft, LayoutDraft, Scope, ItemOptionsDraft, SubagentDraft } from '../contracts/ui.js';
 import { BY_SCOPE, canonicalItem } from './catalog.js';
 import { defaultItem, validateDisplay, validateSubagents } from './display.js';
 import { fail, clone } from './validation.js';
-import { itemOptions, FORMAT_CHOICES, reorderedLayout } from './formatting.js';
+import { itemOptions, FORMAT_CHOICES } from './formatting.js';
 
 export function scoped(config: DisplayDraft, scope: Scope): DisplayDraft | SubagentDraft {
   if (scope !== 'main' && scope !== 'subagent') fail('composition.errors.scope');
@@ -25,19 +26,55 @@ export function legacyId(config: DisplayDraft, scope: Scope, typeId: string, all
   }
   return fail('composition.errors.absent', { type_id: type, scope });
 }
-export function reconcileRows(layout: LayoutDraft, nodes: readonly InstanceDraft[]): LayoutDraft {
-  if (layout.mode !== 'explicit') return clone(layout);
-  const ids = nodes.map(node => node.id);
-  if (!layout.rows.length) return { ...clone(layout), mode: 'explicit', rows: ids.length ? [ids] : [] };
-  const membership = new Map(layout.rows.flatMap((row, index) => row.map(id => [id, index] as const)));
-  const sizes = layout.rows.map(() => 0);
-  let current = ids.map(id => membership.get(id)).find(value => value !== undefined) ?? 0;
-  for (const id of ids) { current = membership.get(id) ?? current; sizes[current] = sizes[current]! + 1; }
-  let offset = 0;
-  const rows = sizes.filter(size => size > 0).map(size => { const row = ids.slice(offset, offset + size); offset += size; return row; });
-  return { ...clone(layout), mode: 'explicit', rows };
+function fillSelectionSlots<T>(slots: readonly (T | null)[], requested: readonly T[]): T[] {
+  let next = 0;
+  const filled = slots.map(slot => slot ?? requested[next++]!);
+  return [...filled, ...requested.slice(next)];
 }
-export function updateProjection(nodes: readonly InstanceDraft[], scope: Scope, items?: readonly string[], options?: Record<string, ItemOptionsDraft>): InstanceDraft[] {
+
+/** Preserve unselected units and keep each group's unselected members with that group. */
+function projectExplicitSelection(configured: readonly InstanceDraft[], enabled: readonly InstanceDraft[], groups: readonly GroupDraft[]): InstanceDraft[] {
+  const groupByMember = new Map(groups.flatMap(group => group.member_ids.map(id => [id, group] as const)));
+  const membersByGroup = new Map<GroupDraft, InstanceDraft[]>();
+  const existingUnits: InstanceDraft[][] = [];
+  for (const node of configured) {
+    const group = groupByMember.get(node.id);
+    const existing = group && membersByGroup.get(group);
+    if (existing) {
+      existing.push(node);
+    } else {
+      const unit = [node];
+      existingUnits.push(unit);
+      if (group) membersByGroup.set(group, unit);
+    }
+  }
+
+  const selectedIds = new Set(enabled.map(node => node.id));
+  const disable = (node: InstanceDraft): InstanceDraft => ({ ...node, enabled: false });
+  const requestedUnits: InstanceDraft[][] = [];
+  const requestedGroups = new Set<GroupDraft>();
+  let next = 0;
+  while (next < enabled.length) {
+    const first = enabled[next++]!;
+    const group = groupByMember.get(first.id);
+    if (!group) {
+      requestedUnits.push([first]);
+      continue;
+    }
+    if (requestedGroups.has(group)) fail('composition.groups.invalid');
+    requestedGroups.add(group);
+    const start = next - 1;
+    while (next < enabled.length && groupByMember.get(enabled[next]!.id) === group) next++;
+    const groupSlots = (membersByGroup.get(group) ?? []).map(member => selectedIds.has(member.id) ? null : disable(member));
+    requestedUnits.push(fillSelectionSlots(groupSlots, enabled.slice(start, next)));
+  }
+
+  const unitSlots = existingUnits.map(unit => unit.some(member => selectedIds.has(member.id)) ? null : unit.map(disable));
+  return fillSelectionSlots(unitSlots, requestedUnits).flat();
+}
+
+function updateProjection(nodes: readonly InstanceDraft[], scope: Scope, items?: readonly string[], options?: Record<string, ItemOptionsDraft>,
+  explicitSelectionGroups?: readonly GroupDraft[]): InstanceDraft[] {
   let result = clone([...nodes]);
   const byId = new Map(result.map(node => [node.id, node]));
   if (items !== undefined) {
@@ -49,7 +86,11 @@ export function updateProjection(nodes: readonly InstanceDraft[], scope: Scope, 
         result.push(node); byId.set(id, node);
       }
     }
-    result = [...selected.map(id => ({ ...byId.get(id)!, enabled: true })), ...result.filter(node => !selected.includes(node.id)).map(node => ({ ...node, enabled: false }))];
+    const selectedIds = new Set(selected);
+    const enabled = selected.map(id => ({ ...byId.get(id)!, enabled: true }));
+    result = explicitSelectionGroups === undefined
+      ? [...enabled, ...result.filter(node => !selectedIds.has(node.id)).map(node => ({ ...node, enabled: false }))]
+      : projectExplicitSelection(result.slice(0, nodes.length), enabled, explicitSelectionGroups);
   }
   if (options !== undefined) {
     for (const [id, option] of Object.entries(options)) {
@@ -62,14 +103,48 @@ export function updateProjection(nodes: readonly InstanceDraft[], scope: Scope, 
   }
   return result;
 }
+/** Include disabled instances when a compatibility layout lists every enabled instance in order. */
+function completeExplicitLayout(layout: LayoutDraft, previous: LayoutDraft, nodes: readonly InstanceDraft[], groups: readonly GroupDraft[]): LayoutDraft {
+  if (layout.mode !== 'explicit') return layout;
+  const enabled = new Set(nodes.filter(node => node.enabled).map(node => node.id));
+  if (enabled.size === nodes.length || JSON.stringify(layout.rows.flat()) !== JSON.stringify([...enabled])) return layout;
+
+  const requested = rowStarts(layout);
+  const groupStarts = new Map<string, string>();
+  for (const { member_ids } of groups) {
+    const firstEnabled = member_ids.find(id => enabled.has(id));
+    if (firstEnabled !== undefined) groupStarts.set(firstEnabled, member_ids[0]!);
+  }
+
+  // A disabled interval can already contain the requested boundary before the next enabled item.
+  const oldStarts = rowStarts(previous);
+  const starts = new Set<string>();
+  let pending: string[] = [];
+  let seenEnabled = false;
+  for (const node of nodes) {
+    if (oldStarts.has(node.id)) pending.push(node.id);
+    if (!node.enabled) continue;
+    if (!seenEnabled || requested.has(node.id)) {
+      for (const start of pending) starts.add(start);
+      if (seenEnabled && !pending.length) starts.add(groupStarts.get(node.id) ?? node.id);
+    }
+    pending = [];
+    seenEnabled = true;
+  }
+  for (const start of pending) starts.add(start);
+  return { ...layout, rows: rowsFromStarts(nodes, starts) };
+}
 export function updateDisplay(config: DisplayDraft, updates: Partial<DisplayDraft> & { items?: readonly string[]; item_options?: Record<string, ItemOptionsDraft> }): DisplayDraft {
   const { items, item_options, ...rest } = updates;
-  const nodes = updateProjection(rest.instances ?? config.instances, 'main', items, item_options);
-  let layout = rest.layout ?? reconcileRows(config.layout, nodes);
-  if (rest.layout && layout.mode === 'explicit' && JSON.stringify(layout.rows.flat()) === JSON.stringify(nodes.filter(node => node.enabled).map(node => node.id))) {
-    layout = reorderedLayout(layout, nodes.map(node => node.id));
-  }
-  return validateDisplay({ ...config, ...rest, instances: nodes, layout, groups: reconcileGroups(rest.groups ?? config.groups, nodes) });
+  const reorderSelection = items !== undefined && config.layout.mode === 'explicit' && rest.layout === undefined;
+  const originalGroups = rest.groups ?? config.groups;
+  const nodes = updateProjection(rest.instances ?? config.instances, 'main', items, item_options, reorderSelection ? originalGroups : undefined);
+  const groups = reconcileGroups(originalGroups, nodes);
+  let layout: LayoutDraft;
+  if (rest.layout) layout = completeExplicitLayout(rest.layout, config.layout, nodes, groups);
+  else if (reorderSelection) layout = layoutAfterReorder(config.layout, nodes, config.groups);
+  else layout = reconcileRows(config.layout, nodes);
+  return validateDisplay({ ...config, ...rest, instances: nodes, layout, groups });
 }
 export function updateSubagents(config: SubagentDraft, updates: Partial<SubagentDraft> & { items?: readonly string[]; item_options?: Record<string, ItemOptionsDraft> }): SubagentDraft {
   const { items, item_options, ...rest } = updates;
@@ -130,6 +205,8 @@ export function edit(config: DisplayDraft, scope: Scope, request: Edit, nextId: 
       node!.options = editedOptions(node!.options, option!, value);
     }
   } else fail('composition.errors.action');
-  return { config: scope === 'main' ? updateDisplay(config, { instances: nodes }) : updateDisplay(config, { subagents: updateSubagents(config.subagents, { instances: nodes }) }), selected };
+  if (scope === 'subagent') return { config: updateDisplay(config, { subagents: updateSubagents(config.subagents, { instances: nodes }) }), selected };
+  const layout = action === 'move' ? layoutAfterReorder(config.layout, nodes, config.groups) : undefined;
+  return { config: updateDisplay(config, { instances: nodes, layout }), selected };
 }
 import { supportedFormats } from '../editor/appearance.js';

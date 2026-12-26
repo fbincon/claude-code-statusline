@@ -77,7 +77,7 @@ test('a rejected move preserves both the configured order and the row boundaries
   expect(e.draft).toEqual(before); expect(e.order.main).toEqual(order);
 });
 
-test('Native arrows move whole groups across rows and stop at the list edge', () => {
+test('Native arrows drop an empty first row, move whole groups and stop at the list edge', () => {
   const current = readResult();
   const members = ['context-tokens', 'text', 'context-used'];
   const display = current.draft.display;
@@ -89,15 +89,47 @@ test('Native arrows move whole groups across rows and stop at the list edge', ()
   const view = { editor: e, input: null, preferences: [], busy: '', uncertain: false, message: '', error: '', preview: null } as unknown as View;
 
   handleKey(view, { key: 'right' }, 100, 30);
-  expect(e.draft.display.layout.rows).toEqual([members, ['worktree', 'tokens']]);
+  expect(e.draft.display.layout.rows).toEqual([[...members, 'worktree', 'tokens']]);
   expect(e.selected.main).toBe('worktree');
   e.selectItem('main', 'text');
   handleKey(view, { key: 'left' }, 100, 30);
   expect(view.message).toBe('');
   expect(e.history.undo.length).toBe(1);
   handleKey(view, { key: 'right' }, 100, 30);
-  expect(e.draft.display.layout.rows).toEqual(openingRows);
+  expect(e.draft.display.layout.rows).toEqual([['worktree', ...members, 'tokens']]);
   expect(e.selected.main).toBe('text');
+  expect(e.undo()).toBe(true);
+  expect(e.undo()).toBe(true);
+  expect(e.draft.display.layout.rows).toEqual(openingRows);
+});
+
+test('Native picker and arrow keys keep the break before Git through undo, redo and wire readback', () => {
+  const current = readResult();
+  current.draft.display.instances = ['model', 'git', 'tokens'].map(id => component(id));
+  current.draft.display.layout = { mode: 'explicit', rows: [['model'], ['git', 'tokens']] };
+  const e = new Editor(description(), current);
+  const view = { editor: e, input: null, preferences: [], busy: '', uncertain: false, message: '', error: '', preview: null } as unknown as View;
+  const key = (name: string, ctrl = false) => handleKey(view, { key: name, ctrl }, 100, 30);
+  key('a');
+  expect(e.adding).toBe(true);
+  e.selectItem('main', 'hostname');
+  key('return');
+  key('g', true);
+  expect(e.adding).toBe(false);
+  const added = e.selected.main;
+  expect(e.instance('main', added)?.type_id).toBe('hostname');
+  const opening = [['model', added], ['git', 'tokens']];
+  expect(e.draft.display.layout.rows).toEqual(opening);
+
+  key('right');
+  const expected = [['model'], ['git', added, 'tokens']];
+  expect(e.draft.display.layout.rows).toEqual(expected);
+  expect(e.selected.main).toBe(added);
+  key('/', true);
+  expect(e.draft.display.layout.rows).toEqual(opening);
+  key('r', true);
+  expect(e.draft.display.layout.rows).toEqual(expected);
+  expect(parseResponse('read', reply(readResult(e.draft))).draft.display.layout.rows).toEqual(expected);
 });
 
 

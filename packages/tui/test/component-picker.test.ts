@@ -5,7 +5,46 @@ import { LANGUAGES, t } from '@fbincon/statusline-core/i18n/messages';
 import { fixture, plain } from './fixtures.js';
 import { dimensions } from '../src/layout.js';
 import { State } from '../src/state.js';
-import { validateDisplay } from '@fbincon/statusline-core/config/display';
+import { defaultItem, validateDisplay } from '@fbincon/statusline-core/config/display';
+
+test('terminal picker moves a new component across the Git break and saves the same boundary', () => {
+    const original = fixture().editor;
+    const opening = structuredClone(original.baseline);
+    opening.draft.display.instances = ['model', 'git', 'tokens'].map(id => ({
+        id, type_id: id, enabled: true, text: null, options: defaultItem(),
+    }));
+    opening.draft.display.layout = { mode: 'explicit', rows: [['model'], ['git', 'tokens']] };
+    const state = new State(original.description, opening);
+    const e = state.editor;
+    const key = (name: string, ctrl = false) => state.key({ key: name, ctrl });
+    key('a', true);
+    state.search('hostname');
+    key('return');
+    key('g', true);
+    const added = e.selected.main;
+    assert.equal(e.instance('main', added)?.type_id, 'hostname');
+    const addedRows = [['model', added], ['git', 'tokens']];
+    assert.deepEqual(e.draft.display.layout.rows, addedRows);
+
+    key('right');
+    const expected = [['model'], ['git', added, 'tokens']];
+    assert.deepEqual(e.draft.display.layout.rows, expected);
+    assert.equal(e.selected.main, added);
+    key('z', true);
+    assert.deepEqual(e.draft.display.layout.rows, addedRows);
+    key('r', true);
+    assert.deepEqual(e.draft.display.layout.rows, expected);
+
+    key('tab');
+    key('tab');
+    assert.equal(e.page, 'layout');
+    const breaks = state.rows().filter(row => row.key.startsWith('break:') && row.form?.valueRaw).map(row => row.key);
+    assert.deepEqual(breaks, ['break:git']);
+    assert.equal(key('s', true), 'save');
+    const { draft } = e.beginSave();
+    const reopened = new State(e.description, { ...opening, draft: { ...draft, display: validateDisplay(draft.display) } });
+    assert.deepEqual(reopened.editor.draft.display.layout.rows, expected);
+});
 
 test('external editor saves and reopens the timer composition and session effort setting', () => {
     const state = fixture('zh-CN'), editor = state.editor;

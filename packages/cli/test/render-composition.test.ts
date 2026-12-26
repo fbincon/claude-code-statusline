@@ -54,7 +54,7 @@ test('tests.rendering.test_explicit_layout.ExplicitLayoutTests.test_missing_rows
 });
 test('tests.rendering.test_explicit_layout.ExplicitLayoutTests.test_order_and_enable_disable_keep_explicit_partition_valid', () => {
     let cfg = updateDisplay(base(), { items: ['context-used', 'model', 'session-name'] });
-    assert.deepEqual(cfg.layout.rows, [['context-used', 'model'], ['session-name']]);
+    assert.deepEqual(cfg.layout.rows, [['context-used', 'model', 'session-name']]);
     for (const items of [['context-used', 'model'], ['context-used', 'model', 'tokens']]) {
         cfg = updateDisplay(cfg, { items });
         assert.deepEqual(cfg.layout.rows.flat(), cfg.instances.map(node => node.id));

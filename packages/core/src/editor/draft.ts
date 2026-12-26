@@ -12,7 +12,8 @@ import { repairStructure, type StructureProposal } from './structure.js';
 import { configurationIdentity, openChanges, targetIdentity, type ChangeReview } from './change-review.js';
 import { EditorShortcuts } from './shortcut-settings.js';
 import type { EditorSurface } from './shortcut-map.js';
-import { componentTypes, instanceName, instanceUnit, nodes, newInstance, reconcileRows, swapAdjacentUnits, type InstanceIdentity } from './instances.js';
+import { componentTypes, instanceName, instanceUnit, nodes, newInstance, swapAdjacentUnits, type InstanceIdentity } from './instances.js';
+import { layoutAfterReorder, reconcileRows } from './layout-rows.js';
 import { BackendError, isDraft } from './backend.js';
 import type {
   CatalogItem,
@@ -620,7 +621,7 @@ export class Editor {
     }
     const target = scope === 'main' ? draft.display : draft.display.subagents;
     target.groups = reconcileGroups(target.groups, list);
-    if(scope==='main')reconcileRows(draft);
+    if (scope === 'main') draft.display.layout = reconcileRows(draft.display.layout, list);
     if(!this.applyStructure(draft))return false;
     if (this.structureProposal) {
       if (picker) this.structureProposal.pickerAddition = { scope, id: next };
@@ -696,7 +697,9 @@ export class Editor {
     const adjacent = instanceUnit(instances, groups, neighbor.id)!;
     const [left, right] = delta < 0 ? [adjacent, selected] : [selected, adjacent];
     const draft = copyDraft(this.draft);
-    swapAdjacentUnits(nodes(draft, scope), left, right, scope === 'main' ? draft.display.layout : undefined);
+    const target = groupScope(draft.display, scope);
+    swapAdjacentUnits(target.instances, left, right);
+    if (scope === 'main') draft.display.layout = layoutAfterReorder(draft.display.layout, target.instances, target.groups);
     return this.applyStructure(draft);
   }
 
