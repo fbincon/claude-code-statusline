@@ -1,12 +1,12 @@
-import type { RenderTrace } from './trace.js';
-import type { FitObserver } from './trace.js';
+import type { FitObserver, RenderTrace } from './trace.js';
 import type { DisplayDraft, Scope } from '../contracts/ui.js';
 import * as styles from './styles.js';
 import * as layout from './layout.js';
 import { sequence } from './appearance.js';
-import { paintGradient, type Paint } from './gradients.js';
+import { paintGradient, paintGradientUnits, type Paint } from './gradients.js';
 import type { GradientDraft } from '../contracts/ui.js';
 import { adapt, fitIcons, type IconVariant, type Representation } from './fitting.js';
+import { supportsIndicator } from '../editor/indicators.js';
 
 export interface Block extends IconVariant {
     adaptive?: readonly Representation[];
@@ -22,8 +22,9 @@ export interface Block extends IconVariant {
 }
 /** Owned by one main or subagent render, never retained between payloads. */
 export interface ColorCursor { index: number; scope: Scope; trace?:RenderTrace; capture?: RowChunk[] }
-interface Body { text: string; override: boolean; onContrast?: () => void }
-export interface RowChunk { bodies?: Body[]; padding?: boolean; caps?: boolean; gap?: string; boundary?: boolean }
+interface Body { text: string; override?: boolean; onContrast?: () => void }
+export interface RowChunk { bodies?: Body[]; caps?: boolean; gap?: string; boundary?: boolean }
+export type Decoration = 'full' | 'edges' | 'leading' | 'caps' | 'none';
 export const cursor = (scope: Scope = 'main',trace?:RenderTrace): ColorCursor => ({ index: 0, scope,trace });
 function edge(text: string, last = false): styles.Style {
     const units = layout.styledUnits(text);
@@ -40,64 +41,145 @@ function separator(left: string, right: string, config: DisplayDraft, start = fa
     const glyph = solid ? shape === 'arrow' ? start ? '\ue0b2' : '\ue0b0' : start ? '\ue0ba' : '\ue0b8' : plain;
     return styles.serialize({ bold: false, foreground: solid ? source.background : source.foreground, background: solid ? target.background : b.background }) + glyph + styles.RESET;
 }
-function sides(config: DisplayDraft, padding: boolean): [number, number] {
-    return padding ? [Number(['left', 'both'].includes(config.powerline.padding)), Number(['right', 'both'].includes(config.powerline.padding))] : [0, 0];
+function padding(config: DisplayDraft, decoration: Decoration) {
+    const { padding } = config.powerline;
+    const padded = decoration === 'full' || decoration === 'edges';
+    return {
+        left: (padded || decoration === 'leading') && (padding === 'left' || padding === 'both'),
+        right: padded && (padding === 'right' || padding === 'both'),
+        inner: decoration === 'full',
+    };
 }
-export function width(blocks: readonly Block[], config: DisplayDraft, padding = true, caps = true): number {
-    const visible = blocks.filter(b => b.text), [left, right] = sides(config, padding);
-    const separatorWidth = Number(config.powerline.separator !== 'none');
-    return visible.reduce((sum, b) => sum + layout.displayWidth(b.text) + left + right, 0) +
-        separatorWidth * (Math.max(0, visible.length - 1) + Number(visible.length > 0 && caps) * (Number(config.powerline.start_cap) + Number(config.powerline.end_cap)));
+function measuredText(blocks: readonly Pick<Block, 'text'>[], config: DisplayDraft, decoration: Decoration): string {
+    const visible = blocks.filter(block => block.text);
+    if (!visible.length) return '';
+    const spaces = padding(config, decoration);
+    // Every divider occupies one cell. Measure the joined body so adjacent blocks
+    // without a divider or padding can form one grapheme.
+    const divider = config.powerline.separator === 'none' ? '' : '|';
+    const join = (spaces.inner && spaces.right ? ' ' : '') + divider + (spaces.inner && spaces.left ? ' ' : '');
+    const head = decoration !== 'none' && config.powerline.start_cap ? divider : '';
+    const tail = decoration !== 'none' && config.powerline.end_cap ? divider : '';
+    const text = visible.map(block => block.text).join(join);
+    return head + (spaces.left ? ' ' : '') + text + (spaces.right ? ' ' : '') + tail;
 }
-function fitBlockIcons(blocks: readonly Block[], columns: number, config: DisplayDraft, padding: boolean, caps: boolean): readonly Block[] {
-    // With no divider or padding the blocks can share a grapheme, such as © followed by VS16.
-    const joined = config.powerline.separator === 'none' && (!padding || config.powerline.padding === 'none');
-    return fitIcons(blocks, columns, values => joined
-        ? layout.displayWidth(values.map(block => block.text).join(''))
-        : width(values, config, padding, caps));
+export function width(blocks: readonly Pick<Block, 'text'>[], config: DisplayDraft, decoration: Decoration = 'full'): number {
+    return layout.displayWidth(measuredText(blocks, config, decoration));
 }
+
+export function sectionWidth(sections: readonly (readonly Pick<Block, 'text'>[])[], config: DisplayDraft,
+    decoration: Decoration, reserveSpacer = false): number {
+    if (sections.length === 1) return width(sections[0]!, config, decoration);
+    const text = sections.map(blocks => measuredText(blocks, config, decoration)).filter(Boolean);
+    const occupied = text.reduce((sum, side) => sum + layout.displayWidth(side), 0);
+    // A spacer with no free cells can join a grapheme across its sides.
+    const needsSpacer = text.length > 1 && (reserveSpacer || layout.displayWidth(text.join('')) > occupied);
+    return occupied + Number(needsSpacer);
+}
+
+/** Restore configurable spacing after fitting. A single surviving block may need more of the row. */
+export function fittingDecoration(columns: number, occupied: (decoration: Decoration) => number): Decoration {
+    if (occupied('full') <= columns) return 'full';
+    if (occupied('edges') <= columns) return 'edges';
+    if (occupied('leading') <= columns) return 'leading';
+    if (occupied('caps') <= columns) return 'caps';
+    return 'none';
+}
+
+function bodyColumns(columns: number, config: DisplayDraft, decoration: Decoration): number {
+    return columns - width([{ text: 'x' }], config, decoration) + 1;
+}
+
+/** Once only one body remains, make space for its complete value or a legible truncation. */
+export function fitOnlyBlock(block: Block, columns: number, config: DisplayDraft, scope: Scope, observe?: FitObserver): void {
+    const size = layout.displayWidth(block.text);
+    // A missing last space need not cost a character or shift the first icon.
+    if (size <= bodyColumns(columns, config, 'leading')) return;
+    const nodes = scope === 'main' ? config.instances : config.subagents.instances;
+    const type = nodes.find(node => node.id === block.id)?.type_id;
+    const first = layout.styledUnits(block.text).find(unit => unit.width > 0)?.width ?? 0;
+    const minimum = Math.min(size, columns, first + 1);
+    // Below a grapheme plus ellipsis, use the space for a short value before restoring its edges.
+    const tiny = bodyColumns(columns, config, 'edges') < minimum;
+    const wholeValue = block.adaptive || (size <= columns && (tiny || (type && supportsIndicator(scope, type))));
+    const required = wholeValue ? size : minimum;
+    const decoration = fittingDecoration(columns, mode => required + columns - bodyColumns(columns, config, mode));
+    const budget = bodyColumns(columns, config, decoration);
+    if (size <= budget) return;
+    block.text = block.adaptive ? '' : layout.truncateStyled(block.text, budget);
+    delete block.iconText;
+    if (block.id) observe?.(block.id, block.text ? 'truncated' : 'width_omitted');
+}
+
+/** Adapt and omit with both outer edges in the budget, then select the final decoration. */
+export function fitSections<T extends Block>(values: readonly (readonly T[])[], columns: number, config: DisplayDraft, scope: Scope, observe?: FitObserver) {
+    const sections = values.map(section => section.filter(block => block.text).map(block => ({ ...block })));
+    const occupied = (decoration: Decoration) => sectionWidth(sections, config, decoration);
+    let decoration: Decoration = 'full';
+    if (occupied('full') > columns) {
+        const compact = () => occupied('edges');
+        adapt(sections.flat(), columns, compact);
+        while (compact() > columns) {
+            const candidates = sections.flatMap(section => section.map((block, index) => ({ block, index, section })));
+            if (candidates.length < 2) {
+                if (candidates[0]) fitOnlyBlock(candidates[0].block, columns, config, scope, observe);
+                break;
+            }
+            const victim = candidates.reduce((a, b) => (a.block.priority ?? 50) < (b.block.priority ?? 50) ? a : b);
+            if (victim.block.id) observe?.(victim.block.id, 'priority_omitted');
+            victim.section.splice(victim.index, 1);
+        }
+        decoration = fittingDecoration(columns, occupied);
+    }
+    return { sections: sections.map(section => section.filter(block => block.text)), decoration };
+}
+
+function compose(bodies: readonly Body[], config: DisplayDraft, caps: boolean): string {
+    if (!bodies.length) return '';
+    const first = bodies[0]!.text;
+    const output = [(caps && config.powerline.start_cap ? separator('', first, config, true) : '') + first];
+    let previous = first;
+    for (const { text } of bodies.slice(1)) {
+        output.push(separator(previous, text, config) + text);
+        previous = text;
+    }
+    if (caps && config.powerline.end_cap) output.push(separator(previous, '', config));
+    return output.join('');
+}
+
 /** Pure drawing; measuring a candidate must not advance its color cursor. */
-export function row(blocks: readonly Block[], config: DisplayDraft, padding = true, caps = true, colors = cursor(), capture = false): string {
+export function row(blocks: readonly Block[], config: DisplayDraft, decoration: Decoration = 'full', colors = cursor(), capture = false): string {
+    const visible = blocks.filter(block => block.text);
+    if (!visible.length) return '';
+    const spaces = padding(config, decoration);
+    const caps = decoration !== 'none';
+    const reset = config.use_colors ? styles.RESET : '';
+    const nodes = colors.scope === 'main' ? config.instances : config.subagents.instances;
+    let index = config.powerline.color_mode === 'restart' ? 0 : colors.index;
+    const bodies = visible.map((block, position): Body => {
+        const continued = block.continuation && config.powerline.color_mode === 'continuous';
+        let text = block.id && block.sequence !== false ? sequence(block.text, config, block.id, colors.scope, continued ? index - 1 : index++) : block.text;
+        text = block.paint?.(text) ?? text;
+        const pad = (last: boolean) => (config.use_colors ? styles.serialize(edge(text, last)) : '') + ' ' + reset;
+        const left = spaces.left && (spaces.inner || position === 0) ? pad(false) : '';
+        const right = spaces.right && (spaces.inner || position === visible.length - 1) ? pad(true) : '';
+        const body = left + (config.use_colors ? text : layout.withoutColors(text)) + right;
+        if (!config.use_colors) return { text: body };
+        const node = block.id ? nodes.find(node => node.id === block.id) : undefined;
+        const gradient = block.background_gradient ?? node?.options.background_gradient;
+        const onContrast = block.onContrast ?? (block.id ? () => colors.trace?.style(colors.scope, block.id!, 'contrast_protected') : undefined);
+        return {
+            text: paintGradient(body, gradient, 'background', config, onContrast),
+            override: block.background_override ?? Boolean(node && node.options.background !== null || gradient),
+            onContrast,
+        };
+    });
     if (config.powerline.row_background_gradient && config.use_colors) {
-        const [left, right] = sides(config, padding);
-        let index = config.powerline.color_mode === 'restart' ? 0 : colors.index;
-        const bodies = blocks.filter(b => b.text).map(block => {
-            const node = block.id ? (colors.scope === 'main' ? config.instances : config.subagents.instances).find(node => node.id === block.id) : undefined;
-            const continued = block.continuation && config.powerline.color_mode === 'continuous';
-            let text = block.id && block.sequence !== false ? sequence(block.text, config, block.id, colors.scope, continued ? index - 1 : index++) : block.text;
-            text = block.paint?.(text) ?? text;
-            text = (left ? styles.serialize(edge(text)) + ' ' + styles.RESET : '') + text + (right ? styles.serialize(edge(text, true)) + ' ' + styles.RESET : '');
-            const gradient = block.background_gradient ?? node?.options.background_gradient;
-            const onContrast = block.onContrast ?? (block.id ? () => colors.trace?.style(colors.scope, block.id!, 'contrast_protected') : undefined);
-            return { text: paintGradient(text, gradient, 'background', config, onContrast), override: block.background_override ?? Boolean(node && node.options.background !== null || gradient), onContrast };
-        });
         const chunk = { bodies, caps };
         if (capture) colors.capture?.push(chunk);
         return finishRow([chunk], config);
     }
-    const result: string[] = [], [left, right] = sides(config, padding);
-    let previous: string | null = null, index = config.powerline.color_mode === 'restart' ? 0 : colors.index;
-    for (const block of blocks.filter(b => b.text)) {
-        const continued = block.continuation && config.powerline.color_mode === 'continuous';
-        let text = block.id && block.sequence !== false ? sequence(block.text, config, block.id, colors.scope, continued ? index - 1 : index++) : block.text;
-        text = block.paint?.(text) ?? text;
-        const gradient = block.background_gradient ?? (block.id ? (colors.scope === 'main' ? config.instances : config.subagents.instances).find(node => node.id === block.id)?.options.background_gradient : undefined);
-        if (gradient && config.use_colors) {
-            const body = paintGradient((left ? styles.serialize(edge(text)) + ' ' + styles.RESET : '') + text +
-                (right ? styles.serialize(edge(text, true)) + ' ' + styles.RESET : ''), gradient, 'background', config,block.onContrast ?? (block.id?()=>colors.trace?.style(colors.scope,block.id!,'contrast_protected'):undefined));
-            if (previous !== null) result.push(separator(previous, body, config));
-            else if (caps && config.powerline.start_cap) result.push(separator('', body, config, true));
-            result.push(body); previous = body; continue;
-        }
-        if (previous !== null) result.push(separator(previous, text, config));
-        else if (caps && config.powerline.start_cap) result.push(separator('', text, config, true));
-        if (left) result.push((config.use_colors ? styles.serialize(edge(text)) : '') + ' ' + (config.use_colors ? styles.RESET : ''));
-        result.push(config.use_colors ? text : layout.withoutColors(text));
-        if (right) result.push((config.use_colors ? styles.serialize(edge(text, true)) : '') + ' ' + (config.use_colors ? styles.RESET : ''));
-        previous = text;
-    }
-    if (previous !== null && caps && config.powerline.end_cap) result.push(separator(previous, '', config));
-    return layout.ensureReset(result.join(''), config.use_colors ? styles.RESET : '');
+    return layout.ensureReset(compose(bodies, config, caps), reset);
 }
 /** Paint only final bodies. Alignment gaps consume no gradient cells; spacers restart it. */
 export function finishRow(chunks: readonly RowChunk[], config: DisplayDraft): string {
@@ -105,10 +187,24 @@ export function finishRow(chunks: readonly RowChunk[], config: DisplayDraft): st
     let run: Body[] = [];
     const paint = () => {
         if (!run.length) return;
-        const sizes = run.map(body => layout.styledUnits(body.text).length);
-        const painted = layout.styledUnits(paintGradient(run.map(body => body.text).join(''), config.powerline.row_background_gradient, 'background', config, index => { let end = 0; const owner = run.find((_, i) => { end += sizes[i]!; return index < end; }); owner?.onContrast?.(); }, true));
-        let start = 0;
-        run.forEach((body, i) => { body.text = layout.renderStyledUnits(painted.slice(start, start + sizes[i]!)); start += sizes[i]!; });
+        const units = run.map(body => layout.styledUnits(body.text));
+        const gradient = config.powerline.row_background_gradient;
+        if (gradient) {
+            let owner = 0;
+            let end = units[0]!.length;
+            // Preserve block boundaries while painting. A grapheme must not move
+            // across the separator that will be drawn between two bodies.
+            const painted = paintGradientUnits(units.flat(), gradient, 'background', config, index => {
+                while (index >= end) end += units[++owner]!.length;
+                run[owner]!.onContrast?.();
+            }, true);
+            let start = 0;
+            run.forEach((body, i) => {
+                const end = start + units[i]!.length;
+                body.text = layout.renderStyledUnits(painted.slice(start, end));
+                start = end;
+            });
+        }
         run = [];
     };
     for (const chunk of copy) {
@@ -116,62 +212,44 @@ export function finishRow(chunks: readonly RowChunk[], config: DisplayDraft): st
         for (const body of chunk.bodies ?? []) { if (body.override) paint(); else run.push(body); }
     }
     paint();
-    const output = copy.map(chunk => {
-        if (!chunk.bodies) return chunk.gap ?? '';
-        let previous = '';
-        return chunk.bodies.map((body, index) => {
-            const prefix = index ? separator(previous, body.text, config) : chunk.caps && config.powerline.start_cap ? separator('', body.text, config, true) : '';
-            previous = body.text; return prefix + body.text;
-        }).join('') + (previous && chunk.caps && config.powerline.end_cap ? separator(previous, '', config) : '');
-    }).join('');
-    return layout.ensureReset(output, config.use_colors ? styles.RESET : '');
+    const output = copy.map(chunk => chunk.bodies ? compose(chunk.bodies, config, !!chunk.caps) : chunk.gap ?? '').join('');
+    return output ? layout.ensureReset(output, config.use_colors ? styles.RESET : '') : '';
 }
 export function advance(blocks: readonly Block[], colors: ColorCursor): void {
     colors.index += blocks.filter(block => block.text && block.id && block.sequence !== false && !block.continuation).length;
 }
 export function fit(values: readonly Block[], columns: number, config: DisplayDraft, observe?: FitObserver, colors = cursor(), iconColumns = columns): string {
-    const blocks = values.filter(b => b.text).map(b => ({ ...b }));
-    if (!blocks.length || columns < 1) return '';
-    let padding = true, caps = true;
-    if (width(blocks, config, padding, caps) > columns) padding = false;
-    if (width(blocks, config, padding, caps) > columns) caps = false;
-    adapt(blocks, columns, () => width(blocks, config, padding, caps));
-    while (blocks.length > 1 && width(blocks, config, padding, caps) > columns) {
-        let victim = 0;
-        for (let i = 1; i < blocks.length; i++)
-            if ((blocks[i]!.priority ?? 50) <= (blocks[victim]!.priority ?? 50)) victim = i;
-        if (blocks[victim]!.id) observe?.(blocks[victim]!.id!, 'priority_omitted');
-        blocks.splice(victim, 1);
-    }
-    if (width(blocks, config, padding, caps) > columns) {
-        if (blocks[0]!.id) observe?.(blocks[0]!.id!, 'truncated');
-        blocks[0]!.text = blocks[0]!.adaptive ? '' : layout.truncateStyled(blocks[0]!.text, columns);
-        delete blocks[0]!.iconText;
-    }
-    const selected = fitBlockIcons(blocks, iconColumns, config, padding, caps);
-    const text = row(selected, config, padding, caps, colors, true);
+    if (columns < 1) return '';
+    const { sections: [blocks], decoration } = fitSections([values], columns, config, colors.scope, observe);
+    const selected = fitIcons(blocks!, iconColumns, candidates => width(candidates, config, decoration));
+    const text = row(selected, config, decoration, colors, true);
     advance(selected, colors);
     return text;
 }
 export function wrap(blocks: readonly Block[], columns: number, config: DisplayDraft, colors = cursor(), iconColumns = columns): string[] {
-    columns = Math.max(2, columns);
+    if (columns < 1) return [];
     const result: string[] = [];
-    let current: Block[] = [], padding = true, caps = true;
-    const bodyWidth = () => columns - width([{ text: 'xx' }], config, padding, caps) + 2;
-    if (bodyWidth() < 2) padding = false;
-    if (bodyWidth() < 2) caps = false;
+    let current: Block[] = [];
+    const preferred = fittingDecoration(columns, mode => width([{ text: columns === 1 ? 'x' : 'xx' }], config, mode));
     const emit = (values: Block[]) => {
-        const selected = fitBlockIcons(values, iconColumns, config, padding, caps);
-        const text = row(selected, config, padding, caps, colors, true);
+        const decoration = fittingDecoration(columns, mode => width(values, config, mode));
+        const selected = fitIcons(values, iconColumns, candidates => width(candidates, config, decoration));
+        const text = row(selected, config, decoration, colors, true);
         if (text) result.push(text);
         advance(selected, colors);
     };
     for (const original of blocks.filter(b => b.text)) {
         const block = { ...original };
-        if (block.adaptive && width([block], config, padding, caps) > columns) { adapt([block], bodyWidth(), () => layout.displayWidth(block.text)); if (width([block], config, padding, caps) > columns) continue; }
-        if (current.length && width([...current, block], config, padding, caps) > columns) { emit(current); current = []; }
-        if (width([block], config, padding, caps) > columns) {
-            const chunks = layout.splitAnsiText(block.text, bodyWidth(), block.prefer_slash_breaks);
+        if (block.adaptive) {
+            adapt([block], columns, () => width([block], config, preferred));
+            if (width([block], config, 'none') > columns) continue;
+        }
+        if (current.length && width([...current, block], config, preferred) > columns) {
+            emit(current);
+            current = [];
+        }
+        if (!block.adaptive && width([block], config, preferred) > columns) {
+            const chunks = layout.splitAnsiText(block.text, bodyColumns(columns, config, preferred), block.prefer_slash_breaks);
             delete block.iconText;
             chunks.slice(0, -1).forEach((chunk, index) => emit([{ ...block, text: chunk, continuation: index > 0 }]));
             current = [{ ...block, text: chunks.at(-1)!, continuation: chunks.length > 1 }];

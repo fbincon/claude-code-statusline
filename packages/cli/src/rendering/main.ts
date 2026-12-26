@@ -7,6 +7,7 @@ import { isAutoIconMode } from '@fbincon/statusline-core/icons';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { configuredRows, liveDirectory } from '@fbincon/statusline-core/rendering/items';
+import { DEFAULT_TERMINAL_COLUMNS, MIN_CONTENT_WIDTH, STATUSLINE_WIDTH_MARGIN } from '@fbincon/statusline-core/rendering/layout';
 import { coercedInteger } from '@fbincon/statusline-core/rendering/formatters';
 import { effortIdentity, sessionEffortEnabled } from '@fbincon/statusline-core/rendering/subagent-effort';
 import { object } from '@fbincon/statusline-core/runtime/values';
@@ -33,21 +34,28 @@ export function renderInput(read: () => string | Uint8Array): unknown {
         text = text.slice(1);
     return readJson(text);
 }
-export function contentWidth(columns?: string): number {
-    const parsed = coercedInteger(columns), width = parsed !== null && parsed > 0n ? Number(parsed) : 120;
-    return Math.max(2, width - 2);
+function terminalColumns(columns?: string): number | undefined {
+    const width = Number(coercedInteger(columns) ?? 0n);
+    return Number.isSafeInteger(width) && width > 0 ? width : undefined;
 }
-// Claude Code draws two cells on each side, plus the configured padding on both sides.
-// Retain the established COLUMNS - 2 text layout. Only spend cells the host can display.
-function visibleIconWidth(directory: string, width: number): number {
-    let padding = 0;
+function standaloneWidth(columns: number = DEFAULT_TERMINAL_COLUMNS): number {
+    return Math.max(MIN_CONTENT_WIDTH, columns - STATUSLINE_WIDTH_MARGIN);
+}
+export function contentWidth(columns?: string): number {
+    return standaloneWidth(terminalColumns(columns));
+}
+function readHostPadding(directory: string): number {
     try {
         const raw = readDiagnosticFile(join(directory, 'settings.json'), true);
         const settings = raw && readJson(decodeUtf8(raw));
         if (object(settings) && object(settings.statusLine))
-            padding = safeInteger(settings.statusLine.padding ?? 0, 0, 32);
+            return safeInteger(settings.statusLine.padding ?? 0, 0, 32);
     } catch { /* Missing or unusable host settings leave the default gutters. */ }
-    return Math.max(0, width - 2 - 2 * padding);
+    return 0;
+}
+// Claude Code uses two terminal cells on each side, plus twice the configured padding.
+function visibleHostWidth(columns: number, padding: number): number {
+    return Math.max(0, columns - 4 - 2 * padding);
 }
 export interface RenderConfigurationFiles {
     display: Buffer | null;
@@ -80,11 +88,18 @@ export async function render(read: () => string | Uint8Array, options: Environme
         const { renderPayload } = await import('@fbincon/statusline-core/rendering/subagents');
         return renderPayload(data, config, env).map(item => pythonJson(item, { ensureAscii: false, compact: true }) + '\n').join('');
     }
-    const width = contentWidth(columns);
-    if (process.env.CLAUDECODE === '1' && object(data) && typeof data.version === 'string' &&
+    const reportedColumns = terminalColumns(columns);
+    let width = standaloneWidth(reportedColumns);
+    const insideClaude = process.env.CLAUDECODE === '1' && object(data) && typeof data.version === 'string';
+    if (insideClaude && config.separator_style === 'powerline' && reportedColumns !== undefined) {
+        width = visibleHostWidth(reportedColumns, readHostPadding(configDir));
+        if (!width)
+            return '';
+    } else if (insideClaude &&
         config.instances.some(node => node.enabled && node.options.icon === null &&
             isAutoIconMode(node.options.formatting.icons ?? config.formatting.icons))) {
-        env.mainIconColumns = visibleIconWidth(configDir, width);
+        // Preserve the existing text budget for standalone width fallback and other styles.
+        env.mainIconColumns = visibleHostWidth(width + STATUSLINE_WIDTH_MARGIN, readHostPadding(configDir));
     }
     const rows = configuredRows(data, config, width, env);
     return rows.length ? rows.join('\n') + '\n' : '';

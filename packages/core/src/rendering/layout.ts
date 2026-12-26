@@ -97,7 +97,7 @@ export function truncateStyled(text: string, width: number, ellipsis = '…'): s
     return renderStyledUnits(units);
 }
 export function splitAnsiText(text: string, width: number, preferSlashes = false): string[] {
-    width = Math.max(MIN_CONTENT_WIDTH, Math.trunc(width));
+    width = Math.max(1, Math.trunc(width));
     let units = styledUnits(text);
     if (units.reduce((n, u) => n + u.width, 0) <= width)
         return [renderStyledUnits(units)];

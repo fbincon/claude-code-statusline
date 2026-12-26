@@ -46,46 +46,54 @@ export function literal(node: InstanceDraft, config: DisplayDraft, scope: Scope 
 export function fitRow<T>(cells: readonly Cell<T>[], columns: number, config: DisplayDraft, join: (side: Cell<T>[]) => string, measure: (text: string) => number = layout.displayWidth, observe?: FitObserver, colors = powerline.cursor(), iconColumns = columns): string {
     if (columns < 1)
         return '';
-    const divider = cells.findIndex(cell => cell.spacer), left = (divider < 0 ? cells : cells.slice(0, divider)).filter(cell => cell.text), right = divider < 0 ? [] : cells.slice(divider + 1).filter(cell => cell.text);
+    const divider = cells.findIndex(cell => cell.spacer);
+    let left = (divider < 0 ? cells : cells.slice(0, divider)).filter(cell => cell.text);
+    let right = divider < 0 ? [] : cells.slice(divider + 1).filter(cell => cell.text);
     if (!left.length && !right.length)
         return '';
     if (config.powerline.color_mode === 'restart') colors.index = 0;
     const isPowerline = config.separator_style === 'powerline';
-    const trialColors = { ...colors, trace: undefined, capture: undefined };
-    let padding = true, cap = true;
-    const text = (side: Cell<T>[], capture = false) => isPowerline ? powerline.row(side, config, padding, cap, capture ? colors : trialColors, capture) : join(side), occupied = () => measure(text(left)) + measure(text(right));
-    if (isPowerline && occupied() > columns)
-        padding = false;
-    if (isPowerline && occupied() > columns)
-        cap = false;
-    adapt([...left, ...right], columns, occupied);
-    while (left.length + right.length > 1 && occupied() > columns) {
-        const ordered = [...left.map((cell, index) => ({ side: left, index, cell })), ...right.map((cell, index) => ({ side: right, index, cell }))];
-        let victim = 0;
-        for (let i = 1; i < ordered.length; i++)
-            if (ordered[i]!.cell.priority <= ordered[victim]!.cell.priority)
-                victim = i;
-        const row = ordered[victim]!;
-        observe?.(row.cell.id,'priority_omitted');
-        row.side.splice(row.index, 1);
-    }
-    if (occupied() > columns) {
-        const side = left.length ? left : right;
-        observe?.(side[0]!.id,'truncated');
-        side[0] = { ...side[0]!, text: side[0]!.adaptive ? '' : layout.truncateStyled(side[0]!.text, columns) };
-        delete side[0].iconText;
+    let decoration: powerline.Decoration = 'full';
+    if (isPowerline) {
+        const fitted = powerline.fitSections([left, right], columns, config, colors.scope, observe);
+        left = fitted.sections[0]!;
+        right = fitted.sections[1]!;
+        decoration = fitted.decoration;
+    } else {
+        const occupied = () => measure(join(left)) + measure(join(right));
+        adapt([...left, ...right], columns, occupied);
+        while (left.length + right.length > 1 && occupied() > columns) {
+            const ordered = [
+                ...left.map((cell, index) => ({ side: left, index, cell })),
+                ...right.map((cell, index) => ({ side: right, index, cell })),
+            ];
+            const victim = ordered.reduce((a, b) => a.cell.priority < b.cell.priority ? a : b);
+            observe?.(victim.cell.id, 'priority_omitted');
+            victim.side.splice(victim.index, 1);
+        }
+        if (occupied() > columns) {
+            const side = left.length ? left : right;
+            const cell = side[0]!;
+            observe?.(cell.id, 'truncated');
+            side[0] = { ...cell, text: cell.adaptive ? '' : layout.truncateStyled(cell.text, columns) };
+            delete side[0].iconText;
+        }
     }
     const needsSpacer = divider >= 0 && left.some(cell => cell.text) && right.some(cell => cell.text);
-    const selected = fitIcons([...left, ...right], iconColumns - Number(needsSpacer),
-        values => measure(text(values.slice(0, left.length))) + measure(text(values.slice(left.length))));
+    const selected = fitIcons([...left, ...right], iconColumns, values => {
+        const a = values.slice(0, left.length), b = values.slice(left.length);
+        return isPowerline ? powerline.sectionWidth([a, b], config, decoration, needsSpacer)
+            : measure(join(a)) + measure(join(b)) + Number(needsSpacer);
+    });
     const fittedLeft = selected.slice(0, left.length), fittedRight = selected.slice(left.length);
-    const a = text(fittedLeft, true);
+    const a = isPowerline ? powerline.row(fittedLeft, config, decoration, colors, true) : join(fittedLeft);
     if (divider >= 0) colors.capture?.push({ boundary: true });
     if (isPowerline) powerline.advance(fittedLeft, colors);
     // A spacer divides one physical row; restarting happens once for the whole row.
     const rightConfig = config.powerline.color_mode === 'restart' ? { ...config, powerline: { ...config.powerline, color_mode: 'continuous' as const } } : config;
-    const b = isPowerline ? powerline.row(fittedRight, rightConfig, padding, cap, colors, true) : text(fittedRight);
+    const b = isPowerline ? powerline.row(fittedRight, rightConfig, decoration, colors, true) : join(fittedRight);
     if (isPowerline) { powerline.advance(fittedRight, colors); if (config.powerline.color_mode === 'restart') colors.index = 0; }
+    if (isPowerline && !a && !b) return '';
     const gap = divider < 0 ? 0 : Math.max(0, columns - measure(a) - measure(b)), reset = config.use_colors ? styles.RESET : '';
     return layout.ensureReset(a + (gap ? reset + ' '.repeat(gap) : '') + b, reset);
 }

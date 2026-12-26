@@ -71,10 +71,15 @@ test('Powerline decorations, one-sided padding and tiny widths never overflow or
             for (const start_cap of [false, true]) for (const end_cap of [false, true]) {
                 d.powerline = { ...d.powerline, padding, separator, start_cap, end_cap };
                 assert.equal(row([{ text: '' }], d), '');
-                for (const columns of [1,2,3,4,5,10,40,80,120]) {
-                    const fitted = fit(values, columns, d), wrapped = wrap(values, Math.max(2, columns), d);
+                for (const columns of [0,1,2,3,4,5,10,40,80,120]) {
+                    const fitted = fit(values, columns, d), wrapped = wrap(values, columns, d);
                     assert(displayWidth(fitted) <= columns, JSON.stringify({ d, columns, fitted }));
-                    for (const line of wrapped) { assert(line); assert(displayWidth(line) <= Math.max(2, columns)); assert(!line.includes('\x1b')); }
+                    if (fitted) assert(fitted.replace(/[<>\\/| ]/gu, ''));
+                    for (const line of wrapped) {
+                        assert(line.replace(/[<>\\/| ]/gu, ''));
+                        assert(displayWidth(line) <= columns);
+                        assert(!line.includes('\x1b'));
+                    }
                 }
             }
 });
@@ -89,7 +94,7 @@ test('color sequence follows surviving blocks across lines and keeps explicit ch
     d.powerline.color_mode = 'restart';
     assert.deepEqual(background(fit(blocks.slice(0,1),30,d,undefined,colors),'a'), background(fit(blocks.slice(2),30,d,undefined,colors),'c'));
     d.powerline.color_mode = 'continuous'; colors.index = 0;
-    fit(blocks, 3, d, undefined, colors); assert.equal(colors.index, 2, 'hidden blocks do not consume colors');
+    fit(blocks, 6, d, undefined, colors); assert.equal(colors.index, 2, 'hidden blocks do not consume colors');
     d.instances[0]!.options.background = '#123456';
     assert.deepEqual(background(fit([{ id: 'a', text: apply('a',d,'text',d.instances[0]!.options) }],30,d),'a'), ['rgb','#123456']);
     const cells = [{ id: 'a', text: blocks[0]!.text, priority: 100 }, { id: 'gap', text: '', spacer: true, priority: 50 }, { id: 'c', text: blocks[2]!.text, priority: 100 }];
