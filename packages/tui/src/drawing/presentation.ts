@@ -36,8 +36,8 @@ export function taskReportStatus(view: TaskViewer, reading = false): string {
 }
 
 export function taskRowSpans(row: TaskRow, width: number) {
-    // Report headings carry actual values. Keep the terminal's text contrast
-    // even on light palettes and invert the same pair across the whole row.
+    // Report headings carry actual values. Keep them bold and use the
+    // terminal's default color pair for selected content on either palette.
     if (row.alert || row.heading && !row.muted) return [paint(row.text, true, row.selected)];
     return paintLine(row, width, row.selected);
 }

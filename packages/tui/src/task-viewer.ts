@@ -33,9 +33,7 @@ export function taskFrame(view: TaskViewer, columns: number, rows: number, readi
         canvas.put(0, 0, [paint(renderMessage(view.inputError, view.language), true)]);
     else canvas.put(0, 0, [heading(title), paint(' · ' + taskReportStatus(view, reading))]);
     standaloneRows(view, canvas.columns, canvas.rows).forEach((row, index) => {
-        const y = index + 1;
-        if (row.selected) canvas.line(y, ' '.repeat(canvas.columns), false, true);
-        canvas.put(y, 0, taskRowSpans(row, canvas.columns));
+        canvas.put(index + 1, 0, taskRowSpans(row, canvas.columns), canvas.columns, row.selected && !row.caret);
     });
     const { actions, help } = taskFooter(view);
     canvas.put(canvas.rows - 2, 0, shortcuts(actions, canvas.columns));

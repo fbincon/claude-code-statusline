@@ -60,13 +60,23 @@ test('tests.integration.test_cli_tui.ConfigurePtyTests.test_toggle_move_settings
     try {
         await ready(p);
         p.send(' \x1b[C\t\t\t' + '\x1b[B'.repeat(down));
-        await p.wait(output => output.includes(padding));
+        await p.wait(output => {
+            const screen = new Capture(columns, rows);
+            screen.feed(output.slice(output.lastIndexOf('\x1b[H')));
+            return screen.buffer.some(row => {
+                const label = cellColumn(row, padding);
+                if (label < 0 || !row[label]?.reverse) return false;
+                const value = cellColumn(row, '0');
+                return value > label && row[value]?.reverse === true &&
+                    row[value + 1]?.data === ' ' && row[value + 1]?.reverse === false;
+            });
+        });
         p.send('\r');
         await p.wait(output => {
             const screen = new Capture(columns, rows);
             screen.feed(output.slice(output.lastIndexOf('\x1b[H')));
             return screen.buffer.some(row => cellColumn(row, padding) >= 0 &&
-                showsInputCaret(row, cellColumn(row, '0'), '0', '0', cell => !cell.reverse));
+                showsInputCaret(row, cellColumn(row, '0'), '0', '0', cell => cell.reverse));
         });
         const offset = p.captured().toString('utf8').length;
         p.send('\x153\r');
