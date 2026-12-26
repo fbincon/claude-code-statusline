@@ -35,7 +35,7 @@ import { installedLanguages } from '../../../acceptance/installed-language.js';
 import { invokeInstalled, runInstalled, setupInstalled, type ColdCommand } from '../../../acceptance/installed-commands.js';
 import { installedHistoryProfile, installedVersionManagement } from '../../../acceptance/version-management.js';
 import { APPEARANCE_MS, APPEARANCE_SCHEMES, FIRST_ENTRY_MS, VERSION_MANAGEMENT_MS } from '../../../acceptance/budgets.js';
-import { EDITOR_SHELLS, editorShell } from '../../../acceptance/editor-shells.js';
+import { EDITOR_SHELLS, editorShell, gitBashPath } from '../../../acceptance/editor-shells.js';
 let installed: ReturnType<typeof installCandidate>;
 const checks = { package: false, modules: false, rendering: false, entry: false, relocation: false, shell: false, native_protocol: false, external_editor: false, recovery: false, python_upgrade: false, setup: false, extensions: false, indicators: false, groups: false, automatic_refresh: false, cost_rates: false, git_policy: false, terminal_colors: false, first_entry: false, version_management: false, selective_import: false, gradients: false, alignments: false, task_viewer: false, appearance_scenarios:false, draft_reuse: false, i18n_workflow: false };
 let driver: string, report: Record<string, unknown> = {};
@@ -611,7 +611,7 @@ process.on('exit', code => record('exit:' + code));
             }
             assert.equal(result.status, 0, JSON.stringify(executed.receipt));
             assert.equal(result.stdout.replaceAll('\r\n', '\n'), expected);
-            const bash = process.env.TS04_GIT_BASH ?? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git/bin/bash.exe');
+            const bash = gitBashPath();
             admitInstalledCommand(20000);
             const executedBash = runShell(bash, ['--noprofile', '--norc', '-c', 'export PATH="$(cygpath -u "$TS04_NODE_DIR"):/usr/bin"; "$(cygpath -u "$TS04_BIN")" "$TS04_OPERATION"'], operation, { ...installed.env, CLAUDE_CONFIG_DIR: config, TS04_NODE_DIR: installed.nodeDir, TS04_BIN: installed.bin, TS04_OPERATION: operation }, payload);
             shellReceipts.push(executedBash.receipt);

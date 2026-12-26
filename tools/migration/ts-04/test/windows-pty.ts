@@ -145,8 +145,8 @@ export function openWindowsPty(command: Command, columns: number, rows: number, 
             closeHandle(childHandle);
         }
         for (const handle of [...input, ...output]) if (handle) closeHandle(handle);
-        if (console[0]) closeConsole(console[0]); // no output reader remains to block closing
         closeHandle(job);
+        if (console[0]) closeConsole(console[0]); // no output reader remains to block closing
         if (cleanupError) throw new AggregateError([error, cleanupError], cleanupError.message);
         throw error;
     } finally {
@@ -209,16 +209,27 @@ export function openWindowsPty(command: Command, columns: number, rows: number, 
             return true;
         },
     };
-    const wait = async (predicate: (output: string) => boolean, limit = 8000) => {
+    const poll = async (predicate: ((output: string) => boolean) | null, limit = 8000) => {
         const stop = performance.now() + limit;
+        let decoded = '', seen = 0;
         do {
-            const output = captured().toString('utf8');
+            drain();
             if (failure) throw failure;
-            if (predicate(output)) return;
-            if (child.exitCode !== null) break;
+            // An exit wait only has to drain the pipe. Reuse the decoded
+            // snapshot between reads when waiting for visible output.
+            if (predicate && capturedBytes !== seen) {
+                decoded = Buffer.concat(chunks, capturedBytes).toString('utf8');
+                seen = capturedBytes;
+            }
+            if (predicate?.(decoded)) return;
+            if (child.exitCode !== null) {
+                if (!predicate) return;
+                break;
+            }
             await delay(20);
         } while (performance.now() < stop);
-        throw new Error('ConPTY expectation failed: ' + captured().toString('utf8').slice(-1500));
+        const tail = captured(Math.max(0, capturedBytes - 6000));
+        throw new Error('ConPTY expectation failed: ' + tail.toString('utf8').slice(-1500));
     };
 
     const stop = async () => {
@@ -240,29 +251,31 @@ export function openWindowsPty(command: Command, columns: number, rows: number, 
         try {
             if (activeProcesses()) child.kill();
             await waitUntil(() => activeProcesses() === 0 && child.exitCode !== null, 'ConPTY job cleanup could not be confirmed');
-            consoleClosing = true;
             closeConsole.async(console[0], (error: Error | null) => { closeError = error ?? undefined; consoleClosed = true; });
+            consoleClosing = true;
             await waitUntil(() => consoleClosed && outputEnded, 'ConPTY output pipe closure could not be confirmed');
             if (closeError) throw closeError;
+            await waitUntil(() => pendingBytes === 0, 'ConPTY pending input cleanup could not be confirmed');
             await pending;
             if (failure) throw failure;
             cleanup = { transport: 'windows-conpty', job_active_processes_after: 0,
                 job_total_processes: accounting.readUInt32LE(36), output_pipe_closed: true };
         } finally {
-            // On the fallback path closing the output reader avoids blocking an
-            // older Windows conhost when ClosePseudoConsole waits for shutdown.
+            // Release the output reader and the kill-on-close job before a
+            // synchronous fallback can wait for conhost or its clients.
             stopped = true;
             outputEnded = true;
             closeHandle(output[0]);
-            if (!consoleClosing) closeConsole(console[0]);
             closeHandle(input[0]);
             closeHandle(childHandle);
             closeHandle(job);
+            if (!consoleClosing) closeConsole(console[0]);
         }
     };
     const unavailable = () => { throw new Error('ConPTY does not expose a POSIX slave terminal'); };
     return {
-        child, captured, wait,
+        child, captured,
+        wait: (predicate: (output: string) => boolean, limit?: number) => poll(predicate, limit),
         get before(): Buffer { return unavailable(); },
         attributes: unavailable,
         readInput: unavailable,
@@ -277,19 +290,21 @@ export function openWindowsPty(command: Command, columns: number, rows: number, 
             pending = pending.then(() => new Promise<void>(resolve => {
                 if (closing || failure) { pendingBytes -= bytes.length; resolve(); return; }
                 const written = [0];
-                write.async(input[0], bytes, bytes.length, written, null, (error: Error | null, ok: boolean) => {
+                const finish = (error: unknown, ok: boolean) => {
                     if (!closing && (error || !ok || written[0] !== bytes.length))
-                        failure ??= error ?? new Error('ConPTY input write was incomplete');
+                        failure ??= error instanceof Error ? error : new Error('ConPTY input write was incomplete');
                     pendingBytes -= bytes.length;
                     resolve();
-                });
+                };
+                try { write.async(input[0], bytes, bytes.length, written, null, finish); }
+                catch (error) { finish(error, false); }
             }));
         },
         resize(width: number, height: number) {
             if (closing || child.exitCode !== null) throw new Error('ConPTY process has exited');
             checkStatus(resizeConsole(console[0], dimensions(width, height)), 'ResizePseudoConsole');
         },
-        exited: () => wait(() => child.exitCode !== null),
+        exited: () => poll(null),
         close: () => closing ??= stop(),
     };
 }

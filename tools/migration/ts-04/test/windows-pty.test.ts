@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { nativeFunction } from '@fbincon/statusline-platform/native';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { openPty } from './pty.js';
 
@@ -91,4 +92,28 @@ test('ConPTY cleanup terminates the child and its live descendants and closes th
     assert.equal(evidence?.job_active_processes_after, 0);
     assert.equal(evidence?.output_pipe_closed, true);
     assert((evidence?.job_total_processes ?? 0) >= 2);
+});
+
+test('ConPTY startup failure releases native process, job and pipe handles', options, () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'statusline failed tty '));
+    const executable = join(cwd, 'missing.exe');
+    const processHandle = nativeFunction('kernel32.dll', 'void *GetCurrentProcess()')();
+    const countHandles = nativeFunction('kernel32.dll', 'bool GetProcessHandleCount(void *process, _Out_ uint32_t *count)');
+    const handles = () => {
+        const count = [0];
+        assert(countHandles(processHandle, count) && count[0]! > 0, 'Native handle count is unavailable');
+        return count[0];
+    };
+    const fail = () => assert.throws(() => openPty(cwd, 80, 24, {}, 'en', {
+        executable, args: [], cwd, windowsConPty: true,
+    }), { message: /^CreateProcessW \(ConPTY\): Win32 (2|3)$/u });
+    try {
+        fail(); // Initialize the native library and package functions before the baseline.
+        const before = handles();
+        for (let i = 0; i < 3; i++) fail();
+        assert.equal(handles(), before);
+    } finally {
+        removeTree(cwd);
+        assert(!existsSync(cwd), 'ConPTY startup failure left its fixture directory');
+    }
 });

@@ -146,6 +146,8 @@ node dist/typescript/tools/acceptance/native-capacity-pty.js --artifact "$CANDID
 
 v3.15.0 及之后的安装验收契约要求 27 类检查（更早版本为 26 类），包含 Git 策略、共享终端能力、持久首次入口、显式版本管理及 i18n 工作流。Windows 回执包含十五项环境场景与九种真实 shell／入口组合；模拟环境本身不能证明实际 shell 启动通过。详见[实现与诊断证据](history/deliveries/m8-m9-delivery.zh-CN.md)。
 
+Windows [Shell 测试](../../tools/acceptance/editor-shells.ts)优先使用 `TS04_GIT_BASH` 指定的程序。未设置该变量时，先检查 Git for Windows 的默认安装位置，再查找 `PATH` 中 Git 的 `bin` 或 `cmd` 目录。自定义安装需要包含 Git Bash 和 `usr/bin/cygpath.exe`。
+
 包测试使用临时 prefix、配置目录、受控 loopback registry 和禁用生命周期脚本的真实 npm。往返、中断及独立恢复前，先核验公开 v3.7.0 归档摘要；可用 `TS06_LEGACY_370_ARTIFACT` 指向已下载副本，仍执行相同摘要检查。runtime 与官方宿主回执必须包含每项操作结果。测试不更改开发者日常 Claude 配置，也不调用模型。当前发布要求见[发布指南](../RELEASING.zh-CN.md#current-typescript-publication)。
 
 在发版源码上运行 `plugin-recovery` CI 诊断，在 Windows x64 重放未完成的 3.16.4 升级。先在 Claude Code 2.1.322 上安装固定摘要的 3.16.3 包，再用 2.1.330 验证升级失败、由独立安装的候选包恢复、完成升级及全新安装。引用结果前，将报告里的源码和包摘要与发版候选核对。

@@ -17,7 +17,7 @@ function fixture(t: test.TestContext) {
     return { root, destination, logs };
 }
 
-test('Windows ConPTY only enables the installed Native English task journey', { skip: process.platform !== 'win32' }, t => {
+test('Windows ConPTY checks architecture and the exact installed Native English task journey before installing', { skip: process.platform !== 'win32' }, t => {
     const { root, logs } = fixture(t), collector = fileURLToPath(new URL('../native-capacity-pty.js', import.meta.url));
     const args = [collector, '--artifact', join(root, 'absent.tgz'), '--commit', '0'.repeat(40), '--output', logs,
         '--editor-usability', 'tasks', '--only-case'];
@@ -30,7 +30,7 @@ test('Windows ConPTY only enables the installed Native English task journey', { 
         const result = spawnSync(process.execPath, [...args, name], { encoding: 'utf8', timeout: 30_000, windowsHide: true });
         assert.ifError(result.error);
         assert.equal(result.status, 1);
-        assert.match(result.stderr, error);
+        assert.match(result.stderr, process.arch === 'x64' ? error : /Windows x64 ConPTY required/u);
         assert(!fs.existsSync(logs));
     }
 });
