@@ -34,6 +34,12 @@ I18N-02 将产品验收与语言发布就绪分开。已接受基线导出器包
 
 GitHub 于 2026-11-02 退役 macOS 14 runner。Runner 迁移将原来在该镜像执行的 Node 22.0.0 完整历史移至 macOS 15 ARM，早期证据保留各自的 runner 矩阵、历史深度和策略摘要。[GitHub 退役公告](https://github.blog/changelog/2026-10-01-github-actions-macos-14-runner-image-retirement/)
 
+### 固定宿主历史验收与 Windows 稳定性
+
+核验后的 Git 树和源码归档共同决定适用的[分段校验](../../tools/checks/ci-section-evidence.ts)。源码含有[历史安装流程](../../tools/acceptance/version-management/legacy-bootstrap.ts)时，2.1.326 和 2.1.332 上的每一项必需历史验收都要记录严格校验的原始拒绝与恢复结果。验证器核对宿主与归档摘要、各项校验的退出码、精确诊断位置、预览和集成成功记录以及两个恢复后的绑定。旧源码与其他宿主拒绝这个额外字段。[测试指南](testing.zh-CN.md#git终端与包事务)说明了直接安装和恢复之间的区别。
+
+在 Windows 的 2.1.289 和 2.1.294 上，[稳定性选择器](../../tools/acceptance/native-stability/selection.ts)从 `advanced.test.ts` 提取导入语句和唯一指定的顶层测试。每轮测试时限 20 秒，共十轮。完整套件还会运行通过循环注册的不同尺寸用例。旧版选择器和当前键盘操作分别绑定固定摘要。修改摘要前，应在两个宿主上复核导航、导入、四项冲突断言和时限的变动。仅凭作业日志中出现了不同的摘要，不能批准变更。
+
 ## CI 耗时与稳定性优化
 
 ### 候选包在 PR、main 与 tag 之间晋级

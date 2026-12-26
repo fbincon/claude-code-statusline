@@ -16,6 +16,7 @@ import type { installCandidate } from './install.js';
 import { officialEnvironment } from './install.js';
 import { VERSION_OPERATION_MS, VERSION_SEQUENCE_MS, OFFICIAL_VERSION_SEQUENCE_MS, VERSION_EDITOR_EXECUTION_MS, OFFICIAL_VERSION_EDITOR_EXECUTION_MS, type HistoryDepth } from './budgets.js';
 import { shortHistoryObserver } from './short-history.js';
+import { recoverLegacyBootstrap, requiresLegacyRecovery } from './version-management/legacy-bootstrap.js';
 import { VersionPhaseBudget } from './phase-budget.js';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { phaseEvent, superviseInstalled } from './installed-supervisor.js';
@@ -112,7 +113,11 @@ async function historicalSequenceIn(installed: ReturnType<typeof installCandidat
     if (historicalVersion === '3.8.0' && depth === 'full') phases.push({ name: 'editor_execution', budgetMs: host ? OFFICIAL_VERSION_EDITOR_EXECUTION_MS : VERSION_EDITOR_EXECUTION_MS });
     await superviseInstalled(['--input-type=module', '-e', program, JSON.stringify(input), resultFile],
         phases, process.env, trace, { cwd: installed.directory, executable: installed.node, signal });
-    return JSON.parse(fs.readFileSync(resultFile, 'utf8'));
+    const result = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
+    if (requiresLegacyRecovery(host)) {
+        result.legacy_bootstrap.trace_sha256 = createHash('sha256').update(fs.readFileSync(trace)).digest('hex');
+    }
+    return result;
 }
 export async function versionManagementChild(input: Input): Promise<Record<string, unknown>> {
     const { historicalVersion, historicalSha256 } = input;
@@ -158,7 +163,12 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
     fs.writeFileSync(join(hostRoot, 'package.json'), JSON.stringify({ bin: { claude: 'cli.js' } }));
     const audit = join(input.temporary, 'short-host-argv.jsonl');
     const auditCalls = input.depth === 'short' ? `require('node:fs').appendFileSync(${JSON.stringify(audit)},JSON.stringify(process.argv.slice(2))+'\\n');if(!['--version','plugin'].includes(process.argv[2]))process.exit(2);\n` : '';
-    const hostSource = '#!/usr/bin/env node\n' + auditCalls + (input.host ? `const {spawnSync}=require('node:child_process');const r=spawnSync(${JSON.stringify(input.host.executable)},[...${JSON.stringify(input.host.args)},...process.argv.slice(2)],{stdio:'inherit',shell:false});process.exit(r.status??2);\n` : "if(process.argv[2]!=='--version')process.exit(2);console.log('2.1.258 (version-only acceptance fixture)');\n");
+    const legacyAudit = join(input.temporary, 'legacy-host-validation.jsonl');
+    const recordValidation = requiresLegacyRecovery(input.host)
+        ? `if(process.argv[3]==='validate'||r.status!==0)require('node:fs').appendFileSync(${JSON.stringify(legacyAudit)},JSON.stringify({args:process.argv.slice(2),code:r.status})+'\\n');` : '';
+    const hostSource = '#!/usr/bin/env node\n' + auditCalls + (input.host
+        ? `const {spawnSync}=require('node:child_process');const r=spawnSync(${JSON.stringify(input.host.executable)},[...${JSON.stringify(input.host.args)},...process.argv.slice(2)],{stdio:'inherit',shell:false});${recordValidation}process.exit(r.status??2);\n`
+        : "if(process.argv[2]!=='--version')process.exit(2);console.log('2.1.258 (version-only acceptance fixture)');\n");
     fs.writeFileSync(join(hostRoot, 'cli.js'), hostSource);
     if (process.platform === 'win32')
         fs.writeFileSync(join(hostBin, 'claude.cmd'), '@echo off\r\n');
@@ -232,12 +242,19 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
     const observations = [];
     let schemaRestore = null;
     let explicitDisable = null;
-    const installIntegration = () => invoke([entry, 'install', '--config-dir', configDir, input.host ? '--native-editor' : '--no-native-editor',
-        '--no-experimental-slash-tui', input.host && Number(input.host.version.split('.')[2]) >= 289 ? '--native-timing' : '--no-native-timing', '--no-live-metrics']);
+    const installIntegration = (success = true) => invoke([entry, 'install', '--config-dir', configDir, input.host ? '--native-editor' : '--no-native-editor',
+        '--no-experimental-slash-tui', input.host && Number(input.host.version.split('.')[2]) >= 289 ? '--native-timing' : '--no-native-timing', '--no-live-metrics'], success);
     let schemaMigration: Record<string, unknown> | null = null;
     try {
         const bootstrap = await invoke([input.npm, 'install', '--global', '--prefix', prefix, '--offline', '--ignore-scripts', '--bin-links=true', input.legacy]);
-        await installIntegration();
+        const legacyInstall = await installIntegration(!requiresLegacyRecovery(input.host));
+        const bootstrapEvidence = requiresLegacyRecovery(input.host) ? {
+            legacy_bootstrap: await recoverLegacyBootstrap({
+                host: input.host, node: input.node, env, root, entry, prefix, configDir, temporary: input.temporary,
+                legacy: input.legacy, version: historicalVersion, candidate: input.root, candidateArchive: input.artifact,
+                legacyExit: legacyInstall.code, audit: legacyAudit, trace,
+            }),
+        } : {};
         await invoke([entry, 'config', '--config-dir', configDir, 'set', 'colors', 'on']);
         await invoke([entry, 'config', '--config-dir', configDir, 'profile', 'save', 'Before upgrade', '--bind', input.temporary]);
         const display = fs.readFileSync(join(configDir, 'claude-statusline.json')), profiles = fs.readFileSync(join(configDir, 'claude-statusline-profiles.json'));
@@ -298,7 +315,7 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
             assert(registryRequests > 0, 'No real controlled registry requests');
             const controls = await observer.finish();
             budget.finish(); phaseEvent('baseline', 'end');
-            return { depth: 'short', historical_version: observations[0]!.package_version, historical_sha256: observations[0]!.archive_sha256,
+            return { depth: 'short', ...bootstrapEvidence, historical_version: observations[0]!.package_version, historical_sha256: observations[0]!.archive_sha256,
                 target_version: observations[1]!.package_version, host: input.host?.version ?? null, observations, schema_restore: schemaRestore, explicit_disable: explicitDisable, ...controls };
         }
         const history = historyRecord();
@@ -427,7 +444,7 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
         }
         const acceptance_phases = budget.finish();
         phaseEvent(acceptance_phases.at(-1)!.phase, 'end');
-        return { acceptance_phases, editor_execution:editorExecution, editor_review:editorReview, cases: 7, historical_version: historicalVersion, historical_sha256: historicalSha256, target_version: targetVersion, schema_migration: schemaMigration, roundtrip: true, independent_runner: true, crash_recovery: true, configuration_restore: true, real_npm: true, registry: 'controlled-loopback', host: input.host?.version ?? 'version-only-2.1.258', host_mode: input.host ? 'official' : 'version-only', model_calls: 0, operation_timings: timings };
+        return { ...bootstrapEvidence, acceptance_phases, editor_execution:editorExecution, editor_review:editorReview, cases: 7, historical_version: historicalVersion, historical_sha256: historicalSha256, target_version: targetVersion, schema_migration: schemaMigration, roundtrip: true, independent_runner: true, crash_recovery: true, configuration_restore: true, real_npm: true, registry: 'controlled-loopback', host: input.host?.version ?? 'version-only-2.1.258', host_mode: input.host ? 'official' : 'version-only', model_calls: 0, operation_timings: timings };
     }
     finally {
         budget.close();
