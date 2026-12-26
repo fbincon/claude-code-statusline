@@ -53,13 +53,16 @@ test('every catalog type uses the callback renderer with identical terminal styl
             if (type === 'current-dir') node.options.link = 'on';
             display.subagents.instances = type === 'spacer' ? [instance('name'), node, instance('text', '终')] : [node];
             f.save(display);
-            for (const columns of [6, 80]) {
+            // A full temporary path may exceed 80 columns on Windows. Keep
+            // both fitting checks and exercise the link where the label fits.
+            const wide = type === 'current-dir' ? Math.max(80, displayWidth(f.root) + 8) : 80;
+            for (const columns of new Set([6, 80, wide])) {
                 const agent = task({ id: '代理', name: '探👩🏽‍💻é', cwd: f.root, status: 'completed', _frozen_duration_ms: 42000 });
                 const legacy = JSON.parse(await render(() => JSON.stringify(f.payload([agent], columns)), { configDir: f.root }, true));
                 const result = await renderAgentRowBatch(decode(JSON.stringify(f.payload([{ ...agent, _row_columns: columns }], columns))), f.root);
                 assert.deepEqual(result, [{ id: '代理', body: legacy.content }], language + ' ' + type + ' ' + columns);
                 assert(displayWidth(legacy.content) <= columns);
-                if (columns === 80) {
+                if (columns === wide) {
                     assert(strip(legacy.content).length > 0, type);
                     if (type === 'current-dir') assert(styledUnits(legacy.content).some(unit => unit.link?.startsWith('file:')));
                     if (type === 'text') assert.match(strip(legacy.content), /é👩🏽‍💻/u);

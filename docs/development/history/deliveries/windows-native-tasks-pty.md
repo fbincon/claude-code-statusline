@@ -10,6 +10,8 @@ This 2026-12-27 testing change adds Windows x64 coverage for the installed Nativ
 | --- | --- |
 | [Installed task viewer](../../testing.md#installed-native-task-journey-on-windows) | The compiled acceptance collector runs the English `native-en-tasks` case with the candidate installed in an isolated prefix and the fixed Claude executable started in ConPTY. The case exercises the existing task viewer assertions. |
 | Terminal and cleanup | The Windows driver collects terminal output and verifies that the managed process group has emptied and the output pipe has closed. |
+| Windows setup preview | The installed console test explicitly selects the scheme browser, waits for its preview and confirms the theme control is visible before cancelling. A saved display can make Keep the initial choice. |
+| Temporary paths | The callback comparison keeps the 6- and 80-column cases and checks directory links at a width that fits the full path. The project list test compares a saved binding with its canonical path, including macOS temporary directory aliases. |
 
 ## Source identities
 
@@ -24,6 +26,6 @@ This 2026-12-27 testing change adds Windows x64 coverage for the installed Nativ
 | Windows x64 transport | Both tests passed after correcting inherited standard handles. They covered literal arguments, UTF-8 input and output, resizing, the exit code and descendant cleanup. |
 | Installed Windows task viewer | Claude Code 2.1.358 passed all 79 recorded steps without model calls. Pausing prevented automatic reads and allowed one manual read. Preferences were unchanged, the job ended with zero active processes and the output pipe closed. |
 | Documentation | The local `docs:check` run checked 8,101 links and reported no errors. |
-| POSIX PTY | The Windows run exercised the ConPTY path only. Cross-platform results are tracked separately on the PR. |
+| Cross-platform checks | The first hosted diagnostic found a Windows ARM setup navigation failure and a macOS path alias mismatch. The local Windows suite found the long directory assertion. The PR tracks reruns on the corrected commit. |
 
 Keep the original task receipt, capture and host digest with the local evidence. The Windows PTY run covers one automated case with isolated settings. Physical keyboard, terminal and operator acceptance have their own evidence. The six existing [issue #96 gaps](https://github.com/fbincon/claude-code-statusline/issues/96) remain unverified.

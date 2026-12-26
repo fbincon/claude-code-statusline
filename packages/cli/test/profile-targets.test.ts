@@ -444,6 +444,8 @@ test('project list identifies the current binding, distinguishes long paths and 
         mkdirSync(path, { recursive: true });
         a.profiles.mutate({ action: 'bind', id: a.profile('A').id, path, overwrite: true, expected_revision: a.profiles.read().revision });
     }
+    // Stored bindings resolve aliases such as macOS /var -> /private/var.
+    const secondBinding = realpathSync.native(roots[1]!);
     a.e.committed(await a.session.backend.request('read', { target: { kind: 'project', path: roots[0]! } }));
     await a.open();
     const compact = () => profilesView(a.e, 'en', 32, 8);
@@ -466,10 +468,10 @@ test('project list identifies the current binding, distinguishes long paths and 
         });
         profilesKey(a.e, { key: 'pagedown' }, 'en', 32, 5);
     }
-    assert([...chunks.values()].join('').includes(roots[1]!));
+    assert([...chunks.values()].join('').includes(secondBinding));
     await a.key('g', { ctrl: true });
     assert.equal(a.e.profiles?.page, 'actions');
-    assert.equal(a.e.profiles?.projectRoot, roots[1]);
+    assert.equal(a.e.profiles?.projectRoot, secondBinding);
     assert.equal(a.calls.filter(call => call.operation === 'apply' || call.operation === 'profiles_apply').length, 0);
     await a.keys('escape', 'escape');
     a.e.committed(await a.session.backend.request('read', { target: { kind: 'project', path: a.project } }));
