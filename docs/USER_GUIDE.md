@@ -280,7 +280,7 @@ claude-statusline config set-items five-hour-limit weekly-limit spend-limit toke
 claude-statusline config enable project-name hostname context-used
 ```
 
-Keeping the default context items displays `Context N% left`, `Context N% used`, and window size together. To show only one percentage, independently use `disable context-remaining` or `disable context-used`.
+Keeping the default context items displays `Context N% left`, `Context N% used`, and the model's full window size together. In local sessions on Claude Code 2.1.336 or later, the percentages use the auto-compact window when automatic compaction is on. To show one percentage, use `disable context-remaining` or `disable context-used`. [Context percentages and capacity](DISPLAY_ITEMS.md#context-percentages-and-capacity)
 
 <a id="关闭颜色适配基础终端或日志录制"></a>
 
@@ -465,7 +465,7 @@ Risk colors default off, with warning 70% and critical 90%. Colors use actual ut
 
 ### Explicit layout and subagent visibility
 
-`config layout auto` retains legacy wrapping. Explicit comma-separated rows must flatten to the current item selection in order. `config item main|subagent ID OPTION VALUE` changes label, icon, priority (0–100), max-width (2–10000 or none), or a formatting choice; inherit clears a text/format override. Explicit rows truncate item widths before dropping low priorities, rightmost first on ties, and never add continuation rows.
+`config layout auto` wraps at the available width. Give `config layout explicit` comma-separated rows in component order. Reordering keeps a break with its instance or group, and explicit layout fits content within the assigned rows. `config item main|subagent ID OPTION VALUE` changes labels, icons, priority (0–100), maximum width (2–10000 or `none`), or formatting. Enter `inherit` to clear a text or format override. [Row boundaries and CLI layout](COMPOSITION.md#explicit-row-boundaries)
 
 ```bash
 claude-statusline config set-items model current-dir context-used

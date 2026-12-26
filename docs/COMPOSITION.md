@@ -18,6 +18,7 @@ you save.
 ## Contents
 
 - [Use either editor](#use-either-editor)
+- [Keep explicit row boundaries](#explicit-row-boundaries)
 - [Unicode text and terminal widths](#unicode-text-and-terminal-widths)
 - [Static text and flexible space](#static-text-and-flexible-space)
 - [Component groups](#component-groups)
@@ -57,7 +58,7 @@ The **Component catalog** opens with the list's category and search. Each row re
 For example, add two unconfigured types and undo the second addition. The second type returns to `[ ]`. If you then add a different type, its instance goes after the first addition. Undoing a toggle updates the catalog marker, instance count and draft preview in place. When the type has fewer than two instances after the edit, the instance list returns to that type in the catalog.
 
 Copying retains all options and creates a new identity. Disabling keeps the row
-position. Removing a component updates its row references and removes empty rows.
+position. See [explicit row boundaries](#explicit-row-boundaries) for the effects of moving and removing components.
 An invalidated alignment can open the [structural review](DRAFT_HISTORY.md#structural-edits-and-alignment) before the draft changes.
 All these operations edit the draft. Native S / F or external Ctrl+S saves; the
 existing close/cancel controls discard unsaved edits. Claude host preferences
@@ -68,6 +69,18 @@ Native uses letter keys A/D/X because the host can intercept control chords such
 
 `status-elapsed`, `status` and `elapsed` can all be enabled in the same subagent template.
 Each renders in its configured position within the available width.
+
+<a id="explicit-row-boundaries"></a>
+
+## Keep explicit row boundaries
+
+In **Layout**, **New row before** places a break at the selected instance. Reordering in either editor or through the CLI keeps that break attached to the instance. If an entire group starts the row, the break stays at the front of the group, even when the order of its members changes. Use the instance ID to distinguish copies of the same type in CLI commands.
+
+For example, suppose the main statusline is `Model X │ Git Tokens`, with a break before Git. Moving `X` after Git produces `Model │ Git X Tokens`. Moving it back before Git puts it at the end of the preceding row. Moving Git itself carries its break. If Git becomes the first component in the layout, there is no preceding row to display. Undo in either editor can restore the original break.
+
+Disabling or conditionally hiding an instance preserves its position. During bulk ordering, disabled standalone items and entirely disabled groups keep their places. Disabled members of an active group move with the group. If you remove the first instance, the break moves to the next instance on that row. Removing the last instance removes the empty row.
+
+The rule also applies to `config order`, `config group main move`, and main selections reordered by `config set-items` or `config apply --items`. Scripts that depended on old row lengths can specify the desired rows with `config layout --by-instance explicit`. Use **Layout** for deliberate changes to row breaks in the editors. A preset or import that includes a layout applies the provided rows. [CLI syntax](reference/cli.md#explicit-layout-command)
 
 <a id="unicode-text-and-terminal-widths"></a>
 
@@ -114,7 +127,7 @@ Open **Component groups** in Settings or press **Ctrl+B** in either editor. On t
 
 Groups contain at least two consecutive ungrouped instances in one scope, excluding flexible spaces. In an explicit main layout, all members share one row. At least one eligible member is a metric that can be primary. In group actions, open the members view to see their complete names before editing or removing a group. Decorations follow the primary's final visibility by default, including layout omission. Other metrics retain their own conditions. If linked visibility is turned off, decoration remains independent. Auto layout keeps the group on one row and trims decoration/secondary metrics before its primary. A group's omission priority is its primary's priority.
 
-In the Main and Subagents lists, Left and Right swap the selected component with its neighbor. Selecting any group member moves the whole group. A neighboring group also moves as a whole, preserving its member order. Across an explicit row boundary, the two components or groups trade rows and the number of rows stays the same. For example, moving `A` right in `X A │ [B C] D` gives `X [B C] │ A D`, where `[B C]` is a group.
+In the Main and Subagents lists, Left and Right swap the selected component with its neighbor in the component order. Selecting any group member moves the whole group. A neighboring group also moves as a whole, preserving its member order. In an explicit layout, moving `A` right in `X A │ [B C] D` gives `X │ [B C] A D`. The break stays with `[B C]`. [Explicit row boundaries](#explicit-row-boundaries)
 
 With classic and compact separators, a group uses spaces between its members. Adjacent visible standalone items follow the semantic separator rules on both the main statusline and subagent rows, including in aligned main rows. Sharing Powerline creates one block with the primary's background. Members retain their foreground and threshold colors, and their saved backgrounds are used again when sharing is disabled. [Separators and semantic groups](reference/cli.md#separators-and-semantic-groups)
 
@@ -206,7 +219,7 @@ claude-statusline config instance main list --json
 claude-statusline config instance main copy context-remaining
 ```
 
-A real `config preset` or instance write requires this tool to own the installed status line; `--dry-run` does not. Complete [setup](SETUP.md) first when necessary.
+A real `config preset` write requires this tool to own the installed status line. See [configuration operation requirements](reference/cli.md#targets-prerequisites-and-effects).
 
 The copy command prints the new ID after the save result. Use that ID in these
 commands, replacing `INSTANCE_ID` with the value from your configuration:
@@ -216,7 +229,7 @@ claude-statusline config instance main set INSTANCE_ID label Context
 claude-statusline config instance main set INSTANCE_ID max-width 24
 claude-statusline config instance main disable INSTANCE_ID
 claude-statusline config instance main enable INSTANCE_ID
-claude-statusline config instance main move INSTANCE_ID --before git
+claude-statusline config instance main move INSTANCE_ID --after git
 claude-statusline config instance main remove INSTANCE_ID
 claude-statusline config instance main add text --text 'Project ◆'
 ```

@@ -278,7 +278,7 @@ claude-statusline config set-items five-hour-limit weekly-limit spend-limit toke
 claude-statusline config enable project-name hostname context-used
 ```
 
-保留默认上下文条目时会同时显示 `Context N% left`、`Context N% used` 和窗口大小；如只需要其中一种，可独立 `disable context-remaining` 或 `disable context-used`。
+保留默认上下文条目时会同时显示 `Context N% left`、`Context N% used` 和模型的完整窗口大小。本地会话使用 Claude Code 2.1.336 或更新版本时，开启自动压缩后按自动压缩窗口计算百分比。只显示一个比例时，可用 `disable context-remaining` 或 `disable context-used`。[上下文比例和完整容量](DISPLAY_ITEMS.zh-CN.md#context-percentages-and-capacity)
 
 ### 关闭颜色，适配基础终端或日志录制
 
@@ -461,7 +461,7 @@ claude-statusline config set threshold-colors on
 
 ### 显式布局与子代理显示条件
 
-`config layout auto` 保留原有折行。显式逗号分隔行必须按顺序展平为当前启用项目。`config item main|subagent ID OPTION VALUE` 修改标签、图标、优先级（0–100）、max-width（2–10000 或 none）或格式选项；inherit 清除文本／格式覆盖。显式布局先截短宽度，再隐藏低优先级项目；同级从右向左精简，不增加续行。
+`config layout auto` 按可用宽度折行。`config layout explicit` 按组件顺序接收以逗号分隔的行。排序时换行随原实例或分组保留，显式布局在已分配的行内适配内容。`config item main|subagent ID OPTION VALUE` 可修改标签、图标、优先级（0–100）、最大宽度（2–10000 或 `none`）和格式。输入 `inherit` 可清除文字或格式覆盖。[换行与 CLI 布局](COMPOSITION.zh-CN.md#explicit-row-boundaries)
 
 ```bash
 claude-statusline config set-items model current-dir context-used

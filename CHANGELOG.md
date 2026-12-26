@@ -2,6 +2,8 @@
 
 **English** | [简体中文](CHANGELOG.zh-CN.md)
 
+For changes between published versions, see the [development delivery records](docs/development/history/README.md#delivery-records).
+
 ## 3.18.0 — 2026-11-30
 
 - Enable or disable components directly in the catalog and choose a specific copy when a type has multiple instances.

@@ -309,13 +309,13 @@ claude-statusline config set-items git git
 
 ### `config enable ITEM...`
 
-Enable one or more items, appending previously disabled items in argument order:
+Enable one or more items:
 
 ```bash
 claude-statusline config enable tokens task-timer
 ```
 
-Already enabled items are neither duplicated nor moved. Use `enable` for incremental additions, not reordering.
+In a simple automatic layout, previously disabled items move to the end in argument order. Explicit main layouts keep the position of an existing item when enabling it. Already enabled items appear once and keep their positions.
 
 ### `config disable ITEM...`
 
@@ -338,6 +338,8 @@ claude-statusline config order git current-dir model-with-effort task-timer
 ```
 
 Arguments must contain every currently enabled item exactly once. Missing or extra items, currently disabled items, and duplicates all cause failure.
+
+In an explicit main layout, reordering keeps breaks at their row-start instances or groups. This also applies to `set-items` and `apply --items` when they change the main selection. [Explicit row boundaries and script compatibility](../COMPOSITION.md#explicit-row-boundaries)
 
 Inspect the current set before reordering:
 
@@ -401,9 +403,13 @@ claude-statusline config group main|subagent ungroup ID
 
 `members` uses comma-separated instance IDs, `primary` one member ID, and `linked`/`powerline` use `on|off`. Groups must remain continuous. Mutations use the user default; supported structural review flags are described under alignment.
 
+<a id="explicit-layout-command"></a>
+
 ### `config layout auto|explicit [ROW...]`
 
-Automatic mode wraps as before. Saved explicit rows contain all configured instance IDs, including disabled instances, in configured order. Input may also list exactly the enabled instances in their current order: the compatibility path appends omitted disabled instances into the saved partition. The example below uses that path after selecting three types. With enabled instances present, omitting rows creates one explicit row containing all configured instances.
+When you specify only enabled items, an existing break before a disabled instance can still mark the requested row. To control the placement of disabled items exactly, supply all instance IDs with `--by-instance`.
+
+Automatic mode wraps as before. Saved explicit rows contain all configured instance IDs, including disabled instances, in configured order. If the input lists only the enabled instances in their current order, the compatibility path splits at the requested row starts and keeps disabled instances in sequence. If a row starts at the first enabled member of a group, the break goes before the whole group. A request to split a group is refused. The example uses this path after selecting three types. With enabled instances present, omitting rows creates one explicit row containing all configured instances.
 
 <!-- docs-example: cli-layout -->
 ```text
@@ -412,7 +418,7 @@ claude-statusline config layout explicit model,current-dir context-used
 claude-statusline config layout auto
 ```
 
-Explicit layout truncates to maximum item widths, then hides lower-priority items (rightmost first on ties); it adds no continuation rows. Changing item order maintains the partition.
+An explicit row fits within its width by applying item width limits and lower-priority omission. It never adds continuation rows. Use this command to change the row breaks explicitly. Instance and group moves keep each existing break with its row-start instance or group. [Composition rules](../COMPOSITION.md#explicit-row-boundaries) · [Powerline width fitting](../APPEARANCE.md#block-controls-and-line-colors)
 
 ### Main-row alignment
 
@@ -802,7 +808,7 @@ Use `config set OPTION VALUE` on the user default. The three host options requir
 | `powerline-glyph` | `ascii`, `powerline` | `ascii` | ASCII `>` or optional font-dependent arrow for Powerline boundaries |
 | `scope-labels` | `off`, `when-subagents`, `always` | `when-subagents` | Whether to prepend the localized main/session scope label to the main line |
 | `subagent-statusline` | `on`, `off` | `on` | Whether custom subagent rows should be installed and rendered |
-| `padding` | `0`–`32` | `0` | Horizontal whitespace added by Claude Code before status-line content |
+| `padding` | `0`–`32` | `0` | Additional cells on each side of the main statusline, applied by Claude Code |
 | `refresh-interval` | `event`, `1`–`3600` | `1` | Rerun the renderer every specified number of seconds in addition to event refreshes; `event` means events only |
 | `hide-vim-mode-indicator` | `on`, `off` | `off` | `on` hides Claude Code's built-in Vim mode text |
 | `branch-diff-base` | `auto` or safe local Git ref | `auto` | Base for committed branch comparison; no fetch |
