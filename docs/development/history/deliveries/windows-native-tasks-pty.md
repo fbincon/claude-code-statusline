@@ -1,0 +1,29 @@
+# Windows PTY for the Native task viewer
+
+**English** | [简体中文](windows-native-tasks-pty.zh-CN.md)
+
+This 2026-12-27 testing change adds Windows x64 coverage for the installed Native task viewer. The scope is validation tooling. This delivery creates no version, tag, Release or npm publication.
+
+## Changes
+
+| Area | Result |
+| --- | --- |
+| [Installed task viewer](../../testing.md#installed-native-task-journey-on-windows) | The compiled acceptance collector runs the English `native-en-tasks` case with the candidate installed in an isolated prefix and the fixed Claude executable started in ConPTY. The case exercises the existing task viewer assertions. |
+| Terminal and cleanup | The Windows driver collects terminal output and verifies that the managed process group has emptied and the output pipe has closed. |
+
+## Source identities
+
+- The baseline was `3cb46f8c3043187a29ef02504515d43415ebeef3`.
+- The first installed Windows run used implementation `d3366347e576ed0438c8a1ca12bb45f0608946f7`. The PR records checks for the final reviewed head, including the subsequent startup cleanup change.
+- Both independent builds produced candidate SHA-256 `1979370ed94a56381e6d99974095e55dc294b136eac6a0fcf23a5d28d39728dd`. The source archive SHA-256 was `43f9b1328930e46a8ed1a191dcf1332ded127ba25c1a8642615e95375621020b`.
+
+## Validation and limits
+
+| Check | Actual result |
+| --- | --- |
+| Windows x64 transport | Both tests passed after correcting inherited standard handles. They covered literal arguments, UTF-8 input and output, resizing, the exit code and descendant cleanup. |
+| Installed Windows task viewer | Claude Code 2.1.358 passed all 79 recorded steps without model calls. Pausing prevented automatic reads and allowed one manual read. Preferences were unchanged, the job ended with zero active processes and the output pipe closed. |
+| Documentation | The local `docs:check` run checked 8,101 links and reported no errors. |
+| POSIX PTY | The Windows run exercised the ConPTY path only. Cross-platform results are tracked separately on the PR. |
+
+Keep the original task receipt, capture and host digest with the local evidence. The Windows PTY run covers one automated case with isolated settings. Physical keyboard, terminal and operator acceptance have their own evidence. The six existing [issue #96 gaps](https://github.com/fbincon/claude-code-statusline/issues/96) remain unverified.
