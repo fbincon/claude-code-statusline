@@ -389,7 +389,7 @@ test('foreign integration allows display-only save and protects profile bindings
     assert.deepEqual(fs.readFileSync(join(f.config,'claude-statusline-profiles.json')),profiles);
 });
 test('setup checks do not migrate schema 8; explicit save backs up original bytes and detects stale reviews', t => {
-    const f=fixture(t), {powerline:_,groups,subagents,...display}=defaultDisplay();
+    const f=fixture(t), {powerline:_,scope_label_style:_scopeLabelStyle,groups,subagents,...display}=defaultDisplay();
     const {groups:agentGroups,...oldAgents}=subagents, raw=jsonBytes({...display,subagents:oldAgents,schema_version:8});
     fs.writeFileSync(join(f.config,'claude-statusline.json'),raw);
     const inspected=inspectSetup(f.context);assert.deepEqual(fs.readFileSync(join(f.config,'claude-statusline.json')),raw);

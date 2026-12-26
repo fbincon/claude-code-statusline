@@ -1,4 +1,4 @@
-import { row as powerlineRow, finishRow, type RowChunk } from './powerline.js';
+import { row as powerlineRow, finishRow, type Block, type RowChunk } from './powerline.js';
 import type { DisplayDraft } from '../contracts/ui.js';
 import { alignmentUnits, refKey, type AlignmentUnit } from '../editor/alignments.js';
 import { sameSemanticGroup } from './components.js';
@@ -18,10 +18,10 @@ interface Unit extends AlignmentUnit {
   label?: string;
   semanticGroup?: string | null;
 }
-export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: readonly [string, string],label:string|null,colors:ColorCursor,
+export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: readonly [string, string],prefix:Block|undefined,colors:ColorCursor,
   renderUnit:(ids:string[],colors:ColorCursor,withIcons:boolean)=>RenderedUnit,
   renderRow:(ids:string[],first:boolean,colors:ColorCursor)=>string[],
-  observe?:(ids:string[],collapsed:boolean)=>void, labelBody?:string|null, iconColumns = columns):string[] {
+  observe?:(ids:string[],collapsed:boolean)=>void, iconColumns = columns):string[] {
   const isPowerline = config.separator_style === 'powerline';
   // The two ordinary separators occupy the same number of cells.
   const reset=config.use_colors?RESET:'', gap=isPowerline?' ':outer, gapWidth=displayWidth(gap);
@@ -41,7 +41,8 @@ export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: r
   });
   const size=(unit:Unit)=>unit.width+unit.before+unit.after;
   const total=(values:Unit[])=>{const active=values.filter(unit=>size(unit)>0);return active.reduce((n,unit)=>n+size(unit),0)+Math.max(0,active.length-1)*gapWidth;};
-  const measure = (show: ReadonlySet<string> = new Set(), preserveGaps: ReadonlySet<number> = new Set()) => {
+  const label = prefix && (isPowerline ? powerlineRow([prefix], config) : prefix.text);
+  const measure = (show: ReadonlySet<string> = new Set(), preserveGaps: ReadonlySet<number> = new Set(), labelAt?: number) => {
     const units: Unit[][] = config.layout.rows.map(() => []);
     const byKey = new Map<string, Unit>();
     for (const value of source) {
@@ -56,8 +57,12 @@ export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: r
       ids, row, units: units[row]!, spacer: ids.map(id => nodes.get(id)!).find(node => node.type_id === 'spacer'),
       owners: new Set<string>(), visible: units[row]!.some(unit => unit.width > 0),
     }));
-    const first = rows.find(row => row.visible);
-    if (first && label) first.units.unshift({ ref: { kind: 'instance', id: '$scope' }, ids: [], row: first.row, side: 'left', position: -1, width: displayWidth(label), text: strip(label), before: 0, after: 0, label });
+    if (label && labelAt !== undefined) {
+      rows[labelAt]!.units.unshift({
+        ref: { kind: 'instance', id: '$scope' }, ids: [], row: labelAt, side: 'left', position: -1,
+        width: displayWidth(label), text: strip(label), before: 0, after: 0, label,
+      });
+    }
     const collapsed = new Set<string>();
     for (const alignment of config.layout.alignments ?? []) {
       for (const column of alignment.columns) for (const ref of column) rows[byKey.get(refKey(ref))!.row]!.owners.add(alignment.id);
@@ -95,7 +100,7 @@ export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: r
           occupied += Math.max(0, displayWidth(a + b) - last.width - first.width);
         }
       }
-      const limit = row.units.some(unit => unit.withIcons) ? iconColumns : columns;
+      const limit = row.units.some(unit => unit.withIcons || unit.label) ? Math.min(iconColumns, columns) : columns;
       if (row.visible && (occupied + Number(preserveGaps.has(row.row)) > limit || row.spacer && !row.spacer.enabled))
         for (const owner of row.owners) collapsed.add(owner);
     }
@@ -139,7 +144,6 @@ export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: r
       }
     }
   }
-  const { rows, byKey, collapsed } = fitted;
   const result:string[]=[];
   const draw=(values:Unit[])=>{
     const active=values.filter(unit=>size(unit)>0);let previous:Unit|undefined;
@@ -153,15 +157,25 @@ export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: r
       if (join) colors.capture?.push({gap:join});
       if (unit.before) colors.capture?.push({gap:reset+' '.repeat(unit.before)});
       const text=unit.label??(unit.width?renderUnit(unit.ids,colors,Boolean(unit.withIcons)).text:'');
-      if (unit.label && colors.capture) powerlineRow([{text:labelBody ?? unit.label,sequence:false}],config,'full',colors,true);
+      if (unit.label && prefix && colors.capture) powerlineRow([prefix], config, 'full', colors, true);
       if (unit.after) colors.capture?.push({gap:reset+' '.repeat(unit.after)});
       return join+(unit.before?reset+' '.repeat(unit.before):'')+text+(unit.after?reset+' '.repeat(unit.after):'');
     }).join('');
   };
-  for(const row of rows) {
+  for (let index = 0; index < fitted.rows.length; index++) {
+    let row = fitted.rows[index]!;
     if(!row.visible)continue;
-    if(!row.owners.size||[...row.owners].some(owner=>collapsed.has(owner))) {
+    if(!row.owners.size||[...row.owners].some(owner=>fitted.collapsed.has(owner))) {
       result.push(...renderRow(row.ids,result.length===0,colors));continue;
+    }
+    if (!result.length && label && displayWidth(label) < columns) {
+      // A prefix may shift a column, but cannot make shared rows lose alignment or icons.
+      const shown = new Set([...fitted.byKey].filter(([, unit]) => unit.withIcons).map(([key]) => key));
+      const proposal = measure(shown, preserveGaps, index);
+      if (proposal.collapsed.size === fitted.collapsed.size && [...proposal.collapsed].every(id => fitted.collapsed.has(id))) {
+        fitted = proposal;
+        row = fitted.rows[index]!;
+      }
     }
     if(config.powerline.color_mode==='restart')colors.index=0;
     const captured: RowChunk[] | undefined = config.powerline.row_background_gradient && config.use_colors && config.separator_style === 'powerline' ? [] : undefined;
@@ -176,6 +190,6 @@ export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: r
     if(strip(text).trim())result.push(text);
   }
   for(const alignment of config.layout.alignments??[])
-    observe?.(alignment.columns.flatMap(column=>column.flatMap(ref=>byKey.get(refKey(ref))!.ids)),collapsed.has(alignment.id));
+    observe?.(alignment.columns.flatMap(column=>column.flatMap(ref=>fitted.byKey.get(refKey(ref))!.ids)),fitted.collapsed.has(alignment.id));
   return result;
 }

@@ -91,7 +91,7 @@ Both editors list their shared settings in the following order. Client puts **Pr
 
 | Group | Settings in order |
 | --- | --- |
-| Appearance | Use colors, Palette, Statusline theme, Directory style, Separator style, Scope labels, Statusline language |
+| Appearance | Use colors, Palette, Statusline theme, Directory style, Separator style, Scope labels, Main session label text, Main session label foreground, Main session label Powerline background, Statusline language |
 | Powerline | Powerline separator, Block separator shape, Block padding, Start decoration, End decoration, Block colors across lines, Continuous row background |
 | All schemes · settings.json | Padding, Refresh interval, Built-in Vim indicator |
 | Formatting | Model Name, Number Format, Labels, Icons, Allowance, Reset Format, Reset Timezone |
@@ -169,11 +169,11 @@ Undo and redo work in the component catalog and its instance list when the list 
 
 ## Customize keyboard shortcuts
 
-Open **Settings → Interface → Shortcuts (save in panel)** in either editor. The panel fits in 32×12. Its **Active key** column shows the keys in use. From 80 columns it also shows **Default key**. An asterisk marks pending changes, including actions whose keys would change as a side effect.
+Open **Settings → Interface → Shortcuts (save in panel)** in either editor. The open panel can shrink to 32×12. Its **Active key** column shows the keys in use. From 80 columns it also shows **Default key**. An asterisk marks pending changes, including actions whose keys would change as a side effect.
 
 1. Use Up/Down, the page keys or Home/End to select an action. Press `/` to filter by action ID, translated name, page alias or key. Try `save`, `Data sources` or `Ctrl+Y`. The filter includes active, staged and default keys. Enter accepts the filter, Ctrl+U clears its text and Ctrl+G restores the previous filter and selection.
-2. With the list focused, use Left/Right to select **Shared**, **Terminal** or **Client**. Each editor scope lists only its own actions. Press Enter, then press the new key. Ctrl+G cancels recording. For example, set **Save display** to Z in Shared, F5 in Terminal and press Backspace on that action in Client. After saving, F5 saves in the terminal editor and the preset S saves in Client. Delete in Client then makes it inherit Z on the next save.
-3. Press `?` to review the stored choices and effective keys by editor and page. When keys conflict, the review shows the affected actions and pages. Use Left/Right to cycle through conflicts, Up/Down or the page keys to scroll, and Enter to jump to the other action. Ctrl+G after the jump returns to your filter. You can swap two keys before saving. Suggested keys are checked against the whole candidate. Actions on separate pages can reuse a key when they cannot run together.
+2. With the list focused, follow **← → switch scope** to move between **Shared**, **Terminal** and **Client**. The selected scope has its own highlight and a selection marker. Each editor scope lists its own actions. Press Enter, then press the new key. Ctrl+G cancels recording. For example, set **Save display** to Z in Shared and F5 in Terminal. Press Backspace on that action in Client. After saving, F5 saves in the terminal editor and the preset S saves in Client. Delete in Client then makes it inherit Z on the next save.
+3. Use **? view details** to review the selected action, or **? view conflicts** to inspect conflicting bindings. With no matching action and no conflict, the panel leaves out the detail prompt. [Read the shortcut details](#read-shortcut-details)
 4. Tab focuses **Save shortcuts**. Shift+Tab focuses **Read saved**. Use Left/Right to choose a button and Enter to run it. Tab returns to the list. Saving with a conflict opens its review. Ctrl+G goes back and asks before discarding edits.
 
 | Selected scope | Delete in the list | Backspace in the list | Middle button |
@@ -182,6 +182,12 @@ Open **Settings → Interface → Shortcuts (save in panel)** in either editor. 
 | Terminal or Client | Inherit the shared key, or use this editor's preset if no shared key is set | Use this editor's preset even if a shared key is set | **Inherit all shared keys** clears this editor's overrides |
 
 Changes take effect only after **Save shortcuts** succeeds. Another open editor can use **Read saved** or reopen. Reloading asks before discarding a changed shortcut draft. A concurrent edit blocks the later save. During a write or recovery, keep the last confirmed bindings and follow the recovery message before reloading. Shortcut preferences are independent of the display draft and its history. The [shortcut commands](reference/cli.md#shortcut-commands) can inspect, preview, export or import them. For example, `claude-statusline config shortcuts show redo` lists Redo by page.
+
+### Read shortcut details
+
+The action name and selected scope stay visible as you scroll. Bindings show their source, including a shared key, an editor override or an explicit editor preset. **Effective keys by page** shows what each editor actually uses. When a pending change affects a key, the detail gives the current key and the key after saving. **Page exceptions** show the affected pages and the reason for a fallback. On a narrow panel, groups stack so the text and key remain readable.
+
+When the details overflow the panel, use Up/Down or Page Up/Down to browse and Home/End to jump to the first or last part. Use Ctrl+G to go back. While reviewing conflicts, use Left/Right to switch between groups. Each group identifies the editor, key, both actions and affected pages. Enter jumps to the other action and Ctrl+G restores the original filter, scope and selection. Suggested keys are checked against the whole pending configuration. Actions on separate pages can reuse a key when they cannot run together.
 
 ### Keys you can assign
 

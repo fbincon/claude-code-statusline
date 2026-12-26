@@ -60,7 +60,7 @@ test('backend errors and protocol mismatches are explicit', () => {
   ).toThrow('Reopen the editor');
 });
 
-test('Native uses the new icon modes and the current display draft over the editor protocol', () => {
+test('Native reads supported icon modes and session label styling in the current editor draft', () => {
   const advertised = description();
   expect(parseResponse('describe', reply(advertised)).formatting_options.icons)
     .toEqual(['legacy', 'unicode', 'ascii', 'off', 'featured', 'rich', 'compact']);
@@ -70,14 +70,18 @@ test('Native uses the new icon modes and the current display draft over the edit
   current.draft.display.instances[0]!.options.formatting.icons = 'compact';
   current.draft.display.subagents.instances[1]!.options.formatting.icons = 'rich';
   current.draft.display.subagents.instances[1]!.options.icon = '🤖';
+  current.draft.display.scope_label_style = { text: '主会话 👩🏽‍💻', foreground: 'ansi:12', background: '#123456' };
   expect(parseResponse('read', reply(current))).toEqual(current);
 
-  const oldWire = output(JSON.stringify({ protocol_version: 33, result: current }));
-  expect(() => parseResponse('read', oldWire)).toThrow();
-  const oldDiskShape = { ...current, draft: { ...current.draft, display: {
-    ...current.draft.display, schema_version: 17,
-  } } };
-  expect(() => parseResponse('read', reply(oldDiskShape))).toThrow();
+  for (const protocol_version of [33, 35]) {
+    const oldWire = output(JSON.stringify({ protocol_version, result: current }));
+    expect(() => parseResponse('read', oldWire)).toThrow();
+  }
+  const { scope_label_style: _scopeLabelStyle, ...oldDisplay } = current.draft.display;
+  for (const schema_version of [17, 18, 19]) {
+    const incomplete = { ...current, draft: { ...current.draft, display: { ...oldDisplay, schema_version } } };
+    expect(() => parseResponse('read', reply(incomplete))).toThrow();
+  }
 });
 
 test('apply validates the saved draft, new revision and transaction outcome', () => {

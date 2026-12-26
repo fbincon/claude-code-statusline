@@ -48,6 +48,8 @@ JSON 结果显示实际文件、作用域、输入／诊断时间及证据范围
 
 主栏上下文比例的输入证据检查该数字或短条所需的字段。即使已用字段不可用，阈值仍可根据有效的剩余比例判断。令牌数一项检查实际使用的输入来源和完整窗口容量。压缩后的全零用量分项视为未观测。字段证据与布局省略分别呈现。[上下文比例和完整容量](DISPLAY_ITEMS.zh-CN.md#context-percentages-and-capacity)
 
+使用 `scope-labels=when-subagents` 诊断主栏时，JSON 包含 `scope_label_condition`。`active` 和 `inactive` 表示已观测到的会话活动状态，`unknown` 表示证据不可用，`rows_hidden` 表示由本工具接管的自定义子代理行上限为零。该字段报告布局前的显示条件。即使结果为 `active`，标签也需要主栏有正文和足够宽度。[作用域行为](DISPLAY_ITEMS.zh-CN.md#display-scopes)
+
 `output` 是**给定输入与可用证据下的拟合输出**，不是实时终端录制。真实诊断的 JSON 为 `sample:false`，示例解释 `explain` 仍为 `sample:true`。宿主能力以输入的 `version` 为依据，本机安装和采集器设置独立呈现。
 
 ## 时间与历史证据

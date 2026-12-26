@@ -150,7 +150,7 @@ test('resizing preserves focus and pending input; removed layout fields safely f
 });
 
 test('Settings pages account for section headings at each visible height', () => {
-    for (const [columns, rows, target] of [[64, 18, 'scope-labels'], [80, 24, 'field:powerline_glyph'], [120, 30, 'field:powerline.end_cap']] as const) {
+    for (const [columns, rows, target] of [[64, 18, 'scope-labels'], [80, 24, 'field:scope_label_style.background'], [120, 30, 'field:powerline.separator']] as const) {
         const state = fixture();
         state.editor.page = 'settings';
         state.key({ key: 'home' }, columns, rows);

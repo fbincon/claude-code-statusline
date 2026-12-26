@@ -10,6 +10,22 @@
 
 在**设置 → 外观**中选择状态栏主题或分隔符样式。按 Ctrl+E 打开显示项详情，编辑颜色及适用的条件规则。两个编辑器均用固定样例预览未保存的草稿。保存后改动生效，取消则保留已保存的配置。这些设置独立于 Claude 宿主主题、界面语言和 Client 预览背景。[设置分组](EDITORS.zh-CN.md#settings-groups)
 
+<a id="main-session-label"></a>
+
+## 主会话标签
+
+在任一编辑器打开**设置 → 外观**。用**作用域标签**设置[显示时机](DISPLAY_ITEMS.zh-CN.md#display-scopes)。选中下方的字段并按 Enter，即可在当前显示草稿中调整样式。[设置分组](EDITORS.zh-CN.md#settings-groups)
+
+| 字段 | 行为 |
+| --- | --- |
+| 主会话标签文字 | 最多 64 个 Unicode 码点。清空字段并按 Enter 后，使用状态栏语言的默认文案，例如简体中文的「主会话」。 |
+| 主会话标签前景色 | 标签的文字颜色。在配色页选择**继承**以使用主题颜色。 |
+| 主会话标签 Powerline 背景色 | 启用颜色的 Powerline 中，标签色块的背景。显式背景优先于连续行渐变。选择**继承**后使用当前 Powerline 外观。 |
+
+先将配色候选应用到显示草稿，再保存。调整单个组件时，在组件列表按 Ctrl+E。主会话标签沿用全局分隔符、留白和装饰，不占用 Powerline 轮换色位。空间不足时优先保留主栏正文，省略标签。主栏没有正文时不显示标签。
+
+在 CLI 中，将任一字段设为 `inherit` 可恢复继承。[标签选项与示例](reference/cli.zh-CN.md#main-session-label-options)
+
 <a id="component-icons"></a>
 
 ## 组件图标
@@ -210,7 +226,7 @@ claude-statusline config set powerline-row-background-gradient off
 
 新增主题为适合深底的 `ocean`、`ember`、`slate` 和适合浅底的 `blossom`；新增渐变为 `glacier`、`lagoon`、`flame`、`copper`、`steel`、`sage`、`petal`、`twilight`。终端背景继续独立设置。
 
-设置页提供样例场景和预览宽度。Ctrl+V 切换十四个场景，Ctrl+W 切换可用／40／80／120 列，Ctrl+N 推进预览行。标题显示场景和实际宽度。这些选择仅保留在当前编辑会话，同样应用于候选预览和样例解释。样例不启动采集、命令或网络查询。
+设置页提供样例场景和预览宽度。Ctrl+V 切换场景，Ctrl+W 切换可用／40／80／120 列，Ctrl+N 推进预览行。选择**子代理已全部结束**，可预览最后一个子代理结束后的条件主标签。标题显示场景和实际宽度。这些选择仅保留在当前编辑会话，同样应用于候选预览和样例解释。样例不启动采集、命令或网络查询。
 
 参见[可视选色与样例场景](#可视选色与样例场景)的当前行为及[历史实施与验证记录](development/history/deliveries/appearance-preview-diagnosis.zh-CN.md)。
 

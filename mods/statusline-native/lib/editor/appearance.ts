@@ -50,3 +50,8 @@ export function normalizeColor(value: unknown): unknown {
   if (typeof value !== 'string' || !validColor(value)) return value;
   return value.startsWith('ansi:') ? 'ansi:' + Number(value.slice(5)) : value.toLowerCase();
 }
+
+export function scopeLabelColorKey(key: string): 'foreground' | 'background' | undefined {
+  if (key === 'field:scope_label_style.foreground') return 'foreground';
+  if (key === 'field:scope_label_style.background') return 'background';
+}

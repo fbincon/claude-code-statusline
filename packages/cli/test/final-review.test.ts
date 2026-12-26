@@ -2,7 +2,7 @@ import test, { type TestContext } from 'node:test';
 import { unlinkSync } from 'node:fs';
 import { setup, assert, join, writeFileSync, readFileSync, existsSync, legacy } from './final-support.js';
 import { config, agentConfig, updateDisplay } from './render-support.js';
-import { defaultDisplay, defaultItem } from '@fbincon/statusline-core/config/display';
+import { SCHEMA_VERSION, defaultDisplay, defaultItem } from '@fbincon/statusline-core/config/display';
 import { DEFAULT_HOST } from '@fbincon/statusline-core/config/draft';
 import { SECTIONS } from '@fbincon/statusline-core/config/import-review';
 import { FORMAT, MAX_BYTES } from '@fbincon/statusline-core/config/transfer';
@@ -59,7 +59,7 @@ test('tests.config.test_import_review.ImportReviewTests.test_unsaved_draft_and_l
     writeFileSync(f.target, JSON.stringify(legacy(1)));
     const result = f.review(draft);
     assert.deepEqual(result.draft.host, draft.host);
-    assert.equal(result.draft.display.schema_version, 18);
+    assert.equal(result.draft.display.schema_version, SCHEMA_VERSION);
     assert.ok(result.changes.every((c: any) => c.section !== 'host'));
 });
 test('tests.config.test_import_review.ImportReviewTests.test_invalid_reviews_preserve_draft_and_never_create_configuration', t => {

@@ -543,6 +543,8 @@ Wrapping, truncation and text deletion preserve complete graphemes; actual glyph
 
 Use Settings or `config set OPTION VALUE` for appearance, directory styles, separators, scope labels, refresh, and subagent visibility. Host options `padding`, `refresh-interval`, and `hide-vim-mode-indicator` require installation ownership. Full values and defaults are in the [option reference](reference/cli.md#display-and-host-options).
 
+Use **Settings → Appearance** to control when the main session label appears or customize its text and colors. The default shows it while the session has an active subagent and hides it on the next refresh after the last one ends. [Main session label](APPEARANCE.md#main-session-label)
+
 `refresh-interval event` refreshes only on Claude events; a running timer will not change each second. Restore continuous updates with `claude-statusline config set refresh-interval 1`.
 
 ### Configuration files

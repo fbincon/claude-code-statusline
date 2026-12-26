@@ -86,6 +86,7 @@ export function inspectPackage(context: InspectionContext, explicit: string | nu
                 if (bytes) {
                     const review = reviewConfiguration(bytes, declared);
                     if (review.conflicts.some(name => name !== EDITOR_SHORTCUTS_FILENAME)) reasons.push('configuration');
+                    if (review.scopeLabelSchema) reasons.push('scope_label_schema');
                     if (review.shortcutSchema) reasons.push('shortcut_schema');
                 }
             }

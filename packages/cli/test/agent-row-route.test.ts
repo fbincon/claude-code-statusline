@@ -22,6 +22,7 @@ import { AGENT_ROW_EVIDENCE_FILE, AGENT_ROW_ROUTE_FILE, agentRowAccess, agentRow
     confirmAgentRowBatch, agentRowReady, deactivateAgentRowRoute, inspectAgentRowRoute, planAgentRowInstall,
     readAgentRowRoute, type AgentRowIdentity } from '../src/integration/agent-row-route.js';
 import { agentConfig } from './render-support.js';
+import { managesAgentRows } from '../src/integration/agent-row-session.js';
 
 function fixture(t: TestContext, withCommand = true) {
     const f = setup(t, true), dir = f.root;
@@ -55,6 +56,31 @@ function fixture(t: TestContext, withCommand = true) {
     }
     return {...f, dir, context, before, settings, identity, prove};
 }
+
+test('a zero row limit depends on the current session or an owned, supported legacy callback', t => {
+    const mod = fixture(t, false), legacy = fixture(t);
+    const input = { version: '2.1.332', session_id: mod.identity.session_id };
+    assert.equal(managesAgentRows(mod.dir, input), false);
+    const token = mod.prove();
+    assert.equal(managesAgentRows(mod.dir, input), false);
+    assert.equal(agentRowReady(mod.dir, mod.identity, token), 'mod');
+    assert.equal(managesAgentRows(mod.dir, input), true);
+    assert.equal(managesAgentRows(mod.dir, input, 0), false);
+    assert.equal(managesAgentRows(mod.dir, { ...input, session_id: 'different' }), false);
+    assert.equal(managesAgentRows(mod.dir, { ...input, version: '2.1.333' }), false);
+    assert.equal(agentRowLoaded(mod.dir, mod.identity), 'mod');
+    assert.equal(managesAgentRows(mod.dir, input), false);
+    assert.equal(agentRowReady(mod.dir, mod.identity, token), 'pass');
+    const renewed = mod.prove();
+    assert.equal(agentRowReady(mod.dir, mod.identity, renewed), 'mod');
+    assert.equal(managesAgentRows(mod.dir, input), true);
+    assert.equal(managesAgentRows(legacy.dir, input), true);
+    assert.equal(managesAgentRows(legacy.dir, { ...input, version: '2.1.325' }), false);
+    for (const f of [mod, legacy]) {
+        f.io.write(f.settingsPath, jsonBytes({ ...f.settings(), subagentStatusLine: { type: 'command', command: 'other' } }));
+        assert.equal(managesAgentRows(f.dir, input), false);
+    }
+});
 
 test('agent row install plans stay read-only, stable and preserve explicit unavailable and foreign choices', t => {
     const f = fixture(t), read = () => readFileSync(join(f.dir, AGENT_ROW_ROUTE_FILE));

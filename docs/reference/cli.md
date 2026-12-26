@@ -622,7 +622,7 @@ claude-statusline config project resolve [PATH] [--json]
 
 `save` copies the saved user default; `activate` copies a Profile into that default without creating a project binding. Names are case-sensitive, trimmed/NFC-normalized, 1–128 Unicode code points, without controls. Overwriting a name, binding or export destination requires `--overwrite`; bound Profiles cannot be deleted. `resolve` defaults to the working directory, selects the deepest matching registered root and explains fallback. Mutations retain locks, backups, revision and integration-ownership checks.
 
-Preview is read-only: width defaults to 120, range 2–10000; scenario defaults to `normal`. Choices are `normal`, `warning`, `critical`, `zero`, `missing`, `source-stale`, `source-failed`, `long-content`, `git-clean`, `git-modified`, `git-conflicted`, `no-agents`, `few-agents`, `many-agents`. Full Profile import creates a named copy; selective/style/group import instead edits a selected target as described below.
+Preview is read-only. Width defaults to 120 and ranges from 2 to 10000. Scenario defaults to `normal`. Choices are `normal`, `warning`, `critical`, `zero`, `missing`, `source-stale`, `source-failed`, `long-content`, `git-clean`, `git-modified`, `git-conflicted`, `no-agents`, `few-agents`, `many-agents` and `completed-agents`. Full Profile import creates a named copy. Selective, style and group imports edit a selected target as described below.
 
 In a fresh example library, replace `/absolute/project` with an existing project directory. This demonstrates that user-default changes and reset do not change the bound Profile:
 
@@ -806,7 +806,10 @@ Use `config set OPTION VALUE` on the user default. The three host options requir
 | `separator-style` | `classic`, `compact`, `powerline` | `classic` | Separator style for the main statusline and custom subagent rows |
 | `theme` | `classic`, `dark`, `light`, `terminal`, `ocean`, `ember`, `slate`, `blossom` | `classic` | Statusline color roles; preserves item overrides and Claude host appearance |
 | `powerline-glyph` | `ascii`, `powerline` | `ascii` | ASCII `>` or optional font-dependent arrow for Powerline boundaries |
-| `scope-labels` | `off`, `when-subagents`, `always` | `when-subagents` | Whether to prepend the localized main/session scope label to the main line |
+| `scope-labels` | `off`, `when-subagents`, `always` | `when-subagents` | Prepend the main session label when the selected condition allows it and it fits with the content. |
+| `scope-label-text` | Single-line text up to 64 Unicode code points, or `inherit` | `inherit` | Use a custom label or the text for the statusline language. |
+| `scope-label-foreground` | `inherit`, `default`, `ansi:0`–`ansi:255`, `#RRGGBB` | `inherit` | Main session label text color. |
+| `scope-label-background` | `inherit`, `default`, `ansi:0`–`ansi:255`, `#RRGGBB` | `inherit` | Main session label background in colored Powerline output. |
 | `subagent-statusline` | `on`, `off` | `on` | Whether custom subagent rows should be installed and rendered |
 | `padding` | `0`–`32` | `0` | Additional cells on each side of the main statusline, applied by Claude Code |
 | `refresh-interval` | `event`, `1`–`3600` | `1` | Rerun the renderer every specified number of seconds in addition to event refreshes; `event` means events only |
@@ -841,6 +844,19 @@ Use `config set OPTION VALUE` on the user default. The three host options requir
 - `colors off` disables all ANSI color codes output by this tool.
 - `palette` is saved even with colors off, but affects output only after colors are reenabled.
 - `default` requires 24-bit color support; use `ansi` when terminal compatibility is the priority.
+
+#### Main session label options
+
+`when-subagents` uses observed activity for the current session, including background agents running across prompts. The label disappears on the next main statusline refresh after the last active subagent ends. A zero row limit also hides the conditional label when this tool handles the custom subagent rows. [Scope and refresh behavior](../DISPLAY_ITEMS.md#display-scopes)
+
+```sh
+claude-statusline config set scope-label-text 'Main session'
+claude-statusline config set scope-label-foreground '#f0f0f0'
+claude-statusline config set scope-label-background '#1f4148'
+claude-statusline config set scope-label-text inherit
+```
+
+Set any of the three options to `inherit` to clear that override. For colors, `default` selects the terminal default. The label background is stored separately from the foreground and takes precedence over the continuous row gradient in Powerline. Label text accepts a single line and rejects control characters and line or paragraph separators. A whitespace-only value restores the default text. [Label appearance](../APPEARANCE.md#main-session-label)
 
 <a id="目录格式"></a>
 
@@ -1155,13 +1171,83 @@ This complete example uses `featured` icons with one main model instance and one
 }
 ```
 
+This complete Powerline example shows a custom main session label. In `scope_label_style`, `null` makes an individual field inherit its value.
+
+<!-- docs-example: scope-label-style-config -->
+```json
+{
+  "schema_version": 19,
+  "groups": [],
+  "use_colors": true,
+  "palette": "default",
+  "directory_style": "full",
+  "separator_style": "powerline",
+  "scope_labels": "always",
+  "scope_label_style": {
+    "text": "Session",
+    "foreground": "#f0f0f0",
+    "background": "#1f4148"
+  },
+  "statusline_language": "en",
+  "theme": "classic",
+  "powerline_glyph": "ascii",
+  "powerline": {
+    "padding": "both",
+    "separator": "arrow",
+    "start_cap": false,
+    "end_cap": true,
+    "color_mode": "semantic"
+  },
+  "subagents": {
+    "enabled": true,
+    "visibility": "all",
+    "hide_completed": false,
+    "row_limit": null,
+    "task_max_width": null,
+    "instances": [],
+    "groups": []
+  },
+  "formatting": {
+    "model_name": "original",
+    "number_format": "legacy",
+    "labels": "legacy",
+    "icons": "legacy",
+    "allowance": "remaining",
+    "reset_format": "countdown",
+    "reset_timezone": "local",
+    "thresholds": { "enabled": false, "warning": 70, "critical": 90 }
+  },
+  "layout": { "mode": "auto", "rows": [] },
+  "metrics": { "branch_diff_base_ref": null },
+  "instances": [
+    {
+      "id": "model-with-effort",
+      "type_id": "model-with-effort",
+      "enabled": true,
+      "options": {
+        "label": null,
+        "icon": null,
+        "priority": 50,
+        "max_width": null,
+        "formatting": {},
+        "foreground": null,
+        "background": null,
+        "visibility": "always",
+        "visibility_threshold": 70
+      },
+      "text": null
+    }
+  ]
+}
+```
+
 This is strict JSON: comments, trailing commas, unknown or missing fields, unknown items, and duplicates are rejected. Use configuration commands rather than editing it manually.
 
 The catalog is a list of types; `instances` stores configured placements. Disabled instances and their options remain configured until removed. Each scope has its own identity namespace.
 
 Updates back up the previous contents and protect writes with atomic replacement and file locks. See [backups and rollback](../USER_GUIDE.md#backups-and-rollback) and [current architecture](../development/architecture.md#current-typescript-workspace).
 
-`config show --json` reports the effective display in the latest schema. A saved or exported display uses schema 18 if its global icon style or any main or subagent instance uses `featured`, `rich` or `compact`. Otherwise it uses schema 17. This includes disabled instances and applies to each saved or exported Profile display. See [protocol and schema versions](#protocol-and-schema-versions) and [version compatibility](../USER_GUIDE.md#version-compatibility).
+`config show --json` reports the normalized display in the current schema, including `scope_label_style` with `null` for inherited values. A saved or exported display uses schema 19 when any label override is set. Clearing all overrides omits that object from storage. The display then uses schema 18 if the global icon style or any main or subagent instance uses `featured`, `rich` or `compact`, and schema 17 otherwise. This check includes disabled instances and applies to each saved or exported Profile display. [Protocol and schema versions](#protocol-and-schema-versions) · [Version compatibility](../USER_GUIDE.md#version-compatibility)
 
 If display configuration is corrupted:
 
@@ -1265,9 +1351,9 @@ This chapter is the current source of truth for interface and stored-format vers
 
 | Interface or format | Current version | Read and save compatibility | Specification |
 | --- | --- | --- | --- |
-| Editor UI protocol | `editor protocol 35` | Frontend and backend resources must come from the same package. Mismatches are refused. | [Shared contracts](../development/contracts.md#transport-and-response-envelopes) · `packages/core/src/contracts/ui.ts` |
+| Editor UI protocol | `editor protocol 36` | Frontend and backend resources must come from the same package. Mismatches are refused. | [Shared contracts](../development/contracts.md#transport-and-response-envelopes) · `packages/core/src/contracts/ui.ts` |
 | Private external editor result | 1 and 2 | The launcher accepts both formats. A result uses version 2 only when `save_unconfirmed: true` indicates the save still needs verification. Requests and startup receipts remain at version 1. | `packages/platform/src/terminal/bridge.ts` |
-| Display configuration | `display schema 18` | Reads schemas 1–18 without rewriting. An explicit save backs up changed files and writes schema 17 or 18 according to the saved icon styles. | `packages/core/src/config/display.ts` · [Display configuration](#display-configuration) |
+| Display configuration | `display schema 19` | Reads schemas 1–19 without rewriting. An explicit save backs up changed files and writes schema 19 for label overrides, or schema 17 or 18 according to the saved icon styles. | `packages/core/src/config/display.ts` · [Display configuration](#display-configuration) |
 | Runtime observation protocol | 3 | Retains v1/v2 `observe`/`read`; `source_lifecycle` requires version 3. | [Live collection](../development/live.md); `packages/core/src/contracts/runtime.ts` |
 | AgentRow Mod protocol | 1 | The matching plugin and backend exchange a session-bound ordered batch and installation verification. | [Subagent rendering](../development/rendering.md) |
 | Task lifecycle | 4 | Retains the schema-1 compatibility mirror. | `packages/core/src/runtime/tasks/model.ts`; [timer contracts](../development/timer.md) |
@@ -1292,7 +1378,7 @@ The `statuslineCompatibility` record schema 1 declares these configuration read 
 
 | Configuration format | `read` range |
 | --- | --- |
-| Display configuration (`display`) | `[1, 18]` |
+| Display configuration (`display`) | `[1, 19]` |
 | Profile collection (`profiles`) | `[1, 1]` |
 | Source registry (`sources`) | `[1, 4]` |
 | Runtime preferences (`runtime_preferences`) | `[1, 2]` |
@@ -1300,7 +1386,7 @@ The `statuslineCompatibility` record schema 1 declares these configuration read 
 | External preferences (`external_preferences`) | `[1, 1]` |
 | UI preferences (`ui_preferences`) | `[1, 1]` |
 
-The record also declares `editor_protocol` 35, `runtime_protocol` 3, `minimum_host` 2.1.205, supported Node majors and targets. Packages bundling the AgentRow Mod declare `agent_rows_protocol` 1. Earlier package records omit that optional field and retain their original plugin requirements. Protocol values match the current versions above. Canonical declarations are in `packages/core/src/management/compatibility.ts`. [Package operation diagnosis](../PACKAGE_MANAGEMENT.md#package-operation-diagnosis)
+The record also declares `editor_protocol` 36, `runtime_protocol` 3, `minimum_host` 2.1.205, supported Node majors and targets. Packages bundling the AgentRow Mod declare `agent_rows_protocol` 1. Earlier package records omit that optional field and retain their original plugin requirements. Protocol values match the current versions above. Canonical declarations are in `packages/core/src/management/compatibility.ts`. [Package operation diagnosis](../PACKAGE_MANAGEMENT.md#package-operation-diagnosis)
 
 Package replacement checks saved shortcut preferences against the target's protocol. Schema 2 requires protocol 35 or later. Earlier schema 1 files that override `pause-progress` require protocol 34 or later. A shortcut change after review requires a fresh review.
 

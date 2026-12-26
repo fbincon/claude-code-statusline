@@ -13,9 +13,9 @@ import { AGENT_ROWS, VERSION } from './model.js';
 import { owner } from './mod-ownership.js';
 import { bindingRecord } from './ownership.js';
 import { commit, safeTarget } from './transaction.js';
-import { isGeneration, isHost, privateJson, routeChange, routeSnapshot, type AgentRowMode } from './agent-row-state.js';
+import { isGeneration, isHost, privateJson, readAgentRowRoute, routeChange, routeSnapshot, type AgentRowMode } from './agent-row-state.js';
 import { addSession, findSession, readEvidence, saveEvidence, type AgentRowIdentity } from './agent-row-evidence.js';
-import { hasAgentRowOptions, reviewedLegacyLaunch } from './agent-row-ownership.js';
+import { hasAgentRowOptions, ownedLegacyLaunch, reviewedLegacyLaunch } from './agent-row-ownership.js';
 export type { AgentRowIdentity };
 
 const CONFIG_LIMIT = 32 * 1024 * 1024;
@@ -100,6 +100,31 @@ export function agentRowAccess(directory: string, identity: AgentRowIdentity, re
     return checked.mode;
 }
 
+/** Only relevant to a zero row limit. A saved preference alone cannot hide the host's own rows. */
+export function managesAgentRows(directory: string, input: Record<string, unknown>, at = Date.now()): boolean {
+    if (!isHost(input.version) || typeof input.session_id !== 'string' || !input.session_id) return false;
+    const caps = agentRowCapabilities(input.version.split('.').map(Number));
+    try {
+        const route = readAgentRowRoute(directory);
+        if (caps.mod && route?.installationId && route.mode === 'mod') {
+            const identity = { session_id: input.session_id, host_version: input.version,
+                backend_version: VERSION, installation_id: route.installationId, cwd: directory };
+            if (current(directory, identity)?.mode !== 'mod') return false;
+            const session = findSession(readEvidence(directory, route.installationId), identity);
+            return !!session && session.verifiedAt !== null &&
+                session.verifiedAt >= session.loadedAt && session.verifiedAt <= at;
+        }
+        if (!caps.legacy) return false;
+        const [settings] = readSettings(directory, io);
+        const binding = bindingRecord(directory, io);
+        return settings.disableAllHooks !== true && binding?.backend_version === VERSION &&
+            !!ownedLegacyLaunch({ configDir: directory, io, launch: binding.launch as LaunchSpec }, settings.subagentStatusLine, route);
+    } catch {
+        // Missing, replaced or unreadable installation state cannot establish ownership.
+        return false;
+    }
+}
+
 export function agentRowLoaded(directory: string, identity: AgentRowIdentity): AgentRowMode {
     if (!current(directory, identity)) return 'pass';
     return underInstallLock(directory, () => {
@@ -109,7 +134,12 @@ export function agentRowLoaded(directory: string, identity: AgentRowIdentity): A
         // Claude can resume a saved session in a new process. Each load verifies
         // the current resources even if this session id was observed previously.
         const session = findSession(evidence, identity);
-        if (session) session.loadedAt = Date.now();
+        if (session) {
+            // The previous process's first successful row cannot certify this load.
+            session.loadedAt = Date.now();
+            session.verifiedAt = null;
+            session.confirmation = null;
+        }
         else addSession(evidence, identity, Date.now());
         saveEvidence(directory, evidence);
         return now.mode;

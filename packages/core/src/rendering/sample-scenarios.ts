@@ -16,6 +16,10 @@ export function sampleAgents(scenario: PreviewScenario): Data[] {
     if (scenario === 'many-agents')
         return Array.from({ length: 24 }, (_, i) => ({ ...tasks[i % 2], id: 'preview-agent-' + i, name: 'Agent ' + (i + 1) }));
     for (const task of tasks) {
+        if (scenario === 'completed-agents' || scenario === 'zero') {
+            task.status = 'completed';
+            task._frozen_duration_ms = now - Number(task.startTime);
+        }
         if (scenario === 'warning' || scenario === 'critical' || scenario === 'zero')
             task.tokenCount = scenario === 'zero' ? 0 : scenario === 'warning' ? 160000 : 190000;
         if (scenario === 'long-content') {

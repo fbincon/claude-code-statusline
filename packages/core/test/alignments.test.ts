@@ -42,10 +42,11 @@ test('copy retains original relationships; delete, destructive moves and automat
   assert.doesNotThrow(()=>edit(detached,'main',{action:'remove',id:'b'},()=> 'unused'));
 });
 test('old files migrate without alignment and selective section replacement retains complete references',()=>{
-  const old=fixture();const bytes=JSON.stringify({...old,schema_version:14});
+  const {scope_label_style: _scopeLabelStyle,...old}=fixture();
+  const bytes=JSON.stringify({...old,schema_version:14});
   assert.equal(validateDisplay(JSON.parse(bytes)).layout.alignments,undefined);
   const incoming=editAlignment(fixture(),'table',parseAlignmentColumns('instance:a,instance:c;instance:b,instance:d'));
-  assert.throws(()=>validateDisplay({...incoming,schema_version:14}));
+  assert.throws(()=>validateDisplay({...old,layout:incoming.layout,schema_version:14}));
   const base={display:defaultDisplay(),host:{...DEFAULT_HOST}},source={display:incoming,host:{...DEFAULT_HOST}};
   assert.equal(selectImport(base,source,['theme']).display.layout.alignments,undefined);
   const imported=selectImport(base,source,['main']);

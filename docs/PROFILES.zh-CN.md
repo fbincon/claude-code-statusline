@@ -77,7 +77,7 @@ claude-statusline config project unbind "/work/project"
 
 ## 文件、冲突与恢复
 
-Claude 用户配置目录中的 `claude-statusline-profiles.json` 保存方案集合和绑定，由保存或绑定操作创建。`claude-statusline.json` 保存用户默认。每个保存目标分别记录全局图标风格、逐项风格和固定字形。Profile 所需的显示格式由各自的图标风格决定，也会检查禁用实例的风格。集合限制为 128 个方案、512 个绑定和 32 MiB。[协议与 schema 版本](reference/cli.zh-CN.md#协议与-schema-版本)
+Claude 用户配置目录中的 `claude-statusline-profiles.json` 保存方案集合和绑定，由保存或绑定操作创建。`claude-statusline.json` 保存用户默认。每个保存目标分别记录标签选项、全局图标风格、逐项风格和固定字形。标签覆盖及图标风格决定各方案所需的显示格式，也会检查禁用实例的图标风格。集合限制为 128 个方案、512 个绑定和 32 MiB。[协议与 schema 版本](reference/cli.zh-CN.md#协议与-schema-版本)
 
 单方案导出格式为 `claude-code-statusline-profile`，采用当前单方案版本，包含名称和显示设置，不包含项目路径或内部方案 ID；导出会移除本机来源绑定（`source.binding`），仅保留 hint；传输大小上限为 1 MiB。它与现有还包含工具宿主设置的 `claude-code-statusline` portable 配置包不同，请使用对应导入命令。
 
@@ -97,7 +97,11 @@ claude-statusline config import display.json --select main --profile Work
 claude-statusline config profile import scheme.json --select subagent,statusline_language --project /path/to/project --dry-run
 ```
 
-`--select` 使用逗号分隔的精确键：`main`、`subagent`、`use_colors`、`palette`、`theme`、`directory_style`、`separator_style`、`scope_labels`、`powerline.row_background_gradient`、`powerline_glyph`、`powerline.padding`、`powerline.separator`、`powerline.start_cap`、`powerline.end_cap`、`powerline.color_mode`、`statusline_language`、`formatting.model_name`、`formatting.number_format`、`formatting.labels`、`formatting.icons`、`formatting.allowance`、`formatting.reset_format`、`formatting.reset_timezone`、`formatting.thresholds`。阈值作为完整一组选取，新增字段不会自动扩大此清单。
+`--select` 接受下列逗号分隔的键。
+
+`main`、`subagent`、`use_colors`、`palette`、`theme`、`directory_style`、`separator_style`、`scope_labels`、`scope_label_style`、`powerline.row_background_gradient`、`powerline_glyph`、`powerline.padding`、`powerline.separator`、`powerline.start_cap`、`powerline.end_cap`、`powerline.color_mode`、`statusline_language`、`formatting.model_name`、`formatting.number_format`、`formatting.labels`、`formatting.icons`、`formatting.allowance`、`formatting.reset_format`、`formatting.reset_timezone` 和 `formatting.thresholds`。
+
+选择 `scope_labels` 可导入主会话标签的显示时机。选择 `scope_label_style` 则整组导入文字和颜色，包括继承值。阈值也按完整一组选取。
 
 主区选择完整替换实例、组、布局及指标设置；子代理选择完整替换模板和显示控制。ID 按作用域隔离：主区和子代理同名合法，整体替换作用域会保留内部引用，不与保留的另一作用域冲突。源文件中的重复 ID 和缺失引用在选择前即被拒绝，即使其所在部分未被选中。
 

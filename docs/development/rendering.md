@@ -43,6 +43,8 @@ Visibility uses the same lazy Git/live snapshots and unrounded usage values as r
 
 Powerline width includes separators, configured padding and end decorations. Plain, grouped and spacer-based rows use the same outer-width rules. Fitting protects the outer edges when omitting or shortening content. Each surviving run gets the padding and decorations that fit its remaining width budget. Empty runs emit no caps. The final drawing uses each block's actual edge colors and resets the terminal style at the row end. Component foreground gradients work with ordinary separators. Powerline background and continuous-row gradients require colored Powerline output. [Powerline fitting rules](../APPEARANCE.md#block-controls-and-line-colors)
 
+The main session label is an optional prefix on the first content row. It uses the current separator style and participates in width measurement as a whole. Automatic layout keeps the full label and the first content unit together when both fit, then wraps later units. Explicit rows use spare space after fitting the content. If the label cannot fit, it leaves no extra line or separator. In Powerline the label takes the theme's semantic color by default and avoids advancing the component color sequence. An explicit label background takes precedence over the line gradient. Production, previews and diagnosis share the eligibility and layout rules with observations appropriate to each caller. [Label appearance](../APPEARANCE.md#main-session-label)
+
 <a id="component-icons"></a>
 
 ## Component icons

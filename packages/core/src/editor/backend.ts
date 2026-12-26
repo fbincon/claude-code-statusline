@@ -17,7 +17,7 @@ import {
   PALETTE_VALUES, THEME_VALUES, POWERLINEGLYPH_VALUES,
   DIRECTORYSTYLE_VALUES,
   SEPARATORSTYLE_VALUES,
-  SCOPELABELS_VALUES,
+  SCOPELABELS_VALUES, isScopeLabelText,
   STATUSLINELANGUAGE_VALUES,
   UNAVAILABLEREASON_VALUES,
   FORMAT_CHOICES, PRESETS, EDITOR_FIELDS, POWERLINE_FIELDS, GUIDANCE_KEYS, ITEM_DEFAULTS,
@@ -152,6 +152,12 @@ function formatting(value: unknown): boolean {
     range(thresholds.critical, 0, 100) && Number(thresholds.warning) < Number(thresholds.critical);
 }
 
+function scopeLabelStyle(value: unknown): boolean {
+  if (!object(value) || !exact(value, ['text', 'foreground', 'background'])) return false;
+  return (value.text === null || isScopeLabelText(value.text) && value.text.trim().length > 0) &&
+    validColor(value.foreground) && validColor(value.background);
+}
+
 function instanceList(value: unknown, ids: readonly string[], scope: "main" | "subagent"): value is import('../contracts/ui.js').InstanceDraft[] {
   if (!Array.isArray(value)) return false;
   const seen = new Set<string>();
@@ -191,7 +197,7 @@ export function isDraft(value: unknown): value is Draft {
       'palette', 'theme', 'powerline_glyph', 'powerline',
       'directory_style',
       'separator_style',
-      'scope_labels',
+      'scope_labels', 'scope_label_style',
       'subagents',
       'formatting', 'layout', 'metrics',
     ]) ||
@@ -199,7 +205,8 @@ export function isDraft(value: unknown): value is Draft {
   )
     return false;
   if (
-    d.schema_version !== 18 ||
+    d.schema_version !== 19 ||
+    !scopeLabelStyle(d.scope_label_style) ||
     !object(d.powerline) || !exact(d.powerline, POWERLINE_FIELDS.filter(f => f.key !== 'powerline.row_background_gradient' || Object.hasOwn(d.powerline as object, 'row_background_gradient')).map(f => f.key.slice(10))) ||
     !POWERLINE_FIELDS.every(f => f.kind === 'text' ? validGradient((d.powerline as Record<string, unknown>)[f.key.slice(10)] ?? null) : f.kind === 'boolean' ? typeof (d.powerline as Record<string, unknown>)[f.key.slice(10)] === 'boolean' :
       (f.choices as readonly unknown[]).includes((d.powerline as Record<string, unknown>)[f.key.slice(10)])) ||
@@ -633,7 +640,11 @@ function isTaskDetails(value: Record<string, unknown>): boolean {
 function isDiagnosis(value: Record<string, unknown>): boolean {
   const nullable = (v: unknown) => v === null || text(v);
   const stamp = (v: unknown) => v === null || typeof v === 'string' && Number.isFinite(Date.parse(v));
-  if (!exact(value, ['sample','scope','width','source','observed_at','diagnosed_at','session_id','prompt_id','host_version','include_local','output','instances','host_fields', ...(value.configuration !== undefined ? ['configuration'] : [])]) ||
+  const condition = value.scope_label_condition;
+  if (condition !== undefined && (value.scope !== 'main' || typeof condition !== 'string' ||
+      !['active','inactive','unknown','rows_hidden'].includes(condition))) return false;
+  if (!exact(value, ['sample','scope','width','source','observed_at','diagnosed_at','session_id','prompt_id','host_version','include_local','output','instances','host_fields',
+      ...(condition !== undefined ? ['scope_label_condition'] : []), ...(value.configuration !== undefined ? ['configuration'] : [])]) ||
       value.configuration !== undefined && !isConfiguration(value.configuration) ||
       value.sample !== false || !['main','subagent'].includes(String(value.scope)) || !range(value.width,2,10000) || !text(value.source) ||
       !stamp(value.observed_at) || value.diagnosed_at === null || !stamp(value.diagnosed_at) || !nullable(value.session_id) || !nullable(value.prompt_id) ||

@@ -31,7 +31,7 @@
 
 <!-- docs-example: editor-read -->
 ```json
-{"protocol_version":35,"operation":"read","payload":{}}
+{"protocol_version":36,"operation":"read","payload":{}}
 ```
 
 响应带有相同的协议版本，以及 `result` 或 `error`。错误包含 `code`、`message` 和 `localization`。后端校验请求封装和 payload 字段，拒绝重复 JSON 键、非有限常量、错误版本或类型、未知操作及非法草稿。
@@ -98,6 +98,12 @@
 ### 状态栏语言
 
 当前草稿要求提供 `statusline_language`，支持 `en`、`zh-CN`、`zh-TW`、`zh-HK`、`ja`、`ko`、`es`、`fr`、`de`、`pt-BR`、`ru` 和 `id`。读取或导入 v1–v5 时补为英文。语言参与修订计算、预览和便携导出。预设保留语言，重置显示时恢复英文，省略 `config apply --statusline-language` 时保留当前值。
+
+<a id="main-session-label-contract"></a>
+
+### 主会话标签契约
+
+`scope_labels` 存储显示条件。当前显示草稿的 `scope_label_style` 包含 `text`、`foreground` 和 `background`，各值为字符串或 `null`。文字为 null 时使用状态栏语言的默认文案，颜色为 null 时继承当前外观。显式背景在启用颜色的 Powerline 中生效。旧显示格式读取后在内存中将这三个字段补为 null。修订、预览和保存使用同一草稿字段。选择性导入以 `scope_label_style` 整组导入三个字段，审阅时分别比较。[存储与降级](#display-storage-and-downgrade) · [标签外观](../APPEARANCE.zh-CN.md#main-session-label)
 
 <a id="phase-5-指标迁移"></a>
 
@@ -176,7 +182,7 @@ apply 在取得共享安装锁之前校验完整草稿和 64 位小写十六进�
 
 `read` 使用现有安装锁获取一致快照，可能创建运行锁目录；`describe` 不创建配置文件。`preview` 不读取设置、检测宿主、采集 Git/transcript 或写缓存/锁，只使用生产格式和布局及固定样例。尚未观察到的数据不是零。每个 span 包含 `text`、`bold`、`foreground`、`background`，两个颜色通道分别为 `null`、`{"kind":"rgb","value":"#rrggbb"}` 或 `{"kind":"ansi","value":0..255}`，没有原始 ANSI 转义。返回主行和子代理行；空选择和关闭子代理显示仍返回空行列表。
 
-`preview`、`explain` 接受可选 `scenario`，省略为 `normal`；生产预览返回场景元数据。有效身份为 `normal`、`warning`、`critical`、`zero`、`missing`、`source-stale`、`source-failed`、`long-content`、`git-clean`、`git-modified`、`git-conflicted`、`no-agents`、`few-agents`、`many-agents`。场景只改变注入观测；宽度与预览行浏览是临时界面状态。
+`preview` 和 `explain` 接受可选的 `scenario`，默认 `normal`。生产预览返回场景元数据。有效标识为 `normal`、`warning`、`critical`、`zero`、`missing`、`source-stale`、`source-failed`、`long-content`、`git-clean`、`git-modified`、`git-conflicted`、`no-agents`、`few-agents`、`many-agents` 和 `completed-agents`。场景只改变注入观测。宽度与预览行浏览是临时界面状态。
 
 `diagnose_file` 接受 `{draft,path,scope,width,observed_at?,include_local?}`，通过与 CLI 相同的 UTF-8／BOM／32 MiB／严格 JSON 校验读取指定路径，返回 `DiagnoseResult`，默认 `include_local:false`。相对路径基于后端工作目录。现有 `diagnose` 保留输入 JSON 及原默认值。作用域不符、输入／时间无效及文件不可读均为结构化失败。操作不采集、不写显示或运行状态。
 
@@ -275,7 +281,7 @@ GitHub 自动刷新租约及观测身份包含实际分支和提交。每个适�
 
 ### TypeScript 后端绑定
 
-随包编译的 ESM 后端已实现全部 UI v33 操作（含预览 span）、runtime v3 及 v1/v2 observe/read 兼容操作，以及 `config`、`render`、`render-subagents`、`hook`、`slash-hook`。schema 与 stdout／stderr 分工保持兼容，UI 预览和 dry-run 不重写活动配置。直接 slash 修改调用同一加锁配置服务，并按已保存的界面语言呈现最终 block 决策。
+随包编译的 ESM 后端实现[当前编辑器操作](#操作清单)及预览样式片段，也支持 runtime v3 及 v1/v2 observe/read 兼容操作，以及 `config`、`render`、`render-subagents`、`hook`、`slash-hook`。UI 预览和 dry-run 保留已保存的文件。直接 slash 修改调用同一加锁配置服务，并按已保存的界面语言呈现最终 block 决策。
 
 `/statusline-configure` 将 `{configDir, backend: LaunchSpec, cwd}` 传入可注入的编辑器启动器。结果涵盖 updated、already-current、cancelled、interrupted、timed-out、error；识别出的命令始终阻止模型扩展，结果文字按 Unicode 字符数限长。集成选择原生终端启动器，将私有结果租约与父进程身份、后端 argv、配置及 nonce 绑定；等待配置锁后在锁内再次检查保存许可。测试同时覆盖隔离的真实 PTY、tmux 弹窗、Windows 控制台与注入启动器。
 
@@ -315,9 +321,9 @@ Client 编辑器首次打开时读取目录和配置，保留完整草稿及数�
 
 ### 显示配置存储与降级
 
-编辑器草稿使用当前显示格式。配置存有新图标风格时，`storageDisplay` 写入 v18。判定检查全局风格及两个作用域的每个逐项覆盖，包括禁用实例。其余配置写入 v17。个人固定图标在两种格式中均可使用。用户默认文件、每个 Profile 的显示配置以及导出的嵌套显示对象采用相同规则。读取器拒绝把新风格写成 v17 或更早的格式。
+编辑器草稿使用当前显示格式。标签存在自定义文字或颜色时，`storageDisplay` 写入 v19。三个标签字段均继承时，磁盘格式省略 `scope_label_style`。使用 `featured`、`rich` 或 `compact` 图标风格时写入 v18，其余写入 v17。图标检查涵盖全局选项和两个作用域的逐项覆盖，包括禁用实例。固定字形在这些格式中均可使用。用户默认、各 Profile 和导出中的显示对象采用相同规则。
 
-包审核按目标包的读取范围检查用户默认配置与每个 Profile，包括未绑定项目的条目。切换所有新风格为兼容选项并保存，可将相应配置写回 v17。也可以恢复与目标兼容的备份。恢复使用备份的原始字节。降级使用文件原有的 schema 数字和匹配的后端与 Mod 资源。见[版本管理](../PACKAGE_MANAGEMENT.zh-CN.md)及 [CLI 版本参考](../reference/cli.zh-CN.md#协议与-schema-版本)。
+包审核按目标包的读取范围检查用户默认配置与每个 Profile，包括未绑定项目的条目。目标无法读取 v19 时，需要清除标签覆盖并保存。目标为 v17 时，还需将新版图标风格切换为兼容选项并保存。也可通过审核恢复已有兼容备份的原始字节。降级时需匹配文件格式、后端和 Mod 资源。[版本管理](../PACKAGE_MANAGEMENT.zh-CN.md) · [CLI 版本参考](../reference/cli.zh-CN.md#协议与-schema-版本)
 
 <a id="候选安装与恢复"></a>
 
@@ -358,6 +364,7 @@ Client 编辑器首次打开时读取目录和配置，保留完整草稿及数�
 | 33 | 17 | [共享快捷键偏好](#界面偏好与消息操作) |
 | 34 | 18 | [组件图标预设与自适应装饰](#icon-presets) |
 | 35 | 18 | [分编辑器快捷键覆盖](#界面偏好与消息操作) |
+| 36 | 19 | [主会话标签样式](#main-session-label-contract) |
 
 ### v1.3.0 历史端口
 

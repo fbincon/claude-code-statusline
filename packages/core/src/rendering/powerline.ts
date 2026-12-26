@@ -77,6 +77,13 @@ export function sectionWidth(sections: readonly (readonly Pick<Block, 'text'>[])
     return occupied + Number(needsSpacer);
 }
 
+/** The label can use spare space on the first row after bodies and decorations are fitted. */
+export function prefixFits(prefix: Block, left: readonly Pick<Block, 'text'>[], columns: number, config: DisplayDraft,
+    decoration: Decoration, right: readonly Pick<Block, 'text'>[] = []): boolean {
+    if (!left.some(block => layout.strip(block.text).trim()) && !right.some(block => layout.strip(block.text).trim())) return false;
+    return sectionWidth([[prefix, ...left], right], config, decoration, right.some(block => block.text)) <= columns;
+}
+
 /** Restore configurable spacing after fitting. A single surviving block may need more of the row. */
 export function fittingDecoration(columns: number, occupied: (decoration: Decoration) => number): Decoration {
     if (occupied('full') <= columns) return 'full';
@@ -218,18 +225,20 @@ export function finishRow(chunks: readonly RowChunk[], config: DisplayDraft): st
 export function advance(blocks: readonly Block[], colors: ColorCursor): void {
     colors.index += blocks.filter(block => block.text && block.id && block.sequence !== false && !block.continuation).length;
 }
-export function fit(values: readonly Block[], columns: number, config: DisplayDraft, observe?: FitObserver, colors = cursor(), iconColumns = columns): string {
+export function fit(values: readonly Block[], columns: number, config: DisplayDraft, observe?: FitObserver, colors = cursor(), iconColumns = columns, prefix?: Block): string {
     if (columns < 1) return '';
     const { sections: [blocks], decoration } = fitSections([values], columns, config, colors.scope, observe);
     const selected = fitIcons(blocks!, iconColumns, candidates => width(candidates, config, decoration));
-    const text = row(selected, config, decoration, colors, true);
+    const decorated = prefix && prefixFits(prefix, selected, Math.min(columns, iconColumns), config, decoration) ? [prefix, ...selected] : selected;
+    const text = row(decorated, config, decoration, colors, true);
     advance(selected, colors);
     return text;
 }
-export function wrap(blocks: readonly Block[], columns: number, config: DisplayDraft, colors = cursor(), iconColumns = columns): string[] {
+export function wrap(blocks: readonly Block[], columns: number, config: DisplayDraft, colors = cursor(), iconColumns = columns, prefix?: Block): string[] {
     if (columns < 1) return [];
     const result: string[] = [];
     let current: Block[] = [];
+    const prefixColumns = Math.min(columns, iconColumns);
     const preferred = fittingDecoration(columns, mode => width([{ text: columns === 1 ? 'x' : 'xx' }], config, mode));
     const emit = (values: Block[]) => {
         const decoration = fittingDecoration(columns, mode => width(values, config, mode));
@@ -239,12 +248,20 @@ export function wrap(blocks: readonly Block[], columns: number, config: DisplayD
         advance(selected, colors);
     };
     for (const original of blocks.filter(b => b.text)) {
-        const block = { ...original };
+        let block = { ...original };
         if (block.adaptive) {
             adapt([block], columns, () => width([block], config, preferred));
             if (width([block], config, 'none') > columns) continue;
         }
-        if (current.length && width([...current, block], config, preferred) > columns) {
+        if (!result.length && !current.length && prefix) {
+            const [first] = fitIcons([block], prefixColumns, choices => width(choices, config));
+            if (prefixFits(prefix, [first!], prefixColumns, config, 'full')) {
+                block = { ...first!, iconText: undefined };
+                current.push(prefix);
+            }
+        }
+        const budget = current[0] === prefix ? prefixColumns : columns;
+        if (current.length && width([...current, block], config, preferred) > budget) {
             emit(current);
             current = [];
         }

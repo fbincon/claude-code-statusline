@@ -8,6 +8,7 @@ import { legacyId, scoped, updateDisplay, updateSubagents } from '@fbincon/statu
 import { hostOption, settingsWithHost, toggle } from './host.js';
 import { ConfigurationService, UNCHANGED, type MutationResult } from './service.js';
 export const DISPLAY_OPTIONS = [
+    'scope-label-text', 'scope-label-foreground', 'scope-label-background',
     ...POWERLINE_FIELDS.map(f => f.key.replaceAll('.', '-').replaceAll('_', '-')),
     'statusline-language', 'branch-diff-base', 'colors', 'palette', 'theme', 'powerline-glyph', 'directory-style', 'separator-style', 'scope-labels', 'subagent-statusline',
     ...Object.keys(FORMAT_CHOICES).map(key => key.replaceAll('_', '-')), 'threshold-colors', 'warning-threshold', 'critical-threshold',
@@ -63,6 +64,8 @@ function commandInteger(value: unknown, key: string): number {
     return fail(key);
 }
 export function displayOption(config: DisplayDraft, option: string, value: unknown): DisplayDraft {
+    if (option.startsWith('scope-label-'))
+        return setField(config, 'scope_label_style.' + option.slice('scope-label-'.length), value === 'inherit' ? null : value);
     if (option.startsWith('powerline-') && option !== 'powerline-glyph')
         return setField(config, 'powerline.' + option.slice(10).replaceAll('-', '_'), value);
     if (option === 'branch-diff-base')

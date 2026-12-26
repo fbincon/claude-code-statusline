@@ -3,8 +3,9 @@ import { THEME_IDS } from "../editor/themes.js";
 import { LANGUAGES } from "../i18n/registry.js";
 import type { Language } from "../i18n/registry.js";
 import { MAIN_ITEM_IDS as generatedMAIN_ITEM_IDS, SUBAGENT_ITEM_IDS as generatedSUBAGENT_ITEM_IDS, PRESETS as generatedPRESETS } from "./generated-catalog.js";
-export const PROTOCOL_VERSION = 35 as const;
+export const PROTOCOL_VERSION = 36 as const;
 export const DIAGNOSTIC_PATH_MAX_CODE_POINTS = 4096;
+export const SCOPE_LABEL_TEXT_MAX_CODE_POINTS = 64;
 export const EDITOR_SHORTCUTS_SCHEMA_VERSION = 2 as const;
 export const EDITOR_SHORTCUTS_FILENAME = 'statusline-shortcuts.json';
 export const ITEM_DEFAULTS = {"label": null, "icon": null, "priority": 50, "max_width": null, "formatting": {}, "foreground": null, "background": null, "visibility": "always", "visibility_threshold": 70};
@@ -77,6 +78,14 @@ export const POWERLINE_FIELDS = [
     "nullable": false
   }
 ] as const;
+export const SCOPE_LABEL_FIELDS = [
+  { key: "scope_label_style.text", label: "Main session label text", group: "Appearance",
+    kind: "text", choices: [], minimum: 0, maximum: SCOPE_LABEL_TEXT_MAX_CODE_POINTS, nullable: true },
+  { key: "scope_label_style.foreground", label: "Main session label foreground", group: "Appearance",
+    kind: "text", choices: [], minimum: 0, maximum: 10000, nullable: true },
+  { key: "scope_label_style.background", label: "Main session label Powerline background", group: "Appearance",
+    kind: "text", choices: [], minimum: 0, maximum: 10000, nullable: true },
+] as const;
 export const EDITOR_FIELDS = {
   "global": [
     {
@@ -89,6 +98,7 @@ export const EDITOR_FIELDS = {
       "maximum": 10000,
       "nullable": false
     },
+    ...SCOPE_LABEL_FIELDS,
     {
       "key": "powerline_glyph",
       "label": "Powerline separator",
@@ -504,6 +514,12 @@ export type VisibilityRule = "always" | "git-dirty" | "nonzero" | "used-at-least
 export type DirectoryStyle = "full" | "home" | "project-relative" | "basename";
 export type SeparatorStyle = "classic" | "compact" | "powerline";
 export type ScopeLabels = "off" | "when-subagents" | "always";
+
+export function isScopeLabelText(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 2 * SCOPE_LABEL_TEXT_MAX_CODE_POINTS &&
+    [...value].length <= SCOPE_LABEL_TEXT_MAX_CODE_POINTS &&
+    !/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(value);
+}
 export type StatuslineLanguage = Language;
 export type Scope = "main" | "subagent";
 export type UnavailableReason = "not_observed" | "unsupported_host" | "unknown_host_version" | "source_unavailable" | "condition_not_met" | "runtime_disabled" | "native_timing_disabled" | "wait_coverage_missing" | "stale" | "incomplete" | "ambiguous_owner" | "observed_only" | "missing_stream" | "synthetic_response" | "abnormal_clock" | "inconsistent_request" | "request_join_unavailable";
@@ -669,9 +685,14 @@ export interface PowerlineDraft {
   end_cap: boolean;
   color_mode: "semantic" | "continuous" | "restart";
 }
+export interface ScopeLabelStyle {
+  text: string | null;
+  foreground: string | null;
+  background: string | null;
+}
 export interface DisplayDraft {
   groups: GroupDraft[];
-  schema_version: 18;
+  schema_version: 19;
   statusline_language: StatuslineLanguage;
   instances: InstanceDraft[];
   use_colors: boolean;
@@ -682,6 +703,7 @@ export interface DisplayDraft {
   directory_style: DirectoryStyle;
   separator_style: SeparatorStyle;
   scope_labels: ScopeLabels;
+  scope_label_style: ScopeLabelStyle;
   subagents: SubagentDraft;
   formatting: FormattingDraft;
   layout: LayoutDraft;
@@ -823,9 +845,11 @@ export interface DiagnoseInstance {
   evidence: DiagnosticEvidence[];
   rows: InstanceLayout[];
 }
+export type ScopeLabelCondition = 'active' | 'inactive' | 'unknown' | 'rows_hidden';
 export interface DiagnoseResult {
   sample: false;
   scope: Scope;
+  scope_label_condition?: ScopeLabelCondition;
   width: number;
   source: string;
   observed_at: string | null;

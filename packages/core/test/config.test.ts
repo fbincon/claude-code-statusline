@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { decode, canonical } from '../src/json.js';
 import { pythonJson } from '../src/json-text.js';
-import { defaultDisplay, defaultItem, validateDisplay } from '../src/config/display.js';
+import { SCHEMA_VERSION, defaultDisplay, defaultItem, validateDisplay } from '../src/config/display.js';
 import { updateDisplay, updateSubagents, edit, find, legacyId } from '../src/config/instances.js';
 import { applyPreset, ROWS } from '../src/config/presets.js';
 import { differences } from '../src/config/import-review.js';
@@ -28,7 +28,14 @@ test('all eight frozen schemas and 84 render configurations normalize without al
     const raw = fixture.files['config/claude-statusline.json'];
     const input = decode(raw), before = canonical(input);
     const actual = validateDisplay(input);
-    assert.equal(canonical(actual), canonical({ ...expected[fixture.id].value.effective, schema_version: 18, groups: [], subagents: { ...expected[fixture.id].value.effective.subagents, groups: [] }, powerline: { padding: 'both', separator: 'arrow', start_cap: false, end_cap: true, color_mode: 'semantic' } }), fixture.id);
+    assert.equal(canonical(actual), canonical({
+      ...expected[fixture.id].value.effective,
+      schema_version: SCHEMA_VERSION,
+      groups: [],
+      scope_label_style: { text: null, foreground: null, background: null },
+      subagents: { ...expected[fixture.id].value.effective.subagents, groups: [] },
+      powerline: { padding: 'both', separator: 'arrow', start_cap: false, end_cap: true, color_mode: 'semantic' },
+    }), fixture.id);
     assert.equal(canonical(input), before);
   }
   for (const value of Object.values(corpus.configs)) assert.deepEqual(validateDisplay(validateDisplay(value)), validateDisplay(value));

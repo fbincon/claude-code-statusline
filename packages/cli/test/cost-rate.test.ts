@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, existsSync } from 'node:fs';
-import { defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
+import { SCHEMA_VERSION, defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { edit } from '@fbincon/statusline-core/config/instances';
 import { itemFields, setField } from '@fbincon/statusline-core/config/editor-fields';
 import { costRateValue } from '@fbincon/statusline-core/rendering/metrics';
@@ -64,8 +64,9 @@ test('rate validation, legacy migration and portable persistence retain optional
     assert.throws(() => validateDisplay(invalid)); assert(!isDraft({ display: invalid, host: DEFAULT_HOST }));
     display = setField(display, 'cost_rate_basis', 'api', 'main', 'session-cost-rate');
     assert.deepEqual(validateDisplay(JSON.parse(JSON.stringify(display))), display);
-    const old = { ...defaultDisplay(), schema_version: 12 }, bytes = JSON.stringify(old);
-    assert.equal(validateDisplay(old).schema_version, 18); assert.equal(JSON.stringify(old), bytes);
+    const { scope_label_style: _scopeLabelStyle, ...baseline } = defaultDisplay();
+    const old = { ...baseline, schema_version: 12 }, bytes = JSON.stringify(old);
+    assert.equal(validateDisplay(old).schema_version, SCHEMA_VERSION); assert.equal(JSON.stringify(old), bytes);
 });
 
 test('both editors preview and persist rates without changing metric collection or existing session fields', t => {

@@ -7,6 +7,7 @@ import { differences } from '@fbincon/statusline-core/config/import-review';
 import { setFormValue } from '@fbincon/statusline-core/editor/forms';
 import { fields, bestMatch, matchText } from '@fbincon/statusline-core/editor/search';
 import { main } from '@fbincon/statusline-cli/main';
+import { SCHEMA_VERSION, storageDisplay } from '@fbincon/statusline-core/config/display';
 
 test('external shortcut changes stage independently and apply on save and reopen', async t => {
     const f = await fixture(t), shortcutPath = join(f.root, 'statusline-shortcuts.json');
@@ -284,8 +285,8 @@ test('tests.ui.test_advanced_forms.AdvancedFormsTests.test_transfer_input_is_def
     const draft = JSON.parse(exported.toString('utf8')).draft;
     assert.equal(fs.existsSync(f.displayPath), false);
     const revision = f.e.baseline.revision, original = structuredClone(f.e.draft), files = f.bytes();
-    assert.equal(original.display.schema_version, 18);
-    assert.deepEqual(draft, { ...original, display: { ...original.display, schema_version: 17 } });
+    assert.equal(original.display.schema_version, SCHEMA_VERSION);
+    assert.deepEqual(draft, { ...original, display: storageDisplay(original.display) });
     const undoCount = f.e.history.undo.length;
     f.e.setting = 'quick-setup';
     await f.session.key({ key: 'return' });

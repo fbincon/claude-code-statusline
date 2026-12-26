@@ -230,6 +230,79 @@
       "version": 1,
       "description": "Details for the main context percentage components. The window basis depends on the host version and auto-compaction. The observed percentage can lag /context, a literal command. Visibility and warning colors use the unrounded used value.",
       "terms": []
+    },
+    "values.when-subagents": {
+      "version": 1,
+      "description": "Scope label display option for the main statusline. The label depends on observed active subagents in this session, including work across prompts. This is a UI label. The stored enum remains when-subagents.",
+      "terms": []
+    },
+    "preview.scenario.completed-agents": {
+      "version": 1,
+      "description": "Preview sample in which all subagents have ended. It can include completed records even though none of the agents are still active.",
+      "terms": []
+    },
+    "shortcuts.switch-scope-short": {
+      "version": 1,
+      "description": "Compact shortcut settings hint. Left and Right switch between shared, terminal, and in-session scopes.",
+      "terms": []
+    },
+    "shortcuts.scope-binding": {
+      "version": 1,
+      "description": "In shortcut settings, the selected action's binding in the current scope, including staged changes. This can differ from the actual key used on a given page.",
+      "terms": []
+    },
+    "shortcuts.review-origin-inherit": {
+      "version": 1,
+      "description": "Shortcut setting source. This editor follows the shared setting, using its own preset when the shared binding is unset.",
+      "terms": []
+    },
+    "shortcuts.review-origin-default": {
+      "version": 1,
+      "description": "Shortcut setting source. The editor's own default applies even when the shared binding is set.",
+      "terms": []
+    },
+    "shortcuts.review-suggestions-for": {
+      "version": 1,
+      "description": "Shortcut conflict detail heading. Suggestions apply to the action and scope named here.",
+      "terms": []
+    },
+    "shortcuts.review-previous-exception": {
+      "version": 1,
+      "description": "Reason why the active key differs on this page before the staged shortcut changes are saved.",
+      "terms": []
+    },
+    "fields.global.scope_label_style.background.label": {
+      "version": 1,
+      "description": "Background color of the main session label's own Powerline segment.",
+      "terms": []
+    },
+    "settings.scope-label-text-short": {
+      "version": 1,
+      "description": "Field label for editing the main session label text on narrow screens.",
+      "terms": [],
+      "cell_budget": 14
+    },
+    "settings.scope-label-foreground-short": {
+      "version": 1,
+      "description": "Field label for the main session label text color on narrow screens.",
+      "terms": [],
+      "cell_budget": 14
+    },
+    "settings.scope-label-background-short": {
+      "version": 1,
+      "description": "Field label for the main session label Powerline background color on narrow screens.",
+      "terms": [],
+      "cell_budget": 14
+    },
+    "diagnose.scope.unknown": {
+      "version": 1,
+      "description": "Diagnostic indicator for insufficient evidence of current subagent activity in the selected session. This differs from a verified session with no active subagents.",
+      "terms": []
+    },
+    "diagnose.scope.rows_hidden": {
+      "version": 1,
+      "description": "Diagnostic indicator that an owned row renderer is configured to hide all custom subagent rows. The conditional main session label is also hidden.",
+      "terms": []
     }
   }
 }

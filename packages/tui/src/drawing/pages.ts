@@ -12,6 +12,7 @@ import { sectionDivider, type EditorLine } from '@fbincon/statusline-core/editor
 import { sourceCanPause, sourcesView } from '@fbincon/statusline-core/editor/source-manager';
 import { profilesView } from '@fbincon/statusline-core/editor/profile-manager';
 import { quickContext, quickView } from '@fbincon/statusline-core/editor/quick-setup';
+import { compactScopeLabelField } from '@fbincon/statusline-core/editor/settings';
 /** Page content, using one bounded canvas and shared terminal geometry. */
 import { clip, displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { catalogMarker, compactInstanceName, instanceName } from '@fbincon/statusline-core/editor/instances';
@@ -172,7 +173,8 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
             }
             const row = values[entry.index]!;
             const selected = row.key === e.setting;
-            let label = compactLayoutField(e, row.key, state.language, labelWidth - 1) ?? fieldLabel(row, state);
+            let label = compactLayoutField(e, row.key, state.language, labelWidth - 1)
+                ?? compactScopeLabelField(row.key, fieldLabel(row, state), state.language, labelWidth - 1);
             if (row.key === 'quick-setup' && displayWidth(label) >= labelWidth) label = tr('quick.title');
             const prefix = (selected ? '› ' : '  ') + column(label + ':', labelWidth) + '  ';
             const isInput = state.input && (state.input.kind === 'numeric' ? state.input.field === row.key : (state.input.kind === 'field' || state.input.kind === 'path') && state.input.key === row.key);

@@ -70,6 +70,29 @@ test('all pages explicitly pair selected colors and keep chrome on host tokens',
   }
 });
 
+test('shortcut scopes highlight only the active label while the list receives keys', () => {
+  for (const language of ['en', 'zh-CN'] as const) {
+    const state = view();
+    state.language = language;
+    state.editor!.shortcuts.open();
+    const render = () => region(draw(elements, state, 120, 30) as unknown as Node, 'content-region');
+    const label = t('shortcuts.shared-short', language);
+    const selected = nodes(render()).find(node => node.type === 'Text' && text(node) === '[› ' + label + ']')!;
+    expect(selected.props.bold).toBe(true);
+    expect(selected.props.color).toBe('inverseText');
+    expect(selected.props.backgroundColor).toBe('text');
+    const scope = nodes(render()).find(node => node.type === 'Text' && text(node).startsWith('[› ' + label + ']') && text(node).includes('← →'))!;
+    const selectedRuns = scope.children.filter((child): child is Node => typeof child !== 'string' && child.props.backgroundColor === 'text');
+    expect(selectedRuns.map(text)).toEqual(['[› ' + label + ']']);
+    const arrows = nodes(scope).find(node => node.type === 'Text' && text(node) === '← →')!;
+    expect(arrows.props.bold).toBe(true);
+
+    handleKey(state, { key: 'tab' }, 120, 30);
+    expect(text(render())).not.toContain('[› ' + label + ']');
+    expect(text(render())).not.toContain(t('shortcuts.switch-scope', language, { arrows: '← →' }));
+  }
+});
+
 test('compact Native color options keep all three values and the focused candidate visible', () => {
   for (const language of ['en', 'zh-CN'] as const) {
     const state = view(), e = state.editor!;

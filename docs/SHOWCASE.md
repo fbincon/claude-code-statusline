@@ -73,7 +73,7 @@ Repeat import and preview with another file and its exact profile name. Import c
 
 Use `config set statusline-language zh-CN` after activation for Chinese statusline output. `--language zh-CN` changes the invocation's interface language, not the profile's output language. Named-profile output language is edited and saved inside that profile's editor.
 
-Useful sample scenarios are `normal`, `warning`, `critical`, `zero`, `missing`, `source-stale`, `source-failed`, `long-content`, `git-clean`, `git-modified`, `git-conflicted`, `no-agents`, `few-agents` and `many-agents`. Previewing them makes no model request, runs no source and writes no display settings. Compare 40/80/120-column previews; missing observations never mean zero. Live values depend on the fields and collection available in the actual session.
+Useful sample scenarios are `normal`, `warning`, `critical`, `zero`, `missing`, `source-stale`, `source-failed`, `long-content`, `git-clean`, `git-modified`, `git-conflicted`, `no-agents`, `few-agents`, `many-agents` and `completed-agents`. Compare `few-agents` with `completed-agents` to see when the conditional main label disappears. Previewing them makes no model request, runs no source and writes no display settings. Compare 40/80/120-column previews. Live values depend on the fields and collection available in the actual session.
 
 Continuous row backgrounds require colored Powerline output, so these demonstrations do not activate them. Ordinary foreground gradients work without Powerline. The [appearance guide](APPEARANCE.md) explains both capabilities; [all eight complete schemes](SCHEMES.md) remain available unchanged.
 

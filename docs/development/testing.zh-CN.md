@@ -100,6 +100,13 @@ npm run capture:native-capacity -- --editor-usability icon-presets --artifact "$
   --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/icon-presets"
 ```
 
+主会话标签样式流程使用同一宿主和产物，在已安装的两个编辑器中检查文字与两种颜色。覆盖预览、取消、保存、重开，以及恢复继承值和兼容存储格式。流程使用隔离配置，无需调用模型。
+
+```bash
+npm run capture:native-capacity -- --editor-usability scope-label-style --artifact "$CANDIDATE_TGZ" \
+  --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/scope-label-style"
+```
+
 按[绑定源码的 CI 规则](ci-maintenance.zh-CN.md#候选包在-prmain-与-tag-之间晋级)选择矩阵和复用证据。记录实际检查、平台与运行时身份、软件包摘要、限制及有意跳过的项目。本地候选报告证明其自身的执行结果。
 
 ### 终端、实机及付费验收

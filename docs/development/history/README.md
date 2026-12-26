@@ -20,6 +20,7 @@ Current guides live under [`docs/development`](../). This directory owns frozen 
 
 | Area | Delivery records |
 | --- | --- |
+| Session labels and shortcuts | [Session labels and shortcut details](deliveries/session-labels-and-shortcuts.md) |
 | Layout and metrics | [Stable statusline layout and context measurements](deliveries/stable-layout-and-context.md) |
 | Component icons | [Component icon presets](deliveries/component-icon-presets.md) |
 | Built-in schemes | [Solid Powerline arrows in Quick setup](deliveries/powerline-quick-appearance.md) · [Preset browsing and Quick setup in both editors](deliveries/preset-browser.md) |

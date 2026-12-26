@@ -8,6 +8,7 @@ import { cacheMissEvidence, worktreeEvidence } from './host-fields.js';
 import { contextPercentage, contextUsage, costRateValue, effortText, tokenCount } from './metrics.js';
 import { effortIdentity, subagentEffort } from './subagent-effort.js';
 import { configuredRows } from './items.js';
+import { scopeLabelCondition } from './scope-label.js';
 import { renderPayload } from './subagents.js';
 import { RenderTrace } from './trace.js';
 import { rowSpans } from './spans.js';
@@ -127,6 +128,8 @@ export function diagnose(draft: Draft, scope: Scope, width: number, input: Data,
     const host = typeof input.version === 'string' && /^\d+\.\d+\.\d+(?:[-+].*)?$/u.test(input.version) ? input.version : null;
     const observedFacts = { ...facts, host_version: host ? host.split(/[.+-]/u).slice(0, 3).map(Number) : null };
     return { sample: false, scope, width, source: options.source, observed_at: options.observedAt, diagnosed_at: options.diagnosedAt,
+        ...(scope === 'main' && draft.display.scope_labels === 'when-subagents' &&
+            { scope_label_condition: scopeLabelCondition(draft.display, rendering, input) }),
         session_id: identity(input.session_id), prompt_id: identity(input.prompt_id), host_version: host, include_local: options.includeLocal, output,
         instances: (scope === 'main' ? draft.display.instances : draft.display.subagents.instances).map(node => ({
             id: node.id, type_id: node.type_id, enabled: node.enabled,

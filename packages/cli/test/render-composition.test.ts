@@ -163,9 +163,15 @@ test('tests.rendering.test_appearance.AppearanceRenderingTests.test_legacy_previ
         let cfg = updateDisplay(defaultDisplay(), { statusline_language: row.language, palette: row.palette, use_colors: row.colors });
         if (row.mode === 'explicit')
             cfg = explicit(cfg, [cfg.instances.slice(0, 3).map(n => n.id), cfg.instances.slice(3).map(n => n.id)]);
-        const source = { ...env, language: await presentation(row.language) }, data = samplePreviewData('/home/test');
+        const source = { ...env, language: await presentation(row.language), hasActiveSubagents: () => true };
+        const data = samplePreviewData('/home/test');
         data.workspace = { current_dir: '/fixture/project/src', project_dir: '/fixture/project' };
-        assert.deepEqual(configuredRows(data, cfg, row.width, source, (...args) => new SampleRenderState(...args)), row.main);
+        // The old 20-cell automatic preview gave the label a line of its own.
+        // Only that orphan disappears. Compare every remaining byte to the frozen fixture.
+        const orphan = row.mode === 'auto' && row.width === 20;
+        if (orphan) assert.equal(strip(row.main[0]), row.language === 'zh-CN' ? '主会话' : 'Main/Session');
+        assert.deepEqual(configuredRows(data, cfg, row.width, source, (...args) => new SampleRenderState(...args)),
+            orphan ? row.main.slice(1) : row.main);
         // The completed sample now matches the preview session model for effort fallback.
         const inherited = row.language === 'zh-CN' ? 'opus/~高' : 'opus/~high';
         const subagents = row.subagents.map((line: string) => line.replace('haiku-4-5', inherited));

@@ -1,6 +1,6 @@
 import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { VERSION } from '@fbincon/statusline-core/release';
-import { CONFIG_FILENAME, LEGACY_DISPLAY_SCHEMA, SCHEMA_VERSION, defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, ICON_DISPLAY_SCHEMA, LEGACY_DISPLAY_SCHEMA, SCHEMA_VERSION, SCOPE_LABEL_STYLE_SCHEMA, defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { strip } from '@fbincon/statusline-core/rendering/layout';
@@ -260,9 +260,46 @@ test('installed gradients preserve foreground, background, warning, group, Unico
     assert.equal(diagnosed.sample,false);assert.equal(diagnosed.include_local,false);assert.equal(diagnosed.source,inputFile);assert.equal(diagnosed.observed_at,null);
     assert(diagnosed.instances.some((n:any)=>n.rows.some((row:any)=>row.style_reasons?.some((r:any)=>r.code==='threshold_critical'))));
     assert.deepEqual(fs.readFileSync(join(config,'claude-statusline.json')),savedBytes);
-    report.appearance_preview_diagnosis={theme:'ocean',gradient:'glacier',scenarios:6,readonly_file:true,input_only:true,unsaved_draft:true};
+    report.appearance_preview_diagnosis={theme:'ocean',gradient:'glacier',scenarios:scenarios.length,readonly_file:true,input_only:true,unsaved_draft:true};
+    verifyInstalledScopeLabel();
     report.gradient_cases=6;checks.gradients=true;
 });
+
+function verifyInstalledScopeLabel(): void {
+    const config = setup('scope-label-style');
+    const path = join(config, CONFIG_FILENAME), label = 'Primary session';
+    const persisted = () => JSON.parse(fs.readFileSync(path, 'utf8'));
+    const save = (name: string, value: string) => run(['config', 'set', name, value], config);
+    run(['config', 'set-items', 'model-with-effort'], config);
+    const compatibleSchema = persisted().schema_version;
+    save('scope-label-text', label);
+    assert.equal(persisted().schema_version, SCOPE_LABEL_STYLE_SCHEMA);
+    assert.deepEqual(persisted().scope_label_style, { text: label, foreground: null, background: null });
+    const opening = ui(config, 'read'), bytes = fs.readFileSync(path), mode = fs.statSync(path).mode;
+    const draft = opening.draft;
+    draft.display.scope_labels = 'when-subagents';
+    draft.display.subagents.enabled = true;
+    draft.display.subagents.row_limit = null;
+    const sample = (scenario: string) => {
+        const preview = ui(config, 'preview', { draft, scenario, width: 120 });
+        assert.equal(preview.scenario, scenario);
+        assert.equal(preview.sample, true);
+        return preview.main.map((row: { text: string }[]) => row.map(span => span.text).join('')).join('\n');
+    };
+    assert(sample('few-agents').includes(label));
+    assert(!sample('completed-agents').includes(label));
+    assert(!sample('no-agents').includes(label));
+    draft.display.subagents.row_limit = 0;
+    assert(!sample('few-agents').includes(label));
+    draft.display.scope_labels = 'always';
+    assert(sample('completed-agents').includes(label));
+    assert.deepEqual(fs.readFileSync(path), bytes);
+    assert.equal(fs.statSync(path).mode, mode);
+    save('scope-label-text', 'inherit');
+    assert.equal(persisted().schema_version, compatibleSchema);
+    assert(!Object.hasOwn(persisted(), 'scope_label_style'));
+}
+
 test('installed explicit-row alignment survives editing, hiding, transfers and narrow terminals', () => {
     const config = setup('alignments'), current = ui(config, 'read'), d = current.draft.display;
     d.instances = ['a','b','c','d'].map((id, index) => ({ ...structuredClone(d.instances[0]), id, type_id: 'text', enabled: true, text: ['A','BBB','CCCC','D'][index] }));
@@ -640,7 +677,7 @@ function verifyInstalledIconPresets(config: string): void {
     const setIcons = (mode: string) => run(['config', 'set', 'icons', mode], config);
 
     assert.equal(readDisplay().formatting.icons, 'featured');
-    assert.equal(readDisplay().schema_version, SCHEMA_VERSION);
+    assert.equal(readDisplay().schema_version, ICON_DISPLAY_SCHEMA);
     assert.match(render(120), /🤖 claude-icons high/u);
 
     run(['config', 'set-items', 'model-with-effort', 'context-remaining'], config);
@@ -653,7 +690,7 @@ function verifyInstalledIconPresets(config: string): void {
         ['featured', '🤖', ''], ['compact', '✦', '◔'], ['rich', '🤖', '📊'],
     ] as const) {
         setIcons(mode);
-        assert.equal(readDisplay().schema_version, SCHEMA_VERSION);
+        assert.equal(readDisplay().schema_version, ICON_DISPLAY_SCHEMA);
         const wide = render(120);
         assert.equal(wide, model + ' ' + (context ? baseline.replace(' | ', ' | ' + context + ' ') : baseline));
         assert.equal(render(narrow), baseline, mode + ' yields its inherited icons before losing content');
@@ -782,7 +819,7 @@ test('installed setup checks, previews, cancels, saves and integrates in a real 
         assert.equal(fs.existsSync(join(config,'settings.json')),choice==='integrate');
         if(choice!=='cancel') {
             const display=JSON.parse(fs.readFileSync(displayPath,'utf8'));
-            assert.equal(display.schema_version,SCHEMA_VERSION);assert.equal(display.theme,'terminal');
+            assert.equal(display.schema_version,ICON_DISPLAY_SCHEMA);assert.equal(display.theme,'terminal');
             assert.equal(display.formatting.icons,'featured');
             assert.equal(display.instances.find((node:any)=>node.type_id==='session-cost').enabled,false);
         }

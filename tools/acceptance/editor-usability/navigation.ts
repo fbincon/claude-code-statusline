@@ -36,7 +36,9 @@ export async function selectSetting(j: EditorJourney, label: string, compact?: s
 
 // The order under test comes from the agreed editor behavior, independent of the production row registry.
 const commonSettings: readonly (readonly [group: string, ...keys: string[]])[] = [
-    ['appearance', 'colors', 'palette', 'field:theme', 'directory-style', 'separator-style', 'scope-labels', 'field:statusline_language'],
+    ['appearance', 'colors', 'palette', 'field:theme', 'directory-style', 'separator-style', 'scope-labels',
+        'field:scope_label_style.text', 'field:scope_label_style.foreground', 'field:scope_label_style.background',
+        'field:statusline_language'],
     ['powerline', 'field:powerline_glyph', 'field:powerline.separator', 'field:powerline.padding', 'field:powerline.start_cap',
         'field:powerline.end_cap', 'field:powerline.color_mode', 'field:powerline.row_background_gradient'],
     ['shared-across-schemes', 'padding', 'refresh_interval', 'vim-indicator'],
@@ -74,8 +76,10 @@ export async function verifySettingsOrder(j: EditorJourney): Promise<void> {
                 : key.startsWith('native:') ? 'native.settings.' + key.slice(7) : 'settings.' + key),
         }));
     });
+    const labelStylePrefix = 'field:scope_label_style.';
     const matchesSetting = (label: string | undefined, row: typeof expected[number]) =>
-        matchesLabel(label, row.label) || row.key === 'quick-setup' && label === tr('quick.title');
+        matchesLabel(label, row.label) || row.key === 'quick-setup' && label === tr('quick.title') ||
+        row.key.startsWith(labelStylePrefix) && matchesLabel(label, tr('settings.scope-label-' + row.key.slice(labelStylePrefix.length) + '-short'));
     const matchesRow = (screen: string, row: typeof expected[number]) =>
         selectedGroup(screen) === row.group && matchesSetting(displayedLabel(screen), row);
     await j.key(j.external ? '\t\t\t' : '4', 'open settings from Main');

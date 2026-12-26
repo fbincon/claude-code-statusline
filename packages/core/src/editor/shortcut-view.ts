@@ -8,7 +8,7 @@ import {
   shortcutHint, shortcutKeys, shortcutKeyLabel, shortcutLayerLabel, shortcutLayerValue, shortcutTokens,
   type EditorSurface, type ShortcutAction, type ShortcutBindings, type ShortcutConflict, type ShortcutScope,
 } from './shortcut-map.js';
-import { scopeLabel, shortcutPage, shortcutReviewPage } from './shortcut-review.js';
+import { scopeLabel, shortcutPage, shortcutReviewPage, type ShortcutReviewRow } from './shortcut-review.js';
 import type { EditorShortcuts } from './shortcut-settings.js';
 import { prefixedInputView } from './text-input.js';
 import { wrapText } from './text.js';
@@ -70,8 +70,12 @@ function conflictMessage(conflict: ShortcutConflict): LocalizedText {
 }
 
 type PanelAction = (typeof actions)[number];
-interface PanelRow extends EditorLine { kind?: 'columns' | 'group' | 'detail'; selected?: boolean }
-interface ToolbarSpan { text: string; kind: 'button' | 'focused' | 'key' | 'hint' }
+interface PanelRow extends EditorLine {
+  kind?: 'columns' | 'group' | 'detail' | ShortcutReviewRow['kind'];
+  selected?: boolean;
+  spans?: readonly ShortcutSpan[];
+}
+interface ShortcutSpan { text: string; kind: 'button' | 'focused' | 'key' | 'hint' | 'text' }
 
 function currentKeys(action: PanelAction, surface: EditorSurface, bindings: ShortcutBindings): string {
   return listedShortcut(surface, action.key, bindings);
@@ -143,7 +147,7 @@ function actionDetails(action: PanelAction, editor: EditorShortcuts, language: L
   return lines.map(text => ({ text, kind: 'detail' }));
 }
 
-function toolbarButtons(command: number | null, language: Language, width: number, scope: ShortcutScope): ToolbarSpan[] {
+function toolbarButtons(command: number | null, language: Language, width: number, scope: ShortcutScope): ShortcutSpan[] {
   const labels = (suffix = '') => commands.map(key => {
     const label = key === 'restore-all' && scope !== 'shared' ? 'inherit-all' : key;
     return t('shortcuts.' + label + suffix, language);
@@ -160,14 +164,14 @@ function toolbarButtons(command: number | null, language: Language, width: numbe
 
 function shortcutToolbar(
   command: number | null, language: Language, width: number, focusInFooter: boolean, savePending: boolean, scope: ShortcutScope,
-): { toolbar: ToolbarSpan[][]; focus: EditorLine } {
+): { toolbar: ShortcutSpan[][]; focus: EditorLine } {
   const buttons = toolbarButtons(command, language, width, scope);
   const toActions = savePending ? hintLine('shortcuts.pending-save-help', language, { tab: 'Tab', enter: 'Enter' })
     : hintLine('shortcuts.focus-actions', language, { tab: 'Tab' });
   const toList = hintLine('shortcuts.focus-list', language, { tab: 'Tab' });
   const focus = command === null ? toActions : toList;
   if (focusInFooter) return { toolbar: [buttons], focus };
-  const help = editorLineSpans(focus, width).map(({ text, bold }): ToolbarSpan => ({ text, kind: bold ? 'key' : 'hint' }));
+  const help = hintSpans(focus, width);
   const buttonWidth = displayWidth(buttons.map(button => button.text).join('')) + Number(command === null);
   const inline = buttonWidth + 3 + Math.max(displayWidth(toActions.text), displayWidth(toList.text)) <= width;
   return { toolbar: inline ? [[...buttons, { text: '   ', kind: 'hint' }, ...help]] : [buttons, help], focus };
@@ -184,21 +188,63 @@ function listHelp(language: Language, columns: number, context: EditorLine): Edi
   return compact.length <= 2 ? compact : wrapEditorHints(context, columns);
 }
 
-function scopeRow(editor: EditorShortcuts, language: Language, width: number, selected?: PanelAction): EditorLine {
-  const { scope, command, draft } = editor.panel!;
-  const selectedScope = '[' + scopeLabel(scope, language) + ']';
-  if (command !== null) return { text: selectedScope };
-  const help = hintLine('shortcuts.choose-scope', language, { arrows: '←→', details: '?' });
-  const source = selected ? shortcutLayerLabel(draft, scope, selected.key, language) : '';
-  const label = source ? '[' + scopeLabel(scope, language) + ' ' + source + ']' : selectedScope;
-  const full = (['shared', ...surfaces] as const).map(value => value === scope ? label : scopeLabel(value, language)).join('   ');
-  for (const title of [full, label]) {
-    if (displayWidth(title + '   ' + help.text) <= width) return joinEditorLines({ text: title }, '   ', help);
+const scopeChoices = ['shared', ...surfaces] as const;
+
+function hintSpans(line: EditorLine, width: number): ShortcutSpan[] {
+  return editorLineSpans(line, width).map(({ text, bold }) => ({ text, kind: bold ? 'key' : 'hint' }));
+}
+
+function spanText(spans: readonly ShortcutSpan[]): string {
+  return spans.map(span => span.text).join('');
+}
+
+function spanRow(spans: ShortcutSpan[]): PanelRow {
+  return { text: spanText(spans), spans };
+}
+
+function scopeRow(scope: ShortcutScope, listFocused: boolean, language: Language, width: number,
+  change: EditorLine | null, review: EditorLine | null, shortReview: EditorLine | null, search: EditorLine | null,
+): { row: PanelRow; footer: EditorLine | null; hasSearch?: boolean } {
+  const names: ShortcutSpan[] = scopeChoices.flatMap((choice, index) => {
+    const name = scopeLabel(choice, language);
+    const active = choice === scope;
+    const span: ShortcutSpan = active
+      ? { text: (listFocused ? '[› ' : '  [') + name + ']', kind: listFocused ? 'focused' : 'text' }
+      : { text: '   ' + name + ' ', kind: 'text' };
+    return index ? [{ text: ' ', kind: 'text' }, span] : [span];
+  });
+  const label = scopeLabel(scope, language);
+  const token: ShortcutSpan = { text: listFocused ? '[› ' + label + ']' : '[' + label + ']',
+    kind: listFocused ? 'focused' : 'text' };
+  const compact: ShortcutSpan[] = [token, { text: ' ' + (scopeChoices.indexOf(scope) + 1) + '/' + scopeChoices.length, kind: 'hint' }];
+  const help = change && review ? joinEditorLines(change, ' · ', review) : change ?? review;
+  const arrows: ShortcutSpan[] = [{ text: '←', kind: 'key' }, { text: ' ', kind: 'text' },
+    token, { text: ' ', kind: 'text' }, { text: '→', kind: 'key' }];
+  if (search) {
+    const navigation = change ? arrows : compact;
+    const available = width - displayWidth(spanText(navigation)) - 2;
+    if (available >= Math.min(displayWidth(search.text), 12))
+      return { row: spanRow([{ text: clip(search.text, available) + '  ', kind: 'text' }, ...navigation]), footer: review, hasSearch: true };
   }
-  const small = '←→ ' + (displayWidth(label) + 7 <= width ? label : selectedScope) + ' · ?';
-  const compact = small + ' ' + t('ui.hints.details', language);
-  return { text: displayWidth(compact) <= width ? compact : small,
-    keys: [{ start: 0, end: 2 }, { start: small.length - 1, end: small.length }] };
+  const variants = [names, compact, [token]];
+  for (const pair of [{ inline: help, footer: null }, { inline: change, footer: review }]) {
+    if (pair.footer && shortReview && change) {
+      // Use the arrows as the switch affordance before spending a footer line
+      // that would displace the active-key heading at 32 × 12.
+      for (const label of [pair.footer, shortReview]) {
+        const inline = [...arrows, { text: '  ', kind: 'text' as const }, ...hintSpans(label, width)];
+        if (displayWidth(spanText(inline)) <= width) return { row: spanRow(inline), footer: null };
+      }
+    }
+    for (const variant of variants) {
+      const size = displayWidth(spanText(variant));
+      if (!pair.inline && size <= width) return { row: spanRow(variant), footer: pair.footer };
+      if (pair.inline && size + 2 + displayWidth(pair.inline.text) <= width)
+        return { row: spanRow([...variant, { text: '  ', kind: 'text' }, ...hintSpans(pair.inline, width - size - 2)]), footer: pair.footer };
+    }
+  }
+  const fit = variants.find(candidate => displayWidth(spanText(candidate)) <= width);
+  return { row: spanRow(fit ?? [{ ...token, text: clip(token.text, width) }]), footer: help };
 }
 
 function shortcutTable(editor: EditorShortcuts, language: Language, width: number, showDefaults: boolean) {
@@ -260,8 +306,7 @@ export function shortcutPanelLayout(editor: EditorShortcuts, language: Language,
 
   if (panel.review) {
     const page = reviewPage(editor, language, columns, rows);
-    const before: PanelRow[] = [{ text: clip(page.heading, width), kind: 'columns' },
-      ...page.rows.map(text => ({ text }))];
+    const before: PanelRow[] = [...page.header, ...page.rows];
     return { ...geometry, before, bottom: [], listRows: 0, tableHeading: false, toolbar: [], footer: page.footer };
   }
   if (panel.confirm) {
@@ -312,21 +357,21 @@ export function shortcutPanelLayout(editor: EditorShortcuts, language: Language,
   const tight = height < 14;
   const query = panel.filter?.input.value ?? panel.query;
   const showScope = !filtering && !panel.busy && !(tight && (reviewing || instruction));
-  const compactScope = showScope && tight && !!query.trim();
-  if (showScope && !compactScope) {
-    before.push(scopeRow(editor, language, width, selected));
-  }
-  if (filtering || query.trim()) {
-    const prefix = tr('filter') + ' ';
-    if (compactScope) {
-      const label = (panel.command === null ? '←→' : '') + scopeLabel(panel.scope, language);
-      const choice = selected ? ' ' + shortcutLayerLabel(panel.draft, panel.scope, selected.key, language) : '';
-      const scope = label + (displayWidth(prefix + query + ' ' + label + choice + ' ?') <= width ? choice : '') + ' ?';
-      before.push({ text: clip(prefix + query, width - 1 - displayWidth(scope)) + ' ' + scope });
-    } else {
-      before.push(panel.filter ? prefixedInputView(prefix, { ...panel.filter.input }, width) : { text: clip(prefix + query, width) });
-    }
-  }
+  const prefix = tr('filter') + ' ';
+  const queryText = query.trim() ? prefix + query : null;
+  const compactScope = showScope && tight && queryText !== null;
+  const openReview = conflict ? hint('open-conflict', { details: '?' })
+    : selected ? hint('open-details', { details: '?' }) : null;
+  const listFocused = panel.command === null;
+  const changeScope = listFocused ? hint(tight ? 'switch-scope-short' : 'switch-scope', { arrows: tight ? '←→' : '← →' }) : null;
+  const shortReview = openReview
+    ? { text: '? ' + t(conflict ? 'shortcuts.conflicts' : 'ui.hints.details', language), keys: [{ start: 0, end: 1 }] }
+    : null;
+  const scope = showScope ? scopeRow(panel.scope, listFocused, language, width, changeScope, openReview, shortReview,
+    compactScope && queryText ? { text: queryText } : null) : null;
+  if (scope) before.push(scope.row);
+  if (panel.filter) before.push(prefixedInputView(prefix, { ...panel.filter.input }, width));
+  else if (queryText && !scope?.hasSearch) before.push({ text: clip(queryText, width) });
   if (!matches.length) before.push(...paragraphs(tr('no-matches')));
   const minimumList = matches.length ? 2 : 0; // One action and its group.
   const compactConflict = !!reviewing && tight;
@@ -344,14 +389,31 @@ export function shortcutPanelLayout(editor: EditorShortcuts, language: Language,
       : !matches.length ? hint('filter-only', { filter: '/' })
       : panel.scope === 'shared' ? hint('list-help', { filter: '/', enter: 'Enter', restore: 'Delete' })
       : hint('override-list-help', { filter: '/', enter: 'Enter', inherit: 'Delete', preset: 'Backspace' });
-    const help = joinEditorLines(context, ' · ', back);
-    footer = !commandsFocused && matches.length && !instruction ? listHelp(language, columns, help) : wrap(help);
-    const helpBudget = height - before.length - minimumList - toolbar.length - messages.length;
+    const main = joinEditorLines(context, ' · ', back);
+    const withScope = (scopeHint: EditorLine | null) => scopeHint ? joinEditorLines(scopeHint, ' · ', main) : main;
+    const help = withScope(scope?.footer ?? null);
+    const listFooter = (line: EditorLine) => !commandsFocused && matches.length && !instruction
+      ? listHelp(language, columns, line) : wrap(line);
+    footer = listFooter(help);
+    const helpBudget = height - before.length - minimumList - toolbar.length - messages.length - Math.min(2, details.length);
     if (instruction && footer.length > Math.min(2, helpBudget)) footer = wrap(back);
-    if (compactConflict) footer = wrap(joinEditorLines({ text: '? ' + tr('conflicts'), keys: [{ start: 0, end: 1 }] }, ' · ', back));
+    if (scope?.footer && footer.length > Math.max(listFooter(main).length, helpBudget)) {
+      // Keep the editing controls and return hint when translated scope help needs more rows.
+      const compactReview = scope.footer.text.includes('?') ? shortReview : null;
+      const compact = changeScope && scope.footer.text.includes('←')
+        ? compactReview ? joinEditorLines(changeScope, ' · ', compactReview) : changeScope : compactReview;
+      const baseline = listFooter(main);
+      const candidates = [compact, changeScope, compactReview];
+      footer = candidates.map(candidate => wrap(withScope(candidate)))
+        .find(candidate => candidate.length <= Math.max(baseline.length, helpBudget)) ?? baseline;
+    }
+    if (compactConflict && openReview) footer = wrap(joinEditorLines(openReview, ' · ', back));
   }
 
   const remaining = Math.max(0, height - before.length - minimumList - toolbar.length - footer.length);
+  const source = selected && !filtering ? paragraphs(tr('scope-binding', {
+    binding: shortcutLayerLabel(panel.draft, panel.scope, selected.key, language),
+  })).map((row): PanelRow => ({ ...row, kind: 'detail' })) : [];
   // Reserve the same space for details as selection moves between actions.
   const detailHeight = details.length ? Math.max(editor.modified || width < 90 ? 2 : 1,
     selected?.key === 'preview-row' ? details.length : 0) : 0;
@@ -370,10 +432,14 @@ export function shortcutPanelLayout(editor: EditorShortcuts, language: Language,
         [{ text: title }, { text: reviewing.first }, { text: reviewing.second }].slice(0, messageRows);
     }
   }
-  const detailRows = Math.min(detailHeight, remaining - shownMessages.length);
-  const tableHeading = matches.length > 0 && remaining > shownMessages.length + detailRows;
+  const availableDetails = remaining - shownMessages.length;
+  // Keep column names and effective bindings ahead of the optional source line.
+  const shortcutDetails = details.length && availableDetails > detailHeight + source.length
+    ? [...source, ...details.slice(0, detailHeight)] : details.slice(0, Math.min(detailHeight, availableDetails));
+  const detailRows = shortcutDetails.length;
+  const tableHeading = matches.length > 0 && availableDetails > detailRows;
   const listRows = minimumList + remaining - shownMessages.length - detailRows - Number(tableHeading);
-  const bottom = [...shownMessages, ...details.slice(0, detailRows)];
+  const bottom = [...shownMessages, ...shortcutDetails];
   return { ...geometry, before, bottom, listRows, tableHeading, toolbar, footer };
 }
 

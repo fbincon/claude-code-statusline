@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultDisplay, defaultItem, validateDisplay } from '../src/config/display.js';
+import { SCHEMA_VERSION, defaultDisplay, defaultItem, validateDisplay } from '../src/config/display.js';
 import { DEFAULT_HOST } from '../src/config/draft.js';
 import { DEFAULT_POWERLINE } from '../src/config/defaults.js';
 import { applyPreset, COMPLETE_SCHEMES } from '../src/config/presets.js';
@@ -17,12 +17,12 @@ import { Presentation } from '../src/rendering/language.js';
 import { MESSAGES } from '../src/i18n/statusline/en.js';
 
 test('schema 8 migrates in memory to strict schema 9 with legacy appearance defaults', () => {
-    const { powerline: _, groups, subagents, ...old } = defaultDisplay();
+    const { powerline: _, scope_label_style: _scopeLabelStyle, groups, subagents, ...old } = defaultDisplay();
     const { groups: agentGroups, ...oldAgents } = subagents;
     const legacy = { ...old, subagents: oldAgents, schema_version: 8 }, original = JSON.stringify(legacy);
     const current = validateDisplay(legacy);
     assert.deepEqual(current.powerline, DEFAULT_POWERLINE);
-    assert.equal(current.schema_version, 18);
+    assert.equal(current.schema_version, SCHEMA_VERSION);
     assert.equal(JSON.stringify(legacy), original);
     assert(isDraft({ display: current, host: DEFAULT_HOST }));
     for (const invalid of [{ ...current.powerline, padding: 'center' }, { ...current.powerline, arbitrary: 'x' }, { ...current.powerline, start_cap: 1 }]) {

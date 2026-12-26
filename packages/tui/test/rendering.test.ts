@@ -252,6 +252,15 @@ test('external shortcuts show a top toolbar, pinned details and a compact footer
         assert.ok(screen[(bottom < 0 ? footer : bottom) - 1]?.includes('内置 S [S]'));
         assert.ok(screen.slice(title + 1, group).some(row => row.includes('Tab 到操作区')));
         assert.ok(terminal.rows.slice(title + 1, group).flat().some(span => span.bold && span.text === 'Tab'));
+        const range = terminal.rows.find(row => row.some(span => span.reverse && span.text === '[› 共用]'));
+        assert.ok(range);
+        assert.ok(range.some(span => span.bold && span.reverse && span.text === '[› 共用]'));
+        assert.equal(range.filter(span => span.reverse).length, 1);
+        if (width >= 64) {
+            assert.ok(range.some(span => span.text.includes('外部') && span.text.includes('内置') && !span.reverse));
+            assert.ok(range.some(span => span.bold && span.text === '← →'));
+            assert.ok(range.some(span => !span.bold && span.text.includes('切换范围')));
+        }
         assert.ok(height - footer <= 2);
         if (width === 120) assert.equal(height - footer, 1);
         const help = terminal.rows.slice(footer).flat().filter(span => span.bold);
@@ -265,6 +274,8 @@ test('external shortcuts show a top toolbar, pinned details and a compact footer
     assert.ok(toolbar.some(span => span.reverse && span.text.trimStart() === '›[恢复全部预设]'));
     assert.ok(toolbar.some(span => !span.reverse && span.text.includes('[保存快捷键]')));
     assert.ok(plain(state, 120, 30)[2]?.includes('Tab 回列表'));
+    assert.ok(plain(state, 120, 30).some(line => line.includes('←→ 选操作')));
+    assert.ok(plain(state, 120, 30).every(line => !line.includes('切换范围')));
     state.key({ key: 'tab' }, 120, 30);
     state.key({ key: '/' }, 120, 30);
     state.key({ key: 'task-evidence', paste: true }, 120, 30);

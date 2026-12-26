@@ -12,6 +12,7 @@ import { renderTask } from '@fbincon/statusline-core/rendering/subagents';
 import { RenderTrace } from '@fbincon/statusline-core/rendering/trace';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { renderAgentRowBatch } from '../src/rendering/agent-rows.js';
+import { presentation } from '../src/rendering/environment.js';
 import { render } from '../src/rendering/main.js';
 import { env } from './render-support.js';
 
@@ -64,6 +65,154 @@ test('the main scope label has a solid leading cap with groups, adaptive metrics
         const background = parse(units[2]!.style).background;
         assert.ok(background, mode);
         assert.deepEqual(parse(units[0]!.style).foreground, background, mode);
+    }
+});
+
+test('scope labels fit as a single prefix after normal wrapping, adaptation, and icon fitting', () => {
+    const data = { model: { id: 'Kite' }, context_window: { used_percentage: 92 } };
+    for (const separator of ['classic', 'compact', 'powerline'] as const) {
+        for (const path of ['auto', 'explicit', 'group', 'group-auto', 'adaptive', 'spacer'] as const) {
+            const model = instance('model', { options: { priority: 100 } });
+            const suffix = literal('suffix', 'ready', { priority: 1 });
+            const parts = [model, suffix];
+            if (path === 'spacer') parts.splice(1, 0, instance('spacer'));
+            if (path === 'adaptive') parts[1] = instance('context-used', { options: { presentation: 'adaptive' } });
+            const config = display([parts, [literal('last', 'End')]]);
+            config.separator_style = separator;
+            config.formatting.icons = 'rich';
+            config.use_colors = true;
+            config.powerline.color_mode = 'continuous';
+            if (path === 'auto' || path === 'group-auto') config.layout = { mode: 'auto', rows: [] };
+            if (path === 'group' || path === 'group-auto') config.groups = [group(model.id, suffix.id)];
+            for (const width of [12, 16]) {
+                const onTrace = new RenderTrace(config), offTrace = new RenderTrace(config);
+                onTrace.begin('main', 'main');
+                offTrace.begin('main', 'main');
+                const off = configuredRows(data, config, width, { ...env, trace: offTrace });
+                const on = configuredRows(data, { ...config, scope_labels: 'always' }, width, { ...env, trace: onTrace });
+                assert(off.length && off.every(row => displayWidth(row) <= width), path);
+                assert.deepEqual(on, off, separator + ' ' + path);
+                for (const part of parts)
+                    assert.deepEqual(onTrace.layouts('main', part.id), offTrace.layouts('main', part.id), part.id);
+            }
+        }
+    }
+
+    const icon = display([[instance('model')]]);
+    icon.formatting.icons = 'rich';
+    for (const mode of ['auto', 'explicit'] as const) {
+        icon.layout = { mode, rows: mode === 'auto' ? [] : [['model']] };
+        assert.deepEqual(configuredRows(data, { ...icon, scope_labels: 'always' }, 25, env), ['< 🤖 Kite >']);
+        assert.deepEqual(configuredRows(data, { ...icon, scope_labels: 'always' }, 26, env), ['< Main/Session > 🤖 Kite >']);
+        const classic = { ...icon, separator_style: 'classic' as const, scope_labels: 'always' as const };
+        assert.deepEqual(configuredRows(data, classic, 22, env), ['Main/Session | 🤖 Kite']);
+        assert.deepEqual(configuredRows(data, classic, 22, { ...env, mainIconColumns: 21 }), ['🤖 Kite']);
+    }
+});
+
+test('automatic wrapping keeps a fitting scope label with the first complete body across wider terminals', async () => {
+    const data = { model: { id: 'claude-opus' }, effort: { level: 'high' } };
+    for (const language of ['en', 'zh-CN'] as const) {
+        const envLanguage = { ...env, language: await presentation(language) };
+        const scope = envLanguage.language.text('scope.main');
+        for (const separator_style of ['classic', 'compact', 'powerline'] as const) {
+            for (const grouped of [false, true]) {
+                const items = [instance('model-with-effort'), literal('directory', '/fixture/project/src'),
+                    literal('change', 'Git feature/statusline-tui ↑1 ~2 ?1'), literal('context', 'C'.repeat(30)),
+                    literal('tail', 'T'.repeat(34))];
+                if (grouped) items.splice(1, 0, literal('note', '+'));
+                const config = display([items]);
+                config.separator_style = separator_style;
+                config.statusline_language = language;
+                config.formatting.icons = 'rich';
+                config.layout = { mode: 'auto', rows: [] };
+                if (grouped) config.groups = [group('model-with-effort', 'note')];
+                const active = { ...config, scope_labels: 'always' as const };
+                const caseName = [language, separator_style, grouped].join(' ');
+                for (const width of [20, 40, 120]) {
+                    const rows = configuredRows(data, active, width, envLanguage);
+                    assert(rows.every(row => displayWidth(row) <= width), caseName);
+                    if (width === 20) {
+                        assert.deepEqual(rows, configuredRows(data, config, width, envLanguage), caseName);
+                        continue;
+                    }
+                    assert(rows[0]!.includes(scope), caseName);
+                    assert(rows[0]!.includes('🤖 claude-opus'), caseName);
+                    assert(!rows.slice(1).some(row => row.includes(scope)), caseName);
+                }
+            }
+        }
+    }
+});
+
+test('wrapping or trimming an oversized first unit leaves no scope label behind', () => {
+    for (const separator_style of ['classic', 'compact', 'powerline'] as const) {
+        for (const grouped of [false, true]) {
+            const model = instance('model');
+            const note = literal('note', '界👩🏽‍💻é'.repeat(16));
+            const config = display([[model, note]]);
+            const data = { model: { id: grouped ? 'Kite' : note.text } };
+            config.separator_style = separator_style;
+            config.layout = { mode: 'auto', rows: [] };
+            if (grouped) config.groups = [group('model', 'note')];
+            const active = { ...config, scope_labels: 'always' as const };
+            assert.deepEqual(configuredRows(data, active, 40, env), configuredRows(data, config, 40, env));
+        }
+    }
+});
+
+test('styled scope labels apply color without consuming a Powerline sequence position', () => {
+    const text = '主 é👩🏽‍💻';
+    const foreground = '#ffccee', background = '#203050';
+    const data = { model: { id: 'Kite' } };
+    for (const path of ['regular', 'group', 'spacer'] as const) {
+        const parts = [instance('model'), literal('suffix', 'ready')];
+        if (path === 'spacer') parts.splice(1, 0, instance('spacer'));
+        const config = display([parts, [literal('last', 'End')]]);
+        if (path === 'group') config.groups = [group('model', 'suffix')];
+        config.use_colors = true;
+        config.powerline_glyph = 'powerline';
+        config.powerline.color_mode = 'continuous';
+        config.scope_label_style = { text, foreground, background };
+        const on = { ...config, scope_labels: 'always' as const };
+        const labelColor = (row: string, grapheme: string) => parse(styledUnits(row).find(unit => unit.text === grapheme)!.style);
+        const baseline = configuredRows(data, config, 80, env);
+        const rows = configuredRows(data, on, 80, env);
+        assert.equal(rows[0]!.includes(text), true, path);
+        assert.equal(rows[1]!.includes(text), false, path);
+        assert.deepEqual(labelColor(rows[0]!, '主').foreground, ['rgb', foreground], path);
+        assert.deepEqual(labelColor(rows[0]!, 'é').background, ['rgb', background], path);
+        assert.deepEqual(labelColor(rows[0]!, '').foreground, ['rgb', background], path);
+        assert.deepEqual(labelColor(rows[0]!, 'K'), labelColor(baseline[0]!, 'K'), path);
+        assert.equal(rows[1], baseline[1], path);
+
+        const gradients = { ...on, powerline: { ...on.powerline, row_background_gradient: ['#112233', '#445566'] } };
+        const [gradient] = configuredRows(data, gradients, 80, env);
+        assert.deepEqual(labelColor(gradient!, '👩🏽‍💻').background, ['rgb', background], path);
+        assert.notDeepEqual(labelColor(gradient!, 'K').background, ['rgb', background], path);
+        const [defaultBg] = configuredRows(data, { ...gradients, scope_label_style: { text, foreground, background: 'default' } }, 80, env);
+        assert.equal(labelColor(defaultBg!, '主').background, null, path);
+
+        const [plain] = configuredRows(data, { ...on, separator_style: 'compact' }, 80, env);
+        assert.deepEqual(labelColor(plain!, '主').foreground, ['rgb', foreground], path);
+        assert.equal(labelColor(plain!, '👩🏽‍💻').background, null, path);
+        const [noColors] = configuredRows(data, { ...gradients, use_colors: false }, 80, env);
+        assert.equal(noColors!.startsWith('< ' + text + ' >'), true, path);
+        assert.equal(noColors!.includes('\x1b'), false, path);
+    }
+});
+
+test('scope labels never create a row for missing components and appear only on the first visible row', () => {
+    for (const separator of ['classic', 'compact', 'powerline'] as const) {
+        const config = display([[instance('model')], [literal('a', 'A')], [literal('b', 'B')]]);
+        config.separator_style = separator;
+        config.scope_labels = 'always';
+        const rows = configuredRows({}, config, 80, env);
+        assert.equal(rows.length, 2, separator);
+        assert.match(rows[0]!, /Main\/Session.*A/u, separator);
+        assert(!rows[1]!.includes('Main/Session'), separator);
+        config.instances.slice(1).forEach(node => { node.enabled = false; });
+        assert.deepEqual(configuredRows({}, config, 80, env), [], separator);
     }
 });
 

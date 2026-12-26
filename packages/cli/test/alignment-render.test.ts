@@ -154,7 +154,7 @@ test('alignment measures one scope observation per frame, including width fallba
   const d=fixture();d.scope_labels='when-subagents';
   for(const width of [8,80,120]) {
     let calls=0;
-    const output=configuredRows({},d,width,{...env,hadSubagents:()=>{calls++;return true;}});
+    const output=configuredRows({},d,width,{...env,hasActiveSubagents:()=>{calls++;return true;}});
     assert.equal(calls,1);assert(output.every(row=>displayWidth(row)<=width));
     if(width===120)assert(strip(output[0]!).includes('Main/Session'));
   }
@@ -168,5 +168,27 @@ test('Powerline scope labels retain their existing block style and decoration in
     assert.deepEqual(scopeStyle(output[0]!),scopeStyle(baseline[0]!));
     assert.equal(strip(output[0]!).startsWith('< Main/Session >'),true);
     assert(output.every(row=>displayWidth(row)<=120));
+  }
+});
+
+test('a scope label cannot collapse alignment and its own background survives the row gradient', () => {
+  for (const right of [false, true]) {
+    const d = fixture(right);
+    d.palette = 'default';
+    d.separator_style = 'powerline';
+    d.powerline.start_cap = true;
+    d.powerline.row_background_gradient = ['#332244', '#443311'];
+    d.scope_label_style = { text: 'Main/Session', foreground: '#eeeeff', background: '#203040' };
+    const shown = { ...d, scope_labels: 'always' as const };
+    const trace = new RenderTrace(d);
+    trace.begin('main', 'main');
+    assert.deepEqual(configuredRows({}, shown, 17, { ...env, trace }), configuredRows({}, d, 17, env));
+    for (const id of ['a', 'b', 'c', 'd']) assert.equal(trace.alignmentCollapsed(id), false);
+    const rows = configuredRows({}, shown, 80, env);
+    const first = styledUnits(rows[0]!);
+    assert.match(strip(rows[0]!), /^< Main\/Session >/u);
+    for (const c of first.slice(1, 15))
+      assert.deepEqual(parse(c.style).background, ['rgb', '#203040']);
+    assert.equal(offset(strip(rows[0]!), 'A'), offset(strip(rows[1]!), 'CCCC'));
   }
 });

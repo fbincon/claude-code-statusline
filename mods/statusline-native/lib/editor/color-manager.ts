@@ -4,7 +4,7 @@ import type { Editor } from './draft.ts';
 import { copyDraft } from './draft.ts';
 import { THEME_IDS, ANSI_ROLES, ANSI_BLOCKS, themeDefinition } from './themes.ts';
 import { GRADIENT_PRESETS, GRADIENT_SURFACES, parseGradient, gradientName } from './gradients.ts';
-import { normalizeColor, validColor } from './appearance.ts';
+import { normalizeColor, scopeLabelColorKey, validColor } from './appearance.ts';
 import { inputKey, inputView, textInput, type TextInput, type TextKey } from './text-input.ts';
 import { t, text, type Language, type LocalizedText } from '../i18n/index.ts';
 import { displayWidth } from '../unicode.ts';
@@ -36,6 +36,8 @@ interface Choice {
 function draftColor(draft: Draft, key: string, scope: Scope, id: string): ColorValue | undefined {
     if (key === 'field:theme') return draft.display.theme;
     if (key === 'field:powerline.row_background_gradient') return draft.display.powerline.row_background_gradient ?? null;
+    const labelColor = scopeLabelColorKey(key);
+    if (labelColor) return draft.display.scope_label_style[labelColor];
     const node = (scope === 'main' ? draft.display.instances : draft.display.subagents.instances).find(node => node.id === id);
     return node ? node.options[key.slice(5) as 'foreground' | 'background' | 'foreground_gradient' | 'background_gradient'] ?? null : undefined;
 }
@@ -59,7 +61,7 @@ export function colorCandidateModified(e: Editor): boolean {
 }
 
 export function openColors(e: Editor, key: string): boolean {
-    if (!['field:powerline.row_background_gradient', 'field:theme', 'item:foreground', 'item:background', 'item:foreground_gradient', 'item:background_gradient'].includes(key))
+    if (!scopeLabelColorKey(key) && !['field:powerline.row_background_gradient', 'field:theme', 'item:foreground', 'item:background', 'item:foreground_gradient', 'item:background_gradient'].includes(key))
         return false;
     if (!e.canMutateDraft())
         return true;
@@ -102,7 +104,10 @@ export function colorDraft(e: Editor): Draft {
     if (!m)
         return e.draft;
     const draft = copyDraft(e.draft);
+    const labelColor = scopeLabelColorKey(m.key);
     if (m.key === 'field:powerline.row_background_gradient') draft.display.powerline.row_background_gradient = Array.isArray(m.candidate) ? [...m.candidate] : null;
+    else if (labelColor)
+        draft.display.scope_label_style[labelColor] = typeof m.candidate === 'string' ? m.candidate : null;
     else if (m.kind === 'theme')
         draft.display.theme = m.candidate as Draft['display']['theme'];
     else {

@@ -71,10 +71,13 @@ export function frame(state: State, columns: number, rows: number, readingTask =
             innerWidth: view.innerWidth, innerHeight: view.bodyHeight,
         };
         canvas.panel(panel, tr('shortcuts.title'));
-        view.toolbar.forEach((row, index) => canvas.content(panel, index, row.map(({ text, kind }) =>
-            kind === 'button' ? heading(text) : paint(text, kind !== 'hint', kind === 'focused'))));
+        const shortcutSpans = (values: NonNullable<typeof view.body[number]['spans']>) => values.map(({ text, kind }) =>
+            kind === 'button' ? heading(text) : paint(text, kind === 'key' || kind === 'focused', kind === 'focused'));
+        view.toolbar.forEach((row, index) => canvas.content(panel, index, shortcutSpans(row)));
         const drawRow = (row: typeof view.body[number], index: number) => {
-            const spans = row.kind === 'group' ? [heading(row.text)] : row.kind === 'columns' ? [paint(row.text, true)]
+            const spans = row.spans ? shortcutSpans(row.spans)
+                : row.kind === 'group' || row.kind === 'review-title' || row.kind === 'review-section' ? [heading(row.text)]
+                : row.kind === 'columns' ? [paint(row.text, true)]
                 : paintLine(row, view.innerWidth, row.selected);
             canvas.content(panel, index, spans, row.selected && !row.caret);
         };

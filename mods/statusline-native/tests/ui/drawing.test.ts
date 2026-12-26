@@ -466,21 +466,23 @@ test('Settings keep their field positions and remember focus independently of La
   key('4');
   expect(e.setting).toBe('colors');
   const rows = settingRows(state);
-  expect(rows).toHaveLength(48);
-  expect(rows.slice(0, 7).map(row => row.key)).toEqual([
-    'colors', 'palette', 'field:theme', 'directory-style', 'separator-style', 'scope-labels', 'field:statusline_language',
+  expect(rows).toHaveLength(51);
+  expect(rows.slice(0, 10).map(row => row.key)).toEqual([
+    'colors', 'palette', 'field:theme', 'directory-style', 'separator-style', 'scope-labels',
+    'field:scope_label_style.text', 'field:scope_label_style.foreground', 'field:scope_label_style.background',
+    'field:statusline_language',
   ]);
-  expect(rows.slice(42).map(row => row.key)).toEqual([
+  expect(rows.slice(45).map(row => row.key)).toEqual([
     'preview-scenario', 'preview-width', 'preview-background', 'package-management', 'ui-language', 'keyboard-shortcuts',
   ]);
-  expect(rows[44]!.group).toBe('groups.preview');
-  expect(rows[27]!.labelKey).toBe('settings.custom-subagent-rows');
+  expect(rows[47]!.group).toBe('groups.preview');
+  expect(rows[30]!.labelKey).toBe('settings.custom-subagent-rows');
   key('end');
   expect(e.setting).toBe('keyboard-shortcuts');
   key('up');
   expect(e.setting).toBe('ui-language');
   key('h');
-  expect(settingRows(state).slice(48)).toHaveLength(14);
+  expect(settingRows(state).slice(51)).toHaveLength(14);
   expect(e.setting).toBe('host-theme');
   key('end');
   expect(e.setting).toBe('host-fast');
@@ -497,6 +499,21 @@ test('Settings keep their field positions and remember focus independently of La
   key('4');
   expect(e.setting).toBe('ui-language');
   expect(e.modified).toBe(false);
+});
+
+test('Native narrow Settings distinguish the main session label style controls', () => {
+  const state = view();
+  state.editor!.page = 'settings';
+  for (const language of ['en', 'zh-CN'] as const) {
+    state.language = language;
+    for (const field of ['text', 'foreground', 'background'] as const) {
+      state.editor!.setting = 'field:scope_label_style.' + field;
+      const rows = text(draw(elements, state, 32, 12) as unknown as Node);
+      const full = t('fields.global.scope_label_style.' + field + '.label', language);
+      const compact = t('settings.scope-label-' + field + '-short', language);
+      expect([full, compact].some(label => rows.includes('› ' + label + ':'))).toBe(true);
+    }
+  }
 });
 
 test('Settings name the selected action and save scope even in the narrow pane', () => {

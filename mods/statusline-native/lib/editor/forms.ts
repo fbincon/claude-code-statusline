@@ -8,8 +8,8 @@ import { rowStarts, rowsFromStarts } from './layout-rows.ts';
 import { t, text as localizedText, type Language, type LocalizedText } from '../i18n/index.ts';
 import { isAutoIconMode } from '../icons.ts';
 /** Canonical descriptors drive tool forms in both editors. */
-import { ITEM_DEFAULTS } from '../generated-contracts.ts';
-import { itemFields, normalizeColor } from './appearance.ts';
+import { ITEM_DEFAULTS, SCOPE_LABEL_TEXT_MAX_CODE_POINTS, isScopeLabelText } from '../generated-contracts.ts';
+import { itemFields, normalizeColor, scopeLabelColorKey } from './appearance.ts';
 import { isDraft } from '../backend.ts';
 import { copyDraft } from './draft.ts';
 import { hintLine } from './hints.ts';
@@ -49,6 +49,24 @@ export function fieldMessage(row: SettingRow, view: FormView) {
 export interface FormRow extends SettingRow {
     spec: EditorField;
     valueRaw: unknown;
+}
+
+const scopeLabelText = 'field:scope_label_style.text';
+
+/** Keep localized value labels out of editable buffers. */
+export function formInputBuffer(row: FormRow): string {
+    return row.key === scopeLabelText && row.valueRaw === null ? '' : row.value;
+}
+
+export function formInputLimit(key: string): number {
+    return key === scopeLabelText ? SCOPE_LABEL_TEXT_MAX_CODE_POINTS : 256;
+}
+
+export function scopeLabelStyleValue(row: FormRow | undefined, language: Language): string | undefined {
+    if (!row || row.key !== scopeLabelText && !scopeLabelColorKey(row.key)) return undefined;
+    if (row.valueRaw === null) return t('values.inherit', language);
+    if (row.key !== scopeLabelText && row.valueRaw === 'default') return t('colors.default', language);
+    return row.value;
 }
 
 const decorationFields = ['labels', 'label', 'icons', 'icon'];
@@ -173,11 +191,20 @@ export function setFormValue(view: FormView, current: FormRow, raw: string | boo
             return false;
         }
     }
+    else if (current.key === scopeLabelText) {
+        if (!isScopeLabelText(raw)) {
+            const limit = SCOPE_LABEL_TEXT_MAX_CODE_POINTS;
+            const tooLong = typeof raw === 'string' && [...raw].length > limit;
+            setMessage(view, 'message', localizedText(tooLong ? 'input.limit' : 'input.invalid', tooLong ? { limit } : {}));
+            return false;
+        }
+        value = raw.trim() ? raw : null;
+    }
     else if (spec.kind === 'text')
         value = spec.nullable && raw === 'inherit' ? null : raw;
     else if (spec.kind === 'choice' && !spec.choices.includes(String(raw)))
         return false;
-    if (spec.key === "foreground" || spec.key === "background")
+    if (spec.key === "foreground" || spec.key === "background" || scopeLabelColorKey(current.key))
         value = normalizeColor(value);
     if (((GRADIENT_KEYS as readonly string[]).includes(spec.key) || spec.key === 'powerline.row_background_gradient')) {
         try { value = parseGradient(value); } catch { setMessage(view, 'message', localizedText('gradients.invalid')); return false; }

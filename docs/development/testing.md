@@ -100,6 +100,13 @@ npm run capture:native-capacity -- --editor-usability icon-presets --artifact "$
   --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/icon-presets"
 ```
 
+The main session label style journey checks text and both colors in the installed editors with the same host and artifact. It covers preview, cancel, save, reopen and restoring the inherited fields and compatible disk format. It uses isolated configuration and makes no model request.
+
+```bash
+npm run capture:native-capacity -- --editor-usability scope-label-style --artifact "$CANDIDATE_TGZ" \
+  --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/scope-label-style"
+```
+
 Use the [source-bound CI rules](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag) for matrix selection and evidence reuse. Record actual checks, platform and runtime identity, package hash, limitations and any intentional skips. A local candidate report provides evidence for its own execution.
 
 ### Terminal, physical and paid acceptance

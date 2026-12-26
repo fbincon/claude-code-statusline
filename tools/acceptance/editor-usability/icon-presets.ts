@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { CONFIG_FILENAME, SCHEMA_VERSION } from '@fbincon/statusline-core/config/display';
+import { CONFIG_FILENAME, ICON_DISPLAY_SCHEMA, validateDisplay, type storageDisplay } from '@fbincon/statusline-core/config/display';
 import type { ApplyResult, Draft } from '@fbincon/statusline-core/contracts/ui';
 import { iconNameKey } from '@fbincon/statusline-core/icons';
 import { t } from '@fbincon/statusline-core/i18n/messages';
@@ -17,8 +17,8 @@ export async function iconPresetsJourney(j: EditorJourney): Promise<void> {
     const title = translate('native.ui.client.draw.configure_status_line');
     const path = join(j.config, CONFIG_FILENAME), initial = snapshot(path);
     assert(initial);
-    const display: Draft['display'] = JSON.parse(initial.bytes.toString('utf8'));
-    assert.equal(display.schema_version, SCHEMA_VERSION);
+    const display = JSON.parse(initial.bytes.toString('utf8')) as ReturnType<typeof storageDisplay>;
+    assert.equal(display.schema_version, ICON_DISPLAY_SCHEMA);
     assert.equal(display.formatting.icons, 'featured');
     const selectedIcon = (draft: Draft | undefined) => draft?.display.instances.find(row => row.id === model)?.options.icon;
     const effort = translate('statusline.values.effort.high');
@@ -45,7 +45,7 @@ export async function iconPresetsJourney(j: EditorJourney): Promise<void> {
         assert(current);
         assert.equal(current.mode, initial.mode);
         assert.deepEqual(JSON.parse(current.bytes.toString('utf8')), expected);
-        assert.deepEqual(apply.draft.display, expected);
+        assert.deepEqual(apply.draft.display, validateDisplay(expected));
     };
 
     await sample(inherited, null, 0);

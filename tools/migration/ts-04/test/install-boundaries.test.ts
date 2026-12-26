@@ -257,7 +257,7 @@ test('tests.integration.test_installer.DisplaySchemaDoctorTests.test_all_support
     assert.ok(doctor(f.context).some(row => row.level === 'WARN' && renderMessage(row.message).includes(`schema v${version} is valid and will migrate to v${LEGACY_DISPLAY_SCHEMA}`)));
     assert.deepEqual(snapshot(f.root), before);
 } });
-test('a compatible v17 display stays current in doctor even when the package can read v18', t => {
+test('a compatible v17 display stays current in doctor when the package reads newer schemas', t => {
     const f = fresh(t);
     f.put(CONFIG_FILENAME, storageDisplay(defaultDisplay()));
     const before = snapshot(f.root);

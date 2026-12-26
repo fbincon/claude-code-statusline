@@ -21,7 +21,7 @@ import { setMessage, failureMessage } from '../i18n/messages.ts';
 import { text as localizedText } from '../i18n/index.ts';
 import type { View } from '../session.ts';
 import { settingRows, adjustSetting, shortcutContext } from './settings.ts';
-import { formRows, setFormValue } from './forms.ts';
+import { formRows, setFormValue, formInputBuffer, formInputLimit } from './forms.ts';
 import { canEdit, preferenceChanged, preferenceForKey, specForSetting, validPreferenceValue } from '../preferences.ts';
 import { contentColumns, MIN_COLUMNS, MIN_ROWS } from '../../ui/layout.ts';
 import { editorLayout } from '../../ui/client/help.ts';
@@ -263,7 +263,7 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
       }
       view.input = null;
     } else {
-      const limit = input.kind === 'path' ? 4096 : 256;
+      const limit = input.kind === 'path' ? 4096 : formInputLimit(input.key);
       const result = inputKey(input.buffer, input.edit, {...event,key}, limit);
       input.edit = result.state; input.buffer = result.state.value;
       if (result.error) setMessage(view, 'message', localizedText('input.' + result.error, {limit}));
@@ -428,7 +428,10 @@ export function handleKey(view: View, event: NativeKeyEvent, columns: number, ro
     } else {
       const field = formRows(view).find((row) => row.key === e.setting);
       const p = preferenceForKey(view.preferences, e.setting);
-      if (field && (field.spec.kind === 'integer' || field.spec.kind === 'text')) view.input = {kind:'field',key:field.key,buffer:field.value,original:field.value};
+      if (field && (field.spec.kind === 'integer' || field.spec.kind === 'text')) {
+        const buffer = formInputBuffer(field);
+        view.input = {kind:'field',key:field.key,buffer,original:buffer};
+      }
       else if (p && canEdit(p) && (p.row.kind === 'text' || p.row.kind === 'number')) view.input = {kind:'field',key:e.setting,buffer:String(p.value),original:String(p.value)};
       else adjustSetting(view, 1);
     }

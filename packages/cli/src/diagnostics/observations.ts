@@ -15,8 +15,10 @@ import { snapshotMetrics, unavailable, LIVE_ITEMS } from '@fbincon/statusline-co
 import { GIT_CACHE_VERSION, GIT_CACHE_TTL_NS, validGitResult } from '@fbincon/statusline-core/runtime/git';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
-import type { DiagnosticFiles } from '@fbincon/statusline-platform/diagnostic-files';
+import { diagnosticFiles, type DiagnosticFiles } from '@fbincon/statusline-platform/diagnostic-files';
 import type { RuntimeContext } from '../runtime/context.js';
+import { activeSubagents, activeSubagentsFromState, activeSubagentsPath } from '../runtime/active-subagents.js';
+import { managesAgentRows } from '../integration/agent-row-session.js';
 import { readDataJson } from '../runtime/json-data.js';
 import type { ExplanationFacts } from '@fbincon/statusline-core/rendering/explain';
 
@@ -66,14 +68,23 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
     env.task = () => ({ state: null, sample: sample() });
     env.activePoint = () => ({ value: null, reason: 'not_observed' });
     env.live = () => unavailable('not_observed');
-    env.hadSubagents = () => false;
+    env.hasActiveSubagents = () => null;
     env.agentEndings = () => ({});
+
+    if (scope === 'main' && draft.display.scope_labels === 'when-subagents' && includeLocal && session) {
+        if (draft.display.subagents.enabled && draft.display.subagents.row_limit === 0)
+            env.managesAgentRows = managesAgentRows(context.configDir, input, at);
+        // A default diagnosis must enforce the same private-state checks as a live render.
+        const active = files === diagnosticFiles ? activeSubagents(context, session, at)
+            : activeSubagentsFromState(read(activeSubagentsPath(context, session)).value, session, at);
+        env.hasActiveSubagents = () => active;
+    }
 
     let history: TaskStore | null = null, turn: Turn | null = null, live: LiveState | null = null;
     let taskStatus: Status = initial, liveStatus: Status = initial;
     let taskTime: number | null = null, liveTime: number | null = null;
     const needTask = scope === 'subagent' || selected.has('task-timer') || selected.has('task-active-timer') ||
-        draft.display.scope_labels === 'when-subagents' || LIVE_ITEMS.some(id => selected.has(id));
+        LIVE_ITEMS.some(id => selected.has(id));
     if (needTask) {
         const loaded = read(join(context.runtimeRoot, 'turns', sha256(session ?? '') + '.json'));
         taskStatus = loaded.status;
@@ -88,7 +99,6 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
                 if (turn && newer(taskTime)) { taskStatus = 'newer_than_input'; turn = null; }
             }
         }
-        if (turn) env.hadSubagents = () => turn!.had_subagents;
     }
     if (selected.has('task-timer')) {
         put(['task-timer'], report('task_store', 'task', taskStatus, taskTime));

@@ -145,10 +145,10 @@ export class EditorShortcuts {
       panel.scope = page.jumpScope;
       panel.review = null;
       panel.message = null;
-    } else if (page.count && (key === 'left' || key === 'right')) {
+    } else if (page.count > 1 && (key === 'left' || key === 'right')) {
       panel.review = { index: (page.index + (key === 'left' ? -1 : 1) + page.count) % page.count, scroll: 0 };
     } else {
-      panel.review!.scroll = page.start;
+      Object.assign(panel.review!, { scroll: page.start, anchor: page.anchor });
     }
   }
 
