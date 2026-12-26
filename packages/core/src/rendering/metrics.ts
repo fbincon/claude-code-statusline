@@ -7,6 +7,28 @@ import { general } from './numeric-format.js';
 import type { Presentation } from './language.js';
 export function finiteNumber(value: unknown): number | null { const number = numeric(value); return number !== null && Number.isFinite(number) && number >= 0 ? number : null; }
 export function tokenCount(value: unknown): bigint | null { const n = int(value); return n !== null && finiteNumber(value) !== null ? n : null; }
+
+/** Claude supplies these percentages. Their denominator can differ from the model capacity. */
+export function contextPercentage(value: unknown): number | null {
+    const percent = finiteNumber(value);
+    return percent !== null && percent <= 100 ? percent : null;
+}
+
+/** A compacted conversation can send an empty usage record until the next API response. */
+export function contextUsage(usage: unknown) {
+    if (usage == null) return { status: 'not_observed', count: null } as const;
+    if (!object(usage)) return { status: 'invalid_field', count: null } as const;
+    const fresh = tokenCount(usage.input_tokens);
+    const writes = tokenCount(usage.cache_creation_input_tokens);
+    const reads = tokenCount(usage.cache_read_input_tokens);
+    if (fresh === null || writes === null || reads === null)
+        return { status: 'invalid_field', count: null } as const;
+    const count = fresh + writes + reads;
+    if (count === 0n && (usage.output_tokens === undefined || tokenCount(usage.output_tokens) === 0n))
+        return { status: 'not_observed', count: null } as const;
+    return { status: 'observed', count } as const;
+}
+
 export function tokenRatio(used: unknown, capacity: unknown, language: Presentation, fmt: FormattingDraft = DEFAULT_FORMATTING): string | null {
     const count = tokenCount(used), window = tokenCount(capacity);
     return count === null || window === null || window === 0n ? null : language.text('context.tokens', { count: preferences.number(count, fmt), window: preferences.number(window, fmt) });
@@ -14,18 +36,9 @@ export function tokenRatio(used: unknown, capacity: unknown, language: Presentat
 export function contextTokens(context: unknown, language: Presentation, fmt: FormattingDraft = DEFAULT_FORMATTING): string | null {
     if (!object(context))
         return null;
-    let count: bigint | null;
-    if (Object.hasOwn(context, 'current_usage')) {
-        const usage = context.current_usage;
-        if (!object(usage))
-            return null;
-        const parts = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'].map(field => tokenCount(usage[field]));
-        if (parts.some(v => v === null))
-            return null;
-        count = parts.reduce<bigint>((n, v) => n + v!, 0n);
-    }
-    else
-        count = tokenCount(context.total_input_tokens);
+    const count = Object.hasOwn(context, 'current_usage')
+        ? contextUsage(context.current_usage).count
+        : tokenCount(context.total_input_tokens);
     return tokenRatio(count, context.context_window_size, language, fmt);
 }
 export function modelName(data: unknown): string | null { return formatters.sanitizePayloadText(formatters.deepGet(data, ['model', 'id'])) || formatters.sanitizePayloadText(formatters.deepGet(data, ['model', 'display_name'])); }

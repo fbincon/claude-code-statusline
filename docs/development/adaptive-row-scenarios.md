@@ -12,6 +12,8 @@ Adaptive indicators retain structured percentages and used/remaining phrases. Fi
 
 In featured, rich and compact styles, an inherited decoration uses only the space left after the indicator representation is selected. The decoration cannot force a shorter bar or numeric fallback. A fixed personal icon participates in the original width calculation. See [component icon fitting](rendering.md#component-icons).
 
+Powerline reserves space for enabled outer padding and end decorations when selecting a representation. If the only surviving indicator needs that space to show its complete numeric fallback, Powerline can relax its decorations for that row. [Powerline fitting](../APPEARANCE.md#block-controls-and-line-colors)
+
 The row gradient is opt-in and only active in colored Powerline output. Existing `color_mode=continuous` retains palette-sequence meaning. Final bodies are painted after visibility, fitting, grouping and wrapping. Shared-background groups form one block. Explicit component/primary backgrounds and independent background gradients override the row gradient and break its run. Spacers break runs; alignment padding remains uncolored and consumes no gradient cells. Aligned units retain body metadata until the complete row is painted. Separators and caps use actual edge colors. Warning foregrounds retain priority and contrast protection; links and complete graphemes survive.
 
 ## Display scenarios

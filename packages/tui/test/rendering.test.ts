@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { displayWidth, graphemes } from '@fbincon/statusline-core/unicode/index';
 import { LANGUAGES, t } from '@fbincon/statusline-core/i18n/messages';
 import { createReview } from '@fbincon/statusline-core/editor/import-review';
-import { frame, ansiFrame, shortcuts } from '../src/drawing.js';
-import { column } from '../src/drawing/canvas.js';
+import { frame, ansiFrame, shortcuts, type Paint } from '../src/drawing.js';
+import { Canvas, column } from '../src/drawing/canvas.js';
 import { fieldLabel, fieldValue } from '../src/drawing/presentation.js';
 import { dimensions } from '../src/layout.js';
 import { paint } from '../src/theme.js';
@@ -14,7 +14,16 @@ import { fixture, plain } from './fixtures.js';
 const sizes = [[32, 12], [64, 18], [64, 19], [64, 20], [80, 24], [120, 30], [80, 48]] as const;
 const pages = ['main', 'subagents', 'settings', 'layout'] as const;
 
-test('all interface languages retain bounded frames, complete separators and full-row selections', () => {
+function assertContentSelection(row: readonly Paint[]): void {
+    const start = row.findIndex(span => span.reverse);
+    const end = row.findLastIndex(span => span.reverse);
+    assert.ok(start >= 0 && end >= start);
+    assert.ok(row.slice(start, end + 1).every(span => span.reverse));
+    assert.equal(row[end]!.text, row[end]!.text.trimEnd());
+    assert.match(row.slice(end + 1).map(span => span.text).join(''), /^ *│?$/u);
+}
+
+test('all interface languages retain bounded frames, complete separators and selections that end with their content', () => {
     for (const language of LANGUAGES) {
         for (const [columns, rows] of sizes) {
             for (const page of pages) {
@@ -28,7 +37,7 @@ test('all interface languages retain bounded frames, complete separators and ful
                 const selection = value.rows.slice(size.content.innerY, size.preview.y)
                     .find(row => row.some(span => span.reverse));
                 assert.ok(selection);
-                assert.equal(selection.filter(span => span.reverse).reduce((n, span) => n + displayWidth(span.text), 0), size.content.innerWidth);
+                assertContentSelection(selection);
                 if (page === 'settings' || page === 'layout') {
                     const group = value.rows.flat().find(span => span.text.startsWith('─ ') && span.text.endsWith('─'));
                     assert.ok(group);
@@ -38,6 +47,22 @@ test('all interface languages retain bounded frames, complete separators and ful
                 }
             }
         }
+    }
+});
+
+test('selection preserves whole graphemes, bold search marks and a highlighted ellipsis', () => {
+    const canvas = new Canvas(12, 2);
+    const spans = [paint('› ', false, true), paint('👩🏽‍💻é', true, true), paint('    ', false, true)];
+    canvas.put(0, 0, spans, 12, true);
+    canvas.put(1, 0, [...spans.slice(0, 2), paint('界好', false, true)], 6, true);
+    const value = canvas.frame();
+    assert.deepEqual(value.rows.map(row => row.filter(span => span.reverse).map(span => span.text).join('')),
+        ['› 👩🏽‍💻é', '› 👩🏽‍💻é…']);
+    assert.deepEqual(value.rows.map(row => row.filter(span => span.bold && span.reverse).map(span => span.text).join('')),
+        ['👩🏽‍💻é', '👩🏽‍💻é…']);
+    for (const row of value.rows) {
+        assertContentSelection(row);
+        assert.equal(displayWidth(row.map(span => span.text).join('')), 12);
     }
 });
 
@@ -246,6 +271,10 @@ test('external shortcuts show a top toolbar, pinned details and a compact footer
     state.key({ key: 'return' }, 120, 30);
     const filtered = plain(state, 120, 30);
     assert.ok(filtered.some(row => row.includes('› ' + t('shortcuts.action.task-evidence', 'zh-CN'))));
+    const selected = frame(state, 120, 30).rows.find(row =>
+        row.some(span => span.reverse && span.text.includes(t('shortcuts.action.task-evidence', 'zh-CN'))));
+    assert.ok(selected);
+    assertContentSelection(selected);
     const bottom = filtered.findIndex(row => row.startsWith('└─'));
     assert.equal(bottom, 28);
     assert.ok(filtered[bottom - 1]?.includes('外部 E [E]'));
@@ -272,6 +301,7 @@ test('actions contain one bold Enter and item format identifies its scope and re
             const row = value.rows.find(row => row.some(span => span.reverse && span.text.includes(label)))!;
             assert.equal(row.map(span => span.text).join('').match(/Enter/gu)?.length, 1);
             assert.ok(row.some(span => span.text === 'Enter' && span.bold && span.reverse));
+            assertContentSelection(row);
         }
     }
 });
@@ -290,6 +320,21 @@ test('search highlights labels and descriptions, and identifies alternate-field 
     assert.ok(plain(chinese).some(row => row.includes('匹配：')));
     assert.ok(translated.rows.flat().some(span => span.bold && /model/iu.test(span.text)));
     assert.ok(!translated.rows.flat().some(span => span.bold && /模型/u.test(span.text)));
+});
+
+test('catalog and category choices end their selection at the last visible cell', () => {
+    const state = fixture('zh-CN');
+    state.key({ key: 'a', ctrl: true });
+    for (const category of [false, true]) {
+        if (category) state.key({ key: 'f', ctrl: true });
+        for (const [width, height] of [[64, 18], [120, 30]] as const) {
+            const { content } = dimensions(width, height);
+            const rows = frame(state, width, height).rows.slice(content.innerY, content.innerY + content.innerHeight);
+            const option = rows.find(row => row.some(span => span.reverse && span.text.startsWith('› ')));
+            assert.ok(option);
+            assertContentSelection(option);
+        }
+    }
 });
 
 test('footers follow actual category, numeric, filtered and add actions', () => {
@@ -316,13 +361,15 @@ test('footers follow actual category, numeric, filtered and add actions', () => 
     assert.ok(beforeInput.at(-1)!.includes('Enter ' + t('ui.hints.edit', 'zh-CN')));
     state.key({ key: '9' });
     const paddingRow = () => frame(state, 120, 30).rows.find(row => row.some(span => span.reverse && span.text.includes(t('settings.padding', 'zh-CN'))));
-    assert(paddingRow()?.some((span, index, row) => !span.reverse && span.text === ' ' && row[index - 1]?.text.endsWith('9')));
+    assert(paddingRow()?.some((span, index, row) => span.reverse && span.text === ' ' &&
+        !row[index - 1]?.reverse && row[index - 1]?.text.endsWith('9') && !row[index + 1]?.reverse));
     assert.ok(plain(state).at(-2)!.includes('Enter ' + t('ui.hints.accept', 'zh-CN')));
     assert.ok(!plain(state).at(-2)!.includes('Ctrl+S'));
     assert.ok(plain(state).at(-1)!.includes('Home/End'));
     assert.ok(plain(state).at(-1)!.includes('Ctrl+U'));
     state.key({ key: 'backspace' });
-    assert(paddingRow()?.some(span => !span.reverse && span.text === ' '));
+    assert(paddingRow()?.some((span, index, row) => span.reverse && span.text === ' ' &&
+        !row[index - 1]?.reverse && !row[index + 1]?.reverse));
     state.key({ key: 'escape' });
     assert.equal(state.editor.draft.host.padding, 0);
 });
@@ -509,7 +556,7 @@ test('pending configuration input marks modifications without marking open or pa
     state.key({ key: 'left' }, 64, 18);
     const screen = frame(state, 64, 18);
     assert(screen.rows.some(row => row.some((span, index) =>
-        !span.reverse && span.text === 'n' && row[index - 1]?.text.endsWith('输入 A.jso'))));
+        span.reverse && span.text === 'n' && !row[index - 1]?.reverse && row[index - 1]?.text.endsWith('输入 A.jso'))));
     assert.equal(state.modified, false);
     assert.equal(state.key({ key: 'return' }, 64, 18), 'transfer');
     assert.equal(state.editor.transferPaths.import, path);
@@ -537,7 +584,7 @@ test('preview overflow pluralizes and 8-color bright foregrounds retain intensit
     assert.equal(hints.map(span => span.text).join(''), 'Ctrl+A/D/X add/copy/rm');
 });
 
-test('notices and inline keys retain bold while review headings preserve full-row selection', () => {
+test('notices and inline keys retain bold while selected review headings highlight their content', () => {
     const state = fixture();
     state.notice('Example warning');
     const notified = frame(state, 80, 24).rows;
@@ -552,5 +599,5 @@ test('notices and inline keys retain bold while review headings preserve full-ro
     }] });
     const selected = frame(state, 80, 24).rows[5]!;
     assert.ok(selected.some(span => span.reverse && span.bold && span.foreground?.value === 6));
-    assert.equal(selected.filter(span => span.reverse).reduce((n, span) => n + displayWidth(span.text), 0), 76);
+    assertContentSelection(selected);
 });

@@ -225,6 +225,11 @@
       "version": 1,
       "description": "Compact button label for writing the staged shortcut bindings. It shares a 30-cell toolbar with the other two compact labels.",
       "terms": []
+    },
+    "guidance.main_context_basis": {
+      "version": 1,
+      "description": "Details for the main context percentage components. The window basis depends on the host version and auto-compaction. The observed percentage can lag /context, a literal command. Visibility and warning colors use the unrounded used value.",
+      "terms": []
     }
   }
 }

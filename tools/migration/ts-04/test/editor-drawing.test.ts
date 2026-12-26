@@ -84,7 +84,7 @@ test('tests.ui.test_layout.DrawingTests.test_all_pages_at_boundaries_without_ove
                 assert.ok(body.includes('Terminal too small'));
         }
 });
-test('all framed pages retain complete borders, aligned columns and full-width selections in every language', async t => {
+test('all framed pages retain complete borders, aligned columns and bounded selections in every language', async t => {
     for (const language of LANGUAGES) {
         const f = await fixture(t, language);
         for (const page of ['main', 'subagents', 'settings', 'layout'] as const) {
@@ -103,7 +103,9 @@ test('all framed pages retain complete borders, aligned columns and full-width s
                 }
                 const selected = value.rows.slice(size.content.innerY, size.content.y + size.content.height - 1).find(row => row.some(span => span.reverse));
                 assert.ok(selected);
-                assert.equal(selected.filter(span => span.reverse).reduce((n, span) => n + displayWidth(span.text), 0), size.content.innerWidth);
+                const content = selected.filter(span => span.reverse).map(span => span.text).join('');
+                assert.equal(content, content.trimEnd());
+                assert.equal(content, plain[value.rows.indexOf(selected)]!.slice(1, -1).trim());
                 if (page === 'settings' || page === 'layout')
                     assert.ok(plain.slice(size.content.innerY, size.preview.y).some(line => line.includes('───')));
             }

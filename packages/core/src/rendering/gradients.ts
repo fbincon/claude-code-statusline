@@ -28,10 +28,14 @@ export function interpolate(colors: GradientDraft, position: number): Color {
 /** One color per grapheme, positioned by terminal cells; first/last visible graphemes reach the endpoints. */
 export function paintGradient(text: string, colors: GradientDraft | null | undefined, channel: 'foreground' | 'background', config: DisplayDraft, onContrast?:(index:number)=>void, protectAll = false): string {
   if (!colors || !config.use_colors || channel === 'background' && config.separator_style !== 'powerline') return text;
-  const units = styledUnits(text), total = units.reduce((sum, unit) => sum + unit.width, 0);
+  return renderStyledUnits(paintGradientUnits(styledUnits(text), colors, channel, config, onContrast, protectAll));
+}
+export function paintGradientUnits(units: readonly StyledUnit[], colors: GradientDraft, channel: 'foreground' | 'background',
+  config: DisplayDraft, onContrast?: (index: number) => void, protectAll = false): StyledUnit[] {
+  const total = units.reduce((sum, unit) => sum + unit.width, 0);
   const first = (units[0]?.width ?? 0) / 2, last = total - (units.at(-1)?.width ?? 0) / 2;
   let offset = 0;
-  return renderStyledUnits(units.map((unit, index) => {
+  return units.map((unit, index) => {
     const center = offset + unit.width / 2; offset += unit.width;
     const state = parse(unit.style), color = outputColor(interpolate(colors, last > first ? (center-first)/(last-first) : 0), config);
     let background = channel === 'background' ? color : state.background;
@@ -42,7 +46,7 @@ export function paintGradient(text: string, colors: GradientDraft | null | undef
         : ['rgb', luminance(foreground[1]) > 0.179 ? '#000000' : '#ffffff'];
     }
     return { ...unit, style: serialize({ ...state, foreground: channel === 'foreground' ? color : state.foreground, background }) };
-  }));
+  });
 }
 export function foregroundPaint(colors: GradientDraft | null | undefined, config: DisplayDraft, risk: Color | null = null): Paint | undefined {
   return colors && config.use_colors && risk === null ? text => paintGradient(text, colors, 'foreground', config) : undefined;

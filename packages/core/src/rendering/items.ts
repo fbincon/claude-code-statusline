@@ -162,16 +162,17 @@ export class RenderState {
             const value = this.branchData().value;
             return this.styled(value === null ? this.text('diff.empty') : this.text('diff', value as Data), p.branch, 'repo');
         }
-        if (item === 'context-remaining') {
-            const value = metrics.finiteNumber(deepGet(data, ['context_window', 'remaining_percentage']));
-            return value !== null && value <= 100 ? this.styled(this.text('context.remaining', { percentage: roundedInteger(value) }), p.percentage, 'context') : null;
-        }
-        if (item === 'context-used') {
-            const value = metrics.finiteNumber(deepGet(data, ['context_window', 'used_percentage']));
-            return value !== null && value <= 100 ? this.styled(this.text('context.used', { percentage: roundedInteger(value) }), p.percentage, 'context') : null;
+        if (item === 'context-remaining' || item === 'context-used') {
+            const remaining = item === 'context-remaining';
+            const value = metrics.contextPercentage(deepGet(data, ['context_window', remaining ? 'remaining_percentage' : 'used_percentage']));
+            if (value === null) return null;
+            const label = this.text(remaining ? 'context.remaining' : 'context.used', { percentage: roundedInteger(value) });
+            return this.styled(label, p.percentage, 'context');
         }
         if (item === 'context-window-size') {
-            const value = preferences.number(deepGet(data, ['context_window', 'context_window_size']), fmt);
+            const capacity = metrics.tokenCount(deepGet(data, ['context_window', 'context_window_size']));
+            if (!capacity) return null;
+            const value = preferences.number(capacity, fmt);
             return this.styled(value ? this.text('context.window', { value }) : null, p.size, 'context');
         }
         if (item === 'context-tokens')
@@ -403,6 +404,10 @@ export function configuredRows(
     factory: StateFactory = (d, c, p, i, e) => new RenderState(d, c, p, i, e),
     colors = powerline.cursor('main', env.trace), includeAutoIcons = true,
 ): string[] {
+    const usePowerline = config.separator_style === 'powerline';
+    if (usePowerline && width < 1)
+        return [];
+    const fittingWidth = usePowerline ? width : Math.max(layout.MIN_CONTENT_WIDTH, width);
     const palette = paletteFor(config), rowSeparators = separators(config, palette), [outer, inner] = rowSeparators;
     const iconColumns = Math.min(width, env.mainIconColumns ?? width);
     const state = factory(data, config, palette, inner, env), rows: string[] = [];
@@ -415,7 +420,10 @@ export function configuredRows(
         return base;
     };
     const scope = () => config.scope_labels === 'always' || config.scope_labels === 'when-subagents' && state.hadSubagents();
-    const label = () => ({ text: palette.timer + env.language.text('scope.main') + palette.reset });
+    const label = () => {
+        const name = env.language.text('scope.main');
+        return { text: usePowerline ? appearance.apply(name, config, '', DEFAULT_ITEM) : palette.timer + name + palette.reset };
+    };
     const nodes = new Map(config.instances.map(node => [node.id, node]));
     if(config.layout.alignments?.length) {
         const cache=new Map<string,RenderedItem|null>(), cached=Object.create(state) as RenderState;
@@ -423,15 +431,11 @@ export function configuredRows(
         const showScope=scope();
         const plain={...config,scope_labels:showScope?'always' as const:'off' as const,layout:{...config.layout,alignments:[]}};
         const unitConfig={...plain,scope_labels:'off' as const,powerline:{...plain.powerline,color_mode:plain.powerline.color_mode==='restart'?'continuous' as const:plain.powerline.color_mode}};
-        let prefix=showScope?label().text:null;
-        let prefixBody = prefix;
-        if(prefix&&config.separator_style==='powerline') {
-            if(!config.groups.length&&!config.instances.some(node=>node.enabled&&node.type_id==='spacer'))
-                prefix=appearance.apply(env.language.text('scope.main'),config,'',DEFAULT_ITEM);
-            prefixBody = prefix;
-            prefix=powerline.row([{text:prefix,sequence:false}],unitConfig,true,true,{...colors});
-        }
-        return alignedRows(config,Math.max(2,width),rowSeparators,prefix,colors,
+        const prefixBody = showScope ? label().text : null;
+        const prefix = prefixBody && usePowerline
+            ? powerline.row([{ text: prefixBody, sequence: false }], unitConfig, 'full', { ...colors })
+            : prefixBody;
+        return alignedRows(config,fittingWidth,rowSeparators,prefix,colors,
             (ids, cursor, withIcons) => {
                 const text = configuredRows(data, { ...unitConfig, layout: { ...unitConfig.layout, rows: [ids] } }, 10000, env, () => cached, cursor, includeAutoIcons && withIcons).join('');
                 return {
@@ -483,15 +487,15 @@ export function configuredRows(
                 continue;
             if (showScope && !rows.length) {
                 const item = label();
-                cells.unshift({ id: 'scope', sequence: false, text: item.text, priority: -1, payload: item });
+                cells.unshift({ id: SCOPE_LABEL_ID, sequence: false, text: item.text, priority: -1, payload: item });
             }
-            const value = fitRow(cells, Math.max(2, width), config, side => coalesce(side.map(c => ({ ...c.payload!, text: c.text })), inner).map(paintSegment).join(outer), layout.displayWidth, env.trace?.fit('main'), colors, iconColumns);
+            const value = fitRow(cells, fittingWidth, config, side => coalesce(side.map(c => ({ ...c.payload!, text: c.text })), inner).map(paintSegment).join(outer), layout.displayWidth, env.trace?.fit('main'), colors, iconColumns);
             if (value)
                 rows.push(value);
         }
         return rows;
     }
-    if (config.separator_style === 'powerline') {
+    if (usePowerline) {
         const showScope = scope();
         for (const ids of config.layout.mode === 'auto' ? [enabledIds(config)] : config.layout.rows) {
             const blocks: powerline.Block[] = [];
@@ -503,8 +507,14 @@ export function configuredRows(
             if (!blocks.length)
                 continue;
             if (showScope && !rows.length)
-                blocks.unshift({ text: appearance.apply(env.language.text('scope.main'), config, '', DEFAULT_ITEM), priority: -1 });
-            rows.push(...(config.layout.mode === 'auto' ? powerline.wrap(blocks, width, config, colors, iconColumns) : [powerline.fit(blocks, Math.max(2, width), config, env.trace?.fit('main'), colors, iconColumns)]));
+                blocks.unshift({ ...label(), priority: -1 });
+            if (config.layout.mode === 'auto') {
+                rows.push(...powerline.wrap(blocks, width, config, colors, iconColumns));
+                continue;
+            }
+            const row = powerline.fit(blocks, width, config, env.trace?.fit('main'), colors, iconColumns);
+            if (row)
+                rows.push(row);
         }
         return rows;
     }
@@ -514,7 +524,7 @@ export function configuredRows(
             rendered.unshift(label());
         return layout.layoutSegments(coalesce(rendered, inner), width, outer, palette.reset, row => fitAutomaticIcons(row, iconColumns, outer));
     }
-    width = Math.max(2, width);
+    width = fittingWidth;
     const showScope = scope();
     for (const row of config.layout.rows) {
         const selected: {

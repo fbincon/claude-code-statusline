@@ -6,6 +6,8 @@ import { previewRows } from '@fbincon/statusline-core/rendering/preview';
 import { renderTask } from '@fbincon/statusline-core/rendering/subagents';
 import { liveDirectory } from '@fbincon/statusline-core/rendering/items';
 import { displayWidth, strip } from '@fbincon/statusline-core/rendering/layout';
+import { setField } from '@fbincon/statusline-core/config/editor-fields';
+import { usedPercentage } from '@fbincon/statusline-core/rendering/visibility';
 import { segment } from '@fbincon/statusline-core/rendering/git';
 import { DEFAULT } from '@fbincon/statusline-core/rendering/palette';
 import type { Data } from '@fbincon/statusline-core/runtime/values';
@@ -44,6 +46,54 @@ test('tests.rendering.test_display_metrics.DisplayMetricsTests.test_context_uses
         assert.equal(text(), '');
     }
 });
+test('main context uses the supplied percentages independently of full capacity and agent tokens', () => {
+    const data = {
+        version: '2.1.357',
+        context_window: {
+            context_window_size: 200000, total_input_tokens: 50000, used_percentage: 50, remaining_percentage: 50,
+            current_usage: { input_tokens: 35000, cache_creation_input_tokens: 5000, cache_read_input_tokens: 10000, output_tokens: 1 },
+        },
+    };
+    const ids = ['context-tokens', 'context-used', 'context-remaining'];
+    const display = config(ids);
+    assert.equal(rendered(data, display), 'Context 50K / 200K · Context 50% used · Context 50% left');
+    const full = 'Context 50K / 200K · Context 25% used · Context 75% left';
+    for (const version of ['2.1.334', '2.1.357']) {
+        const context_window = { ...data.context_window, used_percentage: 25, remaining_percentage: 75 };
+        assert.equal(rendered({ version, context_window }, display), full);
+    }
+    assert.equal(renderTask({ tokenCount: 50000, contextWindowSize: 200000 }, agentConfig(ids), env, 120), full);
+
+    for (const style of ['bar', 'adaptive']) {
+        let cfg = setField(config(['context-used']), 'presentation', style, 'main', 'context-used');
+        cfg = setField(cfg, 'visibility', 'used-at-least', 'main', 'context-used');
+        const at = (threshold: number) => setField(cfg, 'visibility_threshold', threshold, 'main', 'context-used');
+        assert.equal(rendered(data, at(50)), '[████░░░░] Context 50% used');
+        assert.equal(rendered(data, at(51)), '');
+    }
+});
+
+test('only valid context percentages affect thresholds and quota overages stay independent', () => {
+    const used = (context_window: Data) => usedPercentage({ context_window }, 'context-remaining');
+    assert.equal(used({ used_percentage: 101, remaining_percentage: 90 }), 10);
+    assert.equal(used({ used_percentage: 101, remaining_percentage: -1 }), null);
+    assert.equal(used({ remaining_percentage: 0 }), 100);
+    assert.equal(used({ used_percentage: 0, remaining_percentage: 10 }), 0);
+    assert.equal(usedPercentage({ rate_limits: { spend_limit: { used_percentage: 125 } } }, 'spend-limit'), 125);
+    const cfg = setField(config(['context-remaining']), 'visibility', 'used-at-least', 'main', 'context-remaining');
+    assert.equal(rendered({ context_window: { used_percentage: 101, remaining_percentage: 90 } }, cfg), '');
+});
+
+test('preview scenarios include both legacy full-window and auto-compact percentages', () => {
+    const cfg = config(['context-tokens', 'context-used', 'version']);
+    const preview = (scenario: 'normal' | 'warning' | 'critical' | 'zero') =>
+        previewRows(cfg, 120, env, '/sample', 0, scenario).join('');
+    assert.equal(preview('normal'), 'Context 54K / 200K · Context 27% used | v2.1.289');
+    assert.equal(preview('warning'), 'Context 80K / 200K · Context 80% used | v2.1.336');
+    assert.equal(preview('critical'), 'Context 95K / 200K · Context 95% used | v2.1.336');
+    assert.equal(preview('zero'), 'Context 0 / 200K · Context 0% used | v2.1.336');
+});
+
 test('tests.rendering.test_display_metrics.DisplayMetricsTests.test_reset_windows_expire_together_and_do_not_require_percentage', () => {
     for (const [field, allowance, reset, label] of [['five_hour', 'five-hour-limit', 'five-hour-reset', '5h'], ['seven_day', 'weekly-limit', 'weekly-reset', 'weekly']] as const) {
         const window: Data = { used_percentage: 25, resets_at: NOW + 7980 }, data = { rate_limits: { [field]: window } };

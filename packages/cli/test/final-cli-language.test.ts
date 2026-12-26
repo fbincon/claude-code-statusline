@@ -53,6 +53,19 @@ test('tests.integration.test_language_cli.LanguageCliTests.test_json_catalogue_a
     await run('config', 'language', 'set', 'zh-CN');
     assert.deepEqual(await run('render'), before);
 });
+test('context catalog descriptions distinguish host percentages from the full model capacity', async t => {
+    const f = setup(t), run = (...args: string[]) => invoke(args, f.context);
+    const json = await run('--language', 'zh-CN', 'config', 'list-items', '--json');
+    assert.equal(json.status, 0, json.stderr);
+    const rows: { id: string; description: string; sources: string[] }[] = JSON.parse(json.stdout);
+    assert.deepEqual(rows.find(row => row.id === 'context-used')?.sources, ['context_window.used_percentage']);
+    assert.match(rows.find(row => row.id === 'context-used')!.description, /reported by Claude Code/u);
+    assert.match(rows.find(row => row.id === 'context-tokens')!.description, /full context capacity/u);
+    const text = await run('--language', 'zh-CN', 'config', 'list-items');
+    assert.equal(text.status, 0, text.stderr);
+    assert.match(text.stdout, /context-used: Claude Code 报告的已用上下文百分比/u);
+    assert.match(text.stdout, /context-tokens: .*完整上下文容量/u);
+});
 test('tests.integration.test_language_cli.LanguageCliTests.test_all_interface_and_statusline_language_combinations_are_independent', async (t) => {
     const f = setup(t), run = (...args: string[]) => invoke(args, { ...f.context, stdin: () => payload });
     await run('config', 'set', 'colors', 'off');

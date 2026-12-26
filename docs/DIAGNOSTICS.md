@@ -46,6 +46,8 @@ Use Ctrl+G to return to the form, then to the editor. A path input containing a 
 
 The report separates configuration, supplied fields, local observations and layout outcomes. Every instance keeps its own ID, so repeated metrics can have different conditions, priorities and widths. Results distinguish configured-off, hidden rows/conditions, missing/invalid fields, unavailable sources, identity mismatch, zero, partial coverage, stale data, unknown freshness, clipping and width omission.
 
+The input evidence for a main context percentage checks the field needed by its number or bar. Thresholds can still use a valid remaining percentage when the used field is unavailable. The token-count item checks its selected input source and the full window capacity. An all-zero usage breakdown after compaction is treated as unobserved. Field evidence and layout omission appear separately. [Context percentages and capacity](DISPLAY_ITEMS.md#context-percentages-and-capacity)
+
 `output` is the fitted output from **this input and available evidence**, not a recording of what a live terminal displayed. JSON results use `sample:false`; sample-only `explain` results continue to use `sample:true`. The input's `version` supplies host capability evidence. Installation and collector settings describe this local configuration independently.
 
 ## Time and historical evidence

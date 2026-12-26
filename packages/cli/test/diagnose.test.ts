@@ -166,6 +166,30 @@ test('diagnosis distinguishes disabled, condition-hidden, clipped and row-hidden
     assert.ok(agents.instances[0]!.evidence.some(e => e.source === 'supplied_input'));
 });
 
+test('context diagnosis distinguishes a compacted snapshot, the fallback count and missing fields', async t => {
+    const f = setup(t), adapter = await diagnosisAdapter(f.service, { files: { read: fail } });
+    const current = draft(['context-tokens', 'context-used', 'context-remaining']);
+    const check = (context_window: Record<string, unknown>) => {
+        const result = adapter({ draft: current, scope: 'main', width: 120, input: { context_window }, include_local: false });
+        return { text: output(result), status: result.instances.slice(0, 3).map(node => node.evidence[0]!.status) };
+    };
+    const snapshot = { context_window_size: 200000, total_input_tokens: 0, remaining_percentage: 80 };
+    const zero = { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0 };
+    const empty = { text: 'Context 80% left', status: ['not_observed', 'not_observed', 'observed'] };
+    for (const current_usage of [null, zero]) {
+        assert.deepEqual(check({ ...snapshot, current_usage }), empty);
+    }
+    const observed = { text: 'Context 0 / 200K · Context 80% left', status: ['observed', 'not_observed', 'observed'] };
+    assert.deepEqual(check(snapshot), observed);
+    assert.deepEqual(check({ ...snapshot, current_usage: { ...zero, output_tokens: 2 } }), observed);
+    assert.deepEqual(check({ ...snapshot, current_usage: { ...zero, input_tokens: 1.5 } }).status,
+        ['invalid_field', 'not_observed', 'observed']);
+    assert.equal(check({ total_input_tokens: 50 }).status[0], 'partial');
+    assert.equal(check({ ...snapshot, context_window_size: 0 }).status[0], 'invalid_field');
+    assert.deepEqual(check({ used_percentage: 101, remaining_percentage: 0 }),
+        { text: 'Context 0% left', status: ['not_observed', 'invalid_field', 'observed'] });
+});
+
 test('input version governs capability, invalid fields are distinct, timestamps are not inferred', async t => {
     const f = setup(t), adapter = await diagnosisAdapter(f.service, { now: () => 5000 });
     const r = adapter({ draft: draft(['cache-miss-reason', 'cache-misses']), scope: 'main', width: 80, input: { version: '2.1.200', prompt_cache: { misses: 'bad' } } });

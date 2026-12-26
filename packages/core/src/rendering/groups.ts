@@ -14,7 +14,9 @@ export const SCOPE_LABEL_ID = '$scope';
 const isContent = (unit: Unit) => unit.id !== SCOPE_LABEL_ID && !unit.spacer;
 export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[], config: DisplayDraft, scope: Scope,
   columns: number, separators: RowSeparators, auto: boolean, observe?: FitObserver, colors = powerline.cursor(scope), iconColumns = columns): string[] {
-  columns = Math.max(scope === 'subagent' ? 1 : 2, Math.trunc(columns));
+  const isPowerline = config.separator_style === 'powerline';
+  columns = isPowerline ? Math.trunc(columns) : Math.max(scope === 'subagent' ? 1 : 2, Math.trunc(columns));
+  if (columns < 1) return [];
   const nodes = new Map((scope === 'main' ? config.instances : config.subagents.instances).map(n => [n.id, n]));
   const byId = new Map(cells.map(c => [c.id, c])), membership = new Map(groups.flatMap(g => g.member_ids.map(id => [id, g] as const)));
   const units: Unit[] = [], seen = new Set<string>();
@@ -34,21 +36,30 @@ export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[
     if (members.length) units.push({ id: group.id, priority: nodes.get(group.primary_id)!.options.priority, cells: members, group });
   }
   if (!units.some(isContent)) return [];
-  const isPowerline = config.separator_style === 'powerline';
-  const draw = (values: readonly Unit[], padding: boolean, caps: boolean, start: number, capture = false): { text: string; next: number } => {
-    if (!isPowerline) {
-      let text = '';
-      let previous: Unit | undefined;
-      for (const unit of values) {
-        if (previous && text) text += previous.group || unit.group
-          ? separators[0] : componentSeparator(previous.cells[0]!, unit.cells[0]!, separators, scope);
-        text += unit.cells.map(cell => cell.paint?.(cell.text) ?? cell.text).join(' ');
-        previous = unit;
-      }
-      return { text, next: start };
+  const drawPlain = (values: readonly Unit[]): string => {
+    let text = '';
+    let previous: Unit | undefined;
+    for (const unit of values) {
+      if (previous && text) text += previous.group || unit.group
+        ? separators[0] : componentSeparator(previous.cells[0]!, unit.cells[0]!, separators, scope);
+      text += unit.cells.map(cell => cell.paint?.(cell.text) ?? cell.text).join(' ');
+      previous = unit;
     }
+    return text;
+  };
+  const sharedText = (unit: Unit) => unit.cells.map(cell => cell.text).join(' ');
+  const blockText = (values: readonly Unit[]) => values.flatMap(unit => unit.group?.shared_powerline ? [{ text: sharedText(unit) }] : unit.cells);
+  const measure = (values: readonly Unit[], decoration: powerline.Decoration = 'full') => {
+    if (!isPowerline) return layout.displayWidth(drawPlain(values));
+    return powerline.width(blockText(values), config, decoration);
+  };
+  const measureSides = (left: readonly Unit[], right: readonly Unit[], decoration: powerline.Decoration, reserveSpacer = false) =>
+    isPowerline ? powerline.sectionWidth([blockText(left), blockText(right)], config, decoration, reserveSpacer)
+      : measure(left) + measure(right) + Number(reserveSpacer);
+  const draw = (values: readonly Unit[], decoration: powerline.Decoration, start: number): { text: string; next: number } => {
+    if (!isPowerline) return { text: drawPlain(values), next: start };
     const blocks: powerline.Block[] = [];
-    const trace = capture ? colors.trace : undefined;
+    const trace = colors.trace;
     let index = start;
     for (const unit of values) {
       if (unit.group?.shared_powerline) {
@@ -64,24 +75,27 @@ export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[
           background_override: nodes.get(cell.id)?.options.background !== null && nodes.has(cell.id) || Boolean(nodes.get(cell.id)?.options.background_gradient), paint: cell.paint, background_gradient: nodes.get(cell.id)?.options.background_gradient,onContrast:()=>trace?.style(scope,cell.id,'contrast_protected') });
       }
     }
-    return { text: powerline.row(blocks, config, padding, caps, { ...colors, index: 0, scope }, capture), next: index };
+    return { text: powerline.row(blocks, config, decoration, { ...colors, index: 0, scope }, true), next: index };
   };
-  const measure = (values: readonly Unit[], padding = true, caps = true) => layout.displayWidth(draw(values, padding, caps, config.powerline.color_mode === 'restart' ? 0 : colors.index).text);
-  const trim = (unit: Unit, width: number, padding: boolean, caps: boolean) => {
-    adapt(unit.cells, width, () => measure([unit], padding, caps));
+  const trim = (unit: Unit, width: number, decoration: powerline.Decoration) => {
+    const occupied = () => measure([unit], decoration);
+    adapt(unit.cells, width, occupied);
     const anchor = unit.cells.find(c => c.id === unit.group?.primary_id) ?? unit.cells.reduce((a, b) => a.priority >= b.priority ? a : b);
     const victims = unit.cells.filter(c => c !== anchor).sort((a, b) => Number(nodes.get(b.id)?.type_id === 'text') - Number(nodes.get(a.id)?.type_id === 'text') || a.priority - b.priority);
     for (const victim of victims) {
-      if (measure([unit], padding, caps) <= width) break;
+      if (occupied() <= width) break;
       drop(victim, 'width_omitted'); unit.cells = unit.cells.filter(c => c !== victim);
     }
-    if (measure([unit], padding, caps) > width) {
-      // All decorations have gone before truncating the remaining metric.
-      const overhead = measure([unit], padding, caps) - layout.displayWidth(anchor.text);
-      const shortened = anchor.adaptive ? '' : layout.truncateStyled(anchor.text, Math.max(0, width - overhead));
-      observe?.(anchor.id, shortened ? 'truncated' : 'width_omitted'); anchor.text = shortened;
-      delete anchor.iconText;
-      unit.cells = shortened ? [anchor] : [];
+    if (occupied() > width) {
+      if (isPowerline) {
+        powerline.fitOnlyBlock(anchor, width, config, scope, observe);
+      } else {
+        const overhead = occupied() - layout.displayWidth(anchor.text);
+        anchor.text = anchor.adaptive ? '' : layout.truncateStyled(anchor.text, Math.max(0, width - overhead));
+        observe?.(anchor.id, anchor.text ? 'truncated' : 'width_omitted');
+        delete anchor.iconText;
+      }
+      unit.cells = anchor.text ? [anchor] : [];
     }
   };
   const emit = (input: Unit[]): string => {
@@ -89,25 +103,25 @@ export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[
     const divider = input.findIndex(u => u.spacer);
     let left = input.slice(0, divider < 0 ? input.length : divider);
     let right = divider < 0 ? [] : input.slice(divider + 1);
-    let padding = true, caps = true;
-    const drawing = () => { const a = draw(left, padding, caps, colors.index), b = draw(right, padding, caps, a.next); return { a, b, width: layout.displayWidth(a.text) + layout.displayWidth(b.text) }; };
-    if (isPowerline && drawing().width > columns) padding = false;
-    if (isPowerline && drawing().width > columns) caps = false;
-    adapt([...left, ...right].flatMap(unit => unit.cells), columns, () => drawing().width);
+    const drawingWidth = (decoration: powerline.Decoration) => measureSides(left, right, decoration);
+    const compact = () => drawingWidth('edges');
+    if (drawingWidth('full') > columns) adapt([...left, ...right].flatMap(unit => unit.cells), columns, compact);
     // Make an over-wide group a usable unit before comparing row priorities.
     const fitUnits = (side: Unit[]) => side.filter(unit => {
-      if (measure([unit], padding, caps) > columns) trim(unit, columns, padding, caps);
+      if (measure([unit], 'edges') > columns) trim(unit, columns, 'edges');
       return unit.cells.length > 0;
     });
     left = fitUnits(left);
     right = fitUnits(right);
     if (!left.some(isContent) && !right.some(isContent)) return '';
-    while (left.length + right.length > 1 && drawing().width > columns) {
+    while (left.length + right.length > 1 && compact() > columns) {
       const candidates = [...left, ...right];
       const victim = candidates.reduce((a, b) => a.priority < b.priority ? a : b);
       victim.cells.forEach(c => drop(c, 'priority_omitted'));
       const side = left.includes(victim) ? left : right; side.splice(side.indexOf(victim), 1);
     }
+    if (!left.some(isContent) && !right.some(isContent)) return '';
+    const decoration = isPowerline ? powerline.fittingDecoration(columns, drawingWidth) : 'full';
     const original = [...left, ...right].flatMap(unit => unit.cells);
     const replace = (cells: readonly Cell[]) => {
       let offset = 0;
@@ -119,16 +133,14 @@ export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[
       return [side(left), side(right)] as const;
     };
     const needsSpacer = divider >= 0 && left.length > 0 && right.length > 0;
-    const selected = fitIcons(original, iconColumns - Number(needsSpacer), cells => {
+    const selected = fitIcons(original, iconColumns, cells => {
       const [nextLeft, nextRight] = replace(cells);
-      const a = draw(nextLeft, padding, caps, colors.index);
-      const b = draw(nextRight, padding, caps, a.next);
-      return layout.displayWidth(a.text) + layout.displayWidth(b.text);
+      return measureSides(nextLeft, nextRight, decoration, needsSpacer);
     });
     if (selected !== original) [left, right] = replace(selected);
-    const a = draw(left, padding, caps, colors.index, true);
+    const a = draw(left, decoration, colors.index);
     if (divider >= 0) colors.capture?.push({ boundary: true });
-    const b = draw(right, padding, caps, a.next, true);
+    const b = draw(right, decoration, a.next);
     const output = { a, b, width: layout.displayWidth(a.text) + layout.displayWidth(b.text) }; colors.index = output.b.next;
     const gap = divider < 0 ? '' : ' '.repeat(Math.max(0, columns - output.width));
     return layout.ensureReset(output.a.text + (gap ? (config.use_colors ? styles.RESET : '') + gap : '') + output.b.text, config.use_colors ? styles.RESET : '');
@@ -136,7 +148,7 @@ export function groupedRows(cells: readonly Cell[], groups: readonly GroupDraft[
   if (!auto) { const row = emit(units); return layout.strip(row).trim() ? [row] : []; }
   const rows: string[] = []; let line: Unit[] = [];
   for (const unit of units) {
-    if (measure([unit]) > columns) trim(unit, columns, true, true);
+    if (measure([unit], 'edges') > columns) trim(unit, columns, 'edges');
     if (!unit.cells.length) continue;
     if (line.some(isContent) && measure([...line, unit]) > columns) { rows.push(emit(line)); line = []; }
     line.push(unit);

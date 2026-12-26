@@ -4,6 +4,8 @@
 
 [English](CHANGELOG.md) | **简体中文**
 
+版本发布之间的开发变更见[交付记录](docs/development/history/README.zh-CN.md#delivery-records)。
+
 ## 3.18.0 — 2026-11-30
 
 - 在目录直接启停组件，同类型有多个实例时选定具体副本。

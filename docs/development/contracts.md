@@ -85,6 +85,8 @@ This inventory covers all 43 current `OPERATIONS`. Feature sections define trans
 
 `formatting` contains shared choices and thresholds. Each `instances` entry owns its scoped overrides, label, icon, priority and maximum width. `layout` contains auto or explicit rows. Subagent drafts include visibility, completed hiding, row limit and task width. The core definition of `describe.formatting_options` also drives the generated frontend constants. Older editor protocols and incomplete current drafts are refused. Reinstall matching frontend and backend resources after a protocol mismatch.
 
+Explicit main order is the row array flattened. Every configured instance is referenced once, including disabled instances. Editors and CLI rebuild explicit rows after ordering changes using the surviving row-start instances or groups. Group starts resolve to the first member in the candidate order. The row array is sufficient to store the result. Accepted changes use the existing draft history or configuration transaction and alignment review. [Examples and boundaries](../COMPOSITION.md#explicit-row-boundaries)
+
 ### Instance identities and drafts
 
 The display draft stores ordered `instances`. Each entry has `id`, `type_id`, `enabled`, `options`, and `text`, plus optional local `source` references. IDs are unique per scope, and add or copy allocates a new ID. Layout rows reference all instances, including disabled ones, with at most one spacer per row. Editor rows derive their metadata from catalog types. See [composition](../COMPOSITION.md).

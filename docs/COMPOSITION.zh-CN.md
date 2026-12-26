@@ -16,6 +16,7 @@
 ## 文档导航
 
 - [使用任一编辑器](#使用任一编辑器)
+- [保留显式行的换行位置](#explicit-row-boundaries)
 - [Unicode 文本与终端列宽](#unicode-文本与终端列宽)
 - [静态文字与弹性留白](#静态文字与弹性留白)
 - [组件分组](#组件分组)
@@ -53,7 +54,7 @@
 
 例如，先后添加两个尚未配置的类型，再撤销第二次添加。第二个类型会恢复为 `[ ]`。接着添加另一种类型，其实例会排在首次添加的实例后面。撤销启停操作时，目录标记、实例计数与草稿预览会原地更新。变更后同类型实例少于两个时，实例列表会返回目录中的对应类型。
 
-复制保留全部选项并生成新身份；禁用保留行内位置；移除同时清理行引用和空行。
+复制保留全部选项并生成新 ID，禁用保留行内位置。移动或移除实例时，按[显式换行规则](#explicit-row-boundaries)调整分行。
 使对齐失效时，可在草稿改变前打开[结构审阅](DRAFT_HISTORY.zh-CN.md#结构调整与对齐)。
 这些操作都只修改草稿。原生界面按 S／F、外部界面按 Ctrl+S 保存；原有关闭／取消操作
 放弃未保存的编辑。Claude 宿主偏好仍单独 Apply。缩放窗口、切换语言或保存冲突均保留草稿。
@@ -62,6 +63,18 @@
 
 同一子代理模板可以同时启用 `status-elapsed`、`status` 和 `elapsed`。
 宽度足够时，各项按配置顺序显示。
+
+<a id="explicit-row-boundaries"></a>
+
+## 保留显式行的换行位置
+
+在**布局**中设置「在某组件前换行」时，换行位置跟随该实例。在任一编辑器或通过 CLI 调整顺序时，仍在该实例前换行。整组位于行首时，换行保持在整个组之前，组内首项改变后也一样。CLI 用实例 ID 区分同一类型的多个副本。
+
+例如，主状态栏是 `模型 X │ Git 令牌`，原先在 Git 前换行。将 `X` 移到 Git 后面，结果是 `模型 │ Git X 令牌`。把它移回 Git 前面会回到上一行末尾。移动 Git 本身会带着换行一起移动。Git 移到布局第一项时，原先的首行消失。编辑器中的撤销可以恢复该换行。
+
+禁用或按条件隐藏实例会保留原有位置。批量排序时，禁用的独立实例和整组禁用的分组保留位置。部分成员启用时，禁用的成员随整组移动。删除行首实例时，由该行的下一实例接续。删去最后一项时，该行随之移除。
+
+同一规则适用于 `config order`、`config group main move`，以及通过 `config set-items` 或 `config apply --items` 调整主栏启用项顺序。依赖旧行长度的脚本可以用 `config layout --by-instance explicit` 明确指定分行。编辑器中如需调整换行，请使用**布局**页。应用包含布局的预设或导入时，采用其中指定的分行。[CLI 语法](reference/cli.zh-CN.md#explicit-layout-command)
 
 <a id="unicode-text-and-terminal-widths"></a>
 
@@ -99,7 +112,7 @@
 
 分组至少包含同一作用域内两个连续且未分组的实例，弹性空隙除外。显式主栏布局要求整组位于同一行。至少一个成员必须是可作主指标的组件。在分组操作页，可打开成员详情读取完整名称，再编辑或移除。装饰默认跟随主指标的最终可见性，包括布局省略。其他指标保留自身条件。关闭联动后装饰独立显示。自动布局将组保留在同一行，先缩减装饰和次要指标再处理主指标。整组的省略优先级取自主指标。
 
-在主状态栏和子代理列表中，左／右方向键让选中的组件与相邻项交换位置。选中组内任一成员会移动整组，相邻项如果是分组也会整组移动，组内顺序保持不变。跨显式行时，两个组件或分组互换所在行，行数保持不变。例如在 `X A │ [B C] D` 中将 `A` 右移一次，得到 `X [B C] │ A D`，其中 `[B C]` 是一个分组。
+在主状态栏和子代理列表中，左／右方向键让选中的组件与相邻项交换顺序。选中组内任一成员会移动整组，相邻分组也会整组移动，组内顺序保持不变。在显式布局 `X A │ [B C] D` 中将 `A` 右移一次，得到 `X │ [B C] A D`，换行仍在分组 `[B C]` 前。[显式换行规则](#explicit-row-boundaries)
 
 使用 classic 或 compact 时，组内成员之间用空格连接。主栏与子代理行中相邻且可见的独立项，都采用语义分隔规则，主栏启用列对齐时也一样。共享 Powerline 使用主指标背景形成一个色块，各成员保留前景和阈值色，关闭共享后重新使用各自已保存的背景。[分隔符和语义分组](reference/cli.zh-CN.md#分隔符和语义分组)
 
@@ -163,7 +176,7 @@ claude-statusline config instance main list --json
 claude-statusline config instance main copy context-remaining
 ```
 
-实际执行 `config preset` 或实例写入要求本工具拥有已安装的状态栏；`--dry-run` 不要求。必要时先完成[首次设置](SETUP.zh-CN.md)。
+实际执行 `config preset` 写入时，已安装的状态栏须归本工具管理。见[配置操作的前置条件](reference/cli.zh-CN.md#操作目标前置条件与效果)。
 
 复制命令在保存结果后输出新 ID。将下列 `INSTANCE_ID` 替换为实际值：
 
@@ -172,7 +185,7 @@ claude-statusline config instance main set INSTANCE_ID label 上下文
 claude-statusline config instance main set INSTANCE_ID max-width 24
 claude-statusline config instance main disable INSTANCE_ID
 claude-statusline config instance main enable INSTANCE_ID
-claude-statusline config instance main move INSTANCE_ID --before git
+claude-statusline config instance main move INSTANCE_ID --after git
 claude-statusline config instance main remove INSTANCE_ID
 claude-statusline config instance main add text --text '项目 ◆'
 ```

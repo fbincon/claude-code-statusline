@@ -128,6 +128,7 @@ test('moving the external text caret preserves suffix columns and editing preser
   const endText = inputRow().map(span => span.text).join('');
   const valueStart = endText.indexOf(original);
   assert.ok(valueStart >= 0);
+  assert.deepEqual(inputRow().filter(span => span.reverse).map(span => span.text), ['› Custom label:', ' ']);
   let offset = original.length;
   for (const target of ['z', '后', '👩🏽‍💻', 'é', ' ']) {
     press('left');
@@ -138,7 +139,8 @@ test('moving the external text caret preserves suffix columns and editing preser
     const caret = row.find((_, index) => displayWidth(row.slice(0, index).map(span => span.text).join('')) === column);
     assert.ok(caret);
     assert.equal(caret.text, target);
-    assert.equal(caret.reverse, false);
+    assert.equal(caret.reverse, true);
+    assert.deepEqual(row.filter(span => span.reverse).map(span => span.text), ['› Custom label:', target]);
   }
   assert.equal(state.input?.edit?.value, original);
   assert.equal(e.history.undo.length, 0);

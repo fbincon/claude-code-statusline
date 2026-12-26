@@ -44,7 +44,16 @@ export function previewRows(config: DisplayDraft, width: number, env: RenderEnvi
     if (scenario === 'missing') for(const key of Object.keys(data)) delete data[key];
     if (['warning','critical','zero'].includes(scenario)) {
       const used=scenario==='zero'?0:scenario==='warning'?80:95;
-      data.context_window={remaining_percentage:100-used,used_percentage:used,context_window_size:200000,total_input_tokens:used*2000,current_usage:{input_tokens:used*2000,cache_creation_input_tokens:0,cache_read_input_tokens:0,output_tokens:0}};
+      // Model a 100K auto-compact window on a 200K host. Keep the normal legacy fixture.
+      const count = used * 1_000;
+      data.version = '2.1.336';
+      data.context_window = {
+        remaining_percentage: 100 - used, used_percentage: used, context_window_size: 200_000,
+        total_input_tokens: count,
+        ...(used ? { current_usage: {
+          input_tokens: count, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0,
+        } } : {}),
+      };
       data.rate_limits={five_hour:{used_percentage:used,resets_at:SAMPLE_NOW+7980},seven_day:{used_percentage:used,resets_at:SAMPLE_NOW+525600},spend_limit:{used_percentage:used,resets_at:SAMPLE_NOW+864000}};
       if(scenario==='zero') {data.cost={total_cost_usd:0,total_duration_ms:0,total_api_duration_ms:0,total_lines_added:0,total_lines_removed:0};data.prompt_cache={hit_ratio:0,cache_write_tokens:0,misses:0,requests:0};}
     }

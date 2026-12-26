@@ -29,7 +29,7 @@ Untrusted payload controls remain sanitized. ZWJ, variation selectors and emoji 
 
 ## Editor drawing and capture
 
-The Native preview applies span backgrounds within its separate light/dark surface. Default backgrounds restore that surface, and padding does not inherit the final span's color. The external editor uses `packages/tui/src/drawing/canvas.ts` for bounded frames and ANSI output, mapping foreground/background to the detected 0/8/16/256-color capability. Platform terminal adapters own raw input, resizing and terminal restoration. Complete text runs and editing operations preserve graphemes; shorter redraws clear prior rows.
+The Native preview applies span backgrounds within its separate light/dark surface. Default backgrounds restore that surface, and padding uses the surface's color. The external editor uses `packages/tui/src/drawing/canvas.ts` for bounded frames and ANSI output, mapping colors to the detected 0/8/16/256-color capability. Selection reverses the visible option spans. Trailing padding uses the terminal default background. Platform terminal adapters own raw input, resizing and terminal restoration. Complete text runs and editing operations preserve graphemes, and shorter redraws clear prior rows.
 
 The shared input viewport fits complete grapheme clusters into the terminal columns left by the localized label and other row content. Only the active editable field carries a caret range. The caret reverses the next visible grapheme in its existing cells. A single highlighted blank cell marks an empty field, the end of the value, or a position where the next grapheme is too wide for the input area. The external editor uses ANSI reverse video at all supported color depths. The Native editor uses the host theme for caret contrast.
 
@@ -41,7 +41,7 @@ A reconstruction verifies recorded terminal output, not installed physical fonts
 
 Visibility uses the same lazy Git/live snapshots and unrounded usage values as rendering. Only complete zero/clean evidence suppresses an item; formatted text is not parsed back into observations. Theme roles supply semantic foregrounds, then per-item colors cover the complete styled value, including labels/icons. Enabled risk foregrounds take precedence. Shared color rules live in `packages/core/src/rendering/colors.ts`.
 
-Powerline composes visible blocks after fitting, counts padding/boundaries and resets every row. Component foreground gradients work with ordinary separators; Powerline background and continuous-row gradients require colored Powerline output. Adaptive indicators retain numerical meaning while width fitting shortens or removes decoration. [User behavior](../APPEARANCE.md).
+Powerline width includes separators, configured padding and end decorations. Plain, grouped and spacer-based rows use the same outer-width rules. Fitting protects the outer edges when omitting or shortening content. Each surviving run gets the padding and decorations that fit its remaining width budget. Empty runs emit no caps. The final drawing uses each block's actual edge colors and resets the terminal style at the row end. Component foreground gradients work with ordinary separators. Powerline background and continuous-row gradients require colored Powerline output. [Powerline fitting rules](../APPEARANCE.md#block-controls-and-line-colors)
 
 <a id="component-icons"></a>
 
@@ -51,7 +51,7 @@ The shared icon catalog maps scope and component type to the candidate glyphs. T
 
 The renderer fits the underlying output, then uses available width for inherited decorations. A new style can keep an icon when both the instance width limit and the actual line budget allow it. Decoration leaves the baseline text, line breaks, component visibility, indicator representation and alignment intact. For Powerline this includes the space already reserved for padding and separators. Fitting uses the host's body width for each AgentRow after tree indentation. The same observations feed the unadorned and decorated output.
 
-The main `render` command keeps its existing text budget of `COLUMNS - 2`. For live Claude Code input with `CLAUDECODE=1` and a host version, inherited icons must also fit the visible area. Claude Code 2.1.332 and 2.1.353 leave two cells on each side plus the configured status-line padding on both sides. An ordinary standalone render or preview uses its own width. The host can still clip text that already exceeds its visible area.
+In a live main statusline, inherited icons use the visible host width even when the body uses the standalone width budget. [Width of the main callback](#main-callback-width)
 
 An AgentRow batch also has a 4 MiB streaming reply limit. If automatic icons would make the frame too large, the renderer uses the same observations to draw it without those icons. It keeps personal icons, the host order, quotas and upstream row decisions. If even the underlying response is too large, Claude retains its own rows.
 
@@ -65,7 +65,17 @@ Ordinary subagent rows use the same separator rules to measure fitting candidate
 
 ## TypeScript development renderer
 
-The production TypeScript entry supports `render` (UTF-8 JSON stdin, main rows on stdout) and the legacy `render-subagents` command (one compact NDJSON record per accepted ID). Both accept a UTF-8 BOM, quietly ignore invalid input and use defaults for invalid display configuration. `CLAUDE_CONFIG_DIR` selects the configuration directory for these two forms. Main content budgets `COLUMNS - 2`, with a 118-cell fallback and a two-cell minimum. The current editor protocol returns semantic spans for both scopes, applying host padding only to the main preview.
+The production TypeScript entry supports `render` (UTF-8 JSON stdin, main rows on stdout) and the legacy `render-subagents` command (one compact NDJSON record per accepted ID). Both accept a UTF-8 BOM, quietly ignore invalid input and use defaults for invalid display configuration. `CLAUDE_CONFIG_DIR` selects the configuration directory for these two forms. The current editor protocol returns semantic spans for both scopes, applying host padding only to the main preview.
+
+<a id="main-callback-width"></a>
+
+### Width of the main callback
+
+With `CLAUDECODE=1`, a host version in the payload and a usable `COLUMNS`, live main Powerline fitting uses `max(0, COLUMNS - 4 - 2 × statusLine.padding)` for content and decoration. The four cells are Claude Code's gutter, two per side. The renderer reads the user settings in the selected configuration directory and defaults to zero padding when that value is unavailable. Live host settings can differ from the user's settings file. [Claude Code terminal width](https://code.claude.com/docs/en/statusline#size-output-to-the-terminal)
+
+Standalone output and non-Powerline content use `COLUMNS - 2` with a 118-cell fallback and a two-cell minimum. Live Powerline uses this fallback when width is missing or unusable. When the computed visible area is zero, live Powerline emits no main rows. Preview and diagnosis use the width requested by their caller. Compare main stdout separately from the host's final screen to locate host clipping.
+
+### Subagent row integration
 
 The AgentRow Mod maps host `kind`, `type` and `taskStatus` to the renderer's task `type`, `agentType` and `status`. It orders tasks by the host's row IDs and supplies each body width after tree indentation. The shared renderer assigns limited slots to eligible fitted rows and advances continuous Powerline colors in output order. The Mod puts the resulting styled text in `body` and leaves the pointer, connectors and row actions to the host. [Subagent rows and the three scopes](../reference/cli.md#subagent-rows-and-the-three-scopes)
 

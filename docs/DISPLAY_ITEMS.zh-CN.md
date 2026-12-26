@@ -14,6 +14,7 @@
   - [默认主栏条目](#默认主栏条目)
   - [常用可选主栏条目](#常用可选主栏条目)
   - [模型、上下文与额度条目](#模型上下文与额度条目)
+  - [上下文比例和完整容量](#context-percentages-and-capacity)
   - [会话用量条目](#会话用量条目)
   - [会话身份、仓库与 Git 条目](#会话身份仓库与-git-条目)
   - [实时执行状态条目](#实时执行状态条目)
@@ -65,24 +66,24 @@
 
 ### 默认主栏条目
 
-默认按下表顺序启用。额度由宿主的 `used_percentage` 换算为剩余百分比。可用窗口取决于宿主、账号和当次 payload。`spend-limit`、`prompt-cache`、`cache-state`、`cache-expires`、`cache-misses` 和 `api-requests` 需要 Claude Code 2.1.251+；`cache-miss-reason` 需要 2.1.260+。
+默认按下表顺序启用。额度项可显示已用或剩余百分比，默认显示剩余。可用窗口取决于宿主、账号和当次输入。`spend-limit`、`prompt-cache`、`cache-state`、`cache-expires`、`cache-misses` 和 `api-requests` 需要 Claude Code 2.1.251+。`cache-miss-reason` 需要 2.1.260+。
 
 | ID | 显示内容 | 数据不可用时的行为 |
 | --- | --- | --- |
 | `model-with-effort` | 当前模型 ID（缺失时使用 display name）；存在 effort 时追加 effort level | 没有模型字段时省略 |
 | `current-dir` | Claude Code 当前实时工作目录 | 没有目录字段时省略 |
 | `git` | `Git ` 前缀 + 分支、上游差异和工作树变更，如原生 Linux/macOS 的 `Git main ↑1● 2` 或 Windows/WSL 的 `Git main ↑1●2` | 非 Git 目录时省略；Git 查询异常时显示 `Git!` |
-| `context-remaining` | `Context N% left` | 字段缺失、bool、非数字、非有限数或超出闭区间 `0–100` 时省略 |
-| `context-window-size` | 总上下文窗口，例如 `1M window` | Claude Code 未提供窗口大小时省略 |
-| `five-hour-limit` | 5 小时窗口的剩余百分比 | 未提供该窗口时省略 |
-| `weekly-limit` | 7 天窗口的剩余百分比，显示为 `weekly` | 未提供该窗口时省略 |
-| `spend-limit` | gateway spend 限额的剩余百分比 | 未提供该窗口时省略 |
+| `context-remaining` | 根据 `context_window.remaining_percentage` 显示 `Context N% left` | 缺少 `0–100` 范围内的有效比例时省略 |
+| `context-window-size` | 模型的完整上下文容量，例如 `1M window` | Claude Code 未提供窗口大小时省略 |
+| `five-hour-limit` | 5 小时额度的已用或剩余百分比 | 未提供该窗口时省略 |
+| `weekly-limit` | 7 天额度的已用或剩余百分比，显示为 `weekly` | 未提供该窗口时省略 |
+| `spend-limit` | 网关消费限额的已用或剩余百分比 | 未提供该窗口时省略 |
 | `tokens` | 当前会话累计的 `hit · miss · out` | 没有 session/transcript 信息时省略 |
 | `task-timer` | 最近一次人类任务的总耗时与结果，包含排队、用户等待、所属 Agent 与收尾 | 尚无可识别任务时省略 |
 
 ### 常用可选主栏条目
 
-以下条目默认未选中。主栏 `context-used` 与 `context-remaining` 可分别选择，相邻的上下文条目按配置顺序用内部圆点连接。费用显示采用宿主提供的数值，实际账单以服务商记录为准。
+以下条目默认未选中。主栏 `context-used` 与 `context-remaining` 可分别选择，相邻的上下文条目按配置顺序用内部圆点连接。费用项显示 Claude Code 的会话估算，可能与服务商账单不同。`/clear` 开启新会话时重新累计。[宿主费用字段](https://code.claude.com/docs/en/statusline#available-data)
 
 | ID | 显示内容 | 数据不可用时的行为 |
 | --- | --- | --- |
@@ -114,12 +115,22 @@
 | ID | 示例 | 定义与来源 |
 | --- | --- | --- |
 | `model` | `claude-opus` | 优先使用 `model.id`，缺失时使用 `model.display_name`。 |
-| `effort` | `high` | 实时 `effort.level`；模型不支持或字段缺失时隐藏。 |
-| `context-tokens` | `Context 54K / 200K` | `context_window.current_usage` 中普通输入、缓存写入和缓存读取之和／窗口容量，不含输出。若分项对象不存在，可用官方 `total_input_tokens`；压缩后明确为 null 时仍视为不可用。 |
+| `effort` | `high` | 取支持该设置的模型提供的会话推理强度 `effort.level`。技能、子代理和单独某轮请求的推理强度可能不同。 |
+| `context-tokens` | `Context 54K / 200K` | 显示当前输入令牌数（含缓存读写）和模型的完整上下文容量。 |
 | `five-hour-reset` | `5h reset 2h 13m` | 按 `rate_limits.five_hour.resets_at` 倒计时。 |
 | `weekly-reset` | `weekly reset 6d 2h` | 按 `rate_limits.seven_day.resets_at` 倒计时。 |
 | `spend-amount` | `Spend $31.50 / $350.00` | 网关可选估算金额 `used_usd`／`limit_usd`，两者均须可用。 |
 | `spend-period` | `Spend monthly` | 网关可选 `period`：daily、weekly 或 monthly。 |
+
+<a id="context-percentages-and-capacity"></a>
+
+### 上下文比例和完整容量
+
+本地会话使用 Claude Code 2.1.336 或更新版本时，开启自动压缩后，宿主按自动压缩窗口计算主栏百分比，与 `/context` 口径一致。旧版本或关闭自动压缩的会话按模型完整窗口计算。例如模型容量为 200K，自动压缩窗口为 100K，当前输入为 50K 时，可同时显示 `Context 50K / 200K`、`Context 50% used` 和 `Context 50% left`。关闭自动压缩后，同样的输入对应已用 25%、剩余 75%。[Claude Code 上下文字段](https://code.claude.com/docs/en/statusline#context-window-fields)
+
+数字与短条分别使用宿主提供的已用或剩余比例。可见性和告警阈值使用未取整的已用比例。已用字段缺失或无效时，可从有效的剩余比例推得阈值所需数据。缺少有效比例的显示项仍省略数字和短条。
+
+`context-tokens` 相加 `current_usage` 中的三类输入令牌，排除输出，并显示 `context_window_size` 作为容量。宿主省略整个 `current_usage` 字段时，读取 `total_input_tokens`。压缩后的显式 `null` 或全零分项表示当前用量不可用，等待下一次 API 响应。[图形指标](APPEARANCE.zh-CN.md#图形指标)
 
 ### 会话用量条目
 
@@ -129,7 +140,7 @@
 | --- | --- | --- |
 | `task-active-timer` | `Active 1m 30s` | 可选执行耗时；原生用户等待覆盖不完整时隐藏。 |
 | `session-cost-rate` | `费用速率 ~$0.58/会话小时`（zh-CN） | 官方费用与所选会话／API 时长推导的每小时估算速率，详见下文。 |
-| `session-cost` | `Cost $0.12` | 官方会话累计费用 `cost.total_cost_usd`。 |
+| `session-cost` | `Cost $0.12` | 宿主 `cost.total_cost_usd` 提供的会话费用估算。 |
 | `session-duration` | `Session 12m 30s` | 官方会话累计运行时间 `cost.total_duration_ms`。 |
 | `api-duration` | `API 1m 15s` | 官方累计 API 请求耗时 `cost.total_api_duration_ms`。 |
 | `lines-changed` | `+156/-23` | `cost.total_lines_added` 与 `cost.total_lines_removed`，两者均须已观测。这是 Claude 的会话编辑统计，与 Git 文件数不同。 |
@@ -201,6 +212,8 @@
 | `effort` | 关 | 配置的强度等级或数值预算。会话回退值显示为 `~effort`。 |
 | `context-tokens` | 关 | `tasks.tokenCount`／`tasks.contextWindowSize`。 |
 | `context-window-size` | 关 | 已解析的 `tasks.contextWindowSize`。 |
+
+子代理百分比根据该任务自己的令牌数和窗口容量计算，与主会话的自动压缩窗口无关。
 
 Unicode 图标模式下，`status` 和 `status-elapsed` 用 `⏸` 表示暂停，用 `⏳` 表示等待，其余状态使用上表对应的图标。Legacy 和 ASCII 模式对暂停和等待使用同一种表示。自定义图标和隐藏图标选项适用于这两个显示项。
 
@@ -286,7 +299,7 @@ Unicode 图标模式下，`status` 和 `status-elapsed` 用 `⏸` 表示暂停�
 
 ### 额度与重置窗口
 
-网关金额／周期字段要求 Claude Code 和网关同时为 2.1.284+；这些字段可缺失，关闭非必要流量时也可能没有。金额是独立采集的估算值，可能比比例晚约五分钟更新，不相互推算；窗口过期后隐藏全部所属字段。
+网关已用比例可以超过 100%。超过限额后，剩余比例显示为零。金额及周期为可选字段，要求 Claude Code 和网关同时为 2.1.284+。在 Claude Code 2.1.295 以前，`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 可使这些字段不返回。金额由独立请求估算，可能比比例晚约五分钟更新。各项在对应数据可用时显示。窗口过期后隐藏其所属字段。[Claude 网关消费字段](https://code.claude.com/docs/en/statusline#spend-limit-fields)
 
 - 重置时间戳为 Unix **秒**。每次刷新共用一个时钟；不足一秒的未来期限向上取整，依次使用秒、
   分钟／秒、小时／分钟、天／小时显示。过期时旧额度及倒计时同时隐藏；没有时间戳的旧比例输入仍可读取。
@@ -295,7 +308,7 @@ Unicode 图标模式下，`status` 和 `status-elapsed` 用 `⏸` 表示暂停�
 
 ### 缓存观测
 
-主对话缓存统计包含请求次数和 miss。warm 描述本地 TTL 观测，下一次请求是否命中由服务端决定。宿主从 2.1.260 起可提供详细 miss 原因。
+主对话缓存统计包含请求次数和未命中数。`prompt-cache` 显示缓存读取令牌占输入的比例和写入缓存的令牌数。`cache-misses` 统计宿主诊断的未命中请求，`tokens` 中的 `miss` 则统计会话范围内的输入令牌数。缓存是否仍热反映观测到的过期时间，下一次请求是否命中由服务端决定。宿主从 2.1.260 起可提供详细未命中原因。Claude Code 2.1.347 修复了调用顾问后误报未命中的问题。[缓存字段](https://code.claude.com/docs/en/statusline#prompt-cache-fields) · [Claude Code 2.1.347](https://code.claude.com/docs/en/changelog#2-1-347)
 
 <a id="timer-definitions"></a>
 

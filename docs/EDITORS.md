@@ -242,7 +242,7 @@ For components with candidates, open **Choose icon** with Enter. Use Up/Down to 
 
 Use **Ctrl+G** to return. **Enter** also opens or accepts integer input for fields such as maximum width. Enter `none` to clear an optional width or limit. When a name or value is clipped, follow the details key on that page to read it in full. Check the instance position and enabled state when similar names share a prefix.
 
-Layout chooses auto/explicit and sets **New row before** boundaries for all configured main instances, including disabled instances. Starting a row in automatic layout opens a review of the switch to explicit layout. Switching explicit multi-row layout to automatic opens a review of the row assignments and any affected alignment. The current draft is retained until you accept the review. Higher priorities are retained first (default 50) and maximum width counts terminal columns. Reordering keeps row boundaries valid. When explicit rows are too narrow, scope decoration yields to real items, widths shrink and lower-priority items can be hidden. Explicit layout removes empty rows without adding continuation lines. Automatic layout wraps. [Components, groups and alignment](COMPOSITION.md).
+Use **Layout** to choose automatic or explicit layout and set **New row before** on configured main instances, including disabled ones. Reordering keeps the break before its instance or whole group. Adding a break in automatic layout opens a review of the switch to explicit layout. Switching explicit multi-row layout to automatic opens a review of the row assignments and affected alignment. The draft changes when you accept the review. Higher priorities are retained first (default 50), and maximum width counts terminal columns. Narrow explicit layouts fit the available content into the configured rows, while automatic layout can add continuation lines. [Components, groups and row boundaries](COMPOSITION.md#explicit-row-boundaries)
 
 <a id="presets-import-review-and-export"></a>
 
@@ -274,7 +274,7 @@ The color picker shows the candidate and its current apply key. Applying it retu
 
 ### Terminal colors
 
-The editor uses the terminal's default text and background colors, bold ANSI cyan titles and reverse selection. Task results and subagent failure counts use bold text in the terminal's default colors. The entire selected row reverses those colors. Preview uses the terminal background and selected Palette. If `default` looks faint on a light terminal, compare `ansi` in Settings. Display palette changes preview immediately and affect actual output after Save. [Color capability, NO_COLOR and fallback behavior](APPEARANCE.md#terminal-color-capability).
+The editor uses the terminal's default text and background colors, and titles use bold ANSI cyan. Selection highlights cover the visible option content, including a clipped label's ellipsis. Unused cells at the end of the row keep the ordinary background. In an active text field the caret has its own highlight, including on an empty field or at the end of a value. Task results and subagent failure counts use bold text. Preview uses the terminal background and selected Palette. Compare `ansi` in Settings if `default` looks faint. Palette changes preview immediately and affect actual output after Save. [Color capability, NO_COLOR and fallback behavior](APPEARANCE.md#terminal-color-capability)
 
 <a id="client-preview-background"></a>
 

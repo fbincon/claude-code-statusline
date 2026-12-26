@@ -36,10 +36,13 @@ export function guidanceRows(item: CatalogItem, language: Language, width: numbe
   rows.push(...itemDetailSection(tr('reasons'), item.unavailable_reasons.map(reason => itemDetailBullet(tr('reasons.' + reason)))));
 
   if (!configured) {
-    rows.push(...itemDetailSection(tr('details'), [
+    const details: ItemDetailBlock[] = [
       { kind: 'body', text: tr('fields', { value: item.sources.join(', ') }) },
       { kind: 'body', text: item.minimum_version ? tr('version', { value: item.minimum_version }) : tr('version_unknown') },
-    ]));
+    ];
+    if (item.scope === 'main' && (item.id === 'context-used' || item.id === 'context-remaining'))
+      details.push({ kind: 'body', text: tr('main_context_basis') });
+    rows.push(...itemDetailSection(tr('details'), details));
   }
   const setup: ItemDetailBlock[] = guide.setup.map(text => ({ kind: 'example', text, prefix: 'indent' }));
   if (guide.setup.some(command => /^claude-statusline install(?: |$)/u.test(command))) {

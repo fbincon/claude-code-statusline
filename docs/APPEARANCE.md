@@ -67,7 +67,7 @@ Setup, standalone `configure` and the slash-launched TUI use one capability poli
 
 This describes the emitted palette, not a guarantee that every console displays 256 distinct colors. Native editor theme handling and production statusline RGB output are unchanged.
 
-The terminal editor uses the terminal's default foreground and background. Page, panel and group headings use bold terminal ANSI cyan; shortcut keys are bold; descriptions use regular text. Active tabs and selected rows reverse the default colors and retain their selection markers. This follows light/dark terminal profiles independently of Claude's applied theme. The complete group separator, including both line segments, shares the heading color and weight. Notices and inline keys remain bold; monochrome output omits color escapes and 8-color bright samples retain bold intensity.
+The terminal editor uses the terminal's default foreground and background. Page, panel and group headings use bold terminal ANSI cyan, shortcut keys are bold, and descriptions use regular text. Active tabs and the visible content of selected options reverse the default colors. Selection markers stay visible. This follows light and dark terminal profiles independently of Claude's applied theme. The complete group separator, including both line segments, shares the heading color and weight. Notices and inline keys remain bold. Monochrome output omits color escapes, and 8-color bright samples retain bold intensity.
 
 Sample previews use the current terminal background and the selected `Palette`, shown in the preview title. Uncolored text, resets, empty rows and trailing spaces use terminal defaults. The renderer quantizes RGB samples to the available terminal palette; ANSI samples use the terminal's configured ANSI colors. If `Palette: default` looks faint on a light terminal, compare `Palette: ansi` in Settings; changes preview immediately and affect the actual status line after saving. Preview colors are preserved so the comparison reflects the terminal's real appearance. Unsupported default colors, monochrome terminals and unsupported sample colors fall back to default text.
 
@@ -84,6 +84,8 @@ The default `always` adds no filtering: an item still follows its existing missi
 | `used-at-least` | Main `context-used`, `context-remaining`, `five-hour-limit`, `weekly-limit`, `spend-limit`; subagent `context-used`, `context-remaining` | Show when raw **used** percentage is at least `visibility-threshold` (integer 0–100, initially 70), regardless of whether the item displays used or remaining allowance. |
 
 Unknown, stale, partial or unavailable observations retain their original presentation; they are never treated as zero. Expired limits retain their existing omission behavior. Conditions do not enable live collection or add collectors. Visibility thresholds are independent of warning/critical color thresholds.
+
+Main context numbers, bars, visibility thresholds and warning colors follow the host's context percentages. Starting with Claude Code 2.1.336, the same **used** threshold can be crossed at a lower token count when automatic compaction uses a smaller window. Subagent context and quota thresholds use their own measurements. [Context percentages and full capacity](DISPLAY_ITEMS.md#context-percentages-and-capacity)
 
 ```text
 claude-statusline config item main git visibility git-dirty
@@ -134,7 +136,7 @@ claude-statusline config set powerline-glyph powerline
 
 The `powerline` option draws U+E0B0 when the surrounding background colors differ and the preceding block has a defined background. A start decoration, when enabled, points the other way (U+E0B2). Equal backgrounds, an undefined source background or color-disabled output use the corresponding ASCII arrow. If the terminal displays a box or another symbol, check its font or switch back with `claude-statusline config set powerline-glyph ascii`. You can also try both glyphs in the [Quick setup preview](SCHEMES.md#quick-setup-powerline).
 
-Each visible item is a block; compound item content stays together. One cell of padding on each side and boundary glyphs count toward row width. Narrow explicit/subagent rows remove decoration before priority fitting and grapheme-safe clipping. Automatic rows wrap complete blocks or whole graphemes in long blocks. Row ends reset style, and default backgrounds never leak into following content. Existing automatic/explicit layout and item width controls still apply.
+Each visible item is a block, and compound item content stays together. Enabled padding and boundary glyphs count toward row width. The main statusline and subagent rows preserve the same outer shape when fitting leaves enough room for it. Automatic rows wrap complete blocks or split an oversized block at a grapheme boundary. Row ends reset style.
 
 ## Block controls and line colors
 
@@ -161,7 +163,9 @@ claude-statusline config set powerline-color-mode continuous
 
 Start/end decorations follow the separator shape, with a reversed start. ASCII uses `>`/`<`, `/`/`\`, `|`, or no glyph. Powerline mode uses the arrow/slanted glyph only with a suitable colored boundary; otherwise it uses the ASCII shape. No-color output uses ASCII without ANSI escapes. Font support is selected explicitly; it is not automatically detected.
 
-Padding, separators and both ends count toward width. Fitting first removes padding, then end decorations, then drops low-priority blocks or truncates a remaining block at grapheme boundaries. Automatic rows wrap using the same measured geometry. Empty lines produce no decoration, and each colored row restores terminal style.
+When a row gets narrow, fitting first shrinks the spaces between blocks. Adaptive indicators can shorten, lower-priority components may be omitted, and long text can be clipped at a grapheme boundary. Each remaining run of blocks keeps its enabled end decorations and outer padding when they fit with the content. On rows with the same indentation and no explicit alignment, this keeps the first visible icons or text in the same column.
+
+In a very narrow terminal, preserving readable content can take the remaining space. Fitting lets outer padding and then decorations yield if needed. With `powerline-separator none` there are no boundary glyphs. Empty rows draw no decoration. Claude Code also reserves space on both sides of the main statusline. The live main Powerline renderer accounts for that space and the configured host `padding`. [Claude Code terminal width](https://code.claude.com/docs/en/statusline#size-output-to-the-terminal)
 
 ## Static component gradients
 

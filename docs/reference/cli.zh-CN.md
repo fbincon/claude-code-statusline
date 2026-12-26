@@ -305,13 +305,13 @@ claude-statusline config set-items git git
 
 ### `config enable ITEM...`
 
-启用一个或多个条目，并按参数顺序把此前未启用的条目追加到当前列表末尾：
+启用一个或多个条目：
 
 ```bash
 claude-statusline config enable tokens task-timer
 ```
 
-已经启用的条目不会重复，也不会因此移动位置。因此 `enable` 适合增量添加，不适合排序。
+简单自动布局按参数顺序将此前禁用的条目移到末尾。显式主栏布局原地启用已有条目。原本已启用的条目保持唯一和原有位置。
 
 ### `config disable ITEM...`
 
@@ -334,6 +334,8 @@ claude-statusline config order git current-dir model-with-effort task-timer
 ```
 
 参数必须恰好包含当前已启用的每一个条目，并且每个条目只出现一次。少一个、多一个、加入尚未启用的条目或重复条目都会失败。
+
+显式主栏排序时，换行跟随原行首实例或分组。`set-items` 和 `apply --items` 调整主栏启用项时也遵循此规则。[显式换行与脚本兼容性](../COMPOSITION.zh-CN.md#explicit-row-boundaries)
 
 推荐先查看当前集合，再排序：
 
@@ -397,9 +399,13 @@ claude-statusline config group main|subagent ungroup ID
 
 `members` 使用逗号分隔实例 ID，`primary` 使用一个成员 ID，`linked`／`powerline` 使用 `on|off`。组成员必须连续。修改面向用户默认，受支持的结构审阅参数见对齐说明。
 
+<a id="explicit-layout-command"></a>
+
 ### `config layout auto|explicit [ROW...]`
 
-自动模式沿用折行。保存的显式行按配置顺序包含全部实例 ID，包括禁用实例。输入也可仅按当前启用顺序列出全部启用实例，兼容路径会把省略的禁用实例补入保存的分行结构。下例先选择三个类型，再使用这一兼容输入。存在启用实例时，省略行参数会创建包含全部配置实例的单行。
+若只列出启用项，命令会优先沿用能满足指定分行的旧行首，包括禁用的实例。需要精确指定禁用项的归属时，使用 `--by-instance` 列出全部实例 ID。
+
+自动模式沿用折行。保存的显式行按配置顺序包含全部实例 ID，包括禁用实例。输入也可仅按当前顺序列出全部启用实例，兼容路径按指定的行首分行，并保留禁用实例在原有顺序中的位置。指定组内第一个启用成员为行首时，在整组之前换行。要求拆分组时拒绝操作。下例选择三个类型后使用兼容输入。存在启用实例时，省略行参数会创建包含全部配置实例的单行。
 
 <!-- docs-example: cli-layout -->
 ```text
@@ -408,7 +414,7 @@ claude-statusline config layout explicit model,current-dir context-used
 claude-statusline config layout auto
 ```
 
-显式布局先按最大宽度截短，再隐藏低优先级项，同级先隐藏右侧项，不增加续行。调整项目顺序会维护分行结构。
+显式行按逐项宽度限制和优先级适配内容，不增加续行。使用本命令明确修改换行位置。移动实例或分组时，已有换行跟随原行首实例或分组。[组件组合规则](../COMPOSITION.zh-CN.md#explicit-row-boundaries) · [Powerline 宽度适配](../APPEARANCE.zh-CN.md#色块控制与跨行配色)
 
 ### 主行对应列对齐
 
@@ -796,7 +802,7 @@ claude-statusline task view --session-id ID [--prompt-id ID] [--config-dir PATH]
 | `powerline-glyph` | `ascii`、`powerline` | `ascii` | Powerline 边界使用 ASCII `>` 或可选的字体相关箭头 |
 | `scope-labels` | `off`、`when-subagents`、`always` | `when-subagents` | 主栏是否前置本地化的主会话作用域标签 |
 | `subagent-statusline` | `on`、`off` | `on` | 是否希望安装并渲染自定义子 Agent 行 |
-| `padding` | `0`–`32` | `0` | Claude Code 在状态栏内容前增加的水平空白字符数 |
+| `padding` | `0`–`32` | `0` | Claude Code 在主状态栏左右各增加的空白格数 |
 | `refresh-interval` | `event`、`1`–`3600` | `1` | 除事件刷新外，按指定秒数定时重跑 renderer；`event` 表示只按事件刷新 |
 | `hide-vim-mode-indicator` | `on`、`off` | `off` | `on` 隐藏 Claude Code 内建的 Vim 模式文字 |
 | `branch-diff-base` | `auto` 或安全的本地 Git ref | `auto` | 已提交分支比较基准，不 fetch |

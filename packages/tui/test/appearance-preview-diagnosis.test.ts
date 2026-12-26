@@ -504,6 +504,12 @@ test('the terminal color panel shows its active apply key and both ways to cance
         assert(screen().includes(help));
         for (const key of ['end', 'up', 'up', 'return']) state.key({ key });
         assert(screen().includes(t('shortcuts.color-input-help', language, { enter: 'Enter', back: 'Esc/Ctrl+G', clear: 'Ctrl+U' })));
+        const caret = () => frame(state, 64, 18).rows.find(row => row.some(span => span.reverse && span.text === ' '));
+        state.key({ key: 'u', ctrl: true });
+        assert.deepEqual(caret()?.filter(span => span.reverse).map(span => span.text), [' ']);
+        state.key({ key: '#123456', paste: true });
+        assert(caret()?.some((span, index, row) => span.reverse && span.text === ' ' &&
+            !row[index - 1]?.reverse && row[index - 1]?.text.endsWith('#123456') && !row[index + 1]?.reverse));
         state.key({ key: 'escape' });
         state.key({ key: 's', ctrl: true });
         assert(screen().includes(help));

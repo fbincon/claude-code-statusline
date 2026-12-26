@@ -14,6 +14,7 @@ Examples below primarily use English output; Chinese phrases illustrate `statusl
   - [Default main items](#default-main-items)
   - [Common optional main items](#common-optional-main-items)
   - [Model, context and allowance items](#model-context-and-allowance-items)
+  - [Context percentages and capacity](#context-percentages-and-capacity)
   - [Session usage items](#session-usage-items)
   - [Session identity and repository items](#session-identity-and-repository-items)
   - [Live execution state items](#live-execution-state-items)
@@ -68,24 +69,24 @@ Observed zero, missing data, partial coverage, stale data and errors are distinc
 
 ### Default main items
 
-Enabled in the order shown. Remaining limits are calculated from the host's `used_percentage`. Available windows depend on the host, account and current payload. `spend-limit`, `prompt-cache`, `cache-state`, `cache-expires`, `cache-misses` and `api-requests` require Claude Code 2.1.251+; `cache-miss-reason` requires 2.1.260+.
+Enabled in the order shown. Quota items can show used or remaining percentages. Remaining is the default. Available windows depend on the host, account and current payload. `spend-limit`, `prompt-cache`, `cache-state`, `cache-expires`, `cache-misses` and `api-requests` require Claude Code 2.1.251+. `cache-miss-reason` requires 2.1.260+.
 
 | ID | Display | Behavior when data is unavailable |
 | --- | --- | --- |
 | `model-with-effort` | Current model ID, falling back to display name; appends effort level when present | Omitted without model fields |
 | `current-dir` | Claude Code's current working directory | Omitted without a directory field |
 | `git` | `Git ` plus branch, upstream differences, and working-tree changes, such as `Git main ↑1● 2` on native Linux/macOS or `Git main ↑1●2` on Windows/WSL | Omitted outside Git repositories; displays `Git!` on query errors |
-| `context-remaining` | `Context N% left` | Omitted for missing, boolean, nonnumeric, nonfinite, or out-of-range values outside `0–100` |
-| `context-window-size` | Total context window, such as `1M window` | Omitted when Claude Code provides no window size |
-| `five-hour-limit` | Remaining percentage of the 5-hour window | Omitted without this window |
-| `weekly-limit` | Remaining percentage of the 7-day window, labeled `weekly` | Omitted without this window |
-| `spend-limit` | Remaining percentage of the gateway spend limit | Omitted without this window |
+| `context-remaining` | `Context N% left` from `context_window.remaining_percentage` | Omitted without a valid percentage in `0–100` |
+| `context-window-size` | Full model capacity, such as `1M window` | Omitted when Claude Code provides no window size |
+| `five-hour-limit` | Used or remaining percentage of the 5-hour quota | Omitted without this window |
+| `weekly-limit` | Used or remaining percentage of the 7-day quota, labeled `weekly` | Omitted without this window |
+| `spend-limit` | Used or remaining percentage of the gateway spend limit | Omitted without this window |
 | `tokens` | Cumulative session `hit · miss · out` | Omitted without session/transcript information |
 | `task-timer` | Elapsed time and outcome of the latest human task, including queueing, user waits, owned agents and wrap-up | Omitted until a task can be identified |
 
 ### Common optional main items
 
-These items are optional. Select `context-used` and `context-remaining` independently. Adjacent context items follow the configured order and use internal dots. Cost display uses the value supplied by the host. Consult the provider's billing record for actual charges.
+These items are optional. Select `context-used` and `context-remaining` independently. Adjacent context items follow the configured order and use internal dots. Cost items display Claude Code's session estimate, which may differ from the provider's bill. A new session started with `/clear` starts a new cost total. [Host cost fields](https://code.claude.com/docs/en/statusline#available-data)
 
 | ID | Display | Behavior when data is unavailable |
 | --- | --- | --- |
@@ -117,12 +118,22 @@ Model identity, context usage and remaining allowances. Reset windows and cache 
 | ID | Example | Definition and source |
 | --- | --- | --- |
 | `model` | `claude-opus` | `model.id`, falling back to `model.display_name`. |
-| `effort` | `high` | Live `effort.level`; no value when unsupported or absent. |
-| `context-tokens` | `Context 54K / 200K` | Current input plus cache creation/read tokens from `context_window.current_usage`, divided by window capacity. Output tokens are excluded. If the component object is absent, use the official `total_input_tokens`; an explicit null after compaction remains unavailable. |
+| `effort` | `high` | Session-level reasoning effort from `effort.level`. Claude Code supplies it for supported models. Skills, subagents and individual turns can use a different level. |
+| `context-tokens` | `Context 54K / 200K` | Current input tokens, including cache reads and writes, shown alongside the model's full context capacity. |
 | `five-hour-reset` | `5h reset 2h 13m` | Countdown from `rate_limits.five_hour.resets_at`. |
 | `weekly-reset` | `weekly reset 6d 2h` | Countdown from `rate_limits.seven_day.resets_at`. |
 | `spend-amount` | `Spend $31.50 / $350.00` | Optional estimated gateway `used_usd` / `limit_usd`; both must be available. |
 | `spend-period` | `Spend monthly` | Optional gateway `period`: daily, weekly or monthly. |
+
+<a id="context-percentages-and-capacity"></a>
+
+### Context percentages and capacity
+
+In local sessions with Claude Code 2.1.336 or later, the host bases its main statusline percentages on the auto-compact window when automatic compaction is on, like `/context`. Older host versions and sessions with automatic compaction off use the model's full window. A model with a 200K window and a 100K auto-compact window can show `Context 50K / 200K`, `Context 50% used` and `Context 50% left` together. With compaction off, the same input would show 25% used and 75% left. [Claude Code context fields](https://code.claude.com/docs/en/statusline#context-window-fields)
+
+Numbers and bars use the host's two percentage fields separately. For visibility and warning thresholds, the renderer uses the unrounded used percentage. If that field is missing or invalid, a valid remaining percentage can supply the used value for threshold decisions. A missing or invalid percentage still has no number or bar of its own.
+
+`context-tokens` sums the three input counts in `current_usage`, excluding output, and shows `context_window_size` as the capacity. If the host omits `current_usage`, the item reads `total_input_tokens`. An explicit `null` or an all-zero breakdown after compaction means usage is unavailable until an API response. [Graphical indicators](APPEARANCE.md#graphical-indicators)
 
 ### Session usage items
 
@@ -132,7 +143,7 @@ Session execution time, official cost fields, cache counters and cumulative toke
 | --- | --- | --- |
 | `task-active-timer` | `Active 1m 30s` | Optional execution time; hidden when native user-wait coverage is incomplete. |
 | `session-cost-rate` | `Rate ~$0.58/h (session)` | Derived hourly estimate from official cost and selected session/API time; details below. |
-| `session-cost` | `Cost $0.12` | Official cumulative `cost.total_cost_usd`. |
+| `session-cost` | `Cost $0.12` | Estimated session cost from the host's `cost.total_cost_usd`. |
 | `session-duration` | `Session 12m 30s` | Official `cost.total_duration_ms`, the cumulative session runtime. |
 | `api-duration` | `API 1m 15s` | Official `cost.total_api_duration_ms`, the cumulative API request duration. |
 | `lines-changed` | `+156/-23` | `cost.total_lines_added` and `cost.total_lines_removed`; both must be observed. This is Claude's session edit accounting, not Git file counts. |
@@ -204,6 +215,8 @@ The command callback and the AgentRow Mod use the same components, order, colors
 | `effort` | Off | Configured effort level or numeric budget, with `~effort` for session fallback. |
 | `context-tokens` | Off | `tasks.tokenCount` versus `tasks.contextWindowSize`. |
 | `context-window-size` | Off | Resolved `tasks.contextWindowSize`. |
+
+The subagent percentage comes from that task's token count and window. Main-session automatic compaction does not change how the subagent percentage is calculated.
 
 In Unicode icon mode, `status` and `status-elapsed` distinguish paused (`⏸`) from waiting (`⏳`) and keep the other lifecycle glyphs above. Legacy and ASCII modes use a single representation for paused and waiting. Explicit icon overrides and the setting to hide icons apply to both items.
 
@@ -286,7 +299,7 @@ Input and output availability are independent: an output-only observation does n
 
 ### Quota and reset windows
 
-Gateway dollar/period fields require both Claude Code and gateway 2.1.284+. They can be absent, including when nonessential traffic is disabled. Amounts are estimates collected separately, potentially about five minutes behind percentage updates; never derive one from the other. Expired windows hide all their fields.
+Gateway utilization can exceed 100%. The remaining allowance reaches zero at the limit, and the used display can show the reported overage. Optional amount and period fields require both Claude Code and gateway 2.1.284+. Before Claude Code 2.1.295, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` can suppress those fields. Amounts are estimates from a separate request and can be about five minutes behind percentage updates. Each field is displayed when its own data is available. Expired windows hide all their fields. [Claude gateway spend fields](https://code.claude.com/docs/en/statusline#spend-limit-fields)
 
 - Reset timestamps are Unix epoch **seconds**. A refresh captures one clock for
   all countdowns. Future fractions round up to a second; displays use seconds,
@@ -298,7 +311,7 @@ Gateway dollar/period fields require both Claude Code and gateway 2.1.284+. They
 
 ### Cache observations
 
-Main-conversation cache statistics include requests and misses. Cache warmth describes the local TTL observation. The server determines whether the next request hits. Hosts from 2.1.260 can provide detailed miss reasons.
+Main-conversation cache statistics include requests and misses. `prompt-cache` shows the share of input tokens read from cache and the number of tokens written to it. `cache-misses` counts requests diagnosed by the host, while the `miss` value in `tokens` counts input tokens across the session. Cache warmth describes the observed time to expiry. The server determines whether the next request hits. Hosts from 2.1.260 can provide detailed miss reasons. Claude Code 2.1.347 fixed false misses reported after an advisor call. [Prompt cache fields](https://code.claude.com/docs/en/statusline#prompt-cache-fields) · [Claude Code 2.1.347](https://code.claude.com/docs/en/changelog#2-1-347)
 
 <a id="timer-definitions"></a>
 

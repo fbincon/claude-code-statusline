@@ -5,7 +5,7 @@ import { object, numeric, type Data } from '../runtime/values.js';
 import { sanitizePayloadText } from './formatters.js';
 import { configurationReasons, type ExplanationFacts } from './explain.js';
 import { cacheMissEvidence, worktreeEvidence } from './host-fields.js';
-import { costRateValue, effortText } from './metrics.js';
+import { contextPercentage, contextUsage, costRateValue, effortText, tokenCount } from './metrics.js';
 import { effortIdentity, subagentEffort } from './subagent-effort.js';
 import { configuredRows } from './items.js';
 import { renderPayload } from './subagents.js';
@@ -40,17 +40,15 @@ function fieldStatus(input: unknown, path: string): 'observed' | 'not_observed' 
         typeof value === 'string' && !value.trim() ? 'not_observed' : 'invalid_field';
     if (BOOLEANS.has(path)) return typeof value === 'boolean' ? 'observed' : 'invalid_field';
     if (path === 'prompt_cache.last_miss_cause') return object(value) ? 'observed' : 'invalid_field';
-    if (path === 'context_window.current_usage') {
-        if (!object(value)) return 'invalid_field';
-        return ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'].every(key => {
-            const n = numeric(value[key]); return n !== null && Number.isFinite(n) && n >= 0;
-        }) ? 'observed' : 'invalid_field';
-    }
+    if (path === 'context_window.current_usage') return contextUsage(value).status;
+    if (path === 'context_window.total_input_tokens') return tokenCount(value) === null ? 'invalid_field' : 'observed';
+    if (path === 'context_window.context_window_size') return tokenCount(value) ? 'observed' : 'invalid_field';
+    if (path === 'context_window.used_percentage' || path === 'context_window.remaining_percentage')
+        return contextPercentage(value) === null ? 'invalid_field' : 'observed';
     if (TEXT.test(path)) return sanitizePayloadText(value) ? 'observed' : 'invalid_field';
     if (path === 'pr.number' && typeof value === 'string') return sanitizePayloadText(value) ? 'observed' : 'invalid_field';
     const n = numeric(value);
-    if (n === null || !Number.isFinite(n) || n < 0 || path === 'prompt_cache.hit_ratio' && n > 1 ||
-        /context_window\.(used|remaining)_percentage/u.test(path) && n > 100) return 'invalid_field';
+    if (n === null || !Number.isFinite(n) || n < 0 || path === 'prompt_cache.hit_ratio' && n > 1) return 'invalid_field';
     return 'observed';
 }
 export function inputEvidence(input: Data, scope: Scope, type: string, observedAt: string | null, options?: ItemOptionsDraft): DiagnosticEvidence[] {
@@ -65,6 +63,16 @@ export function inputEvidence(input: Data, scope: Scope, type: string, observedA
         const result = evidence('supplied_input', definition.guidance.measurement_scope, 'not_observed', observedAt);
         result.fields = sources.map(path => ({ path, status: fieldStatus(input, path) }));
         result.status = result.fields.some(f => f.status === 'invalid_field') ? 'invalid_field' : result.fields.some(f => f.status === 'observed') ? 'observed' : 'not_observed';
+        if (type === 'context-tokens') {
+            // Report both fields, but only the selected source can supply the numerator.
+            const useBreakdown = object(input.context_window) && Object.hasOwn(input.context_window, 'current_usage');
+            const source = useBreakdown ? 'context_window.current_usage' : 'context_window.total_input_tokens';
+            const count = result.fields.find(field => field.path === source)!.status;
+            const capacity = result.fields.find(field => field.path === 'context_window.context_window_size')!.status;
+            if (count === 'invalid_field' || capacity === 'invalid_field') result.status = 'invalid_field';
+            else if (count === 'not_observed') result.status = 'not_observed';
+            else result.status = capacity === 'observed' ? 'observed' : 'partial';
+        }
         if (type === 'session-cost-rate' && result.status === 'observed' && costRateValue(input.cost, options?.cost_rate_basis ?? 'session') === null) result.status = 'partial';
         if (type === 'cache-miss-reason') result.status = cacheMissEvidence(input.prompt_cache).status;
         return [result];

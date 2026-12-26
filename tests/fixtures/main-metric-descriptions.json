@@ -1,0 +1,18 @@
+{
+  "model-with-effort": "Current model identifier with session reasoning effort when available",
+  "effort": "Session reasoning effort reported by Claude Code",
+  "context-remaining": "Context remaining (%) reported by Claude Code",
+  "context-used": "Context used (%) reported by Claude Code",
+  "context-window-size": "Full context capacity of the model",
+  "context-tokens": "Current input tokens, including cache reads and writes, versus full context capacity",
+  "five-hour-limit": "Five-hour usage allowance (%) used or remaining",
+  "weekly-limit": "Seven-day usage allowance (%) used or remaining",
+  "spend-limit": "Gateway spending allowance (%) used or remaining",
+  "spend-amount": "Estimated gateway spend and USD limit, updated separately from the percentage",
+  "spend-period": "Optional daily, weekly, or monthly gateway spending period",
+  "tokens": "Cumulative session tokens from cache reads, fresh input plus cache writes, and output",
+  "prompt-cache": "Main conversation cache-read ratio and total tokens written to cache",
+  "cache-misses": "Count of main conversation requests with host-diagnosed cache misses",
+  "cost": "Estimated session cost, elapsed time, and line changes",
+  "session-cost": "Estimated session cost in US dollars reported by Claude Code"
+}

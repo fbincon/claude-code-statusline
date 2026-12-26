@@ -8,7 +8,7 @@ import { colorsView } from '@fbincon/statusline-core/editor/color-manager';
 import { iconPickerView } from '@fbincon/statusline-core/editor/icon-picker';
 import { alignmentsView } from '@fbincon/statusline-core/editor/alignment-manager';
 import { groupsView } from '@fbincon/statusline-core/editor/group-manager';
-import { prependLine, sectionDivider, type EditorLine } from '@fbincon/statusline-core/editor/hints';
+import { sectionDivider, type EditorLine } from '@fbincon/statusline-core/editor/hints';
 import { sourceCanPause, sourcesView } from '@fbincon/statusline-core/editor/source-manager';
 import { profilesView } from '@fbincon/statusline-core/editor/profile-manager';
 import { quickContext, quickView } from '@fbincon/statusline-core/editor/quick-setup';
@@ -32,7 +32,7 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
     const width = panel.innerWidth;
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, state.language, params);
     const drawRow = (row: EditorLine & { selected?: boolean }, index: number) =>
-        canvas.content(panel, index, paintLine(row, width, row.selected), row.selected);
+        canvas.content(panel, index, paintLine(row, width, row.selected), row.selected && !row.caret);
     const drawItemDetail = () => {
         const page = state.itemDetailPage(width, panel.innerHeight - 1);
         page.rows.forEach(({ kind, text }, index) => {
@@ -58,7 +58,7 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
     }
     if (e.taskViewer) {
         externalTaskRows(e.taskViewer, width, panel.innerHeight - 1).forEach((row, index) =>
-            canvas.content(panel, index, taskRowSpans(row, width), row.selected));
+            canvas.content(panel, index, taskRowSpans(row, width), row.selected && !row.caret));
         return taskReportStatus(e.taskViewer, readingTask);
     }
     if (e.diagnosis) {
@@ -177,8 +177,12 @@ export function drawPage(canvas: Canvas, state: State, size: ReturnType<typeof d
             const prefix = (selected ? '› ' : '  ') + column(label + ':', labelWidth) + '  ';
             const isInput = state.input && (state.input.kind === 'numeric' ? state.input.field === row.key : (state.input.kind === 'field' || state.input.kind === 'path') && state.input.key === row.key);
             if (isInput) {
-                const value = state.inputDisplay(width - displayWidth(prefix));
-                drawRow({ ...prependLine(prefix, value), selected }, index + 1);
+                const labelText = prefix.trimEnd();
+                const valueWidth = width - displayWidth(prefix);
+                const value = state.inputDisplay(valueWidth);
+                canvas.content(panel, index + 1, [
+                    paint(labelText, false, selected), paint(prefix.slice(labelText.length)), ...paintLine(value, valueWidth),
+                ]);
                 return;
             }
             const value = fieldValue(row, state);

@@ -114,7 +114,7 @@ try {
                         const row = buffer[y]!, marker = row[innerX];
                         if (marker?.data !== '›' || !marker.reverse || (label && cellColumn(row, '› ' + label + ':') !== innerX)) continue;
                         const x = cellColumn(row, value);
-                        if (!showsInputCaret(row, x, value, beforeCaret, cell => !cell.reverse)) continue;
+                        if (!showsInputCaret(row, x, value, beforeCaret, cell => cell.reverse)) continue;
                         location = { x, y };
                         return true;
                     }

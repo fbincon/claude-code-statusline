@@ -9,7 +9,9 @@ import type { ColorCursor } from './powerline.js';
 interface RenderedUnit { text: string; semanticGroup?: string | null; hasIcons?: boolean }
 interface Unit extends AlignmentUnit {
   width: number;
+  text: string;
   iconWidth?: number;
+  iconText?: string;
   withIcons?: boolean;
   before: number;
   after: number;
@@ -28,9 +30,14 @@ export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: r
   const groups = new Map(config.groups.map(group => [group.id, group]));
   const source = alignmentUnits(config.layout, config.instances, config.groups).map(unit => {
     const { text, semanticGroup, hasIcons } = renderUnit(unit.ids, trialCursor(), false);
-    const width = strip(text).trim() ? displayWidth(text) : 0;
-    const iconWidth = width && hasIcons ? displayWidth(renderUnit(unit.ids, trialCursor(), true).text) : 0;
-    return { ...unit, semanticGroup, width, ...(iconWidth > width ? { iconWidth } : {}), before: 0, after: 0 };
+    const plain = strip(text);
+    const width = plain.trim() ? displayWidth(plain) : 0;
+    const iconText = width && hasIcons ? strip(renderUnit(unit.ids, trialCursor(), true).text) : '';
+    const iconWidth = displayWidth(iconText);
+    return {
+      ...unit, semanticGroup, width, text: plain,
+      ...(iconWidth > width ? { iconWidth, iconText } : {}), before: 0, after: 0,
+    };
   });
   const size=(unit:Unit)=>unit.width+unit.before+unit.after;
   const total=(values:Unit[])=>{const active=values.filter(unit=>size(unit)>0);return active.reduce((n,unit)=>n+size(unit),0)+Math.max(0,active.length-1)*gapWidth;};
@@ -50,7 +57,7 @@ export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: r
       owners: new Set<string>(), visible: units[row]!.some(unit => unit.width > 0),
     }));
     const first = rows.find(row => row.visible);
-    if (first && label) first.units.unshift({ ref: { kind: 'instance', id: '$scope' }, ids: [], row: first.row, side: 'left', position: -1, width: displayWidth(label), before: 0, after: 0, label });
+    if (first && label) first.units.unshift({ ref: { kind: 'instance', id: '$scope' }, ids: [], row: first.row, side: 'left', position: -1, width: displayWidth(label), text: strip(label), before: 0, after: 0, label });
     const collapsed = new Set<string>();
     for (const alignment of config.layout.alignments ?? []) {
       for (const column of alignment.columns) for (const ref of column) rows[byKey.get(refKey(ref))!.row]!.owners.add(alignment.id);
@@ -75,7 +82,19 @@ export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: r
       }
     }
     for (const row of rows) {
-      const occupied = total(row.units.filter(u => u.side === 'left')) + total(row.units.filter(u => u.side === 'right'));
+      const left = row.units.filter(unit => unit.side === 'left');
+      const right = row.units.filter(unit => unit.side === 'right');
+      let occupied = total(left) + total(right);
+      if (isPowerline && row.spacer?.enabled && occupied === columns) {
+        const last = left.findLast(unit => size(unit) > 0);
+        const first = right.find(unit => size(unit) > 0);
+        if (last?.width && !last.after && first?.width && !first.before) {
+          const a = last.withIcons ? last.iconText! : last.text;
+          const b = first.withIcons ? first.iconText! : first.text;
+          // A zero-cell spacer can join graphemes across the two aligned sides.
+          occupied += Math.max(0, displayWidth(a + b) - last.width - first.width);
+        }
+      }
       const limit = row.units.some(unit => unit.withIcons) ? iconColumns : columns;
       if (row.visible && (occupied + Number(preserveGaps.has(row.row)) > limit || row.spacer && !row.spacer.enabled))
         for (const owner of row.owners) collapsed.add(owner);
@@ -134,7 +153,7 @@ export function alignedRows(config:DisplayDraft,columns:number,[outer, inner]: r
       if (join) colors.capture?.push({gap:join});
       if (unit.before) colors.capture?.push({gap:reset+' '.repeat(unit.before)});
       const text=unit.label??(unit.width?renderUnit(unit.ids,colors,Boolean(unit.withIcons)).text:'');
-      if (unit.label && colors.capture) powerlineRow([{text:labelBody ?? unit.label,sequence:false}],config,true,true,colors,true);
+      if (unit.label && colors.capture) powerlineRow([{text:labelBody ?? unit.label,sequence:false}],config,'full',colors,true);
       if (unit.after) colors.capture?.push({gap:reset+' '.repeat(unit.after)});
       return join+(unit.before?reset+' '.repeat(unit.before):'')+text+(unit.after?reset+' '.repeat(unit.after):'');
     }).join('');

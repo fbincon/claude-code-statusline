@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { installCandidate, PACKAGE } from '../package.js';
 import { repoRoot, sourceHashes } from '../../ts-03/common.js';
+import { mainPowerlineBaseline } from '../../ts-03/appearance-compatibility.js';
 import { openPty } from './pty.js';
 import { editorJourneys, installedEditorJourney } from './installed-editor-journey.js';
 import { installedTaskEvidence, taskRefreshPty } from './task-refresh-pty.js';
@@ -448,7 +449,9 @@ test('tests.integration.test_compatibility.CompatibilityTests.test_legacy_render
     for (const row of cases) {
         fs.writeFileSync(join(config, 'claude-statusline.json'), JSON.stringify(corpus.configs[row.config_id]));
         const actual = run(['render'], config, JSON.stringify(row.input.payload), { COLUMNS: String(row.input.width + 2) });
-        assert.equal(actual, expected[row.id].value.join('\n') + (expected[row.id].value.length ? '\n' : ''), row.id);
+        const lines: string[] = expected[row.id].value;
+        const rendered = lines.map((line, index) => index === 0 ? mainPowerlineBaseline(row.id, line) : line);
+        assert.equal(actual, rendered.join('\n') + (rendered.length ? '\n' : ''), row.id);
     }
     assert.ok(cases.length >= 10);
     report.render_cases = cases.length;
@@ -910,7 +913,9 @@ test('installed candidate upgrades owned Python entry bytes while preserving opt
     // none of the candidate operations above had it on PATH.
     fs.copyFileSync(settingsBackup, join(config, 'settings.json'));
     fs.copyFileSync(displayBackup, join(config, 'claude-statusline.json'));
-    const expected = JSON.parse(fs.readFileSync(join(repoRoot, 'tests/fixtures/migration/ts-01/expected.json'), 'utf8'))[fixture.id].value.join('\n') + '\n';
+    const original = JSON.parse(fs.readFileSync(join(repoRoot, 'tests/fixtures/migration/ts-01/expected.json'), 'utf8'))[fixture.id].value;
+    assert.equal(original.length, 1);
+    const expected = mainPowerlineBaseline(fixture.id, original[0]) + '\n';
     assert.equal(run(['render'], config, JSON.stringify(fixture.input.payload), { COLUMNS: String(fixture.input.width + 2) }), expected);
     assert.equal(fs.readFileSync(join(config, 'settings.json'), 'utf8'), raw);
     assert.equal(fs.readFileSync(join(config, 'claude-statusline.json'), 'utf8'), display);

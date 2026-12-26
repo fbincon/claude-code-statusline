@@ -1215,8 +1215,10 @@ async function runCase(name: string, fixtureName: string, action: string, extern
                     const afterLabel = label + displayWidth(refreshRow);
                     const start = row.findIndex((cell, column) => column >= afterLabel && cell.data !== ' ');
                     if (start < 0 || row.slice(start).map(cell => cell.data).join('').split('│')[0]?.trim() !== value) return false;
-                    return editing ? showsInputCaret(row, start, value, value, cell => !cell.reverse)
-                        : row[start + displayWidth(value)]?.reverse === true;
+                    if (editing) return showsInputCaret(row, start, value, value, cell => cell.reverse);
+                    const end = start + displayWidth(value);
+                    return row.slice(start, end).every(cell => cell.reverse) &&
+                        row[end]?.data === ' ' && row[end]?.reverse === false;
                 }));
             const appliesBeforeSettings = applyRequests(), committedDisplayMode = fs.statSync(displayPath).mode;
             const assertRefreshReadOnly = () => {

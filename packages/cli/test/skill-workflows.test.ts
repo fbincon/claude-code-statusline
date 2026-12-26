@@ -86,6 +86,19 @@ test('guided apply changes the user default and shared host fields while retaini
     assert.equal(profiles.readTarget({ kind: 'project', path: unbound }).display.use_colors, false);
 });
 
+test('guided selection keeps disabled column members in their explicit rows', t => {
+    const display = defaultDisplay();
+    const ids = display.instances.map(node => node.id);
+    display.layout = { mode: 'explicit', rows: [ids.slice(0, 5), ids.slice(5)], alignments: [
+        { id: 'summary', columns: [[{ kind: 'instance', id: 'current-dir' }, { kind: 'instance', id: 'tokens' }]] },
+    ] };
+    const f = fixture(t, display);
+    configCommand(applyArguments(display, { scope: 'main', id: 'current-dir' }), f.service);
+    const saved = f.service.read().display;
+    assert.deepEqual(saved.layout, display.layout);
+    assert.equal(saved.instances.find(item => item.id === 'current-dir')!.enabled, false);
+});
+
 test('incompatible type selection retains grouped and aligned configuration bytes, modes and backups', t => {
     for (const kind of ['main-group', 'subagent-group', 'alignment'] as const) {
         const display = defaultDisplay();
@@ -102,7 +115,10 @@ test('incompatible type selection retains grouped and aligned configuration byte
             omitted = { scope: 'main', id: 'current-dir' }; expected = 'alignment.references';
         }
         const f = fixture(t, display), before = files(f.configDir), beforeBackups = backups(f.configDir);
-        assert.throws(() => configCommand(applyArguments(display, omitted), f.service), (error: unknown) => {
+        const args = applyArguments(display, omitted);
+        // Put both column members on the second row. Disabling one no longer moves it there.
+        if (kind === 'alignment') args.splice(args.indexOf('--subagent-items'), 0, omitted.id);
+        assert.throws(() => configCommand(args, f.service), (error: unknown) => {
             assert.ok(error instanceof ConfigError); assert.equal(error.key, expected); assert.equal(error.code, 'invalid_configuration');
             if (kind === 'alignment') assert.deepEqual(error.params, { ids: 'summary' });
             return true;

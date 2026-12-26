@@ -1,6 +1,7 @@
 /** Pure grouping rules shared by configuration services and both editors. */
 import type { DisplayDraft, GroupDraft, InstanceDraft, LayoutDraft, Scope } from '../contracts/ui.js';
 import { requireAlignments } from './alignments.js';
+import { layoutAfterReorder } from './layout-rows.js';
 
 const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const id = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/.test(v);
@@ -96,12 +97,7 @@ export function editGroup(original: DisplayDraft, scope: Scope, edit: GroupEdit,
       const left = target.instances.filter(n => !group!.member_ids.includes(n.id));
       left.splice(left.findIndex(n => n.id === anchor) + Number(edit.after !== undefined), 0, ...moved);
       target.instances = left;
-      if (scope === 'main' && display.layout.mode === 'explicit') {
-        display.layout.rows = display.layout.rows.map(row => row.filter(id => !group!.member_ids.includes(id))).filter(row => row.length);
-        const row = display.layout.rows.find(row => row.includes(anchor))!;
-        row.splice(row.indexOf(anchor) + Number(edit.after !== undefined), 0, ...group!.member_ids);
-        target.instances = display.layout.rows.flat().map(id => left.find(n => n.id === id)!);
-      }
+      if (scope === 'main') display.layout = layoutAfterReorder(display.layout, left, display.groups);
     } else invalid();
   }
   if (!validGroups(target.groups, target.instances, scope === 'main' ? display.layout : undefined)) invalid();

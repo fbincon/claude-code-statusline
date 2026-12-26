@@ -76,7 +76,7 @@ export function frame(state: State, columns: number, rows: number, readingTask =
         const drawRow = (row: typeof view.body[number], index: number) => {
             const spans = row.kind === 'group' ? [heading(row.text)] : row.kind === 'columns' ? [paint(row.text, true)]
                 : paintLine(row, view.innerWidth, row.selected);
-            canvas.content(panel, index, spans, row.selected);
+            canvas.content(panel, index, spans, row.selected && !row.caret);
         };
         view.body.forEach((row, index) => drawRow(row, view.toolbar.length + index));
         view.bottom.forEach((row, index) => drawRow(row, view.bottomOffset + index));

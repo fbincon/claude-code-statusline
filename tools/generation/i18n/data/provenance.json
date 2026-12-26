@@ -114659,6 +114659,963 @@
       },
       "review": "Aligned the four task shortcuts with each regional Chinese footer so a 32-column key list can show the full action and effective key together.",
       "validated_inputs_sha256": "1c407ed6534549633ca8553be32bca2793e460546d07a3a31307f874f0bb6562"
+    },
+    "e6c9f20864d7bc4f5cda987d388708bce56e93e76a50f61c214a4ee0debd668b": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "de": {
+          "guidance.main_context_basis": {
+            "source": "b4167811a7b5be67f7d815886c57d6c9075df841f4cc18eee8bf97bef9ee5d12",
+            "translation": "dfd254c04da9a08b31086c0796e5ad3bde64807207c1f13b00eb299ba8fac4f2"
+          },
+          "guidance.requirements.gateway_284": {
+            "source": "b80aaed144e7f9acc746cf7e4f20150b08ebbf3144eadf5f5c400bf5019690d5",
+            "translation": "0c6ec357be7e7c9a80af66f8e898c43226f114a5b011196169c92baf6b884519"
+          },
+          "items.main.cache-misses.description": {
+            "source": "7f00cbb9316e66b09a3235fd3b1e64696b5d614d3e063ca274d1ed7463041f4b",
+            "translation": "b00970216e5545b18f384de0f6b1b00805be293bfa72840af26dadcbd66f85a9"
+          },
+          "items.main.context-remaining.description": {
+            "source": "7b1269116687a118588b010d8a039365b290f2ef8d1342daa5e48f9419f1b91e",
+            "translation": "c135e219f80c577ede6e812d2adeae4404bd4ed562d00c8f5f0ca907c799e971"
+          },
+          "items.main.context-tokens.description": {
+            "source": "4c3e01f0082816b0f8cda90846066aae54f0f51b22d5e277b7ab738e2086e8b8",
+            "translation": "bc98838cc692bd61bfcef81d129dd7cb48d5b1f9c2f5e3b7a9ffcb5ec50a2e86"
+          },
+          "items.main.context-used.description": {
+            "source": "6090e862d2be19f5f929f407f0ed368bb6f06a82b2b7b9cfbafda06fd9b848f0",
+            "translation": "138e832688fd4c742811d06c2c350420a9909aa069ed6090bd5ea70ba2a26c8b"
+          },
+          "items.main.context-window-size.description": {
+            "source": "4e732bbcc02cda414c5e1ae878f069c2a7964a5bf0adc89973f98c731e2e2ab4",
+            "translation": "5ccab412977112a1d3e5e34e5b19e0bc4e259e0a6db0e9fe39f42d79ede2c3cf"
+          },
+          "items.main.cost.description": {
+            "source": "76ca9752379da8f0b89fce684529c6d652d59fdf0729e2615ab05314dcb964ff",
+            "translation": "81a6af10787b9ed519cebac1aa9ab6a22b3f2e1c43ced7c3848063bb2699d4c3"
+          },
+          "items.main.effort.description": {
+            "source": "9ed67ccf95e64c26a8756a463dd44d61e49bc308e1f2be2f303e6a8adb197183",
+            "translation": "5127f49de5c388cee554a24dd531b3c92c94b83a923cf6c583c4ceee8bef8e09"
+          },
+          "items.main.five-hour-limit.description": {
+            "source": "e1002d6437c1fe0812884f433774c22c8fd0b1643b60e782fd023c69b60e2387",
+            "translation": "f39f7a2be58011b406e58fd2aab3d1215bc044e3540ac6fe6ba01066ff190266"
+          },
+          "items.main.model-with-effort.description": {
+            "source": "2c9d263b6cc98e3826464885cf174ad767e26292be522e90c6b8ea31ac3d5332",
+            "translation": "1783f89bbe99c7f7f178e6673334d02c3f8475d7b4014817d085dbdc0bd82600"
+          },
+          "items.main.prompt-cache.description": {
+            "source": "6c8e24804af4f6905f11aa8b6031e72e8212ddd206c5a27c7675c50b4fe471ba",
+            "translation": "41269e2e643b70ac05aa1163340ecfd01411858ab68de2903fcae8475df191e6"
+          },
+          "items.main.session-cost-rate.description": {
+            "source": "c48080b08cfd5aaa11e238b33dab321a30d7cf0983e93ec5d9bd9ce1f31900eb",
+            "translation": "8d2c2ae11c0d0e2f665486d583121f68d9800aaef699134a91a32717b5f2218f"
+          },
+          "items.main.session-cost.description": {
+            "source": "d78068fdaa9b84297800ac1ff2ecc847363ee7f3e164c3e49456c98a35c513cb",
+            "translation": "0fa7496d100e7d77729a194c030fd4b5d330e938a15081fa307d672888e61373"
+          },
+          "items.main.spend-amount.description": {
+            "source": "ee3e0691a56d6dbb26d248e19b26d92b12c3cc9f5bc5885419045ea8f47db16f",
+            "translation": "d1c52acadb535072f1eb69f0fab7ff602a8911ee6e92df4f71d21a8e193cc146"
+          },
+          "items.main.spend-limit.description": {
+            "source": "0584986eeb2fd8df8c09c99398d43265bf0da9267f7a2671720548cd37b76b10",
+            "translation": "dec01243067cfa978a5d1f22160ae5dfab880bf1d11de052a3769a23d39595ed"
+          },
+          "items.main.spend-period.description": {
+            "source": "88fe8a2f3d4a59b3ef20cf64874c494091856ce9ece4f9be61e2153c32d7bbad",
+            "translation": "d2437d4af0735063e521bb1bd413823fe27068ad4354282089b731d6a78b8bfc"
+          },
+          "items.main.tokens.description": {
+            "source": "2b69286b05847e739e0f47b60e6f70cae50b0969099fd997212c9fefd3ac1207",
+            "translation": "4b5cdc71a74c3b64757c69e6d09e3275926e1789e52c2367ba860323e75f3044"
+          },
+          "items.main.weekly-limit.description": {
+            "source": "0ef0d8684d6105e251ddd58a49710f2d467b6386147fe803204655fb1a8874fa",
+            "translation": "ecea3d3cd3ca64579c4674385c6ba5fe360dfaf347ab538fd0fbe1792188d141"
+          }
+        },
+        "en": {
+          "guidance.main_context_basis": {
+            "source": "b4167811a7b5be67f7d815886c57d6c9075df841f4cc18eee8bf97bef9ee5d12",
+            "translation": "8d7ffa8e4805bc0da20c8d9199d18f37dbd19fa27ad3b9f209db71dd42fe4958"
+          },
+          "guidance.requirements.gateway_284": {
+            "source": "b80aaed144e7f9acc746cf7e4f20150b08ebbf3144eadf5f5c400bf5019690d5",
+            "translation": "c2aceeaeb31002d83a66c5eb23375b33159d7edb1b4d21bc8436e6d7bac98582"
+          },
+          "items.main.cache-misses.description": {
+            "source": "7f00cbb9316e66b09a3235fd3b1e64696b5d614d3e063ca274d1ed7463041f4b",
+            "translation": "600f66b8a94e2851fafe604da2353e25047843c7d227c73a4ede6c679bb215df"
+          },
+          "items.main.context-remaining.description": {
+            "source": "7b1269116687a118588b010d8a039365b290f2ef8d1342daa5e48f9419f1b91e",
+            "translation": "7038b13cfc052bce9ba0b3723b597da10b2abb8fe194bf9365173930833f6448"
+          },
+          "items.main.context-tokens.description": {
+            "source": "4c3e01f0082816b0f8cda90846066aae54f0f51b22d5e277b7ab738e2086e8b8",
+            "translation": "b36a8638bf3f4a38bf3d2839c6eb7fcf462246c98ace2f7dcb04dc278e28a8d4"
+          },
+          "items.main.context-used.description": {
+            "source": "6090e862d2be19f5f929f407f0ed368bb6f06a82b2b7b9cfbafda06fd9b848f0",
+            "translation": "b01f7910905be74698a83d01f4940a0faeffce6e229033f69f80cd5f054a5a78"
+          },
+          "items.main.context-window-size.description": {
+            "source": "4e732bbcc02cda414c5e1ae878f069c2a7964a5bf0adc89973f98c731e2e2ab4",
+            "translation": "78821e645a1a5a35745a8ddd893078979929132b995848260328fdc77632487a"
+          },
+          "items.main.cost.description": {
+            "source": "76ca9752379da8f0b89fce684529c6d652d59fdf0729e2615ab05314dcb964ff",
+            "translation": "d4482bf79756b52e312213d160b427330c1161cc29cfe001530f2fe0001bc8be"
+          },
+          "items.main.effort.description": {
+            "source": "9ed67ccf95e64c26a8756a463dd44d61e49bc308e1f2be2f303e6a8adb197183",
+            "translation": "181c1a4efd11650854460969ee85b06a17c249040819e5f4c0a769322ffa01a9"
+          },
+          "items.main.five-hour-limit.description": {
+            "source": "e1002d6437c1fe0812884f433774c22c8fd0b1643b60e782fd023c69b60e2387",
+            "translation": "d1d73854dd132b0597ebafa07986467fcd6c3e53d216a07b83c4a1601def94b1"
+          },
+          "items.main.model-with-effort.description": {
+            "source": "2c9d263b6cc98e3826464885cf174ad767e26292be522e90c6b8ea31ac3d5332",
+            "translation": "532178f5dd18b2998c6c297c8819dac0ba12b731da3238e2c1c72dde7883ae9f"
+          },
+          "items.main.prompt-cache.description": {
+            "source": "6c8e24804af4f6905f11aa8b6031e72e8212ddd206c5a27c7675c50b4fe471ba",
+            "translation": "7caa8302343e87b775b191d6ca5cbeeda66fc40132cc8c597ca460a5aaead311"
+          },
+          "items.main.session-cost-rate.description": {
+            "source": "c48080b08cfd5aaa11e238b33dab321a30d7cf0983e93ec5d9bd9ce1f31900eb",
+            "translation": "b3dd98cd31a59fba38965b5255728f477efc37fb11e1d57e296eb602419839b2"
+          },
+          "items.main.session-cost.description": {
+            "source": "d78068fdaa9b84297800ac1ff2ecc847363ee7f3e164c3e49456c98a35c513cb",
+            "translation": "7fd0fec43732af8efadb55acdde1d871f2056ae13902350a9280cf10d8bd9a61"
+          },
+          "items.main.spend-amount.description": {
+            "source": "ee3e0691a56d6dbb26d248e19b26d92b12c3cc9f5bc5885419045ea8f47db16f",
+            "translation": "90836487dc55e0d6853d7e02421dd16be9e3a36255ef68c969dcbf9fa1380db2"
+          },
+          "items.main.spend-limit.description": {
+            "source": "0584986eeb2fd8df8c09c99398d43265bf0da9267f7a2671720548cd37b76b10",
+            "translation": "8e3875bbb7ab1e5c80c13fa9830ce0921fbe018a1a524fd5d4499985be8a365f"
+          },
+          "items.main.spend-period.description": {
+            "source": "88fe8a2f3d4a59b3ef20cf64874c494091856ce9ece4f9be61e2153c32d7bbad",
+            "translation": "9ad73bcd6c3dad4fa670ab6fa1cf98685c7a620aef5a7655c1e965913a9e7965"
+          },
+          "items.main.tokens.description": {
+            "source": "2b69286b05847e739e0f47b60e6f70cae50b0969099fd997212c9fefd3ac1207",
+            "translation": "73a4e278a8361d365ff95ea3b59937d1425d2d606a07cf05c8b7c72abfae8a8a"
+          },
+          "items.main.weekly-limit.description": {
+            "source": "0ef0d8684d6105e251ddd58a49710f2d467b6386147fe803204655fb1a8874fa",
+            "translation": "54383c0ab8810d4e9c4eb3b152f3f3dd46c57a14cd7213594f0105b5423ee51c"
+          }
+        },
+        "es": {
+          "guidance.main_context_basis": {
+            "source": "b4167811a7b5be67f7d815886c57d6c9075df841f4cc18eee8bf97bef9ee5d12",
+            "translation": "d5c5605c3defab96977ca3680011deb7449259d42bb0b0c089d43abb3b76613f"
+          },
+          "guidance.requirements.gateway_284": {
+            "source": "b80aaed144e7f9acc746cf7e4f20150b08ebbf3144eadf5f5c400bf5019690d5",
+            "translation": "f3db16edfc52b755983e4b5b93170c7597f976ecc52945a0d3be45f07281f06c"
+          },
+          "items.main.cache-misses.description": {
+            "source": "7f00cbb9316e66b09a3235fd3b1e64696b5d614d3e063ca274d1ed7463041f4b",
+            "translation": "355e2e0390e39a4ccb7f3f8e2754c278fa8a8354dfbe23df432a255dacb18c96"
+          },
+          "items.main.context-remaining.description": {
+            "source": "7b1269116687a118588b010d8a039365b290f2ef8d1342daa5e48f9419f1b91e",
+            "translation": "d1265198f5d479f8cfba94dd500578faa0d3ab8be65175eb1fc99afcbf43409f"
+          },
+          "items.main.context-tokens.description": {
+            "source": "4c3e01f0082816b0f8cda90846066aae54f0f51b22d5e277b7ab738e2086e8b8",
+            "translation": "81f702c2e3f393aac337a7c4eae74a512119baca54cf8145733389def7e5023d"
+          },
+          "items.main.context-used.description": {
+            "source": "6090e862d2be19f5f929f407f0ed368bb6f06a82b2b7b9cfbafda06fd9b848f0",
+            "translation": "c8e39f4216a205eb5da2e91dd4a9ae5cc876bbfbcd9be589b1f603a2b3d657a4"
+          },
+          "items.main.context-window-size.description": {
+            "source": "4e732bbcc02cda414c5e1ae878f069c2a7964a5bf0adc89973f98c731e2e2ab4",
+            "translation": "351c75e0208574ab2bf0d901052067648f2049e90377b2084a11d75b25b55506"
+          },
+          "items.main.cost.description": {
+            "source": "76ca9752379da8f0b89fce684529c6d652d59fdf0729e2615ab05314dcb964ff",
+            "translation": "e127879ab419d6ec1197ef99545fd67150ea433122442cc4e04ca8ec4a61308d"
+          },
+          "items.main.effort.description": {
+            "source": "9ed67ccf95e64c26a8756a463dd44d61e49bc308e1f2be2f303e6a8adb197183",
+            "translation": "d7695b1379a6b03a34502a6c71c391a6224948a5c8997bc1b11d42b5f2e8f576"
+          },
+          "items.main.five-hour-limit.description": {
+            "source": "e1002d6437c1fe0812884f433774c22c8fd0b1643b60e782fd023c69b60e2387",
+            "translation": "b9ed7ec9742a65c8db8786bc9fc83d3a8e8706e9ed46400e76d87075a3e9636a"
+          },
+          "items.main.model-with-effort.description": {
+            "source": "2c9d263b6cc98e3826464885cf174ad767e26292be522e90c6b8ea31ac3d5332",
+            "translation": "ff9ba5c8f831a5e901c91b676f20dd70137b19fbb1e61728d96fabab5ffbe5af"
+          },
+          "items.main.prompt-cache.description": {
+            "source": "6c8e24804af4f6905f11aa8b6031e72e8212ddd206c5a27c7675c50b4fe471ba",
+            "translation": "f115c1b69604604f4d2c2a3f6fb947b59f26d3a1276f487e58d6d2c1339e4c92"
+          },
+          "items.main.session-cost-rate.description": {
+            "source": "c48080b08cfd5aaa11e238b33dab321a30d7cf0983e93ec5d9bd9ce1f31900eb",
+            "translation": "602fa5b2b8e4941ad79ef68a5ba987c127c546f97026333528037e4f85c7c363"
+          },
+          "items.main.session-cost.description": {
+            "source": "d78068fdaa9b84297800ac1ff2ecc847363ee7f3e164c3e49456c98a35c513cb",
+            "translation": "5ce6575079a84dd8d31af86a744be0231736209e0e1493b3a454c6dbcb35ff36"
+          },
+          "items.main.spend-amount.description": {
+            "source": "ee3e0691a56d6dbb26d248e19b26d92b12c3cc9f5bc5885419045ea8f47db16f",
+            "translation": "b2f061772a9908114935f88740accb326d5b7aafddff0a00f0307a8b5679719b"
+          },
+          "items.main.spend-limit.description": {
+            "source": "0584986eeb2fd8df8c09c99398d43265bf0da9267f7a2671720548cd37b76b10",
+            "translation": "5788f7dcf37f4466a4fd9eab23a82bcc4d6276d237f5b7e328b9ec4f5039a0ee"
+          },
+          "items.main.spend-period.description": {
+            "source": "88fe8a2f3d4a59b3ef20cf64874c494091856ce9ece4f9be61e2153c32d7bbad",
+            "translation": "48c9e2c771954ba3d5047434526483396b9533762fc94d5f7190abb030b69fc5"
+          },
+          "items.main.tokens.description": {
+            "source": "2b69286b05847e739e0f47b60e6f70cae50b0969099fd997212c9fefd3ac1207",
+            "translation": "bc2f1b2acbd0084d424cf39cdd0f05a6725cea1e189afba2c963b800afcf284b"
+          },
+          "items.main.weekly-limit.description": {
+            "source": "0ef0d8684d6105e251ddd58a49710f2d467b6386147fe803204655fb1a8874fa",
+            "translation": "5f9e76aa47249e84a65c2b63dda0d24cc36f7cc6d76f7bcbb827f9767ca0d9c7"
+          }
+        },
+        "fr": {
+          "guidance.main_context_basis": {
+            "source": "b4167811a7b5be67f7d815886c57d6c9075df841f4cc18eee8bf97bef9ee5d12",
+            "translation": "c7f9b526942f69a2fabeaaead2e6ed6dd9031690398e86a3e76aaedcd36b6801"
+          },
+          "guidance.requirements.gateway_284": {
+            "source": "b80aaed144e7f9acc746cf7e4f20150b08ebbf3144eadf5f5c400bf5019690d5",
+            "translation": "6db93786ebdc57fed8a99123d4a7abfee0054fa677f99bf1aead045b12f57f27"
+          },
+          "items.main.cache-misses.description": {
+            "source": "7f00cbb9316e66b09a3235fd3b1e64696b5d614d3e063ca274d1ed7463041f4b",
+            "translation": "ce226198c3323d26fbba1f30c2445f4a7bba034265b9c93357c73a46c22dffe0"
+          },
+          "items.main.context-remaining.description": {
+            "source": "7b1269116687a118588b010d8a039365b290f2ef8d1342daa5e48f9419f1b91e",
+            "translation": "c77e846aeb11a4097b00f7d18796b5b06a73fc72d3339584cfea5d5c06dafebc"
+          },
+          "items.main.context-tokens.description": {
+            "source": "4c3e01f0082816b0f8cda90846066aae54f0f51b22d5e277b7ab738e2086e8b8",
+            "translation": "8820f635c0fd736bf8cfb33c99344ad0405f1d78d50d4f7c789eb4e7b1f57930"
+          },
+          "items.main.context-used.description": {
+            "source": "6090e862d2be19f5f929f407f0ed368bb6f06a82b2b7b9cfbafda06fd9b848f0",
+            "translation": "935a3fa1ce26f9c1c41d2833ef409f2c1d79f9d1e830c747b5b37e5a9254e8d5"
+          },
+          "items.main.context-window-size.description": {
+            "source": "4e732bbcc02cda414c5e1ae878f069c2a7964a5bf0adc89973f98c731e2e2ab4",
+            "translation": "29c32fc60d41062da6e7d61faacf437e15e162d39ccf4af1bae90150667075a1"
+          },
+          "items.main.cost.description": {
+            "source": "76ca9752379da8f0b89fce684529c6d652d59fdf0729e2615ab05314dcb964ff",
+            "translation": "22961c8895bd19a6b04f65908397bb6027e5c812dcbb52c962750f6d8abf1d12"
+          },
+          "items.main.effort.description": {
+            "source": "9ed67ccf95e64c26a8756a463dd44d61e49bc308e1f2be2f303e6a8adb197183",
+            "translation": "410012b92469696343a2af5fb924bf7616478f1fa02988b1999fe3b6ab400415"
+          },
+          "items.main.five-hour-limit.description": {
+            "source": "e1002d6437c1fe0812884f433774c22c8fd0b1643b60e782fd023c69b60e2387",
+            "translation": "c1993fc9afc665a3ac48eb57e5067b6afa58d77413c221a8eb70fe4338741f91"
+          },
+          "items.main.model-with-effort.description": {
+            "source": "2c9d263b6cc98e3826464885cf174ad767e26292be522e90c6b8ea31ac3d5332",
+            "translation": "d3c896fc1b13e68071d8e0faab0faf041f3a2d7b3fa9556017a5402936711c5e"
+          },
+          "items.main.prompt-cache.description": {
+            "source": "6c8e24804af4f6905f11aa8b6031e72e8212ddd206c5a27c7675c50b4fe471ba",
+            "translation": "2300ef7d2f6cc4b2bb4e2191cc528418893811eda58fc1881cfba14a87c9611f"
+          },
+          "items.main.session-cost-rate.description": {
+            "source": "c48080b08cfd5aaa11e238b33dab321a30d7cf0983e93ec5d9bd9ce1f31900eb",
+            "translation": "431d116cc78fde49cd088aaed92dea188f6e5a34ceb14aab1e08d34d5a529550"
+          },
+          "items.main.session-cost.description": {
+            "source": "d78068fdaa9b84297800ac1ff2ecc847363ee7f3e164c3e49456c98a35c513cb",
+            "translation": "9b2c9c42e9e24151ec90cccc0abf4d2873b9e84f80358094bf6c41441d40b24d"
+          },
+          "items.main.spend-amount.description": {
+            "source": "ee3e0691a56d6dbb26d248e19b26d92b12c3cc9f5bc5885419045ea8f47db16f",
+            "translation": "a5414626dd977209037325610f07a060c476ad9b8ae65d2850b95bd66dd25560"
+          },
+          "items.main.spend-limit.description": {
+            "source": "0584986eeb2fd8df8c09c99398d43265bf0da9267f7a2671720548cd37b76b10",
+            "translation": "c94858ea1570be18c0f58a073c2f4917ded3cb0536126a81ff62df9bd7550fd9"
+          },
+          "items.main.spend-period.description": {
+            "source": "88fe8a2f3d4a59b3ef20cf64874c494091856ce9ece4f9be61e2153c32d7bbad",
+            "translation": "39a90653098a56b02ec76dc2d244e8c796d384805988b8dd42139421959a22cc"
+          },
+          "items.main.tokens.description": {
+            "source": "2b69286b05847e739e0f47b60e6f70cae50b0969099fd997212c9fefd3ac1207",
+            "translation": "6f120c9654d57e289270b994347375e9a0984fea1eb39f7a5cd8eae7d90c6f10"
+          },
+          "items.main.weekly-limit.description": {
+            "source": "0ef0d8684d6105e251ddd58a49710f2d467b6386147fe803204655fb1a8874fa",
+            "translation": "d95a3ed8683b174e2d3f7628c1ee214dc0f5c3c875ec619bfd3486aba1f8c8b0"
+          }
+        },
+        "id": {
+          "guidance.main_context_basis": {
+            "source": "b4167811a7b5be67f7d815886c57d6c9075df841f4cc18eee8bf97bef9ee5d12",
+            "translation": "840196ca685cb4fe39cf49d59a9924fff361ca4964204d583907b52fe1aa94c9"
+          },
+          "guidance.requirements.gateway_284": {
+            "source": "b80aaed144e7f9acc746cf7e4f20150b08ebbf3144eadf5f5c400bf5019690d5",
+            "translation": "7253eba61b8ebc3557f477e2bb013afb5601c41ee927a1b82fa2a02a4fd57b6a"
+          },
+          "items.main.cache-misses.description": {
+            "source": "7f00cbb9316e66b09a3235fd3b1e64696b5d614d3e063ca274d1ed7463041f4b",
+            "translation": "6c7a44c2e3e8b7ea28e50e0a2fd64d5d9a8178f00626088a7373be2f24f67eba"
+          },
+          "items.main.context-remaining.description": {
+            "source": "7b1269116687a118588b010d8a039365b290f2ef8d1342daa5e48f9419f1b91e",
+            "translation": "384f5feb3c5cde7a4909a6b0b33a9548a4dd3b0ad19f7fa357dcc71b7eb98749"
+          },
+          "items.main.context-tokens.description": {
+            "source": "4c3e01f0082816b0f8cda90846066aae54f0f51b22d5e277b7ab738e2086e8b8",
+            "translation": "1b67135694fe07a1e4b5c3feb23967f97062248e15c3e111a4446db098795ed9"
+          },
+          "items.main.context-used.description": {
+            "source": "6090e862d2be19f5f929f407f0ed368bb6f06a82b2b7b9cfbafda06fd9b848f0",
+            "translation": "63a01b7801e49e498125ca7d303f03158eabf978c79a132d0ae4bc11c4208118"
+          },
+          "items.main.context-window-size.description": {
+            "source": "4e732bbcc02cda414c5e1ae878f069c2a7964a5bf0adc89973f98c731e2e2ab4",
+            "translation": "3805cf994aa6cba1e1c50db41c106ed083cf4204875690bfe198d3c76e11d2cc"
+          },
+          "items.main.cost.description": {
+            "source": "76ca9752379da8f0b89fce684529c6d652d59fdf0729e2615ab05314dcb964ff",
+            "translation": "2608a59df26fbfac64dffdf8a0bb1ebff842ee8608b4e5edfd9e2c479bbf81fd"
+          },
+          "items.main.effort.description": {
+            "source": "9ed67ccf95e64c26a8756a463dd44d61e49bc308e1f2be2f303e6a8adb197183",
+            "translation": "6e2f2670ad2ee2738e0b23a9f8e138d8322b4c3faa525292d930036478285664"
+          },
+          "items.main.five-hour-limit.description": {
+            "source": "e1002d6437c1fe0812884f433774c22c8fd0b1643b60e782fd023c69b60e2387",
+            "translation": "536aecabb861b583527df70d5ed6c34d80ced51e6e9f3ac7e56a014e0cdac2d1"
+          },
+          "items.main.model-with-effort.description": {
+            "source": "2c9d263b6cc98e3826464885cf174ad767e26292be522e90c6b8ea31ac3d5332",
+            "translation": "1078e7b8f05fd7ec24b43d212994a4c083d8337d5faf581f1458dfcc1c51d079"
+          },
+          "items.main.prompt-cache.description": {
+            "source": "6c8e24804af4f6905f11aa8b6031e72e8212ddd206c5a27c7675c50b4fe471ba",
+            "translation": "09d8cc9a551cd3a76fd3dc6d0e63e7ffcb656310fb6c1319e80ca1ddce64bb66"
+          },
+          "items.main.session-cost-rate.description": {
+            "source": "c48080b08cfd5aaa11e238b33dab321a30d7cf0983e93ec5d9bd9ce1f31900eb",
+            "translation": "f8a562383758bf884640360d0906f42924e797cb7238bda4be26a06d858a527b"
+          },
+          "items.main.session-cost.description": {
+            "source": "d78068fdaa9b84297800ac1ff2ecc847363ee7f3e164c3e49456c98a35c513cb",
+            "translation": "a8e9ca899c4f99bf44286f7cfa3e440d1c7f8fb60e36a1f502254c1d0abad69b"
+          },
+          "items.main.spend-amount.description": {
+            "source": "ee3e0691a56d6dbb26d248e19b26d92b12c3cc9f5bc5885419045ea8f47db16f",
+            "translation": "33713596e48958d54339c17e08ba8db06d49336a8770e3ced80650d98dd6632c"
+          },
+          "items.main.spend-limit.description": {
+            "source": "0584986eeb2fd8df8c09c99398d43265bf0da9267f7a2671720548cd37b76b10",
+            "translation": "44bf2e4f0df2223e3361cb547beb7277bfe2bed1f556b1ec5733dfd5b229acee"
+          },
+          "items.main.spend-period.description": {
+            "source": "88fe8a2f3d4a59b3ef20cf64874c494091856ce9ece4f9be61e2153c32d7bbad",
+            "translation": "dfa6c9a24e57d6aade688d7656d6543164875ec2910085fd03195ae1bef1634a"
+          },
+          "items.main.tokens.description": {
+            "source": "2b69286b05847e739e0f47b60e6f70cae50b0969099fd997212c9fefd3ac1207",
+            "translation": "df46220eafccf9aeaf6a3fe3e71e5454d62bae29a8fd6f6299f15260e33dffa1"
+          },
+          "items.main.weekly-limit.description": {
+            "source": "0ef0d8684d6105e251ddd58a49710f2d467b6386147fe803204655fb1a8874fa",
+            "translation": "0ad8d951fefa0fea9a6eb18cbd73be9e521025422844b8378ae99157c3964fe7"
+          }
+        },
+        "ja": {
+          "guidance.main_context_basis": {
+            "source": "b4167811a7b5be67f7d815886c57d6c9075df841f4cc18eee8bf97bef9ee5d12",
+            "translation": "74489fa73221c9a3a3edc22291199212fbd0e004852f494a85242829b57e34db"
+          },
+          "guidance.requirements.gateway_284": {
+            "source": "b80aaed144e7f9acc746cf7e4f20150b08ebbf3144eadf5f5c400bf5019690d5",
+            "translation": "e589f312ae25b04de881a4cf6f69fd1f36b64b8cf10c3bac9b271330c79b16a6"
+          },
+          "items.main.cache-misses.description": {
+            "source": "7f00cbb9316e66b09a3235fd3b1e64696b5d614d3e063ca274d1ed7463041f4b",
+            "translation": "5faa5a847f3f0ef08d6c10cf0e2a0a465e086b6031d491c75483bb1ba6a6f411"
+          },
+          "items.main.context-remaining.description": {
+            "source": "7b1269116687a118588b010d8a039365b290f2ef8d1342daa5e48f9419f1b91e",
+            "translation": "60a556f8a38b9e49cac94aae13603bd8dc03600ae954e26faeb7eefe0c46df5d"
+          },
+          "items.main.context-tokens.description": {
+            "source": "4c3e01f0082816b0f8cda90846066aae54f0f51b22d5e277b7ab738e2086e8b8",
+            "translation": "858a39bc664c6770b7f7af1a9f33939ad417a54a0e9b04afed0d754721e565c1"
+          },
+          "items.main.context-used.description": {
+            "source": "6090e862d2be19f5f929f407f0ed368bb6f06a82b2b7b9cfbafda06fd9b848f0",
+            "translation": "7864be19abaae5b156e9e73e6f8a372e6a2e0162fbcbd85931b66a1a0620fd8d"
+          },
+          "items.main.context-window-size.description": {
+            "source": "4e732bbcc02cda414c5e1ae878f069c2a7964a5bf0adc89973f98c731e2e2ab4",
+            "translation": "f74c0b228ca6793f888bc035385ff77b2e7f14fe593383f1e3baa4a1e37058c8"
+          },
+          "items.main.cost.description": {
+            "source": "76ca9752379da8f0b89fce684529c6d652d59fdf0729e2615ab05314dcb964ff",
+            "translation": "3ed71c23e9f49bf6738d4a7bb0c775a665818e33a297af362e83a93fdf462d1e"
+          },
+          "items.main.effort.description": {
+            "source": "9ed67ccf95e64c26a8756a463dd44d61e49bc308e1f2be2f303e6a8adb197183",
+            "translation": "8bf03f951b9c3b9278201e85b77985dedd6b37b2a062e25928fe3af3194ff4bc"
+          },
+          "items.main.five-hour-limit.description": {
+            "source": "e1002d6437c1fe0812884f433774c22c8fd0b1643b60e782fd023c69b60e2387",
+            "translation": "c6029869e3fa0fe80bed831b65e17cc201333ed5c3504a72030e02ad9f8f01e4"
+          },
+          "items.main.model-with-effort.description": {
+            "source": "2c9d263b6cc98e3826464885cf174ad767e26292be522e90c6b8ea31ac3d5332",
+            "translation": "0bd02522af358dec2d85b17808f4a494f7ee0f0a5ec3c65c76374816f82afb8d"
+          },
+          "items.main.prompt-cache.description": {
+            "source": "6c8e24804af4f6905f11aa8b6031e72e8212ddd206c5a27c7675c50b4fe471ba",
+            "translation": "fd55f3fa037d9d8501c52928170a2d1739150f78a88c4e88bf4785b0a0388e4a"
+          },
+          "items.main.session-cost-rate.description": {
+            "source": "c48080b08cfd5aaa11e238b33dab321a30d7cf0983e93ec5d9bd9ce1f31900eb",
+            "translation": "ba793d47b492fbc7b01b6c4bb5f99fc027e93b88e182a448342b3996f0168de4"
+          },
+          "items.main.session-cost.description": {
+            "source": "d78068fdaa9b84297800ac1ff2ecc847363ee7f3e164c3e49456c98a35c513cb",
+            "translation": "8342822ee9bfdc8abef221155757079c86281ea2413091fc44df0b3d1947a22f"
+          },
+          "items.main.spend-amount.description": {
+            "source": "ee3e0691a56d6dbb26d248e19b26d92b12c3cc9f5bc5885419045ea8f47db16f",
+            "translation": "2e269f7c75bc315d6871352f02aac4a2627d80ec11b4361c91aea7cfa6c5c12b"
+          },
+          "items.main.spend-limit.description": {
+            "source": "0584986eeb2fd8df8c09c99398d43265bf0da9267f7a2671720548cd37b76b10",
+            "translation": "818705f65abf0833a688fec89364dc9c5f8d67526b30b34e79f7dff30d482373"
+          },
+          "items.main.spend-period.description": {
+            "source": "88fe8a2f3d4a59b3ef20cf64874c494091856ce9ece4f9be61e2153c32d7bbad",
+            "translation": "f33992b4a5028131fc87e47743e322b3668d6729c88f945420a3e3cfffd69859"
+          },
+          "items.main.tokens.description": {
+            "source": "2b69286b05847e739e0f47b60e6f70cae50b0969099fd997212c9fefd3ac1207",
+            "translation": "93a6b4e750091f421b1f3a28387536885ae2320bfab37510050cc1a598b14d73"
+          },
+          "items.main.weekly-limit.description": {
+            "source": "0ef0d8684d6105e251ddd58a49710f2d467b6386147fe803204655fb1a8874fa",
+            "translation": "9e2da0b2bb4b997de21d0859e3f2aa725e318e02d15d5f1335afce39d1856da4"
+          }
+        },
+        "ko": {
+          "guidance.main_context_basis": {
+            "source": "b4167811a7b5be67f7d815886c57d6c9075df841f4cc18eee8bf97bef9ee5d12",
+            "translation": "a88bc9d50a0c62c1221667f56b1ce4f69fa50103ecd95bbd25298f69932de102"
+          },
+          "guidance.requirements.gateway_284": {
+            "source": "b80aaed144e7f9acc746cf7e4f20150b08ebbf3144eadf5f5c400bf5019690d5",
+            "translation": "bf88a197d3b26342ff4b3e04bd76e76d421fbac523f682be543e70da7edf05a0"
+          },
+          "items.main.cache-misses.description": {
+            "source": "7f00cbb9316e66b09a3235fd3b1e64696b5d614d3e063ca274d1ed7463041f4b",
+            "translation": "3490b15e89b47b4ddfdd3b66c0c70f60cff29fecc1dd230b8daac36219a6dc0b"
+          },
+          "items.main.context-remaining.description": {
+            "source": "7b1269116687a118588b010d8a039365b290f2ef8d1342daa5e48f9419f1b91e",
+            "translation": "ec778356ec7debabffe57e559926238b438eef3ff6e3ed72a8ddecd7f2482797"
+          },
+          "items.main.context-tokens.description": {
+            "source": "4c3e01f0082816b0f8cda90846066aae54f0f51b22d5e277b7ab738e2086e8b8",
+            "translation": "5541ace45a3fca31e97a2b1a8223c6f1b7747b3baa46fb07b1e0ff0540c4b9e7"
+          },
+          "items.main.context-used.description": {
+            "source": "6090e862d2be19f5f929f407f0ed368bb6f06a82b2b7b9cfbafda06fd9b848f0",
+            "translation": "654c822ca481827b4a4523d6f319fe3ebbc198eac9e9aaf9e5f26b8ac973e69d"
+          },
+          "items.main.context-window-size.description": {
+            "source": "4e732bbcc02cda414c5e1ae878f069c2a7964a5bf0adc89973f98c731e2e2ab4",
+            "translation": "716dec46783195362e861598864181a2470e2a46ac1b70475585d2339e8dc5c1"
+          },
+          "items.main.cost.description": {
+            "source": "76ca9752379da8f0b89fce684529c6d652d59fdf0729e2615ab05314dcb964ff",
+            "translation": "b95a506d678d72633711416fc7ff9184335965ddb17aba8ebcdc8b8e3f9f8e23"
+          },
+          "items.main.effort.description": {
+            "source": "9ed67ccf95e64c26a8756a463dd44d61e49bc308e1f2be2f303e6a8adb197183",
+            "translation": "2267fde097138f823c8bb8201af05fcd7595df0387d6b3b07397a1451784f899"
+          },
+          "items.main.five-hour-limit.description": {
+            "source": "e1002d6437c1fe0812884f433774c22c8fd0b1643b60e782fd023c69b60e2387",
+            "translation": "6269001b58f93b2d332c2242529652ad0557f8eadc733daa4162fbee372fb207"
+          },
+          "items.main.model-with-effort.description": {
+            "source": "2c9d263b6cc98e3826464885cf174ad767e26292be522e90c6b8ea31ac3d5332",
+            "translation": "b92e5ad5713224ce824f89c6d4a77e996a184cf75a11858001fc24c053e48893"
+          },
+          "items.main.prompt-cache.description": {
+            "source": "6c8e24804af4f6905f11aa8b6031e72e8212ddd206c5a27c7675c50b4fe471ba",
+            "translation": "762a4ffb1395ba1a8f73f6572e94c6e09dccee518279cb59469d74328e9399a1"
+          },
+          "items.main.session-cost-rate.description": {
+            "source": "c48080b08cfd5aaa11e238b33dab321a30d7cf0983e93ec5d9bd9ce1f31900eb",
+            "translation": "f98f844d532988184c5a8ff0acc0864e78b4658153b3ce863942b1ae60e24a7b"
+          },
+          "items.main.session-cost.description": {
+            "source": "d78068fdaa9b84297800ac1ff2ecc847363ee7f3e164c3e49456c98a35c513cb",
+            "translation": "d8072086f0a2173baa078da8c0f7842ae16c60ebffacbb2c273e176dd3c5870a"
+          },
+          "items.main.spend-amount.description": {
+            "source": "ee3e0691a56d6dbb26d248e19b26d92b12c3cc9f5bc5885419045ea8f47db16f",
+            "translation": "3c392247664a1f7f9ae95c71499a37bba9065e71e9e14a3e90d4cbfb3ff81428"
+          },
+          "items.main.spend-limit.description": {
+            "source": "0584986eeb2fd8df8c09c99398d43265bf0da9267f7a2671720548cd37b76b10",
+            "translation": "a04023ff2337589f6ed04dc392e7c2871e5d956deb4d6cf5e812f77ca1e93e28"
+          },
+          "items.main.spend-period.description": {
+            "source": "88fe8a2f3d4a59b3ef20cf64874c494091856ce9ece4f9be61e2153c32d7bbad",
+            "translation": "09e0c88eafa3fc64af5b53e433f9e34c1acfde51622cc1ffce28c41009717ecf"
+          },
+          "items.main.tokens.description": {
+            "source": "2b69286b05847e739e0f47b60e6f70cae50b0969099fd997212c9fefd3ac1207",
+            "translation": "c2a8e0309245e8b2df3c2da1b1fee4a7abbd5d65798869de4155e4d0b5a8c1aa"
+          },
+          "items.main.weekly-limit.description": {
+            "source": "0ef0d8684d6105e251ddd58a49710f2d467b6386147fe803204655fb1a8874fa",
+            "translation": "cc428ff3f8c4a5d8d7112f22e6f97044e2d5868683dd75756fb958e46634a1d5"
+          }
+        },
+        "pt-BR": {
+          "guidance.main_context_basis": {
+            "source": "b4167811a7b5be67f7d815886c57d6c9075df841f4cc18eee8bf97bef9ee5d12",
+            "translation": "4a33906cc67d92cada0a40e012cd9aee0a4cb768e975920aa5db2c6d96f87147"
+          },
+          "guidance.requirements.gateway_284": {
+            "source": "b80aaed144e7f9acc746cf7e4f20150b08ebbf3144eadf5f5c400bf5019690d5",
+            "translation": "2080f0adf200c7aaff1ce2d692b4f7e796b85deac9ffb2dedad68f0ac5a15670"
+          },
+          "items.main.cache-misses.description": {
+            "source": "7f00cbb9316e66b09a3235fd3b1e64696b5d614d3e063ca274d1ed7463041f4b",
+            "translation": "f2ad6e8d89a43ce6a56709bd136341a4916be321165cb9333b84de2f32a2e524"
+          },
+          "items.main.context-remaining.description": {
+            "source": "7b1269116687a118588b010d8a039365b290f2ef8d1342daa5e48f9419f1b91e",
+            "translation": "ce98317df5e2c54ead64f8f160105aeda9cb1e818e30481a1ebd152f78126582"
+          },
+          "items.main.context-tokens.description": {
+            "source": "4c3e01f0082816b0f8cda90846066aae54f0f51b22d5e277b7ab738e2086e8b8",
+            "translation": "2988b8481957fb6fd3702d50839cba9dcda4900bc143ae9c8165b27ae130ca8c"
+          },
+          "items.main.context-used.description": {
+            "source": "6090e862d2be19f5f929f407f0ed368bb6f06a82b2b7b9cfbafda06fd9b848f0",
+            "translation": "8098fc3b5f33f8347da03563c8c074ec8fb61e4b2f650204048bfc2fd1238950"
+          },
+          "items.main.context-window-size.description": {
+            "source": "4e732bbcc02cda414c5e1ae878f069c2a7964a5bf0adc89973f98c731e2e2ab4",
+            "translation": "7c387f3ed7e52fa192dfaf8da136a50fdb6c367661080e0fc9cc95e3428ffb29"
+          },
+          "items.main.cost.description": {
+            "source": "76ca9752379da8f0b89fce684529c6d652d59fdf0729e2615ab05314dcb964ff",
+            "translation": "d106a76904ca3a34245afa3f5301e72e70985520c8bf75ab3e01eaa310282ddf"
+          },
+          "items.main.effort.description": {
+            "source": "9ed67ccf95e64c26a8756a463dd44d61e49bc308e1f2be2f303e6a8adb197183",
+            "translation": "12b92aac6743d1e3312fd3e9337207088993043829325643bb1edb558d53b464"
+          },
+          "items.main.five-hour-limit.description": {
+            "source": "e1002d6437c1fe0812884f433774c22c8fd0b1643b60e782fd023c69b60e2387",
+            "translation": "5cbb88183bf15bc9268282ab68fc4e1b043bd0bb0b47c72c37c1a3ceff98e7f0"
+          },
+          "items.main.model-with-effort.description": {
+            "source": "2c9d263b6cc98e3826464885cf174ad767e26292be522e90c6b8ea31ac3d5332",
+            "translation": "1841aff79cae19e3bd1c83c045001814a752b0ab598506a3caaa6626ed7a5040"
+          },
+          "items.main.prompt-cache.description": {
+            "source": "6c8e24804af4f6905f11aa8b6031e72e8212ddd206c5a27c7675c50b4fe471ba",
+            "translation": "ebe7924654eeddfcf9fee8d18923c53d4e4dab575b13b31cbd0d840ca152c90b"
+          },
+          "items.main.session-cost-rate.description": {
+            "source": "c48080b08cfd5aaa11e238b33dab321a30d7cf0983e93ec5d9bd9ce1f31900eb",
+            "translation": "e047dd2a4d14629c7c86ac8851e9ab99790280fe96796795939a40dfb257a77f"
+          },
+          "items.main.session-cost.description": {
+            "source": "d78068fdaa9b84297800ac1ff2ecc847363ee7f3e164c3e49456c98a35c513cb",
+            "translation": "d8e46db2c413d01931ce288a66873e888c48784e57bcfc2bdac17edba32ce986"
+          },
+          "items.main.spend-amount.description": {
+            "source": "ee3e0691a56d6dbb26d248e19b26d92b12c3cc9f5bc5885419045ea8f47db16f",
+            "translation": "5c51584f7797e34c52a5670a06c815e716fac23b486b616228c4f2b615d81cff"
+          },
+          "items.main.spend-limit.description": {
+            "source": "0584986eeb2fd8df8c09c99398d43265bf0da9267f7a2671720548cd37b76b10",
+            "translation": "81348925df16058a7c036a5a64409af71cf4945d7981acaa4f9cf9e9fced2273"
+          },
+          "items.main.spend-period.description": {
+            "source": "88fe8a2f3d4a59b3ef20cf64874c494091856ce9ece4f9be61e2153c32d7bbad",
+            "translation": "fa6893e825e69575eb5d3d830ce778faa81cfbc9dea6621c4b7b8ad5deb3150c"
+          },
+          "items.main.tokens.description": {
+            "source": "2b69286b05847e739e0f47b60e6f70cae50b0969099fd997212c9fefd3ac1207",
+            "translation": "9650207f2212a33f9d8a0784223696479e583477bc9373815b292e335e3388a7"
+          },
+          "items.main.weekly-limit.description": {
+            "source": "0ef0d8684d6105e251ddd58a49710f2d467b6386147fe803204655fb1a8874fa",
+            "translation": "b427c0aa546db736083d1db07cb00858366db3b8bfeba230428dc4fa3b60ed04"
+          }
+        },
+        "ru": {
+          "guidance.main_context_basis": {
+            "source": "b4167811a7b5be67f7d815886c57d6c9075df841f4cc18eee8bf97bef9ee5d12",
+            "translation": "3d2245c899f7a1d8d566fb2cd674d64882d01fdba814406da8c0166e086433c5"
+          },
+          "guidance.requirements.gateway_284": {
+            "source": "b80aaed144e7f9acc746cf7e4f20150b08ebbf3144eadf5f5c400bf5019690d5",
+            "translation": "5f3a7afefa51030ebb391e10163b9bc1d5e76d41756fd267cb1446358db6bade"
+          },
+          "items.main.cache-misses.description": {
+            "source": "7f00cbb9316e66b09a3235fd3b1e64696b5d614d3e063ca274d1ed7463041f4b",
+            "translation": "01ceb5e25d8e01501fc65b52b853641955aa43a90b8ed563ecf324fbdd6f1c25"
+          },
+          "items.main.context-remaining.description": {
+            "source": "7b1269116687a118588b010d8a039365b290f2ef8d1342daa5e48f9419f1b91e",
+            "translation": "4753bea5545d6257319c41e80908e175e55d4695dbc78973284cbbb1d5215e9b"
+          },
+          "items.main.context-tokens.description": {
+            "source": "4c3e01f0082816b0f8cda90846066aae54f0f51b22d5e277b7ab738e2086e8b8",
+            "translation": "ef4d49c7e2f018016bd798aa29d901523d0ef231bead569593853c721203aee7"
+          },
+          "items.main.context-used.description": {
+            "source": "6090e862d2be19f5f929f407f0ed368bb6f06a82b2b7b9cfbafda06fd9b848f0",
+            "translation": "fe02f0dc708f763e5a2dc95d3385c20fbf46793c068dbdaa02c7d734f924f145"
+          },
+          "items.main.context-window-size.description": {
+            "source": "4e732bbcc02cda414c5e1ae878f069c2a7964a5bf0adc89973f98c731e2e2ab4",
+            "translation": "9d457255511152ae0205f7a62a62d96c75a30aa2691b206f519a6ec74101e519"
+          },
+          "items.main.cost.description": {
+            "source": "76ca9752379da8f0b89fce684529c6d652d59fdf0729e2615ab05314dcb964ff",
+            "translation": "da32339496621b47eecab9136c24b9d5f957e2d0d4d9f820278e33c7484f7da0"
+          },
+          "items.main.effort.description": {
+            "source": "9ed67ccf95e64c26a8756a463dd44d61e49bc308e1f2be2f303e6a8adb197183",
+            "translation": "5851bf4b9489d314aaed04cfda1365507e6ed5b8cf13d65d164ad26fa2b31dc6"
+          },
+          "items.main.five-hour-limit.description": {
+            "source": "e1002d6437c1fe0812884f433774c22c8fd0b1643b60e782fd023c69b60e2387",
+            "translation": "f37c1d036e3169d83d59e8e20bac65f9e494089d110f50831ea82182b24fa523"
+          },
+          "items.main.model-with-effort.description": {
+            "source": "2c9d263b6cc98e3826464885cf174ad767e26292be522e90c6b8ea31ac3d5332",
+            "translation": "cb46095b75e4cb297130f19d59f6cc3ba0d2e729c2f664dcccf3e0538394eef9"
+          },
+          "items.main.prompt-cache.description": {
+            "source": "6c8e24804af4f6905f11aa8b6031e72e8212ddd206c5a27c7675c50b4fe471ba",
+            "translation": "ebf2eee084c1d58ba17a289327a17b284fe8ff749435afe1947d4008dbe502fd"
+          },
+          "items.main.session-cost-rate.description": {
+            "source": "c48080b08cfd5aaa11e238b33dab321a30d7cf0983e93ec5d9bd9ce1f31900eb",
+            "translation": "bb5539e65cda388fd0f9ffd8ac39ef68f369ff287da9edf81f6e8dffc5c1ec53"
+          },
+          "items.main.session-cost.description": {
+            "source": "d78068fdaa9b84297800ac1ff2ecc847363ee7f3e164c3e49456c98a35c513cb",
+            "translation": "2d66b7037c0ed689a7d05ffb46b057428cd2d4e7ec746b465b6ca75a79d513a6"
+          },
+          "items.main.spend-amount.description": {
+            "source": "ee3e0691a56d6dbb26d248e19b26d92b12c3cc9f5bc5885419045ea8f47db16f",
+            "translation": "8c55cf3c6d9f6a0e039d75ce7100442d996b645e9389d2f678df28ce31127a74"
+          },
+          "items.main.spend-limit.description": {
+            "source": "0584986eeb2fd8df8c09c99398d43265bf0da9267f7a2671720548cd37b76b10",
+            "translation": "4f8d29326133b9133b752e260af1e87c75e4863cfea3fb10885cc56808ebcf59"
+          },
+          "items.main.spend-period.description": {
+            "source": "88fe8a2f3d4a59b3ef20cf64874c494091856ce9ece4f9be61e2153c32d7bbad",
+            "translation": "725c5c9cfd5c6569f3a931a9761405ed2ce7d6bc31249b5eb4ff59a08aae06a7"
+          },
+          "items.main.tokens.description": {
+            "source": "2b69286b05847e739e0f47b60e6f70cae50b0969099fd997212c9fefd3ac1207",
+            "translation": "5d6c441a11f0784cf0dadd67094133ea149cf03c214de4d54f99f6cc74eae774"
+          },
+          "items.main.weekly-limit.description": {
+            "source": "0ef0d8684d6105e251ddd58a49710f2d467b6386147fe803204655fb1a8874fa",
+            "translation": "44ac32d714fe2e5ab55830054f976b4201af42436a7181175af558d736113e5a"
+          }
+        },
+        "zh-CN": {
+          "guidance.main_context_basis": {
+            "source": "b4167811a7b5be67f7d815886c57d6c9075df841f4cc18eee8bf97bef9ee5d12",
+            "translation": "9d0c32e38b56dc7b7fec5b42c02f87e288ddbf4f2cf2501094b5f43f5456ad44"
+          },
+          "guidance.requirements.gateway_284": {
+            "source": "b80aaed144e7f9acc746cf7e4f20150b08ebbf3144eadf5f5c400bf5019690d5",
+            "translation": "427cc96d61b852d074d6c23373e95da1ae5aebd6cb7fdb7f42b28122f31d25f3"
+          },
+          "items.main.cache-misses.description": {
+            "source": "7f00cbb9316e66b09a3235fd3b1e64696b5d614d3e063ca274d1ed7463041f4b",
+            "translation": "43b82d3ffc88eb249795500b8327f0458e321b98adb01c87322a6115e46e747f"
+          },
+          "items.main.context-remaining.description": {
+            "source": "7b1269116687a118588b010d8a039365b290f2ef8d1342daa5e48f9419f1b91e",
+            "translation": "674e9be096a44a66b925aeed96f19eeecfd60d5965ad91e293d61e44db88aafb"
+          },
+          "items.main.context-tokens.description": {
+            "source": "4c3e01f0082816b0f8cda90846066aae54f0f51b22d5e277b7ab738e2086e8b8",
+            "translation": "41ca2b126a707ffd0573f5c94b1bbb952ba5952c610774e06aa3933215acc390"
+          },
+          "items.main.context-used.description": {
+            "source": "6090e862d2be19f5f929f407f0ed368bb6f06a82b2b7b9cfbafda06fd9b848f0",
+            "translation": "07458c4a4abb512325119d03b4c275cbf7ae3f90cdafa32bd419698c9690812b"
+          },
+          "items.main.context-window-size.description": {
+            "source": "4e732bbcc02cda414c5e1ae878f069c2a7964a5bf0adc89973f98c731e2e2ab4",
+            "translation": "4e4c88547dde5174364afd71ed5c265bc011bb2eae5a83ae9e28f10819222027"
+          },
+          "items.main.cost.description": {
+            "source": "76ca9752379da8f0b89fce684529c6d652d59fdf0729e2615ab05314dcb964ff",
+            "translation": "935635befac7dc6933879fa1678c2d754f0f83e56714b455b23488fa0902fccb"
+          },
+          "items.main.effort.description": {
+            "source": "9ed67ccf95e64c26a8756a463dd44d61e49bc308e1f2be2f303e6a8adb197183",
+            "translation": "05b0c66718b744ff2ace684e929af5126e11422249620c74b74ae7e1331fcad7"
+          },
+          "items.main.five-hour-limit.description": {
+            "source": "e1002d6437c1fe0812884f433774c22c8fd0b1643b60e782fd023c69b60e2387",
+            "translation": "fefeb44803df6038ce4e260c4b194b57cbdba23efb69243f2fc5e83ff66902ca"
+          },
+          "items.main.model-with-effort.description": {
+            "source": "2c9d263b6cc98e3826464885cf174ad767e26292be522e90c6b8ea31ac3d5332",
+            "translation": "19cb6ebeae0d0f5f79b5d6037efe10993f1d3c251ef7c8a48b8d051172bca1c3"
+          },
+          "items.main.prompt-cache.description": {
+            "source": "6c8e24804af4f6905f11aa8b6031e72e8212ddd206c5a27c7675c50b4fe471ba",
+            "translation": "8fe3a49eb08856a8c80a65b68d717864dfa4772aa0337ccf1bec838313a0a2c6"
+          },
+          "items.main.session-cost-rate.description": {
+            "source": "c48080b08cfd5aaa11e238b33dab321a30d7cf0983e93ec5d9bd9ce1f31900eb",
+            "translation": "21da9dce0dfe499b6da8803a0d83f850eebd0bd949f0bf5ce18999fd17cc256d"
+          },
+          "items.main.session-cost.description": {
+            "source": "d78068fdaa9b84297800ac1ff2ecc847363ee7f3e164c3e49456c98a35c513cb",
+            "translation": "f9cb2f593fa8e80646bac115526520703b9024fd67b5dd282c80ac0c035bb6cb"
+          },
+          "items.main.spend-amount.description": {
+            "source": "ee3e0691a56d6dbb26d248e19b26d92b12c3cc9f5bc5885419045ea8f47db16f",
+            "translation": "937f3c86ff5babd3a7abde7c6ca3b3ea998d2123fa4c04c91a6985a26ac9c301"
+          },
+          "items.main.spend-limit.description": {
+            "source": "0584986eeb2fd8df8c09c99398d43265bf0da9267f7a2671720548cd37b76b10",
+            "translation": "0f98aa2e9039f0aaea9fe105959f5d6117824e539b29552d9c5394083582d162"
+          },
+          "items.main.spend-period.description": {
+            "source": "88fe8a2f3d4a59b3ef20cf64874c494091856ce9ece4f9be61e2153c32d7bbad",
+            "translation": "10711df933d6a61c899a20afbe9d419962d1d8e9caa1a46987709f13a2edad30"
+          },
+          "items.main.tokens.description": {
+            "source": "2b69286b05847e739e0f47b60e6f70cae50b0969099fd997212c9fefd3ac1207",
+            "translation": "0aea5e30a826bb32759ca7680f84dd7b427f190a7e927a0be28dbe7f1864f217"
+          },
+          "items.main.weekly-limit.description": {
+            "source": "0ef0d8684d6105e251ddd58a49710f2d467b6386147fe803204655fb1a8874fa",
+            "translation": "94bd723cdcb0fa06de9d7965f30acab11258acbd8249d2adcd78e89c39ef379a"
+          }
+        },
+        "zh-HK": {
+          "guidance.main_context_basis": {
+            "source": "b4167811a7b5be67f7d815886c57d6c9075df841f4cc18eee8bf97bef9ee5d12",
+            "translation": "9e66cc82228f7d1300d264e0830623da36b5a86b6981371d1fcd723a28def045"
+          },
+          "guidance.requirements.gateway_284": {
+            "source": "b80aaed144e7f9acc746cf7e4f20150b08ebbf3144eadf5f5c400bf5019690d5",
+            "translation": "04f9795b32667e03a2b0e4e586bc695420f34358eb2ade78aa89079cae87ba58"
+          },
+          "items.main.cache-misses.description": {
+            "source": "7f00cbb9316e66b09a3235fd3b1e64696b5d614d3e063ca274d1ed7463041f4b",
+            "translation": "8ca74cb2f6e1af93f70f1d962f2c011f77867e368d83c202ec1460bbf64ca8fb"
+          },
+          "items.main.context-remaining.description": {
+            "source": "7b1269116687a118588b010d8a039365b290f2ef8d1342daa5e48f9419f1b91e",
+            "translation": "dede09e8d1f4a41aab25bfc3e2aac35f785295c2651849843fa31cd2599627db"
+          },
+          "items.main.context-tokens.description": {
+            "source": "4c3e01f0082816b0f8cda90846066aae54f0f51b22d5e277b7ab738e2086e8b8",
+            "translation": "19e37b3f9d0991d3a4a704eab99706373c0fe5f0bc297480f07f22822bff5b76"
+          },
+          "items.main.context-used.description": {
+            "source": "6090e862d2be19f5f929f407f0ed368bb6f06a82b2b7b9cfbafda06fd9b848f0",
+            "translation": "5bdc39bc5e94b8e59fa91020eae3c4c72dbec86b048910ef2fedfd5ff1f06cac"
+          },
+          "items.main.context-window-size.description": {
+            "source": "4e732bbcc02cda414c5e1ae878f069c2a7964a5bf0adc89973f98c731e2e2ab4",
+            "translation": "e3efdb0d78110c97a86d332440bca3849f3aafec147b91195ec1db7fcdb089d9"
+          },
+          "items.main.cost.description": {
+            "source": "76ca9752379da8f0b89fce684529c6d652d59fdf0729e2615ab05314dcb964ff",
+            "translation": "2f88c1255e17e4253210f3782804e11752e445d892ef7476626b08fdcfe5a4b1"
+          },
+          "items.main.effort.description": {
+            "source": "9ed67ccf95e64c26a8756a463dd44d61e49bc308e1f2be2f303e6a8adb197183",
+            "translation": "57ed008f8eb281ff4247d2a783e2850607cec1c903695ec3d6d5741ac7acac00"
+          },
+          "items.main.five-hour-limit.description": {
+            "source": "e1002d6437c1fe0812884f433774c22c8fd0b1643b60e782fd023c69b60e2387",
+            "translation": "1e25b690fb1a92c265254ffcb6d0dd24423a1ce604b3da25b3703a1ca49d195c"
+          },
+          "items.main.model-with-effort.description": {
+            "source": "2c9d263b6cc98e3826464885cf174ad767e26292be522e90c6b8ea31ac3d5332",
+            "translation": "b486d2db3cac648878c7f896285c1ffadc47cba247bd7d99cc5d6e60ebfc69a3"
+          },
+          "items.main.prompt-cache.description": {
+            "source": "6c8e24804af4f6905f11aa8b6031e72e8212ddd206c5a27c7675c50b4fe471ba",
+            "translation": "a03ca3f004025f60e7d502e4889c3c8be010f08eb1afa03ad5f44d158f81167c"
+          },
+          "items.main.session-cost-rate.description": {
+            "source": "c48080b08cfd5aaa11e238b33dab321a30d7cf0983e93ec5d9bd9ce1f31900eb",
+            "translation": "4188415ce3a3b5d25d614bde14d31354ddbcae6affd7ad6989556687815ee23b"
+          },
+          "items.main.session-cost.description": {
+            "source": "d78068fdaa9b84297800ac1ff2ecc847363ee7f3e164c3e49456c98a35c513cb",
+            "translation": "38201e75bb2d3653341051dccc22fa17e9e0a1976652b0b5ea4439294927ed68"
+          },
+          "items.main.spend-amount.description": {
+            "source": "ee3e0691a56d6dbb26d248e19b26d92b12c3cc9f5bc5885419045ea8f47db16f",
+            "translation": "1257d4982311fb07a322c56accb6a1cd5d5500e1ae8bc3ae95e9a37be8f1d4d4"
+          },
+          "items.main.spend-limit.description": {
+            "source": "0584986eeb2fd8df8c09c99398d43265bf0da9267f7a2671720548cd37b76b10",
+            "translation": "f2d0aca2480e62da2ad5165b5c00181c91b281315691d597e8458cd8e4c2932d"
+          },
+          "items.main.spend-period.description": {
+            "source": "88fe8a2f3d4a59b3ef20cf64874c494091856ce9ece4f9be61e2153c32d7bbad",
+            "translation": "fa43f5af0090121dd1b92772a03c7d44e76c5ccece2c5e52c2e43e941a31a481"
+          },
+          "items.main.tokens.description": {
+            "source": "2b69286b05847e739e0f47b60e6f70cae50b0969099fd997212c9fefd3ac1207",
+            "translation": "6d719c77d9c728c0c9a3ab7d8dac9fab7d045367dc4debc705b4f9ec9fc6638c"
+          },
+          "items.main.weekly-limit.description": {
+            "source": "0ef0d8684d6105e251ddd58a49710f2d467b6386147fe803204655fb1a8874fa",
+            "translation": "66c72df7cdfd4308c1a32e9832861c4b785bf3a8917ec523a4c7661992f085ee"
+          }
+        },
+        "zh-TW": {
+          "guidance.main_context_basis": {
+            "source": "b4167811a7b5be67f7d815886c57d6c9075df841f4cc18eee8bf97bef9ee5d12",
+            "translation": "93585f8401f8d299df28e1a0ef176f25190a14fd4efc7f9c7c308c873214c0be"
+          },
+          "guidance.requirements.gateway_284": {
+            "source": "b80aaed144e7f9acc746cf7e4f20150b08ebbf3144eadf5f5c400bf5019690d5",
+            "translation": "6648075390654dc301b0fb9ea817a0d68f49ffa9aabcf7c068c8427089e0bdcc"
+          },
+          "items.main.cache-misses.description": {
+            "source": "7f00cbb9316e66b09a3235fd3b1e64696b5d614d3e063ca274d1ed7463041f4b",
+            "translation": "b7a032fd7ab03877e638d2813a9868b5e22dd648d93269a044eced054709db7f"
+          },
+          "items.main.context-remaining.description": {
+            "source": "7b1269116687a118588b010d8a039365b290f2ef8d1342daa5e48f9419f1b91e",
+            "translation": "dede09e8d1f4a41aab25bfc3e2aac35f785295c2651849843fa31cd2599627db"
+          },
+          "items.main.context-tokens.description": {
+            "source": "4c3e01f0082816b0f8cda90846066aae54f0f51b22d5e277b7ab738e2086e8b8",
+            "translation": "f2fae765f9507fc4602816acae252fdfaa1467aa4d2c60276d4686ac61ff25fb"
+          },
+          "items.main.context-used.description": {
+            "source": "6090e862d2be19f5f929f407f0ed368bb6f06a82b2b7b9cfbafda06fd9b848f0",
+            "translation": "5bdc39bc5e94b8e59fa91020eae3c4c72dbec86b048910ef2fedfd5ff1f06cac"
+          },
+          "items.main.context-window-size.description": {
+            "source": "4e732bbcc02cda414c5e1ae878f069c2a7964a5bf0adc89973f98c731e2e2ab4",
+            "translation": "8a1ac8ed500d05f47385deee401a30eb79bdd73f7e9bac97a25857cb2f410b7c"
+          },
+          "items.main.cost.description": {
+            "source": "76ca9752379da8f0b89fce684529c6d652d59fdf0729e2615ab05314dcb964ff",
+            "translation": "7b567fc2332c57a68d378df3fc29a9f7e9f6d97c578765a31ef4297bf815700e"
+          },
+          "items.main.effort.description": {
+            "source": "9ed67ccf95e64c26a8756a463dd44d61e49bc308e1f2be2f303e6a8adb197183",
+            "translation": "57ed008f8eb281ff4247d2a783e2850607cec1c903695ec3d6d5741ac7acac00"
+          },
+          "items.main.five-hour-limit.description": {
+            "source": "e1002d6437c1fe0812884f433774c22c8fd0b1643b60e782fd023c69b60e2387",
+            "translation": "27aaee85a2ad876a13f303d9911f14349fa735487beb6f49208afae4d81f0192"
+          },
+          "items.main.model-with-effort.description": {
+            "source": "2c9d263b6cc98e3826464885cf174ad767e26292be522e90c6b8ea31ac3d5332",
+            "translation": "b69268d4a98f34f906cf6183319454e8572bfd4883dc88a15966237567f3c51a"
+          },
+          "items.main.prompt-cache.description": {
+            "source": "6c8e24804af4f6905f11aa8b6031e72e8212ddd206c5a27c7675c50b4fe471ba",
+            "translation": "b35fe75457ca9e39d287cf9458e5fc8b87395d3a563ae0c8c74eb792ce8ce3a2"
+          },
+          "items.main.session-cost-rate.description": {
+            "source": "c48080b08cfd5aaa11e238b33dab321a30d7cf0983e93ec5d9bd9ce1f31900eb",
+            "translation": "84f1757bdc5c63dc1e989cab87241e0783e955a577a4d28a81ca2aca1306ce48"
+          },
+          "items.main.session-cost.description": {
+            "source": "d78068fdaa9b84297800ac1ff2ecc847363ee7f3e164c3e49456c98a35c513cb",
+            "translation": "38201e75bb2d3653341051dccc22fa17e9e0a1976652b0b5ea4439294927ed68"
+          },
+          "items.main.spend-amount.description": {
+            "source": "ee3e0691a56d6dbb26d248e19b26d92b12c3cc9f5bc5885419045ea8f47db16f",
+            "translation": "86ed0d1b1ffc1f8fbc69b30754b900a6304854f041fc5df9e17fe766b69aee92"
+          },
+          "items.main.spend-limit.description": {
+            "source": "0584986eeb2fd8df8c09c99398d43265bf0da9267f7a2671720548cd37b76b10",
+            "translation": "f2d0aca2480e62da2ad5165b5c00181c91b281315691d597e8458cd8e4c2932d"
+          },
+          "items.main.spend-period.description": {
+            "source": "88fe8a2f3d4a59b3ef20cf64874c494091856ce9ece4f9be61e2153c32d7bbad",
+            "translation": "fa43f5af0090121dd1b92772a03c7d44e76c5ccece2c5e52c2e43e941a31a481"
+          },
+          "items.main.tokens.description": {
+            "source": "2b69286b05847e739e0f47b60e6f70cae50b0969099fd997212c9fefd3ac1207",
+            "translation": "6d719c77d9c728c0c9a3ab7d8dac9fab7d045367dc4debc705b4f9ec9fc6638c"
+          },
+          "items.main.weekly-limit.description": {
+            "source": "0ef0d8684d6105e251ddd58a49710f2d467b6386147fe803204655fb1a8874fa",
+            "translation": "2ccb84cd7fc3a0d91636af8f89b3bc4b4dbaa821bf7a157463c4a446ae5f3550"
+          }
+        }
+      },
+      "review": "Reviewed component and help copy in all twelve languages against the documented Claude Code field semantics. Checked context percentages and model capacity, used and remaining quota, cache request and token units, estimates, regional terminology, and visible command and version literals.",
+      "validated_inputs_sha256": "359794132774f91660afd3f14a872bb2840a1261bfe2af27f60a730aeb0f8abf"
     }
   }
 }

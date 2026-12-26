@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import type { ReadStream, WriteStream } from 'node:tty';
 import { LANGUAGES, t } from '@fbincon/statusline-core/i18n/messages';
-import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import type { PackageReviewJob, PackageReviewRequest, PackageStatus, SourceContext, SourceJob, TaskDetails } from '@fbincon/statusline-core/contracts/ui';
 import { packageManager } from '@fbincon/statusline-core/editor/package-manager';
 import { packageView } from '@fbincon/statusline-core/editor/package-view';
@@ -50,12 +49,13 @@ test('task outcomes, failure counts and source selections retain terminal contra
     receiveTask(view, { ...report, agents: [{ ...report.agents[0]!, status: 'failed' }] });
     for (const sources of [false, true]) {
         if (sources) taskViewerKey(view, { key: 'e' });
-        for (const [screen, width] of [[frame(state, 64, 18), 62], [taskFrame(view, 64, 18), 64]] as const) {
+        for (const screen of [frame(state, 64, 18), taskFrame(view, 64, 18)]) {
             const row = screen.rows.find(spans => spans.some(span => span.text.includes('› ')))!;
             const selected = row.filter(span => span.reverse);
-            assert.equal(displayWidth(selected.map(span => span.text).join('')), width);
+            assert.equal(selected.map(span => span.text).join(''), row.map(span => span.text).join('').trim());
             assert(selected.every(span => span.foreground === null && span.background === null));
             assert(selected.some(span => span.bold && span.text.includes(sources ? '来源与时间' : '运行中')));
+            if (sources) assert.ok(row.at(-1)!.reverse === false && /^ +$/u.test(row.at(-1)!.text));
             if (!sources) assert(screen.rows.flat().some(span =>
                 span.text.includes('1 个失败') && span.bold && !span.reverse && span.foreground === null && span.background === null));
         }

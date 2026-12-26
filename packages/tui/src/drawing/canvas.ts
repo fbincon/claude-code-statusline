@@ -15,7 +15,9 @@ export interface Frame {
 
 export function paintLine(line: EditorLine, width: number, selected = false): Paint[] {
     if (!line.keys?.length && !line.caret) return [paint(line.text, false, selected)];
-    return editorLineSpans(line, width).map(span => paint(span.text, span.bold, span.caret ? !selected : selected));
+    // An active input uses the terminal's normal colors with an independent reverse-video caret.
+    const highlight = selected && !line.caret;
+    return editorLineSpans(line, width).map(span => paint(span.text, span.bold, highlight || span.caret === true));
 }
 
 export const safe = (text: string): string => text.replace(/[\p{Cc}\p{Cs}]/gu, ' ');
@@ -38,12 +40,18 @@ export class Canvas {
             Array.from({ length: this.columns }, () => paint(' ')));
     }
 
-    put(y: number, x: number, spans: readonly Paint[], width = this.columns - x): void {
+    put(y: number, x: number, spans: readonly Paint[], width = this.columns - x, trimPadding = false): void {
         if (y < 0 || y >= this.rows || x < 0 || x >= this.columns) {
             return;
         }
         const visible = clipSpans(spans, Math.min(width, this.columns - x));
-        for (const span of clusterSpans(visible)) {
+        const cells = clusterSpans(visible);
+        // Selection padding is measured after clipping, keeping the visible
+        // ellipsis, aligned columns and complete graphemes in their cells.
+        if (trimPadding) {
+            while (cells.length && !cells.at(-1)!.text.trim()) cells.pop();
+        }
+        for (const span of cells) {
             const size = clusterWidth(span.text);
             if (!size) {
                 continue;
@@ -75,12 +83,8 @@ export class Canvas {
         this.line(y + height - 1, '└' + '─'.repeat(width - 2) + '┘');
     }
 
-    content(panel: Panel, offset: number, spans: readonly Paint[], selected = false): void {
-        const y = panel.innerY + offset;
-        if (selected) {
-            this.line(y, ' '.repeat(panel.innerWidth), false, true, panel.innerX, panel.innerWidth);
-        }
-        this.put(y, panel.innerX, spans, panel.innerWidth);
+    content(panel: Panel, offset: number, spans: readonly Paint[], trimPadding = false): void {
+        this.put(panel.innerY + offset, panel.innerX, spans, panel.innerWidth, trimPadding);
     }
 
     frame(): Frame {
