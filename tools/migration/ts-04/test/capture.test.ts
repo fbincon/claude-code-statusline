@@ -15,6 +15,53 @@ test('native incremental redraws retain reused cells across horizontal absolute 
     screen.feed('\x1b[GX');
     assert.equal(screen.buffer[1]![0]!.data,'X');
 });
+test('ConPTY local redraw clears a shorter task line across UTF-8 and CSI chunk boundaries', () => {
+    // The right-hand pane draws at column 79 and overwrites its source list at
+    // column 95, then blanks the old suffix with ECH without redrawing the border.
+    const initial = '\x1b[4;79H│ Unavailable · Task records, Live session records│\x1b[5;79H│ next row';
+    const redraw = Buffer.from('\x1b[4;95HLive session records\x1b[14X');
+    for (const step of [1, 2, 3, redraw.length]) {
+        const screen = new Capture(140, 6);
+        for (const raw of [Buffer.from(initial), redraw])
+            for (let offset = 0; offset < raw.length; offset += step)
+                screen.feed(raw.subarray(offset, offset + step));
+        assert.equal(screen.buffer[3]!.slice(78).map(cell => cell.data).join('').trimEnd(),
+            '│ Unavailable · Live session records' + ' '.repeat(14) + '│');
+        assert.equal(screen.buffer[4]!.slice(78).map(cell => cell.data).join('').trimEnd(), '│ next row');
+        assert.deepEqual(screen.cursor, { x: 114, y: 3 });
+    }
+});
+test('ECH defaults to one cell, clips to the current row and cancels pending wrap', () => {
+    for (const [arg, expected] of [['', 'ab def'], ['0', 'ab def'], ['32767', 'ab    ']] as const) {
+        const screen = new Capture(6, 2);
+        screen.feed('abcdef\x1b[2;1Hnext\x1b[1;3H\x1b[' + arg + 'X');
+        assert.equal(screen.buffer[0]!.map(cell => cell.data).join(''), expected);
+        assert.equal(screen.buffer[1]!.map(cell => cell.data).join(''), 'next  ');
+        assert.deepEqual(screen.cursor, { x: 2, y: 0 });
+    }
+    const screen = new Capture(6, 2);
+    screen.feed('abcdef\x1b[X');
+    assert.deepEqual(screen.cursor, { x: 5, y: 0 });
+    screen.feed('Z');
+    assert.equal(screen.buffer[0]!.map(cell => cell.data).join(''), 'abcdeZ');
+    assert(screen.buffer[1]!.every(cell => cell.data === ' '));
+});
+test('ECH clears both cells of a wide cluster from either half and keeps the surrounding styles', () => {
+    for (const column of [2, 3]) {
+        const screen = new Capture(8, 2);
+        screen.feed('\x1b[31;44;1;7mA👩🏽‍💻中B');
+        const row = screen.buffer[0]!;
+        assert.deepEqual(row.slice(0, 6).map(cell => cell.data), ['A', '👩🏽‍💻', '', '中', '', 'B']);
+        const outside = structuredClone([row[0], ...row.slice(3, 6)]);
+        screen.feed('\x1b[1;' + column + 'H\x1b[32;45m\x1b[1X');
+        const erased = { data: ' ', fg: 'green', bg: 'magenta', bold: false, reverse: false };
+        assert.deepEqual(row.slice(1, 3), [erased, erased]);
+        assert.deepEqual([row[0], ...row.slice(3, 6)], outside);
+        assert.deepEqual(screen.cursor, { x: column - 1, y: 0 });
+        screen.feed('Z');
+        assert.deepEqual(row[column - 1], { ...erased, data: 'Z', bold: true, reverse: true });
+    }
+});
 test('tests.integration.test_terminal_capture.CaptureTests.test_every_byte_chunking_preserves_clusters_and_base_style', async (t) => {
     const value = Buffer.from('\x1b[31;44m👩\x1b[1m🏽‍💻\x1b[49mX');
     for (const step of [1, 2, 3, value.length]) {

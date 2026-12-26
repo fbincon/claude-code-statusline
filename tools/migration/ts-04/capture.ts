@@ -144,6 +144,26 @@ export class Capture {
             this.buffer[y]![x + i] = { ...value, data: '' };
         this.cursor.x += width;
     }
+    private eraseCharacters(count: number): void {
+        const row = this.buffer[this.cursor.y]!;
+        // A cursor one column past the edge represents a pending wrap.
+        // ECH cancels that wrap while leaving the physical cursor in place.
+        const column = Math.min(this.cursor.x, this.columns - 1);
+        if (column < 0) return;
+        this.cursor.x = column;
+        let start = column, end = Math.min(this.columns, column + count);
+        // Widen the erase interval across any intersected grapheme.
+        while (start > 0 && row[start]!.data === '') start--;
+        if (start < column && start + clusterWidth(row[start]!.data) <= column) start = column;
+        if (row[end]?.data === '') {
+            let lead = end - 1;
+            while (lead > start && row[lead]!.data === '') lead--;
+            const clusterEnd = lead + clusterWidth(row[lead]!.data);
+            while (end < clusterEnd && row[end]?.data === '') end++;
+        }
+        for (let x = start; x < end; x++)
+            row[x] = { ...this.cell(), bold: false, reverse: false };
+    }
     private control(raw: string, op: string): void {
         const values = raw.replace(/^\?/u, '').split(/[;:]/u).map(value => Number(value || 0));
         if (op === 'm') {
@@ -182,6 +202,8 @@ export class Capture {
             for (let x = start; x < end; x++)
                 this.buffer[this.cursor.y]![x] = this.cell();
         }
+        else if (op === 'X' && /^\d*$/u.test(raw))
+            this.eraseCharacters(values[0] || 1);
         else if (op === 'A')
             this.cursor.y = Math.max(0, this.cursor.y - (values[0] || 1));
         else if (op === 'B')
