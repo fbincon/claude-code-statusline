@@ -12,6 +12,7 @@ This 2026-12-27 testing change adds Windows x64 coverage for the installed Nativ
 | Terminal and cleanup | The Windows driver collects terminal output and verifies that the managed process group has emptied and the output pipe has closed. |
 | Windows setup preview | The installed console test explicitly selects the scheme browser, waits for its preview and confirms the theme control is visible before cancelling. A saved display can make Keep the initial choice. |
 | Git Bash | The Windows shell checks recognize custom Git installations on `PATH` and preserve the explicit `TS04_GIT_BASH` override. |
+| Windows filesystem fixtures | Locking and publication reject a real NTFS junction. The test checks the exact refusal, directory entries, target bytes and modes. It also exercises file symlinks on POSIX and on Windows accounts permitted to create them. |
 | Temporary paths | The callback comparison keeps the 6- and 80-column cases and checks directory links at a width that fits the full path. The project list test compares a saved binding with its canonical path, including macOS temporary directory aliases. |
 
 ## Source identities
@@ -28,6 +29,7 @@ This 2026-12-27 testing change adds Windows x64 coverage for the installed Nativ
 | Installed Windows task viewer | Claude Code 2.1.358 passed all 79 recorded steps without model calls. Pausing prevented automatic reads and allowed one manual read. Preferences were unchanged, the job ended with zero active processes and the output pipe closed. |
 | Documentation | The local `docs:check` run checked 8,101 links and reported no errors. |
 | Cross-platform checks | The first hosted diagnostic found a Windows ARM setup navigation failure and a macOS path alias mismatch. The local Windows suite found the long directory assertion. The PR tracks reruns on the corrected commit. |
+| Local account permissions | The Windows check on `8e543e4e` encountered `EPERM` creating a file symlink. The junction case runs on every Windows account. The diagnostic reports a denied file symlink explicitly. No changes to machine policy are needed. |
 | Terminal timing | A macOS PTY read ended before the shortcut footer. The interruption test now waits for the notice and Ctrl+K on the same redraw. A Node 22.0.0 run on Windows x64 reproduced the ARM runner's stall after the third observation test. The overflow test uses the actual Escape timer and keeps its five-second deadline. |
 | Follow-up on `9007b19b` | Three ConPTY checks, including handle cleanup on failed startup, passed. Git Bash discovery passed the 15 environment and 9 shell cases without an override. The installed 79-step journey passed with zero model calls. An external cancellation stopped the driver, its ConPTY client and its descendant. |
 | Windows shell diagnostic | The setup journey reached all 15 environment checks on `ff010eaf`. The local Git Bash launch failed at the default path. With an explicit Git Bash path, all 15 environment and 9 shell cases passed. This was a filtered check. |

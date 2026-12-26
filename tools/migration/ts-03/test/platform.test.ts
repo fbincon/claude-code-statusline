@@ -14,6 +14,7 @@ import { atomicWrite, lock, withLock, durableUnlink, isLinkOrReparse, retryWindo
 import { run, binding, nodeBinding } from '@fbincon/statusline-platform/launch';
 import { library, nativeApi } from '@fbincon/statusline-platform/native';
 import { architecture } from '@fbincon/statusline-platform/architecture';
+import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { repoRoot } from '../common.js';
 
 const cli = fileURLToPath(new URL('./child.js', import.meta.url));
@@ -25,7 +26,7 @@ before(() => {
   Object.assign(env, { CLAUDE_CONFIG_DIR: join(temporary, 'config'), CLAUDE_STATUSLINE_RUNTIME_DIR: join(temporary, 'runtime'),
     HOME: join(temporary, 'home'), USERPROFILE: join(temporary, 'home') });
 });
-after(() => { fs.rmSync(temporary, { recursive: true, force: true }); });
+after(() => { removeTree(temporary); assert(!fs.existsSync(temporary)); });
 test('architecture evidence distinguishes native machine from process ABI', () => {
   const result = architecture(); assert.equal(result.process_arch, process.arch);
   if (process.env.TS03_EXPECT_PROCESS_ARCH) assert.equal(result.process_arch, process.env.TS03_EXPECT_PROCESS_ARCH);
@@ -138,11 +139,38 @@ test('real Windows sharing denial preserves old bytes then replacement recovers'
   assert.equal(fs.readFileSync(path, 'utf8'), 'old');
   atomicWrite(path, 'new'); assert.equal(fs.readFileSync(path, 'utf8'), 'new');
 });
-test('symlink/reparse publication and locks cannot overwrite another file', () => {
-  const target = join(temporary, 'target'); const link = join(temporary, 'link'); fs.writeFileSync(target, 'safe');
-  fs.symlinkSync(target, link); assert.ok(isLinkOrReparse(link));
-  assert.throws(() => lock(link)); assert.throws(() => atomicWrite(link, 'bad'));
-  assert.equal(fs.readFileSync(target, 'utf8'), 'safe');
+test('symlink/reparse publication and locks cannot overwrite another file', t => {
+  const directory = join(temporary, 'protected');
+  fs.mkdirSync(directory);
+  const target = join(directory, 'target'), link = join(temporary, 'link');
+  fs.writeFileSync(target, 'safe');
+  const mode = fs.statSync(target).mode, directoryMode = fs.statSync(directory).mode;
+  const verify = (alias: string, through: string) => {
+    assert.ok(isLinkOrReparse(alias));
+    assert.equal(fs.realpathSync.native(through), fs.realpathSync.native(target));
+    assert.throws(() => lock(alias), { message: 'Unsafe lock target' });
+    assert.throws(() => atomicWrite(alias, 'bad'), { message: 'Unsafe publication target' });
+    assert.ok(isLinkOrReparse(alias));
+    assert.deepEqual(fs.readdirSync(directory), ['target']);
+    assert.equal(fs.statSync(directory).mode, directoryMode);
+    assert.equal(fs.readFileSync(through, 'utf8'), 'safe');
+    assert.equal(fs.readFileSync(target, 'utf8'), 'safe');
+    assert.equal(fs.statSync(target).mode, mode);
+  };
+  if (process.platform === 'win32') {
+    // Exercise a real NTFS reparse point even on accounts without file symlink privileges.
+    const junction = join(temporary, 'junction');
+    fs.symlinkSync(directory, junction, 'junction');
+    verify(junction, join(junction, 'target'));
+  }
+  try { fs.symlinkSync(target, link, 'file'); }
+  catch (error) {
+    const { code, syscall } = error as NodeJS.ErrnoException;
+    if (process.platform !== 'win32' || code !== 'EPERM' || syscall !== 'symlink') throw error;
+    t.diagnostic('Windows denied file symlink creation (EPERM). The NTFS junction checks passed.');
+    return;
+  }
+  verify(link, link);
 });
 test('binding preserves legacy executable and environment override replaces the full binding', () => {
   assert.deepEqual(binding({ backendExecutable: 'old.exe' }), { executable: 'old.exe', args: [] });
