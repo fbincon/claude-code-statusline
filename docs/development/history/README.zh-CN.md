@@ -20,6 +20,7 @@
 
 | 领域 | 交付记录 |
 | --- | --- |
+| 主会话标签与快捷键 | [主会话标签与快捷键详情](deliveries/session-labels-and-shortcuts.zh-CN.md) |
 | 布局与指标 | [状态栏分行、Powerline 外观与上下文口径](deliveries/stable-layout-and-context.zh-CN.md) |
 | 组件图标 | [组件图标预设](deliveries/component-icon-presets.zh-CN.md) |
 | 内置显示方案 | [在快速配置中选择 Powerline 实心箭头](deliveries/powerline-quick-appearance.zh-CN.md) · [双编辑器方案浏览与快速配置](deliveries/preset-browser.zh-CN.md) |
