@@ -109,6 +109,20 @@ npm run capture:native-capacity -- --editor-usability scope-label-style --artifa
 
 按[绑定源码的 CI 规则](ci-maintenance.zh-CN.md#候选包在-prmain-与-tag-之间晋级)选择矩阵和复用证据。记录实际检查、平台与运行时身份、软件包摘要、限制及有意跳过的项目。本地候选报告证明其自身的执行结果。
 
+<a id="installed-native-task-journey-on-windows"></a>
+
+### Windows 安装后的 Native 任务流程
+
+Windows x64 的 PTY 采集器使用 Windows 伪控制台（ConPTY）运行英文 `native-en-tasks` 用例。采集器在隔离的安装目录和 Claude 配置中安装候选包，通过指定的 Claude 可执行文件打开 `/statusline-task`，验证自动和手动刷新、任务和子代理选择及来源查看。该采集器的其他流程继续在 Linux 上运行。
+
+使用 `$SOURCE_COMMIT` 对应的已编译检出目录、匹配的 `$CANDIDATE_TGZ`、`$CLAUDE_HOST` 指定的固定 Claude 可执行文件绝对路径，以及 `$PTY_OUTPUT` 指定的新输出目录。已配置本地测试调度器的环境通过调度器提交此命令。
+
+```powershell
+node dist/typescript/tools/acceptance/native-capacity-pty.js --artifact "$CANDIDATE_TGZ" --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$PTY_OUTPUT" --editor-usability tasks --only-case native-en-tasks
+```
+
+保留原始终端捕获、原始报告、源码提交、候选包和宿主摘要。核对报告中的模型调用次数为零，并确认 ConPTY 进程组和输出管道已清理。该结果是所选用例的自动化终端证据。实机和人工验收结果单独记录。
+
 ### 终端、实机及付费验收
 
 - 使用 `acceptance:terminal` 运行明确选定的交互场景，使用隔离设置并生成绑定源码的报告。将操作者的观察与自动 PTY 检查分别记录。[终端执行器](../../tools/acceptance/terminal.ts)

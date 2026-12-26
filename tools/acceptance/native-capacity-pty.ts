@@ -2,13 +2,14 @@ import { taskInputJourney } from './task-input-pty.js';
 import { taskFixture } from './task-fixture.js';
 /** Installed, real Claude PTYs for capacity and editor workflows. All inputs are local. */
 import * as fs from 'node:fs';
-import { join, resolve } from 'node:path';
+import { delimiter, dirname, extname, join, parse, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import assert from 'node:assert/strict';
 import { release } from 'node:os';
-import { claudeLaunch } from '@fbincon/statusline-platform/commands';
+import { claudeLaunch, which } from '@fbincon/statusline-platform/commands';
 import { installCandidate, officialEnvironment } from './install.js';
 import { verifyDelivery } from '../build/verify.js';
 import { sourceHashes } from '../migration/ts-03/common.js';
@@ -44,6 +45,7 @@ const shortcutCases: readonly { name: string; action: string; external?: boolean
     { name: 'terminal-shortcut-conflict-narrow', action: 'shortcut-conflict', external: true, language: 'zh-CN' },
 ];
 const taskCases = ['native-task-viewer', 'native-task-docked', 'external-task-viewer'];
+export const NATIVE_CAPACITY_PTY_WIN32 = true;
 const { values } = parseArgs({ options: {
     artifact: { type: 'string' }, commit: { type: 'string' }, output: { type: 'string' },
     claude: { type: 'string', default: 'claude' }, 'component-picker': { type: 'boolean' }, 'header-controls': { type: 'boolean' },
@@ -63,29 +65,67 @@ assert(!values['only-case'] || usability ||
     values['editor-shortcuts'] && shortcutCases.some(item => item.name === values['only-case']) ||
     !focused.length && taskCases.includes(values['only-case']),
     '--only-case requires an editor usability suite, a named shortcut journey or a named task journey');
-if (process.platform !== 'linux') throw new Error('This receipt covers Linux PTYs only');
+const windows = process.platform === 'win32';
+if (windows && (!NATIVE_CAPACITY_PTY_WIN32 || usability !== 'tasks' || values['only-case'] !== 'native-en-tasks'))
+    throw new Error('Windows ConPTY requires --editor-usability tasks --only-case native-en-tasks');
+if (!windows && process.platform !== 'linux') throw new Error('This receipt covers Linux PTYs and the Windows Native task journey');
 const artifact = verifyDelivery(resolve(values.artifact), values.commit);
 assert.deepEqual(artifact.source.source_hashes, sourceHashes(), 'PTY collector differs from the candidate source');
+const host = claudeLaunch(values.claude);
+if (windows) assert(host.args.length === 0 && extname(host.executable).toLowerCase() === '.exe', 'Windows ConPTY requires a native Claude executable');
 const output = resolve(values.output); fs.mkdirSync(output);
-const installed = installCandidate(values.artifact, values.commit), host = claudeLaunch(values.claude);
-const versionRun = spawnSync(host.executable, [...host.args, '--version'], { encoding: 'utf8', timeout: 10000 });
-const version = versionRun.stdout.match(/(\d+)\.(\d+)\.(\d+)/u)?.slice(1).map(Number);
-assert(versionRun.status === 0 && version?.[2]! >= 289, 'An official host with both Mods is required');
+const installed = installCandidate(values.artifact, values.commit);
 const matrix = nativeCapacityData(), reports: Record<string, unknown>[] = [];
 const project = join(installed.temporary, 'project 中文 &'), template = join(installed.temporary, 'template'), shim = join(installed.temporary, 'backend-entry.mjs');
-fs.mkdirSync(project); fs.mkdirSync(template);
-const publicBin = fs.realpathSync.native(installed.bin);
 const probe = join(installed.temporary, 'editor-transport.mjs');
-const manifestBytes = fs.readFileSync(join(installed.root, 'candidate.json'));
-const installedManifest = JSON.parse(manifestBytes.toString('utf8'));
-assert.equal(installedManifest.commit, artifact.source.commit);
-const binHash = sha256(fs.readFileSync(publicBin)), entryHash = sha256(fs.readFileSync(installed.entry));
-assert.equal(installedManifest.files['bin/claude-statusline.js'], binHash);
-assert.equal(installedManifest.files['node_modules/@fbincon/statusline-cli/dist/src/entry.js'], entryHash);
-if (probeInstalled) {
-    fs.copyFileSync(fileURLToPath(new URL('./editor-usability/transport.js', import.meta.url)), probe);
-    fs.symlinkSync(host.executable, join(installed.nodeDir, 'claude'));
+async function fileDigest(path: string): Promise<string> {
+    const digest = createHash('sha256');
+    for await (const chunk of fs.createReadStream(path)) digest.update(chunk);
+    return digest.digest('hex');
 }
+async function prepareInstallation() {
+    try {
+        const hostSha = usability ? await fileDigest(host.executable) : undefined;
+        const env = officialEnvironment(installed);
+        if (windows) {
+            const system = env.SYSTEMROOT ?? env.SystemRoot ?? 'C:\\Windows';
+            const home = installed.env.HOME, drive = parse(home).root.slice(0, -1);
+            env.APPDATA = join(home, 'AppData', 'Roaming');
+            env.LOCALAPPDATA = join(home, 'AppData', 'Local');
+            env.HOMEDRIVE = drive;
+            env.HOMEPATH = home.slice(drive.length);
+            for (const path of [env.APPDATA, env.LOCALAPPDATA]) fs.mkdirSync(path, { recursive: true });
+            const git = which('git.exe'), gitDir = git ? dirname(git) : null;
+            const bash = gitDir ? join(dirname(gitDir), 'bin', 'bash.exe') : null;
+            if (bash && fs.existsSync(bash)) env.CLAUDE_CODE_GIT_BASH_PATH = bash;
+            env.PATH = [installed.nodeDir, join(system, 'System32'), system, ...(gitDir ? [gitDir] : [])].join(delimiter);
+        }
+        const versionRun = spawnSync(host.executable, [...host.args, '--version'], { env, encoding: 'utf8', timeout: 10000 });
+        const version = versionRun.stdout?.match(/(\d+)\.(\d+)\.(\d+)/u)?.slice(1).map(Number);
+        assert(versionRun.status === 0 && version && version[2]! >= 289, 'An official host with both Mods is required');
+        fs.mkdirSync(project); fs.mkdirSync(template);
+        const publicBin = fs.realpathSync.native(windows ? join(installed.root, 'bin', 'claude-statusline.js') : installed.bin);
+        const manifestBytes = fs.readFileSync(join(installed.root, 'candidate.json'));
+        const installedManifest = JSON.parse(manifestBytes.toString('utf8'));
+        assert.equal(installedManifest.commit, artifact.source.commit);
+        const binHash = sha256(fs.readFileSync(publicBin)), entryHash = sha256(fs.readFileSync(installed.entry));
+        assert.equal(installedManifest.files['bin/claude-statusline.js'], binHash);
+        assert.equal(installedManifest.files['node_modules/@fbincon/statusline-cli/dist/src/entry.js'], entryHash);
+        if (probeInstalled) {
+            fs.copyFileSync(fileURLToPath(new URL('./editor-usability/transport.js', import.meta.url)), probe);
+            if (windows) {
+                const privateHost = join(installed.nodeDir, 'claude.exe');
+                fs.copyFileSync(host.executable, privateHost, fs.constants.COPYFILE_EXCL);
+                assert.equal(await fileDigest(privateHost), hostSha, 'Private Claude lookup differs from the selected host');
+            } else fs.symlinkSync(host.executable, join(installed.nodeDir, 'claude'));
+        }
+        return { env, version, publicBin, manifestBytes, installedManifest, binHash, entryHash, hostSha };
+    } catch (error) {
+        installed.cleanup();
+        throw error;
+    }
+}
+const { env, version, publicBin, manifestBytes, installedManifest, binHash, entryHash, hostSha } = await prepareInstallation();
 const cliModule = (path: string) => JSON.stringify(pathToFileURL(join(installed.modules, 'statusline-cli/dist/src', path)).href);
 fs.writeFileSync(shim, `import fs from 'node:fs';
 import path from 'node:path';
@@ -161,10 +201,9 @@ record({ command, operation, phase: 'complete', status: process.exitCode, ...pre
   ...(operation === 'source_inspect' ? { source_value: sourceValue } : {}),
 });
 `);
-const env = officialEnvironment(installed);
 function command(executable: string, args: string[], environment = env, timeout = 180000, input?: string) {
     const result = spawnSync(executable, args, { cwd: project, env: environment, encoding: 'utf8', input, timeout, maxBuffer: 8 * 1024 * 1024 });
-    if (result.status !== 0 || result.error) throw new Error('Acceptance command failed: ' + JSON.stringify({ args, status: result.status, error: result.error?.message, stderr: result.stderr, stdout: result.stdout.slice(-3000) }));
+    if (result.status !== 0 || result.error) throw new Error('Acceptance command failed: ' + JSON.stringify({ args, status: result.status, error: result.error?.message, stderr: result.stderr, stdout: result.stdout?.slice(-3000) }));
     return result.stdout;
 }
 const record = (path: string, value: unknown) => fs.writeFileSync(path, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
@@ -290,7 +329,9 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         item.options.label = detailLabel;
         draft.display.formatting.model_name = 'short';
     }
-    record(join(config, '.claude.json'), { hasCompletedOnboarding: true, theme: 'dark', projects: { [project]: { hasTrustDialogAccepted: true } } });
+    const trustedProjects = windows ? [project, project.replaceAll('\\', '/')] : [project];
+    record(join(config, '.claude.json'), { hasCompletedOnboarding: true, theme: 'dark',
+        projects: Object.fromEntries(trustedProjects.map(path => [path, { hasTrustDialogAccepted: true }])) });
     if (presets || iconPresets) draft.display.statusline_language = language;
     if (iconPresets) {
         const installedDisplay = JSON.parse(fs.readFileSync(join(config, CONFIG_FILENAME), 'utf8'));
@@ -361,7 +402,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     let columns = initialColumns, rows = initialRows;
     const startPty = () => openPty(config, columns, rows, environment, language, external
         ? { executable: installed.node, args: [probeInstalled ? publicBin : shim, 'configure', '--config-dir', config], cwd: project }
-        : { executable: host.executable, args: [...host.args, '--debug-file', hostLog, '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}'], cwd: project });
+        : { executable: host.executable, args: [...host.args, '--debug-file', hostLog, '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}'],
+            cwd: project, windowsConPty: true });
     let p = startPty();
     let screen = new Capture(columns, rows), offset = 0, accepted = false;
     const steps: { name: string; elapsed_ms: number }[] = [], start = Date.now();
@@ -498,7 +540,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     let status = 'fail', error: string | null = null, bodyColumns: number | undefined;
     try {
         if (!external) {
-            await until(text => text.includes('❯') && fs.existsSync(hostLog) && fs.readFileSync(hostLog, 'utf8').includes('$.command.register (statusline-native): /statusline-configure-native listed'), 'host command ready', 30000);
+            const registered = windows ? 'statusline-task' : 'statusline-configure-native';
+            await until(text => text.includes('❯') && fs.existsSync(hostLog) && fs.readFileSync(hostLog, 'utf8').includes(`$.command.register (statusline-native): /${registered} listed`), 'host command ready', 30000);
             if (!nativeTask) await key('/statusline-configure-native\r', 'open native command');
         }
         if (!nativeTask) await until(text => text.includes(title) && text.includes('[x]') && (external || completed('preview')), 'main and preview visible');
@@ -1592,15 +1635,35 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             }
             steps.push({ name: 'display, settings and UI preference bytes and modes preserved', elapsed_ms: Date.now() - start });
         }
+        if (windows) {
+            await until(text => text.includes('❯') && !text.includes(t('task.title', language)), 'Native task pane closed');
+            await key('/exit\r', 'exit the isolated host');
+            await p.exited();
+            assert.equal(p.child.exitCode, 0);
+        }
         status = 'pass';
     } catch (failure) { error = String(failure); capture('failure', false); }
     finally {
-        fs.writeFileSync(join(directory, 'terminal.ansi'), p.captured());
+        const terminalFile = join(directory, 'terminal.ansi');
+        if (windows) {
+            try { await p.close(); }
+            finally { fs.writeFileSync(terminalFile, p.captured()); }
+        } else {
+            try {
+                fs.writeFileSync(terminalFile, p.captured());
+                try { process.kill(-p.child.pid!, 'SIGTERM'); } catch { /* Already ended. */ }
+                await delay(100);
+                try { process.kill(-p.child.pid!, 'SIGKILL'); } catch { /* Already ended. */ }
+            } finally { await p.close(); }
+        }
         fs.copyFileSync(join(config, 'backend.jsonl'), join(directory, 'backend.jsonl'));
-        try { process.kill(-p.child.pid!, 'SIGTERM'); } catch { /* Already ended. */ }
-        await delay(100); try { process.kill(-p.child.pid!, 'SIGKILL'); } catch { /* Already ended. */ }
-        await p.close();
-        const report = { name, status, error, external, host: version!.join('.'), terminal_columns: initialColumns, initial_rows: initialRows, language, body_columns: bodyColumns,
+        const terminal = windows ? p.windowsEvidence() : null;
+        if (windows) {
+            assert(terminal && terminal.transport === 'windows-conpty' && terminal.job_active_processes_after === 0 &&
+                terminal.job_total_processes > 0 && terminal.output_pipe_closed, 'ConPTY cleanup was not confirmed');
+        }
+        const report = { name, status, error, external, host: version.join('.'), terminal_columns: initialColumns, initial_rows: initialRows, language, body_columns: bodyColumns,
+            ...(terminal && { terminal }),
             ...(probeInstalled ? { entry: external ? publicBin : taskDetails ? '/statusline-task' : '/statusline-configure-native', installed_backend: installed.entry,
                 node: installed.node, probe_sha256: sha256(fs.readFileSync(probe)), installed_host: host.executable } : {}),
             model_calls: fs.existsSync(hostLog) ? (fs.readFileSync(hostLog, 'utf8').match(/\[API REQUEST\]/gu) ?? []).length : 0,
@@ -1668,17 +1731,29 @@ try {
     }
     assert.equal(reports.length, expectedJourneys);
     assert(reports.every(report => report.status === 'pass'), 'Native or external PTY journey failed');
+    if (windows) {
+        assert(reports.every(report => report.model_calls === 0), 'The Windows Native task journey made a model request');
+        assert.equal(await fileDigest(host.executable), hostSha, 'Selected Claude executable changed during the journey');
+    }
 } catch (error) { runError = String(error); console.error(runError); process.exitCode = 1; }
 finally {
-    record(join(output, 'report.json'), { status: reports.length === expectedJourneys && reports.every(row => row.status === 'pass') ? 'pass' : 'fail', commit: artifact.source.commit, tarball_sha256: artifact.sha256,
+    try {
+        installed.cleanup();
+        assert(!fs.existsSync(installed.temporary), 'Isolated installation remained after the PTY journey');
+    } catch (error) {
+        runError = [runError, String(error)].filter(Boolean).join('\n');
+        console.error(error);
+        process.exitCode = 1;
+    }
+    record(join(output, 'report.json'), { status: !runError && reports.length === expectedJourneys && reports.every(row => row.status === 'pass') ? 'pass' : 'fail', commit: artifact.source.commit, tarball_sha256: artifact.sha256,
         ...(runError && { error: runError, last_case: currentCase }),
-        platform: process.platform, arch: process.arch, os: release(), host: version?.join('.'),
+        platform: process.platform, arch: process.arch, os: release(), host: version.join('.'),
+        ...(windows && reports[0]?.terminal ? { terminal_transport: (reports[0].terminal as { transport: string }).transport } : {}),
         ...(values['only-case'] && { only_case: values['only-case'] }),
         ...(usability ? { usability, node: process.version, node_sha256: sha256(fs.readFileSync(process.execPath)),
-            host_sha256: sha256(fs.readFileSync(host.executable)), source_manifest_sha256: artifact.source.source_manifest_sha256 } : {}),
+            host_sha256: hostSha, source_manifest_sha256: artifact.source.source_manifest_sha256 } : {}),
         ...(probeInstalled && { installed_package: { name: installedManifest.name, version: installedManifest.version,
             application_version: installedManifest.application_version, commit: installedManifest.commit, manifest_sha256: sha256(manifestBytes),
             bin: publicBin, bin_sha256: binHash, backend: installed.entry, backend_sha256: entryHash } }),
         model_calls: reports.reduce((count, report) => count + Number(report.model_calls), 0), physical_visual_acceptance: false, journeys: reports });
-    installed.cleanup();
 }

@@ -109,6 +109,18 @@ npm run capture:native-capacity -- --editor-usability scope-label-style --artifa
 
 Use the [source-bound CI rules](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag) for matrix selection and evidence reuse. Record actual checks, platform and runtime identity, package hash, limitations and any intentional skips. A local candidate report provides evidence for its own execution.
 
+### Installed Native task journey on Windows
+
+The Windows x64 PTY collector runs the English `native-en-tasks` case in a Windows pseudo console (ConPTY). It installs the candidate in an isolated prefix, uses an isolated Claude configuration, and opens `/statusline-task` in the selected Claude executable. The journey exercises automatic and manual refresh, task and subagent selection, and source inspection. This collector's other journeys remain available on Linux.
+
+Use the compiled checkout for `$SOURCE_COMMIT`, the matching `$CANDIDATE_TGZ`, the absolute path to the fixed Claude executable in `$CLAUDE_HOST`, and a new output directory in `$PTY_OUTPUT`. Submit the runner through the local test scheduler where one is configured.
+
+```powershell
+node dist/typescript/tools/acceptance/native-capacity-pty.js --artifact "$CANDIDATE_TGZ" --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$PTY_OUTPUT" --editor-usability tasks --only-case native-en-tasks
+```
+
+Keep the raw terminal capture and original report with the source commit, candidate and host digests. Check that the report records zero model calls and that the ConPTY process group and output pipe were cleaned up. This is automated terminal evidence for the selected case. Record physical and operator acceptance separately.
+
 ### Terminal, physical and paid acceptance
 
 - Run `acceptance:terminal` for explicitly selected interactive scenarios with isolated settings and a source-bound report. Record the operator's observations separately from automated PTY checks. [Terminal runner](../../tools/acceptance/terminal.ts)

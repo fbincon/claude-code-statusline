@@ -3,14 +3,20 @@ import * as fs from 'node:fs';
 import { library } from '@fbincon/statusline-platform/native';
 import { join } from 'node:path';
 import { repoRoot } from '../../ts-03/common.js';
+import { openWindowsPty } from './windows-pty.js';
 /** Native PTY harness; no Python process participates in TS editor acceptance. */
 export function openPty(configDir: string, columns = 80, rows = 24, extra: NodeJS.ProcessEnv = {}, language = 'en', command?: {
     executable: string;
     args: string[];
     cwd?: string;
+    windowsConPty?: true;
 }) {
-    if (process.platform === 'win32')
-        throw new Error('POSIX PTY only');
+    const env = { PATH: '', HOME: configDir, USERPROFILE: configDir, LANG: 'C.UTF-8', TERM: 'xterm-256color', ...extra };
+    if (process.platform === 'win32') {
+        if (!command?.windowsConPty)
+            throw new Error('POSIX PTY only');
+        return openWindowsPty(command, columns, rows, env);
+    }
     const lib = library(process.platform === 'darwin' ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6');
     const util = process.platform === 'darwin' ? lib : library('libutil.so.1');
     const size = Buffer.alloc(8);
@@ -28,7 +34,7 @@ export function openPty(configDir: string, columns = 80, rows = 24, extra: NodeJ
     if (fcntl(m, 4, 'int', process.platform === 'darwin' ? 4 : 2048))
         throw new Error('fcntl failed');
     const child = spawn(command?.executable ?? process.execPath, command?.args ?? [join(repoRoot, 'packages/cli/dist/src/entry.js'), '--language', language, 'configure', '--config-dir', configDir], {
-        detached: true, cwd: command?.cwd, stdio: [s, s, s], env: { PATH: '', HOME: configDir, USERPROFILE: configDir, LANG: 'C.UTF-8', TERM: 'xterm-256color', ...extra },
+        detached: true, cwd: command?.cwd, stdio: [s, s, s], env,
     });
     let closed = false, failure: Error | null = null;
     child.once('exit', () => { closed = true; });
@@ -74,7 +80,7 @@ export function openPty(configDir: string, columns = 80, rows = 24, extra: NodeJ
         throw new Error('PTY expectation failed: ' + captured().toString('utf8').slice(-1500));
     };
     return {
-        child, before, attributes, captured, wait,
+        child, before, attributes, captured, wait, windowsEvidence: () => null,
         send: (value: string | Buffer) => { fs.writeSync(m, typeof value === 'string' ? Buffer.from(value) : value); },
         readInput: () => {
             const original = fcntl(s, 3);

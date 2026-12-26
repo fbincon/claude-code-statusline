@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { sha256 } from '../../build/files.js';
 import { repoRoot } from '../../migration/ts-03/common.js';
@@ -14,6 +16,24 @@ function fixture(t: test.TestContext) {
     t.after(() => { removeTree(root); assert(!fs.existsSync(root)); });
     return { root, destination, logs };
 }
+
+test('Windows ConPTY only enables the installed Native English task journey', { skip: process.platform !== 'win32' }, t => {
+    const { root, logs } = fixture(t), collector = fileURLToPath(new URL('../native-capacity-pty.js', import.meta.url));
+    const args = [collector, '--artifact', join(root, 'absent.tgz'), '--commit', '0'.repeat(40), '--output', logs,
+        '--editor-usability', 'tasks', '--only-case'];
+    for (const [name, error] of [
+        ['native-en-tasks', /ENOENT.*absent\.tgz/u],
+        ['native-zh-CN-tasks', /Windows ConPTY requires --editor-usability tasks --only-case native-en-tasks/u],
+        ['external-en-tasks', /Windows ConPTY requires --editor-usability tasks --only-case native-en-tasks/u],
+    ] as const) {
+        // The missing candidate stops the supported path before any install or host process.
+        const result = spawnSync(process.execPath, [...args, name], { encoding: 'utf8', timeout: 30_000, windowsHide: true });
+        assert.ifError(result.error);
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, error);
+        assert(!fs.existsSync(logs));
+    }
+});
 
 test('capacity source transformation binds exact hooks, entrypoint ranges and retained supporting files', () => {
     const hash = sha256('original source\r\n'), original = {
