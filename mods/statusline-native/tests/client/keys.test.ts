@@ -16,7 +16,7 @@ function view(draft = BASE): View {
 
 test('Native Settings edit and restore the main session label through the shared draft', () => {
   const state = view(), editor = state.editor!;
-  const key = (value: string, ctrl = false) => handleKey(state, { key: value, ctrl }, 80, 24);
+  const key = (value: string, ctrl?: true) => handleKey(state, ctrl ? { key: value, ctrl } : { key: value }, 80, 24);
   const type = (value: string) => handleKey(state, { key: value, text: true }, 80, 24);
   key('4');
   editor.setting = 'field:scope_label_style.text';
