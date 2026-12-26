@@ -17,6 +17,7 @@ import * as fs from 'node:fs';
 import { join, dirname, delimiter } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { stripVTControlCharacters } from 'node:util';
 import { installCandidate, PACKAGE } from '../package.js';
 import { repoRoot, sourceHashes } from '../../ts-03/common.js';
 import { mainPowerlineBaseline } from '../../ts-03/appearance-compatibility.js';
@@ -125,9 +126,21 @@ test('installed terminal policy is shared by setup, configure and the Windows sl
         const settingsPath = join(config,'settings.json'), displayPath = join(config,'claude-statusline.json');
         const displayBytes = () => fs.existsSync(displayPath) ? fs.readFileSync(displayPath) : null;
         const originalSettings = fs.readFileSync(settingsPath), originalDisplay = displayBytes();
-        const assertCancelled = (label: string, entry: string, saved: {status: number; discard_confirmed: boolean}) => {
+        const assertCancelled = (label: string, entry: string, saved: {
+            status: number; discard_confirmed: boolean; output: string; setup_preview_frames?: string[];
+        }) => {
             assert.equal(saved.status, 0, label);
             assert.equal(saved.discard_confirmed, entry !== 'setup', label + ' discard confirmation');
+            if (entry === 'setup') {
+                assert.deepEqual(saved.setup_preview_frames, ['checks', 'choice', 'scheme-selected', 'browse', 'appearance'], label + ' preview journey');
+                const appearance = t('setup.quick', 'en') + ' · ' + t('quick.appearance', 'en');
+                const theme = t('fields.global.theme.label', 'en') + ':';
+                assert(saved.output.split('\x1b[H').some(frame => {
+                    const visible = stripVTControlCharacters(frame);
+                    return visible.includes(appearance) && visible.includes(theme);
+                }), label + ' did not display the theme control in Appearance');
+                assert(stripVTControlCharacters(saved.output).includes(t('setup.cancelled', 'en')), label + ' did not cancel the setup');
+            }
             assert.deepEqual(fs.readFileSync(settingsPath), originalSettings, label + ' changed settings');
             assert.deepEqual(displayBytes(), originalDisplay, label + ' changed the display configuration');
         };
