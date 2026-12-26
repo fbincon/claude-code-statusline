@@ -67,6 +67,7 @@ export function openWindowsPty(command: Command, columns: number, rows: number, 
     const lastError = kernel.func('uint32_t GetLastError()');
     const waitProcess = kernel.func('uint32_t WaitForSingleObject(void *handle, uint32_t timeout)');
     const terminateJob = kernel.func('bool TerminateJobObject(void *job, uint32_t code)');
+    const terminateProcess = kernel.func('bool TerminateProcess(void *process, uint32_t code)');
     const createPipe = kernel.func('bool CreatePipe(_Out_ void **readEnd, _Out_ void **writeEnd, void *security, uint32_t size)');
     const initialize = kernel.func('bool InitializeProcThreadAttributeList(void *list, uint32_t count, uint32_t flags, _Inout_ size_t *size)');
     const update = kernel.func('bool UpdateProcThreadAttribute(void *list, uint32_t flags, uintptr_t key, void *value, size_t size, void *previous, void *returned)');
@@ -131,14 +132,22 @@ export function openWindowsPty(command: Command, columns: number, rows: number, 
             jobList.fill(0);
         }
     } catch (error) {
+        let cleanupError: Error | undefined;
         if (childHandle) {
             terminateJob(job, 125);
-            waitProcess(childHandle, CLEANUP_MS);
+            // Job membership may itself be what failed. Keep the original
+            // handle pinned until even an unassigned suspended child is gone.
+            if (waitProcess(childHandle, 0) !== 0) {
+                terminateProcess(childHandle, 125);
+                if (waitProcess(childHandle, CLEANUP_MS) !== 0)
+                    cleanupError = new Error('Could not confirm ConPTY process exit after startup failure');
+            }
             closeHandle(childHandle);
         }
         for (const handle of [...input, ...output]) if (handle) closeHandle(handle);
         if (console[0]) closeConsole(console[0]); // no output reader remains to block closing
         closeHandle(job);
+        if (cleanupError) throw new AggregateError([error, cleanupError], cleanupError.message);
         throw error;
     } finally {
         for (const handle of [childThread, inputRead[0], outputWrite[0]]) if (handle) closeHandle(handle);
