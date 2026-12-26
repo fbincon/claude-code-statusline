@@ -13,6 +13,31 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixtures } from '../common.js';
 import { ITEMS } from '@fbincon/statusline-core/config/catalog';
+import { appearanceBaseline } from '../appearance-compatibility.js';
+import { displayWidth, strip } from '@fbincon/statusline-core/rendering/layout';
+
+test('only the exact narrow Powerline rows restore spacing and the final cap', () => {
+  const frozen = JSON.parse(readFileSync(join(fixtures, 'expected.json'), 'utf8'));
+  for (const [language, effort] of [['en', 'high'], ['zh-cn', '高'], ['zh-hant', '高'], ['ja', '高'], ['ko', '높음']]) {
+    for (const main of [true, false]) {
+      const id = (main ? 'production-' : 'subagents-') + language + '-40';
+      const path = main ? '/value/0' : '/value/0/content';
+      const original = frozen[id].value[0];
+      const old: string = main ? original : original.content;
+      const updated = appearanceBaseline(id, path, old) as string;
+      assert.equal(strip(updated), main ? ' claude-ts01 > Copy claude-ts01 \ue0b0       ' : ' ⏱ 1m 18s > 探索 é 👩🏽‍💻 \ue0b0 ts01/' + effort + ' \ue0b0');
+      assert(displayWidth(updated) <= 40);
+      assert.equal(appearanceBaseline(id, path, old + '!'), old + '!');
+      assert.equal(appearanceBaseline(id.replace(/40$/u, '80'), path, old), old);
+      assert.equal(appearanceBaseline(id, path.replace('0', '1'), old), old);
+      const wrap = (value: string) => ({ [id]: { value: [main ? value : { ...original, content: value }] } });
+      assert.deepEqual(compare(wrap(old), wrap(updated)), []);
+      assert.ok(compare(wrap(old), wrap(updated.replace('244;245;247', '240;245;247'))).length);
+      const end = updated.lastIndexOf('\ue0b0');
+      assert.ok(compare(wrap(old), wrap(updated.slice(0, end) + updated.slice(end + 1))).length);
+    }
+  }
+});
 
 test('host coverage comparison permits only the exact catalog changes', () => {
   const old=JSON.parse(readFileSync(join(fixtures,'expected.json'),'utf8'))['ui-describe'].value.response.result.catalog;
