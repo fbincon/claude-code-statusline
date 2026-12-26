@@ -17,8 +17,10 @@ export function usedPercentage(data: unknown, item: string, now = 0, scope: Scop
         const context = data.context_window;
         if (!object(context))
             return null;
-        const used = metrics.finiteNumber(context.used_percentage), remaining = metrics.finiteNumber(context.remaining_percentage);
-        return used ?? (remaining !== null && remaining <= 100 ? 100 - remaining : null);
+        const used = metrics.contextPercentage(context.used_percentage);
+        if (used !== null) return used;
+        const remaining = metrics.contextPercentage(context.remaining_percentage);
+        return remaining === null ? null : 100 - remaining;
     }
     if (Object.hasOwn(RATE_WINDOWS, item)) {
         const window = metrics.liveRateWindow(data, RATE_WINDOWS[item]!, now);

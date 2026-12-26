@@ -2,7 +2,7 @@
 import type { FormattingDraft, ItemOptionsDraft, Scope } from '../contracts/ui.js';
 import { supportsIndicator } from '../editor/indicators.js';
 import { object } from '../runtime/values.js';
-import { finiteNumber, liveRateWindow } from './metrics.js';
+import { contextPercentage, finiteNumber, liveRateWindow } from './metrics.js';
 import { roundedInteger } from '../runtime/transcript.js';
 import type { Presentation } from './language.js';
 import type { Representation } from './fitting.js';
@@ -30,8 +30,7 @@ function content(data: unknown, id: string, scope: Scope, options: ItemOptionsDr
       }
       if (value !== null && remaining) value = Math.max(0, 100 - value);
     } else if (object(data.context_window)) {
-      value = finiteNumber(data.context_window[remaining ? 'remaining_percentage' : 'used_percentage']);
-      if (value !== null && value > 100) value = null;
+      value = contextPercentage(data.context_window[remaining ? 'remaining_percentage' : 'used_percentage']);
     }
     if (value === null || !Number.isFinite(value)) return null;
     phrase = language.text(remaining ? 'indicator.remaining' : 'indicator.used', { percentage: agentPercentage ?? roundedInteger(value) });

@@ -656,7 +656,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "model-with-effort",
     "label": "Model and effort",
-    "description": "Current model identifier with reasoning effort",
+    "description": "Current model identifier with session reasoning effort when available",
     "group": "model",
     "sources": [
       "model.id",
@@ -742,7 +742,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "effort",
     "label": "Effort",
-    "description": "Live reasoning effort of the main conversation",
+    "description": "Session reasoning effort reported by Claude Code",
     "group": "model",
     "sources": [
       "effort.level"
@@ -1387,7 +1387,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "context-remaining",
     "label": "Context remaining",
-    "description": "Percentage of context window remaining",
+    "description": "Context remaining (%) reported by Claude Code",
     "group": "context",
     "sources": [
       "context_window.remaining_percentage"
@@ -1445,11 +1445,10 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "context-used",
     "label": "Context used",
-    "description": "Percentage of context window used",
+    "description": "Context used (%) reported by Claude Code",
     "group": "context",
     "sources": [
-      "context_window.used_percentage",
-      "context_window.remaining_percentage"
+      "context_window.used_percentage"
     ],
     "examples": [
       "Context 27% used"
@@ -1504,7 +1503,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "context-window-size",
     "label": "Context window",
-    "description": "Total context window size",
+    "description": "Full context capacity of the model",
     "group": "context",
     "sources": [
       "context_window.context_window_size"
@@ -1547,7 +1546,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "context-tokens",
     "label": "Context tokens",
-    "description": "Current input-context tokens, including cache reads/writes, versus window capacity",
+    "description": "Current input tokens, including cache reads and writes, versus full context capacity",
     "group": "context",
     "sources": [
       "context_window.current_usage",
@@ -1592,7 +1591,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "five-hour-limit",
     "label": "Five-hour allowance",
-    "description": "Remaining five-hour usage limit",
+    "description": "Five-hour usage allowance (%) used or remaining",
     "group": "limits",
     "sources": [
       "rate_limits.five_hour.used_percentage"
@@ -1694,7 +1693,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "weekly-limit",
     "label": "Weekly allowance",
-    "description": "Remaining seven-day usage limit",
+    "description": "Seven-day usage allowance (%) used or remaining",
     "group": "limits",
     "sources": [
       "rate_limits.seven_day.used_percentage"
@@ -1796,7 +1795,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "spend-limit",
     "label": "Gateway allowance",
-    "description": "Remaining gateway spend limit",
+    "description": "Gateway spending allowance (%) used or remaining",
     "group": "limits",
     "sources": [
       "rate_limits.spend_limit.used_percentage"
@@ -1856,7 +1855,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "spend-amount",
     "label": "Gateway spend amount",
-    "description": "Estimated gateway spend and allowance in US dollars; updates separately from percentage",
+    "description": "Estimated gateway spend and USD limit, updated separately from the percentage",
     "group": "limits",
     "sources": [
       "rate_limits.spend_limit.used_usd",
@@ -1901,7 +1900,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "spend-period",
     "label": "Gateway spend period",
-    "description": "Optional gateway allowance period",
+    "description": "Optional daily, weekly, or monthly gateway spending period",
     "group": "limits",
     "sources": [
       "rate_limits.spend_limit.period"
@@ -1945,7 +1944,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "tokens",
     "label": "Tokens",
-    "description": "Cumulative cache hit, cache miss, and output tokens",
+    "description": "Cumulative session tokens from cache reads, fresh input plus cache writes, and output",
     "group": "usage",
     "sources": [
       "conversation_transcript"
@@ -2078,7 +2077,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "prompt-cache",
     "label": "Prompt cache",
-    "description": "Prompt cache hit ratio and cached input tokens",
+    "description": "Main conversation cache-read ratio and total tokens written to cache",
     "group": "usage",
     "sources": [
       "prompt_cache.hit_ratio",
@@ -2210,7 +2209,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "cache-misses",
     "label": "Cache misses",
-    "description": "Official diagnosed main-conversation cache misses, excluding expected rebuilds",
+    "description": "Count of main conversation requests with host-diagnosed cache misses",
     "group": "usage",
     "sources": [
       "prompt_cache.misses"
@@ -2682,7 +2681,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "cost",
     "label": "Session totals",
-    "description": "Session cost, session runtime, and line changes",
+    "description": "Estimated session cost, elapsed time, and line changes",
     "group": "usage",
     "sources": [
       "cost.total_cost_usd",
@@ -2727,7 +2726,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "session-cost",
     "label": "Session cost",
-    "description": "Cumulative session cost in US dollars",
+    "description": "Estimated session cost in US dollars reported by Claude Code",
     "group": "usage",
     "sources": [
       "cost.total_cost_usd"
@@ -2769,7 +2768,7 @@ export const SEARCH_CATALOG = [
     "scope": "main",
     "id": "session-cost-rate",
     "label": "Session cost rate",
-    "description": "Estimated hourly rate from official session cost and the selected session/API duration",
+    "description": "Hourly estimate from Claude Code session cost and the selected session or API duration",
     "group": "usage",
     "sources": [
       "cost.total_cost_usd",

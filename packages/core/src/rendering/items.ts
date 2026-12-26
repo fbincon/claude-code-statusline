@@ -162,16 +162,17 @@ export class RenderState {
             const value = this.branchData().value;
             return this.styled(value === null ? this.text('diff.empty') : this.text('diff', value as Data), p.branch, 'repo');
         }
-        if (item === 'context-remaining') {
-            const value = metrics.finiteNumber(deepGet(data, ['context_window', 'remaining_percentage']));
-            return value !== null && value <= 100 ? this.styled(this.text('context.remaining', { percentage: roundedInteger(value) }), p.percentage, 'context') : null;
-        }
-        if (item === 'context-used') {
-            const value = metrics.finiteNumber(deepGet(data, ['context_window', 'used_percentage']));
-            return value !== null && value <= 100 ? this.styled(this.text('context.used', { percentage: roundedInteger(value) }), p.percentage, 'context') : null;
+        if (item === 'context-remaining' || item === 'context-used') {
+            const remaining = item === 'context-remaining';
+            const value = metrics.contextPercentage(deepGet(data, ['context_window', remaining ? 'remaining_percentage' : 'used_percentage']));
+            if (value === null) return null;
+            const label = this.text(remaining ? 'context.remaining' : 'context.used', { percentage: roundedInteger(value) });
+            return this.styled(label, p.percentage, 'context');
         }
         if (item === 'context-window-size') {
-            const value = preferences.number(deepGet(data, ['context_window', 'context_window_size']), fmt);
+            const capacity = metrics.tokenCount(deepGet(data, ['context_window', 'context_window_size']));
+            if (!capacity) return null;
+            const value = preferences.number(capacity, fmt);
             return this.styled(value ? this.text('context.window', { value }) : null, p.size, 'context');
         }
         if (item === 'context-tokens')

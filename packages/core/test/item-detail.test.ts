@@ -11,7 +11,7 @@ import { guidanceRows } from '../src/editor/guidance.js';
 import { itemDetailBullet, itemDetailWindow, wrapItemDetailRows } from '../src/editor/item-detail.js';
 import type { PreviewScenario } from '../src/editor/preview-settings.js';
 import { shortcutConflict } from '../src/editor/shortcut-map.js';
-import { t } from '../src/i18n/messages.js';
+import { LANGUAGES, messageOrigin, t } from '../src/i18n/messages.js';
 import { displayWidth } from '../src/unicode/index.js';
 import { compactInstanceName } from '../src/editor/instances.js';
 
@@ -47,6 +47,30 @@ test('source guidance only includes applicable conditions, fields and setup', ()
   const github = guidanceRows(BY_SCOPE.main.get('github-ci')!, 'en', 160);
   assert.ok(github.some(row => row.text.includes(t('sources.github'))));
   assert.ok(!github.some(row => row.text.includes(t('guidance.sources.local_state'))));
+});
+
+test('main context percentages explain the host window without changing compatibility or subagent guidance', () => {
+  const key = 'guidance.main_context_basis';
+  for (const language of LANGUAGES) {
+    assert.equal(messageOrigin(key, language), language);
+    const basis = t(key, language);
+    assert.match(basis, /2\.1\.336/u);
+    assert.match(basis, /\/context/u);
+    for (const [id, field] of [
+      ['context-used', 'context_window.used_percentage'],
+      ['context-remaining', 'context_window.remaining_percentage'],
+    ] as const) {
+      const item = BY_SCOPE.main.get(id)!;
+      assert.equal(item.minimum_version, null);
+      assert.deepEqual(item.sources, [field]);
+      const wide = guidanceRows(item, language, 600);
+      assert(wide.some(row => row.kind === 'body' && row.text === basis));
+      assert(guidanceRows(item, language, 30).every(row => displayWidth(row.text) <= 30));
+      const agent = guidanceRows(BY_SCOPE.subagent.get(id)!, language, 600);
+      assert(agent.some(row => row.text.includes(t('guidance.requirements.agent_context', language))));
+      assert(!agent.some(row => row.text === basis));
+    }
+  }
 });
 
 test('explanation distinguishes an unavailable response and each empty sample state', () => {
