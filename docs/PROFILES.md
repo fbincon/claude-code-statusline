@@ -77,7 +77,7 @@ After moving a project, unbind the old path and bind the new root. A bound schem
 
 ## Files, conflicts and recovery
 
-The `claude-statusline-profiles.json` file under the Claude user configuration directory contains the collection and bindings. A save or binding operation creates it. `claude-statusline.json` holds the user default. Each saved target has its own global icon style, per-instance styles and fixed glyphs. The icon style determines which display format a profile needs, including any style on a disabled instance. Collection limits are 128 schemes, 512 bindings and 32 MiB. [Protocol and schema versions](reference/cli.md#protocol-and-schema-versions)
+The `claude-statusline-profiles.json` file under the Claude user configuration directory contains the collection and bindings. A save or binding operation creates it. `claude-statusline.json` holds the user default. Each saved target keeps its own label options, global icon style, per-instance styles and fixed glyphs. Label overrides and icon styles determine the display format each Profile needs. Icon styles on disabled instances also count. Collection limits are 128 schemes, 512 bindings and 32 MiB. [Protocol and schema versions](reference/cli.md#protocol-and-schema-versions)
 
 A single exported scheme has format `claude-code-statusline-profile` with the current single-profile version, name and display. It contains no project roots or internal scheme ID, removes local source bindings (`source.binding`) while retaining only hints, and has a 1 MiB transfer limit. This is distinct from the existing `claude-code-statusline` portable envelope, which also carries tool host settings. Use the corresponding import command for each format.
 
@@ -97,7 +97,11 @@ claude-statusline config import display.json --select main --profile Work
 claude-statusline config profile import scheme.json --select subagent,statusline_language --project /path/to/project --dry-run
 ```
 
-`--select` accepts comma-separated exact keys: `main`, `subagent`, `use_colors`, `palette`, `theme`, `directory_style`, `separator_style`, `scope_labels`, `powerline.row_background_gradient`, `powerline_glyph`, `powerline.padding`, `powerline.separator`, `powerline.start_cap`, `powerline.end_cap`, `powerline.color_mode`, `statusline_language`, `formatting.model_name`, `formatting.number_format`, `formatting.labels`, `formatting.icons`, `formatting.allowance`, `formatting.reset_format`, `formatting.reset_timezone`, and `formatting.thresholds`. Thresholds are selected as one complete group. New fields do not automatically expand this list.
+`--select` accepts these comma-separated keys.
+
+`main`, `subagent`, `use_colors`, `palette`, `theme`, `directory_style`, `separator_style`, `scope_labels`, `scope_label_style`, `powerline.row_background_gradient`, `powerline_glyph`, `powerline.padding`, `powerline.separator`, `powerline.start_cap`, `powerline.end_cap`, `powerline.color_mode`, `statusline_language`, `formatting.model_name`, `formatting.number_format`, `formatting.labels`, `formatting.icons`, `formatting.allowance`, `formatting.reset_format`, `formatting.reset_timezone`, and `formatting.thresholds`.
+
+Select `scope_labels` for when the main session label appears. Select `scope_label_style` to transfer the complete text and color settings, including inherited values. Thresholds are also selected as one group.
 
 Main selection replaces its complete instances, groups, layout and metric settings. Subagent selection replaces its complete template and display controls. IDs are scoped: the same ID in main and subagents is legal; replacing a whole scope preserves its internal references without colliding with the retained scope. Duplicate IDs and incomplete references in the input are rejected before selection, even when their section is unselected.
 

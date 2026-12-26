@@ -10,6 +10,20 @@ Shared undo/redo, current-file comparison, reviewed alignment repairs and select
 
 Open **Settings → Appearance** to change the statusline theme or separator style. Open an item's form with Ctrl+E for colors and applicable visibility rules. Both editors preview the unsaved draft using fixed sample data. Save commits the changes. Cancel retains the saved configuration. These settings are independent of the Claude theme, interface language and native preview background. [Settings groups](EDITORS.md#settings-groups)
 
+## Main session label
+
+Open **Settings → Appearance** in either editor. **Scope labels** controls [when the label appears](DISPLAY_ITEMS.md#display-scopes). Select one of the fields below it and press Enter to edit the label in the current display draft. [Settings groups](EDITORS.md#settings-groups)
+
+| Field | Behavior |
+| --- | --- |
+| Main session label text | Up to 64 Unicode code points. Clear the field and press Enter to use the text from the statusline language, such as `Main/Session` in English. |
+| Main session label foreground | The label's text color. Select **Inherit** in the color picker to use the theme. |
+| Main session label Powerline background | The label block's background in colored Powerline output. An explicit background takes precedence over the continuous row gradient. Select **Inherit** to follow the current Powerline appearance. |
+
+Apply a color candidate to the display draft before saving. Use Ctrl+E from the component list to adjust individual items. The main session label takes its separators, padding and decorations from the global appearance. It occupies no slot in the Powerline color sequence. If the label cannot fit alongside the main content, the renderer leaves it out. An empty main statusline displays no label.
+
+In the CLI, set an individual field to `inherit` to restore it. [Label options and examples](reference/cli.md#main-session-label-options)
+
 ## Component icons
 
 Open **Settings → Formatting → Icons** to set a shared style for the main statusline and custom subagent rows. You can also try it in **Quick setup → Appearance**. Icon style is independent of theme, separators and Powerline boundary glyphs. [Quick setup](SCHEMES.md#editor-quick-setup)
@@ -206,7 +220,7 @@ Custom colors support `inherit`, `default`, `ansi:N` and RGB. Gradients support 
 
 Additional themes are `ocean`, `ember`, `slate` (dark surfaces) and `blossom` (light surfaces). Additional gradients are `glacier`, `lagoon`, `flame`, `copper`, `steel`, `sage`, `petal` and `twilight`. The terminal background remains independently controlled.
 
-Settings includes sample scenario and preview width. Ctrl+V cycles fourteen scenarios, Ctrl+W cycles available/40/80/120 columns and Ctrl+N advances rows. The title identifies the scenario and effective width. These choices last only for the current editor session and also apply to candidate previews and sample explanations. Samples never start a collector, command or network query.
+Settings includes sample scenario and preview width. Ctrl+V cycles the scenarios, Ctrl+W cycles available/40/80/120 columns and Ctrl+N advances rows. Choose **All agents finished** to preview how the conditional main label looks after the last subagent ends. The title identifies the scenario and effective width. These choices last only for the current editor session and also apply to candidate previews and sample explanations. Samples never start a collector, command or network query.
 
 See [visual color selection and sample scenarios](#visual-color-selection-and-sample-scenarios) for current behavior and the [historical implementation and validation record](development/history/deliveries/appearance-preview-diagnosis.md).
 

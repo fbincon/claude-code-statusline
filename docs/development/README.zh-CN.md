@@ -203,7 +203,7 @@ Windows PowerShell：
 
 ### `hook`
 
-从 stdin 读取 Claude Code 生命周期事件，静默更新本地 prompt 计时状态。它被设计为即使输入损坏也不阻塞 Claude Code 回合。
+从 stdin 读取 Claude Code 生命周期事件，静默更新本地任务计时与会话子代理活动状态。损坏输入不会阻塞 Claude Code 回合。[生命周期证据](timer.zh-CN.md#session-subagent-activity)
 
 ### `slash-hook`
 

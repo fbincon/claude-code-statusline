@@ -539,6 +539,8 @@ Ctrl+E 后选择“配置与示例说明”，查看草稿设置如何影响固�
 
 通过 Settings 或 `config set OPTION VALUE` 调整外观、目录、分隔符、作用域标签、刷新和子代理可见性。宿主选项 `padding`、`refresh-interval`、`hide-vim-mode-indicator` 要求当前接入归属本工具。完整值域与默认值见[选项参考](reference/cli.zh-CN.md#显示与宿主选项)。
 
+在**设置 → 外观**中可选择主会话标签的显示时机，并调整文字和颜色。默认在当前会话有活动子代理时显示，最后一个结束后在下次刷新时隐藏。[主会话标签](APPEARANCE.zh-CN.md#main-session-label)
+
 `refresh-interval event` 只随 Claude 事件刷新，运行中的计时器不会逐秒变化。使用 `claude-statusline config set refresh-interval 1` 恢复持续刷新。
 
 ### 配置文件

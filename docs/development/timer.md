@@ -46,4 +46,10 @@ Submission evidence is indexed by transcript identity and complete-line cursor, 
 
 `diagnose` reports the matched task's phase, active and pending counts, wait reason and last ending evidence. It includes the last process-verified registry observation when one was retained. Diagnosis never scans a transcript, rechecks a process, or changes the task store.
 
+## Session subagent activity
+
+Conditional main labels use separate session evidence supplied by the classic lifecycle hooks. The hook publishes a bounded, atomic snapshot keyed by configuration directory and session. Rendering reads it only when needed. Explicit starts and stops update the agent identified by the hook. A confirmed session boundary retires the earlier execution's evidence. Activity can persist across prompts while a background agent runs.
+
+Only a complete background-task list can establish that a previously observed background agent is absent. Explicit stop evidence takes precedence over a list that still marks that agent active. A missing or unusable observation leaves the condition unknown. Diagnostics use the same session evidence with the report's capture-time bound and local-evidence setting. [Main label behavior](../DISPLAY_ITEMS.md#display-scopes) · [Diagnosis](../DIAGNOSTICS.md#read-the-report)
+
 See [runtime contracts](live.md), [testing](testing.md) and [user-facing timer markers](../reference/cli.md#prompt-timer-markers).

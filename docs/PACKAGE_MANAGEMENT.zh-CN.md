@@ -130,7 +130,7 @@ claude-statusline recover --restore-config pkg-BACKUP_ID --prefix /chosen/prefix
 
 恢复先校验快照哈希，在配置锁内重查当前修订，并通过既有文件事务备份被替换内容。快照缺失、变化或并发编辑会阻止操作。兼容性检查不通过时，回退会在替换包前停止。可单独恢复适用快照或保存兼容的显示设置，再重新审核回退。
 
-要退回读取上一版显示格式的软件包，先导出以后还想使用的显示配置及 Profile。将用户默认和所有受影响的 Profile 的全局图标风格改为 `legacy`、`unicode`、`ascii` 或 `off`，并清除或更换主栏和子代理行的逐项新风格。也要检查禁用实例并保存未绑定项目的受影响 Profile。各份显示配置去掉新风格后，当前软件包会按兼容格式保存。旧版渲染器仍可使用固定字形。运行 `claude-statusline rollback --check` 确认目标版本可读取全部已保存的显示配置后再继续。[存储规则](reference/cli.zh-CN.md#显示配置)
+为回退调整显示配置前，先导出以后还想使用的显示配置及 Profile。审核报告 `scope_label_schema` 时，将用户默认及所有受影响方案的三个主会话标签字段恢复为继承并保存。如果还报告 `icon_schema`，将全局图标风格改为 `legacy`、`unicode`、`ascii` 或 `off`，并清除或更换主栏、子代理行中的逐项新风格，包括禁用实例上的风格。旧版渲染器仍可使用固定字形。受影响的方案即使未绑定项目也需要保存。运行 `claude-statusline rollback --check` 确认目标版本可读取全部已保存的显示配置后再继续。[存储规则](reference/cli.zh-CN.md#显示配置)
 
 ## 更早版本及手动安装
 

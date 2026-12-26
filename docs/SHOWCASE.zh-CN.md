@@ -73,7 +73,7 @@ claude-statusline configure --user
 
 激活后运行 `config set statusline-language en` 可改为英文状态栏。`--language zh-CN` 只改变本次命令的界面语言，不改变方案输出语言。命名方案的输出语言应在该方案编辑器中修改并保存。
 
-可用样本包括 `normal`、`warning`、`critical`、`zero`、`missing`、`source-stale`、`source-failed`、`long-content`、`git-clean`、`git-modified`、`git-conflicted`、`no-agents`、`few-agents`、`many-agents`。预览不调用模型、不执行来源、不写显示设置。比较 40／80／120 列；缺失观察不等于零。真实数值取决于当前会话提供的字段及已启用的采集。
+可用样本包括 `normal`、`warning`、`critical`、`zero`、`missing`、`source-stale`、`source-failed`、`long-content`、`git-clean`、`git-modified`、`git-conflicted`、`no-agents`、`few-agents`、`many-agents` 和 `completed-agents`。比较 `few-agents` 与 `completed-agents`，可查看条件主标签何时消失。预览不调用模型、不执行来源、不写显示设置。可选择 40／80／120 列对照。真实数值取决于会话提供的字段及已启用的采集。
 
 连续行背景要求彩色 Powerline 输出，因此本组演示不启用它。普通前景渐变不依赖 Powerline。[外观指南](APPEARANCE.zh-CN.md) 解释两者的条件；原有[八套完整方案](SCHEMES.zh-CN.md) 保持可用。
 

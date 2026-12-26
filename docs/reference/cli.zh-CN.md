@@ -618,7 +618,7 @@ claude-statusline config project resolve [PATH] [--json]
 
 `save` 复制已保存的用户默认；`activate` 将 Profile 复制为用户默认，不创建项目绑定。名称区分大小写，去除首尾空白并作 NFC 规范化，允许 1–128 个 Unicode 码点且不含控制字符。覆盖同名方案、项目绑定或导出目标要求 `--overwrite`；已绑定方案不能删除。`resolve` 默认使用工作目录，选择最深匹配根并解释回退原因。修改保留锁、备份、修订及接入归属检查。
 
-预览只读，宽度默认 120，范围 2–10000；场景默认 `normal`，可选 `normal`、`warning`、`critical`、`zero`、`missing`、`source-stale`、`source-failed`、`long-content`、`git-clean`、`git-modified`、`git-conflicted`、`no-agents`、`few-agents`、`many-agents`。完整 Profile 导入创建命名副本，选择性／样式／分组导入则按下文规则修改所选目标。
+预览只读，宽度默认 120，范围 2–10000。场景默认 `normal`，可选 `normal`、`warning`、`critical`、`zero`、`missing`、`source-stale`、`source-failed`、`long-content`、`git-clean`、`git-modified`、`git-conflicted`、`no-agents`、`few-agents`、`many-agents` 和 `completed-agents`。完整 Profile 导入创建命名副本，选择性、样式和分组导入按下文规则修改所选目标。
 
 在新的示例方案库中，将 `/absolute/project` 替换为已有项目目录。以下示例展示用户默认修改及重置不会改变绑定的 Profile：
 
@@ -800,7 +800,10 @@ claude-statusline task view --session-id ID [--prompt-id ID] [--config-dir PATH]
 | `separator-style` | `classic`、`compact`、`powerline` | `classic` | 主栏与自定义子代理行的分隔符样式 |
 | `theme` | `classic`、`dark`、`light`、`terminal`、`ocean`、`ember`、`slate`、`blossom` | `classic` | 状态栏颜色角色；保留逐项覆盖与 Claude 宿主外观 |
 | `powerline-glyph` | `ascii`、`powerline` | `ascii` | Powerline 边界使用 ASCII `>` 或可选的字体相关箭头 |
-| `scope-labels` | `off`、`when-subagents`、`always` | `when-subagents` | 主栏是否前置本地化的主会话作用域标签 |
+| `scope-labels` | `off`、`when-subagents`、`always` | `when-subagents` | 显示条件满足且主栏有足够空间时，前置主会话标签。 |
+| `scope-label-text` | 最多 64 个 Unicode 码点的单行文字，或 `inherit` | `inherit` | 自定义标签或使用状态栏语言的默认文案。 |
+| `scope-label-foreground` | `inherit`、`default`、`ansi:0`–`ansi:255`、`#RRGGBB` | `inherit` | 主会话标签文字颜色。 |
+| `scope-label-background` | `inherit`、`default`、`ansi:0`–`ansi:255`、`#RRGGBB` | `inherit` | 启用颜色的 Powerline 中的主会话标签背景。 |
 | `subagent-statusline` | `on`、`off` | `on` | 是否希望安装并渲染自定义子 Agent 行 |
 | `padding` | `0`–`32` | `0` | Claude Code 在主状态栏左右各增加的空白格数 |
 | `refresh-interval` | `event`、`1`–`3600` | `1` | 除事件刷新外，按指定秒数定时重跑 renderer；`event` 表示只按事件刷新 |
@@ -833,6 +836,21 @@ claude-statusline task view --session-id ID [--prompt-id ID] [--config-dir PATH]
 - `colors off` 会完全禁用本工具输出的 ANSI 颜色码。
 - `palette` 在颜色关闭时仍会被保存，但暂时不影响输出；以后重新打开颜色会继续使用该 palette。
 - `default` 需要终端支持 24 位颜色；兼容性优先时可使用 `ansi`。
+
+<a id="main-session-label-options"></a>
+
+#### 主会话标签选项
+
+`when-subagents` 根据当前会话观测到的活动状态显示标签，包含跨轮运行的后台子代理。最后一个活动子代理结束后，标签在下次刷新主状态栏时隐藏。本工具接管自定义子代理行时，将行数上限设为零也会隐藏条件标签。[作用域与刷新行为](../DISPLAY_ITEMS.zh-CN.md#display-scopes)
+
+```sh
+claude-statusline config set scope-label-text '主会话'
+claude-statusline config set scope-label-foreground '#f0f0f0'
+claude-statusline config set scope-label-background '#1f4148'
+claude-statusline config set scope-label-text inherit
+```
+
+将这三个选项中的任意一个设为 `inherit`，即可清除该项覆盖。颜色值 `default` 选择终端默认色。标签背景独立保存，在 Powerline 中优先于连续行渐变。标签文字限单行，拒绝控制字符及行或段落分隔符。全空白值恢复默认文案。[标签外观](../APPEARANCE.zh-CN.md#main-session-label)
 
 #### 目录格式
 
@@ -1127,13 +1145,83 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 }
 ```
 
+以下完整示例在 Powerline 中显示自定义主会话标签。`scope_label_style` 中的 `null` 表示该字段使用继承值。
+
+<!-- docs-example: scope-label-style-config -->
+```json
+{
+  "schema_version": 19,
+  "groups": [],
+  "use_colors": true,
+  "palette": "default",
+  "directory_style": "full",
+  "separator_style": "powerline",
+  "scope_labels": "always",
+  "scope_label_style": {
+    "text": "Session",
+    "foreground": "#f0f0f0",
+    "background": "#1f4148"
+  },
+  "statusline_language": "en",
+  "theme": "classic",
+  "powerline_glyph": "ascii",
+  "powerline": {
+    "padding": "both",
+    "separator": "arrow",
+    "start_cap": false,
+    "end_cap": true,
+    "color_mode": "semantic"
+  },
+  "subagents": {
+    "enabled": true,
+    "visibility": "all",
+    "hide_completed": false,
+    "row_limit": null,
+    "task_max_width": null,
+    "instances": [],
+    "groups": []
+  },
+  "formatting": {
+    "model_name": "original",
+    "number_format": "legacy",
+    "labels": "legacy",
+    "icons": "legacy",
+    "allowance": "remaining",
+    "reset_format": "countdown",
+    "reset_timezone": "local",
+    "thresholds": { "enabled": false, "warning": 70, "critical": 90 }
+  },
+  "layout": { "mode": "auto", "rows": [] },
+  "metrics": { "branch_diff_base_ref": null },
+  "instances": [
+    {
+      "id": "model-with-effort",
+      "type_id": "model-with-effort",
+      "enabled": true,
+      "options": {
+        "label": null,
+        "icon": null,
+        "priority": 50,
+        "max_width": null,
+        "formatting": {},
+        "foreground": null,
+        "background": null,
+        "visibility": "always",
+        "visibility_threshold": 70
+      },
+      "text": null
+    }
+  ]
+}
+```
+
 这是严格 JSON：不接受注释、尾随逗号、未知字段、缺失字段、未知条目或重复条目。建议使用配置命令修改，而不是手工编辑。
 
 目录提供类型定义；`instances` 保存已配置位置。禁用实例及其选项继续保留，直到明确移除。两个作用域分别管理实例身份。
 
 配置更新会备份修改前的内容，并通过原子替换与文件锁保护写入；详见[备份与回滚](../USER_GUIDE.zh-CN.md#备份与回滚)及[当前架构](../development/architecture.zh-CN.md#当前-typescript-workspace)。
 
-`config show --json` 以最新 schema 报告生效的显示配置。如果全局图标风格或任一主栏、子代理实例使用 `featured`、`rich` 或 `compact`，保存或导出该显示配置时使用 schema 18，其余使用 schema 17。禁用实例也参与判断，每份已保存或导出的 Profile 显示配置按同一规则处理。参见[协议与 schema 版本](#协议与-schema-版本)和[版本兼容](../USER_GUIDE.zh-CN.md#版本兼容)。
+`config show --json` 以当前 schema 报告规范化的显示配置。输出包含 `scope_label_style`，继承值为 `null`。只要存在任一标签覆盖，保存或导出时就使用 schema 19。清除全部覆盖后，磁盘配置省略该对象，再按原图标规则选择格式。全局或任一主栏、子代理实例使用 `featured`、`rich` 或 `compact` 时写入 schema 18，其余使用 schema 17。禁用实例也参与判断，每份已保存或导出的 Profile 显示配置按同一规则处理。[协议与 schema 版本](#协议与-schema-版本) · [版本兼容](../USER_GUIDE.zh-CN.md#版本兼容)
 
 如果显示配置损坏：
 
@@ -1233,9 +1321,9 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 
 | 接口或格式 | 当前版本 | 读取与保存兼容性 | 规范 |
 | --- | --- | --- | --- |
-| 编辑器 UI 协议 | `编辑器协议 35` | 前后端资源必须来自同一软件包，不匹配时拒绝。 | [共享契约](../development/contracts.zh-CN.md#传输与操作) · `packages/core/src/contracts/ui.ts` |
+| 编辑器 UI 协议 | `编辑器协议 36` | 前后端资源必须来自同一软件包，不匹配时拒绝。 | [共享契约](../development/contracts.zh-CN.md#传输与操作) · `packages/core/src/contracts/ui.ts` |
 | 外部编辑器私有结果文件 | 1 和 2 | 启动器可读取两种格式。仅保存结果待核实时使用版本 2，并带有 `save_unconfirmed: true`。请求和启动回执仍使用版本 1。 | `packages/platform/src/terminal/bridge.ts` |
-| 显示配置 | `显示 schema 18` | 读取 1–18 时保留文件原样。显式保存会备份有改动的文件，并按保存的图标风格写入 schema 17 或 18。 | `packages/core/src/config/display.ts` · [显示配置](#显示配置) |
+| 显示配置 | `显示 schema 19` | 读取 1–19 时保留文件原样。显式保存会备份有改动的文件，有标签覆盖时写入 schema 19，其余按图标风格写入 schema 17 或 18。 | `packages/core/src/config/display.ts` · [显示配置](#显示配置) |
 | 运行时观测协议 | 3 | 保留 v1/v2 `observe`/`read`；`source_lifecycle` 要求版本 3。 | [实时采集](../development/live.zh-CN.md)；`packages/core/src/contracts/runtime.ts` |
 | AgentRow Mod 协议 | 1 | 配套的插件和后端交换与会话关联的有序批次及安装验证信息。 | [子代理渲染](../development/rendering.zh-CN.md) |
 | 任务生命周期 | 4 | 保留 schema-1 兼容镜像。 | `packages/core/src/runtime/tasks/model.ts`；[计时契约](../development/timer.zh-CN.md) |
@@ -1260,7 +1348,7 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 
 | 配置格式 | `read` 范围 |
 | --- | --- |
-| 显示配置（`display`） | `[1, 18]` |
+| 显示配置（`display`） | `[1, 19]` |
 | Profile 集合（`profiles`） | `[1, 1]` |
 | 数据源注册表（`sources`） | `[1, 4]` |
 | 运行时偏好（`runtime_preferences`） | `[1, 2]` |
@@ -1268,7 +1356,7 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 | 外部偏好（`external_preferences`） | `[1, 1]` |
 | UI 偏好（`ui_preferences`） | `[1, 1]` |
 
-该记录还声明 `editor_protocol` 35、`runtime_protocol` 3、`minimum_host` 2.1.205、支持的 Node 主版本及目标。包含 AgentRow Mod 的包声明 `agent_rows_protocol` 1。早期包记录省略该可选字段，仍使用各自原有的插件要求。协议值与上表当前版本一致。权威声明位于 `packages/core/src/management/compatibility.ts`。[包操作诊断](../PACKAGE_MANAGEMENT.zh-CN.md#包操作诊断)
+该记录还声明 `editor_protocol` 36、`runtime_protocol` 3、`minimum_host` 2.1.205、支持的 Node 主版本及目标。包含 AgentRow Mod 的包声明 `agent_rows_protocol` 1。早期包记录省略该可选字段，仍使用各自原有的插件要求。协议值与上表当前版本一致。权威声明位于 `packages/core/src/management/compatibility.ts`。[包操作诊断](../PACKAGE_MANAGEMENT.zh-CN.md#包操作诊断)
 
 包替换会依据目标软件包的协议校验已保存的快捷键偏好。Schema 2 要求协议 35 或更新版本。改绑了 `pause-progress` 的旧 schema 1 文件要求协议 34 或更新版本。审阅后若快捷键文件有变化，需要重新审阅。
 

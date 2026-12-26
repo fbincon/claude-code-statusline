@@ -31,7 +31,7 @@ Run `claude-statusline ui --config-dir PATH` (Windows npm shim: `claude-statusli
 
 <!-- docs-example: editor-read -->
 ```json
-{"protocol_version":35,"operation":"read","payload":{}}
+{"protocol_version":36,"operation":"read","payload":{}}
 ```
 
 The response echoes the protocol version and contains either `result` or `error`. An error carries `code`, `message` and `localization`. The backend checks envelope and payload keys and rejects duplicate JSON keys, non-finite constants, mismatched versions or types, unknown operations and invalid drafts.
@@ -98,6 +98,10 @@ Configuration services use the installation lock, semantic revision version 1 an
 ### Statusline language
 
 `statusline_language` is required in current drafts. It accepts `en`, `zh-CN`, `zh-TW`, `zh-HK`, `ja`, `ko`, `es`, `fr`, `de`, `pt-BR`, `ru` and `id`. Reads or imports of v1–v5 default to English. The language participates in revisions, previews and portable exports. Presets retain it, reset restores English and omitting `config apply --statusline-language` preserves the current value.
+
+### Main session label contract
+
+`scope_labels` stores visibility. `scope_label_style` in a current display draft contains `text`, `foreground` and `background`, each a string or `null`. Null text resolves to the statusline language. Null colors inherit the current appearance. An explicit background affects colored Powerline output. Older displays receive null values in memory. The fields participate in revisions, previews and saves. Selective import includes all three fields when `scope_label_style` is selected and compares them separately for review. [Storage and downgrade](#display-storage-and-downgrade) · [Appearance](../APPEARANCE.md#main-session-label)
 
 <a id="phase-5-metric-migration"></a>
 
@@ -185,7 +189,7 @@ The backend reads the revision under the configuration lock, selects the require
 
 Unscoped `read` acquires the existing installation lock for a coherent snapshot and may create its runtime lock directory. `describe` does not create configuration files. `preview` never reads settings, detects the host, collects Git/transcripts or writes caches/locks; it uses production formatting/layout and fixed samples. Missing observations are not zero. Each span has `text`, `bold`, `foreground` and `background` (`null`, `{"kind":"rgb","value":"#rrggbb"}` or `{"kind":"ansi","value":0..255}`). There are no raw ANSI escapes. Both main and subagent rows are returned; an empty selection/disabled subagent display stays empty.
 
-`preview` and `explain` accept optional `scenario`; absence means `normal`. Production previews return `scenario` metadata. Valid IDs are `normal`, `warning`, `critical`, `zero`, `missing`, `source-stale`, `source-failed`, `long-content`, `git-clean`, `git-modified`, `git-conflicted`, `no-agents`, `few-agents`, `many-agents`. Scenario selection changes only injected observations. Width selection and row browsing are session-only UI state.
+`preview` and `explain` accept optional `scenario`, which defaults to `normal`. Production previews return `scenario` metadata. Valid IDs are `normal`, `warning`, `critical`, `zero`, `missing`, `source-stale`, `source-failed`, `long-content`, `git-clean`, `git-modified`, `git-conflicted`, `no-agents`, `few-agents`, `many-agents` and `completed-agents`. Scenario selection changes only injected observations. Width selection and row browsing are session-only UI state.
 
 `diagnose_file` accepts `{draft,path,scope,width,observed_at?,include_local?}`. It reads the explicit path through the same UTF-8/BOM/32-MiB/strict-JSON validation as CLI diagnosis and returns `DiagnoseResult`; `include_local` defaults to false. Relative paths resolve against the backend working directory. Existing `diagnose` retains supplied JSON and its existing defaults. Scope mismatch, invalid input/time and unreadable files remain structured failures. No operation collects or writes display/runtime state.
 
@@ -298,7 +302,7 @@ Package execution records have independent version 1 and retained controls. Prog
 
 ### TypeScript backend binding
 
-The bundled compiled ESM backend implements every UI v33 operation, including preview spans, plus runtime v3 with v1/v2 observe/read compatibility, `config`, `render`, `render-subagents`, `hook` and `slash-hook`. UI previews and dry-runs do not rewrite live configuration. Direct slash mutations use the same locked configuration service and localize the final block decision in the stored interface language.
+The bundled compiled ESM backend implements the [current editor operations](#operation-inventory), including preview spans, plus runtime v3 with v1/v2 observe/read compatibility, `config`, `render`, `render-subagents`, `hook` and `slash-hook`. UI previews and dry-runs preserve the saved files. Direct slash mutations use the same locked configuration service and localize the final block decision in the stored interface language.
 
 For `/statusline-configure`, the application passes `{configDir, backend: LaunchSpec, cwd}` to an injected editor launcher. Results cover updated, already-current, cancelled, interrupted, timed-out and error; recognized commands always block model expansion. Result text is bounded by Unicode characters. The integration selects the native terminal launcher and binds a private result lease to the parent identity, backend argv, configuration and nonce. The save guard is rechecked under the configuration lock after waiting. Tests cover real isolated PTYs, tmux popups and Windows consoles as well as injected launchers.
 
@@ -338,9 +342,9 @@ Supported older display files normalize in memory. Reads, previews and import re
 
 ### Display storage and downgrade
 
-The editor draft always uses the current display format. On disk, `storageDisplay` uses v18 only if the configuration stores a new icon style. It checks the global style and every saved instance override in both scopes, including disabled instances. Otherwise it writes v17. Literal icons work in both formats. The same rule applies to the user default, each Profile display and the nested display in an export. Readers reject new styles declared under v17 or older.
+The editor draft uses the current display format. On disk, `storageDisplay` writes v19 if the label has any custom text or color. With all label fields inherited, the disk format omits `scope_label_style`. It uses v18 for `featured`, `rich` or `compact` icon styles and v17 for the compatible styles. The icon check includes the global option and overrides on every instance in both scopes, including disabled instances. Literal glyphs work in each format. The same rules apply to the user default, each Profile display and the nested display in an export.
 
-Package review checks the read range of the target against the stored user display and all Profile displays, including unbound entries. To return to v17, switch every new style in the affected configuration to a compatible mode and save. Restoring a compatible backup is another option. Recovery restores original bytes. Keep the serialized schema number and matching backend and Mod resources together when downgrading. See [package management](../PACKAGE_MANAGEMENT.md) and the [CLI version reference](../reference/cli.md#protocol-and-schema-versions).
+Package review checks the target's read range against the stored user display and all Profile displays, including unbound entries. A target that cannot read v19 requires the label overrides to be cleared and saved. For v17, also switch newer icon styles to compatible modes and save. A reviewed restoration can use the original bytes of an available compatible backup. Keep the serialized schema and matching backend and Mod resources together when downgrading. [Package management](../PACKAGE_MANAGEMENT.md) · [CLI version reference](../reference/cli.md#protocol-and-schema-versions)
 
 <a id="candidate-installation-and-recovery"></a>
 
@@ -382,6 +386,7 @@ These are introduction versions, rather than replacements for the current contra
 | 33 | 17 | [Shared shortcut preferences](#ui-preference-and-message-operations) |
 | 34 | 18 | [Component icon presets and adaptive decoration](#icon-presets) |
 | 35 | 18 | [Per-editor shortcut overrides](#ui-preference-and-message-operations) |
+| 36 | 19 | [Main session label style](#main-session-label-contract) |
 
 ### Historical v1.3.0 port
 

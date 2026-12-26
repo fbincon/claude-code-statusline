@@ -213,7 +213,7 @@ Windows PowerShell:
 
 ### `hook`
 
-Read Claude Code lifecycle events from stdin and silently update local prompt-timing state. Corrupted input is designed not to block Claude Code turns.
+Read Claude Code lifecycle events from stdin and silently update local prompt timing and session subagent activity. Corrupted input is designed not to block Claude Code turns. [Lifecycle evidence](timer.md#session-subagent-activity)
 
 ### `slash-hook`
 

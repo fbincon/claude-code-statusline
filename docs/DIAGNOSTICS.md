@@ -48,6 +48,8 @@ The report separates configuration, supplied fields, local observations and layo
 
 The input evidence for a main context percentage checks the field needed by its number or bar. Thresholds can still use a valid remaining percentage when the used field is unavailable. The token-count item checks its selected input source and the full window capacity. An all-zero usage breakdown after compaction is treated as unobserved. Field evidence and layout omission appear separately. [Context percentages and capacity](DISPLAY_ITEMS.md#context-percentages-and-capacity)
 
+For the main statusline with `scope-labels=when-subagents`, JSON includes `scope_label_condition`. It reports `active` or `inactive` for observed session activity, `unknown` for unavailable evidence, and `rows_hidden` when this tool handles the custom rows and their limit is zero. This field reports eligibility before layout. Even when it says `active`, the label needs main content and enough width. [Scope behavior](DISPLAY_ITEMS.md#display-scopes)
+
 `output` is the fitted output from **this input and available evidence**, not a recording of what a live terminal displayed. JSON results use `sample:false`; sample-only `explain` results continue to use `sample:true`. The input's `version` supplies host capability evidence. Installation and collector settings describe this local configuration independently.
 
 ## Time and historical evidence

@@ -45,11 +45,15 @@ A default subagent row looks like this.
 
 | Scope | Data shown |
 | --- | --- |
-| Main line | The global bottom line keeps the main session scope. With `scope-labels=when-subagents`, it displays a scope label such as `Main/Session` or `主会话` after the task is observed to have launched subagents. |
+| Main line | The global bottom line shows the main session. A label such as `Main/Session` or `主会话` can identify it when subagent rows are nearby. |
 | Session usage | Main-line `tokens` reports cumulative API usage for the session, including discoverable main and subagent transcripts. |
 | Individual subagent | Host fields come from the corresponding task in `tasks[]`. The row's `tokens` uses that task's `tokenCount` and describes its current context occupancy. |
 
 When you view a subagent transcript, the host payload omits `focused_agent` and `viewing_task_id`. Rendering uses the supplied session and task identities. See [subagent items](#subagent-items) for field defaults and [ended agents](#branch-base-and-ended-agents) for frozen durations.
+
+With `scope-labels=when-subagents`, the main label appears when the current session has an observed active subagent. Background subagents can keep the label visible across prompts. When the last one ends, the label disappears on the next main statusline refresh. This uses lifecycle events even when native timing and live metrics are off.
+
+If this tool handles the custom subagent rows and their row limit is zero, the conditional label also stays hidden. Turning off custom subagent rows can bring back Claude Code's default rows. The host controls when it redraws and which rows it collapses. Choose `always` to show the label regardless of subagent activity, or `off` to hide it. The label still needs a main row with room for it. [Main session label appearance](APPEARANCE.md#main-session-label)
 
 <a id="clocks-availability-and-scope"></a>
 
