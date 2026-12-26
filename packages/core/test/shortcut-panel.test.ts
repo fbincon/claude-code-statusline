@@ -37,6 +37,16 @@ function setup(surface: EditorSurface, bindings: ShortcutBindings = {}, language
 }
 
 for (const surface of ['terminal', 'native'] as const) {
+  test(surface + ' keeps the table heading, both inherited keys and details at 32×12', () => {
+    const { editor } = setup(surface, { save: 'Z' });
+    const view = shortcutPanelView(editor, 'en', 32, 12);
+    const scope = view.body.find(row => row.spans)?.text;
+    assert.match(scope!, /←.*Shared.*→.*\?/u);
+    assert.match(view.body.find(row => row.kind === 'columns')!.text, /OPTION +ACTIVE KEY/u);
+    assert.match(view.body.find(row => row.selected)!.text, /› Save display +Z/u);
+    assert.match(view.bottom.map(row => row.text).join(' '), /Terminal Z \[Ctrl\+S\].*Client Z \[S\]/u);
+  });
+
   test(surface + ' stages a shared key, override and explicit preset without mutating active bindings', async () => {
     const { editor, panel, press, rows, back } = setup(surface, { native: { close: 'Z' } });
     press('return');

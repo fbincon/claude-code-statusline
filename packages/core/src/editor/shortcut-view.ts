@@ -203,7 +203,7 @@ function spanRow(spans: ShortcutSpan[]): PanelRow {
 }
 
 function scopeRow(scope: ShortcutScope, listFocused: boolean, language: Language, width: number,
-  change: EditorLine | null, review: EditorLine | null, search: EditorLine | null,
+  change: EditorLine | null, review: EditorLine | null, shortReview: EditorLine | null, search: EditorLine | null,
 ): { row: PanelRow; footer: EditorLine | null; hasSearch?: boolean } {
   const names: ShortcutSpan[] = scopeChoices.flatMap((choice, index) => {
     const name = scopeLabel(choice, language);
@@ -218,15 +218,24 @@ function scopeRow(scope: ShortcutScope, listFocused: boolean, language: Language
     kind: listFocused ? 'focused' : 'text' };
   const compact: ShortcutSpan[] = [token, { text: ' ' + (scopeChoices.indexOf(scope) + 1) + '/' + scopeChoices.length, kind: 'hint' }];
   const help = change && review ? joinEditorLines(change, ' · ', review) : change ?? review;
+  const arrows: ShortcutSpan[] = [{ text: '←', kind: 'key' }, { text: ' ', kind: 'text' },
+    token, { text: ' ', kind: 'text' }, { text: '→', kind: 'key' }];
   if (search) {
-    const navigation: ShortcutSpan[] = change ? [{ text: '←', kind: 'key' }, { text: ' ', kind: 'text' },
-      token, { text: ' ', kind: 'text' }, { text: '→', kind: 'key' }] : compact;
+    const navigation = change ? arrows : compact;
     const available = width - displayWidth(spanText(navigation)) - 2;
     if (available >= Math.min(displayWidth(search.text), 12))
       return { row: spanRow([{ text: clip(search.text, available) + '  ', kind: 'text' }, ...navigation]), footer: review, hasSearch: true };
   }
   const variants = [names, compact, [token]];
   for (const pair of [{ inline: help, footer: null }, { inline: change, footer: review }]) {
+    if (pair.footer && shortReview && change) {
+      // Use the arrows as the switch affordance before spending a footer line
+      // that would displace the active-key heading at 32 × 12.
+      for (const label of [pair.footer, shortReview]) {
+        const inline = [...arrows, { text: '  ', kind: 'text' as const }, ...hintSpans(label, width)];
+        if (displayWidth(spanText(inline)) <= width) return { row: spanRow(inline), footer: null };
+      }
+    }
     for (const variant of variants) {
       const size = displayWidth(spanText(variant));
       if (!pair.inline && size <= width) return { row: spanRow(variant), footer: pair.footer };
@@ -355,7 +364,10 @@ export function shortcutPanelLayout(editor: EditorShortcuts, language: Language,
     : selected ? hint('open-details', { details: '?' }) : null;
   const listFocused = panel.command === null;
   const changeScope = listFocused ? hint(tight ? 'switch-scope-short' : 'switch-scope', { arrows: tight ? '←→' : '← →' }) : null;
-  const scope = showScope ? scopeRow(panel.scope, listFocused, language, width, changeScope, openReview,
+  const shortReview = openReview
+    ? { text: '? ' + t(conflict ? 'shortcuts.conflicts' : 'ui.hints.details', language), keys: [{ start: 0, end: 1 }] }
+    : null;
+  const scope = showScope ? scopeRow(panel.scope, listFocused, language, width, changeScope, openReview, shortReview,
     compactScope && queryText ? { text: queryText } : null) : null;
   if (scope) before.push(scope.row);
   if (panel.filter) before.push(prefixedInputView(prefix, { ...panel.filter.input }, width));
@@ -387,13 +399,11 @@ export function shortcutPanelLayout(editor: EditorShortcuts, language: Language,
     if (instruction && footer.length > Math.min(2, helpBudget)) footer = wrap(back);
     if (scope?.footer && footer.length > Math.max(listFooter(main).length, helpBudget)) {
       // Keep the editing controls and return hint when translated scope help needs more rows.
-      const shortReview = openReview && scope.footer.text.includes('?')
-        ? { text: '? ' + t(conflict ? 'shortcuts.conflicts' : 'ui.hints.details', language), keys: [{ start: 0, end: 1 }] }
-        : null;
+      const compactReview = scope.footer.text.includes('?') ? shortReview : null;
       const compact = changeScope && scope.footer.text.includes('←')
-        ? shortReview ? joinEditorLines(changeScope, ' · ', shortReview) : changeScope : shortReview;
+        ? compactReview ? joinEditorLines(changeScope, ' · ', compactReview) : changeScope : compactReview;
       const baseline = listFooter(main);
-      const candidates = [compact, changeScope, shortReview];
+      const candidates = [compact, changeScope, compactReview];
       footer = candidates.map(candidate => wrap(withScope(candidate)))
         .find(candidate => candidate.length <= Math.max(baseline.length, helpBudget)) ?? baseline;
     }
