@@ -48,8 +48,14 @@ export function runtimeProtocolDifference(id: string, path: string, before: unkn
 }
 
 export interface Difference { case: string; path: string; before_sha256: string; after_sha256: string; reason: string }
-function subagentCatalogChange(item: CatalogItem): CatalogItem {
-  if (item.scope !== 'subagent') return item;
+function catalogChange(item: CatalogItem, descriptions: Record<string, string>): CatalogItem {
+  if (item.scope === 'main') {
+    if (!Object.hasOwn(descriptions, item.id)) return item;
+    const description = descriptions[item.id]!;
+    return item.id === 'context-used'
+      ? { ...item, description, sources: ['context_window.used_percentage'] }
+      : { ...item, description };
+  }
   if (['status-elapsed', 'status', 'elapsed'].includes(item.id)) return { ...item, excludes: [] };
   if (item.id === 'name') return { ...item, description: 'Agent name, agent type or task type', sources: ['tasks.name', 'tasks.agentType', 'tasks.type'] };
   if (item.id === 'model-with-effort') return { ...item, description: 'Agent model with configured effort or recent session effort' };
@@ -145,7 +151,8 @@ export function compare(expected: unknown, actual: unknown, differences: readonl
       const original = b.filter(item => !['cache-miss-reason',...extensionIds].includes(item.id)).map(({capabilities,...item})=>item).map(item => item.scope === 'main' && item.id === 'worktree'
         ? { ...item, description: 'Worktree name in --worktree sessions', sources: ['worktree.name'], guidance: { ...item.guidance, requirements: ['observed_field', 'worktree_session'] } } : item);
       const catalog = canonical(original);
-      const catalogMatches = catalog === canonical(a) || catalog === canonical(a.map(subagentCatalogChange));
+      const descriptions = JSON.parse(readFileSync(join(repoRoot, 'tests/fixtures/main-metric-descriptions.json'), 'utf8'));
+      const catalogMatches = catalog === canonical(a) || catalog === canonical(a.map(item => catalogChange(item, descriptions)));
       if (canonical(worktree) === canonical(expectedTree) && cause.length === 1 && canonical(cause[0]) === canonical(ITEMS.find(item => item.id === 'cache-miss-reason')) && catalogMatches) return;
     }
     if (id === 'ui-describe' && path === '/value/response/result/presets') {

@@ -15,7 +15,14 @@ import { PROTOCOL_VERSION, type CatalogItem } from '@fbincon/statusline-core/con
 import { legacy } from './final-support.js';
 test('tests.config.test_catalog.CatalogTests.test_scopes_defaults_and_legacy_descriptions', () => {
     const expected: CatalogItem[] = JSON.parse(readFileSync(join(repo, 'tests/fixtures/migration/ts-01/expected.json'), 'utf8'))['ui-describe'].value.response.result.catalog;
-    // Keep the frozen catalog as the baseline and allow only the approved subagent differences.
+    // Keep the frozen catalog intact and check each updated field against a separate expectation.
+    const descriptions: Record<string, string> = JSON.parse(readFileSync(join(repo, 'tests/fixtures/main-metric-descriptions.json'), 'utf8'));
+    for (const [id, description] of Object.entries(descriptions)) {
+        const item = expected.find(row => row.scope === 'main' && row.id === id);
+        assert.ok(item, id);
+        item.description = description;
+        if (id === 'context-used') item.sources = ['context_window.used_percentage'];
+    }
     for (const item of expected.filter(item => item.scope === 'subagent')) {
         if (['status-elapsed', 'status', 'elapsed'].includes(item.id)) item.excludes = [];
         if (item.id === 'name') {

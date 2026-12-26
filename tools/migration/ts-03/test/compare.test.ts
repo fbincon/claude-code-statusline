@@ -18,6 +18,12 @@ test('host coverage comparison permits only the exact catalog changes', () => {
   const old=JSON.parse(readFileSync(join(fixtures,'expected.json'),'utf8'))['ui-describe'].value.response.result.catalog;
   const wrap=(catalog:unknown)=>({'ui-describe':{value:{response:{result:{catalog}}}}});
   assert.deepEqual(compare(wrap(old),wrap(ITEMS)),[]);
+  const wrongContext = structuredClone(ITEMS);
+  wrongContext.find(item => item.scope === 'main' && item.id === 'context-used')!.sources.push('context_window.remaining_percentage');
+  assert.ok(compare(wrap(old), wrap(wrongContext)).length);
+  const wrongCost = structuredClone(ITEMS);
+  wrongCost.find(item => item.scope === 'main' && item.id === 'session-cost')!.description = 'Billed cost';
+  assert.ok(compare(wrap(old), wrap(wrongCost)).length);
   const changed=JSON.parse(JSON.stringify(ITEMS));changed.find((i:any)=>i.id==='worktree').sources=['workspace.wrong_field'];
   assert.ok(compare(wrap(old),wrap(changed)).length);
   changed.find((i:any)=>i.id==='cache-miss-reason').default_enabled=true;
