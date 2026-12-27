@@ -23,10 +23,8 @@ function run([configDir, raw, id, ...extra]: string[]): void {
         const collector = new GitCollector({ ...context, cacheRoot: gitDisplayLocation(context, query).root }, renderRuntimeIO(), runCommand);
         const published = refreshGit(context, query, id, () => {
             const status = query.status ? collector.uncached(query.cwd, query.branchOnly) : null;
-            let diff = query.diff ? collector.branchDiff(query.cwd, query.base, undefined, { prune: false }) : null;
-            // HEAD can change between porcelain and the commit-pair lookup.
-            if (diff?.head && status?.kind === 'ok' && status.oid !== diff.head)
-                diff = { value: null, reason: 'source_unavailable' };
+            const worktreeHead = status?.kind === 'ok' && typeof status.oid === 'string' ? status.oid : undefined;
+            const diff = query.diff ? collector.branchDiff(query.cwd, query.base, undefined, { prune: false, worktreeHead }) : null;
             return { status, diff, checked: context.nowMs() };
         });
         if (published) collector.pruneAfterDisplay();

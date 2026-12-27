@@ -212,6 +212,23 @@ test('a cached commit diff checks HEAD and the ordered base candidates with two 
     assert.equal(launches.length, 2);
     assert.equal(launches[1]!.input, 'HEAD^{commit}\nbase-tag^{commit}\n');
 
+    const worktreeHead = f.collector.uncached(f.path).oid as string;
+    launches.length = 0;
+    const combined = () => collector.branchDiff(f.path, null, 2000, { worktreeHead });
+    assert.deepEqual(plain(combined()), sample);
+    // The first combined query on Windows may have used a different path
+    // representation from Git's forward-slash spelling in the standalone key.
+    launches.length = 0;
+    assert.deepEqual(plain(combined()), sample);
+    assert.equal(launches.length, 1);
+    assert.ok(launches[0]!.args.includes('cat-file'));
+    launches.length = 0;
+    assert.deepEqual(plain(collector.branchDiff(f.path, 'HEAD', 2000, { worktreeHead })).value, { files: 0, added: 0, removed: 0 });
+    assert.equal(launches.length, 1, 'identical verified commits do not need a merge base or diff process');
+    fs.appendFileSync(join(f.path, 'text'), 'another change\n');
+    f.commit();
+    assert.deepEqual(combined(), { value: null, reason: 'source_unavailable' });
+
     launches.length = 0;
     for (const rejected of ['main\nHEAD', '--untrusted', 'a'.repeat(257), 'x'.repeat(513)])
         assert.deepEqual(collector.branchDiff(f.path, rejected), { value: null, reason: 'base_unavailable' });

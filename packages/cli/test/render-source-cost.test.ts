@@ -222,6 +222,10 @@ test('a verified renderer reuses project-only command evidence and drops it when
     assert.equal(verify, 4, 'discard an authenticated result whose client did not ACK the frame');
 
     now = 1000;
+    // New siblings of the repository and its config must not force a Git
+    // process. The parents' identity and every actual config are still checked.
+    mkdirSync(join(project, 'build-output'));
+    writeFileSync(join(root, 'temporary-artifact'), 'artifact');
     assert.equal(view().value, 7);
     assert.equal(verify, identitiesAvailable ? 4 : 5);
     now = 4001;

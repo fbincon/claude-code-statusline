@@ -13,7 +13,7 @@ const MAX_CONFIG_BYTES = 128 * 1024;
 const OID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 const SIMPLE_HEAD = /^ref: (refs\/heads\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*)$/iu;
 
-type FileKind = 'file' | 'directory';
+type FileKind = 'file' | 'directory' | 'parent';
 interface WatchedPath { path: string; kind: FileKind; optional: boolean; stamp: string }
 export interface ProjectEvidence { oid: string; watched: WatchedPath[] }
 
@@ -40,7 +40,11 @@ function fileStamp(path: string, kind: FileKind, optional = false): string {
         const s = lstatSync(path, { bigint: true });
         if ((kind === 'file' ? !s.isFile() : !s.isDirectory()) || !s.ino || !s.dev || isLinkOrReparse(path))
             throw new Error('Unsupported project path');
-        return [s.dev, s.ino, s.mode, s.uid, s.gid, s.size, s.mtimeNs, s.ctimeNs].join('/');
+        const identity = [s.dev, s.ino, s.birthtimeNs, s.mode, s.uid, s.gid];
+        // A sibling file appearing under HOME or the project is not a
+        // checkout change. Each relevant child is checked independently.
+        if (kind !== 'parent') identity.push(s.size, s.mtimeNs, s.ctimeNs);
+        return identity.join('/');
     } catch (error) {
         if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT') return '';
         throw error;
@@ -130,7 +134,7 @@ export function projectEvidence(cwd: string, configPaths: string[]): ProjectEvid
             watched.push({ path, kind, optional, stamp });
             return stamp;
         };
-        watch(cwd, 'directory');
+        watch(cwd, 'parent');
         watch(git, 'directory');
         watch(join(git, 'refs'), 'directory');
         watch(join(git, 'objects'), 'directory');
@@ -144,7 +148,7 @@ export function projectEvidence(cwd: string, configPaths: string[]): ProjectEvid
         for (const path of [...configPaths, repoConfig]) {
             if (path !== repoConfig && !ancestors(path).every(parent => {
                 if (visited.has(parent)) return true;
-                if (!watch(parent, 'directory', true)) return false;
+                if (!watch(parent, 'parent', true)) return false;
                 visited.add(parent);
                 return true;
             })) continue;

@@ -184,28 +184,38 @@ export class GitCollector {
         this.writeCache(session, cwd, result, branchOnly);
         return result;
     }
-    branchDiff(cwd: string, baseRef: string | null = null, timeoutMs = 2000, { prune = true } = {}): Data {
+    branchDiff(cwd: string, baseRef: string | null = null, timeoutMs = 2000,
+        { prune = true, worktreeHead }: { prune?: boolean; worktreeHead?: string } = {}): Data {
         try { validateBaseRef(baseRef); }
         catch { return { value: null, reason: 'base_unavailable' }; }
         try {
             const invocation = new GitInvocation(cwd, timeoutMs, this.run, this.monotonic);
             const git = (...args: string[]) => invocation.command(args);
-            const repository = git('rev-parse', '--show-toplevel');
-            if (repository.code !== 0)
-                return { value: null, reason: 'not_repo' };
+            // A successful porcelain query in this same worker has already
+            // verified a worktree. Scope that cache to the exact directory
+            // and check HEAD again in the batch. No prior frame authorizes it.
+            let repositoryPath: Buffer;
+            if (worktreeHead && OBJECT_ID.test(worktreeHead)) {
+                repositoryPath = Buffer.from(resolvedPath(cwd));
+            } else {
+                const repository = git('rev-parse', '--show-toplevel');
+                if (repository.code !== 0) return { value: null, reason: 'not_repo' };
+                repositoryPath = withoutLineEnd(repository.stdout);
+            }
+            if (!repositoryPath.length || repositoryPath.includes(0)) return { value: null, reason: 'source_unavailable' };
             const candidates = baseRef === null ? ['origin/HEAD', 'main', 'master'] : [baseRef];
             const [head, ...bases] = commits(invocation, ['HEAD', ...candidates]);
             const index = bases.findIndex(oid => oid !== null);
             if (!head || index < 0)
                 return { value: null, reason: 'base_unavailable' };
+            if (worktreeHead && head !== worktreeHead) return { value: null, reason: 'source_unavailable' };
             const base = bases[index]!, selected = candidates[index]!;
-            const repositoryPath = withoutLineEnd(repository.stdout);
-            if (!repositoryPath.length || repositoryPath.includes(0)) return { value: null, reason: 'source_unavailable' };
+            const success = (value: Data) => ({ value, reason: null, base_ref: selected, head, base });
+            if (base === head) return success({ files: 0n, added: 0n, removed: 0n });
             const identity = Buffer.from('\0' + head + '\0' + base + '\0' + gitCacheEnvironmentKey());
             const key = sha256(Buffer.concat([repositoryPath, identity]));
             const cacheRoot = resolvedPath(this.context.cacheRoot);
             const target = join(cacheRoot, 'git_cache', 'diff-' + key + '.json');
-            const success = (value: Data) => ({ value, reason: null, base_ref: selected, head, base });
             try {
                 safeTarget(cacheRoot, target);
                 const cached = readStored(this.io, target, true);
