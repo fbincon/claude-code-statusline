@@ -119,10 +119,10 @@ export function configurationInputs(cwd: string, env = process.env) {
     // Let unfamiliar Git environments use the live probe. In particular,
     // overrides of discovery, object directories or config includes can route
     // outside the worktree checked below.
-    for (const [key] of entries) {
+    for (const [key, value] of entries) {
         if (!/^GIT_/iu.test(key)) continue;
         if (/^GIT_CONFIG_KEY_\d+$/iu.test(key)) {
-            if (!/^(credential|http|user)\./iu.test(env[key] ?? '')) return null;
+            if (!/^(credential|http|user)\./iu.test(value ?? '')) return null;
         } else if (!/^GIT_(?:CONFIG_(?:COUNT|GLOBAL|SYSTEM|NOSYSTEM|VALUE_\d+)|PAGER|OPTIONAL_LOCKS|TERMINAL_PROMPT|TRACE2?(?:_[A-Z0-9]+)*)$/iu.test(key))
             return null;
     }

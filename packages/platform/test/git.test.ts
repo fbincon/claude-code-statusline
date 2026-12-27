@@ -7,7 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { GitInvocation, GitPolicyError, gitEnvironment, filterEntries, filterOverrides } from '../src/git.js';
+import { GitInvocation, GitPolicyError, gitEnvironment, gitEnvironmentInputs, filterEntries, filterOverrides } from '../src/git.js';
 import { runCommand } from '../src/command.js';
 import { configurationInputs } from '../src/git-project.js';
 import { removeTree } from '../src/remove-tree.js';
@@ -29,6 +29,14 @@ test('a cached Windows checkout follows direct executable lookup and refuses a s
             return;
         }
         assert.ok(original);
+        const runtimePair = configurationInputs(repo, {
+            ...env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'user.name', GIT_CONFIG_VALUE_0: 'Kept',
+        });
+        assert.ok(runtimePair);
+        assert.equal(configurationInputs(repo, {
+            Path: env.PATH, ProgramData: env.PROGRAMDATA, Pathext: env.PATHEXT,
+            Git_Config_Count: '1', Git_Config_Key_0: 'user.name', Git_Config_Value_0: 'Kept',
+        })?.key, runtimePair.key);
         fs.writeFileSync(join(first, 'git.exe.CMD'), 'another shell-only suffix');
         assert.equal(configurationInputs(repo, env)?.key, original.key);
         fs.writeFileSync(join(first, 'git.exe'), 'new first executable');
@@ -266,10 +274,49 @@ test('indirect Git receives policy after both forms of user runtime configuratio
     assert.throws(() => gitEnvironment({GIT_CONFIG_COUNT:'-1'}), GitPolicyError);
     assert.throws(() => gitEnvironment({GIT_CONFIG_COUNT:'1'}), GitPolicyError);
 });
+test('Git runtime overrides and cache inputs use Windows casing rules without changing POSIX lookup', () => {
+    const env = {
+        PATH: '/old', Path: '/reviewed',
+        GIT_CONFIG_COUNT: '0', Git_Config_Count: '1',
+        Git_Config_Key_0: 'user.name', Git_Config_Value_0: 'Kept',
+        Git_Config_Parameters: "'user.email=kept@example.invalid'",
+        Git_Optional_Locks: '1', git_terminal_prompt: '1', lc_all: 'other', custom_value: 'Kept',
+    };
+    const result = gitEnvironment(env);
+    assert.equal(result.GIT_OPTIONAL_LOCKS, '0');
+    assert.equal(result.GIT_TERMINAL_PROMPT, '0');
+    assert.equal(result.LC_ALL, 'C');
+    assert.equal(result.custom_value, 'Kept');
+    if (process.platform === 'win32') {
+        assert.equal(result.PATH, env.Path);
+        assert.equal(result.GIT_CONFIG_COUNT, '3');
+        assert.equal(result.GIT_CONFIG_KEY_0, env.Git_Config_Key_0);
+        assert.equal(result.GIT_CONFIG_VALUE_0, env.Git_Config_Value_0);
+        assert.equal(result.GIT_CONFIG_PARAMETERS, env.Git_Config_Parameters + " 'core.fsmonitor=' 'safe.bareRepository=explicit'");
+        for (const alias of ['Path', 'Git_Config_Count', 'Git_Optional_Locks', 'git_terminal_prompt', 'lc_all'])
+            assert.equal(Object.hasOwn(result, alias), false);
+        const canonical = {
+            PATH: env.Path, GIT_CONFIG_COUNT: env.Git_Config_Count,
+            GIT_CONFIG_KEY_0: env.Git_Config_Key_0, GIT_CONFIG_VALUE_0: env.Git_Config_Value_0,
+            GIT_CONFIG_PARAMETERS: env.Git_Config_Parameters, GIT_OPTIONAL_LOCKS: '1', GIT_TERMINAL_PROMPT: '1',
+        };
+        assert.deepEqual(gitEnvironmentInputs(env), gitEnvironmentInputs(canonical));
+        assert.throws(() => gitEnvironment({ Git_Config_Count: '1' }), GitPolicyError);
+    } else {
+        assert.equal(result.PATH, env.PATH);
+        assert.equal(result.Path, env.Path);
+        assert.equal(result.GIT_CONFIG_COUNT, '2');
+        assert.equal(result.GIT_CONFIG_KEY_0, 'core.fsmonitor');
+        assert.equal(result.Git_Config_Key_0, env.Git_Config_Key_0);
+        assert.equal(result.GIT_CONFIG_PARAMETERS, "'core.fsmonitor=' 'safe.bareRepository=explicit'");
+        assert.deepEqual(gitEnvironmentInputs({ PATH: env.PATH, Path: env.Path }), [['PATH', env.PATH], ['Path', env.Path]]);
+    }
+});
 test('local Git probes disable lazy fetching without changing provider environment construction', () => {
-    const env = { GIT_NO_LAZY_FETCH: '0' };
+    const env = { GIT_NO_LAZY_FETCH: '0', Git_No_Lazy_Fetch: '0' };
     const invocation = new GitInvocation(process.cwd(), 1000, (_spec, options) => {
         assert.equal(options.environment?.GIT_NO_LAZY_FETCH, '1');
+        assert.equal(options.environment?.Git_No_Lazy_Fetch, process.platform === 'win32' ? undefined : '0');
         return { code: 0, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
     }, () => 0, env);
     assert.equal(invocation.command(['rev-parse', 'HEAD']).code, 0);

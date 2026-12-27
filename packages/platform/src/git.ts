@@ -2,6 +2,7 @@ import { isAbsolute, relative, resolve, sep, basename } from 'node:path';
 import { realpathSync, statSync, accessSync, constants, existsSync } from 'node:fs';
 import { runCommand, monotonicMilliseconds, CommandTimeout, type CommandRunner, type CommandResult, type CommandOptions } from './command.js';
 import { which } from './commands.js';
+import { windowsCommandEnvironment } from './windows-source-environment.js';
 
 /** Per-process policy only: never rewrite repository or user configuration. */
 export const GIT_POLICY_VERSION = 1;
@@ -9,10 +10,18 @@ const BASE = ['core.fsmonitor=', 'safe.bareRepository=explicit'];
 const FILTER_KEYS = 'filter\\..*\\.(clean|smudge|process|required)';
 const STATUS_CACHE_KEYS = 'core\\.(fscache|ignorecase)';
 const ALTERNATE_WORKTREE = /^(GIT_CONFIG|GIT_DIR|GIT_COMMON_DIR|GIT_WORK_TREE|GIT_INDEX_FILE|GIT_TEST_FSCACHE)$/iu;
+const GIT_ENVIRONMENT_INPUT = /^(GIT_|HOME$|USERPROFILE$|XDG_CONFIG_HOME$|PATH$|PATHEXT$)/iu;
+
+function gitInputs(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    const inputs: NodeJS.ProcessEnv = {};
+    for (const name of Object.keys(env)) if (GIT_ENVIRONMENT_INPUT.test(name)) inputs[name] = env[name];
+    return process.platform === 'win32' ? windowsCommandEnvironment(inputs) : inputs;
+}
+
 /** Inputs that can change repository discovery, Git configuration or executable selection. */
 export function gitEnvironmentInputs(env: NodeJS.ProcessEnv = process.env): [string, string | undefined][] {
-    return Object.keys(env).filter(name => /^(GIT_|HOME$|USERPROFILE$|XDG_CONFIG_HOME$|PATH$|PATHEXT$)/iu.test(name))
-        .sort().map(name => [name, env[name]]);
+    const inputs = gitInputs(env);
+    return Object.keys(inputs).sort().map(name => [name, inputs[name]]);
 }
 export class GitPolicyError extends Error {
     constructor(public readonly reason: 'filter_blocked' | 'policy_unavailable' | 'not_repo') { super(reason); }
@@ -96,10 +105,19 @@ export function filterOverrides(entries: readonly FilterEntry[], roots: readonly
 }
 /** Preserve existing user runtime pairs, append our policy, and reject malformed environments. */
 export function gitEnvironment(env: NodeJS.ProcessEnv = process.env, overrides: readonly string[] = []): NodeJS.ProcessEnv {
-    const raw = env.GIT_CONFIG_COUNT ?? '', count = raw === '' ? 0 : Number(raw);
+    const next = { ...env };
+    if (process.platform === 'win32') {
+        // Worker environments use case-sensitive lookup, and Windows child
+        // processes can only receive one value for each case-insensitive key.
+        const inputs = gitInputs(next);
+        for (const name of Object.keys(next))
+            if (GIT_ENVIRONMENT_INPUT.test(name) || /^LC_ALL$/iu.test(name)) delete next[name];
+        Object.assign(next, inputs);
+    }
+    const raw = next.GIT_CONFIG_COUNT ?? '', count = raw === '' ? 0 : Number(raw);
     if (!/^(?:\d+)?$/u.test(raw) || !Number.isSafeInteger(count) || count > 1024) throw new GitPolicyError('policy_unavailable');
-    const next: NodeJS.ProcessEnv = { ...env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
-    for (let i = 0; i < count; i++) if (env['GIT_CONFIG_KEY_' + i] === undefined || env['GIT_CONFIG_VALUE_' + i] === undefined) throw new GitPolicyError('policy_unavailable');
+    for (let i = 0; i < count; i++) if (next['GIT_CONFIG_KEY_' + i] === undefined || next['GIT_CONFIG_VALUE_' + i] === undefined) throw new GitPolicyError('policy_unavailable');
+    Object.assign(next, { GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' });
     [...BASE, ...overrides].forEach((pair, i) => {
         const at = pair.indexOf('=');
         next['GIT_CONFIG_KEY_' + (count + i)] = pair.slice(0, at);
@@ -108,7 +126,7 @@ export function gitEnvironment(env: NodeJS.ProcessEnv = process.env, overrides: 
     next.GIT_CONFIG_COUNT = String(count + BASE.length + overrides.length);
     // Git parses command-scope parameters after COUNT. Keep user parameters but
     // append the policy last, including for Git children of provider programs.
-    next.GIT_CONFIG_PARAMETERS = [env.GIT_CONFIG_PARAMETERS ?? '', ...[...BASE, ...overrides].map(quote)].filter(Boolean).join(' ');
+    next.GIT_CONFIG_PARAMETERS = [next.GIT_CONFIG_PARAMETERS ?? '', ...[...BASE, ...overrides].map(quote)].filter(Boolean).join(' ');
     return next;
 }
 export class GitInvocation {
@@ -119,7 +137,8 @@ export class GitInvocation {
         this.deadline = monotonic() + timeoutMs;
         // Local probes should report missing objects without contacting a
         // partial clone's promisor remote. Providers own their own environment.
-        this.environment = gitEnvironment({ ...env, GIT_NO_LAZY_FETCH: '1' });
+        this.environment = gitEnvironment(env);
+        this.environment.GIT_NO_LAZY_FETCH = '1';
     }
     command(args: readonly string[], overrides: readonly string[] = [], io: Pick<CommandOptions, 'input' | 'maxOutputBytes'> = {}): CommandResult {
         const timeoutMs = this.deadline - this.monotonic();
