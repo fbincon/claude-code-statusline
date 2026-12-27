@@ -29,6 +29,8 @@ export interface EnvironmentOptions {
     cadence?: TimerCadence;
     sourceCache?: RenderSourceCache;
     registryCache?: RegistryReadCache;
+    /** Confirmed main-line timer. Collection policy is independent of smoothing. */
+    interval?: number;
     /** Another renderer owns this request or ran out of time. Do not repeat collection. */
     snapshotsOnly?: boolean;
 }
@@ -84,7 +86,7 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
             const { displayGit } = await import('../runtime/git-display.js');
             const query = { cwd: resolve(directory), status, diff, base: diff ? config.metrics.branch_diff_base_ref : null,
                 branchOnly: branchOnly || undefined };
-            const snapshot = displayGit(await runtime(), query, options.snapshotsOnly ? () => {} : defer!);
+            const snapshot = displayGit(await runtime(), query, options.snapshotsOnly ? () => {} : defer!, undefined, options.interval);
             if (status) env.git = () => snapshot?.status ?? { kind: 'pending' };
             if (diff) env.branchDiff = () => snapshot?.diff ?? { value: null, reason: 'not_observed' };
         } else {

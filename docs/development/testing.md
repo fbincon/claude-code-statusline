@@ -291,6 +291,8 @@ Choose `render-performance` in [CI diagnostics](../../.github/workflows/ci-diagn
 
 The [measurement entry](../../tools/benchmarks/render-refresh.ts) runs an installed command with synthetic input. It measures individual events and 1, 2, 3 and 5 second schedules. Each phase checks the actual branch, changes, commit difference and exact token counts. A branch switch and transcript append separate the two phases. Compare command latency, time to the first complete frame and how often all current fields appeared. The final frame must match, and complete output must agree between packages.
 
+For periodic callbacks the baseline-first round changes the fixture immediately after a return. The candidate-first round changes it halfway through the remaining gap to the next callback. Compare each pair separately. A worker started by the preceding frame can finish on either side of that change. The report separates the wait for the first callback from its runtime, counts current and previous values by field, and records the callback where each field first became current. Git cache timestamps describe a separate observation after the change or callback. They do not prove which sample a callback read.
+
 Each runner saves `report.json`. A separate instrumented run counts Node process starts, exits, CPU and peak RSS, and observes Git starts and exits. Node CPU excludes Git, Claude Code and the terminal. Measure visible clock changes and host cancellations separately with an installed terminal session. Timing differences are diagnostic. Check the output and cleanup results even when the command gets faster.
 
 ### Future performance reports

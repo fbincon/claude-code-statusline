@@ -13,7 +13,8 @@ import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { sha256, sums } from '../build/files.js';
 import { repoRoot } from '../migration/ts-03/common.js';
 import { unpackArtifact, verifyInstalled } from './installed.js';
-import { FIXTURE, observeOutput, prepareRefresh, prepareRepository, type Period, type Phase, type RenderOutput } from './refresh-fixture.js';
+import { FIXTURE, observeOutput, prepareRefresh, prepareRepository,
+    type GitCacheTiming, type Period, type Phase, type RenderOutput } from './refresh-fixture.js';
 import { readTrace, resourceTrace } from './refresh-resources.js';
 
 const ENTRY = 'node_modules/@fbincon/statusline-cli/dist/src/entry.js';
@@ -49,6 +50,23 @@ interface Sample extends RenderOutput {
     elapsed_ms: number;
 }
 
+interface CallbackSpan {
+    start: number;
+    end: number;
+}
+
+export function scheduleUpdate(period: Period, round: number, last: CallbackSpan) {
+    if (period === null) return { phase: 'event', at: last.end, next: null } as const;
+    const next = last.start + period * 1000;
+    if (round === 0) return { phase: 'after-return', at: last.end, next } as const;
+    return { phase: 'mid-idle-gap', at: last.end + Math.max(0, next - last.end) / 2, next } as const;
+}
+
+async function waitUntil(target: number) {
+    const wait = target - performance.now();
+    if (wait > 0) await delay(Math.ceil(wait));
+}
+
 const rounded = (value: number) => Math.round(value * 1000) / 1000;
 function distribution(values: number[]) {
     const ordered = [...values].sort((a, b) => a - b), n = ordered.length;
@@ -62,13 +80,27 @@ function distribution(values: number[]) {
 
 export function summarizeFrames(samples: Sample[]) {
     const ready = samples.filter(sample => sample.complete);
+    const git = samples.findIndex(sample => sample.git === 'current' && sample.diff === 'current');
+    const usage = samples.findIndex(sample => sample.usage === 'current');
+    const complete = samples.findIndex(sample => sample.complete);
+    const availability = (field: 'git' | 'diff' | 'usage') => {
+        const counts = { current: 0, previous: 0, transitional: 0, unavailable: 0 };
+        for (const sample of samples) counts[sample[field]]++;
+        return counts;
+    };
     return {
+        first_callback_wait_ms: samples[0]?.start_ms ?? null,
         cold_elapsed_ms: samples[0]?.elapsed_ms ?? null,
         warm_elapsed_ms: distribution(samples.slice(1).map(sample => sample.elapsed_ms)),
         complete_elapsed_ms: distribution(ready.map(sample => sample.elapsed_ms)),
-        first_git_ms: samples.find(sample => sample.git === 'current' && sample.diff === 'current')?.end_ms ?? null,
-        first_usage_ms: samples.find(sample => sample.usage === 'current')?.end_ms ?? null,
+        first_model_ms: samples[0]?.end_ms ?? null,
+        first_git_ms: samples[git]?.end_ms ?? null,
+        first_git_callback: git === -1 ? null : git + 1,
+        first_usage_ms: samples[usage]?.end_ms ?? null,
+        first_usage_callback: usage === -1 ? null : usage + 1,
         first_complete_ms: ready[0]?.end_ms ?? null,
+        first_complete_callback: complete === -1 ? null : complete + 1,
+        availability: { git: availability('git'), diff: availability('diff'), usage: availability('usage') },
         complete: ready.length,
         total: samples.length,
         last_complete: samples.at(-1)?.complete ?? false,
@@ -93,22 +125,36 @@ async function callbacks(phase: Phase, period: Period, entry: string,
     fixture: ReturnType<typeof prepareRefresh>, env: NodeJS.ProcessEnv, epoch: number, onSample: (sample: Sample) => void) {
     // Simulate a finite number of serialized callbacks without manufacturing overlap or catch-up bursts.
     const count = period === null ? 1 : Math.max(4, Math.ceil(8000 / (period * 1000)) + 1);
-    let lastStart = epoch;
+    let last = { start: epoch, end: epoch };
     for (let index = 0; index < count; index++) {
         const start = performance.now();
-        lastStart = start;
         const result = spawnSync(process.execPath, [entry, 'render'], {
             cwd: fixture.cwd, input: fixture.input, env, encoding: 'utf8',
             timeout: 15_000, maxBuffer: 256 * 1024, windowsHide: true,
         });
         const end = performance.now(), error = result.error as NodeJS.ErrnoException | undefined;
+        last = { start, end };
         assert(!error && result.status === 0 && !result.stderr, 'Render callback failed: ' +
             JSON.stringify({ code: error?.code ?? null, status: result.status, signal: result.signal, stderr_bytes: result.stderr?.length ?? 0 }));
         onSample({ start_ms: rounded(start - epoch), end_ms: rounded(end - epoch),
             elapsed_ms: rounded(end - start), ...observeOutput(result.stdout, phase) });
-        if (period !== null && index + 1 < count) await delay(Math.max(0, period * 1000 - (performance.now() - start)));
+        if (period !== null && index + 1 < count) await waitUntil(start + period * 1000);
     }
-    return lastStart;
+    return last;
+}
+
+interface UpdateTiming {
+    phase: ReturnType<typeof scheduleUpdate>['phase'];
+    preceding_callback_start_ms: number;
+    preceding_callback_end_ms: number;
+    scheduled_next_start_ms: number | null;
+    target_update_start_ms: number;
+    actual_update_start_ms: number;
+    first_updated_callback_start_ms: number | null;
+    actual_start_to_start_ms: number | null;
+    actual_idle_fraction: number | null;
+    git_cache_after_update?: GitCacheTiming;
+    git_cache_after_first_callback?: GitCacheTiming;
 }
 
 interface Run {
@@ -119,6 +165,7 @@ interface Run {
     transcript_bytes?: number;
     initial: Sample[];
     updated: Sample[];
+    update_timing?: UpdateTiming;
     summaries?: Record<Phase, ReturnType<typeof summarizeFrames>>;
     resources?: ReturnType<typeof readTrace>;
 }
@@ -132,15 +179,21 @@ function compareRuns(baseline: Run, candidate: Run) {
     assert.equal(candidate.round, baseline.round);
     assert.equal(candidate.side, 'candidate');
     assert.equal(baseline.side, 'baseline');
+    const update = { baseline: baseline.update_timing!, candidate: candidate.update_timing! };
+    assert.equal(update.baseline.phase, update.candidate.phase);
     return {
         period_seconds: baseline.period,
         round: baseline.round,
+        update_phase: update.baseline.phase,
+        update_first_callback_wait_ms: pair(update.baseline.first_updated_callback_start_ms, update.candidate.first_updated_callback_start_ms),
+        update_callback_interval_ms: pair(update.baseline.actual_start_to_start_ms, update.candidate.actual_start_to_start_ms),
         phases: (['initial', 'updated'] as const).map(phase => {
             const before = baseline.summaries![phase], after = candidate.summaries![phase];
             assert.equal(after.total, before.total, 'Compared phases have different numbers of callbacks');
             return {
                 phase,
                 first_callback_ms: pair(before.cold_elapsed_ms, after.cold_elapsed_ms),
+                first_model_ms: pair(before.first_model_ms, after.first_model_ms),
                 warm_p50_ms: pair(before.warm_elapsed_ms.p50_ms, after.warm_elapsed_ms.p50_ms),
                 warm_p95_ms: pair(before.warm_elapsed_ms.p95_ms, after.warm_elapsed_ms.p95_ms),
                 first_git_ms: pair(before.first_git_ms, after.first_git_ms),
@@ -159,14 +212,39 @@ async function measure(run: Run, artifact: Artifact, fixtureRoot: string, worksp
     const trace = run.instrumented ? resourceTrace(workspace, fixture.env) : undefined;
     const env = trace?.env ?? fixture.env;
     try {
-        const lastStart = await callbacks('initial', run.period, entry, fixture, env, performance.now(), sample => run.initial.push(sample));
+        const last = await callbacks('initial', run.period, entry, fixture, env, performance.now(), sample => run.initial.push(sample));
+        const schedule = scheduleUpdate(run.period, run.round, last);
+        if (schedule.phase === 'mid-idle-gap') await waitUntil(schedule.at);
+        const changeStart = performance.now(), wallStart = Date.now();
         fixture.update();
         const updated = performance.now();
+        const wallChange = { start: wallStart, end: Date.now() };
+        const timing: UpdateTiming = {
+            phase: schedule.phase,
+            preceding_callback_start_ms: rounded(last.start - updated),
+            preceding_callback_end_ms: rounded(last.end - updated),
+            scheduled_next_start_ms: schedule.next === null ? null : rounded(schedule.next - updated),
+            target_update_start_ms: rounded(schedule.at - updated),
+            actual_update_start_ms: rounded(changeStart - updated),
+            first_updated_callback_start_ms: null,
+            actual_start_to_start_ms: null,
+            actual_idle_fraction: null,
+        };
+        run.update_timing = timing;
+        if (run.period !== null && !run.instrumented) timing.git_cache_after_update = fixture.gitTiming(wallChange);
         // Preserve the same cadence across the change. The event-only comparison
         // supplies just one follow-up event after the normal synchronous Git cache expires.
-        const wait = run.period === null ? EVENT_UPDATE_DELAY_MS : lastStart + run.period * 1000 - updated;
-        if (wait > 0) await delay(wait);
-        await callbacks('updated', run.period, entry, fixture, env, updated, sample => run.updated.push(sample));
+        await waitUntil(schedule.next ?? updated + EVENT_UPDATE_DELAY_MS);
+        await callbacks('updated', run.period, entry, fixture, env, updated, sample => {
+            if (!run.updated.length) {
+                timing.first_updated_callback_start_ms = sample.start_ms;
+                timing.actual_start_to_start_ms = rounded(updated + sample.start_ms - last.start);
+                const idleGap = updated + sample.start_ms - last.end;
+                if (run.period !== null && idleGap > 0) timing.actual_idle_fraction = rounded((changeStart - last.end) / idleGap);
+                if (run.period !== null && !run.instrumented) timing.git_cache_after_first_callback = fixture.gitTiming(wallChange);
+            }
+            run.updated.push(sample);
+        });
     } finally {
         // A callback can exit ahead of a detached collector or a renderer with an idle lease.
         if (run.period !== null || trace) await delay(IDLE_ALLOWANCE_MS);
@@ -219,8 +297,11 @@ async function compare(options: {
         artifacts: {} as Record<Side, { commit: string; sha256: string; application_version: string }>,
         method: {
             elapsed: 'Process spawn through buffered stdout and exit. Claude Code host, hooks and PTY are outside the measurement.',
-            cadence: 'Serialized starts at the configured interval or later if the preceding callback is still running',
+            cadence: 'Serialized starts at the configured interval or later if the preceding callback or fixture change is still running',
             phases: 'Fresh config and worktree, then a branch change, another untracked file and one appended transcript line',
+            change_schedule: 'Periodic round 0 changes after the last initial callback returns. Reverse-order round 1 targets the midpoint of the available gap. Both packages use the same target phase in each round.',
+            change_timing: 'Update timing uses monotonic offsets from the end of the fixture change. The actual idle fraction locates the start of the change between the preceding callback exit and the start of the first updated callback.',
+            git_cache_timing: 'Optional v1 cache observations outside the timed callbacks use wall-clock offsets. Checked marks collector completion. Each peek can observe a newer sample than the one the callback used.',
             freshness: 'Times run from phase start to current output. The updated phase starts when the fixture changes finish. It includes the wait until the next callback.',
             event_update_delay_ms: EVENT_UPDATE_DELAY_MS,
             cold: 'Empty product caches. OS file caches are not cleared.',

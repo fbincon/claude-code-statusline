@@ -72,6 +72,7 @@ test('documentation checks reject changed counts, missing IDs/languages/presets 
             [`docs/development/rendering${suffix}.md`, suffix ? '连续 7 秒' : 'exits after 7 seconds', suffix ? '连续 6 秒' : 'exits after 6 seconds'],
             [`docs/development/rendering${suffix}.md`, suffix ? '320 毫秒' : '320 ms', suffix ? '321 毫秒' : '321 ms'],
             [`docs/development/rendering${suffix}.md`, suffix ? '最早在 3 秒' : 'eligible after 3 seconds', suffix ? '最早在 2 秒' : 'eligible after 2 seconds'],
+            [`docs/development/rendering${suffix}.md`, suffix ? 'Git 可在样本满 2 秒时' : 'Git can refresh after 2 seconds', suffix ? 'Git 可在样本满 1 秒时' : 'Git can refresh after 1 second'],
             [`docs/development/rendering${suffix}.md`, suffix ? '样本在 8 秒' : 'Samples expire after 8 seconds', suffix ? '样本在 9 秒' : 'Samples expire after 9 seconds'],
             [`docs/development/rendering${suffix}.md`, '1 MiB', '11 MiB'],
             [`docs/development/rendering${suffix}.md`, suffix ? '请求在 3 秒' : 'requests expire after 3 seconds', suffix ? '请求在 4 秒' : 'requests expire after 4 seconds'],

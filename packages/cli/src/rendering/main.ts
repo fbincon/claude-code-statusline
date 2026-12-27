@@ -136,7 +136,7 @@ export async function render(read: () => string | Uint8Array, options: RenderOpt
     const defer = interval
         ? (action: () => void) => { afterRender.push(action); } : undefined;
     const cadence = interval === 1 ? options.cadence : undefined;
-    const env = await renderEnvironment(config, data, { ...options, configDir, cadence, snapshotsOnly }, subagents, defer);
+    const env = await renderEnvironment(config, data, { ...options, configDir, cadence, snapshotsOnly, interval: interval ?? undefined }, subagents, defer);
     if (subagents) {
         const { renderPayload } = await import('@fbincon/statusline-core/rendering/subagents');
         return renderPayload(data, config, env).map(item => pythonJson(item, { ensureAscii: false, compact: true }) + '\n').join('');

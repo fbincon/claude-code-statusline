@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
-import { GIT_DISPLAY_MAX_AGE_MS, GIT_REFRESH_MS, WORKER_START_MS, recent } from '@fbincon/statusline-core/runtime/render-refresh';
+import { GIT_DISPLAY_MAX_AGE_MS, gitRefreshDelay, WORKER_START_MS, recent } from '@fbincon/statusline-core/runtime/render-refresh';
 import { atomicWrite, withLock } from '@fbincon/statusline-platform/files';
 import { startNodeWorker } from '@fbincon/statusline-platform/node-worker';
 import { safeTarget } from '../integration/paths.js';
@@ -16,8 +16,8 @@ function write(location: Location, snapshot: Snapshot): void {
     atomicWrite(location.path, bytes, undefined, false);
 }
 
-function due(snapshot: Snapshot | null, now: number): boolean {
-    return !recent(snapshot?.sample?.checked, now, GIT_REFRESH_MS) && !recent(snapshot?.pending?.at, now, WORKER_START_MS);
+function due(snapshot: Snapshot | null, now: number, interval?: number): boolean {
+    return !recent(snapshot?.sample?.checked, now, gitRefreshDelay(interval)) && !recent(snapshot?.pending?.at, now, WORKER_START_MS);
 }
 
 function launch(configDir: string, query: GitQuery, id: string) {
@@ -27,16 +27,17 @@ function launch(configDir: string, query: GitQuery, id: string) {
 
 /** The renderer never waits for an outstanding Git process. Recheck under
  * the admission lock, reserve one launch, release, then start the worker. */
-export function displayGit(context: RuntimeContext, query: GitQuery, defer: (action: () => void) => void, start = launch): GitSample | null {
+export function displayGit(context: RuntimeContext, query: GitQuery, defer: (action: () => void) => void, start = launch,
+    interval?: number): GitSample | null {
     const location = gitDisplayLocation(context, query);
     try {
         const snapshot = readGitDisplay(location, query), now = context.nowMs();
-        if (due(snapshot, now)) defer(() => {
+        if (due(snapshot, now, interval)) defer(() => {
             try {
                 safeTarget(location.root, location.lock);
                 const reserved = withLock(location.lock, () => {
                     const current = readGitDisplay(location, query), at = context.nowMs();
-                    if (!due(current, at)) return null;
+                    if (!due(current, at, interval)) return null;
                     const pending = { id: randomUUID(), at };
                     write(location, { sample: current?.sample ?? null, pending });
                     return pending;

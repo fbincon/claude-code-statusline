@@ -98,6 +98,41 @@ test('concurrent frames reserve one start, reuse recent values and expire unclai
     assert.equal(frame(), null, 'A clock rollback must not reuse future evidence');
 });
 
+test('slower timers can refresh at the next tick without duplicating work or extending display expiry', async t => {
+    const f = setup(t), query = queryFor(f.root), jobs: Array<() => void> = [], starts: string[] = [];
+    const frame = (interval?: number) => displayGit(f.context, query, action => jobs.push(action),
+        (_dir, _query, id) => { starts.push(id); }, interval);
+    const flush = () => jobs.splice(0).forEach(action => action());
+    const sample = { checked: 1500, status, diff };
+    f.clock(1_000_000_000n);
+    assert.equal(frame(3), null);
+    flush();
+    f.clock(1_500_000_000n);
+    assert(refreshGit(f.context, query, starts[0]!, () => sample));
+    f.clock(3_499_000_000n);
+    assert.deepEqual(plain(frame(5)), sample);
+    assert.equal(jobs.length, 0, 'events during the prefetch cooldown must not start another worker');
+    f.clock(4_000_000_000n);
+    for (const interval of [1, 2, undefined, 3.5, 6]) assert.deepEqual(plain(frame(interval)), sample);
+    assert.equal(jobs.length, 0);
+    // Also exercise the option passed down from the renderer.
+    const env = await renderEnvironment(config(['git', 'branch-diff']), { cwd: f.root, session_id: 's' },
+        { runtime: f.context, interval: 3 }, false, action => jobs.push(action));
+    assert.equal(env.git(f.root, 's')?.kind, 'ok');
+    assert.equal(jobs.length, 1);
+    jobs.length = 0;
+    for (const interval of [3, 4, 5]) assert.deepEqual(plain(frame(interval)), sample);
+    assert.equal(jobs.length, 3);
+    flush();
+    assert.equal(starts.length, 2, 'all callers share the same reservation');
+    f.clock(6_990_000_000n);
+    assert.deepEqual(plain(frame(5)), sample);
+    assert.equal(jobs.length, 0);
+    f.clock(9_500_000_000n);
+    assert.equal(frame(5), null);
+    assert.equal(jobs.length, 1, 'eligibility never extends the original sample lifetime');
+});
+
 test('a branch-only snapshot supplies a name without publishing full status', async t => {
     const f = setup(t), input = { model: { id: 'Test' }, cwd: f.root, session_id: 's' };
     const full: GitQuery = { cwd: f.root, status: true, diff: false, base: null };

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { defaultDisplay, defaultItem, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { strip } from '@fbincon/statusline-core/rendering/layout';
+import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { record } from '../migration/ts-03/performance/fixtures.js';
 import { sha256 } from '../build/files.js';
 
@@ -11,6 +12,44 @@ export const MODEL = 'statusline-fixture-model';
 export const FIXTURE = { rows: 6000, tracked_files: 512, columns: 160, host_payload_version: '2.1.358' };
 export type Period = 1 | 2 | 3 | 5 | null;
 export type Phase = 'initial' | 'updated';
+
+interface FixtureChangeClock {
+    start: number;
+    end: number;
+}
+
+/** Observe the v1 cache in this benchmark's isolated configuration directory. */
+export function gitCacheTiming(directory: string, change: FixtureChangeClock) {
+    let names: fs.Dirent[];
+    try {
+        if (!fs.lstatSync(directory).isDirectory()) return { state: 'unavailable' } as const;
+        names = fs.readdirSync(directory, { withFileTypes: true });
+    }
+    catch (error) {
+        return { state: (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'absent' : 'unavailable' } as const;
+    }
+    const snapshots = names.filter(entry => /^display-[a-f0-9]{64}\.json$/u.test(entry.name));
+    if (!snapshots.length) return { state: 'absent' } as const;
+    if (snapshots.length !== 1 || !snapshots[0]!.isFile()) return { state: 'unavailable' } as const;
+    try {
+        const data = JSON.parse(readPrivateState(join(directory, snapshots[0]!.name), 64 * 1024).toString('utf8'));
+        const timestamp = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+        if (data?.version !== 1 || data.sample !== null && !timestamp(data.sample?.checked) ||
+            data.pending !== null && !timestamp(data.pending?.at))
+            return { state: 'unavailable' } as const;
+        const checked: number | null = data.sample?.checked ?? null;
+        const pending: number | null = data.pending?.at ?? null;
+        return {
+            state: 'observed',
+            observed_ms_from_change_end: Date.now() - change.end,
+            checked_ms_from_change_end: checked === null ? null : checked - change.end,
+            pending_ms_from_change_end: pending === null ? null : pending - change.end,
+            checked_relative_to_change: checked === null || change.end < change.start ? 'unknown' :
+                checked < change.start ? 'before' : checked > change.end ? 'after' : 'overlapping_or_boundary',
+        } as const;
+    } catch { return { state: 'unavailable' } as const; }
+}
+export type GitCacheTiming = ReturnType<typeof gitCacheTiming>;
 
 /** Build the runner environment from scratch. Only OS process launch and Git discovery inherit values. */
 export function fixtureEnvironment(root: string): NodeJS.ProcessEnv {
@@ -63,6 +102,7 @@ export function prepareRepository(root: string): { root: string; git: string; in
 
 export function prepareRefresh(root: string, seed: string, period: Period) {
     const env = fixtureEnvironment(root), cwd = join(root, 'worktree');
+    const config = env.CLAUDE_CONFIG_DIR!;
     fs.cpSync(seed, cwd, { recursive: true });
     fs.writeFileSync(join(cwd, 'tracked-0.txt'), 'modified benchmark fixture\n');
     fs.writeFileSync(join(cwd, 'untracked-a.txt'), 'untracked benchmark fixture\n');
@@ -77,15 +117,16 @@ export function prepareRefresh(root: string, seed: string, period: Period) {
         metrics: { branch_diff_base_ref: 'main' },
         instances: rows.flat().map(type_id => ({ id: type_id, type_id, enabled: true, text: null, options: defaultItem() })),
     });
-    fs.writeFileSync(join(env.CLAUDE_CONFIG_DIR!, 'claude-statusline.json'), JSON.stringify(display));
+    fs.writeFileSync(join(config, 'claude-statusline.json'), JSON.stringify(display));
     const statusLine = { type: 'command', padding: 0, command: 'fixture-render', ...(period === null ? {} : { refreshInterval: period }) };
-    fs.writeFileSync(join(env.CLAUDE_CONFIG_DIR!, 'settings.json'), JSON.stringify({ statusLine }));
+    fs.writeFileSync(join(config, 'settings.json'), JSON.stringify({ statusLine }));
     const input = JSON.stringify({
         version: FIXTURE.host_payload_version, cwd, workspace: { current_dir: cwd, project_dir: cwd },
         session_id: 'render-benchmark', transcript_path: history, model: { id: MODEL },
     });
     return {
         cwd, env, input, transcript_bytes: fs.statSync(history).size,
+        gitTiming: (change: FixtureChangeClock) => gitCacheTiming(join(config, 'git_cache'), change),
         update() {
             git(cwd, env, 'switch', '--quiet', 'perf-updated');
             fs.writeFileSync(join(cwd, 'untracked-b.txt'), 'new untracked benchmark fixture\n');
