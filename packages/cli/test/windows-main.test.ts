@@ -6,9 +6,10 @@ import { homedir } from 'node:os';
 import test from 'node:test';
 import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
 import { RENDER_IDLE_MS } from '@fbincon/statusline-core/runtime/render-refresh';
-import { PIPE_LIMIT, requestRender } from '@fbincon/statusline-platform/windows-render-pipe';
+import { nodeBinding, run as runProbe, type ProcessResult } from '@fbincon/statusline-platform/launch';
+import { PIPE_LIMIT, type RenderReply } from '@fbincon/statusline-platform/windows-render-pipe';
 import { launchInRenderSlot, renderSlot, renderTemporaryRoot } from '@fbincon/statusline-platform/windows-render-slot';
-import { isolatedRenderThread } from '@fbincon/statusline-platform/windows-render-thread';
+import { windowsCommandEnvironment } from '@fbincon/statusline-platform/windows-source-environment';
 import { lock } from '@fbincon/statusline-platform/files';
 import { renderBinding } from '../src/rendering/windows-main.js';
 import { configDirectory } from '../src/rendering/config-directory.js';
@@ -21,6 +22,30 @@ const entry = fileURLToPath(new URL('../src/entry.js', import.meta.url));
 const windows = process.platform === 'win32' && process.arch === 'x64';
 const body = (session: string, model = 'test') =>
     Buffer.from(JSON.stringify({ session_id: session, version: '2.1.358', model: { id: model } }));
+
+const probe = nodeBinding(fileURLToPath(new URL('windows-render-probe.js', import.meta.url)));
+function checked(result: ProcessResult, step: string) {
+    assert(!result.timedOut, step + ' timed out');
+    assert.equal(result.code, 0, step + ' failed ' + result.stderr);
+    assert.equal(result.stderr, '');
+    return JSON.parse(result.stdout);
+}
+function client(env: NodeJS.ProcessEnv, cwd = process.cwd()) {
+    return async (data: Buffer, target: NonNullable<ReturnType<typeof renderBinding>>): Promise<RenderReply> => {
+        const input = Buffer.concat([target.environment, data]).toString('base64');
+        const reply = checked(await runProbe(probe, ['request', target.key], input, 5000, env, cwd), 'Render request');
+        return reply.state === 'ok' ? { state: 'ok', output: Buffer.from(reply.output, 'base64') } : reply;
+    };
+}
+
+async function until(predicate: () => boolean | Promise<boolean>, timeout: number, step: string) {
+    const deadline = performance.now() + timeout;
+    while (performance.now() < deadline) {
+        if (await predicate()) return;
+        await delay(80);
+    }
+    assert.fail(step + ' timed out');
+}
 
 test('worker lookup and one-shot rendering share home and empty-directory expansion', () => {
     assert.equal(configDirectory('~/.claude'), join(homedir(), '.claude'));
@@ -55,7 +80,7 @@ test('an installed-style Windows process warms one renderer and rereads the disp
         fs.mkdirSync(cfg);
         fs.mkdirSync(temp);
         const display = join(cfg, CONFIG_FILENAME), settings = join(cfg, 'settings.json');
-        const env = { ...process.env, CLAUDECODE: '1', CLAUDE_CONFIG_DIR: cfg, CLAUDE_STATUSLINE_RENDER_WORKER: '1',
+        const env = { ...windowsCommandEnvironment(process.env), CLAUDECODE: '1', CLAUDE_CONFIG_DIR: cfg, CLAUDE_STATUSLINE_RENDER_WORKER: '1',
             CLAUDE_STATUSLINE_RUNTIME_DIR: join(root, 'runtime'), TMPDIR: temp, TMP: temp, TEMP: temp, COLUMNS: '120' };
         const statusLine = { type: 'command', command: JSON.stringify(process.execPath) + ' ' + JSON.stringify(entry) + ' render' };
         fs.writeFileSync(display, JSON.stringify(config(['model'])));
@@ -71,35 +96,26 @@ test('an installed-style Windows process warms one renderer and rereads the disp
             return result.stdout;
         };
         const binding = () => renderBinding(input, env)!;
-        const request = (data: Buffer, target = binding()) =>
-            requestRender(target.key, Buffer.concat([target.environment, data]), 1000);
+        const request = client(env);
         assert.equal(run(Buffer.from('{')), '');
         assert.match(run(input), /最初/u);
         await delay(500);
-        assert.equal(request(input).state, 'missing');
+        assert.equal((await request(input, binding())).state, 'missing');
         fs.writeFileSync(settings, JSON.stringify({ statusLine: { ...statusLine, refreshInterval: 1 } }));
         assert.match(run(input, { ...env, CLAUDE_STATUSLINE_RENDER_WORKER: '0' }), /最初/u);
         await delay(500);
-        assert.equal(request(input).state, 'missing');
+        assert.equal((await request(input, binding())).state, 'missing');
 
         const original = fs.readFileSync(settings), current = binding();
         const independent = () => fs.readdirSync(renderTemporaryRoot()).filter(name => name.startsWith('claude-statusline-render-' + current.key + '-'));
-        const until = async (predicate: () => boolean, timeout: number) => {
-            const deadline = performance.now() + timeout;
-            while (performance.now() < deadline) {
-                if (predicate()) return true;
-                await delay(80);
-            }
-            return false;
-        };
         const warm = async (model: string, expected: RegExp) => {
-            assert(await until(() => {
-                const reply = request(body(session, model), current);
+            await until(async () => {
+                const reply = await request(body(session, model), current);
                 if (reply.state !== 'ok') return false;
                 assert.equal(reply.output[0], 1);
                 assert.match(reply.output.toString('utf8', 1), expected);
                 return true;
-            }, 10_000), 'No warm response from the installed renderer');
+            }, 10_000, 'Warm renderer response for ' + model);
         };
         try {
             assert.match(run(input), /最初/u);
@@ -110,25 +126,27 @@ test('an installed-style Windows process warms one renderer and rereads the disp
             await warm('ignored-model', /\S/u);
             assert.doesNotMatch(run(input), /最初/u);
             await delay(100);
-            assert.equal(request(body('wrong-session'), current).state, 'unavailable');
+            assert.equal((await request(body('wrong-session'), current)).state, 'unavailable');
             await delay(100);
-            assert.equal(request(input, { ...current, environment: Buffer.alloc(32) }).state, 'unavailable');
+            assert.equal((await request(input, { ...current, environment: Buffer.alloc(32) })).state, 'unavailable');
             fs.writeFileSync(display, JSON.stringify(config(['model'])));
             await warm('fresh', /fresh/u);
             assert.deepEqual(fs.readFileSync(settings), original);
         } finally {
-            assert(await until(() => independent().length === 0, RENDER_IDLE_MS + 8000), 'Native copy outlived the worker');
+            await until(() => independent().length === 0, RENDER_IDLE_MS + 8000, 'Native copy cleanup');
         }
-        assert.equal(request(input, current).state, 'missing');
+        assert.equal((await request(input, current)).state, 'missing');
     });
 
 test('a bound Windows renderer collects Git beside the listener and drains both before removing its native copy',
     { skip: !windows, timeout: 50_000 }, async t => {
+        const deadline = performance.now() + 43_000;
         const { root } = setup(t), cfg = join(root, 'settings'), cwd = join(root, 'Git 中文 & workspace');
         const runtime = join(root, 'separate runtime');
         for (const path of [cfg, cwd, runtime]) fs.mkdirSync(path);
         const git = (...args: string[]) => {
             const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true, timeout: 10000 });
+            assert.ifError(r.error);
             assert.equal(r.status, 0, r.stderr);
         };
         git('init', '--template=', '-q', '-b', 'first-branch');
@@ -137,48 +155,45 @@ test('a bound Windows renderer collects Git beside the listener and drains both 
         const settings = { statusLine: { type: 'command', command: 'fixture', refreshInterval: 1 } };
         fs.writeFileSync(join(cfg, 'settings.json'), JSON.stringify(settings));
         fs.writeFileSync(join(cfg, CONFIG_FILENAME), JSON.stringify(config(['model', 'git'])));
-        const env = { CLAUDECODE: '1', CLAUDE_CONFIG_DIR: cfg, CLAUDE_STATUSLINE_RUNTIME_DIR: runtime,
+        const env = { ...windowsCommandEnvironment(process.env),
+            CLAUDECODE: '1', CLAUDE_CONFIG_DIR: cfg, CLAUDE_STATUSLINE_RUNTIME_DIR: runtime,
             CLAUDE_STATUSLINE_RENDER_WORKER: '1', COLUMNS: '160' };
-        const old = Object.entries(env).map(([name]) => [name, process.env[name]] as const);
-        Object.assign(process.env, env);
-        t.after(() => { for (const [key, value] of old) {
-            if (value === undefined) delete process.env[key];
-            else process.env[key] = value;
-        } });
         const input = Buffer.from(JSON.stringify({ ...JSON.parse(body(randomUUID()).toString()), cwd }));
-        const { key, environment } = renderBinding(input)!;
+        const binding = renderBinding(input, env, cwd)!, { key } = binding;
         const query = { cwd, status: true, diff: false, base: null };
-        const location = gitDisplayLocation(runtimeContext(cfg), query);
-        let slot = '', fallbacks = 0;
+        const location = gitDisplayLocation(runtimeContext(cfg, env), query, env);
+        let slot = '';
         launchInRenderSlot(key, RENDER_IDLE_MS, value => { slot = value; });
         const folder = renderSlot(key, slot);
-        const owner = isolatedRenderThread(new URL('../src/rendering/render-worker.js', import.meta.url),
-            key, slot, () => { fallbacks++; });
-        const frame = () => {
-            const result = requestRender(key, Buffer.concat([environment, input]), 1000);
-            return result.state === 'ok' ? result.output.toString('utf8', 1) : '';
-        };
-        const waitFor = async (predicate: () => boolean) => {
-            const until = performance.now() + 10000;
-            while (!predicate()) {
-                assert(performance.now() < until, 'Expected worker observation');
-                await delay(100);
-            }
-        };
-        try {
+        const request = client(env, cwd);
+        const remaining = Math.max(1, Math.ceil(deadline - performance.now()));
+        const owner = runProbe(probe, ['owner', key, slot], '', remaining, env, cwd);
+        const waitFor = (expected: string) => until(async () => {
+            const result = await request(input, binding);
+            return result.state === 'ok' && result.output.toString('utf8', 1).includes(expected);
+        }, 10_000, 'Renderer observation for ' + expected);
+        const observe = async () => {
             const release = lock(location.lock, true);
             try {
-                await waitFor(() => frame().includes('test'));
+                await waitFor('test');
                 await delay(200);
-                assert.equal(readGitDisplay(location, query), null, 'another isolate holds the reservation lock');
+                await waitFor('test');
+                assert.equal(readGitDisplay(location, query), null, 'another process holds the reservation lock');
             } finally { release(); }
-            await waitFor(() => frame().includes('first-branch'));
+            await waitFor('first-branch');
             assert.equal(readGitDisplay(location, query)?.sample?.status?.branch, 'first-branch');
             git('switch', '-qc', 'second-branch');
-            await waitFor(() => frame().includes('second-branch'));
+            await waitFor('second-branch');
             assert.equal(readGitDisplay(location, query)?.sample?.status?.branch, 'second-branch');
             assert(!fs.existsSync(join(cfg, 'git_cache')));
-        } finally { await owner; }
-        assert.equal(fallbacks, 0);
+        };
+        // Always drain the owner, preserving both errors if the probe and
+        // the worker fail independently during the same exchange.
+        const results = await Promise.allSettled([
+            owner.then(result => assert.equal(checked(result, 'Renderer owner exit').fallbacks, 0)),
+            observe(),
+        ]);
+        const errors = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+        if (errors.length) throw new AggregateError(errors, errors.map(String).join('\n'));
         assert(!fs.existsSync(folder));
     });
