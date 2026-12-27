@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { GitInvocation, GitPolicyError, gitEnvironment, filterEntries, filterOverrides } from '../src/git.js';
+import { runCommand } from '../src/command.js';
 import { configurationInputs } from '../src/git-project.js';
 import { removeTree } from '../src/remove-tree.js';
 
@@ -105,6 +106,99 @@ function fixture(t: TestContext) {
     return { root, repo, global, env, git, gitWithTimeout, marker, command, invocation };
 }
 const status = ['status', '--porcelain=v2', '--branch', '--untracked-files=all'];
+test('status uses a command-local Windows cache without changing porcelain or starting extra Git processes', t => {
+    const f = fixture(t);
+    f.git('config', '--local', 'core.ignorecase', 'true');
+    fs.writeFileSync(join(f.repo, 'Before.txt'), 'rename me\n');
+    f.git('add', '--', 'Before.txt');
+    f.git('commit', '-qm', 'case fixture');
+    f.git('mv', '--', 'Before.txt', 'temporary.txt');
+    f.git('mv', '--', 'temporary.txt', 'BEFORE.txt');
+    fs.writeFileSync(join(f.repo, 'file.txt'), 'changed contents\n');
+    fs.writeFileSync(join(f.repo, 'untracked.txt'), 'new contents\n');
+
+    const paths = ['config', 'index'].map(name => join(f.repo, '.git', name));
+    const before = paths.map(path => fs.readFileSync(path));
+    const args = [...status, '--renames', '--ahead-behind'];
+    const ordinary = f.invocation();
+    assert.deepEqual(ordinary.worktreePolicy(), []);
+    const baseline = ordinary.command(args);
+
+    const calls: Array<readonly string[]> = [];
+    const probe = new GitInvocation(f.repo, 10_000, (spec, options) => {
+        calls.push(spec.args);
+        assert.doesNotMatch(options.environment?.GIT_CONFIG_PARAMETERS ?? '', /core\.fscache/u);
+        return runCommand(spec, options);
+    }, undefined, f.env);
+    const expected = process.platform === 'win32' ? ['core.fscache=true'] : [];
+    const policy = probe.statusPolicy();
+    assert.deepEqual(policy, expected);
+    const actual = probe.command(args, policy);
+    assert.equal(baseline.code, 0, baseline.stderr.toString('utf8'));
+    assert.equal(actual.code, 0, actual.stderr.toString('utf8'));
+    assert.deepEqual(actual.stdout, baseline.stdout);
+    const porcelain = actual.stdout.toString('utf8');
+    assert.match(porcelain, /^2 R.*BEFORE\.txt\tBefore\.txt\r?$/mu);
+    assert.match(porcelain, /^1 \.M .*file\.txt\r?$/mu);
+    assert.match(porcelain, /^\? untracked\.txt\r?$/mu);
+    assert.equal(calls.length, 3);
+    for (const [i, name] of ['config', 'ls-files', 'status'].entries()) assert.ok(calls[i]?.includes(name));
+    assert.equal(calls[0]?.at(-1)?.includes('fscache'), process.platform === 'win32');
+    assert.equal(calls[1]?.includes('core.fscache=true'), false);
+    assert.equal(calls[2]?.includes('core.fscache=true'), process.platform === 'win32');
+    assert.deepEqual(paths.map(path => fs.readFileSync(path)), before);
+});
+test('Windows status respects Git case configuration and existing cache settings', { skip: process.platform !== 'win32' }, t => {
+    const f = fixture(t), config = join(f.repo, '.git', 'config');
+    f.git('config', '--local', 'core.ignorecase', 'true');
+    const original = fs.readFileSync(config);
+    const policy = (env = f.env) => new GitInvocation(f.repo, 10_000, undefined, undefined, env).statusPolicy();
+    for (const value of ['false', 'true', '', null]) {
+        if (value === null) fs.appendFileSync(config, '\n[core]\n\tfscache\n');
+        else f.git('config', '--local', 'core.fscache', value);
+        assert.deepEqual(policy(), []);
+        fs.writeFileSync(config, original);
+    }
+
+    const included = join(f.root, 'included');
+    fs.writeFileSync(included, '[core]\n\tfscache = false\n');
+    f.git('config', '--local', 'include.path', included);
+    assert.deepEqual(policy(), []);
+    fs.writeFileSync(config, original);
+    assert.deepEqual(policy({ ...f.env, GIT_CONFIG_NOSYSTEM: '0', GIT_CONFIG_SYSTEM: included }), []);
+    assert.deepEqual(policy({ ...f.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.fscache', GIT_CONFIG_VALUE_0: 'false' }), []);
+    assert.deepEqual(policy({ ...f.env, GIT_CONFIG_PARAMETERS: "'core.fscache=false'" }), []);
+    assert.deepEqual(policy({ ...f.env, GIT_CONFIG_PARAMETERS: "'core.ignorecase=false'" }), []);
+    assert.deepEqual(policy({ ...f.env, GIT_TEST_FSCACHE: '0' }), []);
+
+    f.git('config', '--local', 'core.ignorecase', 'false');
+    assert.deepEqual(policy(), []);
+    f.git('config', '--local', '--unset-all', 'core.ignorecase');
+    f.git('config', '--global', 'core.ignorecase', 'true');
+    assert.deepEqual(policy(), [], 'An inherited setting does not establish the worktree case mode');
+    fs.writeFileSync(config, original);
+    f.git('config', '--local', 'extensions.worktreeConfig', 'true');
+    f.git('config', '--worktree', 'core.ignorecase', 'false');
+    assert.deepEqual(policy(), []);
+    f.git('config', '--worktree', 'core.ignorecase', 'true');
+    assert.deepEqual(policy(), ['core.fscache=true']);
+
+    const oid = f.git('rev-parse', 'HEAD').trim();
+    f.git('update-index', '--add', '--cacheinfo', '160000,' + oid + ',uninitialized');
+    assert.deepEqual(policy(), [], 'Even an uninitialized gitlink prevents the cache override');
+});
+test('Windows status omits the cache override when its inspection output is inconclusive', { skip: process.platform !== 'win32' }, () => {
+    const config = Buffer.from('local\0file:.git/config\0core.ignorecase\ntrue\0');
+    const empty = Buffer.alloc(0), warning = Buffer.from('warning\n');
+    const statusPolicy = (index: Buffer, configError: Buffer, indexError: Buffer) => {
+        const probe = new GitInvocation(process.cwd(), 5000, (spec) => spec.args.includes('config') ?
+            { code: 0, stdout: config, stderr: configError } : { code: 0, stdout: index, stderr: indexError }, () => 0, {});
+        return probe.statusPolicy();
+    };
+    assert.deepEqual(statusPolicy(empty, warning, empty), []);
+    assert.deepEqual(statusPolicy(empty, empty, warning), []);
+    assert.deepEqual(statusPolicy(Buffer.from('truncated'), empty, empty), []);
+});
 test('repository fsmonitor never runs, while ordinary clean/dirty semantics and config bytes survive', t => {
     const f = fixture(t); f.git('config', 'core.fsmonitor', f.command);
     const before = fs.readFileSync(join(f.repo, '.git/config'));
@@ -125,6 +219,7 @@ test('same-length clean filter reproduction is blocked before status, including 
     fs.utimesSync(join(f.repo, 'file.txt'), new Date(0), new Date(0));
     const before = fs.readFileSync(join(f.repo, '.git/config'));
     assert.throws(() => f.invocation().worktreePolicy(), (e: unknown) => e instanceof GitPolicyError && e.reason === 'filter_blocked');
+    assert.throws(() => f.invocation().statusPolicy(), (e: unknown) => e instanceof GitPolicyError && e.reason === 'filter_blocked');
     assert(!fs.existsSync(f.marker)); assert.deepEqual(fs.readFileSync(join(f.repo, '.git/config')), before);
     f.git('config', '--unset', 'filter.probe.clean');
     const included = join(f.root, 'included'); fs.writeFileSync(included, '[filter "probe"]\nclean = ' + JSON.stringify(f.command + ' clean') + '\n');

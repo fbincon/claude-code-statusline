@@ -28,7 +28,7 @@ function withoutLineEnd(raw: Buffer): Buffer {
 }
 
 function worktreeStatus(invocation: GitInvocation): Data {
-    const policy = invocation.worktreePolicy();
+    const policy = invocation.statusPolicy();
     const result = invocation.command(['status', '--porcelain=v2', '--branch', '--ahead-behind', '--renames', '--untracked-files=all'], policy);
     if (result.code !== 0)
         return { kind: result.stderr.toString('utf8').includes('not a git repository') ? 'not_repo' : 'error' };

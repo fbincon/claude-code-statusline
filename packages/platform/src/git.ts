@@ -6,6 +6,9 @@ import { which } from './commands.js';
 /** Per-process policy only: never rewrite repository or user configuration. */
 export const GIT_POLICY_VERSION = 1;
 const BASE = ['core.fsmonitor=', 'safe.bareRepository=explicit'];
+const FILTER_KEYS = 'filter\\..*\\.(clean|smudge|process|required)';
+const STATUS_CACHE_KEYS = 'core\\.(fscache|ignorecase)';
+const ALTERNATE_WORKTREE = /^(GIT_CONFIG|GIT_DIR|GIT_COMMON_DIR|GIT_WORK_TREE|GIT_INDEX_FILE|GIT_TEST_FSCACHE)$/iu;
 /** Inputs that can change repository discovery, Git configuration or executable selection. */
 export function gitEnvironmentInputs(env: NodeJS.ProcessEnv = process.env): [string, string | undefined][] {
     return Object.keys(env).filter(name => /^(GIT_|HOME$|USERPROFILE$|XDG_CONFIG_HOME$|PATH$|PATHEXT$)/iu.test(name))
@@ -15,18 +18,34 @@ export class GitPolicyError extends Error {
     constructor(public readonly reason: 'filter_blocked' | 'policy_unavailable' | 'not_repo') { super(reason); }
 }
 export interface FilterEntry { scope: string; origin: string; key: string; name: string; field: string; value: string }
-export function filterEntries(raw: string): FilterEntry[] {
-    if (!raw) return [];
+function policyConfig(raw: string, statusCache: boolean): { filters: FilterEntry[]; useFsCache: boolean } {
+    const filters: FilterEntry[] = [];
+    if (!raw) return { filters, useFsCache: false };
     const parts = raw.split('\0');
     if (parts.pop() !== '' || parts.length % 3) throw new GitPolicyError('policy_unavailable');
-    const result: FilterEntry[] = [];
+    let configuredFsCache = false, localIgnoreCase = false;
     for (let i = 0; i < parts.length; i += 3) {
         const scope = parts[i]!, origin = parts[i + 1]!, pair = parts[i + 2]!, at = pair.indexOf('\n');
-        const key = pair.slice(0, at), match = /^filter\.(.+)\.(clean|smudge|process|required)$/u.exec(key);
+        const key = at < 0 ? pair : pair.slice(0, at);
+        if (statusCache && key === 'core.fscache') {
+            configuredFsCache = true;
+            continue;
+        }
+        if (statusCache && key === 'core.ignorecase') {
+            // Git emits configuration in read order. A later setting supersedes
+            // the repository value, even when the setting has no explicit value.
+            localIgnoreCase = (scope === 'local' || scope === 'worktree') &&
+                origin.startsWith('file:') && at >= 0 && pair.slice(at + 1).toLowerCase() === 'true';
+            continue;
+        }
+        const match = /^filter\.(.+)\.(clean|smudge|process|required)$/u.exec(key);
         if (at < 0 || !match || !['system', 'global', 'local', 'worktree', 'command'].includes(scope)) throw new GitPolicyError('policy_unavailable');
-        result.push({ scope, origin, key, name: match[1]!, field: match[2]!, value: pair.slice(at + 1) });
+        filters.push({ scope, origin, key, name: match[1]!, field: match[2]!, value: pair.slice(at + 1) });
     }
-    return result;
+    return { filters, useFsCache: localIgnoreCase && !configuredFsCache };
+}
+export function filterEntries(raw: string): FilterEntry[] {
+    return policyConfig(raw, false).filters;
 }
 function inside(path: string, root: string): boolean {
     const part = relative(root, path);
@@ -110,13 +129,24 @@ export class GitInvocation {
     }
     /** Inspection commands do not scan tracked file contents or invoke filter programs. */
     worktreePolicy(seen = new Set<string>()): string[] {
-        const config = this.command(['config', '--null', '--includes', '--show-scope', '--show-origin', '--get-regexp', '^filter\\..*\\.(clean|smudge|process|required)$']);
+        return this.readWorktreePolicy(seen, false);
+    }
+    /** Extra directory-stat caching only for the read-only status command. */
+    statusPolicy(): string[] {
+        const statusCache = process.platform === 'win32' && !Object.keys(this.environment).some(key => ALTERNATE_WORKTREE.test(key));
+        return this.readWorktreePolicy(new Set<string>(), statusCache);
+    }
+    private readWorktreePolicy(seen: Set<string>, statusCache: boolean): string[] {
+        const keys = statusCache ? '^(' + FILTER_KEYS + '|' + STATUS_CACHE_KEYS + ')$' : '^' + FILTER_KEYS + '$';
+        const config = this.command(['config', '--null', '--includes', '--show-scope', '--show-origin', '--get-regexp', keys]);
         if (config.code !== 0 && !(config.code === 1 && !config.stdout.length)) throw new GitPolicyError(config.stderr.toString().includes('not a git repository') ? 'not_repo' : 'policy_unavailable');
-        const entries = filterEntries(config.stdout.toString('utf8'));
+        const { filters, useFsCache } = policyConfig(config.stdout.toString('utf8'), statusCache);
         const index = this.command(['ls-files', '--stage', '-z', '--full-name', '--', ':/']);
         if (index.code !== 0) throw new GitPolicyError(index.stderr.toString().includes('not a git repository') ? 'not_repo' : 'policy_unavailable');
         const submodules = index.stdout.toString('utf8').split('\0').filter(row => row.startsWith('160000 ')).map(row => row.slice(row.indexOf('\t') + 1));
-        if (!entries.length && !submodules.length) return [];
+        const cache = useFsCache && !submodules.length && !config.stderr.length && !index.stderr.length &&
+            (!index.stdout.length || index.stdout.at(-1) === 0) ? ['core.fscache=true'] : [];
+        if (!filters.length && !submodules.length) return cache;
         const roots = this.command(['rev-parse', '--show-toplevel', '--absolute-git-dir', '--path-format=absolute', '--git-common-dir']);
         if (roots.code !== 0) throw new GitPolicyError('policy_unavailable');
         const paths = roots.stdout.toString('utf8').trimEnd().split(/\r?\n/u);
@@ -124,7 +154,7 @@ export class GitInvocation {
         const canonical = paths.map(path => realpathSync.native(path)), top = canonical[0]!;
         if (seen.has(top) || seen.size >= 64) throw new GitPolicyError('policy_unavailable');
         seen.add(top);
-        const overrides = filterOverrides(entries, canonical, this.environment);
+        const overrides = filterOverrides(filters, canonical, this.environment);
         for (const submodule of submodules) {
             const child = resolve(top, submodule);
             if (!inside(child, top) || child === top) throw new GitPolicyError('policy_unavailable');
@@ -136,6 +166,6 @@ export class GitInvocation {
                 if (!overrides.includes(value)) overrides.push(value);
             }
         }
-        return overrides;
+        return overrides.concat(cache);
     }
 }
