@@ -114,7 +114,7 @@ export class AutomaticRefresh {
         const contexts = event === 'tick' && supported
             ? sampleTargets(leaseTargets(project, payload.agents), session, seq, approvedSources(sourceRegistry(directory))) : [];
         const requests: { source: string; context: SourceContext; key: string }[] = [];
-        const enabled = this.sources.configuration.io.lock(directory, () => {
+        const enabled = this.sources.withAutomaticJobs(jobs => {
             const registry = sourceRegistry(directory), state = readAutomatic(directory);
             let lease = state.leases.find(l => l.id === id);
             if (lease && (lease.closed || seq <= lease.seq)) return registry.automatic.some(p => p.enabled);
@@ -132,7 +132,6 @@ export class AutomaticRefresh {
             for (const l of active) l.keys = [];
             // Keep a bounded schedule index; expired contexts cannot accumulate forever.
             state.schedules = state.schedules.filter(s => s.paused || s.next > now - 86400000).slice(-512);
-            let jobs: ReturnType<SourceService['jobs']> | undefined;
             for (const approved of approvedSources(registry)) {
                 const { source, policy } = approved;
                 const unique = new Map<string, SourceContext>();
@@ -148,9 +147,7 @@ export class AutomaticRefresh {
                         schedule = { key, source_id: source.id, job_id: null, processed: null, next: now, failures: 0, paused: null, last_attempt: null, last_success: null };
                         state.schedules.push(schedule);
                     }
-                    const allJobs = jobs ??= this.sources.jobs();
-                    const processed=allJobs.find(j=>j.id===schedule!.processed);
-                    const latest = allJobs.filter(j => j.identity === key && (!processed || j.id===processed.id || Date.parse(j.started_at)>Date.parse(processed.started_at))).sort((a,b) => Date.parse(b.started_at)-Date.parse(a.started_at) || b.id.localeCompare(a.id))[0];
+                    const latest = jobs.latest(key, schedule.processed);
                     if (latest && latest.state !== 'running' && latest.id !== schedule.processed) {
                         schedule.processed = latest.id; schedule.last_attempt = latest.started_at;
                         const outcome = automaticOutcome(latest);
@@ -170,14 +167,13 @@ export class AutomaticRefresh {
             const selected = new Set<string>();
             for (const item of due) {
                 const {source,schedule,context,interval}=item;
-                if (jobs?.some(j=>j.state==='running' && (source.kind==='command'?j.source_id===source.id:j.identity===schedule.key)) || source.kind==='command' && selected.has(source.id)) {
+                if (jobs.active.some(j=>source.kind==='command'?j.source_id===source.id:j.identity===schedule.key) || source.kind==='command' && selected.has(source.id)) {
                     schedule.next=now+interval; continue; // Skip this tick; never queue catch-up executions.
                 }
                 schedule.next=now+interval; selected.add(source.id); requests.push({source:source.id,context,key:schedule.key});
             }
             writeAutomatic(directory,state); return registry.automatic.some(p=>p.enabled);
         });
-        this.sources.cancelInactiveAutomatic();
         let scheduled=0;
         for (const request of requests) try {
             const job=this.sources.start(request.source,request.context,'automatic-'+id.slice(0,32),'automatic',request.key);

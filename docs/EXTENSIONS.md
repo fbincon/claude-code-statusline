@@ -359,6 +359,8 @@ The runtime Mod renews the shared leases described below. Confirmed projects, se
 
 ### Shared leases and failure handling
 
+The runtime checks only the checkout fields needed by eligible sources. A command that needs only a session can run without a Git lookup. When a project is required, sessions and agents in the same directory share a lookup during a heartbeat. Distinct directories take turns going first within the shared time budget. An unverified target cannot grant a project lease. If a slow checkout leaves a running job without any eligible consumer, the job can be cancelled. A later heartbeat can try the checkout again.
+
 The runtime Mod renews the lease for each eligible active session every five seconds; the lease expires after fifteen seconds without a heartbeat. Session end closes its lease, and automatic work stops when no eligible lease remains. No persistent service or daemon is installed. Multiple sessions and manual consumers retain independent interest in the same source and identity: closing one session/editor, or turning automatic refresh off, preserves other applicable consumers; an explicit cancellation still stops the whole job.
 
 Failed requests back off exponentially up to one day. Missing executables, malformed output, authentication, permission, account, identity and configuration failures pause automatic attempts until a successful manual retry or renewed review. Reading an old registry never grants permission, and an edited source revokes both old execution and automatic review.

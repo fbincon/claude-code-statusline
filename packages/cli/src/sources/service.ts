@@ -21,6 +21,7 @@ import { automaticJobActive, manualJobActive, settlementTime, automaticStatus, r
 import { readLocal, SourceObservations } from './observations.js';
 import { refreshCommand, refreshGithub } from './providers.js';
 import { pruneSourceState, readSourceState, writeSourceState } from './storage.js';
+import { jobView, SourceJobDirectory } from './job-directory.js';
 export class SourceService {
     readonly root: string;
     private readonly observations: SourceObservations;
@@ -164,7 +165,7 @@ export class SourceService {
         const value = readSourceState(this.jobPath(sourceId(id)));
         if (!object(value) || ![1, 2, 3, 4].includes(value.version as number) || !['running', 'completed', 'failed', 'cancelled'].includes(value.state as string))
             sourceError('not_found');
-        sourceId(value.id);
+        if (sourceId(value.id) !== id) sourceError('invalid');
         sourceId(value.source_id);
         sourceId(value.source_revision);
         sourceId(value.owner);
@@ -185,10 +186,12 @@ export class SourceService {
         return job;
     }
     job(id: unknown): SourceJob {
-        const job = this.persistedJob(id);
-        if (job.state === 'running' && Date.parse(job.deadline_at) + 2000 < this.now())
-            return { ...job, state: 'failed', reason: 'timeout' };
-        return job;
+        return jobView(this.persistedJob(id), this.now());
+    }
+    /** Only mutation paths holding the configuration lock may maintain the
+     * terminal index. Diagnosis and full history reads remain read-only. */
+    private jobDirectory(): SourceJobDirectory {
+        return new SourceJobDirectory(this.configuration.context.configDir, id => this.persistedJob(id), this.now);
     }
     jobs(): SourceJob[] {
         return this.listJobs(false);
@@ -217,7 +220,7 @@ export class SourceService {
     }
     private superseded(job: SourceJob): boolean {
         // The public expiry view can permit another job while this worker waits for its final lock.
-        return this.jobs().some(other => other.id !== job.id && other.identity === job.identity && Date.parse(other.started_at) > Date.parse(job.started_at));
+        return this.jobDirectory().superseded(job);
     }
     release(id: unknown, owner: unknown): SourceJob {
         const consumer=sourceId(owner);
@@ -255,7 +258,7 @@ export class SourceService {
             const context = observationContext(source, actual), identity = refreshIdentity(source, context);
             if (expectedIdentity !== undefined && expectedIdentity !== identity)
                 sourceError('conflict');
-            const existing = this.jobs().find(job => job.source_id === source.id && job.state === 'running' && (source.kind !== 'github' || job.identity === identity || ![3,4].includes((readSourceState(this.jobPath(job.id)) as {version?:number})?.version ?? 0)));
+            const existing = this.jobDirectory().active.find(job => job.source_id === source.id && (source.kind !== 'github' || job.identity === identity || ![3,4].includes((readSourceState(this.jobPath(job.id)) as {version?:number})?.version ?? 0)));
             if (existing) {
                 if (existing.identity !== identity || source.kind === 'command' && trigger === 'manual' && !automaticJobActive(this.configuration.context.configDir,existing,this.now())) sourceError('busy');
                 const stored=readSourceState(this.jobPath(existing.id));
@@ -322,11 +325,19 @@ export class SourceService {
         const checks=(observed?.checks??[]).filter(c=>c&&typeof c.name==='string'&&typeof c.state==='string'&&typeof c.bucket==='string').map(c=>({...c,name:executionSummary(c.name),state:executionSummary(c.state),bucket:executionSummary(c.bucket),url:c.url&&/^https?:/u.test(c.url)?safeLink(c.url):null}));
         return {...diagnosis,jobs:diagnosis.jobs.filter(j=>j.source_revision===source.revision).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)).slice(0,16),last_success:eligible?good?.observed_at??null:null,checks:checks.slice(offset,offset+16),checks_observed_at:observed?.observed_at??null,checks_context:observed?.context??null,offset,total:checks.length};
     }
-    cancelInactiveAutomatic(): void {
-        this.configuration.io.lock(this.configuration.context.configDir, () => {
-            for (const job of this.listJobs(true)) if (job.state === 'running' && !this.interestedInResult(job))
+    withAutomaticJobs<T>(update: (jobs: SourceJobDirectory) => T): T {
+        return this.configuration.io.lock(this.configuration.context.configDir, () => {
+            const jobs = this.jobDirectory();
+            const result = update(jobs);
+            // Only the leases have changed under this lock. Review the
+            // durable running jobs, including any provisional timeouts.
+            for (const job of jobs.running) if (!this.interestedInResult(job))
                 this.write(this.jobPath(job.id), { ...job, state: 'cancelled', reason: job.trigger==='automatic'?'lease_expired':'no_consumers' });
+            return result;
         });
+    }
+    cancelInactiveAutomatic(): void {
+        this.withAutomaticJobs(() => {});
     }
     private recordSchedulingResult(source: SourceDefinition, job: SourceJob, observation: SourceObservation): void {
         const manualSuccess = job.trigger === 'manual' && ['valid','partial'].includes(observation.state) && observation.value !== null;
