@@ -38,7 +38,7 @@ for (const [kind, code] of [
         const folder = renderSlot(id, stamp), entry = new URL('data:text/javascript,' + encodeURIComponent(code));
         assert(existsSync(folder));
         const start = performance.now();
-        await isolatedRenderThread(entry, id, stamp);
+        await isolatedRenderThread(entry, id, stamp, () => assert.fail('No collection requested'));
         if (kind === 'a stalled renderer') assert(performance.now() - start >= RENDER_IDLE_MS);
         assert(!existsSync(folder));
     });

@@ -15,6 +15,7 @@ import { SOURCE_CHECKOUT_MS } from '@fbincon/statusline-core/runtime/render-refr
 import { directory, pathName, formatDate, hostName } from '@fbincon/statusline-platform/presentation';
 import type { RuntimeContext } from '../runtime/context.js';
 import type { RuntimeIO } from '../runtime/io.js';
+import type { GitQuery } from '../runtime/git-display-snapshot.js';
 import type { TaskService } from '../runtime/tasks/service.js';
 import type { RegistryReadCache } from '../runtime/registry.js';
 import type { TaskStore as History, Turn } from '@fbincon/statusline-core/runtime/tasks/model';
@@ -31,6 +32,7 @@ export interface EnvironmentOptions {
     registryCache?: RegistryReadCache;
     /** Confirmed main-line timer. Collection policy is independent of smoothing. */
     interval?: number;
+    launchGit?: (configDir: string, query: GitQuery, id: string) => void;
     /** Another renderer owns this request or ran out of time. Do not repeat collection. */
     snapshotsOnly?: boolean;
 }
@@ -86,7 +88,7 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
             const { displayGit } = await import('../runtime/git-display.js');
             const query = { cwd: resolve(directory), status, diff, base: diff ? config.metrics.branch_diff_base_ref : null,
                 branchOnly: branchOnly || undefined };
-            const snapshot = displayGit(await runtime(), query, options.snapshotsOnly ? () => {} : defer!, undefined, options.interval);
+            const snapshot = displayGit(await runtime(), query, options.snapshotsOnly ? () => {} : defer!, options.launchGit, options.interval);
             if (status) env.git = () => snapshot?.status ?? { kind: 'pending' };
             if (diff) env.branchDiff = () => snapshot?.diff ?? { value: null, reason: 'not_observed' };
         } else {

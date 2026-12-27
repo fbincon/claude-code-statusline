@@ -10,6 +10,7 @@ import { configDirectory } from './config-directory.js';
 
 const command = new URL('command.js', import.meta.url);
 const worker = fileURLToPath(new URL('render-worker.js', import.meta.url));
+const gitWorker = new URL('../runtime/git-display-worker.js', import.meta.url);
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest();
 
 function identity(file: URL | string) {
@@ -27,7 +28,7 @@ export function renderBinding(input: Buffer, env = process.env, cwd = process.cw
         if (typeof data?.version !== 'string' || typeof data.session_id !== 'string' ||
             !data.session_id || data.session_id.length > 256) return null;
         const directory = configDirectory(env.CLAUDE_CONFIG_DIR ?? '~/.claude');
-        const key = digest([command.href, identity(command), identity(worker), process.execPath, process.version, cwd,
+        const key = digest([command.href, identity(command), identity(worker), identity(gitWorker), process.execPath, process.version, cwd,
             directory, identity(join(directory, 'settings.json')), data.session_id, env.COLUMNS, env.LINES]).toString('hex');
         const environment = digest(Object.keys(env).sort().map(name => [name, env[name]]));
         return { key, environment };

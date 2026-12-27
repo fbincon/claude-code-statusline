@@ -7,9 +7,13 @@ import test from 'node:test';
 import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
 import { RENDER_IDLE_MS } from '@fbincon/statusline-core/runtime/render-refresh';
 import { PIPE_LIMIT, requestRender } from '@fbincon/statusline-platform/windows-render-pipe';
-import { renderTemporaryRoot } from '@fbincon/statusline-platform/windows-render-slot';
+import { launchInRenderSlot, renderSlot, renderTemporaryRoot } from '@fbincon/statusline-platform/windows-render-slot';
+import { isolatedRenderThread } from '@fbincon/statusline-platform/windows-render-thread';
+import { lock } from '@fbincon/statusline-platform/files';
 import { renderBinding } from '../src/rendering/windows-main.js';
 import { configDirectory } from '../src/rendering/config-directory.js';
+import { gitDisplayLocation, readGitDisplay } from '../src/runtime/git-display-snapshot.js';
+import { runtimeContext } from '../src/runtime/context.js';
 import { assert, fs, join, setup } from './runtime-support.js';
 import { config } from './render-support.js';
 
@@ -116,4 +120,65 @@ test('an installed-style Windows process warms one renderer and rereads the disp
             assert(await until(() => independent().length === 0, RENDER_IDLE_MS + 8000), 'Native copy outlived the worker');
         }
         assert.equal(request(input, current).state, 'missing');
+    });
+
+test('a bound Windows renderer collects Git beside the listener and drains both before removing its native copy',
+    { skip: !windows, timeout: 50_000 }, async t => {
+        const { root } = setup(t), cfg = join(root, 'settings'), cwd = join(root, 'Git 中文 & workspace');
+        const runtime = join(root, 'separate runtime');
+        for (const path of [cfg, cwd, runtime]) fs.mkdirSync(path);
+        const git = (...args: string[]) => {
+            const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true, timeout: 10000 });
+            assert.equal(r.status, 0, r.stderr);
+        };
+        git('init', '--template=', '-q', '-b', 'first-branch');
+        git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false',
+            '-c', 'core.hooksPath=' + join(root, 'no-hooks'), 'commit', '--allow-empty', '-qm', 'initial');
+        const settings = { statusLine: { type: 'command', command: 'fixture', refreshInterval: 1 } };
+        fs.writeFileSync(join(cfg, 'settings.json'), JSON.stringify(settings));
+        fs.writeFileSync(join(cfg, CONFIG_FILENAME), JSON.stringify(config(['model', 'git'])));
+        const env = { CLAUDECODE: '1', CLAUDE_CONFIG_DIR: cfg, CLAUDE_STATUSLINE_RUNTIME_DIR: runtime,
+            CLAUDE_STATUSLINE_RENDER_WORKER: '1', COLUMNS: '160' };
+        const old = Object.entries(env).map(([name]) => [name, process.env[name]] as const);
+        Object.assign(process.env, env);
+        t.after(() => { for (const [key, value] of old) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        } });
+        const input = Buffer.from(JSON.stringify({ ...JSON.parse(body(randomUUID()).toString()), cwd }));
+        const { key, environment } = renderBinding(input)!;
+        const query = { cwd, status: true, diff: false, base: null };
+        const location = gitDisplayLocation(runtimeContext(cfg), query);
+        let slot = '', fallbacks = 0;
+        launchInRenderSlot(key, RENDER_IDLE_MS, value => { slot = value; });
+        const folder = renderSlot(key, slot);
+        const owner = isolatedRenderThread(new URL('../src/rendering/render-worker.js', import.meta.url),
+            key, slot, () => { fallbacks++; });
+        const frame = () => {
+            const result = requestRender(key, Buffer.concat([environment, input]), 1000);
+            return result.state === 'ok' ? result.output.toString('utf8', 1) : '';
+        };
+        const waitFor = async (predicate: () => boolean) => {
+            const until = performance.now() + 10000;
+            while (!predicate()) {
+                assert(performance.now() < until, 'Expected worker observation');
+                await delay(100);
+            }
+        };
+        try {
+            const release = lock(location.lock, true);
+            try {
+                await waitFor(() => frame().includes('test'));
+                await delay(200);
+                assert.equal(readGitDisplay(location, query), null, 'another isolate holds the reservation lock');
+            } finally { release(); }
+            await waitFor(() => frame().includes('first-branch'));
+            assert.equal(readGitDisplay(location, query)?.sample?.status?.branch, 'first-branch');
+            git('switch', '-qc', 'second-branch');
+            await waitFor(() => frame().includes('second-branch'));
+            assert.equal(readGitDisplay(location, query)?.sample?.status?.branch, 'second-branch');
+            assert(!fs.existsSync(join(cfg, 'git_cache')));
+        } finally { await owner; }
+        assert.equal(fallbacks, 0);
+        assert(!fs.existsSync(folder));
     });

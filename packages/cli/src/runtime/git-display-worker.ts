@@ -1,4 +1,5 @@
 import { isAbsolute, resolve } from 'node:path';
+import { isMainThread } from 'node:worker_threads';
 import { baseRef } from '@fbincon/statusline-core/config/validation';
 import { object } from '@fbincon/statusline-core/runtime/values';
 import { withWorkerCommands } from '@fbincon/statusline-platform/node-worker';
@@ -8,9 +9,9 @@ import { refreshGit } from './git-display.js';
 import { gitDisplayLocation, type GitQuery } from './git-display-snapshot.js';
 import { renderRuntimeIO } from './io.js';
 
-/** Fixed single-shot child. Never accept executable paths, Git arguments or
+/** One reserved query. Never accept executable paths, Git arguments or
  * arbitrary output paths from disk. GitCollector enforces the normal policy. */
-function run([configDir, raw, id, ...extra]: string[]): void {
+export function collectGitDisplay([configDir, raw, id, ...extra]: string[]): void {
     if (!configDir || !isAbsolute(configDir) || !raw || !id || extra.length || !/^[a-f0-9-]{36}$/u.test(id)) return;
     const input: unknown = JSON.parse(raw);
     if (!object(input) || typeof input.cwd !== 'string' || !isAbsolute(input.cwd) || input.cwd.includes('\0') ||
@@ -31,5 +32,7 @@ function run([configDir, raw, id, ...extra]: string[]): void {
     });
 }
 
-try { run(process.argv.slice(2)); }
-catch { /* A failed launch or write leaves a bounded reservation for the next frame. */ }
+if (isMainThread) {
+    try { collectGitDisplay(process.argv.slice(2)); }
+    catch { /* A failed launch or write leaves a bounded reservation for the next frame. */ }
+}
