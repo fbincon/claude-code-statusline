@@ -212,25 +212,29 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
             }
             return { status, stamp, cached };
         };
-        let { status, stamp, cached } = sessionCache(branchOnly);
-        // A legacy full session cache has no Git environment binding.
-        // Use it only when there is no branch-specific evidence to assess.
-        if (branchOnly && status === 'not_observed') ({ status, stamp, cached } = sessionCache(false));
         // The current working-directory observation is shared by sessions.
         // Never run a Git query or create a refresh reservation in diagnosis.
-        if (includeLocal && session && cwd) {
+        const displaySample = (branch: boolean) => {
+            if (!includeLocal || !session || !cwd) return null;
             const diff = selected.has('branch-diff');
-            for (const branch of branchOnly ? [true, false] : [false]) {
-                const query = { cwd: resolve(cwd), status: true, diff, base: diff ? draft.display.metrics.branch_diff_base_ref : null,
-                    branchOnly: branch || undefined };
-                const sample = readGitDisplay(gitDisplayLocation(context, query), query,
-                    files === diagnosticFiles ? undefined : path => files.read(path))?.sample;
-                if (sample?.status && (!cached || stamp === null || sample.checked > stamp && sample.checked <= at)) {
-                    stamp = sample.checked;
-                    if (newer(stamp)) status = 'newer_than_input';
-                    else if (!recent(stamp, at, GIT_DISPLAY_MAX_AGE_MS)) status = 'stale';
-                    else cached = sample.status;
-                }
+            const query = { cwd: resolve(cwd), status: true, diff, base: diff ? draft.display.metrics.branch_diff_base_ref : null,
+                branchOnly: branch || undefined };
+            return readGitDisplay(gitDisplayLocation(context, query), query,
+                files === diagnosticFiles ? undefined : path => files.read(path))?.sample ?? null;
+        };
+        let { status, stamp, cached } = sessionCache(branchOnly);
+        const branchSample = branchOnly ? displaySample(true) : null;
+        // Full status has its own Git policy and can only fill a gap in the branch evidence.
+        const hasBranchValue = branchOnly && (Boolean(cached) ||
+            branchSample?.status != null && recent(branchSample.checked, at, GIT_DISPLAY_MAX_AGE_MS));
+        // The legacy full session cache has no Git environment binding.
+        if (branchOnly && !hasBranchValue && status === 'not_observed') ({ status, stamp, cached } = sessionCache(false));
+        for (const sample of hasBranchValue ? [branchSample] : [branchSample, displaySample(false)]) {
+            if (sample?.status && (!cached || stamp === null || sample.checked > stamp && sample.checked <= at)) {
+                stamp = sample.checked;
+                if (newer(stamp)) status = 'newer_than_input';
+                else if (!recent(stamp, at, GIT_DISPLAY_MAX_AGE_MS)) status = 'stale';
+                else cached = sample.status;
             }
         }
         if (object(cached)) {

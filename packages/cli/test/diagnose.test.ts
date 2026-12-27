@@ -466,6 +466,39 @@ test('Git diagnosis matches a branch-only snapshot without supplying unobserved 
     assert.equal(result.instances.find(item => item.type_id === 'git-changes')?.evidence[0]?.status, 'not_observed');
     assert.deepEqual(allFiles(context.cacheRoot), before);
 });
+test('a branch-only diagnosis takes its matching snapshot over a newer full-status error', async t => {
+    const f = setup(t), { context } = runtimeSetup(t);
+    const query = { cwd: f.root, status: true, diff: false, base: null };
+    const branch = gitDisplayLocation(context, { ...query, branchOnly: true });
+    const full = gitDisplayLocation(context, query);
+    mkdirSync(join(context.cacheRoot, 'git_cache'));
+    for (const [target, checked, status] of [
+        [branch, 1000, { kind: 'branch', branch: 'narrow-topic' }],
+        [full, 1500, { kind: 'error', reason: 'filter_blocked' }],
+    ] as const) {
+        writeFileSync(target.path, JSON.stringify({ version: 1, key: target.key,
+            sample: { checked, status, diff: null }, pending: null }), { mode: 0o600 });
+    }
+    const diagnose = await diagnosisAdapter(f.service, { runtime: context, now: () => 2000 });
+    const payload = { draft: draft(['git-branch']), scope: 'main', width: 80, input: { session_id: 's', cwd: f.root } };
+    const before = allFiles(context.cacheRoot);
+    const result = diagnose(payload);
+    assert.match(output(result), /narrow-topic/u);
+    const [evidence] = result.instances[0]!.evidence;
+    assert.equal(evidence?.status, 'observed');
+    assert.equal(evidence?.observed_at, new Date(1000).toISOString());
+    assert.deepEqual(evidence?.fields, []);
+    const fullResult = diagnose({ ...payload, draft: draft(['git-changes']) });
+    assert.match(output(fullResult), /Git!/u);
+    assert.deepEqual(fullResult.instances[0]!.evidence[0]!.fields, [{ path: 'git_policy.filter_blocked', status: 'not_observed' }]);
+    const earlier = diagnose({ ...payload, observed_at: new Date(999).toISOString() });
+    assert.equal(earlier.instances[0]!.evidence[0]!.status, 'newer_than_input');
+    assert.equal(output(earlier), '');
+    const isolated = diagnose({ ...payload, include_local: false });
+    assert.equal(isolated.instances[0]!.evidence[0]!.status, 'input_only');
+    assert.equal(output(isolated), '');
+    assert.deepEqual(allFiles(context.cacheRoot), before);
+});
 test('a different branch-cache environment cannot fall back to an unbound full session value', async t => {
     const f = setup(t), folder = join(f.root, 'git_cache');
     mkdirSync(folder);
