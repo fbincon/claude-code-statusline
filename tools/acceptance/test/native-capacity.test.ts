@@ -1,19 +1,70 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { sha256 } from '../../build/files.js';
 import { repoRoot } from '../../migration/ts-03/common.js';
 import { nativeCapacity, nativeCapacitySourceInventory, NATIVE_CAPACITY_TEST_FILES, NATIVE_CAPACITY_TIMEOUT_MS, NATIVE_CAPACITY_TOTAL_CASES } from '../native-capacity.js';
 import { officialTestInventory, verifyOfficialTestBatches } from '../official-tests.js';
+import { checkTaskHostCallbacks, waitForWindowsTaskRead } from '../editor-usability/tasks.js';
+import type { EditorRequest } from '../editor-usability/transport.js';
+
+test('a late Native reply cannot conceal a host input or button timeout', () => {
+    for (const hook of ['ui.input', 'ui.press']) {
+        const log = '[ERROR] statusline-native: ' + hook + ' hook skipped: threw ui.press: statusline-native did not answer within 10000ms\r\n';
+        assert.throws(() => checkTaskHostCallbacks(log + 'Completed'), /missed the host deadline \(10000 ms\)/u);
+    }
+    checkTaskHostCallbacks('[ERROR] ui.press other: other did not answer within 10000ms');
+    checkTaskHostCallbacks('statusline-native did not answer within 10000ms');
+});
+
+test('the ConPTY manual-read barrier requires new successful preferences and task results', async () => {
+    const rows: EditorRequest[] = ['read_ui_preferences', 'task_details'].map(operation =>
+        ({ operation, phase: 'complete', status: 0 }));
+    const observed: string[] = [];
+    await waitForWindowsTaskRead({
+        requests: () => rows,
+        async until(ready, label, timeout) {
+            const operation = observed.length === 0 ? 'read_ui_preferences' : 'task_details';
+            observed.push(label);
+            assert.equal(timeout, 30_000);
+            assert.equal(ready('old data'), false);
+            rows.push({ operation, phase: 'request' }, { operation, phase: 'complete', status: 1 });
+            assert.equal(ready('old data'), false);
+            rows.push({ operation, phase: 'complete', status: 0 });
+            assert.equal(ready(''), true);
+        },
+    }, 'refresh', rows.length);
+    assert.deepEqual(observed, ['refresh preferences', 'refresh backend']);
+});
 
 function fixture(t: test.TestContext) {
     const root = fs.mkdtempSync(join(tmpdir(), 'capacity-batches-')), destination = join(root, 'capacity source 中文'), logs = join(root, 'retained-logs');
     t.after(() => { removeTree(root); assert(!fs.existsSync(root)); });
     return { root, destination, logs };
 }
+
+test('Windows ConPTY checks architecture and the exact installed Native English task journey before installing', { skip: process.platform !== 'win32' }, t => {
+    const { root, logs } = fixture(t), collector = fileURLToPath(new URL('../native-capacity-pty.js', import.meta.url));
+    const args = [collector, '--artifact', join(root, 'absent.tgz'), '--commit', '0'.repeat(40), '--output', logs,
+        '--editor-usability', 'tasks', '--only-case'];
+    for (const [name, error] of [
+        ['native-en-tasks', /ENOENT.*absent\.tgz/u],
+        ['native-zh-CN-tasks', /Windows ConPTY requires --editor-usability tasks --only-case native-en-tasks/u],
+        ['external-en-tasks', /Windows ConPTY requires --editor-usability tasks --only-case native-en-tasks/u],
+    ] as const) {
+        // The missing candidate stops the supported path before any install or host process.
+        const result = spawnSync(process.execPath, [...args, name], { encoding: 'utf8', timeout: 30_000, windowsHide: true });
+        assert.ifError(result.error);
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, process.arch === 'x64' ? error : /Windows x64 ConPTY required/u);
+        assert(!fs.existsSync(logs));
+    }
+});
 
 test('capacity source transformation binds exact hooks, entrypoint ranges and retained supporting files', () => {
     const hash = sha256('original source\r\n'), original = {

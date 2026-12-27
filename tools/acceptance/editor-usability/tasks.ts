@@ -13,6 +13,22 @@ import { taskFixture } from '../task-fixture.js';
 import { nativeTaskControl } from '../task-input-pty.js';
 import { back, clear, down, end, enter, snapshot, up, type EditorJourney } from './terminal.js';
 
+export function checkTaskHostCallbacks(log: string): void {
+    const missed = /^.*\[ERROR\].*?\bstatusline-native did not answer within (\d+)ms/imu.exec(log);
+    if (missed) throw new Error('Native task callback missed the host deadline (' + missed[1] + ' ms)');
+}
+
+// A manual Native refresh reads preferences and task details in sequence.
+// Match each process budget in hooks/host.ts. The host's shorter UI callback
+// deadline is checked independently, including after the final output drain.
+export async function waitForWindowsTaskRead(j: Pick<EditorJourney, 'until' | 'requests'>,
+    name: string, previous: number): Promise<void> {
+    const completed = (operation: string) => j.requests().slice(previous).some(row =>
+        row.operation === operation && row.phase === 'complete' && row.status === 0);
+    await j.until(() => completed('read_ui_preferences'), name + ' preferences', 30_000);
+    await j.until(() => completed('task_details'), name + ' backend', 30_000);
+}
+
 export async function taskDetailsJourney(j: EditorJourney, selectedReportRow: (label: string) => boolean): Promise<void> {
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, j.language, params);
     const session = 'audit-task-records', missing = 'missing-audit-task';
@@ -36,13 +52,18 @@ export async function taskDetailsJourney(j: EditorJourney, selectedReportRow: (l
     const lastReport = () => readResults().at(-1)?.result as TaskDetails;
     const press = (key: string, label: string) => j.external ? j.key(key, label) : nativeTaskControl(j, key, label);
     const writes = j.requestCount('apply');
+    const windows = !j.external && process.platform === 'win32';
+    const loading = tr('profiles.loading');
     const stages: Record<string, unknown>[] = [];
     const inspect = async (name: string, action: () => Promise<void>, shown: (text: string) => boolean, prompt?: string) => {
-        const saved = files(), count = reads();
+        const saved = files(), count = reads(), before = windows ? j.requests().length : 0;
         await action();
-        await j.until(screen => reads() > count && shown(screen), name);
+        if (windows) await waitForWindowsTaskRead(j, name, before);
+        const ready = (screen: string) => reads() > count && shown(screen) && (!windows || !screen.includes(loading));
+        await j.until(ready, name);
         j.frame(name);
         const screen = j.read();
+        if (windows) assert(ready(screen), name + ' lost the completed task frame');
         const wire = JSON.parse(j.cli(['task', 'show', '--session-id', session, ...(prompt ? ['--prompt-id', prompt] : []), '--json'])) as TaskDetails;
         assert.equal(wire.session_id, session);
         assert.equal(readRequest()?.session_id, session);
@@ -76,10 +97,11 @@ export async function taskDetailsJourney(j: EditorJourney, selectedReportRow: (l
         assert.equal(j.requestCount('task_details'), beforeCancel);
         await j.key(enter, 'reopen task details');
     } else {
-        const beforeEntry = reads();
+        const beforeEntry = reads(), previous = windows ? j.requests().length : 0;
         await j.key('/statusline-task\r', 'open the native task command');
+        if (windows) await waitForWindowsTaskRead(j, 'initial task', previous);
         await j.until(screen => reads() > beforeEntry && screen.includes('q: ') &&
-            !screen.includes(tr('profiles.loading')), 'active host session is loaded');
+            !screen.includes(loading), 'active host session is loaded');
         await press('s', 'edit task identity');
     }
     await sessionField();

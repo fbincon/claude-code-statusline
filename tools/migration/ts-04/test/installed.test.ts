@@ -17,6 +17,7 @@ import * as fs from 'node:fs';
 import { join, dirname, delimiter } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { stripVTControlCharacters } from 'node:util';
 import { installCandidate, PACKAGE } from '../package.js';
 import { repoRoot, sourceHashes } from '../../ts-03/common.js';
 import { mainPowerlineBaseline } from '../../ts-03/appearance-compatibility.js';
@@ -34,7 +35,7 @@ import { installedLanguages } from '../../../acceptance/installed-language.js';
 import { invokeInstalled, runInstalled, setupInstalled, type ColdCommand } from '../../../acceptance/installed-commands.js';
 import { installedHistoryProfile, installedVersionManagement } from '../../../acceptance/version-management.js';
 import { APPEARANCE_MS, APPEARANCE_SCHEMES, FIRST_ENTRY_MS, VERSION_MANAGEMENT_MS } from '../../../acceptance/budgets.js';
-import { EDITOR_SHELLS, editorShell } from '../../../acceptance/editor-shells.js';
+import { EDITOR_SHELLS, editorShell, gitBashPath } from '../../../acceptance/editor-shells.js';
 let installed: ReturnType<typeof installCandidate>;
 const checks = { package: false, modules: false, rendering: false, entry: false, relocation: false, shell: false, native_protocol: false, external_editor: false, recovery: false, python_upgrade: false, setup: false, extensions: false, indicators: false, groups: false, automatic_refresh: false, cost_rates: false, git_policy: false, terminal_colors: false, first_entry: false, version_management: false, selective_import: false, gradients: false, alignments: false, task_viewer: false, appearance_scenarios:false, draft_reuse: false, i18n_workflow: false };
 let driver: string, report: Record<string, unknown> = {};
@@ -125,9 +126,21 @@ test('installed terminal policy is shared by setup, configure and the Windows sl
         const settingsPath = join(config,'settings.json'), displayPath = join(config,'claude-statusline.json');
         const displayBytes = () => fs.existsSync(displayPath) ? fs.readFileSync(displayPath) : null;
         const originalSettings = fs.readFileSync(settingsPath), originalDisplay = displayBytes();
-        const assertCancelled = (label: string, entry: string, saved: {status: number; discard_confirmed: boolean}) => {
+        const assertCancelled = (label: string, entry: string, saved: {
+            status: number; discard_confirmed: boolean; output: string; setup_preview_frames?: string[];
+        }) => {
             assert.equal(saved.status, 0, label);
             assert.equal(saved.discard_confirmed, entry !== 'setup', label + ' discard confirmation');
+            if (entry === 'setup') {
+                assert.deepEqual(saved.setup_preview_frames, ['checks', 'choice', 'scheme-selected', 'browse', 'appearance'], label + ' preview journey');
+                const appearance = t('setup.quick', 'en') + ' · ' + t('quick.appearance', 'en');
+                const theme = t('fields.global.theme.label', 'en') + ':';
+                assert(saved.output.split('\x1b[H').some(frame => {
+                    const visible = stripVTControlCharacters(frame);
+                    return visible.includes(appearance) && visible.includes(theme);
+                }), label + ' did not display the theme control in Appearance');
+                assert(stripVTControlCharacters(saved.output).includes(t('setup.cancelled', 'en')), label + ' did not cancel the setup');
+            }
             assert.deepEqual(fs.readFileSync(settingsPath), originalSettings, label + ' changed settings');
             assert.deepEqual(displayBytes(), originalDisplay, label + ' changed the display configuration');
         };
@@ -598,7 +611,7 @@ process.on('exit', code => record('exit:' + code));
             }
             assert.equal(result.status, 0, JSON.stringify(executed.receipt));
             assert.equal(result.stdout.replaceAll('\r\n', '\n'), expected);
-            const bash = process.env.TS04_GIT_BASH ?? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git/bin/bash.exe');
+            const bash = gitBashPath();
             admitInstalledCommand(20000);
             const executedBash = runShell(bash, ['--noprofile', '--norc', '-c', 'export PATH="$(cygpath -u "$TS04_NODE_DIR"):/usr/bin"; "$(cygpath -u "$TS04_BIN")" "$TS04_OPERATION"'], operation, { ...installed.env, CLAUDE_CONFIG_DIR: config, TS04_NODE_DIR: installed.nodeDir, TS04_BIN: installed.bin, TS04_OPERATION: operation }, payload);
             shellReceipts.push(executedBash.receipt);

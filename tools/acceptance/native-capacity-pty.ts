@@ -2,14 +2,17 @@ import { taskInputJourney } from './task-input-pty.js';
 import { taskFixture } from './task-fixture.js';
 /** Installed, real Claude PTYs for capacity and editor workflows. All inputs are local. */
 import * as fs from 'node:fs';
-import { join, resolve } from 'node:path';
+import { delimiter, dirname, extname, join, parse, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import assert from 'node:assert/strict';
 import { release } from 'node:os';
-import { claudeLaunch } from '@fbincon/statusline-platform/commands';
-import { installCandidate, officialEnvironment } from './install.js';
+import { claudeLaunch, which } from '@fbincon/statusline-platform/commands';
+import { removeTree } from '@fbincon/statusline-platform/remove-tree';
+import { installCandidate, officialEnvironment, reserveInstallFixture } from './install.js';
+import { findGitBash } from './editor-shells.js';
 import { verifyDelivery } from '../build/verify.js';
 import { sourceHashes } from '../migration/ts-03/common.js';
 import { sha256 } from '../build/files.js';
@@ -29,7 +32,7 @@ import { dropApplyReplyFile, verifyInitialFocus, workflowJourney } from './edito
 import { prepareProfileTargets, profileTargetsJourney } from './editor-usability/profile-targets.js';
 import { prepareSaveReadback, saveReadbackJourney, saveReadbackScenarios } from './editor-usability/save-readback.js';
 import { prepareSourceFeedback, sourceFeedbackJourney } from './editor-usability/source-feedback.js';
-import { taskDetailsJourney } from './editor-usability/tasks.js';
+import { checkTaskHostCallbacks, taskDetailsJourney } from './editor-usability/tasks.js';
 import { itemIdentitiesJourney, prepareItemIdentities } from './editor-usability/item-identities.js';
 import { openPresetSettings, preparePresetTarget, presetJourney } from './editor-usability/presets.js';
 import { iconPresetsJourney } from './editor-usability/icon-presets.js';
@@ -44,6 +47,7 @@ const shortcutCases: readonly { name: string; action: string; external?: boolean
     { name: 'terminal-shortcut-conflict-narrow', action: 'shortcut-conflict', external: true, language: 'zh-CN' },
 ];
 const taskCases = ['native-task-viewer', 'native-task-docked', 'external-task-viewer'];
+export const NATIVE_CAPACITY_PTY_WIN32 = true;
 const { values } = parseArgs({ options: {
     artifact: { type: 'string' }, commit: { type: 'string' }, output: { type: 'string' },
     claude: { type: 'string', default: 'claude' }, 'component-picker': { type: 'boolean' }, 'header-controls': { type: 'boolean' },
@@ -63,31 +67,115 @@ assert(!values['only-case'] || usability ||
     values['editor-shortcuts'] && shortcutCases.some(item => item.name === values['only-case']) ||
     !focused.length && taskCases.includes(values['only-case']),
     '--only-case requires an editor usability suite, a named shortcut journey or a named task journey');
-if (process.platform !== 'linux') throw new Error('This receipt covers Linux PTYs only');
+const windows = process.platform === 'win32';
+if (windows && process.arch !== 'x64') throw new Error('Windows x64 ConPTY required');
+if (windows && (!NATIVE_CAPACITY_PTY_WIN32 || usability !== 'tasks' || values['only-case'] !== 'native-en-tasks'))
+    throw new Error('Windows ConPTY requires --editor-usability tasks --only-case native-en-tasks');
+if (!windows && process.platform !== 'linux') throw new Error('This receipt covers Linux PTYs and the Windows Native task journey');
 const artifact = verifyDelivery(resolve(values.artifact), values.commit);
 assert.deepEqual(artifact.source.source_hashes, sourceHashes(), 'PTY collector differs from the candidate source');
+const host = claudeLaunch(values.claude);
+if (windows) assert(host.args.length === 0 && extname(host.executable).toLowerCase() === '.exe', 'Windows ConPTY requires a native Claude executable');
 const output = resolve(values.output); fs.mkdirSync(output);
-const installed = installCandidate(values.artifact, values.commit), host = claudeLaunch(values.claude);
-const versionRun = spawnSync(host.executable, [...host.args, '--version'], { encoding: 'utf8', timeout: 10000 });
-const version = versionRun.stdout.match(/(\d+)\.(\d+)\.(\d+)/u)?.slice(1).map(Number);
-assert(versionRun.status === 0 && version?.[2]! >= 289, 'An official host with both Mods is required');
-const matrix = nativeCapacityData(), reports: Record<string, unknown>[] = [];
-const project = join(installed.temporary, 'project 中文 &'), template = join(installed.temporary, 'template'), shim = join(installed.temporary, 'backend-entry.mjs');
-fs.mkdirSync(project); fs.mkdirSync(template);
-const publicBin = fs.realpathSync.native(installed.bin);
-const probe = join(installed.temporary, 'editor-transport.mjs');
-const manifestBytes = fs.readFileSync(join(installed.root, 'candidate.json'));
-const installedManifest = JSON.parse(manifestBytes.toString('utf8'));
-assert.equal(installedManifest.commit, artifact.source.commit);
-const binHash = sha256(fs.readFileSync(publicBin)), entryHash = sha256(fs.readFileSync(installed.entry));
-assert.equal(installedManifest.files['bin/claude-statusline.js'], binHash);
-assert.equal(installedManifest.files['node_modules/@fbincon/statusline-cli/dist/src/entry.js'], entryHash);
-if (probeInstalled) {
-    fs.copyFileSync(fileURLToPath(new URL('./editor-usability/transport.js', import.meta.url)), probe);
-    fs.symlinkSync(host.executable, join(installed.nodeDir, 'claude'));
+const record = (path: string, value: unknown) => fs.writeFileSync(path, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
+const reportIdentity = { commit: artifact.source.commit, tarball_sha256: artifact.sha256,
+    platform: process.platform, arch: process.arch, os: release() };
+function failWindowsStartup(stage: string, error: unknown, cleanup?: () => void): never {
+    let cleanupError: unknown;
+    try { cleanup?.(); }
+    catch (failure) { cleanupError = failure; }
+    try {
+        record(join(output, 'report.json'), { ...reportIdentity, status: 'fail', startup_stage: stage, error: String(error),
+            ...(cleanupError !== undefined ? { cleanup_error: String(cleanupError) } : {}),
+            usability, only_case: values['only-case'], model_calls: null, physical_visual_acceptance: false, journeys: [] });
+    } catch (failure) {
+        throw new AggregateError([error, ...(cleanupError ? [cleanupError] : []), failure],
+            'Windows PTY startup failed and the failure report could not be written');
+    }
+    if (cleanupError) throw new AggregateError([error, cleanupError], String(error));
+    throw error;
 }
+function installFixture() {
+    if (!windows) return installCandidate(values.artifact, values.commit);
+    let temporary: string | undefined;
+    try {
+        temporary = reserveInstallFixture();
+        return installCandidate(values.artifact, values.commit, temporary);
+    } catch (error) {
+        const reserved = temporary;
+        failWindowsStartup('install-candidate', error, reserved ? () => {
+            removeTree(reserved);
+            assert(!fs.existsSync(reserved), 'Isolated installation remained after startup failure');
+        } : undefined);
+    }
+}
+const installed = installFixture(), reports: Record<string, unknown>[] = [];
+const cleanInstallation = () => {
+    installed.cleanup();
+    assert(!fs.existsSync(installed.temporary), 'Isolated installation remained after the PTY journey');
+};
+function prepareCollector<T>(stage: string, action: () => T): T {
+    try { return action(); }
+    catch (error) {
+        if (windows) failWindowsStartup(stage, error, cleanInstallation);
+        throw error;
+    }
+}
+const matrix = prepareCollector('load-fixtures', nativeCapacityData);
+const project = join(installed.temporary, 'project 中文 &'), template = join(installed.temporary, 'template'), shim = join(installed.temporary, 'backend-entry.mjs');
+const probe = join(installed.temporary, 'editor-transport.mjs');
+async function fileDigest(path: string): Promise<string> {
+    const digest = createHash('sha256');
+    for await (const chunk of fs.createReadStream(path)) digest.update(chunk);
+    return digest.digest('hex');
+}
+async function prepareInstallation() {
+    try {
+        const hostSha = usability ? await fileDigest(host.executable) : undefined;
+        const env = officialEnvironment(installed);
+        if (windows) {
+            const system = env.SYSTEMROOT ?? env.SystemRoot ?? 'C:\\Windows';
+            const home = installed.env.HOME, drive = parse(home).root.slice(0, -1);
+            env.APPDATA = join(home, 'AppData', 'Roaming');
+            env.LOCALAPPDATA = join(home, 'AppData', 'Local');
+            env.HOMEDRIVE = drive;
+            env.HOMEPATH = home.slice(drive.length);
+            for (const path of [env.APPDATA, env.LOCALAPPDATA]) fs.mkdirSync(path, { recursive: true });
+            const git = which('git.exe'), gitDir = git ? dirname(git) : null;
+            const bash = findGitBash();
+            if (bash && fs.existsSync(bash)) env.CLAUDE_CODE_GIT_BASH_PATH = bash;
+            env.PATH = [installed.nodeDir, join(system, 'System32'), system, ...(gitDir ? [gitDir] : [])].join(delimiter);
+        }
+        const versionRun = spawnSync(host.executable, [...host.args, '--version'], { env, encoding: 'utf8', timeout: 10000 });
+        const version = versionRun.stdout?.match(/(\d+)\.(\d+)\.(\d+)/u)?.slice(1).map(Number);
+        assert(versionRun.status === 0 && version && version[2]! >= 289, 'An official host with both Mods is required');
+        fs.mkdirSync(project); fs.mkdirSync(template);
+        const publicBin = fs.realpathSync.native(windows ? join(installed.root, 'bin', 'claude-statusline.js') : installed.bin);
+        const manifestBytes = fs.readFileSync(join(installed.root, 'candidate.json'));
+        const installedManifest = JSON.parse(manifestBytes.toString('utf8'));
+        assert.equal(installedManifest.commit, artifact.source.commit);
+        const binHash = sha256(fs.readFileSync(publicBin)), entryHash = sha256(fs.readFileSync(installed.entry));
+        assert.equal(installedManifest.files['bin/claude-statusline.js'], binHash);
+        assert.equal(installedManifest.files['node_modules/@fbincon/statusline-cli/dist/src/entry.js'], entryHash);
+        if (probeInstalled) {
+            fs.copyFileSync(fileURLToPath(new URL('./editor-usability/transport.js', import.meta.url)), probe);
+            if (windows) {
+                const privateHost = join(installed.nodeDir, 'claude.exe');
+                fs.copyFileSync(host.executable, privateHost, fs.constants.COPYFILE_EXCL);
+                assert.equal(await fileDigest(privateHost), hostSha, 'Private Claude lookup differs from the selected host');
+            } else fs.symlinkSync(host.executable, join(installed.nodeDir, 'claude'));
+        }
+        return { env, version, publicBin, manifestBytes, installedManifest, binHash, entryHash, hostSha };
+    } catch (error) {
+        if (windows) failWindowsStartup('prepare-installation', error, cleanInstallation);
+        installed.cleanup();
+        throw error;
+    }
+}
+const { env, version, publicBin, manifestBytes, installedManifest, binHash, entryHash, hostSha } = await prepareInstallation();
 const cliModule = (path: string) => JSON.stringify(pathToFileURL(join(installed.modules, 'statusline-cli/dist/src', path)).href);
-fs.writeFileSync(shim, `import fs from 'node:fs';
+function writeShim() {
+    fs.writeFileSync(shim, `import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { main } from ${cliModule('main.js')};
@@ -161,13 +249,14 @@ record({ command, operation, phase: 'complete', status: process.exitCode, ...pre
   ...(operation === 'source_inspect' ? { source_value: sourceValue } : {}),
 });
 `);
-const env = officialEnvironment(installed);
+}
+prepareCollector('write-shim', writeShim);
 function command(executable: string, args: string[], environment = env, timeout = 180000, input?: string) {
     const result = spawnSync(executable, args, { cwd: project, env: environment, encoding: 'utf8', input, timeout, maxBuffer: 8 * 1024 * 1024 });
-    if (result.status !== 0 || result.error) throw new Error('Acceptance command failed: ' + JSON.stringify({ args, status: result.status, error: result.error?.message, stderr: result.stderr, stdout: result.stdout.slice(-3000) }));
+    if (result.status !== 0 || result.error) throw new Error('Acceptance command failed: ' + JSON.stringify({ args, status: result.status, error: result.error?.message, stderr: result.stderr, stdout: result.stdout?.slice(-3000) }));
     return result.stdout;
 }
-const record = (path: string, value: unknown) => fs.writeFileSync(path, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
+const countModelCalls = (log: string) => (log.match(/\[API REQUEST\]/gu) ?? []).length;
 function caseData(name: string): any {
     const row = matrix.cases.find(row => row.name === name); assert(row, 'Unknown fixture ' + name);
     return Object.fromEntries(Object.entries(row.editor).map(([key, index]) => [key, structuredClone(matrix.values[index])]));
@@ -290,7 +379,9 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         item.options.label = detailLabel;
         draft.display.formatting.model_name = 'short';
     }
-    record(join(config, '.claude.json'), { hasCompletedOnboarding: true, theme: 'dark', projects: { [project]: { hasTrustDialogAccepted: true } } });
+    const trustedProjects = windows ? [project, project.replaceAll('\\', '/')] : [project];
+    record(join(config, '.claude.json'), { hasCompletedOnboarding: true, theme: 'dark',
+        projects: Object.fromEntries(trustedProjects.map(path => [path, { hasTrustDialogAccepted: true }])) });
     if (presets || iconPresets) draft.display.statusline_language = language;
     if (iconPresets) {
         const installedDisplay = JSON.parse(fs.readFileSync(join(config, CONFIG_FILENAME), 'utf8'));
@@ -361,10 +452,15 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     let columns = initialColumns, rows = initialRows;
     const startPty = () => openPty(config, columns, rows, environment, language, external
         ? { executable: installed.node, args: [probeInstalled ? publicBin : shim, 'configure', '--config-dir', config], cwd: project }
-        : { executable: host.executable, args: [...host.args, '--debug-file', hostLog, '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}'], cwd: project });
-    let p = startPty();
+        : { executable: host.executable, args: [...host.args, '--debug-file', hostLog, '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}'],
+            cwd: project, windowsConPty: true });
+    let p!: ReturnType<typeof openPty>;
+    if (!windows) p = startPty();
     let screen = new Capture(columns, rows), offset = 0, accepted = false;
     const steps: { name: string; elapsed_ms: number }[] = [], start = Date.now();
+    const registered = windows ? 'statusline-task' : 'statusline-configure-native';
+    const hostReady = `$.command.register (statusline-native): /${registered} listed`;
+    let observedModelCalls = 0;
     const records = () => {
         const input = fs.readFileSync(join(config, 'backend.jsonl'), 'utf8');
         return input.slice(0, input.lastIndexOf('\n') + 1).split('\n').filter(Boolean).map(line => JSON.parse(line));
@@ -383,6 +479,10 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         if (!accepted && !external && text.includes('ANTHROPIC_API_KEY')) { p.send('\x1b[A\r'); accepted = true; }
         if (fs.existsSync(hostLog)) {
             const log = fs.readFileSync(hostLog, 'utf8');
+            if (windows) {
+                observedModelCalls = Math.max(observedModelCalls, countModelCalls(log));
+                checkTaskHostCallbacks(log);
+            }
             assert(!failures.test(log), 'Host refused a presentation');
             if (audit || nativeTask || pickerSave || pickerDiscard || action === 'editor-shortcuts')
                 assert(!/\[API REQUEST\]/u.test(log), 'The UI journey submitted a model request');
@@ -496,9 +596,25 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         assert.fail('No observed Client item to focus');
     };
     let status = 'fail', error: string | null = null, bodyColumns: number | undefined;
+    const evidenceErrors: Record<string, string> = {};
+    const evidenceError = (step: string, failure: unknown) => {
+        const detail = String(failure);
+        evidenceErrors[step] = detail;
+        error ??= detail;
+        status = 'fail';
+    };
+    const retain = <T>(step: string, action: () => T): T | null => {
+        try { return action(); }
+        catch (failure) {
+            if (!windows) throw failure;
+            evidenceError(step, failure);
+            return null;
+        }
+    };
     try {
+        if (windows) p = startPty();
         if (!external) {
-            await until(text => text.includes('❯') && fs.existsSync(hostLog) && fs.readFileSync(hostLog, 'utf8').includes('$.command.register (statusline-native): /statusline-configure-native listed'), 'host command ready', 30000);
+            await until(text => text.includes('❯') && fs.existsSync(hostLog) && fs.readFileSync(hostLog, 'utf8').includes(hostReady), 'host command ready', 30000);
             if (!nativeTask) await key('/statusline-configure-native\r', 'open native command');
         }
         if (!nativeTask) await until(text => text.includes(title) && text.includes('[x]') && (external || completed('preview')), 'main and preview visible');
@@ -1592,21 +1708,69 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             }
             steps.push({ name: 'display, settings and UI preference bytes and modes preserved', elapsed_ms: Date.now() - start });
         }
+        if (windows) {
+            await until(text => text.includes('❯') && !text.includes(t('task.title', language)), 'Native task pane closed');
+            await key('/exit\r', 'exit the isolated host');
+            await p.exited();
+            assert.equal(p.child.exitCode, 0);
+        }
         status = 'pass';
-    } catch (failure) { error = String(failure); capture('failure', false); }
+    } catch (failure) {
+        error = String(failure);
+        if (!windows || p) retain('failure_screen', () => capture('failure', false));
+    }
     finally {
-        fs.writeFileSync(join(directory, 'terminal.ansi'), p.captured());
-        fs.copyFileSync(join(config, 'backend.jsonl'), join(directory, 'backend.jsonl'));
-        try { process.kill(-p.child.pid!, 'SIGTERM'); } catch { /* Already ended. */ }
-        await delay(100); try { process.kill(-p.child.pid!, 'SIGKILL'); } catch { /* Already ended. */ }
-        await p.close();
-        const report = { name, status, error, external, host: version!.join('.'), terminal_columns: initialColumns, initial_rows: initialRows, language, body_columns: bodyColumns,
+        const terminalFile = join(directory, 'terminal.ansi');
+        if (windows) {
+            if (p) {
+                try { await p.close(); }
+                catch (failure) { evidenceError('terminal_cleanup', failure); }
+                retain('terminal_capture', () => fs.writeFileSync(terminalFile, p.captured()));
+            }
+        } else {
+            try {
+                fs.writeFileSync(terminalFile, p.captured());
+                try { process.kill(-p.child.pid!, 'SIGTERM'); } catch { /* Already ended. */ }
+                await delay(100);
+                try { process.kill(-p.child.pid!, 'SIGKILL'); } catch { /* Already ended. */ }
+            } finally { await p.close(); }
+        }
+        retain('backend_log', () => fs.copyFileSync(join(config, 'backend.jsonl'), join(directory, 'backend.jsonl')));
+        const terminal = windows ? p?.windowsEvidence() : null;
+        if (windows && p && !evidenceErrors.terminal_cleanup &&
+            !(terminal && terminal.transport === 'windows-conpty' && terminal.job_active_processes_after === 0 &&
+                terminal.job_total_processes > 0 && terminal.output_pipe_closed))
+            evidenceError('terminal_cleanup', new Error('ConPTY cleanup was not confirmed'));
+        const probeSha = probeInstalled ? retain('probe_digest', () => sha256(fs.readFileSync(probe))) : undefined;
+        const modelCalls = windows ? retain('host_debug_log', () => {
+            const log = fs.readFileSync(hostLog, 'utf8');
+            assert(log.includes(hostReady), 'Host debug log does not record the Native task command registration');
+            const count = countModelCalls(log);
+            assert(count >= observedModelCalls, 'Host debug log lost previously observed model requests');
+            observedModelCalls = count;
+            retain('host_callback', () => checkTaskHostCallbacks(log));
+            assert(terminal && !evidenceErrors.terminal_cleanup, 'Host debug log could not be finalized after the ConPTY cleanup failure');
+            return count;
+        }) : fs.existsSync(hostLog) ? countModelCalls(fs.readFileSync(hostLog, 'utf8')) : 0;
+        if (windows && modelCalls !== null && modelCalls !== 0)
+            evidenceError('host_debug_log', new Error('The UI journey submitted a model request'));
+        const displayAfterSha = retain('display_digest', () => sha256(fs.readFileSync(displayPath)));
+        const report = { name, status, error, external, host: version.join('.'), terminal_columns: initialColumns, initial_rows: initialRows, language, body_columns: bodyColumns,
+            ...(Object.keys(evidenceErrors).length > 0 && { evidence_errors: evidenceErrors }),
+            ...(terminal && { terminal }),
             ...(probeInstalled ? { entry: external ? publicBin : taskDetails ? '/statusline-task' : '/statusline-configure-native', installed_backend: installed.entry,
-                node: installed.node, probe_sha256: sha256(fs.readFileSync(probe)), installed_host: host.executable } : {}),
-            model_calls: fs.existsSync(hostLog) ? (fs.readFileSync(hostLog, 'utf8').match(/\[API REQUEST\]/gu) ?? []).length : 0,
+                node: installed.node, probe_sha256: probeSha, installed_host: host.executable } : {}),
+            model_calls: modelCalls,
+            ...(windows && modelCalls === null && observedModelCalls > 0 && { observed_model_calls: observedModelCalls }),
             source_commands: action==='live-command'?1:0, source_commit: artifact.source.commit, tarball_sha256: artifact.sha256, display_before_sha256: sha256(before),
-            display_after_sha256: sha256(fs.readFileSync(join(config, 'claude-statusline.json'))), steps };
-        record(join(directory, 'result.json'), report); reports.push(report); console.log(JSON.stringify({ name, status, error }));
+            display_after_sha256: displayAfterSha, steps };
+        try { record(join(directory, 'result.json'), report); }
+        catch (failure) {
+            if (!windows) throw failure;
+            evidenceError('journey_report', failure);
+        }
+        reports.push({ ...report, status, error, ...(Object.keys(evidenceErrors).length > 0 && { evidence_errors: evidenceErrors }) });
+        console.log(JSON.stringify({ name, status, error }));
     }
 }
 const driver = join(installed.temporary, 'prepare-host.mjs'), request = join(installed.temporary, 'prepare.json');
@@ -1667,18 +1831,35 @@ try {
     await runCase('native-live-command','plain-main-w72','live-command');
     }
     assert.equal(reports.length, expectedJourneys);
-    assert(reports.every(report => report.status === 'pass'), 'Native or external PTY journey failed');
+    const failedJourney = reports.find(report => report.status !== 'pass');
+    assert(!failedJourney, 'Native or external PTY journey failed' +
+        (windows && failedJourney?.error ? '\n' + String(failedJourney.error) : ''));
+    if (windows) {
+        assert(reports.every(report => report.model_calls === 0), 'The Windows Native task journey made a model request');
+        assert.equal(await fileDigest(host.executable), hostSha, 'Selected Claude executable changed during the journey');
+    }
 } catch (error) { runError = String(error); console.error(runError); process.exitCode = 1; }
 finally {
-    record(join(output, 'report.json'), { status: reports.length === expectedJourneys && reports.every(row => row.status === 'pass') ? 'pass' : 'fail', commit: artifact.source.commit, tarball_sha256: artifact.sha256,
+    try {
+        cleanInstallation();
+    } catch (error) {
+        runError = [runError, String(error)].filter(Boolean).join('\n');
+        console.error(error);
+        process.exitCode = 1;
+    }
+    const missingWindowsModelEvidence = windows &&
+        (reports.length !== expectedJourneys || reports.some(report => typeof report.model_calls !== 'number'));
+    record(join(output, 'report.json'), { ...reportIdentity,
+        status: !runError && reports.length === expectedJourneys && reports.every(row => row.status === 'pass') ? 'pass' : 'fail',
         ...(runError && { error: runError, last_case: currentCase }),
-        platform: process.platform, arch: process.arch, os: release(), host: version?.join('.'),
+        host: version.join('.'),
+        ...(windows && reports[0]?.terminal ? { terminal_transport: (reports[0].terminal as { transport: string }).transport } : {}),
         ...(values['only-case'] && { only_case: values['only-case'] }),
         ...(usability ? { usability, node: process.version, node_sha256: sha256(fs.readFileSync(process.execPath)),
-            host_sha256: sha256(fs.readFileSync(host.executable)), source_manifest_sha256: artifact.source.source_manifest_sha256 } : {}),
+            host_sha256: hostSha, source_manifest_sha256: artifact.source.source_manifest_sha256 } : {}),
         ...(probeInstalled && { installed_package: { name: installedManifest.name, version: installedManifest.version,
             application_version: installedManifest.application_version, commit: installedManifest.commit, manifest_sha256: sha256(manifestBytes),
             bin: publicBin, bin_sha256: binHash, backend: installed.entry, backend_sha256: entryHash } }),
-        model_calls: reports.reduce((count, report) => count + Number(report.model_calls), 0), physical_visual_acceptance: false, journeys: reports });
-    installed.cleanup();
+        model_calls: missingWindowsModelEvidence ? null : reports.reduce((count, report) => count + Number(report.model_calls), 0),
+        physical_visual_acceptance: false, journeys: reports });
 }

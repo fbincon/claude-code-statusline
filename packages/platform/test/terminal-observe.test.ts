@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough, Writable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { ReadStream, WriteStream } from 'node:tty';
 import { terminal, type TerminalClient } from '../src/terminal/session.js';
 
@@ -122,7 +123,9 @@ test('terminal leaves a key-responsive session while an observation waits and dr
 });
 
 test('terminal drops overflowing input batches once and keeps accepting keys', { timeout: 5000 }, async t => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
+    // Node 22.0.0's MockTimers rejects clearTimeout(undefined). Queue a real
+    // timer behind the terminal's 25 ms Escape timer and drain the turn.
+    const afterEscape = async () => { await delay(25); await turn(); };
     const { input, options } = streams();
     let draft = '', warnings = 0;
     const finished = terminal({
@@ -147,8 +150,7 @@ test('terminal drops overflowing input batches once and keeps accepting keys', {
     input.write('c\x13\x1b');
     input.write('d'.repeat(4097) + '\x13\x1b');
     await turn();
-    t.mock.timers.tick(25);
-    await turn();
+    await afterEscape();
 
     assert.equal(draft, 'draft' + admitted);
     assert.equal(warnings, 1);
@@ -157,9 +159,9 @@ test('terminal drops overflowing input batches once and keeps accepting keys', {
     await turn();
     assert.equal(draft, 'draft' + admitted + 'z');
     input.write('\x1b');
-    t.mock.timers.tick(25);
-    assert.equal(await finished, 'cancelled');
+    await afterEscape();
     assert.equal(input.isRaw, false);
+    assert.equal(await finished, 'cancelled');
 });
 
 test('queued publication honors terminal backpressure and the deadline before applying', async () => {

@@ -14,10 +14,13 @@ const HASH = /^[a-f0-9]{64}$/u;
 const digest = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 export const SECTION_INPUT_PATHS = ['packages/core/src/release.ts', 'packages/core/src/config/display.ts', 'packages/core/src/i18n/registry.ts',
     'mods/statusline-native/tests/integration/advanced.test.ts', 'tools/typescript/test.mjs'] as const;
+export const SECTION_OPTIONAL_INPUT_PATHS = ['tools/acceptance/version-management/legacy-bootstrap.ts',
+    'tools/acceptance/native-stability/selection.ts'] as const;
 const [releasePath, displayPath, languagePath, stabilityPath, runnerPath] = SECTION_INPUT_PATHS;
+const [legacyBootstrapPath, stabilitySelectorPath] = SECTION_OPTIONAL_INPUT_PATHS;
 export function sectionInputsAt(commit: string): ReadonlyMap<string, Uint8Array> {
     assert.match(commit, /^[a-f0-9]{40}$/u);
-    const inventory = execFileSync('git',['--no-replace-objects','ls-tree','-rz',commit,'--',...SECTION_INPUT_PATHS,'mods/statusline-native','mods/statusline-runtime','mods/statusline-agent-rows'],
+    const inventory = execFileSync('git',['--no-replace-objects','ls-tree','-rz',commit,'--',...SECTION_INPUT_PATHS,...SECTION_OPTIONAL_INPUT_PATHS,'mods/statusline-native','mods/statusline-runtime','mods/statusline-agent-rows'],
         {encoding:'utf8',maxBuffer:4*1024*1024}).split('\0').filter(Boolean).map(row=>{
         const match=/^100(?:644|755) blob ([a-f0-9]{40})\t(.+)$/u.exec(row); assert(match,'Unexpected section source object');
         return {oid:match[1]!,path:match[2]!};
@@ -41,9 +44,10 @@ export const SECTION_CHECKS = ['package','modules','rendering','entry','relocati
 const old370 = 'b1afec4a234368ab0ef2e23f728b8204122c86e17213af32738b6f3d84363e95';
 const old380 = 'c11ebea864a0d472c779f87401fe2e96bfcd3d16120db0cf2661d50fd6339dbc';
 const packageEntry = 'node_modules/@fbincon/statusline-cli/dist/src/entry.js';
-// Original 20s Windows test and imports, retained on .289/.294. Changing
-// this exact historical regression requires an explicit coverage-policy review.
-const stabilitySelection = 'cfb8a91b5879a251db987a166b9fc7040de8b25f92e7904ce2697b0a13e44e77';
+// Separate source epochs for the original and current preference navigation.
+// Review changes to this exact Windows regression, including imports and the 20s deadline.
+const originalStabilitySelection = 'cfb8a91b5879a251db987a166b9fc7040de8b25f92e7904ce2697b0a13e44e77';
+export const WINDOWS_STABILITY_SELECTION = '6cd358dd5c78baeca570e9a388aa4e44f0eef0105dfd472fb0910c4a7a0b1a4d';
 function bytes(entries: Entries, path: string): Uint8Array {
     const value = entries.get(path); assert(value, 'Missing section source ' + path); return value;
 }
@@ -82,10 +86,32 @@ function timings(rows: any, count: number, exact = false) {
     assert(Array.isArray(rows) && (exact ? rows.length === count : rows.length >= count), 'Incomplete historical operation timings');
     for (const row of rows) assert(typeof row.command === 'string' && row.command.length && Number.isFinite(row.elapsed_ms) && row.elapsed_ms >= 0);
 }
-function fullHistory(value: any, identity: PhysicalIdentity, source: Contract, previous = false): void {
+const legacyBootstrapMods = [
+    { name: 'statusline-native', marketplace_exit: 0, strict_exit: 1, ordinary_exit: 0, ts5097: 116,
+        locations_sha256: '23bca5962d06731f3cd34e8af74e6faae63cf70f6b9d79d5fd5af3c608f7af01' },
+    { name: 'statusline-runtime', marketplace_exit: 0, strict_exit: 1, ordinary_exit: 0, ts5097: 11,
+        locations_sha256: '9f2149da96be212b5e45c579b27f1c3b5db06aba2e4909c0d410d63e6d6f7d6d' },
+] as const;
+
+function verifyLegacyBootstrap(history: Record<string, unknown>, identity: PhysicalIdentity, archiveSha256: string, needed: boolean): void {
+    assert.equal(Object.hasOwn(history, 'legacy_bootstrap'), needed, needed
+        ? 'Missing verified historical integration recovery' : 'Unexpected historical integration recovery');
+    if (!needed) return;
+    assert(typeof identity.host_sha256 === 'string' && HASH.test(identity.host_sha256), 'Missing physical host identity for historical integration recovery');
+    const { trace_sha256, ...recovery } = history.legacy_bootstrap as Record<string, unknown>;
+    assert(typeof trace_sha256 === 'string' && HASH.test(trace_sha256), 'Missing historical trace digest');
+    assert.deepEqual(recovery, {
+        mode: 'verified-integration-recovery', legacy_exit: 2, host_sha256: identity.host_sha256,
+        archive_sha256: archiveSha256, mods: legacyBootstrapMods, preview_exit: 0, refresh_exit: 0,
+        verified_bindings: legacyBootstrapMods.map(mod => mod.name),
+    }, 'Invalid historical integration recovery evidence');
+}
+
+function fullHistory(value: any, identity: PhysicalIdentity, source: Contract, legacyBootstrap: boolean, previous = false): void {
     assert.equal(value.cases, 7); assert.equal(value.historical_version, previous ? '3.8.0' : '3.7.0');
     assert.equal(value.historical_sha256, previous ? old380 : old370); assert.equal(value.target_version, source.version);
     assert.equal(value.host_mode, identity.host ? 'official' : 'version-only'); assert.equal(value.host, identity.host ?? 'version-only-2.1.258');
+    verifyLegacyBootstrap(value, identity, previous ? old380 : old370, legacyBootstrap);
     assert.equal(value.model_calls, 0); assert.equal(value.registry, 'controlled-loopback');
     required(value, ['roundtrip','independent_runner','crash_recovery','configuration_restore','real_npm']);
     const phases = previous ? ['baseline','editor_execution'] : ['baseline'];
@@ -99,7 +125,7 @@ function fullHistory(value: any, identity: PhysicalIdentity, source: Contract, p
     timings(value.operation_timings, (identity.host ? 20 : 19) + (schema > 13 ? 3 : 0), true);
     required(value.editor_review, ['local_reads_no_network','metadata_unverified','verified_dry_run','rollback_review','restore_review','cancellation','configuration_unchanged','package_unchanged']);
     timings(value.editor_review.operation_timings, 15);
-    if (!previous) { fullHistory(value.previous_release, identity, source, true); return; }
+    if (!previous) { fullHistory(value.previous_release, identity, source, legacyBootstrap, true); return; }
     assert(!value.previous_release);
     required(value.editor_execution,['verified_execution','retained_control','downgrade_roundtrip','old_protocol_rejected','detach_continues','progress_complete',
         'package_recovery','separate_configuration_restore','protected_cleanup','configuration_preserved','real_npm']);
@@ -130,10 +156,12 @@ function verifyOfficialInventory(receipt: any, original: Record<string,string>, 
         }
     }
 }
-function shortHistory(h: any, identity: PhysicalIdentity, source: Contract, agentRows: boolean): void {
-    exactKeys(h, ['depth','historical_version','historical_sha256','target_version','host','registry','real_npm','lifecycle_scripts','model_calls','observations','schema_restore','explicit_disable']);
+function shortHistory(h: any, identity: PhysicalIdentity, source: Contract, agentRows: boolean, legacyBootstrap: boolean): void {
+    exactKeys(h, ['depth','historical_version','historical_sha256','target_version','host','registry','real_npm','lifecycle_scripts','model_calls','observations','schema_restore','explicit_disable',
+        ...(legacyBootstrap ? ['legacy_bootstrap'] : [])]);
     assert.equal(h.historical_version, '3.8.0'); assert.equal(h.historical_sha256, old380); assert.equal(h.target_version, source.version);
     assert.equal(h.host, identity.host); assert.equal(h.registry, 'controlled-loopback'); assert.equal(h.real_npm, true);
+    verifyLegacyBootstrap(h, identity, old380, legacyBootstrap);
     assert.equal(h.lifecycle_scripts, false); assert.equal(h.model_calls, 0);
     assert.deepEqual(h.observations.map((r: any) => r.phase), ['historical','upgrade','rollback']);
     const [before, upgraded, rolledBack] = h.observations;
@@ -245,8 +273,10 @@ export function validateSectionEvidence(fragment: PhysicalFragment, producer: Pr
     }
     if (keys.includes('history')) {
         assert.equal(r.history.depth, producer.depth, 'Wrong observed history depth');
-        if (producer.depth === 'full') { exactKeys(r.history, ['depth','sequence']); fullHistory(r.history.sequence,id,contract); }
-        else shortHistory(r.history,id,contract,entries.has(AGENT_ROWS_MANIFEST));
+        const legacyBootstrap = entries.has(legacyBootstrapPath) && (producer.host === '2.1.326' || producer.host === '2.1.332');
+        if (legacyBootstrap) assert.equal(id.host, producer.host, 'Historical integration recovery uses a different host');
+        if (producer.depth === 'full') { exactKeys(r.history, ['depth','sequence']); fullHistory(r.history.sequence,id,contract,legacyBootstrap); }
+        else shortHistory(r.history,id,contract,entries.has(AGENT_ROWS_MANIFEST),legacyBootstrap);
     }
     if (host) {
         const o = r.official, mods = officialModsForHost(producer.host!, entries.has(AGENT_ROWS_MANIFEST));
@@ -283,7 +313,8 @@ export function validateSectionEvidence(fragment: PhysicalFragment, producer: Pr
     }
     if (stable) {
         const s = r.stability; assert.equal(s.status,'pass'); assert.equal(s.host.split(' ')[0],id.host); assert.equal(s.original_deadline_ms,20_000);
-        assert.equal(s.source_sha256,digest(bytes(entries,stabilityPath))); assert.equal(s.selected_sha256,stabilitySelection);
+        assert.equal(s.source_sha256,digest(bytes(entries,stabilityPath)));
+        assert.equal(s.selected_sha256,entries.has(stabilitySelectorPath) ? WINDOWS_STABILITY_SELECTION : originalStabilitySelection);
         assert.equal(s.scenario,'changed host kinds and choices are refused per row while independent rows apply');
         assert.deepEqual(s.samples.map((x:any)=>x.round),Array.from({length:10},(_,i)=>i+1));
         for (const x of s.samples) {
@@ -292,12 +323,42 @@ export function validateSectionEvidence(fragment: PhysicalFragment, producer: Pr
         }
     }
 }
+/** Bind the negative test and recovery to the actual history trace shipped by the worker. */
+function verifyBootstrapTrace(directory: string, name: string, evidence: any): void {
+    if (!evidence) return;
+    const file = join(directory, name), stat = lstatSync(file);
+    assert(stat.isFile() && stat.size > 0 && stat.size <= 4 * 1024 * 1024, 'Invalid historical trace');
+    const raw = readFileSync(file);
+    const { trace_sha256, ...receipt } = evidence;
+    assert.equal(raw.length, stat.size);
+    assert.equal(digest(raw), trace_sha256, 'Historical trace bytes changed');
+    const rows = raw.toString('utf8').trimEnd().split(/\r?\n/u).map(line => JSON.parse(line));
+    const initial = rows[3];
+    assert.equal(initial.phase, 'exit'); assert.equal(initial.id, 2);
+    assert.equal(initial.command, 'entry.js install --config-dir');
+    assert.equal(initial.code, 2); assert.equal(initial.signal, null);
+    assert.equal((initial.stdout + initial.stderr).match(/Official plugin operation refused/gu)?.length, 2);
+    const checks = rows.filter(row => row.phase === 'legacy-bootstrap');
+    assert.deepEqual(checks.at(-1).receipt, receipt, 'Historical trace has a different recovery receipt');
+    const expected = [
+        ['host', 0],
+        ...legacyBootstrapMods.flatMap(({name}) => [[name + ' market', 0], [name + ' strict', 1], [name + ' runtime', 0]]),
+        ['pre-install inventory', 0], ['preview', 0], ['refresh', 0], ['inventory', 0],
+        ['statusline-native binding', 0], ['statusline-runtime binding', 0],
+    ];
+    assert.deepEqual(checks.slice(0, -1).map(row => [row.step, row.code]), expected, 'Historical recovery steps differ');
+    assert.deepEqual(rows.slice(4, 4 + checks.length), checks, 'Historical checks must precede normal upgrade operations');
+}
+
 /** Resolve only bounded regular files directly below a known log directory. A
  * compiled release checker may additionally parse the complete official format. */
 export function verifySectionLogBytes(directory: string, report: Record<string, any>,
     checkBatch?: (output: string, batch: any) => void): void {
     if (!report.official) return;
     assert(lstatSync(directory).isDirectory());
+    const sequence = report.history?.depth === 'full' ? report.history.sequence : report.history;
+    verifyBootstrapTrace(directory, 'history-trace.jsonl', sequence?.legacy_bootstrap);
+    verifyBootstrapTrace(directory, 'history-trace.jsonl.3.8.0.jsonl', sequence?.previous_release?.legacy_bootstrap);
     function read(subdir: string, name: string, expected: string): string {
         assert(/^[a-z0-9.-]+\.log$/u.test(name) && lstatSync(join(directory,subdir)).isDirectory(), 'Invalid physical log location');
         const file=join(directory,subdir,name),stat=lstatSync(file);

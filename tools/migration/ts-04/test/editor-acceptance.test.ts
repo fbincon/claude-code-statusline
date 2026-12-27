@@ -195,8 +195,14 @@ for (const throughBridge of [false, true]) {
         try {
             await ready(p);
             p.send(' \x13');
-            await p.wait(output => strip(output).includes(message('editor.save_unconfirmed', 'en')));
-            assert.match(strip(p.captured().toString()), /Ctrl\+K/u);
+            // A PTY read can end between the save notice and its footer.
+            // Require both on the same redraw before interrupting the editor.
+            let frame = '';
+            await p.wait(output => {
+                frame = strip(output.slice(output.lastIndexOf('\x1b[H')));
+                return frame.includes(message('editor.save_unconfirmed', 'en')) && frame.includes('Ctrl+K');
+            });
+            assert.match(frame, /Ctrl\+K/u);
             const submitted = f.bytes();
             assert.equal(JSON.parse(submitted.display!).instances.find((item: { id: string }) => item.id === 'model-with-effort')?.enabled, false);
             const displayMode = fs.statSync(f.displayPath).mode;

@@ -36,7 +36,7 @@ Capacity validation uses the same host rules as Native. On 2.1.326 and 2.1.332 t
 
 Select the required installed, runtime and host combinations from [current TypeScript checks](testing.md#current-typescript-checks), bound to one source and artifact digest. Run `npm run mods:prepare` before local Mod tests and use exact declarations for the observed `claude --version`. On 2.1.310, prepare them in an interactive session without submitting a prompt and wait for a complete, stable bundle with the host compiler settings and all required tool declarations. The 2.1.296 declaration gap remains explicitly unavailable.
 
-Run the applicable installed Linux Native and external PTY journeys, verify save readback and terminal captures, and record the artifact, source, host and platform. Record PTY reconstructions as automated evidence and track physical and human results separately. See [testing and acceptance](testing.md) and the [capacity capture gallery](../images/native-capacity/README.md).
+Run the applicable installed Linux Native and external PTY journeys, verify save readback and terminal captures, and record the artifact, source, host and platform. For the English Native task viewer on Windows x64, use the [installed task journey](testing.md#installed-native-task-journey-on-windows). Record PTY reconstructions as automated evidence and track physical and human results separately. See the [capacity capture gallery](../images/native-capacity/README.md).
 
 ```bash
 npm run mods:prepare

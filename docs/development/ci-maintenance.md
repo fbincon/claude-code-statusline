@@ -34,6 +34,12 @@ The current v2 baseline has 35 logical installation and Node obligations, with 1
 
 GitHub retired the macOS 14 runner image on 2026-11-02. The runner activation moves its full Node 22.0.0 history to macOS 15 ARM. Earlier evidence retains its original runner grid, depths and policy digest. [GitHub runner retirement](https://github.blog/changelog/2026-10-01-github-actions-macos-14-runner-image-retirement/)
 
+### Fixed-host history and Windows stability
+
+The verified Git tree and source archive determine which [section checks](../../tools/checks/ci-section-evidence.ts) apply. Sources with the [historical bootstrap](../../tools/acceptance/version-management/legacy-bootstrap.ts) must record the original strict refusal and verified recovery for each required history on 2.1.326 and 2.1.332. The verifier checks the host and archive digests, validator exits and exact diagnostic locations, successful preview and integration, and both restored bindings. Earlier sources and other hosts reject this extra field. The [testing guide](testing.md#git-terminal-and-package-transactions) describes the difference between direct installation and recovery.
+
+On Windows 2.1.289 and 2.1.294, the [stability selector](../../tools/acceptance/native-stability/selection.ts) keeps the imports and exactly one top-level test from `advanced.test.ts`. Ten rounds each have a 20-second test deadline. The full suite also runs the size-specific cases registered in a loop. The original selector and the current keyboard flow have separate pinned hashes. Review any changes to navigation, imports, the four conflict assertions or the deadline against both hosts before updating a pin. A different digest in a job log alone cannot authorize that change.
+
 ## CI latency and stability work
 
 ### Candidate promotion across PR, main and tag

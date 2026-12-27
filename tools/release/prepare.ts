@@ -21,7 +21,7 @@ import { parseOfficialTestSummary, verifyOfficialTestBatches, type OfficialTestR
 import { sha256 as digestBytes } from '../build/files.js';
 import { coverageVersionAt, coverageVersionInArchive, historyCounts, verifyCoveragePlan, type CoveragePlan } from '../checks/ci-coverage.ts';
 import { validateFragmentIdentity } from '../checks/ci-fragment.ts';
-import { validateSectionEvidence, validateInstalledDetails, verifySectionLogBytes, SECTION_INPUT_PATHS, sectionInputsAt, sourceDisplaySchemas } from '../checks/ci-section-evidence.ts';
+import { validateSectionEvidence, validateInstalledDetails, verifySectionLogBytes, SECTION_INPUT_PATHS, SECTION_OPTIONAL_INPUT_PATHS, sectionInputsAt, sourceDisplaySchemas } from '../checks/ci-section-evidence.ts';
 import { AGENT_ROWS_MANIFEST, officialModsForHost } from '../checks/runtime-inputs.ts';
 export const INSTALL_TARGETS = ['ubuntu-24.04-x64', 'windows-2025-x64', 'windows-11-arm-x64', 'macos-14-arm64', 'macos-15-arm64', 'macos-15-intel-x64', 'macos-26-arm64', 'macos-26-intel-x64'];
 export const HOST_TARGETS = [...['2.1.287', '2.1.288', '2.1.289', '2.1.294', '2.1.296', '2.1.310'].map(host => 'linux-' + host), ...['win32', 'darwin'].flatMap(os => ['2.1.288', '2.1.289', '2.1.294', '2.1.296', '2.1.310'].map(host => os + '-' + host))];
@@ -210,7 +210,7 @@ export function assessEvidenceDirectory(directory: string, commit: string, sha25
     const inputs = JSON.parse(evidenceBytes(join(candidate,'runtime-inputs.json'),1024*1024).toString());
     const plan = verifyCoveragePlan(JSON.parse(evidenceBytes(join(candidate,'coverage-plan.json'),1024*1024).toString()),context.base,commit,inputs,context.basis);
     assert.deepEqual(physicalPaths(root),plan.producers.map(p=>p.receipt).sort(),'Missing, duplicate or unexpected physical receipts');
-    const gitInputs = sectionInputsAt(commit), contractPaths = new Set<string>(SECTION_INPUT_PATHS);
+    const gitInputs = sectionInputsAt(commit), contractPaths = new Set<string>([...SECTION_INPUT_PATHS, ...SECTION_OPTIONAL_INPUT_PATHS]);
     const archived = [...entries.keys()].filter(path=>contractPaths.has(path)||/^mods\/statusline-(?:native|runtime|agent-rows)\//u.test(path));
     assert.deepEqual(archived.sort(),[...gitInputs.keys()].sort(),'Archive and Git section inventories differ');
     for (const path of archived) assert(Buffer.from(entries.get(path)!).equals(gitInputs.get(path)!),'Archive and Git section inputs differ: '+path);

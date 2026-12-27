@@ -259,7 +259,18 @@ else if (operation === 'windows-editor' || operation === 'windows-setup') {
     const journey: ReturnType<typeof installedEditorJourney> | null = journeyModule
         ? (await import(pathToFileURL(journeyModule).href)).installedEditorJourney(config, choice, draftSample) : null;
     const discardEditor = operation === 'windows-editor' && !journey;
-    let previewCancelled = false, discardConfirmed = false, setupConfirmationScheduled = false;
+    const setupPreview = operation === 'windows-setup' && choice === 'preview-cancel';
+    const setupSection = (section: string) => t('setup.quick', 'en') + ' · ' + t('quick.' + section, 'en');
+    const chooseScheme = t('setup.choose', 'en');
+    const setupPreviewSteps = [
+        { name: 'checks', visible: [t('setup.checks', 'en')], keys: '\r' },
+        { name: 'choice', visible: [t('setup.choice', 'en'), chooseScheme], keys: '\x1b[F' },
+        { name: 'scheme-selected', visible: [t('setup.choice', 'en'), '> ' + chooseScheme], keys: '\r' },
+        { name: 'browse', visible: [setupSection('scenario'), t('preview.subject.preset', 'en')], keys: 'a' },
+        { name: 'appearance', visible: [setupSection('appearance'), t('fields.global.theme.label', 'en') + ':'], keys: '\x1b' },
+    ];
+    const setupPreviewFrames: string[] = [];
+    let lastSetupPreviewFrame = -1, discardConfirmed = false, setupConfirmationScheduled = false;
     let scheduled = false, timer: NodeJS.Timeout | undefined;
     // The production editor can move to an independent runtime. Preserve its
     // real console handles and record its writes through a fixture-only preload,
@@ -279,11 +290,23 @@ else if (operation === 'windows-editor' || operation === 'windows-setup') {
             if (keys !== null) sendKeys(keys);
             return;
         }
+        if (setupPreview) {
+            // This fixture can already have a saved display, so Continue need not select the scheme.
+            // Wait for a fresh frame after each key to verify the choice before opening it.
+            const step = setupPreviewSteps[setupPreviewFrames.length], frameStart = output.lastIndexOf('\x1b[H');
+            if (step && frameStart > lastSetupPreviewFrame &&
+                step.visible.every(label => stripVTControlCharacters(output.slice(frameStart)).includes(label))) {
+                lastSetupPreviewFrame = frameStart;
+                setupPreviewFrames.push(step.name);
+                setTimeout(() => sendKeys(step.keys), 50);
+            }
+            return;
+        }
         const visible = stripVTControlCharacters(output);
         if (!scheduled && visible.includes(operation === 'windows-setup' ? t('setup.checks', 'en') : draftSample)) {
             scheduled = true;
             setTimeout(() => {
-                const keys = operation === 'windows-setup' ? choice === 'cancel' ? '\x1b' : choice === 'preview-cancel' ? '\r\ra' : '\r\r\r'
+                const keys = operation === 'windows-setup' ? choice === 'cancel' ? '\x1b' : '\r\r\r'
                     : ' \x1b';
                 sendKeys(keys);
             }, 50);
@@ -292,9 +315,6 @@ else if (operation === 'windows-editor' || operation === 'windows-setup') {
             !setupConfirmationScheduled && visible.includes(t('setup.review', 'en'))) {
             setupConfirmationScheduled = true;
             setTimeout(() => sendKeys((choice === 'save' ? '\x1b[B' : '') + '\r'), 50);
-        }
-        if (choice === 'preview-cancel' && !previewCancelled && output.includes('Statusline theme')) {
-            previewCancelled = true; setTimeout(() => sendKeys('\x1b'), 50);
         }
         // This action fits the narrowest editor, even when the dialog title is clipped.
         if (discardEditor && !discardConfirmed && output.replace(/\x1b\[[0-9;]*m/gu, '').includes('Discard changes and close')) {
@@ -309,7 +329,12 @@ else if (operation === 'windows-editor' || operation === 'windows-setup') {
         return (write as any)(chunk, ...args);
     };
     const poll=setInterval(observeOutput,25);
-    timer = setTimeout(() => { fs.writeFileSync(receipt!, JSON.stringify({ error: 'Editor console timed out', operation, choice, columns, rows, scheduled, discardConfirmed, waiting_for: journey?.waitingFor, output: capturedOutput().slice(-2000) })); process.exit(1); }, 10000);
+    timer = setTimeout(() => {
+        const waitingFor = setupPreview ? setupPreviewSteps[setupPreviewFrames.length]?.name : journey?.waitingFor;
+        fs.writeFileSync(receipt!, JSON.stringify({ error: 'Editor console timed out', operation, choice, columns, rows, scheduled, discardConfirmed,
+            waiting_for: waitingFor, ...(setupPreview && { setup_preview_frames: setupPreviewFrames }), output: capturedOutput().slice(-2000) }));
+        process.exit(1);
+    }, 10000);
     fs.writeFileSync(receipt!,JSON.stringify({stage:'loading_editor',pid:process.pid}),{mode:0o600});
     try {
         const { main } = await load('cli', 'main');
@@ -319,7 +344,10 @@ else if (operation === 'windows-editor' || operation === 'windows-setup') {
             assert(journey.complete, 'Windows editor exited before ' + journey.waitingFor);
             discardConfirmed = choice === 'cancel';
         }
-        fs.writeFileSync(receipt!, JSON.stringify({ status, input_tty: true, discard_confirmed: discardConfirmed, before_mode: before, after_mode: mode(), before_output_mode: beforeOutput, after_output_mode: outputMode(), environment:{TERM:process.env.TERM??null,COLORTERM:process.env.COLORTERM??null,NO_COLOR:process.env.NO_COLOR??null}, columns, rows, output: capturedOutput() }));
+        fs.writeFileSync(receipt!, JSON.stringify({ status, input_tty: true, discard_confirmed: discardConfirmed,
+            ...(setupPreview && { setup_preview_frames: setupPreviewFrames }),
+            before_mode: before, after_mode: mode(), before_output_mode: beforeOutput, after_output_mode: outputMode(),
+            environment:{TERM:process.env.TERM??null,COLORTERM:process.env.COLORTERM??null,NO_COLOR:process.env.NO_COLOR??null}, columns, rows, output: capturedOutput() }));
         process.exitCode = status;
     }
     finally {

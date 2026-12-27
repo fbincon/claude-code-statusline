@@ -109,6 +109,20 @@ npm run capture:native-capacity -- --editor-usability scope-label-style --artifa
 
 Use the [source-bound CI rules](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag) for matrix selection and evidence reuse. Record actual checks, platform and runtime identity, package hash, limitations and any intentional skips. A local candidate report provides evidence for its own execution.
 
+### Installed Native task journey on Windows
+
+The Windows x64 PTY collector runs the English `native-en-tasks` case in a Windows pseudo console (ConPTY). It installs the candidate in an isolated prefix, uses an isolated Claude configuration, and opens `/statusline-task` in the selected Claude executable. The journey exercises automatic and manual refresh, task and subagent selection, and source inspection. This collector's other journeys remain available on Linux.
+
+Use the compiled checkout for `$SOURCE_COMMIT`, the matching `$CANDIDATE_TGZ`, the absolute path to the fixed Claude executable in `$CLAUDE_HOST`, and a new output directory in `$PTY_OUTPUT`. Submit the runner through the local test scheduler where one is configured.
+
+```powershell
+node dist/typescript/tools/acceptance/native-capacity-pty.js --artifact "$CANDIDATE_TGZ" --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$PTY_OUTPUT" --editor-usability tasks --only-case native-en-tasks
+```
+
+Keep the raw terminal capture and original report with the source commit, candidate and host digests. Check that the report records zero model calls and that the ConPTY process group and output pipe were cleaned up. This is automated terminal evidence for the selected case. Record physical and operator acceptance separately.
+
+The Windows task check waits separately for successful preference and report reads using each backend process's 30-second budget. It then checks the completed redraw, including the end of the loading state. A Native callback timeout in the Claude debug log fails the journey even if the data arrives later. Keep the original failure and its terminal capture for comparison.
+
 ### Terminal, physical and paid acceptance
 
 - Run `acceptance:terminal` for explicitly selected interactive scenarios with isolated settings and a source-bound report. Record the operator's observations separately from automated PTY checks. [Terminal runner](../../tools/acceptance/terminal.ts)
@@ -132,7 +146,11 @@ The release and CI regression suites cover adding a version through data only, m
 
 The v3.15.0+ installed-acceptance contract requires 27 check categories (26 for earlier versions), including Git policy, shared terminal capability, persistent first entry, explicit version management and the i18n workflow. Windows receipts include fifteen environment cases and nine real shell/entry combinations; environment simulation alone does not establish shell launch acceptance. See [implementation and diagnostic evidence](history/deliveries/m8-m9-delivery.md).
 
+The Windows [shell tests](../../tools/acceptance/editor-shells.ts) use `TS04_GIT_BASH` when set. Otherwise they check the standard Git for Windows installation and then Git's `bin` or `cmd` directories on `PATH`. A custom installation must include Git Bash and `usr/bin/cygpath.exe`.
+
 Package tests use temporary prefixes and configuration directories, a controlled loopback registry and real npm with lifecycle scripts disabled. They verify the public v3.7.0 archive digest before roundtrips, interruption and separate restoration. `TS06_LEGACY_370_ARTIFACT` may point to an already downloaded copy; the same digest check still applies. Runtime and official-host receipts must include every operation result. These tests do not change the developer's ordinary Claude configuration or make model calls. Current publication requirements are in the [release guide](../RELEASING.md#current-typescript-publication).
+
+On Claude Code 2.1.326 and 2.1.332, the [historical bootstrap](../../tools/acceptance/version-management/legacy-bootstrap.ts) requires the unmodified 3.7.0 and 3.8.0 installers to reproduce their local plugin refusal. A short history uses 3.8.0 only. The test records the original exit code 2, checks both marketplaces strictly, then compares the strict and ordinary validation reports for each bundled plugin. Only the reviewed TS5097 locations and directory metadata findings are accepted. The candidate’s target installer previews the initial integration and installs the two plugins on that same host. No package downgrade runs during this setup. The test verifies installed archive bytes and reads back both live bindings before continuing the normal upgrade and rollback. A passing `legacy_bootstrap` records successful recovery. Direct installation by those old CLIs remains incompatible. Other fixed hosts still require a successful original installation.
 
 Run the `plugin-recovery` CI diagnostic on the release source to replay the unfinished 3.16.4 update on Windows x64. It installs the checksum-pinned 3.16.3 package with Claude Code 2.1.322 and switches to 2.1.330 for the failing update, recovery from the independently installed candidate, upgrade and clean install. Compare the report's source and package digest with the release candidate before using the result.
 

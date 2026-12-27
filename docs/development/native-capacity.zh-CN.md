@@ -36,7 +36,7 @@ props、外层 Pane 和 Client 绘制树分别预检查：保守序列化字符�
 
 按[当前 TypeScript 检查](testing.zh-CN.md#当前-typescript-检查)选择必需的安装、运行时和宿主组合，绑定同一源码与产物摘要。本地 Mod 测试先运行 `npm run mods:prepare`，按实际 `claude --version` 准备精确声明。在 2.1.310 上用不提交提示的交互会话生成声明，等待包含宿主编译设置和所有所需工具声明的稳定产物。2.1.296 的既有声明缺口仍标为不可用。
 
-安装候选执行适用的真实 Linux Native／外部编辑器 PTY 流程，核对保存回读与终端捕获，并记录产物、源码、宿主和平台。PTY 和重建图像按自动化证据记录，实机及人工结果单独记录。参见[测试与验收](testing.zh-CN.md)及[容量验证选图](../images/native-capacity/README.zh-CN.md)。
+安装候选执行适用的真实 Linux Native／外部编辑器 PTY 流程，核对保存回读与终端捕获，并记录产物、源码、宿主和平台。Windows x64 上的英文 Native 任务查看器使用[安装后的任务流程](testing.zh-CN.md#installed-native-task-journey-on-windows)。PTY 和重建图像按自动化证据记录，实机及人工结果单独记录。参见[容量验证选图](../images/native-capacity/README.zh-CN.md)。
 
 ```bash
 npm run mods:prepare
