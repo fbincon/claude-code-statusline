@@ -3,7 +3,7 @@ import type { Turn } from '../runtime/tasks/model.js';
 import type { Sample } from '../timing/sample.js';
 import { StatusTimer, taskElapsed } from '../timing/timer.js';
 
-export const TIMER_JITTER_MS = 150;
+export const TIMER_JITTER_MS = 250;
 const SECOND = 1_000_000_000n, TOLERANCE = BigInt(TIMER_JITTER_MS) * 1_000_000n;
 type Clock = 'total' | 'active';
 interface Reading {

@@ -25,6 +25,8 @@ export interface TaskObservation {
 export interface RenderEnvironment {
     links?: boolean;
     source?(node: InstanceDraft, input: unknown, agent?: string): SourceView;
+    /** A busy frame intentionally skipped verification of configured bindings. */
+    sourcesDeferred?: boolean;
     trace?: RenderTrace;
     /** Space visible inside the live host's gutters. Never reduces the underlying text layout. */
     mainIconColumns?: number;

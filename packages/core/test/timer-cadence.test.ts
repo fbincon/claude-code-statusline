@@ -26,6 +26,27 @@ test('one-second presentation handles a late callback without advancing either c
     assert.deepEqual(turn, saved);
 });
 
+test('tool and stream jitter can cross a second boundary without hiding longer gaps', () => {
+    const turn = newRecord('task', at(0));
+    turn.active_clock = StatusTimer.start(at(1000)).toDict();
+    for (const kind of ['total', 'active'] as const) {
+        for (const [before, after] of [[2980, 4149], [2980, 4204], [2999, 4249]] as const) {
+            const cadence = new TimerCadence();
+            cadence.begin();
+            cadence.display(kind, turn, at(before));
+            cadence.delivered();
+            cadence.begin();
+            assert.equal(cadence.display(kind, turn, at(after)), kind === 'total' ? 3 : 2);
+            cadence.delivered();
+            cadence.begin();
+            assert.equal(cadence.display(kind, turn, at(4990)), undefined);
+            cadence.delivered();
+            cadence.begin();
+            assert.equal(cadence.display(kind, turn, at(6241)), undefined);
+        }
+    }
+});
+
 test('presentation never bridges a real gap, an undelivered frame, a different clock or a task transition', () => {
     const turn = newRecord('task', at(0)), timer = StatusTimer.start(at(0));
     turn.active_clock = timer.toDict();

@@ -75,7 +75,7 @@ test('documentation checks reject changed counts, missing IDs/languages/presets 
             [`docs/development/rendering${suffix}.md`, suffix ? '请求在 3 秒' : 'requests expire after 3 seconds', suffix ? '请求在 4 秒' : 'requests expire after 4 seconds'],
             [`docs/development/rendering${suffix}.md`, suffix ? '180 毫秒' : '180 ms', suffix ? '1180 毫秒' : '1180 ms'],
             [`docs/development/timer${suffix}.md`, suffix ? '最多 2 秒' : 'up to 2 seconds', suffix ? '最多 3 秒' : 'up to 3 seconds'],
-            [`docs/development/timer${suffix}.md`, suffix ? '150 毫秒' : '150 ms', suffix ? '180 毫秒' : '180 ms'],
+            [`docs/development/timer${suffix}.md`, suffix ? '250 毫秒' : '250 ms', suffix ? '150 毫秒' : '150 ms'],
             [`docs/development/impact-checks${suffix}.md`, suffix ? '360 分钟的托管作业上限' : 'hosted job limit of 360 minutes',
                 suffix ? '377 分钟的托管作业上限' : 'hosted job limit of 377 minutes'],
             [`docs/SCHEMES${suffix}.md`, '`quota-cost`', '`wrong-scheme`'],

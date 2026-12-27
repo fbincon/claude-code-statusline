@@ -18,7 +18,29 @@ import { SourceObservations } from '../src/sources/observations.js';
 import { renderSources } from '../src/sources/rendering.js';
 import { setup } from './final-support.js';
 import { traced } from './final-cli-support.js';
-import { agentConfig, config } from './render-support.js';
+import { agentConfig, config, rendered } from './render-support.js';
+
+test('a busy frame distinguishes deferred source reads from unbound items without touching providers', async t => {
+    const { root } = setup(t), payload = { session_id: 'test', cwd: root };
+    const reads = t.mock.method(SourceObservations.prototype, 'readRegistry');
+    const views = t.mock.method(SourceObservations.prototype, 'viewSource');
+    const git = t.mock.method(GitInvocation.prototype, 'command');
+    for (const [language, pending, unbound] of [['en', 'pending', 'unbound'], ['zh-CN', '等待中', '未绑定']] as const) {
+        const display = config(['external-value', 'github-pr', 'github-ci'], { statusline_language: language });
+        for (const node of display.instances) {
+            if (node.type_id === 'external-value' || node.type_id === 'github-pr')
+                node.source = { binding: 'fixture', hint: 'Balance' };
+        }
+        const env = await renderEnvironment(display, payload, { configDir: root, snapshotsOnly: true });
+        const text = rendered(payload, display, env);
+        assert.equal(text.split('[' + pending + ']').length - 1, 2, text);
+        assert.equal(text.split('! [' + unbound + ']').length - 1, 1, text);
+        assert.ok(text.includes('Balance') && text.includes('GitHub PR') && text.includes('GitHub CI'), text);
+    }
+    assert.equal(reads.mock.callCount(), 0);
+    assert.equal(views.mock.callCount(), 0);
+    assert.equal(git.mock.callCount(), 0);
+});
 
 test('five different agent directories share one global JSON observation without Git', async t => {
     const { root } = setup(t);

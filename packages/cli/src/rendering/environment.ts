@@ -51,9 +51,12 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
     const frameTime = (ctx: RuntimeContext) => clock ??= ctx.sample();
     const sourceBound = (subagents ? config.subagents.instances : config.instances)
         .some(node => node.enabled && node.source?.binding && SOURCE_TYPES.includes(node.type_id));
-    if (sourceBound && !overrides.source && !options.snapshotsOnly) {
-        const { renderSources } = await import('../sources/rendering.js');
-        env.source = renderSources((await runtime()).configDir, payload, defer ? SOURCE_CHECKOUT_MS : undefined);
+    if (sourceBound && !overrides.source) {
+        if (options.snapshotsOnly) env.sourcesDeferred = true;
+        else {
+            const { renderSources } = await import('../sources/rendering.js');
+            env.source = renderSources((await runtime()).configDir, payload, defer ? SOURCE_CHECKOUT_MS : undefined);
+        }
     }
     if (subagents) {
         if (!overrides.sessionEffort && effortIdentity(payload.session_id) && Array.isArray(payload.tasks) && payload.tasks.length && sessionEffortEnabled(config)) {
