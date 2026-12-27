@@ -49,6 +49,8 @@ npm run candidate:build -- --commit "$SOURCE_COMMIT" --output "$CHECK_ROOT/candi
 
 构建先导出选定的 Git tree，核验文件清单及 blob 身份，再在两个独立目录中使用锁定依赖和空 npm 缓存分别构建。两个软件包压缩档必须逐字节一致。获取构建依赖需要联网。保留候选 tgz、源码归档、`build-manifest.json` 和 `SHA256SUMS` 的原始文件名，并放在同一目录。字段级发布资产 schema 见[发布指南](../RELEASING.zh-CN.md#release-asset-schemas)。将 `CANDIDATE_TGZ` 设为生成的候选软件包绝对路径。
 
+依赖仓库的连接中断时，[打包器](../../tools/build/pack.ts)可以在原定时限内从头下载，沿用锁定的网址，并按锁文件校验完整压缩档。证书验证失败、重定向、HTTP 错误或完整性不符都会中止打包。保留失败尝试的独立记录，重新构建时换用新输出目录。
+
 ```bash
 CANDIDATE_TGZ="/absolute/path/to/the/generated-candidate.tgz"
 npm run candidate:verify -- --artifact "$CANDIDATE_TGZ" --commit "$SOURCE_COMMIT"
