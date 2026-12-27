@@ -1,6 +1,6 @@
 import { join, resolve } from 'node:path';
 import { object, int, truth, string, type Data } from '@fbincon/statusline-core/runtime/values';
-import { validGitResult, parsePorcelain, numstat, GIT_CACHE_VERSION, GIT_CACHE_TTL_NS, GIT_CACHE_MAX_AGE_NS, GIT_CACHE_MAX_FILES } from '@fbincon/statusline-core/runtime/git';
+import { validGitResult, validDiffCounts, parsePorcelain, numstat, GIT_CACHE_VERSION, GIT_CACHE_TTL_NS, GIT_CACHE_MAX_AGE_NS, GIT_CACHE_MAX_FILES } from '@fbincon/statusline-core/runtime/git';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { sha256 } from '@fbincon/statusline-platform/hash';
@@ -121,7 +121,7 @@ export class GitCollector {
             const success = (value: unknown) => ({ value, reason: null, base_ref: selected, head, base });
             try {
                 const cached = this.io.isLink(target) ? null : readStored(this.io, target, true);
-                if (object(cached) && Object.keys(cached).sort().join(',') === 'added,files,removed' && Object.values(cached).every(value => int(value) !== null && int(value)! >= 0n))
+                if (validDiffCounts(cached))
                     return success(cached);
             }
             catch { /* Regenerate only this immutable commit-pair cache entry. */ }

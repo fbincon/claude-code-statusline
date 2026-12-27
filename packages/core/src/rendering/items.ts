@@ -67,7 +67,7 @@ export class RenderState {
     private timeValue: number | undefined;
     private branchValue: Data | undefined;
     private activeValue: Data | undefined;
-    private taskValue: TaskObservation | undefined;
+    private taskValue: TaskObservation | null | undefined;
     constructor(data: unknown, readonly config: DisplayDraft, readonly palette: Palette, readonly inner: string, readonly env: RenderEnvironment) {
         this.data = object(data) ? data : {};
         this.liveDir = liveDirectory(data);
@@ -89,18 +89,21 @@ export class RenderState {
     git(): RenderedItem | null { const result = this.gitData(), text = result ? git.segment(result, this.palette, this.env.language, this.env.compactStaged) : null; return text ? { text, group: 'repo' } : null; }
     hostname(): RenderedItem | null { const name = sanitizePayloadText(this.env.hostname()); return this.styled(name ? this.text('host', { value: name }) : null, this.palette.directory, 'location'); }
     promptTimer(): RenderedItem | null {
-        const totals = this.totals();
-        const observation = this.taskValue ??= this.env.taskSnapshot ?? (totals ? this.env.task(this.data, totals) : undefined);
+        if (this.taskValue === undefined)
+            this.taskValue = this.env.taskSnapshot ?? this.env.task(this.data);
+        const observation = this.taskValue;
         if (!observation) return null;
-        const text = renderTaskTimer(observation.state, observation.sample, (key, params) => this.text(key.replace(/^statusline\./u, ''), params), this.palette);
+        const text = renderTaskTimer(observation.state, observation.sample, (key, params) => this.text(key.replace(/^statusline\./u, ''), params),
+            this.palette, observation.displaySeconds);
         return text ? { text } : null;
     }
     activeTimer(): RenderedItem | null {
-        this.totals();
         const point = this.activeValue ??= this.env.activePoint(this.data);
+        if (point.pending === true)
+            return this.styled(this.text('active', { value: '…' }), this.palette.timer);
         if (point.value == null)
             return null;
-        return this.styled(this.text('active', { value: formatDuration(point.value) }), this.palette.timer);
+        return this.styled(this.text('active', { value: formatDuration(point.displaySeconds ?? point.value) }), this.palette.timer);
     }
     private rateLimit(field: string, label: string): RenderedItem | null {
         const window = metrics.liveRateWindow(this.data, field, this.now());

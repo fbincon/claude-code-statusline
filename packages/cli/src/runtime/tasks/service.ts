@@ -1,5 +1,5 @@
 import type { RuntimeContext } from '../context.js';
-import { runtimeIO, type RuntimeIO } from '../io.js';
+import { runtimeIO, transcriptAtCursor, type RuntimeIO } from '../io.js';
 import { int, truth, string, object, type Data } from '@fbincon/statusline-core/runtime/values';
 import { findTurn, lifecycleId } from '@fbincon/statusline-core/runtime/tasks/model';
 import { applyHook, blockConfigurationPrompt, needsSubmission, stopTarget, type Evidence } from '@fbincon/statusline-core/runtime/tasks/hooks';
@@ -7,11 +7,12 @@ import { confirmCompletion, reconcileTranscript, reconcileRegistry, withdrawProm
 import { supersededSubmission } from '@fbincon/statusline-core/runtime/tasks/identity';
 import { TaskStore } from './store.js';
 import { SubmissionIndex } from './submissions.js';
+export interface TaskServiceOptions { pruneHistory?: 'on-create' }
 export class TaskService {
     readonly store: TaskStore;
     readonly submissions: SubmissionIndex;
-    constructor(public readonly context: RuntimeContext, public readonly io: RuntimeIO = runtimeIO()) {
-        this.store = new TaskStore(context, io);
+    constructor(public readonly context: RuntimeContext, public readonly io: RuntimeIO = runtimeIO(), private readonly options: TaskServiceOptions = {}) {
+        this.store = new TaskStore(context, io, { pruneOnCreate: options.pruneHistory === 'on-create' });
         this.submissions = new SubmissionIndex(context, io);
     }
     handle(data: unknown): Data | null {
@@ -37,7 +38,7 @@ export class TaskService {
             }
             return applyHook(history, data, clocks, evidence);
         });
-        this.store.prune();
+        if (this.options.pruneHistory !== 'on-create') this.store.prune();
         return result;
     }
     transcript(sessionId: unknown, observations: unknown, unfinishedOnly = false, appended: readonly unknown[] = []): Data | null {
@@ -48,7 +49,7 @@ export class TaskService {
             const previous = reconcileTranscript(history, observations, unfinishedOnly);
             return appended.length ? reconcileTranscript(history, appended, false, preserve) ?? previous : previous;
         });
-        this.store.prune();
+        if (this.options.pruneHistory !== 'on-create') this.store.prune();
         return result;
     }
     confirm(sessionId: unknown, promptId: unknown, wall: bigint, source = 'native_turn_end', duration: unknown = null, status = 'completed'): Data | null {
@@ -57,12 +58,14 @@ export class TaskService {
     idle(sessionId: unknown, promptId: unknown, wallValue: unknown): Data | null {
         return this.registry(sessionId, promptId, wallValue, 'idle');
     }
-    registry(sessionId: unknown, promptId: unknown, wallValue: unknown, status: string): Data | null {
+    registry(sessionId: unknown, promptId: unknown, wallValue: unknown, status: string, cursor?: unknown): Data | null {
         const wall = int(wallValue, false);
         if (!truth(sessionId) || !truth(promptId) || wall === null)
             return null;
-        const result = this.store.mutate(string(sessionId), history => reconcileRegistry(history, string(promptId), wall, status));
-        this.store.prune();
+        // More activity can arrive while verifying the registry process or acquiring the task lock.
+        const current = cursor === undefined ? undefined : () => transcriptAtCursor(this.io, cursor);
+        const result = this.store.mutate(string(sessionId), history => reconcileRegistry(history, string(promptId), wall, status), current);
+        if (this.options.pruneHistory !== 'on-create') this.store.prune();
         return result;
     }
     blockConfiguration(sessionId: unknown, promptId: unknown, began: bigint): void {

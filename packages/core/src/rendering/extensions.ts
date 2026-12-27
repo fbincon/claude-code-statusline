@@ -31,7 +31,8 @@ export function externalPresentation(node: InstanceDraft, view: SourceView | und
     if (branchMismatch && typeof view.fields?.configured_branch === 'string')
         text = env.language.text('source.fixed_branch', { branch: view.fields.configured_branch });
     const state = branchMismatch ? 'branch_mismatch' : value.state === 'valid' ? value.freshness === 'current' ? null : value.freshness : value.state;
-    const marker = state ? '! [' + tr(state) + '] ' : '';
+    const pending = !view && env.sourcesDeferred && node.source?.binding;
+    const marker = pending ? '[' + tr('pending') + '] ' : state ? '! [' + tr(state) + '] ' : '';
     const unit = value.unit ? ' ' + (sanitizePayloadText(value.unit) ?? '') : '';
     // Status is part of the value: hiding labels or overriding an icon cannot conceal it.
     let icon = node.options.icon;

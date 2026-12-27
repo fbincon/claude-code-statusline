@@ -541,7 +541,7 @@ Ctrl+E 后选择“配置与示例说明”，查看草稿设置如何影响固�
 
 在**设置 → 外观**中可选择主会话标签的显示时机，并调整文字和颜色。默认在当前会话有活动子代理时显示，最后一个结束后在下次刷新时隐藏。[主会话标签](APPEARANCE.zh-CN.md#main-session-label)
 
-`refresh-interval event` 只随 Claude 事件刷新，运行中的计时器不会逐秒变化。使用 `claude-statusline config set refresh-interval 1` 恢复持续刷新。
+`refresh-interval event` 只随 Claude 事件刷新。使用 `claude-statusline config set refresh-interval 1` 可以请求每秒刷新。Claude Code 可能合并事件或取消尚未完成的命令，因此屏幕读数仍可能跳秒。[宿主刷新机制](https://code.claude.com/docs/en/statusline#when-the-status-line-updates)
 
 ### 配置文件
 
@@ -786,6 +786,8 @@ claude-statusline doctor
 
 ### Git 信息缺失或显示 `Git!`
 
+Windows 上设置每一秒或两秒刷新时，短时后台进程检查仓库期间可能先显示 `Git …` 和 `Diff —`，后续刷新再补齐读数。切换分支或修改文件后，Git 字段可能需要几秒才能反映变化。计时器在此期间可以继续走动。[主栏刷新机制](development/rendering.zh-CN.md#windows-main-refresh)
+
 Linux 或 macOS 上用 `command -v git` 检查 PATH，PowerShell 中用 `Get-Command git`。非 Git 目录会省略工作树状态项。`Git!` 表示未取得工作树状态，也可能是采集策略拒绝。从项目目录运行 `claude-statusline doctor` 查看过滤器策略。[Git 采集策略](DIAGNOSTICS.zh-CN.md#git-采集策略)
 
 停用渲染器的内置 Git 查询，需要关闭组合项、独立状态项和已提交分支比较。对于按类型配置的用户默认显示，执行以下命令。
@@ -798,7 +800,7 @@ claude-statusline config disable git git-branch git-changes git-ahead-behind bra
 
 ### Token 或计时器暂时不显示
 
-这些条目依赖 Claude Code 提供的 session ID、transcript 路径和生命周期事件。在第一次真实模型响应前、特殊本地命令期间或 transcript 尚未产生时，暂时省略是正常行为。
+恢复长会话时，Token 合计可能晚于主栏首帧出现。用量统计尚未完成时，计时器可以读取当前任务已经核实的记录。在取得任务证据之前或执行特殊本地命令期间，部分字段可能暂时省略。[任务总耗时与执行耗时](DISPLAY_ITEMS.zh-CN.md#timer-definitions)
 
 若计时器存在但运行中数字不连续变化，检查是否使用了事件刷新：
 
@@ -806,6 +808,10 @@ claude-statusline config disable git git-branch git-changes git-ahead-behind bra
 claude-statusline config show
 claude-statusline config set refresh-interval 1
 ```
+
+如果整栏持续空白，用 `claude --debug` 检查工作区信任状态及首次命令的退出状态。如果只在大仓库中更新变慢，先临时关闭上文的 Git 项，再在同一会话里对比启用和停用项目绑定来源的表现。若能接受更少的更新，可延长刷新间隔以减轻负载。
+
+在 Windows 上频繁刷新时，本地 Node 进程可以在两次回调之间保持运行，省去反复加载渲染器的开销。回调停止后，进程会自行退出。如需对比关闭复用时的表现，请在新开的 PowerShell 窗口里先执行 `$env:CLAUDE_STATUSLINE_RENDER_WORKER = '0'`，再启动 Claude Code。关闭该窗口即可丢弃这次临时设置。[Windows 刷新细节](development/rendering.zh-CN.md#windows-main-refresh)
 
 ### 输出在窄终端中换成多行
 

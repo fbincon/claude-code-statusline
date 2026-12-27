@@ -18,6 +18,7 @@ import { t as translate } from '@fbincon/statusline-core/i18n/messages';
 import { ConfigurationService } from '../src/config/service.js';
 import { ConfigurationProtocol } from '../src/ui/protocol.js';
 import { diagnosisAdapter } from '../src/diagnostics/service.js';
+import { gitDisplayLocation } from '../src/runtime/git-display-snapshot.js';
 import { diagnosticText } from '../src/diagnostics/command.js';
 import { hook } from '../src/runtime/hook.js';
 import { render } from '../src/rendering/main.js';
@@ -425,6 +426,28 @@ test('same-session Git cache is read-only, age-checked and never refreshed', asy
     assert.ok(output(adapter(payload)).includes('topic'));
     const stale = await diagnosisAdapter(f.service, { now: () => 3000 }); assert.equal(stale(payload).instances[0]!.evidence[0]!.status, 'stale');
     assert.deepEqual(allFiles(f.root), before);
+});
+test('read-only Git diagnosis recognizes the matching display snapshot, with age and input cutoffs', async t => {
+    const f = setup(t), { context } = runtimeSetup(t);
+    const query = { cwd: f.root, status: true, diff: false, base: null };
+    const target = gitDisplayLocation(context, query);
+    const status = { kind: 'ok', branch: 'background', upstream: null, upstream_gone: false,
+        ahead: 0, behind: 0, staged: 0, unstaged: 0, conflicts: 0, untracked: 0 };
+    const sample = { version: 1, key: target.key, sample: { checked: 1000, status, diff: null }, pending: null };
+    mkdirSync(join(context.cacheRoot, 'git_cache'));
+    writeFileSync(target.path, JSON.stringify(sample), { mode: 0o600 });
+    const payload = { draft: draft(['git-branch']), scope: 'main', width: 80, input: { session_id: 's', cwd: f.root } };
+    const now = await diagnosisAdapter(f.service, { runtime: context, now: () => 6000 });
+    const before = allFiles(context.cacheRoot);
+    assert.match(output(now(payload)), /background/u);
+    assert.doesNotMatch(output(now({ ...payload, include_local: false })), /background/u);
+    assert.doesNotMatch(output(now({ ...payload, input: { ...payload.input, cwd: context.cacheRoot } })), /background/u);
+    const future = now({ ...payload, observed_at: new Date(999).toISOString() });
+    assert.equal(future.instances[0]!.evidence[0]!.status, 'newer_than_input');
+    const expired = await diagnosisAdapter(f.service, { runtime: context, now: () => 9000 });
+    assert.equal(expired(payload).instances[0]!.evidence[0]!.status, 'stale');
+    assert.deepEqual(allFiles(context.cacheRoot), before);
+    assert.equal(existsSync(target.lock), false);
 });
 test('Git policy failures remain unavailable with a specific cached reason', async t => {
     const f = setup(t), folder = join(f.root, 'git_cache'); mkdirSync(folder);

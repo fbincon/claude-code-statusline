@@ -12,10 +12,12 @@ export function formatDuration(seconds: unknown, nearest = false): string | null
     const minutes = total % 3600n / 60n, remainder = String(total % 60n).padStart(2, '0');
     return total >= 3600n ? `${total / 3600n}h ${String(minutes).padStart(2, '0')}m ${remainder}s` : `${total / 60n}m ${remainder}s`;
 }
-export function renderTaskTimer(state: Data | null, sample: Sample, translate: Translate, palette = { timer: '\x1b[1;38;2;142;211;211m', reset: '\x1b[0m' }): string | null {
+export function renderTaskTimer(state: Data | null, sample: Sample, translate: Translate,
+    palette = { timer: '\x1b[1;38;2;142;211;211m', reset: '\x1b[0m' }, displaySeconds?: number): string | null {
     if (!state || ['ignored', 'withdrawn'].includes(String(state.status)))
         return null;
-    const elapsed = taskElapsed(state, sample), formatted = formatDuration(elapsed === null ? null : divideIntegers(elapsed, 1000000000n), state.status !== 'running');
+    const elapsed = taskElapsed(state, sample);
+    const formatted = formatDuration(elapsed === null ? null : displaySeconds ?? divideIntegers(elapsed, 1000000000n), state.status !== 'running');
     if (!formatted)
         return null;
     if (state.status === 'running') {

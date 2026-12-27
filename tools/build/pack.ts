@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { MANAGED_MODS, VERSION } from '@fbincon/statusline-cli/integration/model';
 import { bundledFiles } from '@fbincon/statusline-cli/integration/resources';
@@ -11,6 +12,7 @@ import { repoRoot, sourceHashes } from '../migration/ts-03/common.js';
 import { files, sha256, npmEntry, readTar, extractFiles } from './files.js';
 import { BUSINESS, EXTERNAL, NATIVE, TARGETS, identity, channel, type Channel, type Candidate } from './model.js';
 import { sanitizeDependencyManifest } from './dependencies.js';
+import { bundleRenderCommand, bundleRuntimeCommand, bundleWindowsClient } from './render-command.js';
 import { REPOSITORY_URL } from '@fbincon/statusline-core/release';
 import { NODE_RUNTIME_RANGE } from '@fbincon/statusline-core/node-runtime';
 import { PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
@@ -26,12 +28,34 @@ export function runtimeFile(name: string, path: string): boolean {
         'src/koffi/index.js', 'src/koffi/index.cjs', 'src/koffi/indirect.js', 'src/koffi/indirect.cjs', 'src/koffi/src/static.js', 'src/koffi/src/static.cjs'].includes(path);
     return false;
 }
+function interrupted(error: unknown): boolean {
+    // Node fetch wraps a transport error in TypeError.cause.
+    for (let depth = 0; depth < 4 && error instanceof Error; depth++, error = error.cause) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'ECONNRESET' || code === 'UND_ERR_SOCKET') return true;
+    }
+    return false;
+}
+
+/** Restart only a lost registry connection, under the original overall deadline. */
+export async function downloadDependency(name: string, url: string, request: typeof fetch = fetch): Promise<Buffer> {
+    const signal = AbortSignal.timeout(60000);
+    for (let attempt = 1; ; attempt++) {
+        try {
+            const response = await request(url, { signal, redirect: 'error' });
+            if (!response.ok) throw new Error('Locked dependency download failed: ' + name + ' HTTP ' + response.status);
+            return Buffer.from(await response.arrayBuffer());
+        } catch (error) {
+            if (attempt >= 3 || signal.aborted || !interrupted(error)) throw error;
+            await delay(250 * attempt, undefined, { signal });
+        }
+    }
+}
+
 export async function dependency(name: string, lock: any, destination: string, temporary: string) {
     const record = lock.packages['node_modules/' + name];
     if (!record || !/^https:\/\/registry\.npmjs\.org\//u.test(record.resolved) || !/^sha512-/u.test(record.integrity)) throw new Error('Missing locked registry dependency: ' + name);
-    const response = await fetch(record.resolved, { signal: AbortSignal.timeout(60000), redirect: 'error' });
-    if (!response.ok) throw new Error('Locked dependency download failed: ' + name + ' HTTP ' + response.status);
-    const raw = Buffer.from(await response.arrayBuffer());
+    const raw = await downloadDependency(name, record.resolved);
     if ('sha512-' + createHash('sha512').update(raw).digest('base64') !== record.integrity) throw new Error('Dependency integrity failure: ' + name);
     const archive = join(temporary, name.replaceAll('/', '-') + '.tgz'); fs.writeFileSync(archive, raw);
     const entries = readTar(archive), manifest = JSON.parse(entries.get('package.json')!.toString());
@@ -61,6 +85,10 @@ export async function packCandidate(destination: string, commit: string, kind: C
             fs.writeFileSync(join(target, 'package.json'), sanitizeDependencyManifest(fs.readFileSync(join(source, 'package.json'))));
             if (fs.existsSync(join(source, 'resources'))) fs.cpSync(join(source, 'resources'), join(target, 'resources'), { recursive: true });
         }
+        const commandRoot = join(stage, 'node_modules/@fbincon/statusline-cli/dist/src');
+        await bundleRenderCommand(repoRoot, join(commandRoot, 'rendering'));
+        await bundleWindowsClient(repoRoot, join(commandRoot, 'rendering'));
+        await bundleRuntimeCommand(repoRoot, join(commandRoot, 'runtime'));
         const languageInputs = readLanguageInputs(repoRoot);
         if (requiresLanguageEvidence(languageInputs)) {
             const language = analyze(languageInputs); assertReady(language.report);

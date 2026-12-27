@@ -19,11 +19,14 @@ export interface UsageObservation {
 export interface TaskObservation {
     state: Data | null;
     sample: Sample;
+    displaySeconds?: number;
 }
 /** The renderer calls only selected sources; providers own all platform effects. */
 export interface RenderEnvironment {
     links?: boolean;
     source?(node: InstanceDraft, input: unknown, agent?: string): SourceView;
+    /** A busy frame intentionally skipped verification of configured bindings. */
+    sourcesDeferred?: boolean;
     trace?: RenderTrace;
     /** Space visible inside the live host's gutters. Never reduces the underlying text layout. */
     mainIconColumns?: number;
@@ -40,7 +43,7 @@ export interface RenderEnvironment {
     git(cwd: string, session: unknown): Data;
     branchDiff(cwd: string | null, base: string | null): Data;
     usage(data: unknown): UsageObservation | null;
-    task(data: unknown, usage: UsageObservation): TaskObservation;
+    task(data: unknown): TaskObservation | null;
     activePoint(data: unknown): Data;
     /** Session activity is independent of the current prompt's live counter. */
     hasActiveSubagents(data: unknown): boolean | null;

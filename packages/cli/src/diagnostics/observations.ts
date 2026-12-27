@@ -20,6 +20,8 @@ import type { RuntimeContext } from '../runtime/context.js';
 import { activeSubagents, activeSubagentsFromState, activeSubagentsPath } from '../runtime/active-subagents.js';
 import { managesAgentRows } from '../integration/agent-row-session.js';
 import { readDataJson } from '../runtime/json-data.js';
+import { GIT_DISPLAY_MAX_AGE_MS, recent } from '@fbincon/statusline-core/runtime/render-refresh';
+import { gitDisplayLocation, readGitDisplay } from '../runtime/git-display-snapshot.js';
 import type { ExplanationFacts } from '@fbincon/statusline-core/rendering/explain';
 
 type Status = DiagnosticEvidence['status'];
@@ -195,17 +197,36 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
     }
     if (scope === 'main' && GIT.some(id => selected.has(id))) {
         const loaded = read(join(context.cacheRoot, 'git_cache', sha256(session ?? '') + '.json'));
-        let status = loaded.status, stamp: number | null = null;
+        const cwd = liveDirectory(input);
+        let status = loaded.status, stamp: number | null = null, cached: unknown;
         if (loaded.value) {
-            const cwd = liveDirectory(input); stamp = nsMs(loaded.value.checked_ns);
+            stamp = nsMs(loaded.value.checked_ns);
             if (int(loaded.value.version) !== BigInt(GIT_CACHE_VERSION) || !validGitResult(loaded.value.value)) status = 'invalid_field';
             else if (!cwd || loaded.value.cwd !== resolve(cwd)) status = 'association_unavailable';
             else if (newer(stamp)) status = 'newer_than_input';
             else if (stamp === null || at - stamp < 0 || at - stamp > Number(GIT_CACHE_TTL_NS / 1000000n)) status = 'stale';
-            else { const value = loaded.value.value as Data; status = value.kind === 'error' ? 'source_unavailable' : 'observed'; env.git = () => value; }
+            else cached = loaded.value.value;
+        }
+        // The current working-directory observation is shared by sessions.
+        // Never run a Git query or create a refresh reservation in diagnosis.
+        if (includeLocal && session && cwd) {
+            const diff = selected.has('branch-diff');
+            const query = { cwd: resolve(cwd), status: true, diff, base: diff ? draft.display.metrics.branch_diff_base_ref : null };
+            const sample = readGitDisplay(gitDisplayLocation(context, query), query,
+                files === diagnosticFiles ? undefined : path => files.read(path))?.sample;
+            if (sample?.status && (!cached || stamp === null || sample.checked > stamp && sample.checked <= at)) {
+                stamp = sample.checked;
+                if (newer(stamp)) status = 'newer_than_input';
+                else if (!recent(stamp, at, GIT_DISPLAY_MAX_AGE_MS)) status = 'stale';
+                else cached = sample.status;
+            }
+        }
+        if (object(cached)) {
+            const value = cached;
+            status = value.kind === 'error' ? 'source_unavailable' : 'observed';
+            env.git = () => value;
         }
         put(GIT, report('git_cache', 'repository', status, stamp, status === 'observed'));
-        const cached = loaded.value?.value;
         if (status === 'source_unavailable' && object(cached) && ['filter_blocked', 'policy_unavailable'].includes(String(cached.reason)))
             for (const id of GIT) result.get(id)![0]!.fields.push({ path: 'git_policy.' + cached.reason, status: 'not_observed' });
     }

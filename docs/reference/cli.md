@@ -925,6 +925,8 @@ claude-statusline config set refresh-interval event
 
 With `event`, an active `task-timer` does not advance visibly every second; it updates only on the next status event.
 
+The interval schedules calls. Claude Code decides when each result becomes visible. A Windows main line with a one- or two-second interval can show pending Git fields and defer large transcript reads until a later frame. Event-only, slower and standalone invocations collect those inputs synchronously. [Windows main-line refresh](../development/rendering.md#windows-main-refresh)
+
 ### Conditional visibility and appearance
 
 Use `config set theme classic|dark|light|terminal|ocean|ember|slate|blossom`, `config set separator-style classic|compact|powerline`, and `config set powerline-glyph ascii|powerline`. Scoped `config item` options include `foreground`, `background`, `visibility` and `visibility-threshold`. See [syntax, supported items and recovery](../APPEARANCE.md).
@@ -1432,6 +1434,7 @@ The following runtime-location overrides are also supported:
 
 - `CLAUDE_STATUSLINE_RUNTIME_DIR`: overrides the runtime directory for token and Git caches and per-turn state.
 - `CLAUDE_STATUSLINE_SESSIONS_DIR`: overrides the Claude Code session registry directory.
+- Set `CLAUDE_STATUSLINE_RENDER_WORKER=0` to turn off [Windows renderer reuse](../development/rendering.md#windows-main-refresh) for a process and its children. The refresh interval and the separate Git and transcript workers are unchanged.
 
 These last two variables are usually unnecessary. Changing them may temporarily hide existing session state, without changing display configuration itself.
 

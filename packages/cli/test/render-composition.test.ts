@@ -135,9 +135,8 @@ test('tests.rendering.test_components.ComponentTests.test_text_only_and_empty_sp
 });
 test('tests.rendering.test_components.ComponentTests.test_repeated_timers_collect_one_raw_task_snapshot', () => {
     const copy = change(config(['task-timer']), 'main', { action: 'copy', id: 'task-timer' }), cfg = options(copy.config, 'main', { [copy.selected!]: { label: 'Again' } });
-    let totals = 0, tasks = 0;
-    const row = rendered({ session_id: 's', prompt_id: 'p' }, cfg, { usage: () => { totals++; return { hit: '0', miss: '0', out: '0', last_prompt: null, entry: {}, counts: null }; }, task: () => { tasks++; return { state: { status: 'completed', duration_ns: 1000000000n }, sample: { wall_ns: 100n, boot_ns: null, boot_id: null } }; } });
-    assert.equal(totals, 1);
+    let tasks = 0;
+    const row = rendered({ session_id: 's', prompt_id: 'p' }, cfg, { usage: () => assert.fail('Timer invoked the usage provider'), task: () => { tasks++; return { state: { status: 'completed', duration_ns: 1000000000n }, sample: { wall_ns: 100n, boot_ns: null, boot_id: null } }; } });
     assert.equal(tasks, 1);
     assert.equal(row.match(/0m 01s/gu)?.length, 2);
     assert.ok(row.includes('Again'));

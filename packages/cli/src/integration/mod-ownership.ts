@@ -2,12 +2,13 @@ import * as fs from 'node:fs';
 import { join, relative, isAbsolute, dirname, resolve } from 'node:path';
 import { isLinkOrReparse } from '@fbincon/statusline-platform/files';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
+import { sha256 } from '@fbincon/statusline-platform/hash';
 import { decode } from '@fbincon/statusline-core/json';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { isSchema } from '@fbincon/statusline-core/config/display';
 import { decodeUtf8, type Storage } from '../config/storage.js';
 import { AGENT_ROWS, OWNER, OWNER_FILE, type ModSpec } from './model.js';
-import { digest, type Inventory } from './resources.js';
+import type { Inventory } from './resources.js';
 import { safeTarget } from './transaction.js';
 import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 export interface Snapshot {
@@ -60,7 +61,7 @@ export function owner(directory: string, spec: ModSpec, io: Storage, allowMissin
         const content = io.read(ownedPath(root, name));
         if (content === null && allowMissing)
             continue;
-        if (content === null || digest(content) !== hash)
+        if (content === null || sha256(content) !== hash)
             throw new Error('Owned Mod resource changed or missing: ' + name);
     }
     return { ...value, schema_version: 1, protocol_version: Number(String(value.protocol_version)) } as unknown as Marker;
@@ -99,7 +100,7 @@ export function cacheOwned(directory: string, spec: ModSpec, row: Record<string,
             if (!name.startsWith(prefix))
                 return true;
             const raw = io.read(ownedPath(path, name.slice(prefix.length)));
-            return raw !== null && digest(raw) === hash;
+            return raw !== null && sha256(raw) === hash;
         }))
             return snapshot;
     }

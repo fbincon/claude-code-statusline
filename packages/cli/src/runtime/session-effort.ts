@@ -90,7 +90,9 @@ export function publishSessionEffort(context: RuntimeContext, input: unknown, ob
                 effort_level: model ? effort : null, observed_at_ms: observedAt };
             const observations = [next, ...records.filter(row => !sameSession(row))]
                 .sort((a, b) => b.observed_at_ms - a.observed_at_ms).slice(0, MAX_SESSIONS);
-            atomicWrite(target.data, JSON.stringify({ version: 1, observations }) + '\n');
+            // Preserve the ordering watermark even for identical observations.
+            // A sharing violation is retried by a later frame, never by sleeping here.
+            atomicWrite(target.data, JSON.stringify({ version: 1, observations }) + '\n', undefined, false);
         } finally { release(); }
     } catch { /* Contention and unavailable private state must never delay or alter the main row. */ }
 }
