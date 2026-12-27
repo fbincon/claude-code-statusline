@@ -91,7 +91,7 @@ Use the step name, phase report and original exception to classify a failure. An
 
 Select a branch and `validation` in [CI diagnostics](../../.github/workflows/ci-diagnostics.yml). The full suite covers additional runner images, Node versions, historical recovery, native capacity and additional official hosts. For installation, recovery or native integration work, run the relevant diagnostic to resolve uncertainty. The platform, language and artifact transfer probes keep their own reports. Use [render-performance](testing.md#render-performance) to compare installed callbacks with a fixed baseline on each native runner.
 
-If Windows serial tests stop reporting progress, `windows-source-probe` runs the command deadline, renderer, Git collector and pipe tests under [per-file supervision](../../tools/acceptance/scoped-test-files.ts) before the normal runtime suite. The uploaded phase log distinguishes a passing assertion from a completed test process. The full suite keeps its own deadlines and coverage.
+If Windows serial tests stop reporting progress, `windows-source-probe` runs the command startup, deadline, renderer, Git collector and pipe tests under [per-file supervision](../../tools/acceptance/scoped-test-files.ts) before the normal runtime suite. The uploaded phase log distinguishes a passing assertion from a completed test process. The full suite keeps its own deadlines and coverage.
 
 Use `npm run ci:watch -- --run RUN_ID --head FULL_SHA --watch --report dist/validation/ci/RUN_ID.json` to record timings and original job identities. Its report distinguishes queue time, physical work and retained jobs across retries. Diagnose the failed phase and retry the original run.
 

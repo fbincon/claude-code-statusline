@@ -91,7 +91,7 @@ GitHub 于 2026-11-02 退役 macOS 14 runner。Runner 迁移将原来在该镜�
 
 在 Actions 的 [CI diagnostics](../../.github/workflows/ci-diagnostics.yml) 选择分支及 `validation`。完整档覆盖额外系统镜像、Node、历史恢复、原生容量和额外宿主。涉及安装、恢复、原生集成或对应不确定性时，可以单独运行相关任务。平台、语言和制品传输探针保留各自诊断回执。使用 [render-performance](testing.zh-CN.md#render-performance) 在各原生运行器上对照固定基线测量安装后的回调。
 
-Windows 串行测试长时间没有新输出时，可运行 `windows-source-probe`。它在常规运行时套件前对命令超时、渲染器、Git 采集线程和管道测试进行[逐文件监督](../../tools/acceptance/scoped-test-files.ts)。上传的阶段日志能区分断言通过与测试进程完成退出。完整套件保留原有时限和覆盖范围。
+Windows 串行测试长时间没有新输出时，可运行 `windows-source-probe`。它在常规运行时套件前对命令启动、超时、渲染器、Git 采集线程和管道测试进行[逐文件监督](../../tools/acceptance/scoped-test-files.ts)。上传的阶段日志能区分断言通过与测试进程完成退出。完整套件保留原有时限和覆盖范围。
 
 用 `npm run ci:watch -- --run RUN_ID --head FULL_SHA --watch --report dist/validation/ci/RUN_ID.json` 记录原始作业和时长。汇总区分队列、实际执行和重试保留的作业。分平台记录失败阶段，使用原运行重试。
 

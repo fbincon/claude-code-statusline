@@ -16,9 +16,12 @@ evidence is in the [delivery record](history/deliveries/extensions.md#extension-
   editor form filter consumes those descriptors, as do CLI field validation and
   configuration explanation. Old unrelated formatting overrides remain readable.
 - Platform adapters bound file reads and subprocess output. POSIX process groups
-  and a Windows kill-on-close Job Object terminate descendants; Windows creates
-  the tool suspended and assigns it before resuming. The static supervisor never
-  interpolates arguments into Shell source.
+  and Windows kill-on-close Job Objects terminate descendants. The [Windows supervisor](../../packages/platform/src/windows-source-exec.ts)
+  [assigns the job at process creation](https://devblogs.microsoft.com/oldnewthing/20230209-00/?p=107812),
+  restricts [handle inheritance](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute)
+  to the three standard streams and verifies membership before resuming the tool.
+  A timeout during startup can therefore close the job even with the tool still suspended.
+  The supervisor never interpolates arguments into shell code.
   POSIX uses an `execve` handoff so an unrecognized executable cannot trigger
   the implicit `/bin/sh` fallback of `execvp`, even on older Node runtimes
   ([exec family contract](https://man7.org/linux/man-pages/man3/exec.3.html)).

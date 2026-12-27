@@ -914,6 +914,7 @@ jobs:
           import { join } from 'node:path';
           import { runScopedTestFiles } from './dist/typescript/tools/checks/impact-runner.js';
           await runScopedTestFiles([
+            'packages/platform/dist/test/windows-source-target.test.js',
             'packages/cli/dist/test/source-process-timeouts.test.js',
             'packages/cli/dist/test/windows-main.test.js',
             'packages/platform/dist/test/windows-render-collector.test.js',
