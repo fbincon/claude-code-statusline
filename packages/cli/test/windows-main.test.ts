@@ -144,8 +144,14 @@ test('a bound Windows renderer collects Git beside the listener and drains both 
         const { root } = setup(t), cfg = join(root, 'settings'), cwd = join(root, 'Git 中文 & workspace');
         const runtime = join(root, 'separate runtime');
         for (const path of [cfg, cwd, runtime]) fs.mkdirSync(path);
+        // A caller's GIT_DIR or index must never redirect the fixture commit.
+        const inherited = windowsCommandEnvironment(process.env);
+        for (const name of Object.keys(inherited)) if (name.startsWith('GIT_')) delete inherited[name];
+        const env = { ...inherited, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(root, 'empty-global'),
+            GIT_TERMINAL_PROMPT: '0', CLAUDECODE: '1', CLAUDE_CONFIG_DIR: cfg, CLAUDE_STATUSLINE_RUNTIME_DIR: runtime,
+            CLAUDE_STATUSLINE_RENDER_WORKER: '1', COLUMNS: '160' };
         const git = (...args: string[]) => {
-            const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true, timeout: 10000 });
+            const r = spawnSync('git', ['-C', cwd, ...args], { env, encoding: 'utf8', windowsHide: true, timeout: 10000 });
             assert.ifError(r.error);
             assert.equal(r.status, 0, r.stderr);
         };
@@ -155,9 +161,6 @@ test('a bound Windows renderer collects Git beside the listener and drains both 
         const settings = { statusLine: { type: 'command', command: 'fixture', refreshInterval: 1 } };
         fs.writeFileSync(join(cfg, 'settings.json'), JSON.stringify(settings));
         fs.writeFileSync(join(cfg, CONFIG_FILENAME), JSON.stringify(config(['model', 'git'])));
-        const env = { ...windowsCommandEnvironment(process.env),
-            CLAUDECODE: '1', CLAUDE_CONFIG_DIR: cfg, CLAUDE_STATUSLINE_RUNTIME_DIR: runtime,
-            CLAUDE_STATUSLINE_RENDER_WORKER: '1', COLUMNS: '160' };
         const input = Buffer.from(JSON.stringify({ ...JSON.parse(body(randomUUID()).toString()), cwd }));
         const binding = renderBinding(input, env, cwd)!, { key } = binding;
         const query = { cwd, status: true, diff: false, base: null };
