@@ -53,6 +53,14 @@ test('a periodic frame reads the committed token and task view without opening t
     assert.equal(readUsageDisplay(f.context, renderRuntimeIO(), data, true), null);
     assert.match(await frame(), /miss 11/u);
     assert.equal(snapshots.mock.callCount(), first + 1);
+    const afterAppend = fs.readFileSync(view);
+    assert.notDeepEqual(afterAppend, displayBytes);
+    const otherSession = lock(usage.path() + '.lock');
+    try {
+        assert.match(await frame(), /miss 11/u, 'a committed append survives contention on the very next callback');
+        assert.equal(snapshots.mock.callCount(), first + 1);
+        assert.deepEqual(fs.readFileSync(view), afterAppend);
+    } finally { otherSession(); }
     assert.match(await frame(false), /miss 11/u);
     assert.equal(snapshots.mock.callCount(), first + 2);
 });

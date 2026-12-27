@@ -295,7 +295,7 @@ export class UsageCollector {
         const { changed, lifecycle } = this.collectFile(entry, path, { session, lifecycleOnly: true, watch });
         const saved = !(changed || dropped && own(state.sessions, session)) || this.save(state, session, entry, false);
         const evidence = lifecycle && transcriptAtCursor(this.io, entry.turn_file) ? entry : null;
-        if (saved) watch?.publish(this.context, session, path, false, { lifecycle: evidence, usage: null }, Boolean(this.options.defer && changed));
+        if (saved) watch?.publish(this.context, session, path, false, { lifecycle: evidence, usage: null });
         return evidence;
     }
     /** A single worker resumes from the last durable transaction. It cannot
@@ -395,7 +395,7 @@ export class UsageCollector {
         const displayed = usage.displayTotals(entry, visible);
         const result: UsageResult | null = entry.usage_incomplete === true ? null : [humanizeTokens(displayed.hit),
             humanizeTokens(displayed.miss), humanizeTokens(displayed.out), entry.last_pt ?? null, { ...entry, _raw_token_counts: displayed }];
-        if (saved) watch?.publish(this.context, session, path, true, { lifecycle: evidence, usage: result }, Boolean(this.options.defer && changed));
+        if (saved) watch?.publish(this.context, session, path, true, { lifecycle: evidence, usage: result });
         return result;
     }
 }

@@ -72,14 +72,14 @@ export class UsageDisplayWatch {
             this.files.has(path) && this.files.get(path) !== value) this.invalidate();
         else this.files.set(path, value);
     }
-    publish(context: RuntimeContext, session: string, path: string, accounting: boolean, sample: DisplaySample, changing = false): void {
+    publish(context: RuntimeContext, session: string, path: string, accounting: boolean, sample: DisplaySample): void {
         if (!this.complete || !this.files.get(path) || !safeIdentity(session)) return;
         try {
             const target = usageDisplayPath(context, session);
             safeTarget(context.cacheRoot, target);
-            // A burst of synchronous incremental frames needs one seed or
-            // one view when the burst ends. Background replays publish anew.
-            if (changing && fileStamp(this.io, target) !== null) return;
+            // Publish the committed prefix before releasing the shared lock.
+            // The next frame may race another session and cannot be relied
+            // upon to seed the new view. Unchanged frames bypass this path.
             const totals = sample.usage?.[4];
             const usage = totals && { token_observed: totals.token_observed, _raw_token_counts: totals._raw_token_counts,
                 last_pt: totals.last_pt ?? null };
