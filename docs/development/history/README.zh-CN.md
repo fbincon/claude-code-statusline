@@ -47,7 +47,7 @@
 | 设置与配置 | [首次设置／完整方案](deliveries/setup-appearance.zh-CN.md) · [配置体验](deliveries/configuration-experience.zh-CN.md) · [方案／项目／任务](deliveries/profiles-projects-tasks.zh-CN.md) · [真实输入诊断](deliveries/real-input-diagnostics.zh-CN.md) · [原生标题与恢复控件](deliveries/native-header-recovery-controls.zh-CN.md) |
 | 早期里程碑及修复 | [M4–M7](deliveries/m4-m7-delivery.zh-CN.md) · [M8–M9](deliveries/m8-m9-delivery.zh-CN.md) · [M10–M12](deliveries/m10-m12-delivery.zh-CN.md) · [正确性维护](deliveries/correctness-maintenance.zh-CN.md) |
 | 迁移后审查 | [问题盘点](migration/post-migration-review.zh-CN.md) · [修复](migration/post-migration-fixes.zh-CN.md) · [外部 TUI 一致性](migration/external-tui-parity.zh-CN.md) · [外部 TUI 回归](migration/external-tui-regressions.zh-CN.md) |
-| 性能 | [Windows 任务执行期间的状态栏刷新](deliveries/windows-main-refresh.zh-CN.md) · [按版本查找报告](#performance-reports) |
+| 性能 | [Windows 渲染进程复用](deliveries/windows-renderer-reuse.zh-CN.md) · [Windows 任务执行期间的状态栏刷新](deliveries/windows-main-refresh.zh-CN.md) · [按版本查找报告](#performance-reports) |
 | 展示交付 | [SHOWCASE-01](deliveries/showcase.zh-CN.md#delivery) |
 
 <a id="documentation-maintenance-records"></a>
