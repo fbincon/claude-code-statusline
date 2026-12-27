@@ -1,4 +1,5 @@
 import { GitInvocation } from '@fbincon/statusline-platform/git';
+import { outsideGitWorktree } from '@fbincon/statusline-platform/git-project';
 import { CommandTimeout, monotonicMilliseconds } from '@fbincon/statusline-platform/command';
 import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -37,8 +38,8 @@ function unbornHead(invocation: GitInvocation): boolean {
     return refs.code === 0 && !refs.stdout.length && !refs.stderr.length;
 }
 
-/** A bounded probe can fall back to the working directory when Git confirms
- * there is no repository or that its symbolic HEAD has no branch ref yet. */
+/** A bounded probe can use an ordinary non-repository directory or a
+ * worktree whose symbolic HEAD has no branch ref yet. */
 export function sourceCheckout(project: string | null, timeoutMs?: number): Checkout {
     if (!project) return { project, head: null };
     try {
@@ -68,6 +69,9 @@ export function sourceCheckout(project: string | null, timeoutMs?: number): Chec
         if (timeoutMs !== undefined)
             throw new Error('Git checkout could not be verified');
     } catch (error) {
+        const failure = error as NodeJS.ErrnoException;
+        if (failure.code === 'ENOENT' && failure.path === 'git' && outsideGitWorktree(project))
+            return { project, head: null };
         if (timeoutMs !== undefined) throw error;
     }
     return { project, head: null };

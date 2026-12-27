@@ -17,6 +17,27 @@ type FileKind = 'file' | 'directory' | 'parent';
 interface WatchedPath { path: string; kind: FileKind; optional: boolean; stamp: string }
 export interface ProjectEvidence { oid: string; watched: WatchedPath[] }
 
+/** A Node-only installation can still use an ordinary directory as the
+ * reviewed project. Git markers (including worktree files and bare layouts),
+ * discovery overrides or unreadable parents require an actual Git probe. */
+export function outsideGitWorktree(cwd: string, env = process.env): boolean {
+    if (!isAbsolute(cwd) || Object.keys(env).some(key =>
+        /^GIT_(?:DIR|COMMON_DIR|WORK_TREE|OBJECT_DIRECTORY|INDEX_FILE|CONFIG_PARAMETERS|CONFIG)$/iu.test(key))) return false;
+    try {
+        const exists = (path: string) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+        let path = realpathSync.native(cwd);
+        if (path !== cwd || !lstatSync(path).isDirectory()) return false;
+        for (let depth = 0; depth < 64; depth++) {
+            if (exists(join(path, '.git')) || exists(join(path, 'HEAD')) &&
+                (exists(join(path, 'objects')) || exists(join(path, 'refs')) || exists(join(path, 'commondir')))) return false;
+            const parent = dirname(path);
+            if (parent === path) return true;
+            path = parent;
+        }
+    } catch { /* An unknown checkout must not supply project identity. */ }
+    return false;
+}
+
 /** An ordinary checkout replaces .git/HEAD when the branch changes.
  * Use that signal only to bring a display refresh forward. Neither the
  * contents nor the identity of a branch can be inferred from it. */

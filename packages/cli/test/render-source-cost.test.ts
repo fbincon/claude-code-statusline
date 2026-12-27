@@ -17,7 +17,7 @@ import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { renderEnvironment } from '../src/rendering/environment.js';
 import { runtimeContext } from '../src/runtime/context.js';
 import { displayGit, refreshGit } from '../src/runtime/git-display.js';
-import { contextFor } from '../src/sources/context.js';
+import { contextFor, SourceCheckouts } from '../src/sources/context.js';
 import { SourceObservations } from '../src/sources/observations.js';
 import { renderSources } from '../src/sources/rendering.js';
 import { RenderSourceCache } from '../src/sources/render-project-cache.js';
@@ -346,6 +346,27 @@ test('a verified Git display snapshot cannot authorize a project-only command ob
         cache.delivered();
     }
     assert.equal(probe.mock.callCount(), 2);
+});
+
+test('a missing Git executable permits only a confirmed ordinary project directory', t => {
+    const root = sourceCacheFixture(t), project = join(root, 'ordinary');
+    mkdirSync(project);
+    const lookup = () => new SourceCheckouts(180).checkout(project);
+    const probe = t.mock.method(GitInvocation.prototype, 'command', () => {
+        throw Object.assign(new Error('Git absent'), { code: 'ENOENT', path: 'git' });
+    });
+    assert.deepEqual(lookup(), { value: { project, head: null } });
+    probe.mock.mockImplementation(() => { throw Object.assign(new Error('unrelated missing file'), { code: 'ENOENT' }); });
+    assert.deepEqual(lookup(), { reason: 'read_error' });
+    probe.mock.mockImplementation(() => { throw Object.assign(new Error('Git absent'), { code: 'ENOENT', path: 'git' }); });
+    writeFileSync(join(root, '.git'), 'gitdir: ../other');
+    assert.deepEqual(lookup(), { reason: 'read_error' }, 'a linked ancestor may own this directory');
+    renameSync(join(root, '.git'), join(root, 'marker'));
+    mkdirSync(join(project, '.git'));
+    assert.deepEqual(lookup(), { reason: 'read_error' }, 'a project checkout still requires Git');
+    renameSync(join(project, '.git'), join(project, 'objects'));
+    writeFileSync(join(project, 'HEAD'), 'ref: refs/heads/main');
+    assert.deepEqual(lookup(), { reason: 'read_error' }, 'a bare repository is not an ordinary directory');
 });
 
 test('an expired checkout never uses the unverified directory as a project scope', t => {
