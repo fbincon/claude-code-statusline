@@ -93,7 +93,8 @@ export class RenderState {
             this.taskValue = this.env.taskSnapshot ?? this.env.task(this.data);
         const observation = this.taskValue;
         if (!observation) return null;
-        const text = renderTaskTimer(observation.state, observation.sample, (key, params) => this.text(key.replace(/^statusline\./u, ''), params), this.palette);
+        const text = renderTaskTimer(observation.state, observation.sample, (key, params) => this.text(key.replace(/^statusline\./u, ''), params),
+            this.palette, observation.displaySeconds);
         return text ? { text } : null;
     }
     activeTimer(): RenderedItem | null {
@@ -102,7 +103,7 @@ export class RenderState {
             return this.styled(this.text('active', { value: '…' }), this.palette.timer);
         if (point.value == null)
             return null;
-        return this.styled(this.text('active', { value: formatDuration(point.value) }), this.palette.timer);
+        return this.styled(this.text('active', { value: formatDuration(point.displaySeconds ?? point.value) }), this.palette.timer);
     }
     private rateLimit(field: string, label: string): RenderedItem | null {
         const window = metrics.liveRateWindow(this.data, field, this.now());

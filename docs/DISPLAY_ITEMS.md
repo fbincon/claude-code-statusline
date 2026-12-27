@@ -357,6 +357,8 @@ Reliable failures and user interruptions freeze the accepted terminal value; dup
 
 Execution time is omitted when task or wait observations are incomplete, wait boundaries are unknown, the state is stale or the clock is untrusted. During [frequent Windows refreshes](development/rendering.md#windows-main-refresh), `Active …` can briefly hold the item's place when the transcript confirms a stop just before the native execution clock settles. It supplies no estimated duration. See the [timing contract](development/timer.md) and the [official session and API fields](https://code.claude.com/docs/en/statusline).
 
+At a one-second interval on Windows, a small variation in callback timing can turn a steady tick into a jump followed by a repeated value. The renderer can show the intervening second when a frame arrives just past the boundary. Longer gaps still show the actual elapsed time on the next update. This affects only the running display.
+
 Background-agent reports can have different host prompt IDs; explicit ownership retains the original human task. Local shortcuts such as `/statusline-config show` do not start a new timed task. Hiding `tokens` still permits task timing.
 
 ## Session cost rate

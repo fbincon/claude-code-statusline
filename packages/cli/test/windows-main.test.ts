@@ -1,0 +1,119 @@
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { homedir } from 'node:os';
+import test from 'node:test';
+import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
+import { RENDER_IDLE_MS } from '@fbincon/statusline-core/runtime/render-refresh';
+import { PIPE_LIMIT, requestRender } from '@fbincon/statusline-platform/windows-render-pipe';
+import { renderTemporaryRoot } from '@fbincon/statusline-platform/windows-render-slot';
+import { renderBinding } from '../src/rendering/windows-main.js';
+import { configDirectory } from '../src/rendering/config-directory.js';
+import { assert, fs, join, setup } from './runtime-support.js';
+import { config } from './render-support.js';
+
+const entry = fileURLToPath(new URL('../src/entry.js', import.meta.url));
+const windows = process.platform === 'win32' && process.arch === 'x64';
+const body = (session: string, model = 'test') =>
+    Buffer.from(JSON.stringify({ session_id: session, version: '2.1.358', model: { id: model } }));
+
+test('worker lookup and one-shot rendering share home and empty-directory expansion', () => {
+    assert.equal(configDirectory('~/.claude'), join(homedir(), '.claude'));
+    assert.equal(configDirectory('~\\.claude'), join(homedir(), '.claude'));
+    assert.equal(configDirectory(''), process.cwd());
+});
+
+test('render requests bind one installation, project, session, settings revision, terminal and environment', t => {
+    const { root } = setup(t), settings = join(root, 'settings.json');
+    const env = { CLAUDECODE: '1', CLAUDE_CONFIG_DIR: root, COLUMNS: '160', GIT_DIR: 'first' };
+    const packet = body('session');
+    const bind = (data = packet, input = env, cwd = root) => renderBinding(data, input, cwd);
+    assert.equal(bind(), null);
+    fs.writeFileSync(settings, '{}');
+    const first = bind()!;
+    assert.match(first.key, /^[0-9a-f]{64}$/u);
+    assert.deepEqual(bind(body('session', 'new model')), first);
+    assert.notEqual(bind(body('other'))!.key, first.key);
+    assert.notEqual(bind(packet, env, join(root, 'other'))!.key, first.key);
+    assert.notEqual(bind(packet, { ...env, COLUMNS: '60' })!.key, first.key);
+    assert.notDeepEqual(bind(packet, { ...env, GIT_DIR: 'second' })!.environment, first.environment);
+    assert.equal(bind(packet, { ...env, CLAUDECODE: '' }), null);
+    for (const invalid of [Buffer.alloc(0), Buffer.alloc(PIPE_LIMIT), Buffer.from('{'), Buffer.from('{}'), body(''), body('x'.repeat(257))])
+        assert.equal(bind(invalid), null);
+    fs.writeFileSync(settings, '{"statusLine":null}');
+    assert.notEqual(bind()!.key, first.key);
+});
+
+test('an installed-style Windows process warms one renderer and rereads the display and payload on each frame',
+    { skip: !windows, timeout: 45_000 }, async t => {
+        const { root } = setup(t), cfg = join(root, '临时 & settings'), temp = join(root, 'temp');
+        fs.mkdirSync(cfg);
+        fs.mkdirSync(temp);
+        const display = join(cfg, CONFIG_FILENAME), settings = join(cfg, 'settings.json');
+        const env = { ...process.env, CLAUDECODE: '1', CLAUDE_CONFIG_DIR: cfg, CLAUDE_STATUSLINE_RENDER_WORKER: '1',
+            CLAUDE_STATUSLINE_RUNTIME_DIR: join(root, 'runtime'), TMPDIR: temp, TMP: temp, TEMP: temp, COLUMNS: '120' };
+        const statusLine = { type: 'command', command: JSON.stringify(process.execPath) + ' ' + JSON.stringify(entry) + ' render' };
+        fs.writeFileSync(display, JSON.stringify(config(['model'])));
+        fs.writeFileSync(settings, JSON.stringify({ statusLine }));
+        const session = randomUUID(), input = body(session, '最初');
+        const run = (data: Buffer, options = env) => {
+            const result = spawnSync(process.execPath, [entry, 'render'], {
+                env: options, input: data, encoding: 'utf8', windowsHide: true, timeout: 10_000,
+            });
+            assert.ifError(result.error);
+            assert.equal(result.status, 0, result.stderr);
+            assert.equal(result.stderr, '');
+            return result.stdout;
+        };
+        const binding = () => renderBinding(input, env)!;
+        const request = (data: Buffer, target = binding()) =>
+            requestRender(target.key, Buffer.concat([target.environment, data]), 1000);
+        assert.equal(run(Buffer.from('{')), '');
+        assert.match(run(input), /最初/u);
+        await delay(500);
+        assert.equal(request(input).state, 'missing');
+        fs.writeFileSync(settings, JSON.stringify({ statusLine: { ...statusLine, refreshInterval: 1 } }));
+        assert.match(run(input, { ...env, CLAUDE_STATUSLINE_RENDER_WORKER: '0' }), /最初/u);
+        await delay(500);
+        assert.equal(request(input).state, 'missing');
+
+        const original = fs.readFileSync(settings), current = binding();
+        const independent = () => fs.readdirSync(renderTemporaryRoot()).filter(name => name.startsWith('claude-statusline-render-' + current.key + '-'));
+        const until = async (predicate: () => boolean, timeout: number) => {
+            const deadline = performance.now() + timeout;
+            while (performance.now() < deadline) {
+                if (predicate()) return true;
+                await delay(80);
+            }
+            return false;
+        };
+        const warm = async (model: string, expected: RegExp) => {
+            assert(await until(() => {
+                const reply = request(body(session, model), current);
+                if (reply.state !== 'ok') return false;
+                assert.equal(reply.output[0], 1);
+                assert.match(reply.output.toString('utf8', 1), expected);
+                return true;
+            }, 10_000), 'No warm response from the installed renderer');
+        };
+        try {
+            assert.match(run(input), /最初/u);
+            await warm('第二帧', /第二帧/u);
+            assert.equal(independent().length, 1);
+            assert.match(run(body(session, 'next')), /next/u);
+            fs.writeFileSync(display, JSON.stringify(config(['hostname'])));
+            await warm('ignored-model', /\S/u);
+            assert.doesNotMatch(run(input), /最初/u);
+            await delay(100);
+            assert.equal(request(body('wrong-session'), current).state, 'unavailable');
+            await delay(100);
+            assert.equal(request(input, { ...current, environment: Buffer.alloc(32) }).state, 'unavailable');
+            fs.writeFileSync(display, JSON.stringify(config(['model'])));
+            await warm('fresh', /fresh/u);
+            assert.deepEqual(fs.readFileSync(settings), original);
+        } finally {
+            assert(await until(() => independent().length === 0, RENDER_IDLE_MS + 8000), 'Native copy outlived the worker');
+        }
+        assert.equal(request(input, current).state, 'missing');
+    });

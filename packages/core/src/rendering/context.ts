@@ -19,6 +19,7 @@ export interface UsageObservation {
 export interface TaskObservation {
     state: Data | null;
     sample: Sample;
+    displaySeconds?: number;
 }
 /** The renderer calls only selected sources; providers own all platform effects. */
 export interface RenderEnvironment {

@@ -34,6 +34,19 @@ test('only packages built with the command bundle require the new renderer and b
         source.files[target] = sha256(entries.get(target)!);
     }
     entries.set('candidate.json', Buffer.from(JSON.stringify(source)));
+    assert.doesNotThrow(() => verifyContents(entries, commit));
+    source.source_hashes['packages/cli/src/rendering/windows-main.ts'] = 'a'.repeat(64);
+    for (const path of ['cli/dist/src/runtime/command.js', 'cli/dist/src/rendering/windows-main.js',
+        'cli/dist/src/rendering/render-worker.js', 'platform/dist/src/windows-pipe-identity.js',
+        'platform/dist/src/windows-render-pipe.js', 'platform/dist/src/windows-render-slot.js',
+        'platform/dist/src/windows-render-thread.js', 'core/dist/src/rendering/timer-cadence.js']) {
+        entries.set('candidate.json', Buffer.from(JSON.stringify(source)));
+        assert.throws(() => verifyContents(entries, commit), /Missing Windows render dependency/u);
+        const target = 'node_modules/@fbincon/statusline-' + path;
+        entries.set(target, Buffer.from('export {};'));
+        source.files[target] = sha256(entries.get(target)!);
+    }
+    entries.set('candidate.json', Buffer.from(JSON.stringify(source)));
     assert.doesNotThrow(() => verifyContents(entries, commit, true));
 });
 test('two-Mod packages remain readable while AgentRow packages bind every runtime resource to the original source', () => {

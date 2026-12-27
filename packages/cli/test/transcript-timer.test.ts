@@ -12,6 +12,7 @@ import { TaskStore } from '../src/runtime/tasks/store.js';
 import { BASE, type UsageEntry } from '@fbincon/statusline-core/runtime/usage';
 import { int } from '@fbincon/statusline-core/runtime/values';
 import { taskElapsed } from '@fbincon/statusline-core/timing/timer';
+import { TimerCadence } from '@fbincon/statusline-core/rendering/timer-cadence';
 import { lock } from '@fbincon/statusline-platform/files';
 import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
 import { config, rendered } from './render-support.js';
@@ -465,6 +466,49 @@ test('both timers keep ticking while another process holds the usage or task loc
         }
         finally { release(); }
     }
+});
+
+test('a busy renderer fallback reads the clock without launching or repeating collections', async t => {
+    const f = setup(t), display = config(['task-timer', 'model', 'git', 'branch-diff', 'tokens']);
+    const path = join(f.root, 'transcript.jsonl'), input = {
+        session_id: 's', prompt_id: 'p', transcript_path: path, model: { id: 'visible' }, cwd: f.root,
+    };
+    f.event('UserPromptSubmit', 1);
+    f.clock(4000000000n);
+    writeLines(path, [promptLine('p', 1), assistantLine(2), durationLine(3, 2000)]);
+    const file = f.tasks.store.path('s'), ledger = fs.readFileSync(file);
+    const env = await renderEnvironment(display, input, { runtime: f.context, snapshotsOnly: true },
+        false, () => assert.fail('unexpected background collection'));
+    const text = rendered(input, display, env);
+    assert.match(text, /⏱ 0m 03s.*visible.*Git ….*Diff —/u);
+    assert.equal(fs.existsSync(new UsageCollector(f.context).path()), false);
+    assert.deepEqual(fs.readFileSync(file), ledger);
+});
+
+test('small timing corrections affect the visible clocks only and leave protocol values and evidence exact', async t => {
+    const f = setup(t), display = config(['task-timer', 'task-active-timer']), input = { session_id: 's', prompt_id: 'p' };
+    f.preferences(false, true);
+    f.event('UserPromptSubmit', 1);
+    for (const row of [observation(), observation('prompt', 1, 1000, { prompt: 'p' }),
+        observation('turn_start', 2, 2000, { prompt: 'p', turn_id: 'turn' })]) {
+        f.clock(BigInt(Number(row.observed_at_ms) * 1e6));
+        f.store.observe([row], { timing: true });
+    }
+    const cadence = new TimerCadence(), file = f.tasks.store.path('s'), original = fs.readFileSync(file);
+    const frame = async (ms: number) => {
+        f.clock(BigInt(ms) * 1_000_000n);
+        cadence.begin();
+        const env = await renderEnvironment(display, input, { runtime: f.context, cadence });
+        const value = rendered(input, display, env);
+        cadence.delivered();
+        return value;
+    };
+    assert.match(await frame(3980), /⏱ 0m 02s.*Active 0m 01s/u);
+    assert.match(await frame(5030), /⏱ 0m 03s.*Active 0m 02s/u);
+    assert.equal(plain(f.protocol.activePoint('s', 'p')).value, 3.03);
+    assert.match(rendered(input, display, await renderEnvironment(display, input, { runtime: f.context })), /⏱ 0m 04s.*Active 0m 03s/u);
+    assert.match(await frame(5990), /⏱ 0m 04s.*Active 0m 03s/u);
+    assert.deepEqual(fs.readFileSync(file), original);
 });
 
 test('one frame samples both clocks together and shows a pending label only while awaiting a verified native ending', async t => {

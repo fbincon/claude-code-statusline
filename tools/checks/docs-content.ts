@@ -18,8 +18,9 @@ import { readJson } from '@fbincon/statusline-core/json-read';
 import { PACKAGE_COMPATIBILITY, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL } from '@fbincon/statusline-core/management/compatibility';
 import { AGENT_ROW_MINIMUM, LEGACY_ROW_RANGES } from '@fbincon/statusline-core/integration/agent-row-capabilities';
 import { MAX_REQUESTS, MAX_TASKS, MAX_TOOLS, MAX_TURNS } from '@fbincon/statusline-core/runtime/live/model';
+import { TIMER_JITTER_MS } from '@fbincon/statusline-core/rendering/timer-cadence';
 import { ACTIVE_END_GRACE_MS, FAST_REFRESH_SECONDS, FRAME_SCAN_BYTES, GIT_DISPLAY_MAX_AGE_MS, GIT_REFRESH_MS,
-    SOURCE_CHECKOUT_MS, WORKER_START_MS } from '@fbincon/statusline-core/runtime/render-refresh';
+    RENDER_IDLE_MS, RENDER_REPLY_MS, SOURCE_CHECKOUT_MS, WORKER_START_MS } from '@fbincon/statusline-core/runtime/render-refresh';
 import { DEVELOPMENT_CONTENT_PATHS, DOCUMENT_CONTENT_PATHS } from './impact-documentation.js';
 import { developmentFacts, sourceReader, type SourceReader } from './docs-source-facts.js';
 import { checkInterfaceVersions, checkNpmScripts, documentationProse, NUMBER, numericClaims } from './docs-markdown.js';
@@ -421,6 +422,10 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                 case 'docs/development/rendering':
                     numeric((zh ? '命令刷新间隔为 ' : 'refresh interval of ') + NUMBER + '–' + NUMBER + (zh ? ' 秒' : ' seconds'),
                         [1, FAST_REFRESH_SECONDS], 'Fast main-line cadence differs from the renderer');
+                    numeric((zh ? '连续 ' : 'The worker exits after ') + NUMBER + (zh ? ' 秒没有完成一次通信' : ' seconds without a completed exchange'),
+                        [RENDER_IDLE_MS / 1000], 'Render worker idle period differs');
+                    numeric((zh ? '通信等待上限为 ' : 'The client allows ') + NUMBER + (zh ? ' 毫秒' : ' ms for the exchange'),
+                        [RENDER_REPLY_MS], 'Render client reply deadline differs');
                     numeric((zh ? 'Git 刷新最早在 ' : 'Git refresh becomes eligible after ') + NUMBER + (zh ? ' 秒' : ' seconds'),
                         [GIT_REFRESH_MS / 1000], 'Git refresh cadence differs from the renderer');
                     numeric((zh ? '样本在 ' : 'Samples expire after ') + NUMBER + (zh ? ' 秒' : ' seconds'),
@@ -435,6 +440,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                 case 'docs/development/timer':
                     numeric((zh ? '保留位置，最多 ' : 'position for up to ') + NUMBER + (zh ? ' 秒' : ' seconds'),
                         [ACTIVE_END_GRACE_MS / 1000], 'Active timer completion window differs from the renderer');
+                    numeric((zh ? '允许 ' : 'allows ') + NUMBER + (zh ? ' 毫秒的间隔和整秒边界抖动' : ' ms of jitter'),
+                        [TIMER_JITTER_MS], 'Running timer display tolerance differs');
                     break;
                 case 'docs/development/testing':
                     numeric(NUMBER + (zh ? ' 安装目标' : ' installations'), [facts.installations], 'Installed target count differs from the matrix');

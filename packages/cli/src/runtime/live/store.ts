@@ -1,9 +1,10 @@
 import { join } from 'node:path';
 import { sha256 } from '@fbincon/statusline-platform/hash';
-import { lock } from '@fbincon/statusline-platform/files';
+import { lock, withLock } from '@fbincon/statusline-platform/files';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeJsonBytes } from '@fbincon/statusline-platform/utf8';
 import { readJson } from '@fbincon/statusline-core/json-read';
+import { scalarCompare } from '@fbincon/statusline-core/json';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { numeric, object } from '@fbincon/statusline-core/runtime/values';
 import { empty, fresh, validateState, type LiveState } from '@fbincon/statusline-core/runtime/live/state';
@@ -102,9 +103,20 @@ export class LiveStore {
     prune(): void {
         try {
             const entries = this.io.entries(this.directory()).filter(entry => entry.file && !entry.link && entry.name.endsWith('.json'));
-            const ranked = entries.map(entry => ({ ...entry, stamp: this.io.stat(entry.path).mtimeNs })).sort((a, b) => a.stamp > b.stamp ? -1 : a.stamp < b.stamp ? 1 : 0);
-            for (const entry of ranked.slice(MAX_SESSIONS))
-                this.io.lock(entry.path.slice(0, -5) + '.lock', () => this.io.remove(entry.path));
+            if (entries.length <= MAX_SESSIONS) return;
+            const ranked = entries.map(entry => ({ ...entry, stat: this.io.stat(entry.path, false) })).sort((a, b) =>
+                a.stat.mtimeNs > b.stat.mtimeNs ? -1 : a.stat.mtimeNs < b.stat.mtimeNs ? 1 : scalarCompare(a.name, b.name));
+            for (const entry of ranked.slice(MAX_SESSIONS)) {
+                try {
+                    withLock(entry.path.slice(0, -5) + '.lock', () => {
+                        // A writer can publish between the scan and lock acquisition.
+                        const current = this.io.stat(entry.path, false), previous = entry.stat;
+                        if (current.dev === previous.dev && current.ino === previous.ino &&
+                            current.mtimeNs === previous.mtimeNs && current.size === previous.size)
+                            this.io.remove(entry.path);
+                    }, true);
+                } catch { /* Retry busy or inaccessible candidates on a later sweep. */ }
+            }
         }
         catch { /* Cleanup cannot invalidate an already published observation. */ }
     }

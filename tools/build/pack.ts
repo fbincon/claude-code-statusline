@@ -11,7 +11,7 @@ import { repoRoot, sourceHashes } from '../migration/ts-03/common.js';
 import { files, sha256, npmEntry, readTar, extractFiles } from './files.js';
 import { BUSINESS, EXTERNAL, NATIVE, TARGETS, identity, channel, type Channel, type Candidate } from './model.js';
 import { sanitizeDependencyManifest } from './dependencies.js';
-import { bundleRenderCommand } from './render-command.js';
+import { bundleRenderCommand, bundleRuntimeCommand, bundleWindowsClient } from './render-command.js';
 import { REPOSITORY_URL } from '@fbincon/statusline-core/release';
 import { NODE_RUNTIME_RANGE } from '@fbincon/statusline-core/node-runtime';
 import { PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
@@ -62,7 +62,10 @@ export async function packCandidate(destination: string, commit: string, kind: C
             fs.writeFileSync(join(target, 'package.json'), sanitizeDependencyManifest(fs.readFileSync(join(source, 'package.json'))));
             if (fs.existsSync(join(source, 'resources'))) fs.cpSync(join(source, 'resources'), join(target, 'resources'), { recursive: true });
         }
-        await bundleRenderCommand(repoRoot, join(stage, 'node_modules/@fbincon/statusline-cli/dist/src/rendering'));
+        const commandRoot = join(stage, 'node_modules/@fbincon/statusline-cli/dist/src');
+        await bundleRenderCommand(repoRoot, join(commandRoot, 'rendering'));
+        await bundleWindowsClient(repoRoot, join(commandRoot, 'rendering'));
+        await bundleRuntimeCommand(repoRoot, join(commandRoot, 'runtime'));
         const languageInputs = readLanguageInputs(repoRoot);
         if (requiresLanguageEvidence(languageInputs)) {
             const language = analyze(languageInputs); assertReady(language.report);

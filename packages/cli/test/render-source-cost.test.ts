@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { CONFIG_FILENAME, defaultDisplay } from '@fbincon/statusline-core/config/display';
 import { newInstance } from '@fbincon/statusline-core/editor/instances';
 import { SOURCE_REGISTRY_VERSION } from '@fbincon/statusline-core/contracts/ui';
-import { definition, SOURCE_FILENAME } from '@fbincon/statusline-core/extensions/model';
+import { definition, parseObservation, SOURCE_FILENAME } from '@fbincon/statusline-core/extensions/model';
 import { CommandTimeout } from '@fbincon/statusline-platform/command';
 import { lock } from '@fbincon/statusline-platform/files';
 import { GitInvocation } from '@fbincon/statusline-platform/git';
@@ -96,6 +96,33 @@ test('source scope short-circuits Git and eligible providers share only the requ
     assert.equal(views.mock.calls[2]!.arguments[1].project, project);
     assert.equal(views.mock.calls[2]!.arguments[1].branch, 'feature');
     assert.equal(views.mock.calls[2]!.arguments[1].head, head);
+});
+
+test('a cold command need not discover a project until it has a saved observation', t => {
+    const { root } = setup(t), project = projectPaths.canonical(root)!;
+    const source = definition({
+        id: 'cost', name: 'Cost', revision: 'r1', enabled: true, kind: 'command', ttl_seconds: 60,
+        scope: { project: null, session: null, agent: null },
+        settings: { executable: process.execPath, args: [], cwd: project, input: { root: 'project', id: 'session' } },
+    });
+    const node = { ...newInstance('external-value', []), source: { binding: source.id, hint: '' } };
+    writeFileSync(join(root, SOURCE_FILENAME), JSON.stringify({ version: SOURCE_REGISTRY_VERSION, sources: [source],
+        bindings: [{ id: source.id, source_id: source.id }], automatic: [] }));
+    const git = t.mock.method(GitInvocation.prototype, 'command', () => ({
+        code: 0, stdout: Buffer.from(project + '\n' + 'a'.repeat(40) + '\n'), stderr: Buffer.alloc(0),
+    }));
+    const input = { cwd: project, session_id: 'session' };
+    const view = () => renderSources(root, input, 180)(node, input);
+    assert.equal(view().reason, 'not_refreshed');
+    assert.equal(git.mock.callCount(), 0);
+    const context = { project, session: 'session', agent: null, branch: null, head: null };
+    const cache = new SourceObservations(root);
+    cache.publish(source, context, parseObservation({ value: 7 }, source, context));
+    assert.equal(view().value, 7);
+    assert.equal(git.mock.callCount(), 1);
+    git.mock.mockImplementation(() => { throw new CommandTimeout('unavailable'); });
+    assert.equal(view().reason, 'timeout');
+    assert.equal(view().value, null);
 });
 
 test('an expired checkout never uses the unverified directory as a project scope', t => {

@@ -1434,6 +1434,7 @@ The following runtime-location overrides are also supported:
 
 - `CLAUDE_STATUSLINE_RUNTIME_DIR`: overrides the runtime directory for token and Git caches and per-turn state.
 - `CLAUDE_STATUSLINE_SESSIONS_DIR`: overrides the Claude Code session registry directory.
+- Set `CLAUDE_STATUSLINE_RENDER_WORKER=0` to turn off [Windows renderer reuse](../development/rendering.md#windows-main-refresh) for a process and its children. The refresh interval and the separate Git and transcript workers are unchanged.
 
 These last two variables are usually unnecessary. Changing them may temporarily hide existing session state, without changing display configuration itself.
 

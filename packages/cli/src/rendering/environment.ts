@@ -15,12 +15,16 @@ import { directory, pathName, formatDate, hostName } from '@fbincon/statusline-p
 import type { RuntimeContext } from '../runtime/context.js';
 import type { RuntimeIO } from '../runtime/io.js';
 import type { TaskService } from '../runtime/tasks/service.js';
+import type { TimerCadence } from '@fbincon/statusline-core/rendering/timer-cadence';
 export interface EnvironmentOptions {
     configDir?: string;
     home?: string;
     runtime?: RuntimeContext;
     now?: () => number;
     observations?: Partial<RenderEnvironment>;
+    cadence?: TimerCadence;
+    /** Another renderer owns this request or ran out of time. Do not repeat collection. */
+    snapshotsOnly?: boolean;
 }
 export async function presentation(language: string): Promise<Presentation> {
     // Generation supplies complete effective packs, including safe development fallback.
@@ -47,7 +51,7 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
     const frameTime = (ctx: RuntimeContext) => clock ??= ctx.sample();
     const sourceBound = (subagents ? config.subagents.instances : config.instances)
         .some(node => node.enabled && node.source?.binding && SOURCE_TYPES.includes(node.type_id));
-    if (sourceBound && !overrides.source) {
+    if (sourceBound && !overrides.source && !options.snapshotsOnly) {
         const { renderSources } = await import('../sources/rendering.js');
         env.source = renderSources((await runtime()).configDir, payload, defer ? SOURCE_CHECKOUT_MS : undefined);
     }
@@ -66,10 +70,10 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
     const status = has('git', 'git-branch', 'git-changes', 'git-ahead-behind') && !overrides.git;
     const diff = has('branch-diff') && !overrides.branchDiff;
     if (directory && (status || diff)) {
-        if (defer) {
+        if (defer || options.snapshotsOnly) {
             const { displayGit } = await import('../runtime/git-display.js');
             const query = { cwd: resolve(directory), status, diff, base: diff ? config.metrics.branch_diff_base_ref : null };
-            const snapshot = displayGit(await runtime(), query, defer);
+            const snapshot = displayGit(await runtime(), query, options.snapshotsOnly ? () => {} : defer!);
             if (status) env.git = () => snapshot?.status ?? { kind: 'pending' };
             if (diff) env.branchDiff = () => snapshot?.diff ?? { value: null, reason: 'not_observed' };
         } else {
@@ -87,7 +91,7 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
     let renderIO: RuntimeIO | undefined, taskService: TaskService | undefined;
     const io = async () => renderIO ??= (await import('../runtime/io.js')).renderRuntimeIO();
     let refreshLifecycle: ((value: unknown) => Data | null) | undefined;
-    if (sid && typeof payload.transcript_path === 'string' && payload.transcript_path && (readUsage || readTask || readActive || promptMetrics && readLive)) {
+    if (!options.snapshotsOnly && sid && typeof payload.transcript_path === 'string' && payload.transcript_path && (readUsage || readTask || readActive || promptMetrics && readLive)) {
         const { UsageCollector } = await import('../runtime/usage.js');
         const source = new UsageCollector(await runtime(), await io(), { pruneHistory: 'on-create', defer });
         const usageCounts = readUsage ? (await import('@fbincon/statusline-core/runtime/usage')).sessionTokenCounts : null;
@@ -122,7 +126,10 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
         env.task = value => {
             if (!object(value)) return null;
             const lifecycle = refreshLifecycle?.(value) ?? null;
-            return { state: collectTask(service, value.session_id, value.prompt_id, lifecycle?.last_pt, lifecycle), sample: frameTime(service.context) };
+            const state = collectTask(service, value.session_id, value.prompt_id, lifecycle?.last_pt, lifecycle);
+            const sample = frameTime(service.context);
+            const displaySeconds = state && options.cadence?.display('total', state, sample);
+            return displaySeconds == null ? { state, sample } : { state, sample, displaySeconds };
         };
     }
     if (sid && config.scope_labels === 'when-subagents') {
@@ -141,37 +148,72 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
         }
     }
     if (sid && (readLive || readActive)) {
-        const [{ LiveStore }, { readRuntimeSnapshot }] = await Promise.all([import('../runtime/live/store.js'), import('../runtime/io.js')]);
+        const [{ LiveStore }, { readRuntimeSnapshot }, { loadRuntime }] = await Promise.all([
+            import('../runtime/live/store.js'), import('../runtime/io.js'), import('../config/runtime-preferences.js'),
+        ]);
         const store = new LiveStore(await runtime(), { ...await io(), read: readRuntimeSnapshot });
+        let modes: ReturnType<typeof loadRuntime> | null | undefined;
+        const preferences = () => {
+            if (modes === undefined) {
+                try { modes = loadRuntime(store.context.configDir); }
+                catch { modes = null; }
+            }
+            return modes;
+        };
+        const snapshots = new Map<string, { state: ReturnType<typeof store.load>; usedForMetrics: boolean }>();
+        const liveSnapshot = (session: string) => {
+            let snapshot = snapshots.get(session);
+            if (!snapshot) {
+                snapshot = { state: store.load(session), usedForMetrics: false };
+                snapshots.set(session, snapshot);
+            }
+            return snapshot;
+        };
         if (readLive) {
             const { collectMetrics } = await import('../runtime/live/collect.js');
+            const frame = {
+                preferences,
+                state(session: string) {
+                    const snapshot = liveSnapshot(session);
+                    // Metrics reconcile bindings in memory. A second evaluation
+                    // needs the original evidence. The active clock reads only
+                    // heartbeat and invalidation fields, which are unchanged.
+                    if (snapshot.usedForMetrics) return store.load(session);
+                    snapshot.usedForMetrics = true;
+                    return snapshot.state;
+                },
+            };
             env.live = (value, now) => {
                 const input = object(value) ? value : {};
                 return collectMetrics(store, input.session_id, input.prompt_id, now,
-                    promptMetrics && refreshLifecycle ? () => refreshLifecycle?.(value) : undefined);
+                    promptMetrics && refreshLifecycle ? () => refreshLifecycle?.(value) : undefined, frame);
             };
         }
         if (readActive) {
-            const [{ loadRuntime }, { activePoint, awaitingActiveEnd }, { fresh }, { findTurn, lifecycleId }] = await Promise.all([
-                import('../config/runtime-preferences.js'), import('@fbincon/statusline-core/runtime/tasks/view'),
+            const [{ activePoint, awaitingActiveEnd }, { fresh }, { findTurn, lifecycleId }] = await Promise.all([
+                import('@fbincon/statusline-core/runtime/tasks/view'),
                 import('@fbincon/statusline-core/runtime/live/state'), import('@fbincon/statusline-core/runtime/tasks/model'),
             ]);
             env.activePoint = value => {
                 const input = object(value) ? value : {};
                 const context = store.context;
-                let enabled: boolean;
-                try { enabled = loadRuntime(context.configDir).native_timing; }
-                catch { return { value: null, reason: 'source_unavailable' }; }
-                if (!enabled) return activePoint(null, false, false, context.sample);
+                const mode = preferences();
+                if (!mode) return { value: null, reason: 'source_unavailable' };
+                if (!mode.native_timing) return activePoint(null, false, false, context.sample);
                 refreshLifecycle?.(value);
                 const history = store.tasks.load(input.session_id);
                 const prompt = input.prompt_id == null ? history?.current_prompt_id : lifecycleId(input.prompt_id);
                 const record = history && prompt ? findTurn(history, prompt) : null;
-                const current = record?.status !== 'running' || fresh(store.load(string(input.session_id)), context.nowMs());
+                const currentLive = () => fresh(liveSnapshot(string(input.session_id)).state, context.nowMs());
+                const current = record?.status !== 'running' || currentLive();
                 const point = activePoint(record, true, current, () => frameTime(context));
                 if (defer && record && point.reason === 'incomplete' && awaitingActiveEnd(record, frameTime(context)) &&
-                    fresh(store.load(string(input.session_id)), context.nowMs()))
+                    currentLive())
                     return { ...point, pending: true };
+                if (record && options.cadence && point.value != null) {
+                    const displaySeconds = options.cadence.display('active', record, frameTime(context));
+                    if (displaySeconds !== undefined) return { ...point, displaySeconds };
+                }
                 return point;
             };
         }

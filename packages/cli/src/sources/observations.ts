@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { opendirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SourceContext, SourceDefinition, SourceObservation, SourceRegistry, SourceView } from '@fbincon/statusline-core/contracts/ui';
 import { ConfigError, object } from '@fbincon/statusline-core/config/validation';
@@ -50,6 +51,26 @@ export class SourceObservations {
     }
 
     readRegistry(): SourceRegistry { return readSourceRegistry(this.configDir); }
+
+    /** A cold command source has no value for any checkout. Inspect names only,
+     * and keep the regular identity lookup on uncertainty or a large cache. */
+    mayHaveObservation(id: string): boolean {
+        const directory = join(this.root, 'observations');
+        try {
+            safeTarget(this.configDir, directory);
+            const entries = opendirSync(directory);
+            try {
+                for (let i = 0; i < 64; i++) {
+                    const entry = entries.readSync();
+                    if (!entry) return false;
+                    if (entry.name.startsWith(id + '-') && entry.name.endsWith('.json')) return true;
+                }
+            } finally { entries.closeSync(); }
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+        }
+        return true;
+    }
 
     private path(source: SourceDefinition, context: SourceContext): string {
         return join(this.root, 'observations', source.id + '-' + revision(context) + '.json');

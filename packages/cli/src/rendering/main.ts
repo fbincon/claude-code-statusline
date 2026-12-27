@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { CONFIG_FILENAME, defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { decode, safeInteger } from '@fbincon/statusline-core/json';
 import { isAutoIconMode } from '@fbincon/statusline-core/icons';
@@ -10,13 +9,14 @@ import { configuredRows, liveDirectory } from '@fbincon/statusline-core/renderin
 import { DEFAULT_TERMINAL_COLUMNS, MIN_CONTENT_WIDTH, STATUSLINE_WIDTH_MARGIN } from '@fbincon/statusline-core/rendering/layout';
 import { coercedInteger } from '@fbincon/statusline-core/rendering/formatters';
 import { effortIdentity, sessionEffortEnabled } from '@fbincon/statusline-core/rendering/subagent-effort';
-import { object } from '@fbincon/statusline-core/runtime/values';
+import { int, object } from '@fbincon/statusline-core/runtime/values';
 import { FAST_REFRESH_SECONDS } from '@fbincon/statusline-core/runtime/render-refresh';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { readDiagnosticFile } from '@fbincon/statusline-platform/diagnostic-files';
 import { renderEnvironment, type EnvironmentOptions } from './environment.js';
 import { resolveRenderDisplay } from './configuration.js';
-export function configDirectory(value?: string): string { value ??= process.env.CLAUDE_CONFIG_DIR ?? '~/.claude'; return resolve(value === '~' ? homedir() : value.startsWith('~/') || value.startsWith('~\\') ? join(homedir(), value.slice(2)) : value); }
+import { configDirectory } from './config-directory.js';
+export { configDirectory };
 function parseRenderDisplay(read: () => Buffer | null) {
     try {
         const raw = read();
@@ -75,7 +75,8 @@ export function displayForRender(configDir: string, data: unknown, files?: Rende
     return resolveRenderDisplay(configDir, { read: path => files ? files.profiles : readDiagnosticFile(path, true) },
         files ? parseRenderDisplay(() => files.display) : readDisplay(configDir), liveDirectory(data));
 }
-export async function render(read: () => string | Uint8Array, options: EnvironmentOptions = {}, subagents = false, columns = process.env.COLUMNS): Promise<string> {
+export async function render(read: () => string | Uint8Array, options: EnvironmentOptions = {}, subagents = false,
+    columns = process.env.COLUMNS, onPeriodicFrame?: () => void): Promise<string> {
     let data: unknown;
     try {
         data = renderInput(read);
@@ -87,7 +88,7 @@ export async function render(read: () => string | Uint8Array, options: Environme
     const configDir = configDirectory(options.configDir), config = displayForRender(configDir, data);
     // An omitted override preserves the host's default agent rows.
     if (subagents && !config.subagents.enabled) return '';
-    if (!subagents && object(data) && effortIdentity(data.session_id) && sessionEffortEnabled(config)) {
+    if (!options.snapshotsOnly && !subagents && object(data) && effortIdentity(data.session_id) && sessionEffortEnabled(config)) {
         const [{ runtimeContext }, { publishSessionEffort }] = await Promise.all([
             import('../runtime/context.js'), import('../runtime/session-effort.js'),
         ]);
@@ -103,7 +104,8 @@ export async function render(read: () => string | Uint8Array, options: Environme
     const afterRender: (() => void)[] = [];
     const defer = insideClaude && object(data) && effortIdentity(data.session_id) && frequentWindowsLine(line)
         ? (action: () => void) => { afterRender.push(action); } : undefined;
-    const env = await renderEnvironment(config, data, { ...options, configDir }, subagents, defer);
+    const cadence = defer && int(line.refreshInterval) === 1n ? options.cadence : undefined;
+    const env = await renderEnvironment(config, data, { ...options, configDir, cadence }, subagents, defer);
     if (subagents) {
         const { renderPayload } = await import('@fbincon/statusline-core/rendering/subagents');
         return renderPayload(data, config, env).map(item => pythonJson(item, { ensureAscii: false, compact: true }) + '\n').join('');
@@ -119,5 +121,6 @@ export async function render(read: () => string | Uint8Array, options: Environme
     }
     const rows = configuredRows(data, config, width, env);
     for (const action of afterRender) action();
+    if (defer && rows.length) onPeriodicFrame?.();
     return rows.length ? rows.join('\n') + '\n' : '';
 }

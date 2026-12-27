@@ -27,6 +27,7 @@ export function renderSources(configDir: string, payload: Record<string, unknown
     const checkouts = new Map<string, ReturnType<typeof sourceCheckout> | CheckoutError>();
     const branches = new Map<string, { branch: string | null } | CheckoutError>();
     const views = new Map<string, SourceView>();
+    const available = new Map<string, boolean>();
     let indexes: { bindings: Map<string, string>; sources: Map<string, SourceDefinition> } | null | undefined;
     let checkoutDeadline: number | undefined;
     const remainingBudget = () => {
@@ -58,6 +59,11 @@ export function renderSources(configDir: string, payload: Record<string, unknown
             return sourceView(source, context, null, null, Date.now());
 
         const fields = sourceContextFields(source);
+        if (checkoutBudgetMs !== undefined && source.kind === 'command' && source.scope.project === null &&
+            fields.project && !fields.head && !fields.branch) {
+            if (!available.has(source.id)) available.set(source.id, observations.mayHaveObservation(source.id));
+            if (!available.get(source.id)) return sourceView(source, context, null, null, Date.now());
+        }
         if (fields.project) {
             const cwd = liveDirectory(input) ?? sessionDir;
             if (!cwd && checkoutBudgetMs !== undefined)

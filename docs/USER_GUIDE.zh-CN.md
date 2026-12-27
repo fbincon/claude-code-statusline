@@ -811,6 +811,8 @@ claude-statusline config set refresh-interval 1
 
 如果整栏持续空白，用 `claude --debug` 检查工作区信任状态及首次命令的退出状态。如果只在大仓库中更新变慢，先临时关闭上文的 Git 项，再在同一会话里对比启用和停用项目绑定来源的表现。若能接受更少的更新，可延长刷新间隔以减轻负载。
 
+在 Windows 上频繁刷新时，本地 Node 进程可以在两次回调之间保持运行，省去反复加载渲染器的开销。回调停止后，进程会自行退出。如需对比关闭复用时的表现，请在新开的 PowerShell 窗口里先执行 `$env:CLAUDE_STATUSLINE_RENDER_WORKER = '0'`，再启动 Claude Code。关闭该窗口即可丢弃这次临时设置。[Windows 刷新细节](development/rendering.zh-CN.md#windows-main-refresh)
+
 ### 输出在窄终端中换成多行
 
 自动布局会按宽度折行；显式布局则按最大宽度截短并按优先级隐藏条目，不增加续行。增大终端宽度、使用 `compact` 分隔符、选择更短的目录样式，或隐藏次要条目可以减少换行。

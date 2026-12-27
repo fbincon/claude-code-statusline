@@ -9,7 +9,24 @@ import { updateDisplay } from '@fbincon/statusline-core/config/instances';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { render } from '@fbincon/statusline-cli/rendering/main';
 import { repoRoot } from '../../migration/ts-03/common.js';
-import { bundleRenderCommand } from '../render-command.js';
+import { bundleRenderCommand, bundleWindowsClient } from '../render-command.js';
+
+test('the installed Windows client loads the renderer only on fallback', async t => {
+    const scratch = mkdtempSync(join(repoRoot, 'dist', 'Windows client 中文 '));
+    t.after(() => { removeTree(scratch); assert(!existsSync(scratch)); });
+    const file = join(scratch, 'windows-main.js');
+    await bundleWindowsClient(repoRoot, scratch);
+    const source = readFileSync(file, 'utf8');
+    assert(source.includes('import("@fbincon/statusline-cli/rendering/command")'));
+    assert(!source.includes('generated-locales.js') && !source.includes('configuredRows('));
+    assert(source.includes('render-worker.js'));
+    await bundleWindowsClient(repoRoot, scratch);
+    assert.equal(readFileSync(file, 'utf8'), source);
+    const { windowsMain } = await import(pathToFileURL(file).href);
+    const frames: string[] = [];
+    await windowsMain(Buffer.from('{'), (text: string) => frames.push(text));
+    assert.deepEqual(frames, ['']);
+});
 
 test('packed render command is reproducible, relocatable and agrees with the shared renderer', async t => {
     // The scratch module resolves precisely the checkout's locked dependencies.

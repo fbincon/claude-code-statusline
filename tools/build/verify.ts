@@ -78,6 +78,14 @@ export function verifyContents(entries: Map<string, Buffer>, commit: string, cur
             assert(entries.get('node_modules/@fbincon/statusline-cli/dist/src/' + required)?.length, 'Missing render dependency: ' + required);
         }
     }
+    if (currentBuild || Object.hasOwn(source.source_hashes, 'packages/cli/src/rendering/windows-main.ts')) {
+        for (const required of ['cli/dist/src/runtime/command.js', 'cli/dist/src/rendering/windows-main.js',
+            'cli/dist/src/rendering/render-worker.js', 'platform/dist/src/windows-pipe-identity.js',
+            'platform/dist/src/windows-render-pipe.js', 'platform/dist/src/windows-render-slot.js',
+            'platform/dist/src/windows-render-thread.js', 'core/dist/src/rendering/timer-cadence.js']) {
+            assert(entries.get('node_modules/@fbincon/statusline-' + required)?.length, 'Missing Windows render dependency: ' + required);
+        }
+    }
     const languages = read('node_modules/@fbincon/statusline-core/resources/i18n/languages.json').map((row: any) => row.code);
     assert.deepEqual(languages, [...LANGUAGES]);
     for (const code of languages) assert(entries.has('node_modules/@fbincon/statusline-core/resources/i18n/locales/' + code + '.json'), 'Missing language pack');

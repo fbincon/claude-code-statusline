@@ -5,6 +5,11 @@ let api: typeof koffi | undefined;
 /** Observe initialization without loading or pinning an installed native module. */
 export function nativeLoaded(): boolean { return api !== undefined; }
 export function nativeApi(): typeof koffi { return api ??= require('koffi') as typeof koffi; }
+/** A rendering thread loads its verified private copy before any bindings. */
+export function initializeRenderNative(value: typeof koffi): void {
+  if (api !== undefined || process.platform !== 'win32') throw new Error('Native adapter already selected or unsupported');
+  api = value;
+}
 const libraries = new Map<string, ReturnType<typeof koffi.load>>();
 export function library(name: string) {
   let value = libraries.get(name);

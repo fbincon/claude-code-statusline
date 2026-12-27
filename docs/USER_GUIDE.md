@@ -834,6 +834,8 @@ claude-statusline config set refresh-interval 1
 
 If the whole line stays blank, check workspace trust and the first command's exit status with `claude --debug`. If updates slow down only in large repositories, temporarily disable the Git items above. Compare the same session with and without project-bound sources. Use a longer interval to reduce background work if you prefer fewer updates.
 
+With frequent Windows updates, a local Node process can stay open between callbacks to avoid loading the renderer each time. It exits automatically when callbacks stop. To compare performance without reuse, set `$env:CLAUDE_STATUSLINE_RENDER_WORKER = '0'` in a fresh PowerShell window before starting Claude Code. Close that window to discard the change. [Windows refresh details](development/rendering.md#windows-main-refresh)
+
 <a id="输出在窄终端中换成多行"></a>
 
 ### Output wraps into multiple lines in narrow terminals
