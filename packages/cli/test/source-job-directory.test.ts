@@ -79,6 +79,34 @@ test('a full source history reopens the selected terminal result and every mutab
     assert.deepEqual(f.scan().latest(second, null), late);
 });
 
+test('a partial cold scan checkpoints only validated terminal rows and later reads every remaining name', t => {
+    const f = fixture(t, 40);
+    const visited = new Set<string>();
+    const prior = Object.getOwnPropertyDescriptor(performance, 'now');
+    let clock = 0;
+    const read = (id: string): SourceJob => {
+        visited.add(id);
+        clock += 100;
+        return JSON.parse(readFileSync(f.file(id), 'utf8'));
+    };
+    try {
+        Object.defineProperty(performance, 'now', { configurable: true, value: () => clock });
+        const part = new SourceJobDirectory(f.directory, read, () => epoch, 1000);
+        assert(!part.complete);
+        assert.throws(() => part.latest(first, null), /Incomplete job history/u);
+        assert.throws(() => part.superseded(entry(11)), /Incomplete job history/u);
+        assert.equal(visited.size, 10);
+    } finally {
+        if (prior) Object.defineProperty(performance, 'now', prior);
+        else Reflect.deleteProperty(performance, 'now');
+    }
+    const next = f.scan();
+    assert(next.complete);
+    if (f.indexed) assert.equal(f.opens.length, 30);
+    assert.equal(new Set([...visited, ...f.opens]).size, 40);
+    assert.deepEqual(next.latest(first, null), entry(39));
+});
+
 test('history hints recover after corruption, atomic file replacement and replacement of the job directory', t => {
     const f = fixture(t, 40), last = entry(39);
     f.scan();
@@ -101,6 +129,56 @@ test('history hints recover after corruption, atomic file replacement and replac
     assert.equal(restored.latest(first, null), undefined);
     assert.deepEqual(restored.latest(second, null), entry(39, second));
     assert.equal(f.opens.length, 40);
+});
+
+test('an expired budget cannot turn an oversized directory into a partial launch decision', t => {
+    const f = fixture(t, 1025);
+    const extra = entry(1025, second, 'running');
+    f.write(extra);
+    const early = new SourceJobDirectory(f.directory, () => assert.fail('Read after deadline'), () => epoch, 0);
+    assert(!early.complete && early.sliced);
+    assert.throws(() => early.latest(first, null), /Incomplete/u);
+    const complete = f.scan();
+    assert(complete.complete);
+    assert.deepEqual(complete.active, [extra]);
+    assert.deepEqual(complete.latest(first, null), entry(1024));
+    assert.deepEqual(f.scan().active, [extra]);
+});
+
+test('a legacy writer can retire a hinted terminal file before the new scheduler confirms its result', t => {
+    const f = fixture(t, 40);
+    f.scan();
+    const next = f.scan();
+    if (f.indexed) {
+        unlinkSync(f.file(entry(39).id));
+        assert.deepEqual(next.latest(first, null), entry(38));
+        assert(!next.superseded(entry(38)));
+    }
+});
+
+test('a background reader can only publish terminal hints with an active lease', async t => {
+    const f = fixture(t, 40);
+    const { prepareSourceHistory } = await import('../src/sources/lifecycle.js');
+    const { SOURCE_FILENAME } = await import('@fbincon/statusline-core/extensions/model');
+    const { writeAutomatic } = await import('../src/sources/automatic-state.js');
+    const source = { id: 'source', revision: 'source-revision', name: 'Fixture', kind: 'command', enabled: true,
+        scope: { project: null, session: null, agent: null }, ttl_seconds: 300,
+        settings: { executable: process.execPath, cwd: f.directory, args: [], input: {}, output: 'text', timeout_ms: 5000 } };
+    const auto = { source_id: source.id, enabled: true, review_revision: source.revision, auth_revision: first, interval_seconds: 60 };
+    writeFileSync(join(f.directory, SOURCE_FILENAME), JSON.stringify({ version: 3, sources: [source], bindings: [], automatic: [auto] }));
+    const lease = { id: first, session: 'test', epoch: 'test', seq: 10, expires: Date.now() + 30000, closed: true, keys: [second] };
+    const state = { version: 1 as const, leases: [lease], schedules: [] };
+    writeAutomatic(f.directory, state);
+    prepareSourceHistory(f.directory);
+    assert(!existsSync(f.path));
+    lease.closed = false;
+    writeAutomatic(f.directory, state);
+    const snapshot = () => [join(sourceRoot(f.directory), 'automatic.json'), join(f.directory, SOURCE_FILENAME),
+        ...Array.from({ length: 40 }, (_, index) => f.file(entry(index).id))].map(file => readFileSync(file));
+    const before = snapshot();
+    prepareSourceHistory(f.directory);
+    assert.deepEqual(snapshot(), before);
+    if (f.indexed) assert.equal(JSON.parse(readFileSync(f.path, 'utf8')).rows.length, 40);
 });
 
 test('read-only source history neither creates nor trusts an index or a mismatched job identifier', t => {

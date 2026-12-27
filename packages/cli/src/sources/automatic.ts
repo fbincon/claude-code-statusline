@@ -5,6 +5,7 @@ import { sourceId, sourceText, matchesScope, observationContext, githubBranch } 
 import { sourceContextFields } from '@fbincon/statusline-core/editor/source-compatibility';
 import { VERSION } from '@fbincon/statusline-core/release';
 import { revision } from '@fbincon/statusline-platform/hash';
+import { monotonicMilliseconds } from '@fbincon/statusline-platform/command';
 import { SourceCheckouts, authRevision } from './context.js';
 import { readAutomatic, writeAutomatic, sourceRegistry, refreshIdentity, automaticOutcome, reconcileAutomaticOutcome,
     LEASE_MS, type CheckedSourceContext, type Schedule } from './automatic-state.js';
@@ -102,7 +103,7 @@ function applicable({ source, fields }: ApprovedSource, context: SourceContext |
     return matchesScope(source.scope, context) && (source.kind !== 'github' || 'branch' in githubBranch(source, context));
 }
 export class AutomaticRefresh {
-    constructor(readonly sources: SourceService) {}
+    constructor(readonly sources: SourceService, private readonly prepareHistory?: () => void) {}
     lifecycle(payload: unknown): { backend_version: string; enabled: boolean; scheduled: number } {
         exact(payload, ['session_id', 'epoch', 'seq', 'project', 'host_version', 'event', ...(object(payload) && Object.hasOwn(payload, 'agents') ? ['agents'] : [])], 'source lifecycle');
         const session = sourceId(payload.session_id), epoch = sourceId(payload.epoch), seq = integer(payload.seq, 0, Number.MAX_SAFE_INTEGER, 'seq');
@@ -111,9 +112,13 @@ export class AutomaticRefresh {
         const version = /^(\d+)\.(\d+)\.(\d+)$/.exec(host)?.slice(1).map(Number);
         const supported = Boolean(version && (version[0]! > 2 || version[0] === 2 && (version[1]! > 1 || version[1] === 1 && version[2]! >= 289)));
         const directory = this.sources.configuration.context.configDir, now = this.sources.now(), id = revision([session, epoch]);
+        // The Mod allows two seconds including process startup, checkout
+        // probes, lock acquisition and dispatch. Slice a cold history scan.
+        const deadline = monotonicMilliseconds() + 1100;
         const contexts = event === 'tick' && supported
             ? sampleTargets(leaseTargets(project, payload.agents), session, seq, approvedSources(sourceRegistry(directory))) : [];
         const requests: { source: string; context: SourceContext; key: string }[] = [];
+        let sliced = false;
         const enabled = this.sources.withAutomaticJobs(jobs => {
             const registry = sourceRegistry(directory), state = readAutomatic(directory);
             let lease = state.leases.find(l => l.id === id);
@@ -139,6 +144,12 @@ export class AutomaticRefresh {
                     if (!applicable(approved, actual)) continue;
                     const context = observationContext(source, actual), key = refreshIdentity(source, context, policy.auth_revision);
                     unique.set(key, context); if (!l.keys.includes(key)) l.keys.push(key);
+                }
+                // Renew verified leases on every tick, even while building
+                // the terminal index. Missing jobs cannot authorize a start.
+                if (!jobs.complete) {
+                    if (jobs.sliced && unique.size) sliced = true;
+                    continue;
                 }
                 for (const [key, context] of unique) {
                     let schedule = state.schedules.find(s => s.key === key);
@@ -173,7 +184,10 @@ export class AutomaticRefresh {
                 schedule.next=now+interval; selected.add(source.id); requests.push({source:source.id,context,key:schedule.key});
             }
             writeAutomatic(directory,state); return registry.automatic.some(p=>p.enabled);
-        });
+        }, deadline);
+        if (sliced && enabled && event === 'tick' && supported) {
+            try { this.prepareHistory?.(); } catch { /* A later heartbeat can continue the scan. */ }
+        }
         let scheduled=0;
         for (const request of requests) try {
             const job=this.sources.start(request.source,request.context,'automatic-'+id.slice(0,32),'automatic',request.key);

@@ -1,6 +1,6 @@
 import { MAX_SOURCE_BYTES } from '@fbincon/statusline-core/extensions/model';
 import { lstatSync } from 'node:fs';
-import { isLinkOrReparse } from './files.js';
+import { fileIdentity, isLinkOrReparse } from './files.js';
 import { readBoundedRegularFile } from './regular-file.js';
 
 export function readSourceFile(path: string): Buffer | null {
@@ -12,7 +12,8 @@ export function readSourceFile(path: string): Buffer | null {
 export function sourceFileStamp(path: string): string | null {
     try {
         const s = lstatSync(path, { bigint: true });
-        if (!s.isFile() || !s.ino || !s.dev || s.nlink !== 1n || s.size > MAX_SOURCE_BYTES || isLinkOrReparse(path, s)) return null;
-        return [s.dev, s.ino, s.mode, s.size, s.birthtimeNs, s.ctimeNs, s.mtimeNs].join('/');
+        if (!s.isFile() || !s.ino || s.nlink !== 1n || s.size > MAX_SOURCE_BYTES || isLinkOrReparse(path, s)) return null;
+        const dev = s.dev || fileIdentity(path, s).dev;
+        return dev ? [dev, s.ino, s.mode, s.size, s.birthtimeNs, s.ctimeNs, s.mtimeNs].join('/') : null;
     } catch { return null; }
 }

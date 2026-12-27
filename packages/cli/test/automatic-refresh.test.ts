@@ -728,6 +728,45 @@ test('a superseded late worker cannot replace newer successful automatic feedbac
     assert.deepEqual(schedule(f), winner); f.advance(1); f.tick(); assert.deepEqual(schedule(f), winner);
 });
 
+test('an unreadable job directory cannot establish an empty set for automatic or manual work', t => {
+    const f = fixture(t);
+    f.enable();
+    const folder = join(f.service.root, 'jobs');
+    writeFileSync(folder, 'unavailable');
+    assert.equal(f.tick().scheduled, 0);
+    assert.throws(() => f.service.start('github', f.context(), 'manual'), /busy/u);
+    assert.equal(f.launched.length, 0);
+    assert.equal(readFileSync(folder, 'utf8'), 'unavailable');
+    assert.equal(readAutomatic(f.directory).leases[0]?.keys.length, 1);
+});
+
+test('a partial history scan renews lease evidence but cannot start work or consume schedule feedback', async t => {
+    const f = fixture(t), { mkdirSync } = await import('node:fs');
+    f.enable();
+    const folder = join(f.service.root, 'jobs');
+    mkdirSync(folder, { recursive: true });
+    const context = f.context();
+    for (let i = 0; i < 40; i++) {
+        const id = 'prior-' + i;
+        const job: SourceJob = { id, version: 4, source_id: 'github', source_revision: 'prior', owner: 'prior',
+            trigger: 'automatic', consumers: [], identity: 'a'.repeat(64), context, state: 'completed', reason: 'valid',
+            started_at: new Date(f.now() - 10000).toISOString(), deadline_at: new Date(f.now() - 5000).toISOString() };
+        writeFileSync(join(folder, id + '.json'), JSON.stringify(job));
+    }
+    const original = f.service.withAutomaticJobs.bind(f.service);
+    f.service.withAutomaticJobs = update => original(update, 0);
+    assert.equal(f.tick().scheduled, 0);
+    const state = readAutomatic(f.directory);
+    assert.equal(state.leases[0]?.keys.length, 1);
+    assert.equal(state.schedules.length, 0);
+    assert.equal(f.launched.length, 0);
+    f.service.withAutomaticJobs = original;
+    f.advance(5000);
+    assert.equal(f.tick().scheduled, 1);
+    assert.equal(f.launched.length, 1);
+    assert.equal(f.service.jobs().length, 41);
+});
+
 test('automatic checkout sampling shares the tick budget and rotates across distinct directories', async t => {
     const f = fixture(t), { mkdirSync, realpathSync } = await import('node:fs');
     const main = realpathSync.native(f.root);

@@ -1,15 +1,17 @@
-import { readdirSync } from 'node:fs';
+import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SourceJob } from '@fbincon/statusline-core/contracts/ui';
 import { stamp } from '@fbincon/statusline-core/extensions/model';
+import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { atomicWrite, FileChangedError } from '@fbincon/statusline-platform/files';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { sourceFileStamp } from '@fbincon/statusline-platform/source-files';
+import { monotonicMilliseconds } from '@fbincon/statusline-platform/command';
 import { safeTarget } from '../integration/paths.js';
 import { sourceRoot } from './storage.js';
 
-const INDEX_LIMIT = 384 * 1024;
+const INDEX_LIMIT = 512 * 1024;
 const INDEX_ROWS = 1024;
 const MIN_HISTORY = 32;
 type Header = Pick<SourceJob, 'id' | 'identity' | 'started_at'>;
@@ -37,35 +39,73 @@ function previous(directory: string, path: string): Map<string, Terminal> {
     return new Map();
 }
 
-/** A single configuration-lock transaction. Enumerate actual names each time
+/** A single transaction. Enumerate actual names each time
  * so that older writers, new jobs and removals need no index protocol. Only
  * validated durable terminal files can contribute ordering hints. Consumers,
  * cancellations, retry feedback and authorization use actual job records. */
 export class SourceJobDirectory {
+    readonly complete: boolean;
+    readonly sliced: boolean;
     readonly running: SourceJob[] = [];
     readonly active: SourceJob[] = [];
     private readonly headers = new Map<string, Header>();
     private readonly records = new Map<string, SourceJob>();
+    private readonly jobs: string;
 
-    constructor(directory: string, private readonly read: (id: string) => SourceJob, private readonly now: () => number) {
+    constructor(directory: string, private readonly read: (id: string) => SourceJob, private readonly now: () => number,
+        deadline?: number, publish?: (write: () => void) => void) {
+        this.complete = true;
+        this.sliced = false;
         const root = sourceRoot(directory), jobs = join(root, 'jobs'), path = join(root, 'terminal-jobs.json');
+        this.jobs = jobs;
         let names: string[];
-        try { names = readdirSync(jobs).filter(name => /^[A-Za-z0-9_-]+\.json$/u.test(name)); }
-        catch { return; }
-        const indexed = names.length >= MIN_HISTORY && names.length <= INDEX_ROWS;
+        try {
+            safeTarget(directory, jobs);
+            names = readdirSync(jobs).filter(name => /^[A-Za-z0-9_-]+\.json$/u.test(name));
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') this.complete = false;
+            return;
+        }
+        const indexed = names.length >= MIN_HISTORY;
         const prior = indexed ? previous(directory, path) : new Map<string, Terminal>();
         const rows: Terminal[] = [];
         let changed = false;
-        for (const name of names) {
+        // A slow, uncacheable prefix must not starve every later name.
+        // Ordering is by job timestamp and ID, independently of scan order.
+        const offset = indexed && deadline !== undefined ? Math.floor(now() / 1000) % names.length : 0;
+        for (let i = 0; i < names.length; i++) {
+            const name = names[(i + offset) % names.length]!;
             const id = name.slice(0, -5), file = join(jobs, name);
-            const saved = prior.get(id), before = indexed ? sourceFileStamp(file) : null;
+            const saved = prior.get(id);
+            if (!saved && deadline !== undefined && monotonicMilliseconds() >= deadline) {
+                this.complete = false;
+                this.sliced = true;
+                continue;
+            }
+            const before = indexed ? sourceFileStamp(file) : null;
             if (saved && saved.stamp === before) {
                 rows.push(saved);
                 this.headers.set(id, saved);
                 continue;
             }
+            // Newly opened files can be much slower than subsequent reads.
+            // Save the verified portion for later heartbeats. Keep checking
+            // already-indexed names even after this tick runs out of time.
+            if (saved && deadline !== undefined && monotonicMilliseconds() >= deadline) {
+                this.complete = false;
+                this.sliced = true;
+                continue;
+            }
             let job: SourceJob;
-            try { job = read(id); } catch { continue; }
+            try { job = read(id); }
+            catch (error) {
+                // Keep the historical handling of invalid records. An I/O
+                // refusal, however, cannot prove that a job is inactive.
+                if (!(error instanceof ConfigError || error instanceof SyntaxError) &&
+                    (error as NodeJS.ErrnoException).code !== 'ENOENT')
+                    this.complete = false;
+                continue;
+            }
             this.headers.set(id, job);
             this.records.set(id, job);
             if (job.state === 'running') {
@@ -79,17 +119,32 @@ export class SourceJobDirectory {
         }
         if (indexed && (changed || rows.length !== prior.size)) {
             try {
-                const bytes = Buffer.from(JSON.stringify({ version: 1, rows, digest: checksum(path, rows) }) + '\n');
-                safeTarget(directory, path);
-                if (bytes.length <= INDEX_LIMIT) atomicWrite(path, bytes, undefined, false);
+                // Cap only the reusable hints. Never truncate the job census.
+                const saved = rows.slice(0, INDEX_ROWS);
+                const bytes = Buffer.from(JSON.stringify({ version: 1, rows: saved, digest: checksum(path, saved) }) + '\n');
+                const write = () => {
+                    safeTarget(directory, path);
+                    if (publish && previous(directory, path).size > saved.length) return;
+                    if (bytes.length <= INDEX_LIMIT) atomicWrite(path, bytes, undefined, false);
+                };
+                if (publish) publish(write);
+                else write();
             } catch { /* The next sweep can try again. */ }
         }
     }
 
-    private verified(header: Header): SourceJob {
+    private verified(header: Header): SourceJob | null {
         const loaded = this.records.get(header.id);
         if (loaded) return loaded;
-        const job = this.read(header.id);
+        let job: SourceJob;
+        try { job = this.read(header.id); }
+        catch (error) {
+            // A previous version can prune old terminal files outside the
+            // configuration lock. Only confirmed disappearance is harmless.
+            if (lstatSync(join(this.jobs, header.id + '.json'), { throwIfNoEntry: false })) throw error;
+            this.headers.delete(header.id);
+            return null;
+        }
         if (job.id !== header.id || job.identity !== header.identity || job.started_at !== header.started_at || job.state === 'running')
             throw new FileChangedError();
         this.records.set(header.id, job);
@@ -97,6 +152,7 @@ export class SourceJobDirectory {
     }
 
     latest(identity: string, processedId: string | null): SourceJob | undefined {
+        if (!this.complete) throw new Error('Incomplete job history');
         const prior = processedId === null ? undefined : this.headers.get(processedId);
         let latest: Header | undefined;
         for (const row of this.headers.values()) {
@@ -104,14 +160,16 @@ export class SourceJobDirectory {
             const delta = latest ? Date.parse(row.started_at) - Date.parse(latest.started_at) : 1;
             if (delta > 0 || delta === 0 && latest && row.id.localeCompare(latest.id) > 0) latest = row;
         }
-        return latest && jobView(this.verified(latest), this.now());
+        if (!latest) return;
+        const job = this.verified(latest);
+        return job ? jobView(job, this.now()) : this.latest(identity, processedId);
     }
 
     superseded(job: SourceJob): boolean {
+        if (!this.complete) throw new Error('Incomplete job history');
         for (const row of this.headers.values()) {
             if (row.id !== job.id && row.identity === job.identity && Date.parse(row.started_at) > Date.parse(job.started_at)) {
-                this.verified(row);
-                return true;
+                if (this.verified(row)) return true;
             }
         }
         return false;

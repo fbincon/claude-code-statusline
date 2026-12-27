@@ -190,16 +190,18 @@ export class SourceService {
     }
     /** Only mutation paths holding the configuration lock may maintain the
      * terminal index. Diagnosis and full history reads remain read-only. */
-    private jobDirectory(): SourceJobDirectory {
-        return new SourceJobDirectory(this.configuration.context.configDir, id => this.persistedJob(id), this.now);
+    private jobDirectory(deadline?: number): SourceJobDirectory {
+        return new SourceJobDirectory(this.configuration.context.configDir, id => this.persistedJob(id), this.now, deadline);
+    }
+    /** A background scan can propose immutable hints but never dispatch work.
+     * Its caller takes the configuration lock only for the final publication. */
+    prepareJobIndex(deadline: number, publish: (write: () => void) => void): void {
+        new SourceJobDirectory(this.configuration.context.configDir, id => this.persistedJob(id), this.now, deadline, publish);
     }
     jobs(): SourceJob[] {
-        return this.listJobs(false);
-    }
-    private listJobs(persisted: boolean): SourceJob[] {
         try {
             return readdirSync(join(this.root, 'jobs')).filter(name => /^[A-Za-z0-9_-]+\.json$/u.test(name)).flatMap(name => { try {
-                return [persisted ? this.persistedJob(name.slice(0, -5)) : this.job(name.slice(0, -5))];
+                return [this.job(name.slice(0, -5))];
             }
             catch {
                 return [];
@@ -210,8 +212,8 @@ export class SourceService {
         }
     }
     private cancelSource(id: string, automaticOnly = false): void {
-        for (const job of this.listJobs(true))
-            if (job.source_id === id && job.state === 'running' && (!automaticOnly || !manualJobActive(job,settlementTime(job,this.now()))))
+        for (const job of this.jobDirectory().running)
+            if (job.source_id === id && (!automaticOnly || !manualJobActive(job,settlementTime(job,this.now()))))
                 this.write(this.jobPath(job.id), { ...job, state: 'cancelled', reason: 'cancelled' });
     }
     private interestedInResult(job: SourceJob): boolean {
@@ -258,7 +260,9 @@ export class SourceService {
             const context = observationContext(source, actual), identity = refreshIdentity(source, context);
             if (expectedIdentity !== undefined && expectedIdentity !== identity)
                 sourceError('conflict');
-            const existing = this.jobDirectory().active.find(job => job.source_id === source.id && (source.kind !== 'github' || job.identity === identity || ![3,4].includes((readSourceState(this.jobPath(job.id)) as {version?:number})?.version ?? 0)));
+            const history = this.jobDirectory();
+            if (!history.complete) sourceError('busy');
+            const existing = history.active.find(job => job.source_id === source.id && (source.kind !== 'github' || job.identity === identity || ![3,4].includes((readSourceState(this.jobPath(job.id)) as {version?:number})?.version ?? 0)));
             if (existing) {
                 if (existing.identity !== identity || source.kind === 'command' && trigger === 'manual' && !automaticJobActive(this.configuration.context.configDir,existing,this.now())) sourceError('busy');
                 const stored=readSourceState(this.jobPath(existing.id));
@@ -325,9 +329,9 @@ export class SourceService {
         const checks=(observed?.checks??[]).filter(c=>c&&typeof c.name==='string'&&typeof c.state==='string'&&typeof c.bucket==='string').map(c=>({...c,name:executionSummary(c.name),state:executionSummary(c.state),bucket:executionSummary(c.bucket),url:c.url&&/^https?:/u.test(c.url)?safeLink(c.url):null}));
         return {...diagnosis,jobs:diagnosis.jobs.filter(j=>j.source_revision===source.revision).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)).slice(0,16),last_success:eligible?good?.observed_at??null:null,checks:checks.slice(offset,offset+16),checks_observed_at:observed?.observed_at??null,checks_context:observed?.context??null,offset,total:checks.length};
     }
-    withAutomaticJobs<T>(update: (jobs: SourceJobDirectory) => T): T {
+    withAutomaticJobs<T>(update: (jobs: SourceJobDirectory) => T, deadline?: number): T {
         return this.configuration.io.lock(this.configuration.context.configDir, () => {
-            const jobs = this.jobDirectory();
+            const jobs = this.jobDirectory(deadline);
             const result = update(jobs);
             // Only the leases have changed under this lock. Review the
             // durable running jobs, including any provisional timeouts.
@@ -475,7 +479,12 @@ export class SourceService {
                 rmdirSync(claim);
             }
             catch { /* A crashed job is not resumed. */ }
-            pruneSourceState(join(this.root, 'jobs'), () => this.now());
+            // Keep retirement of old names out of a concurrent scheduler's
+            // inventory and selected-result verification.
+            try {
+                this.configuration.io.lock(this.configuration.context.configDir,
+                    () => pruneSourceState(join(this.root, 'jobs'), () => this.now()));
+            } catch { /* The next worker can retry bounded history cleanup. */ }
         }
     }
 }
