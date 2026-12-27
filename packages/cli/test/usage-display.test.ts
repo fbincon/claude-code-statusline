@@ -129,6 +129,30 @@ for (const [label, usage] of [
     });
 }
 
+test('a committed display view preserves local commands without a prompt ID during contention', async t => {
+    const f = setup(t), path = join(f.root, 'chat.jsonl'), io = renderRuntimeIO();
+    const data = { session_id: 's', transcript_path: path };
+    f.event('UserPromptSubmit', 1);
+    const command = promptLine('local', 2, '<command-name>/cost</command-name>');
+    delete command.promptId;
+    writeLines(path, [assistant('a', 12), command]);
+    f.clock(3000000000n);
+    const collector = new UsageCollector(f.context, io, { display: true });
+    assert.equal(collector.collect(data)?.[1], '12');
+    assert.equal(f.tasks.store.state('s', 'p')?.status, 'running');
+
+    const release = lock(collector.path() + '.lock');
+    try {
+        const display = config(['input-tokens', 'task-timer']);
+        const env = await renderEnvironment(display, data, { runtime: f.context }, false, () => assert.fail('unexpected replay'));
+        assert.equal(env.usage(data)?.counts?.input_tokens, 12n);
+        assert.equal(env.task(data)?.state, null);
+    } finally { release(); }
+
+    f.clock(33000000000n);
+    assert.equal(readUsageDisplay(f.context, io, data, true), null);
+});
+
 test('invalid and oversized display views do not supply lifecycle or diagnostic evidence', async t => {
     const f = setup(t), path = join(f.root, 'chat.jsonl'), io = renderRuntimeIO();
     const data = { session_id: 's', transcript_path: path, prompt_id: 'p' };
@@ -146,6 +170,7 @@ test('invalid and oversized display views do not supply lifecycle or diagnostic 
         (view: Record<string, any>) => { view.usage._raw_token_counts.extra = 0; },
         (view: Record<string, any>) => { view.usage._raw_token_counts.out = false; },
         (view: Record<string, any>) => { view.lifecycle.turn_file.size = 0; },
+        (view: Record<string, any>) => { view.lifecycle.last_local_command = { prompt_id: 'invalid id', ts: 1 }; },
         (view: Record<string, any>) => { view.checked = f.context.nowMs() + 1; },
         (view: Record<string, any>) => { view.scope = 'another configuration'; },
     ]) {
@@ -200,7 +225,7 @@ test('the periodic registry index detects new evidence and rechecks process iden
     assert.equal(reads.mock.callCount(), 2, 'the live row is not cached by size and timestamps');
     live = false;
     assert.equal(status(), null);
-    assert.equal(reads.mock.callCount(), 3);
+    assert.equal(reads.mock.callCount(), 4, 'a registry miss rechecks directory membership');
     live = true;
     put(target, 123, 3000, 'idle');
     assert.equal(status(), 'idle');
@@ -218,3 +243,47 @@ test('the periodic registry index detects new evidence and rechecks process iden
     assert.equal(registry.read(f.context, session, fakeSpecial)?.pid, 456n);
     assert.equal(registry.read({ ...f.context, processToken: pid => pid === 123 ? 'active' : null }, session, fakeSpecial), null);
 });
+
+for (const previous of ['missing', 'busy'] as const) {
+    test('the periodic registry finds a new idle PID after a ' + previous + ' status with unchanged directory times', t => {
+        const f = setup(t), io = renderRuntimeIO(), registry = new RegistryReadCache();
+        const directory = f.context.sessionsDir, entries = t.mock.fn(io.entries);
+        f.context.processToken = () => 'active';
+        const put = (pid: number, sessionId: string, status: string, statusUpdatedAt: number) =>
+            writeLines(join(directory, `${pid}.json`), [{ pid, procStart: 'active', sessionId, status, statusUpdatedAt }]);
+        put(123, previous === 'busy' ? 's' : 'other', 'busy', 1000);
+        const metadata = io.stat(directory);
+        const view = { ...io, entries, stat: (path: string, follow?: boolean) => path === directory ? metadata : io.stat(path, follow) };
+        const pid = () => registry.read(f.context, 's', view)?.pid ?? null;
+        assert.equal(pid(), previous === 'busy' ? 123n : null);
+
+        put(456, 's', 'idle', 1500);
+        f.clock(2000000000n);
+        if (previous === 'busy') {
+            assert.equal(pid(), 123n);
+            assert.equal(entries.mock.callCount(), 1, 'a stable busy frame reuses the recent index');
+            f.clock(3000000000n);
+        }
+        assert.equal(pid(), 456n);
+        assert.equal(entries.mock.callCount(), 2);
+    });
+}
+
+for (const missing of ['directory', 'file'] as const) {
+    test('the periodic registry reads current status without a ' + missing + ' inode', t => {
+        const f = setup(t), io = renderRuntimeIO(), registry = new RegistryReadCache();
+        const directory = f.context.sessionsDir, target = join(directory, '456.json');
+        f.context.processToken = () => 'active';
+        const put = (pid: number, sessionId: string, status: string, statusUpdatedAt: number) =>
+            writeLines(join(directory, `${pid}.json`), [{ pid, procStart: 'active', sessionId, status, statusUpdatedAt }]);
+        put(123, 's', 'busy', 1000);
+        put(456, 't', 'busy', 1000);
+        const unknown = missing === 'directory' ? directory : target;
+        const metadata = { ...io.stat(unknown), ino: 0n };
+        const view = { ...io, stat: (path: string, follow?: boolean) => path === unknown ? metadata : io.stat(path, follow) };
+        assert.equal(registry.read(f.context, 's', view)?.pid, 123n);
+        // A row without a stable identity can move to the requested session.
+        put(456, 's', 'idle', 2000);
+        assert.equal(registry.read(f.context, 's', view)?.pid, 456n);
+    });
+}

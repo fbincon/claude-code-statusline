@@ -115,7 +115,8 @@ function decodeLifecycle(value: unknown, file: string, main: FileInfo): Data | n
         value.last_pt !== null && !Number.isFinite(numeric(value.last_pt) ?? NaN) ||
         value.last_prompt_id !== null && lifecycleId(value.last_prompt_id) === null ||
         value.last_local_command !== null && (!object(value.last_local_command) ||
-            lifecycleId(value.last_local_command.prompt_id) === null || !Number.isFinite(numeric(value.last_local_command.ts) ?? NaN)))
+            (value.last_local_command.prompt_id !== null && lifecycleId(value.last_local_command.prompt_id) === null) ||
+            !Number.isFinite(numeric(value.last_local_command.ts) ?? NaN)))
         throw new Error('Invalid lifecycle display view');
     return value;
 }

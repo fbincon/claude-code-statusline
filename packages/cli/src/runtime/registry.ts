@@ -1,7 +1,9 @@
 import { int, object, string, truth, type Data } from '@fbincon/statusline-core/runtime/values';
+import { recent } from '@fbincon/statusline-core/runtime/render-refresh';
 import type { RuntimeContext } from './context.js';
 import { readStored, runtimeIO, type Entry, type FileInfo, type RuntimeIO } from './io.js';
 
+const INDEX_MAX_AGE_MS = 2000;
 const isEntry = (entry: Entry): boolean => entry.file && !entry.link && /^\d+\.json$/u.test(entry.name);
 
 function parseStatus(io: Pick<RuntimeIO, 'read'>, entry: Entry) {
@@ -45,7 +47,7 @@ export function registryStatus(context: RuntimeContext, sessionId: unknown, io: 
 }
 
 function same(before: FileInfo, after: FileInfo): boolean {
-    return before.ino !== 0n && before.dev === after.dev && before.ino === after.ino && before.size === after.size &&
+    return before.dev === after.dev && before.ino === after.ino && before.size === after.size &&
         before.mtimeNs === after.mtimeNs && before.ctimeNs === after.ctimeNs && before.regular === after.regular;
 }
 
@@ -53,7 +55,7 @@ function same(before: FileInfo, after: FileInfo): boolean {
  * status in place within one filesystem tick (e.g. busy -> idle). Always
  * read the requested session and verify its process before using it. */
 export class RegistryReadCache {
-    private directory: { path: string; identity: FileInfo; entries: Entry[] } | null = null;
+    private directory: { path: string; identity: FileInfo; entries: Entry[]; checked: number } | null = null;
     private readonly rows = new Map<string, { identity: FileInfo; row: ReturnType<typeof parseStatus> }>();
     read(context: RuntimeContext, session: string, io: RuntimeIO): Data | null {
         const path = context.sessionsDir;
@@ -65,15 +67,16 @@ export class RegistryReadCache {
             return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : registryStatus(context, session, io);
         }
         let directory = this.directory;
-        const reuse = directory && directory.path === path && same(directory.identity, metadata);
+        const now = context.nowMs(), reuse = directory && directory.path === path && same(directory.identity, metadata) &&
+            recent(directory.checked, now, INDEX_MAX_AGE_MS);
         if (!directory || !reuse) {
             this.directory = null;
             this.rows.clear();
             try {
                 const entries = io.entries(path).filter(isEntry);
-                if (entries.length > 128)
+                if (metadata.ino === 0n || entries.length > 128)
                     return bestStatus(context, session, entries, entry => parseStatus({ read: io.readRegistry ?? io.read }, entry));
-                this.directory = directory = { path, identity: metadata, entries };
+                this.directory = directory = { path, identity: metadata, entries, checked: now };
             } catch { return null; }
         }
         const status = bestStatus(context, session, directory.entries, entry => {
@@ -84,14 +87,15 @@ export class RegistryReadCache {
             if (io.isLink(entry.path)) return null;
             const row = parseStatus({ read: io.readRegistry ?? io.read }, entry);
             if (!same(identity, io.stat(entry.path, false))) return null;
-            if (identity.size <= 64n * 1024n) this.rows.set(entry.path, { identity, row });
+            if (identity.ino !== 0n && identity.size <= 64n * 1024n) this.rows.set(entry.path, { identity, row });
             return row;
         });
         // A newly registered process may have the same coarse directory
-        // timestamp. Never settle a task from cached membership alone.
-        if (status?.status === 'idle' && reuse) {
+        // timestamp. Recheck misses and idle immediately. A busy match can
+        // reuse membership briefly, since it cannot settle a task.
+        if (status === null || reuse && String(status.status) === 'idle') {
             this.directory = null;
-            return this.read(context, session, io);
+            if (reuse) return this.read(context, session, io);
         }
         return status;
     }
