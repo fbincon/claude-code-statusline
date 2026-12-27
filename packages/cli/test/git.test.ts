@@ -98,10 +98,13 @@ test('a branch-only layout uses one read-only probe and cannot satisfy a full st
     fs.mkdirSync(nested);
     fs.writeFileSync(join(nested, 'untracked.txt'), 'new\n');
     git(f.path, 'tag', 'feature', 'main');
+    const global = join(f.root, 'fixture-gitconfig');
+    fs.writeFileSync(global, '');
     const args: Array<readonly string[]> = [];
     const collector = new GitCollector(f.context, undefined, (spec, options) => {
         args.push(spec.args);
-        return runCommand(spec, options);
+        return runCommand(spec, { ...options, environment: { ...options.environment,
+            GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: global } });
     });
     const branch = { kind: 'branch', branch: 'feature' };
     assert.deepEqual(collector.status(nested, 's', true), branch);
@@ -116,6 +119,17 @@ test('a branch-only layout uses one read-only probe and cannot satisfy a full st
     assert.equal(args.length, 4);
     assert.deepEqual(collector.readCache('s', nested, true), branch);
     assert.notEqual(collector.path('s'), collector.path('s', true));
+
+    // Some hosted runners install system filter settings. Full status must
+    // then resolve the worktree roots to establish filter ownership.
+    fs.writeFileSync(global, '[filter "fixture"]\n\trequired = false\n');
+    args.length = 0;
+    assert.deepEqual(collector.status(nested, 'with-filter', true), branch);
+    assert.equal(args.length, 1);
+    assert.deepEqual(plain(collector.status(nested, 'with-filter')), status);
+    assert.deepEqual(args.map(call => call.find(arg => ['rev-parse', 'config', 'ls-files', 'status'].includes(arg))),
+        ['rev-parse', 'config', 'ls-files', 'rev-parse', 'status']);
+    assert(args[3]?.includes('--absolute-git-dir'));
 });
 test('tests.rendering.test_statusline_git.GitCacheTests.test_pruning_removes_stale_and_oldest_excess_files', t => {
     const f = setup(t), collector = new GitCollector(f.context), now = 1000000000;
