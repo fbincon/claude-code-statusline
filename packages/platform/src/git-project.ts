@@ -17,6 +17,29 @@ type FileKind = 'file' | 'directory' | 'parent';
 interface WatchedPath { path: string; kind: FileKind; optional: boolean; stamp: string }
 export interface ProjectEvidence { oid: string; watched: WatchedPath[] }
 
+/** An ordinary checkout replaces .git/HEAD when the branch changes.
+ * Use that signal only to bring a display refresh forward. Neither the
+ * contents nor the identity of a branch can be inferred from it. */
+export function gitHeadMarker(cwd: string, env = process.env): string | undefined {
+    try {
+        if (!localPaths()(cwd) || Object.keys(env).some(key => /^GIT_(?:DIR|WORK_TREE|COMMON_DIR)$/iu.test(key))) return;
+        const directory = join(cwd, '.git');
+        const root = fileStamp(directory, 'parent');
+        const head = fileStamp(join(directory, 'HEAD'), 'file');
+        return sha256(root + ':' + head);
+    } catch { return; }
+}
+
+/** Detect an index replacement or lock transition during full status. This
+ * is local to one background attempt and is never used to trust a result. */
+export function gitIndexMarker(cwd: string): string | undefined {
+    try {
+        const directory = join(cwd, '.git');
+        return [fileStamp(directory, 'parent'), fileStamp(join(directory, 'index'), 'file', true),
+            fileStamp(join(directory, 'index.lock'), 'file', true)].join(':');
+    } catch { return; }
+}
+
 function localPaths() {
     const drives = new Map<string, boolean>();
     return (path: string): boolean => {

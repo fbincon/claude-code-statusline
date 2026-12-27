@@ -3,6 +3,8 @@ import { isMainThread } from 'node:worker_threads';
 import { baseRef } from '@fbincon/statusline-core/config/validation';
 import { object } from '@fbincon/statusline-core/runtime/values';
 import { withWorkerCommands } from '@fbincon/statusline-platform/node-worker';
+import { gitHeadMarker, gitIndexMarker } from '@fbincon/statusline-platform/git-project';
+import { monotonicMilliseconds } from '@fbincon/statusline-platform/command';
 import { runtimeContext } from './context.js';
 import { GitCollector } from './git.js';
 import { refreshGit } from './git-display.js';
@@ -23,10 +25,23 @@ export function collectGitDisplay([configDir, raw, id, ...extra]: string[]): voi
     withWorkerCommands(runCommand => {
         const collector = new GitCollector({ ...context, cacheRoot: gitDisplayLocation(context, query).root }, renderRuntimeIO(), runCommand);
         const published = refreshGit(context, query, id, () => {
-            const status = query.status ? collector.uncached(query.cwd, query.branchOnly) : null;
-            const worktreeHead = status?.kind === 'ok' && typeof status.oid === 'string' ? status.oid : undefined;
-            const diff = query.diff ? collector.branchDiff(query.cwd, query.base, undefined, { prune: false, worktreeHead }) : null;
-            return { status, diff, checked: context.nowMs() };
+            // A checkout can change both the index and the branch during
+            // status. Retry a short overlap once inside the same reservation.
+            const retryUntil = monotonicMilliseconds() + 1000;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                const headMarker = gitHeadMarker(query.cwd);
+                const indexMarker = headMarker && query.status && !query.branchOnly ? gitIndexMarker(query.cwd) : undefined;
+                const status = query.status ? collector.uncached(query.cwd, query.branchOnly) : null;
+                const worktreeHead = status?.kind === 'ok' && typeof status.oid === 'string' ? status.oid : undefined;
+                let changed = false;
+                const diff = query.diff ? collector.branchDiff(query.cwd, query.base, undefined,
+                    { prune: false, worktreeHead, headChanged: () => { changed = true; } }) : null;
+                if (!changed && (!headMarker || headMarker === gitHeadMarker(query.cwd)) &&
+                    (!indexMarker || indexMarker === gitIndexMarker(query.cwd)))
+                    return { status, diff, checked: context.nowMs(), ...(headMarker ? { headMarker } : {}) };
+                if (monotonicMilliseconds() >= retryUntil) break;
+            }
+            return null;
         });
         if (published) collector.pruneAfterDisplay();
     });

@@ -22,6 +22,7 @@ export interface GitQuery {
 
 export interface GitSample {
     checked: number;
+    headMarker?: string;
     status: Data | null;
     diff: Data | null;
 }
@@ -66,6 +67,7 @@ function timestamp(value: unknown): value is number {
 
 export function validSample(value: unknown, query: GitQuery): value is GitSample {
     if (!object(value) || !timestamp(value.checked)) return false;
+    if (value.headMarker !== undefined && (typeof value.headMarker !== 'string' || !/^[a-f0-9]{64}$/u.test(value.headMarker))) return false;
     if (query.status ? !(query.branchOnly ? validGitBranch(value.status) : validGitResult(value.status)) : value.status !== null) return false;
     if (object(value.status) && typeof value.status.branch === 'string' && /[\p{Cc}\p{Cs}]/u.test(value.status.branch)) return false;
     return query.diff ? object(value.diff) && (value.diff.value === null || validDiffCounts(value.diff.value)) : value.diff === null;

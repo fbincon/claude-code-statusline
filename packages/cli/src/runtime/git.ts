@@ -185,7 +185,7 @@ export class GitCollector {
         return result;
     }
     branchDiff(cwd: string, baseRef: string | null = null, timeoutMs = 2000,
-        { prune = true, worktreeHead }: { prune?: boolean; worktreeHead?: string } = {}): Data {
+        { prune = true, worktreeHead, headChanged }: { prune?: boolean; worktreeHead?: string; headChanged?: () => void } = {}): Data {
         try { validateBaseRef(baseRef); }
         catch { return { value: null, reason: 'base_unavailable' }; }
         try {
@@ -205,10 +205,13 @@ export class GitCollector {
             if (!repositoryPath.length || repositoryPath.includes(0)) return { value: null, reason: 'source_unavailable' };
             const candidates = baseRef === null ? ['origin/HEAD', 'main', 'master'] : [baseRef];
             const [head, ...bases] = commits(invocation, ['HEAD', ...candidates]);
+            if (worktreeHead && head && head !== worktreeHead) {
+                headChanged?.();
+                return { value: null, reason: 'source_unavailable' };
+            }
             const index = bases.findIndex(oid => oid !== null);
             if (!head || index < 0)
                 return { value: null, reason: 'base_unavailable' };
-            if (worktreeHead && head !== worktreeHead) return { value: null, reason: 'source_unavailable' };
             const base = bases[index]!, selected = candidates[index]!;
             const success = (value: Data) => ({ value, reason: null, base_ref: selected, head, base });
             if (base === head) return success({ files: 0n, added: 0n, removed: 0n });

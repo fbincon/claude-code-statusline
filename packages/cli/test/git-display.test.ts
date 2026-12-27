@@ -4,7 +4,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { lock } from '@fbincon/statusline-platform/files';
+import { gitHeadMarker } from '@fbincon/statusline-platform/git-project';
 import { displayGit, refreshGit } from '../src/runtime/git-display.js';
+import { collectGitDisplay } from '../src/runtime/git-display-worker.js';
+import { GitCollector } from '../src/runtime/git.js';
 import { gitDisplayLocation, type GitQuery } from '../src/runtime/git-display-snapshot.js';
 import { runtimeContext } from '../src/runtime/context.js';
 import { periodicRefreshSeconds } from '../src/rendering/main.js';
@@ -131,6 +134,83 @@ test('slower timers can refresh at the next tick without duplicating work or ext
     f.clock(9_500_000_000n);
     assert.equal(frame(5), null);
     assert.equal(jobs.length, 1, 'eligibility never extends the original sample lifetime');
+});
+
+test('replacing HEAD can request a single early check but cannot supply branch data or bypass the lock', t => {
+    const f = setup(t), query = queryFor(f.root), jobs: Array<() => void> = [], starts: string[] = [];
+    const marker = join(f.root, '.git'), head = join(marker, 'HEAD');
+    fs.mkdirSync(marker);
+    fs.writeFileSync(head, 'ref: refs/heads/topic\n');
+    const headMarker = gitHeadMarker(query.cwd);
+    assert.equal(gitHeadMarker(query.cwd, { GIT_DIR: marker }), undefined);
+    if (!headMarker) {
+        const info = fs.statSync(head, { bigint: true });
+        assert(!info.dev || !info.ino || Object.keys(process.env).some(key => /^GIT_(?:DIR|WORK_TREE|COMMON_DIR)$/iu.test(key)));
+        return;
+    }
+    const frame = () => displayGit(f.context, query, action => jobs.push(action), (_dir, _query, id) => { starts.push(id); }, 1);
+    const flush = () => jobs.splice(0).forEach(action => action());
+    assert.equal(frame(), null);
+    flush();
+    assert(refreshGit(f.context, query, starts[0]!, () => ({ checked: 1000, status, diff, headMarker })));
+    fs.writeFileSync(join(marker, 'HEAD.new'), 'ref: refs/heads/other\n');
+    fs.renameSync(join(marker, 'HEAD.new'), head);
+    f.clock(1_499_000_000n);
+    assert.equal(frame()?.status?.branch, 'topic');
+    assert.equal(jobs.length, 0);
+    f.clock(1_500_000_000n);
+    assert.equal(frame()?.status?.branch, 'topic');
+    assert.equal(jobs.length, 1);
+    const held = lock(gitDisplayLocation(f.context, query).lock);
+    try { flush(); assert.equal(starts.length, 1); } finally { held(); }
+    frame();
+    frame();
+    flush();
+    assert.equal(starts.length, 2);
+    assert.equal(frame()?.status?.branch, 'topic');
+    assert.equal(jobs.length, 0);
+    const latest = gitHeadMarker(query.cwd);
+    assert.ok(latest && latest !== headMarker);
+    assert(refreshGit(f.context, query, starts[1]!, () => ({
+        checked: 1500, status: { ...status, branch: 'verified' }, diff, headMarker: latest,
+    })));
+    f.clock(2_500_000_000n);
+    assert.equal(frame()?.status?.branch, 'verified');
+    assert.equal(jobs.length, 0, 'the unchanged marker does not request another probe');
+});
+
+test('a mixed checkout never publishes transient file counts and a second change releases its reservation', t => {
+    const f = setup(t), ctx = runtimeContext(f.root), query = queryFor(f.root);
+    let call = 0, unstable = false, id = '';
+    const frame = () => displayGit(ctx, query, action => action(), (_directory, _query, ticket) => { id = ticket; });
+    const collect = () => collectGitDisplay([f.root, JSON.stringify(query), id]);
+    t.mock.method(GitCollector.prototype, 'uncached', () => {
+        call++;
+        return { ...status, unstaged: call === 2 ? 0 : 2 };
+    });
+    t.mock.method(GitCollector.prototype, 'branchDiff', (...args: Parameters<GitCollector['branchDiff']>) => {
+        if (unstable || call === 1) args[3]?.headChanged?.();
+        return diff;
+    });
+    assert.equal(frame(), null);
+    collect();
+    assert.equal(call, 2);
+    const good = frame();
+    assert.equal(plain(good?.status)?.unstaged, 0);
+    unstable = true;
+    const checked = good!.checked;
+    // Avoid sleeping while keeping both the reservation and collection on
+    // the same clock. The worker uses a real clock when validating the ticket.
+    const realNow = Date.now();
+    t.mock.method(Date, 'now', () => realNow + 3100);
+    frame();
+    const abandoned = id;
+    collect();
+    assert.equal(call, 4, 'only one additional attempt per reservation');
+    const kept = frame();
+    assert.equal(kept?.checked, checked);
+    assert.equal(plain(kept?.status)?.unstaged, 0);
+    assert.notEqual(id, abandoned, 'a later callback can immediately reserve another attempt');
 });
 
 test('a branch-only snapshot supplies a name without publishing full status', async t => {

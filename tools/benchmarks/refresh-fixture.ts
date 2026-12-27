@@ -153,20 +153,25 @@ export function observeOutput(stdout: string, phase: Phase): RenderOutput {
     const rows = strip(stdout).split(/\r?\n/u).map(line => line.trim()).filter(Boolean);
     assert.equal(rows[0], MODEL, 'Missing fixture model');
     // Allow known placeholders and prior samples while an asynchronous refresh is still in flight.
-    const inspect = (row: string | undefined, next: string, prior: string, missing: string[]): Value => {
+    const inspect = (field: 'git' | 'diff' | 'usage', row: string | undefined, next: string, prior: string, missing: string[]): Value => {
         if (row === next) return 'current';
         if (phase === 'updated' && row === prior) return 'previous';
-        assert(row === undefined || missing.includes(row), 'Unexpected fixture observation');
+        if (row !== undefined && !missing.includes(row)) {
+            // Only known fixture names and counters are suitable for a CI log.
+            const safe = row.length <= 90 &&
+                /^(?:Git perf-(?:initial|updated) [●~?!\d ]+|Diff \d+ files \+\d+\/-\d+|in \d+ out \d+)$/u.test(row);
+            throw new Error('Unexpected fixture observation (' + phase + ', ' + field + '): ' + (safe ? row : 'unrecognized'));
+        }
         return 'unavailable';
     };
     const target = expected[phase], old = expected.initial;
     const gitRow = rows.find(row => row.startsWith('Git'));
     // Background Git can observe the HEAD change and the untracked file in separate samples.
     const mixed = phase === 'updated' && (gitRow === 'Git perf-updated ~1?1' || gitRow === 'Git perf-initial ~1?2');
-    const gitValue = mixed ? 'transitional' : inspect(gitRow, target.git, old.git, ['Git …', 'Git!']);
-    const diff = inspect(rows.find(row => row.startsWith('Diff')), target.diff, old.diff, ['Diff —']);
+    const gitValue = mixed ? 'transitional' : inspect('git', gitRow, target.git, old.git, ['Git …', 'Git!']);
+    const diff = inspect('diff', rows.find(row => row.startsWith('Diff')), target.diff, old.diff, ['Diff —']);
     const tokens = (n: number) => 'in ' + n * 22 + ' out ' + n * 5;
-    const usage = inspect(rows.find(row => row.startsWith('in '))?.replace(/[^\d]+out\s*/u, ' out '),
+    const usage = inspect('usage', rows.find(row => row.startsWith('in '))?.replace(/[^\d]+out\s*/u, ' out '),
         tokens(target.tokens), tokens(old.tokens), []);
     const complete = gitValue === 'current' && diff === 'current' && usage === 'current';
     if (complete) assert.equal(rows.length, 4, 'Unexpected row count');

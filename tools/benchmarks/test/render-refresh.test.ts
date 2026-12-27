@@ -32,7 +32,9 @@ test('refresh diagnostics require current Git, diff and usage values before repo
     const intermediate = observeOutput(frame('updated').replace('~1?2', '~1?1'), 'updated');
     assert.equal(intermediate.git, 'transitional');
     assert.equal(intermediate.complete, false);
-    assert.throws(() => observeOutput(frame('updated').replace('~1?2', '~1?7'), 'updated'), /Unexpected fixture observation/u);
+    assert.throws(() => observeOutput(frame('updated').replace('~1?2', '~1?7'), 'updated'), /updated, git.*perf-updated ~1\?7/u);
+    assert.throws(() => observeOutput(frame('updated').replace('~1?2', 'private data'), 'updated'), (error: Error) =>
+        error.message.includes('updated, git') && !error.message.includes('private'));
     assert.throws(() => observeOutput(frame('updated').replace('out 30005', 'out 123'), 'updated'), /Unexpected fixture observation/u);
 });
 
