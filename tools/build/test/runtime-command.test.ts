@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import childProcess, { ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,7 +10,7 @@ import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { runtimeCommand } from '@fbincon/statusline-cli/runtime/command';
 import { runtimeContext } from '@fbincon/statusline-cli/runtime/context';
 import { repoRoot } from '../../migration/ts-03/common.js';
-import { bundleRuntimeCommand } from '../render-command.js';
+import { bundleRuntimeCommand, bundleSourceLifecycle } from '../render-command.js';
 
 function request(version: number, operation: string, payload: unknown): string {
     return JSON.stringify({ protocol_version: version, operation, payload });
@@ -41,20 +41,28 @@ async function invoke(command: typeof runtimeCommand, directory: string, input: 
 test('packed runtime keeps ordinary protocol calls, lazy failures and source worker dispatch', async t => {
     const scratch = mkdtempSync(join(repoRoot, 'dist', 'runtime bundle 中文 '));
     t.after(() => { removeTree(scratch); assert(!existsSync(scratch)); });
-    const file = join(scratch, 'command.js');
-    await bundleRuntimeCommand(repoRoot, scratch);
+    const original = join(repoRoot, 'packages/cli'), installed = join(scratch, 'node_modules/@fbincon/statusline-cli');
+    const stage = join(installed, 'dist/src');
+    mkdirSync(join(installed, 'dist'), { recursive: true });
+    copyFileSync(join(original, 'package.json'), join(installed, 'package.json'));
+    cpSync(join(original, 'dist/src'), stage, { recursive: true });
+    const runtimeTarget = join(stage, 'runtime'), sourceTarget = join(stage, 'sources');
+    const file = join(runtimeTarget, 'command.js'), lazy = join(sourceTarget, 'lifecycle.js');
+    await bundleRuntimeCommand(repoRoot, runtimeTarget);
     const bytes = readFileSync(file), map = readFileSync(file + '.map'), code = bytes.toString('utf8');
     assert(!bytes.includes(resolve(repoRoot)) && !map.includes(resolve(repoRoot)));
     assert.doesNotMatch(code, /\/(?:generated-locales|generated-catalog|catalog-data)\.js/u);
+    assert.doesNotMatch(code, /\/(?:sources\/service|config\/service|config\/display)\.js/u);
     assert.match(code, /from "@fbincon\/statusline-core\/release"/u);
     for (const path of ['sources/lifecycle', 'config/preferences', 'config/storage', 'errors'])
         assert(code.includes('import("@fbincon/statusline-cli/' + path + '")'), path);
     assert(code.includes('import("@fbincon/statusline-core/i18n/messages")'));
     assert.match(code, /from "@fbincon\/statusline-core\/config\/validation"/u);
-    await bundleRuntimeCommand(repoRoot, scratch);
+    await bundleRuntimeCommand(repoRoot, runtimeTarget);
     assert.deepEqual(readFileSync(file), bytes);
     assert.deepEqual(readFileSync(file + '.map'), map);
 
+    writeFileSync(lazy, 'throw new Error("Ordinary runtime loaded the lazy source entry");\n');
     const packed = (await import(pathToFileURL(file).href) as { runtimeCommand: typeof runtimeCommand }).runtimeCommand;
     for (const version of [1, 2, 3]) {
         const unpackedDir = join(scratch, 'source ' + version), packedDir = join(scratch, 'packed ' + version);
@@ -72,6 +80,18 @@ test('packed runtime keeps ordinary protocol calls, lazy failures and source wor
         }
     }
 
+    await bundleSourceLifecycle(repoRoot, sourceTarget);
+    const lifecycleBytes = readFileSync(lazy), lifecycleMap = readFileSync(lazy + '.map');
+    const lifecycleCode = lifecycleBytes.toString('utf8');
+    assert(!lifecycleBytes.includes(resolve(repoRoot)) && !lifecycleMap.includes(resolve(repoRoot)));
+    assert.doesNotMatch(lifecycleCode, /generated-locales\.js/u);
+    for (const path of ['files', 'native', 'source-process'])
+        assert(lifecycleCode.includes('from "@fbincon/statusline-platform/' + path + '"'), path);
+    assert.match(lifecycleCode, /from "@fbincon\/statusline-core\/config\/validation"/u);
+    await bundleSourceLifecycle(repoRoot, sourceTarget);
+    assert.deepEqual(readFileSync(lazy), lifecycleBytes);
+    assert.deepEqual(readFileSync(lazy + '.map'), lifecycleMap);
+
     const directory = join(scratch, 'errors and source lifecycle & fixture');
     mkdirSync(directory);
     writeFileSync(join(directory, 'statusline-ui.json'), '{"schema_version":1,"ui_language":"zh-CN"}');
@@ -81,6 +101,7 @@ test('packed runtime keeps ordinary protocol calls, lazy failures and source wor
         [' '.repeat(1048577), 2],
         [request(2, 'source_lifecycle', { ...lifecycle, project: directory }), 2],
         [request(3, 'source_lifecycle', {}), 2],
+        [request(3, 'source_lifecycle', { ...lifecycle, session_id: 'invalid session', project: directory }), 2],
         [request(3, 'source_lifecycle', { ...lifecycle, project: directory }), 0],
     ] as const) {
         const expected = await invoke(runtimeCommand, directory, input);
@@ -131,7 +152,7 @@ test('packed runtime keeps ordinary protocol calls, lazy failures and source wor
         assert.equal(launched.length, 1);
         assert.equal(launched[0]!.executable, process.execPath);
         assert.deepEqual(launched[0]!.args, [
-            join(repoRoot, 'packages/cli/dist/src/entry.js'), 'source', '--config-dir', directory, '_worker', service.jobs()[0]!.id,
+            join(stage, 'entry.js'), 'source', '--config-dir', directory, '_worker', service.jobs()[0]!.id,
         ]);
     } finally {
         spy.mock.restore();

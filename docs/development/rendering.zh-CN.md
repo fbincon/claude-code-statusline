@@ -69,7 +69,7 @@ AgentRow 整批流式响应还有 4 MiB 上限。添加自动图标后如果会�
 
 生产 TypeScript 入口支持 `render`（UTF-8 JSON stdin、主行 stdout）和旧式 `render-subagents` 命令（每个有效 ID 一条紧凑 NDJSON）。两者接受 UTF-8 BOM，静默忽略无效输入，并在显示配置无效时使用默认值。这两种调用使用 `CLAUDE_CONFIG_DIR` 选择配置目录。当前编辑器协议返回两种作用域的语义 span，宿主 padding 仅应用于主栏预览。
 
-npm 打包器用锁定版本的开发依赖 esbuild，为渲染器、Windows 客户端、Git 与会话记录后台进程和 Runtime 命令分别构建 ESM 入口。Node 内置模块、原生绑定、无损数字库、版本标识、主题注册表及各语言资源仍然独立。产物纳入现有文件清单。注入依赖的调用方沿用工作区模块及共享锁状态。[渲染检查](../../tools/build/test/render-command.test.ts) · [Runtime 检查](../../tools/build/test/runtime-command.test.ts)
+npm 打包器用锁定版本的开发依赖 esbuild，为渲染器、Windows 客户端、Git 与会话记录后台进程和 Runtime 命令分别构建 ESM 入口。来源生命周期代码另行打包，按需加载，普通 Runtime 观测无需加载来源管理模块。Node 内置模块、原生绑定、无损数字库、版本标识、主题注册表及各语言资源仍然独立。产物纳入现有文件清单。注入依赖的调用方沿用工作区模块及共享锁状态。[渲染检查](../../tools/build/test/render-command.test.ts) · [Runtime 检查](../../tools/build/test/runtime-command.test.ts)
 
 <a id="windows-main-refresh"></a>
 

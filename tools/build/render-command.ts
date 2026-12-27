@@ -3,7 +3,16 @@ import { basename, join, resolve } from 'node:path';
 import { writeFileSync } from 'node:fs';
 
 type Collector = 'git-display-worker' | 'usage-replay-worker';
-type Command = 'rendering' | 'runtime' | 'windows-main' | Collector;
+type Command = 'rendering' | 'runtime' | 'source-lifecycle' | 'windows-main' | Collector;
+
+const entryPaths: Record<Command, string> = {
+    rendering: 'rendering/command.js',
+    runtime: 'runtime/command.js',
+    'source-lifecycle': 'sources/lifecycle.js',
+    'windows-main': 'rendering/windows-main.js',
+    'git-display-worker': 'runtime/git-display-worker.js',
+    'usage-replay-worker': 'runtime/usage-replay-worker.js',
+};
 
 type Workspace = 'core' | 'cli' | 'platform';
 const separateByCommand: Record<Command, Partial<Record<Workspace, readonly string[]>>> = {
@@ -21,14 +30,18 @@ const separateByCommand: Record<Command, Partial<Record<Workspace, readonly stri
         // Native type declarations, handles and file locks are process-wide.
         platform: ['clocks', 'darwin-process', 'files', 'native'],
     },
+    'source-lifecycle': {
+        core: ['config/validation', 'i18n/messages'],
+        // The source supervisor resolves executable siblings from its installed URL.
+        platform: ['clocks', 'darwin-process', 'files', 'native', 'source-process'],
+    },
 };
 
 /** Reduce per-callback module resolution in installed packages. Only emitted
  * application modules belong here. Node, Koffi and lossless-json stay external,
  * and the computed import for the selected language stays lazy. */
 async function bundleCommand(root: string, target: string, command: Command): Promise<void> {
-    const entry = 'packages/cli/dist/src/' + (command === 'windows-main' ? 'rendering/windows-main.js' :
-        command.endsWith('-worker') ? 'runtime/' + command + '.js' : command + '/command.js');
+    const entry = 'packages/cli/dist/src/' + entryPaths[command];
     // The package comparison checks release identity and theme values in
     // their canonical modules. Never copy those values into executable code.
     const separate = new Map<string, string>();
@@ -70,6 +83,11 @@ export function bundleRenderCommand(root: string, target: string): Promise<void>
 
 export function bundleRuntimeCommand(root: string, target: string): Promise<void> {
     return bundleCommand(root, target, 'runtime');
+}
+
+/** Keep the lazy entry beside its original modules so its worker URL stays relative to the installation. */
+export function bundleSourceLifecycle(root: string, target: string): Promise<void> {
+    return bundleCommand(root, target, 'source-lifecycle');
 }
 
 export async function bundleCollectors(root: string, target: string): Promise<void> {
