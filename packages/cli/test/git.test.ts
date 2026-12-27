@@ -5,6 +5,7 @@ import { setup, assert, fs, join, plain, pythonJson } from './runtime-support.js
 import { GitCollector } from '../src/runtime/git.js';
 import { parsePorcelain, numstat, GIT_CACHE_TTL_NS, GIT_CACHE_VERSION } from '@fbincon/statusline-core/runtime/git';
 import { CommandTimeout, runCommand } from '@fbincon/statusline-platform/command';
+import { runtimeIO } from '../src/runtime/io.js';
 const OID = '0123456789abcdef0123456789abcdef01234567';
 const ok = (updates = {}) => ({ kind: 'ok', branch: 'main', oid: OID, upstream: null, ahead: 0, behind: 0, upstream_gone: false, staged: 0, unstaged: 0, conflicts: 0, untracked: 0, ...updates });
 function git(path: string, ...args: string[]): string { const r = spawnSync('git', ['-C', path, ...args], { encoding: 'utf8', timeout: 10000, windowsHide: true }); assert.equal(r.status, 0, r.stderr); return r.stdout; }
@@ -92,6 +93,30 @@ test('tests.rendering.test_statusline_git.GitCacheTests.test_git_status_caches_e
     collector.status(join(f.root, 'other'), 's');
     assert.equal(calls, 2);
 });
+test('a branch-only layout uses one read-only probe and cannot satisfy a full status request', t => {
+    const f = repository(t), nested = join(f.path, 'nested 中文 & $');
+    fs.mkdirSync(nested);
+    fs.writeFileSync(join(nested, 'untracked.txt'), 'new\n');
+    git(f.path, 'tag', 'feature', 'main');
+    const args: Array<readonly string[]> = [];
+    const collector = new GitCollector(f.context, undefined, (spec, options) => {
+        args.push(spec.args);
+        return runCommand(spec, options);
+    });
+    const branch = { kind: 'branch', branch: 'feature' };
+    assert.deepEqual(collector.status(nested, 's', true), branch);
+    assert.equal(args.length, 1);
+    assert.ok(args[0]!.includes('rev-parse'));
+    assert.deepEqual(collector.readCache('s', nested, true), branch);
+    assert.equal(collector.readCache('s', nested), null);
+
+    const status = plain(collector.status(nested, 's'));
+    assert.equal(status.kind, 'ok');
+    assert.equal(status.untracked, 1);
+    assert.equal(args.length, 4);
+    assert.deepEqual(collector.readCache('s', nested, true), branch);
+    assert.notEqual(collector.path('s'), collector.path('s', true));
+});
 test('tests.rendering.test_statusline_git.GitCacheTests.test_pruning_removes_stale_and_oldest_excess_files', t => {
     const f = setup(t), collector = new GitCollector(f.context), now = 1000000000;
     fs.mkdirSync(collector.directory(), { recursive: true });
@@ -105,6 +130,34 @@ test('tests.rendering.test_statusline_git.GitCacheTests.test_pruning_removes_sta
     }
     collector.prune(1000000000n, 3);
     assert.deepEqual(fs.readdirSync(collector.directory()).sort(), ['live-0.json', 'live-1.json', 'live-2.json']);
+});
+test('background Git publishers share the directory maintenance interval', t => {
+    const f = setup(t), io = runtimeIO();
+    let scans = 0, now = 1_790_000_000;
+    const adapters = {
+        ...io,
+        entries(path: string) { scans++; return io.entries(path); },
+        write(path: string, bytes: Buffer) {
+            io.write(path, bytes);
+            fs.utimesSync(path, now, now);
+        },
+    };
+    const first = new GitCollector(f.context, adapters), second = new GitCollector(f.context, adapters);
+    fs.mkdirSync(first.directory());
+    const prune = (collector: GitCollector) => {
+        f.clock(BigInt(now) * 1_000_000_000n);
+        collector.pruneAfterDisplay();
+    };
+    prune(first);
+    now += 59;
+    prune(second);
+    assert.equal(scans, 1);
+    now++;
+    prune(second);
+    assert.equal(scans, 2);
+    now -= 61;
+    prune(first);
+    assert.equal(scans, 3, 'Do not retain a maintenance marker from a future clock value');
 });
 test('tests.runtime.test_branch_diff.BranchDiffTests.test_merge_base_excludes_worktree_and_binary_counts_only_files', t => {
     const f = repository(t);
@@ -134,6 +187,49 @@ test('tests.runtime.test_branch_diff.BranchDiffTests.test_cache_reuses_diff_and_
     fs.writeFileSync(join(f.path, 'text'), 'new head\n');
     f.commit();
     assert.equal(plain(collector.branchDiff(f.path)).value.files, 1);
+});
+test('a cached commit diff checks HEAD and the ordered base candidates with two Git processes', t => {
+    const f = repository(t);
+    fs.appendFileSync(join(f.path, 'text'), 'feature change\n');
+    f.commit();
+    git(f.path, 'tag', '-a', 'base-tag', 'main', '-m', 'base');
+    const sample = plain(f.collector.branchDiff(f.path));
+    const launches: Array<{ args: readonly string[]; input?: string }> = [];
+    const collector = new GitCollector(f.context, undefined, (spec, options) => {
+        if (spec.args.includes('cat-file'))
+            assert.equal(options.maxOutputBytes, 4096);
+        launches.push({ args: spec.args, input: options.input?.toString('utf8') });
+        return runCommand(spec, options);
+    });
+    assert.deepEqual(plain(collector.branchDiff(f.path)), sample);
+    assert.equal(launches.length, 2);
+    assert.ok(launches[0]!.args.includes('--show-toplevel'));
+    assert.ok(launches[1]!.args.includes('cat-file'));
+    assert.equal(launches[1]!.input, 'HEAD^{commit}\norigin/HEAD^{commit}\nmain^{commit}\nmaster^{commit}\n');
+
+    launches.length = 0;
+    assert.deepEqual(plain(collector.branchDiff(f.path, 'base-tag')), { ...sample, base_ref: 'base-tag' });
+    assert.equal(launches.length, 2);
+    assert.equal(launches[1]!.input, 'HEAD^{commit}\nbase-tag^{commit}\n');
+
+    launches.length = 0;
+    for (const rejected of ['main\nHEAD', '--untrusted', 'a'.repeat(257), 'x'.repeat(513)])
+        assert.deepEqual(collector.branchDiff(f.path, rejected), { value: null, reason: 'base_unavailable' });
+    assert.deepEqual(launches, []);
+});
+test('a malformed or oversized batch response cannot supply a commit pair', t => {
+    const f = setup(t), stdout = [Buffer.from(OID + ' commit\n'), Buffer.alloc(4097, 10)];
+    for (const bytes of stdout) {
+        const collector = new GitCollector(f.context, undefined, (spec, options) => {
+            if (spec.args.includes('--show-toplevel'))
+                return { code: 0, stdout: Buffer.from(f.root + '\n'), stderr: Buffer.alloc(0) };
+            assert.ok(spec.args.includes('cat-file'));
+            assert.equal(options.maxOutputBytes, 4096);
+            return { code: 0, stdout: bytes, stderr: Buffer.alloc(0) };
+        });
+        assert.deepEqual(collector.branchDiff(f.root), { value: null, reason: 'source_unavailable' });
+    }
+    assert.equal(fs.existsSync(join(f.root, 'git_cache')), false);
 });
 test('tests.runtime.test_branch_diff.BranchDiffTests.test_unavailable_ref_or_unrelated_history_never_invent_zero', t => {
     const f = repository(t);
@@ -229,8 +325,11 @@ test('tests.rendering.test_statusline_git.GitIntegrationTests.test_real_divergen
     const worktree = join(f.root, 'linked-worktree');
     git(f.path, 'worktree', 'add', '-q', '-b', 'linked', worktree);
     assert.equal(f.collector.uncached(worktree).branch, 'linked');
+    assert.deepEqual(f.collector.uncached(worktree, true), { kind: 'branch', branch: 'linked' });
     git(f.path, 'checkout', '-q', '--detach');
-    assert.equal(f.collector.uncached(f.path).branch, 'HEAD@' + git(f.path, 'rev-parse', 'HEAD').trim().slice(0, 7));
+    const detached = 'HEAD@' + git(f.path, 'rev-parse', 'HEAD').trim().slice(0, 7);
+    assert.equal(f.collector.uncached(f.path).branch, detached);
+    assert.deepEqual(f.collector.uncached(f.path, true), { kind: 'branch', branch: detached });
     git(f.path, 'checkout', '-q', 'main');
     git(f.root, `--git-dir=${remote}`, 'update-ref', '-d', 'refs/heads/main');
     git(f.path, 'fetch', '-q', '--prune', 'origin');
@@ -241,4 +340,6 @@ test('tests.rendering.test_statusline_git.GitIntegrationTests.test_real_divergen
     const result = f.collector.uncached(unborn);
     assert.equal(result.branch, 'newborn');
     assert.equal(result.oid, null);
+    assert.deepEqual(f.collector.uncached(unborn, true), { kind: 'branch', branch: 'newborn' });
+    assert.deepEqual(f.collector.uncached(f.root, true), { kind: 'not_repo' });
 });

@@ -36,6 +36,7 @@ evidence is in the [delivery record](history/deliveries/extensions.md#extension-
   publication under a local lock before merging a result. A competing
   publication can trigger a fresh sample. Provider-supplied observation time
   still controls freshness. Diagnosis reads without publishing the cache.
+- Automatic refresh checks each approved source's required inputs before probing a checkout. A session-only command does not need a branch lookup. The scheduler records which fields it checked and verifies the review and the lease again before dispatch. A command that returns `unsupported` with a null value withdraws that context’s earlier value. Ordinary timeouts can still show a previous success.
 - The shared source manager drives both editors. Frontends adapt rendering and
   transport only. Source persistence is separate from display Save and host Apply.
   Binding checks share the component/source type matrix. Saved incompatible

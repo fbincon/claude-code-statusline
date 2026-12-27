@@ -30,6 +30,6 @@ export function int64(value: unknown): bigint {
   throw new TypeError('Native integer is not lossless');
 }
 export function winError(operation: string): Error {
-  const code = library('kernel32.dll').func('uint32_t GetLastError()')();
+  const code = nativeFunction('kernel32.dll', 'uint32_t GetLastError()')();
   return Object.assign(new Error(`${operation}: Win32 ${code}`), { winerror: code });
 }

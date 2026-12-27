@@ -1,7 +1,8 @@
 import { join } from 'node:path';
-import { validDiffCounts, validGitResult } from '@fbincon/statusline-core/runtime/git';
-import { object, type Data } from '@fbincon/statusline-core/runtime/values';
+import { validDiffCounts, validGitBranch, validGitResult } from '@fbincon/statusline-core/runtime/git';
+import { object, string, type Data } from '@fbincon/statusline-core/runtime/values';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
+import { gitEnvironmentInputs } from '@fbincon/statusline-platform/git';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
@@ -16,6 +17,7 @@ export interface GitQuery {
     status: boolean;
     diff: boolean;
     base: string | null;
+    branchOnly?: true;
 }
 
 export interface GitSample {
@@ -34,15 +36,23 @@ export interface Snapshot {
     pending: Reservation | null;
 }
 
+export function gitSessionCacheFile(session: unknown, branchOnly = false): string {
+    return (branchOnly ? 'branch-' : '') + sha256(string(session)) + '.json';
+}
+
+export function gitCacheEnvironmentKey(env: NodeJS.ProcessEnv = process.env): string {
+    return sha256(JSON.stringify(gitEnvironmentInputs(env)));
+}
+
 /** Keep case-sensitive worktrees and process-specific Git overrides separate.
  * No environment values, user input or session identities are written as keys. */
 export function gitDisplayLocation(context: RuntimeContext, query: GitQuery, env = process.env) {
-    const overrides = Object.keys(env).filter(name => /^(GIT_|HOME$|USERPROFILE$|XDG_CONFIG_HOME$|PATH$|PATHEXT$)/iu.test(name))
-        .sort().map(name => [name, env[name]]);
     // Diagnosis resolves the configured directory before looking up the renderer's sample.
     // Keep the same identity across a junction, including with a separate runtime root.
     const configDir = resolvedPath(context.configDir);
-    const key = sha256(JSON.stringify([configDir, query.cwd, query.status, query.diff, query.base, overrides]));
+    const identity = [configDir, query.cwd, query.status, query.diff, query.base, gitEnvironmentInputs(env)];
+    if (query.branchOnly) identity.push('branch');
+    const key = sha256(JSON.stringify(identity));
     const root = context.cacheRoot && context.cacheRoot !== context.configDir ? resolvedPath(context.cacheRoot) : configDir;
     const directory = join(root, 'git_cache');
     // Lock files are never removed under active readers. Limit the set to 256.
@@ -56,7 +66,7 @@ function timestamp(value: unknown): value is number {
 
 export function validSample(value: unknown, query: GitQuery): value is GitSample {
     if (!object(value) || !timestamp(value.checked)) return false;
-    if (query.status ? !validGitResult(value.status) : value.status !== null) return false;
+    if (query.status ? !(query.branchOnly ? validGitBranch(value.status) : validGitResult(value.status)) : value.status !== null) return false;
     if (object(value.status) && typeof value.status.branch === 'string' && /[\p{Cc}\p{Cs}]/u.test(value.status.branch)) return false;
     return query.diff ? object(value.diff) && (value.diff.value === null || validDiffCounts(value.diff.value)) : value.diff === null;
 }

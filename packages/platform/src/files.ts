@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import { dirname, basename, join, resolve, toNamespacedPath } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { library, nativeApi, nativeFunction, winError } from './native.js';
+import { nativeApi, nativeFunction, winError } from './native.js';
 
 export class FileChangedError extends Error {
   constructor(message = 'file_changed') { super(message); this.name = 'FileChangedError'; }
@@ -35,7 +35,6 @@ export function sameFileIdentity(left: Pick<fs.BigIntStats, 'dev' | 'ino'>, righ
  * unknown device. Its file index must still match the preceding lstat. */
 export function fileIdentity(path: string, stat: Pick<fs.BigIntStats, 'dev' | 'ino'>): Pick<fs.BigIntStats, 'dev' | 'ino'> {
   if (process.platform !== 'win32') return stat;
-  const k = library('kernel32.dll');
   const h = nativeFunction('kernel32.dll', 'void *CreateFileW(const char16_t *path, uint32_t access, uint32_t share, void *security, uint32_t disposition, uint32_t flags, void *template)')(
     toNamespacedPath(resolve(path)), 0x80, 7, null, 3, 0x02200000, null);
   if (!h || nativeApi().address(h) === 0xffffffffffffffffn) throw winError('CreateFileW');
@@ -43,7 +42,7 @@ export function fileIdentity(path: string, stat: Pick<fs.BigIntStats, 'dev' | 'i
     const identity = windowsHandleIdentity(h);
     if (identity.ino !== stat.ino) throw new FileChangedError('File changed while checking identity');
     return identity;
-  } finally { k.func('bool CloseHandle(void *handle)')(h); }
+  } finally { nativeFunction('kernel32.dll', 'bool CloseHandle(void *handle)')(h); }
 }
 
 export function privateDirectory(path: string): void {
@@ -57,7 +56,7 @@ export function isLinkOrReparse(path: string): boolean {
   try {
     if (fs.lstatSync(path).isSymbolicLink()) return true;
     if (process.platform === 'win32') {
-      const attr = library('kernel32.dll').func('uint32_t GetFileAttributesW(const char16_t *path)')(path);
+      const attr = nativeFunction('kernel32.dll', 'uint32_t GetFileAttributesW(const char16_t *path)')(path);
       return attr !== 0xffffffff && Boolean(attr & 0x400);
     }
   } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
@@ -94,20 +93,19 @@ function acquire(path: string, nonBlocking: boolean, readOnly?: FileIdentity): (
   if (!readOnly) fs.mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   if (isLinkOrReparse(path)) throw new Error('Unsafe lock target');
   if (process.platform === 'win32') {
-    const k = library('kernel32.dll');
-    const h = k.func('void *CreateFileW(const char16_t *path, uint32_t access, uint32_t share, void *security, uint32_t disposition, uint32_t flags, void *template)')(
+    const h = nativeFunction('kernel32.dll', 'void *CreateFileW(const char16_t *path, uint32_t access, uint32_t share, void *security, uint32_t disposition, uint32_t flags, void *template)')(
       readOnly ? toNamespacedPath(resolve(path)) : path, readOnly ? 0x80000000 : 0xc0000000, 7, null, readOnly ? 3 : 4, readOnly ? 0x00200080 : 0x80, null);
     if (!h || nativeApi().address(h) === 0xffffffffffffffffn) {
       const error = winError('CreateFileW');
       if (readOnly && (error as { winerror?: number }).winerror === 32) throw new FileLockBusyError();
       throw error;
     }
-    const close = () => { k.func('bool CloseHandle(void *handle)')(h); };
+    const close = () => { nativeFunction('kernel32.dll', 'bool CloseHandle(void *handle)')(h); };
     // Same byte-range namespace as Python's msvcrt.locking, including empty files.
     try {
       if (readOnly && !sameFileIdentity(readOnly, windowsHandleIdentity(h))) throw new FileChangedError();
       const flags = (readOnly ? 0 : 2) | (nonBlocking ? 1 : 0);
-      if (!k.func('bool LockFileEx(void *handle, uint32_t flags, uint32_t reserved, uint32_t low, uint32_t high, _Inout_ void *overlapped)')(h, flags, 0, 1, 0, Buffer.alloc(32))) {
+      if (!nativeFunction('kernel32.dll', 'bool LockFileEx(void *handle, uint32_t flags, uint32_t reserved, uint32_t low, uint32_t high, _Inout_ void *overlapped)')(h, flags, 0, 1, 0, Buffer.alloc(32))) {
         const error = winError('LockFileEx');
         const winerror = (error as { winerror?: number }).winerror;
         if (nonBlocking && winerror === 33)

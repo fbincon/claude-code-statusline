@@ -7,7 +7,7 @@ import { lock } from '@fbincon/statusline-platform/files';
 import { displayGit, refreshGit } from '../src/runtime/git-display.js';
 import { gitDisplayLocation, type GitQuery } from '../src/runtime/git-display-snapshot.js';
 import { runtimeContext } from '../src/runtime/context.js';
-import { frequentWindowsLine } from '../src/rendering/main.js';
+import { periodicRefreshSeconds } from '../src/rendering/main.js';
 import { renderEnvironment } from '../src/rendering/environment.js';
 import { setup, assert, fs, join, plain } from './runtime-support.js';
 import { config, rendered } from './render-support.js';
@@ -17,13 +17,16 @@ const status = { kind: 'ok', branch: 'topic', oid: 'a'.repeat(40), upstream: nul
 const diff = { value: { added: 5, removed: 3, files: 1 }, reason: null };
 const queryFor = (cwd: string): GitQuery => ({ cwd, status: true, diff: true, base: null });
 
-test('defer Git only for frequent Windows host callbacks with an explicit timer', () => {
+test('defer collection for short explicit timers on the three supported host platforms', () => {
     const line = { type: 'command', refreshInterval: 1 };
-    for (const platform of ['darwin', 'linux'] as const) assert.equal(frequentWindowsLine(line, platform), false);
-    for (const refreshInterval of [1, 2]) assert(frequentWindowsLine({ ...line, refreshInterval }, 'win32'));
-    for (const refreshInterval of [undefined, null, '1', 0, -1, 1.5, 3, 3601])
-        assert.equal(frequentWindowsLine({ ...line, refreshInterval }, 'win32'), false);
-    assert.equal(frequentWindowsLine({ ...line, type: 'other' }, 'win32'), false);
+    for (const platform of ['win32', 'darwin', 'linux'] as const) {
+        for (const refreshInterval of [1, 2, 3, 4, 5])
+            assert.equal(periodicRefreshSeconds({ ...line, refreshInterval }, platform), refreshInterval);
+        for (const refreshInterval of [undefined, null, '1', 0, -1, 1.5, 6, 3601])
+            assert.equal(periodicRefreshSeconds({ ...line, refreshInterval }, platform), null);
+        assert.equal(periodicRefreshSeconds({ ...line, type: 'other' }, platform), null);
+    }
+    assert.equal(periodicRefreshSeconds(line, 'freebsd'), null);
 });
 
 test('a cold host frame keeps other fields and distinguishes pending Git from an error or a clean tree', async t => {
@@ -93,6 +96,26 @@ test('concurrent frames reserve one start, reuse recent values and expire unclai
     assert.equal(deferred.length, 0);
     f.clock(11000000000n);
     assert.equal(frame(), null, 'A clock rollback must not reuse future evidence');
+});
+
+test('a branch-only snapshot supplies a name without publishing full status', async t => {
+    const f = setup(t), input = { model: { id: 'Test' }, cwd: f.root, session_id: 's' };
+    const full: GitQuery = { cwd: f.root, status: true, diff: false, base: null };
+    const branch: GitQuery = { ...full, branchOnly: true };
+    let ticket = '';
+    displayGit(f.context, branch, action => action(), (_cfg, _q, id) => { ticket = id; });
+    assert.ok(ticket);
+    assert(refreshGit(f.context, branch, ticket, () => ({ checked: f.context.nowMs(), status: { kind: 'branch', branch: 'feature' }, diff: null })));
+
+    const narrow = config(['git-branch']);
+    const narrowEnv = await renderEnvironment(narrow, input, { runtime: f.context, snapshotsOnly: true });
+    assert.match(rendered(input, narrow, narrowEnv), /Git feature/u);
+    const all = config(['git', 'git-changes']);
+    const allEnv = await renderEnvironment(all, input, { runtime: f.context, snapshotsOnly: true });
+    const text = rendered(input, all, allEnv);
+    assert.match(text, /Git …/u);
+    assert.doesNotMatch(text, /feature|clean/u);
+    assert.notEqual(gitDisplayLocation(f.context, full).key, gitDisplayLocation(f.context, branch).key);
 });
 
 test('display cache never trusts a mismatched, linked, oversized or malformed observation', t => {

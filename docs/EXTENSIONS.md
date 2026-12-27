@@ -312,6 +312,8 @@ For `output: "json"`, emit exactly this independently versioned contract:
 
 States are `valid`, `missing`, `partial`, `error` or `unsupported`; a valid result
 requires a scalar value. `observed_at` may be null, making freshness unknown.
+
+If a command can no longer identify the requested data, return `"state": "unsupported"` with `"value": null`. This withdraws the last successful value for that context. A subsequent timeout cannot bring it back. Use `missing` for temporarily absent data when the previous value still applies.
 Timeout defaults to 5 seconds and is configurable from 100 ms to 30 seconds;
 stdout and stderr together are capped at 1 MiB. Timeout, cancellation, nonzero
 exit and oversized/invalid output remain different outcomes. Descendants are

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { SourceContext, SourceDefinition, SourceObservation, SourceRegistry, SourceView } from '@fbincon/statusline-core/contracts/ui';
 import { ConfigError, object } from '@fbincon/statusline-core/config/validation';
 import { emptyObservation, githubBranch, matchesScope, observationAt, observationContext,
-    parseObservation, scalar, sourceContext, sourceError, sourceView, stamp } from '@fbincon/statusline-core/extensions/model';
+    parseObservation, scalar, sourceContext, sourceError, sourceView, stamp, withdrawsCommandValue } from '@fbincon/statusline-core/extensions/model';
 import { withLock } from '@fbincon/statusline-platform/files';
 import { revision } from '@fbincon/statusline-platform/hash';
 import { readSourceFile } from '@fbincon/statusline-platform/source-files';
@@ -138,8 +138,12 @@ export class SourceObservations {
                 observation = options.deadline !== undefined && this.now() >= options.deadline
                     ? emptyObservation(source, context, 'timeout') : readLocal(source, context);
             }
-            const good = options.clearGood ? null : observation.value !== null && ['valid', 'partial'].includes(observation.state)
-                ? observation : previous?.good ?? null;
+            // An unsupported command result withdraws the previous value even
+            // across a subsequent timeout. Also honor pre-upgrade snapshots.
+            const clear = options.clearGood || withdrawsCommandValue(source, observation);
+            const previousGood = previous && !withdrawsCommandValue(source, previous.current) ? previous.good : null;
+            const good = clear ? null : observation.value !== null && ['valid', 'partial'].includes(observation.state)
+                ? observation : previousGood;
             if (previous && JSON.stringify(previous.current) === JSON.stringify(observation) && JSON.stringify(previous.good) === JSON.stringify(good))
                 return previous;
             const result: StoredObservation = { version: 1, publication_id: randomUUID(), current: observation, good };

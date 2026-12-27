@@ -352,7 +352,7 @@ Unicode 图标模式下，`status` 和 `status-elapsed` 用 `⏸` 表示暂停�
 
 `task-active-timer` 默认未选中，需要 Claude Code 2.1.289+ 和显式启用的原生计时。新安装默认关闭原生计时，重装保留已有偏好，高级实时指标独立设置。启用步骤见[使用指南](USER_GUIDE.zh-CN.md#任务总耗时与执行耗时)。
 
-任务或等待观测不完整、等待边界未知、状态过期或时钟不可信时隐藏执行耗时。[Windows 高频刷新](development/rendering.zh-CN.md#windows-main-refresh)时，如果会话记录已确认停止、原生执行时钟尚待结算，该项可短暂显示省略号（英文为 `Active …`）以保留位置，不显示估算时长。详见[计时契约](development/timer.zh-CN.md)与[官方会话和 API 字段](https://code.claude.com/docs/en/statusline)。
+任务或等待观测不完整、等待边界未知、状态过期或时钟不可信时隐藏执行耗时。[主栏定时刷新](development/rendering.zh-CN.md#windows-main-refresh)时，如果会话记录已确认停止、原生执行时钟尚待结算，该项可短暂显示省略号（英文为 `Active …`）以保留位置，不显示估算时长。详见[计时契约](development/timer.zh-CN.md)与[官方会话和 API 字段](https://code.claude.com/docs/en/statusline)。
 
 在 Windows 的一秒刷新模式下，回调时间的微小波动可能使读数先跳一秒再重复显示。若某帧刚跨过整秒边界，渲染器可以显示中间那一秒。若回调确实中断较久，下次刷新仍会直接显示实际耗时。这项调整只影响运行中的画面。
 

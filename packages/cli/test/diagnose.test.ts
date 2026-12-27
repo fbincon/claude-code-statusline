@@ -18,7 +18,7 @@ import { t as translate } from '@fbincon/statusline-core/i18n/messages';
 import { ConfigurationService } from '../src/config/service.js';
 import { ConfigurationProtocol } from '../src/ui/protocol.js';
 import { diagnosisAdapter } from '../src/diagnostics/service.js';
-import { gitDisplayLocation } from '../src/runtime/git-display-snapshot.js';
+import { gitDisplayLocation, gitSessionCacheFile } from '../src/runtime/git-display-snapshot.js';
 import { diagnosticText } from '../src/diagnostics/command.js';
 import { hook } from '../src/runtime/hook.js';
 import { render } from '../src/rendering/main.js';
@@ -448,6 +448,39 @@ test('read-only Git diagnosis recognizes the matching display snapshot, with age
     assert.equal(expired(payload).instances[0]!.evidence[0]!.status, 'stale');
     assert.deepEqual(allFiles(context.cacheRoot), before);
     assert.equal(existsSync(target.lock), false);
+});
+test('Git diagnosis matches a branch-only snapshot without supplying unobserved changes', async t => {
+    const f = setup(t), { context } = runtimeSetup(t);
+    const query = { cwd: f.root, status: true, diff: false, base: null, branchOnly: true as const };
+    const target = gitDisplayLocation(context, query);
+    const sample = { version: 1, key: target.key,
+        sample: { checked: 1000, status: { kind: 'branch', branch: 'narrow-topic' }, diff: null }, pending: null };
+    mkdirSync(join(context.cacheRoot, 'git_cache'));
+    writeFileSync(target.path, JSON.stringify(sample), { mode: 0o600 });
+    const now = await diagnosisAdapter(f.service, { runtime: context, now: () => 2000 });
+    const input = { session_id: 's', cwd: f.root };
+    const before = allFiles(context.cacheRoot);
+    assert.match(output(now({ draft: draft(['git-branch']), scope: 'main', width: 80, input })), /narrow-topic/u);
+    const result = now({ draft: draft(['git-branch', 'git-changes']), scope: 'main', width: 80, input });
+    assert.doesNotMatch(output(result), /narrow-topic|clean/u);
+    assert.equal(result.instances.find(item => item.type_id === 'git-changes')?.evidence[0]?.status, 'not_observed');
+    assert.deepEqual(allFiles(context.cacheRoot), before);
+});
+test('a different branch-cache environment cannot fall back to an unbound full session value', async t => {
+    const f = setup(t), folder = join(f.root, 'git_cache');
+    mkdirSync(folder);
+    const version = 3, cwd = f.root, checked_ns = 1900000000;
+    const full = { kind: 'ok', branch: 'legacy-branch', upstream: null, upstream_gone: false,
+        ahead: 0, behind: 0, staged: 0, unstaged: 0, conflicts: 0, untracked: 0 };
+    writeFileSync(join(folder, gitSessionCacheFile('s')), JSON.stringify({ version, cwd, checked_ns, value: full }), { mode: 0o600 });
+    writeFileSync(join(folder, gitSessionCacheFile('s', true)), JSON.stringify({ version, cwd, checked_ns,
+        environment: '0'.repeat(64), value: { kind: 'branch', branch: 'other-environment' } }), { mode: 0o600 });
+    const adapter = await diagnosisAdapter(f.service, { now: () => 2000 });
+    const before = allFiles(f.root);
+    const result = adapter({ draft: draft(['git-branch']), scope: 'main', width: 80, input: { session_id: 's', cwd } });
+    assert.equal(result.instances[0]!.evidence[0]!.status, 'association_unavailable');
+    assert.doesNotMatch(output(result), /legacy-branch|other-environment/u);
+    assert.deepEqual(allFiles(f.root), before);
 });
 test('Git policy failures remain unavailable with a specific cached reason', async t => {
     const f = setup(t), folder = join(f.root, 'git_cache'); mkdirSync(folder);

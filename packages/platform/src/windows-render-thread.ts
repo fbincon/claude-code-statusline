@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { Worker, isMainThread } from 'node:worker_threads';
 import { dirname, join } from 'node:path';
 import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { RENDER_IDLE_MS } from '@fbincon/statusline-core/runtime/render-refresh';
+import { RENDER_WATCHDOG_MS } from '@fbincon/statusline-core/runtime/render-refresh';
 import { initializeRenderNative } from './native.js';
 import { readLimitedInput } from './input.js';
 import { removeTree } from './remove-tree.js';
@@ -69,7 +69,7 @@ export async function isolatedRenderThread(entry: URL, key: string, slot: string
         await new Promise<void>(resolve => {
             // The owner remains responsive when a synchronous read on the
             // rendering thread stalls. Only accepted exchanges renew the lease.
-            const watchdog = setTimeout(() => { void thread.terminate(); }, RENDER_IDLE_MS * 2);
+            const watchdog = setTimeout(() => { void thread.terminate(); }, RENDER_WATCHDOG_MS);
             thread.on('message', () => watchdog.refresh());
             thread.on('error', () => { /* Wait for exit before removing a mapped addon. */ });
             thread.once('exit', () => { clearTimeout(watchdog); resolve(); });

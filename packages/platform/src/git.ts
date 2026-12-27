@@ -1,11 +1,16 @@
 import { isAbsolute, relative, resolve, sep, basename } from 'node:path';
 import { realpathSync, statSync, accessSync, constants, existsSync } from 'node:fs';
-import { runCommand, monotonicMilliseconds, CommandTimeout, type CommandRunner, type CommandResult } from './command.js';
+import { runCommand, monotonicMilliseconds, CommandTimeout, type CommandRunner, type CommandResult, type CommandOptions } from './command.js';
 import { which } from './commands.js';
 
 /** Per-process policy only: never rewrite repository or user configuration. */
 export const GIT_POLICY_VERSION = 1;
 const BASE = ['core.fsmonitor=', 'safe.bareRepository=explicit'];
+/** Inputs that can change repository discovery, Git configuration or executable selection. */
+export function gitEnvironmentInputs(env: NodeJS.ProcessEnv = process.env): [string, string | undefined][] {
+    return Object.keys(env).filter(name => /^(GIT_|HOME$|USERPROFILE$|XDG_CONFIG_HOME$|PATH$|PATHEXT$)/iu.test(name))
+        .sort().map(name => [name, env[name]]);
+}
 export class GitPolicyError extends Error {
     constructor(public readonly reason: 'filter_blocked' | 'policy_unavailable' | 'not_repo') { super(reason); }
 }
@@ -93,13 +98,15 @@ export class GitInvocation {
     constructor(readonly cwd: string, timeoutMs: number, readonly run: CommandRunner = runCommand,
         readonly monotonic = monotonicMilliseconds, env: NodeJS.ProcessEnv = process.env) {
         this.deadline = monotonic() + timeoutMs;
-        this.environment = gitEnvironment(env);
+        // Local probes should report missing objects without contacting a
+        // partial clone's promisor remote. Providers own their own environment.
+        this.environment = gitEnvironment({ ...env, GIT_NO_LAZY_FETCH: '1' });
     }
-    command(args: readonly string[], overrides: readonly string[] = []): CommandResult {
+    command(args: readonly string[], overrides: readonly string[] = [], io: Pick<CommandOptions, 'input' | 'maxOutputBytes'> = {}): CommandResult {
         const timeoutMs = this.deadline - this.monotonic();
         if (timeoutMs <= 0) throw new CommandTimeout('Git deadline expired');
         return this.run({ executable: 'git', args: ['-C', this.cwd, '--no-optional-locks', ...[...BASE, ...overrides].flatMap(pair => ['-c', pair]), ...args] },
-            { timeoutMs, environment: this.environment, maxOutputBytes: 4 * 1024 * 1024 });
+            { timeoutMs, environment: this.environment, maxOutputBytes: io.maxOutputBytes ?? 4 * 1024 * 1024, input: io.input });
     }
     /** Inspection commands do not scan tracked file contents or invoke filter programs. */
     worktreePolicy(seen = new Set<string>()): string[] {

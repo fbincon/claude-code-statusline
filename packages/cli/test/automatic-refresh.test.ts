@@ -8,6 +8,8 @@ import { SourceService } from '../src/sources/service.js';
 import { AutomaticRefresh } from '../src/sources/automatic.js';
 import { activeLease, readAutomatic, automaticJobActive, LEASE_MS, type Schedule } from '../src/sources/automatic-state.js';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
+import { CommandTimeout } from '@fbincon/statusline-platform/command';
+import { GitInvocation } from '@fbincon/statusline-platform/git';
 import { ConfigurationService } from '../src/config/service.js';
 import { createStorage } from '../src/config/storage.js';
 import { contextFor } from '../src/sources/context.js';
@@ -410,6 +412,129 @@ test('command scheduling uses separate approval, a 300s default, serial fair con
     f.change('edit',{source:{name:'Edited',kind:'command',scope:{project:null,session:null,agent:null},ttl_seconds:2,settings:{executable:process.execPath,args:['-e',''],cwd:f.root,input:{},output:'text'}}});
     assert.equal(f.service.read().automatic.length,0);assert.equal(f.service.source('github').enabled,false);
 });
+
+test('session-only and inapplicable automatic sources never probe checkout directories', t => {
+    const f = fixture(t);
+    const spec = {
+        name: 'Session value', kind: 'command', scope: { project: null, session: null, agent: null }, ttl_seconds: 300,
+        settings: { executable: process.execPath, args: [], cwd: f.root, input: { session: 'session' }, output: 'text' },
+    };
+    f.change('edit', { source: spec });
+    const other = (action: string, fields: object) => f.service.mutate({ action, id: 'other-scope', expected_revision: f.service.read().revision, ...fields });
+    other('add', { source: { ...spec, scope: { ...spec.scope, session: 'another-session' },
+        settings: { ...spec.settings, input: { branch: 'branch' } } } });
+    other('enable', { review_revision: f.service.review('other-scope').review_revision });
+    other('auto-on', { review_revision: f.service.review('other-scope').review_revision });
+    const probe = t.mock.method(GitInvocation.prototype, 'command', () => assert.fail('No applicable source needs the checkout'));
+    const tick = (seq: number) => f.scheduler.lifecycle({
+        session_id: 'one', epoch: 'epoch', seq, project: f.root, host_version: '2.1.294', event: 'tick',
+        agents: [{ id: 'other-agent', project: join(f.root, 'elsewhere') }],
+    });
+    assert.equal(tick(0).scheduled, 0);
+    f.enable();
+    assert.equal(tick(1).scheduled, 1);
+    assert.equal(tick(2).scheduled, 0);
+    assert.equal(probe.mock.callCount(), 0);
+    assert.deepEqual(f.launched[0]!.context, { project: null, session: 'one', agent: null, branch: null, head: null });
+});
+
+test('project-only automatic use checks a shared checkout once and avoids branch probes for other projects', t => {
+    const f = fixture(t);
+    const away = mkdtempSync(join(tmpdir(), 'other project '));
+    t.after(() => { removeTree(away); assert.equal(existsSync(away), false); });
+    f.change('edit', { source: { ...f.spec, scope: { ...f.spec.scope, project: away } } });
+    f.enable();
+    const command = (action: string, fields: object) => f.service.mutate({ action, id: 'project-value', expected_revision: f.service.read().revision, ...fields });
+    command('add', { source: { name: 'Project value', kind: 'command', scope: { project: null, session: null, agent: null }, ttl_seconds: 300,
+        settings: { executable: process.execPath, args: [], cwd: f.root, input: { directory: 'project' }, output: 'text' } } });
+    command('enable', { review_revision: f.service.review('project-value').review_revision });
+    command('auto-on', { review_revision: f.service.review('project-value').review_revision });
+    const expected = f.context();
+    const probe = t.mock.method(GitInvocation.prototype, 'command');
+    const tick = (seq: number) => f.scheduler.lifecycle({
+        session_id: 'one', epoch: 'epoch', seq, project: f.root, host_version: '2.1.294', event: 'tick',
+        agents: [{ id: 'alias', project: f.root + '/.' }],
+    });
+    assert.equal(tick(0).scheduled, 1);
+    assert.deepEqual(probe.mock.calls.map(call => call.arguments[0]), [['rev-parse', '--show-toplevel', '--verify', 'HEAD^{commit}']]);
+    assert.equal(f.launched[0]!.source_id, 'project-value');
+    assert.deepEqual(f.launched[0]!.context, { project: expected.project, session: null, agent: null, branch: null, head: null });
+    const lease = readAutomatic(f.directory).leases[0]!;
+    assert.deepEqual(lease.contexts, [], 'legacy readers cannot treat an unchecked branch as detached');
+    assert.equal(lease.checked_contexts?.[0]?.checked, 'project');
+    probe.mock.mockImplementation(() => { throw new CommandTimeout('checkout timed out'); });
+    assert.equal(tick(1).scheduled, 0);
+    assert.equal(f.service.job(f.launched[0]!.id).reason, 'lease_expired');
+    assert.equal(probe.mock.callCount(), 2);
+});
+
+test('an older lease with no checkout sample cannot dispatch a newly approved branch-dependent command', t => {
+    const f = fixture(t);
+    f.change('edit', { source: { name: 'Branch value', kind: 'command', scope: { project: null, session: null, agent: null }, ttl_seconds: 300,
+        settings: { executable: process.execPath, args: [], cwd: f.root, input: { branch: 'branch', session: 'session' }, output: 'text' } } });
+    assert.equal(f.tick('old').scheduled, 0);
+    f.enable();
+    assert.equal(f.tick('new').scheduled, 1);
+    assert.equal(f.launched[0]!.context.session, 'new');
+    assert.equal(f.launched[0]!.context.branch, 'main');
+    const initial = readAutomatic(f.directory).leases;
+    assert.deepEqual(initial.find(lease => lease.session === 'old')!.keys, []);
+    assert.equal(initial.find(lease => lease.session === 'new')!.contexts?.[0]?.branch, 'main', 'complete contexts remain visible to older readers');
+    f.tick('old');
+    assert.equal(readAutomatic(f.directory).leases.find(lease => lease.session === 'old')!.keys.length, 1);
+});
+
+test('temporary checkout refusals retain a verified command observation and retry without pausing', async t => {
+    const f = fixture(t), path = join(f.root, 'amount.txt');
+    writeFileSync(path, '42');
+    f.change('edit', { source: { name: 'Project amount', kind: 'command', scope: { project: f.root, session: null, agent: null },
+        ttl_seconds: 300, settings: { executable: process.execPath, args: ['-e', 'process.stdout.write(require("node:fs").readFileSync(process.argv[1]))', path],
+            cwd: f.root, input: { project: 'project' }, output: 'text', timeout_ms: 10000 } } });
+    f.enable();
+    const context = f.context(), binding = f.change('bind').binding!;
+    const run = () => {
+        const tick = f.tick();
+        assert.equal(tick.scheduled, 1);
+        return f.launched.at(-1)!;
+    };
+    const later = () => f.advance(schedule(f).next - f.now() + 1);
+    await f.service.work(run().id);
+    f.tick();
+    assert.equal(f.service.view(binding, context).value, '42');
+    writeFileSync(path, '99');
+
+    for (const stage of ['before-execution', 'before-publication'] as const) {
+        later();
+        const job = run(), unavailable = () => {
+            const probe = t.mock.method(GitInvocation.prototype, 'command', () => { throw new CommandTimeout('fixture timed out'); });
+            return () => probe.mock.restore();
+        };
+        let restore: (() => void) | undefined;
+        if (stage === 'before-execution') restore = unavailable();
+        else beforeNextLock(f, () => { restore = unavailable(); });
+        try { await f.service.work(job.id); }
+        finally { restore?.(); }
+        assert(restore, stage);
+        const failed = f.service.job(job.id), view = f.service.view(binding, context);
+        assert.equal(failed.state, 'failed');
+        assert.equal(failed.reason, 'timeout');
+        assert.equal(view.reason, 'timeout');
+        assert.equal(view.value, '42', stage);
+        f.tick();
+        const policy = f.service.diagnose('github', context).automatic;
+        assert.equal(policy.state, 'backoff');
+        assert.equal(policy.reason, 'retry');
+    }
+
+    later();
+    const recovered = run();
+    await f.service.work(recovered.id);
+    assert.equal(f.service.job(recovered.id).state, 'completed');
+    const view = f.service.view(binding, context);
+    assert.equal(view.reason, 'valid');
+    assert.equal(view.value, '99');
+});
+
 test('local agent contexts expire with their session and identical command inputs coalesce', t=>{
     const f=fixture(t);
     f.change('edit',{source:{name:'Agent command',kind:'command',scope:{project:null,session:'one',agent:'agent-one'},ttl_seconds:300,settings:{executable:process.execPath,args:['-p','42'],cwd:f.root,input:{agent:'agent'},output:'text'}}});f.enable();

@@ -1,4 +1,5 @@
 import { validSourceExecution } from '@fbincon/statusline-core/editor/source-validation';
+import { sourceContextFields } from '@fbincon/statusline-core/editor/source-compatibility';
 import { SourceBindings } from './bindings.js';
 import { safeLink } from '@fbincon/statusline-core/terminal/links';
 import { spawn } from 'node:child_process';
@@ -15,7 +16,7 @@ import { projectPaths } from '@fbincon/statusline-platform/project-paths';
 import type { ConfigurationService } from '../config/service.js';
 import { jsonBytes, artifact } from '../config/storage.js';
 import { commit } from '../recovery/files.js';
-import { contextFor, authRevision } from './context.js';
+import { sourceCheckout, SourceCheckouts, authRevision, type CheckoutError } from './context.js';
 import { automaticJobActive, manualJobActive, settlementTime, automaticStatus, refreshIdentity, reconcileAutomaticOutcome, readAutomatic, writeAutomatic } from './automatic-state.js';
 import { readLocal, SourceObservations } from './observations.js';
 import { refreshCommand, refreshGithub } from './providers.js';
@@ -45,7 +46,7 @@ export class SourceService {
             const project = projectPaths.canonical(resolve(expandUser(result.scope.project)));
             if (!project)
                 return sourceField('project', () => sourceError('scope'));
-            result.scope.project = contextFor(project).project;
+            result.scope.project = sourceCheckout(project).project;
         }
         if (s.path)
             s.path = resolve(expandUser(s.path));
@@ -242,7 +243,7 @@ export class SourceService {
             return job;
         });
     }
-    start(id: unknown, contextValue: unknown, owner: unknown, trigger: 'manual' | 'automatic' = 'manual'): SourceJob {
+    start(id: unknown, contextValue: unknown, owner: unknown, trigger: 'manual' | 'automatic' = 'manual', expectedIdentity?: string): SourceJob {
         let createdNew = false;
         const actual = sourceContext(contextValue), ownerId = sourceId(owner);
         const job = this.configuration.io.lock(this.configuration.context.configDir, () => {
@@ -252,6 +253,8 @@ export class SourceService {
             if (!matchesScope(source.scope, actual))
                 sourceError('scope');
             const context = observationContext(source, actual), identity = refreshIdentity(source, context);
+            if (expectedIdentity !== undefined && expectedIdentity !== identity)
+                sourceError('conflict');
             const existing = this.jobs().find(job => job.source_id === source.id && job.state === 'running' && (source.kind !== 'github' || job.identity === identity || ![3,4].includes((readSourceState(this.jobPath(job.id)) as {version?:number})?.version ?? 0)));
             if (existing) {
                 if (existing.identity !== identity || source.kind === 'command' && trigger === 'manual' && !automaticJobActive(this.configuration.context.configDir,existing,this.now())) sourceError('busy');
@@ -354,7 +357,22 @@ export class SourceService {
         }
         const abort = new AbortController();
         let stopped: 'cancelled' | 'timeout' | null = null;
-        const checkoutMatches = (source: SourceDefinition) => sameContext(observationContext(source, contextFor(job.context.project, job.context.session, job.context.agent)), job.context);
+        const verifyCheckout = (source: SourceDefinition): 'matched' | 'changed' | CheckoutError => {
+            const fields = sourceContextFields(source), { project, session, agent } = job.context;
+            const context: SourceContext = { project: null, session, agent, head: null, branch: null };
+            if (fields.project && project !== null) {
+                const checkouts = new SourceCheckouts(1000), checkout = checkouts.checkout(project);
+                if ('reason' in checkout) return checkout.reason;
+                context.project = checkout.value.project;
+                context.head = checkout.value.head;
+                if (fields.branch) {
+                    const branch = checkouts.branch(checkout.value);
+                    if ('reason' in branch) return branch.reason;
+                    context.branch = branch.value;
+                }
+            }
+            return sameContext(observationContext(source, context), job.context) ? 'matched' : 'changed';
+        };
         const stop = (reason: 'cancelled' | 'timeout') => {
             if (abort.signal.aborted) return;
             stopped = reason;
@@ -379,13 +397,11 @@ export class SourceService {
             if (current.state !== 'running' || !source.enabled || source.revision !== job.source_revision || refreshIdentity(source,job.context)!==job.identity || !this.interestedInResult(current)) return;
             let observation: SourceObservation;
             let sampled: ReturnType<SourceObservations['stored']> | undefined;
-            let contextChanged = false;
+            let checkout: ReturnType<typeof verifyCheckout> = 'matched';
             if (this.now() >= Date.parse(job.deadline_at))
                 observation = emptyObservation(source, job.context, 'timeout');
-            else if (!checkoutMatches(source)) {
-                contextChanged = true;
-                observation = emptyObservation(source, job.context, 'identity');
-            }
+            else if ((checkout = verifyCheckout(source)) !== 'matched')
+                observation = emptyObservation(source, job.context, checkout === 'changed' ? 'identity' : checkout);
             else if (this.now() >= Date.parse(job.deadline_at)) // Synchronous project discovery also consumes the remaining budget.
                 observation = emptyObservation(source, job.context, 'timeout');
             else if (source.kind === 'json') {
@@ -404,12 +420,19 @@ export class SourceService {
                 }
                 if (refreshIdentity(latest,job.context)!==job.identity)
                     observation = emptyObservation(source, job.context, 'identity');
-                else if (contextChanged || !checkoutMatches(latest)) {
-                    if (source.kind === 'github') {
-                        this.write(this.jobPath(id), { ...state, state: 'cancelled', reason: 'context_changed' });
-                        return;
+                else {
+                    const checked = checkout === 'matched' ? verifyCheckout(latest) : checkout;
+                    if (checked === 'changed') {
+                        if (source.kind === 'github') {
+                            this.write(this.jobPath(id), { ...state, state: 'cancelled', reason: 'context_changed' });
+                            return;
+                        }
+                        observation = emptyObservation(source, job.context, 'identity');
+                    } else if (checked !== 'matched') {
+                        // A temporary refusal cannot publish a new value or
+                        // discredit a previously verified result for this key.
+                        observation = emptyObservation(source, job.context, checked);
                     }
-                    observation = emptyObservation(source, job.context, 'identity');
                 }
                 const superseded = this.superseded(state);
                 if (!superseded)

@@ -1,6 +1,7 @@
 import { join, resolve } from 'node:path';
-import { object, int, truth, string, type Data } from '@fbincon/statusline-core/runtime/values';
-import { validGitResult, validDiffCounts, parsePorcelain, numstat, GIT_CACHE_VERSION, GIT_CACHE_TTL_NS, GIT_CACHE_MAX_AGE_NS, GIT_CACHE_MAX_FILES } from '@fbincon/statusline-core/runtime/git';
+import { baseRef as validateBaseRef } from '@fbincon/statusline-core/config/validation';
+import { object, int, truth, type Data } from '@fbincon/statusline-core/runtime/values';
+import { validGitResult, validGitBranch, validDiffCounts, parsePorcelain, numstat, GIT_CACHE_VERSION, GIT_CACHE_TTL_NS, GIT_CACHE_MAX_AGE_NS, GIT_CACHE_MAX_FILES } from '@fbincon/statusline-core/runtime/git';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { sha256 } from '@fbincon/statusline-platform/hash';
@@ -10,25 +11,87 @@ import { runtimeIO, readStored, type RuntimeIO } from './io.js';
 import { readDataJson } from './json-data.js';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { GitInvocation, GitPolicyError } from '@fbincon/statusline-platform/git';
-function strip(raw: Buffer): Buffer { let start = 0, end = raw.length; const space = (v: number) => v === 32 || v >= 9 && v <= 13; while (start < end && space(raw[start]!))
-    start++; while (end > start && space(raw[end - 1]!))
-    end--; return raw.subarray(start, end); }
-function ascii(raw: Buffer): string { if (raw.some(byte => byte > 127))
-    throw new Error('Non-ASCII Git object identity'); return raw.toString('ascii'); }
+import { resolvedPath } from '@fbincon/statusline-platform/commands';
+import { safeTarget } from '../integration/paths.js';
+import { gitSessionCacheFile, gitCacheEnvironmentKey } from './git-display-snapshot.js';
+
+const BRANCH_PREFIX = 'refs/heads/';
+const COMMIT_ID = '[a-f0-9]{40}(?:[a-f0-9]{24})?';
+const COMMIT_ROW = new RegExp('^(' + COMMIT_ID + ') commit$');
+const OBJECT_ID = new RegExp('^' + COMMIT_ID + '$');
+const COMMIT_LOOKUP_BYTES = 4096;
+const DISPLAY_PRUNE_INTERVAL_MS = 60_000;
+
+function withoutLineEnd(raw: Buffer): Buffer {
+    if (raw.at(-1) !== 10) return raw;
+    return raw.subarray(0, process.platform === 'win32' && raw.at(-2) === 13 ? -2 : -1);
+}
+
+function worktreeStatus(invocation: GitInvocation): Data {
+    const policy = invocation.worktreePolicy();
+    const result = invocation.command(['status', '--porcelain=v2', '--branch', '--ahead-behind', '--renames', '--untracked-files=all'], policy);
+    if (result.code !== 0)
+        return { kind: result.stderr.toString('utf8').includes('not a git repository') ? 'not_repo' : 'error' };
+    return parsePorcelain(result.stdout.toString('utf8'));
+}
+
+function narrowBranch(invocation: GitInvocation): Data {
+    // The first revision provides the full ref name. The second must
+    // resolve to a commit even though we only display the ref name.
+    const result = invocation.command(['rev-parse', '--revs-only', '--is-inside-work-tree',
+        '--symbolic-full-name', 'HEAD', '--symbolic', 'HEAD^{commit}', '--']);
+    if (result.code === 0) {
+        const lines = withoutLineEnd(result.stdout).toString('utf8').split(/\r?\n/u);
+        const ref = lines[1];
+        if (lines.length === 3 && lines[0] === 'true' && lines[2] === 'HEAD^{commit}' && ref?.startsWith(BRANCH_PREFIX)) {
+            const branch = { kind: 'branch', branch: ref.slice(BRANCH_PREFIX.length) };
+            return validGitBranch(branch) ? branch : { kind: 'error' };
+        }
+    } else if (result.stderr.toString('utf8').includes('not a git repository')) {
+        return { kind: 'not_repo' };
+    }
+    // Detached and unborn HEADs, and Git versions without the combined query,
+    // retain the existing worktree checks and labels on the same deadline.
+    const full = worktreeStatus(invocation);
+    return full.kind === 'ok' ? { kind: 'branch', branch: full.branch } : full;
+}
+
+/** Resolve HEAD and all base candidates in one process. Each input is one
+ * complete revision expression, never a Git option or a batch command. */
+function commits(invocation: GitInvocation, refs: readonly string[]): Array<string | null> {
+    const queries = refs.map(ref => ref + '^{commit}');
+    const input = Buffer.from(queries.join('\n') + '\n');
+    const result = invocation.command(['cat-file', '--batch-check=%(objectname) %(objecttype)'], [],
+        { input, maxOutputBytes: COMMIT_LOOKUP_BYTES });
+    if (result.code !== 0) return queries.map(() => null);
+    if (result.stdout.length > COMMIT_LOOKUP_BYTES) throw new Error('Oversized Git commit lookup');
+    const rows = withoutLineEnd(result.stdout).toString('utf8').split(/\r?\n/u);
+    if (rows.length !== queries.length) throw new Error('Incomplete Git commit lookup');
+    return rows.map((line, i) => {
+        const oid = COMMIT_ROW.exec(line)?.[1];
+        if (oid) return oid;
+        const query = queries[i]!;
+        if (line === query + ' missing' || line === query + ' ambiguous') return null;
+        throw new Error('Invalid Git commit lookup');
+    });
+}
+
 export class GitCollector {
     constructor(public readonly context: RuntimeContext, public readonly io: RuntimeIO = runtimeIO(), public readonly run: CommandRunner = runCommand, public readonly monotonic: () => number = monotonicMilliseconds) { }
     directory(): string { return join(this.context.cacheRoot, 'git_cache'); }
-    path(session: unknown): string { return join(this.directory(), sha256(string(session)) + '.json'); }
-    readCache(session: unknown, cwd: string): Data | null {
+    path(session: unknown, branchOnly = false): string { return join(this.directory(), gitSessionCacheFile(session, branchOnly)); }
+    readCache(session: unknown, cwd: string, branchOnly = false): Data | null {
         if (!truth(session))
             return null;
         try {
-            const bytes = this.io.read(this.path(session));
+            const bytes = this.io.read(this.path(session, branchOnly));
             const raw = bytes === null ? null : readDataJson(decodeUtf8(bytes));
-            if (!object(raw) || !equalSettings(raw.version, GIT_CACHE_VERSION) || raw.cwd !== resolve(cwd))
+            if (!object(raw) || !equalSettings(raw.version, GIT_CACHE_VERSION) || raw.cwd !== resolve(cwd) ||
+                branchOnly && raw.environment !== gitCacheEnvironmentKey())
                 return null;
             const checked = int(raw.checked_ns, false), age = checked === null ? -1n : this.context.sample().wall_ns - checked;
-            return age >= 0n && age <= GIT_CACHE_TTL_NS && validGitResult(raw.value) ? raw.value : null;
+            const valid = branchOnly ? validGitBranch : validGitResult;
+            return age >= 0n && age <= GIT_CACHE_TTL_NS && valid(raw.value) ? raw.value : null;
         }
         catch {
             return null;
@@ -66,75 +129,102 @@ export class GitCollector {
                 catch { /* Retry on later pruning. */ }
             }
     }
-    writeCache(session: unknown, cwd: string, value: unknown): void {
-        if (!truth(session) || !validGitResult(value))
+    /** Detached publishers share maintenance for the cache directory. */
+    pruneAfterDisplay(): void {
+        const marker = join(this.directory(), '.display-pruned');
+        const lockPath = marker + '.lock';
+        const due = () => {
+            try {
+                const stamp = Number(this.io.stat(marker, false).mtimeNs / 1_000_000n);
+                const age = this.context.nowMs() - stamp;
+                return age < 0 || age >= DISPLAY_PRUNE_INTERVAL_MS;
+            } catch (error) {
+                if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true;
+                throw error;
+            }
+        };
+        try {
+            safeTarget(this.context.cacheRoot, marker);
+            if (!due()) return;
+            safeTarget(this.context.cacheRoot, lockPath);
+            this.io.lock(lockPath, () => {
+                if (!due()) return;
+                this.prune();
+                this.io.write(marker, Buffer.alloc(0));
+            });
+        } catch { /* A later publisher can retry maintenance. */ }
+    }
+    writeCache(session: unknown, cwd: string, value: unknown, branchOnly = false): void {
+        if (!truth(session) || !(branchOnly ? validGitBranch(value) : validGitResult(value)))
             return;
         try {
+            const path = this.path(session, branchOnly);
             this.io.privateDirectory(this.directory());
-            this.io.write(this.path(session), Buffer.from(pythonJson({ version: GIT_CACHE_VERSION, checked_ns: this.context.sample().wall_ns, cwd: resolve(cwd), value }, { compact: true, allowNan: true })));
+            const record = { version: GIT_CACHE_VERSION, checked_ns: this.context.sample().wall_ns, cwd: resolve(cwd), value,
+                ...(branchOnly ? { environment: gitCacheEnvironmentKey() } : {}) };
+            this.io.write(path, Buffer.from(pythonJson(record, { compact: true, allowNan: true })));
             this.prune();
         }
         catch { /* Git collection remains useful without a cache. */ }
     }
-    uncached(cwd: string): Data {
+    uncached(cwd: string, branchOnly = false): Data {
         try {
             const invocation = new GitInvocation(cwd, 2000, this.run, this.monotonic);
-            const policy = invocation.worktreePolicy();
-            const result = invocation.command(['status', '--porcelain=v2', '--branch', '--ahead-behind', '--renames', '--untracked-files=all'], policy);
-            if (result.code !== 0)
-                return { kind: result.stderr.toString('utf8').includes('not a git repository') ? 'not_repo' : 'error' };
-            return parsePorcelain(result.stdout.toString('utf8'));
+            return branchOnly ? narrowBranch(invocation) : worktreeStatus(invocation);
         }
         catch (error) {
             return error instanceof GitPolicyError ? error.reason === 'not_repo' ? { kind: 'not_repo' } : { kind: 'error', reason: error.reason } : { kind: 'error' };
         }
     }
-    status(cwd: string, session: unknown = null): Data {
-        const cached = this.readCache(session, cwd);
+    status(cwd: string, session: unknown = null, branchOnly = false): Data {
+        const cached = this.readCache(session, cwd, branchOnly);
         if (cached)
             return cached;
-        const result = this.uncached(cwd);
-        this.writeCache(session, cwd, result);
+        const result = this.uncached(cwd, branchOnly);
+        this.writeCache(session, cwd, result, branchOnly);
         return result;
     }
-    branchDiff(cwd: string, baseRef: string | null = null, timeoutMs = 2000): Data {
-        let invocation: GitInvocation;
-        const git = (...args: string[]) => invocation.command(args);
-        const commit = (ref: string) => { const result = git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}'); return result.code === 0 ? ascii(strip(result.stdout)) : null; };
+    branchDiff(cwd: string, baseRef: string | null = null, timeoutMs = 2000, { prune = true } = {}): Data {
+        try { validateBaseRef(baseRef); }
+        catch { return { value: null, reason: 'base_unavailable' }; }
         try {
-            invocation = new GitInvocation(cwd, timeoutMs, this.run, this.monotonic);
+            const invocation = new GitInvocation(cwd, timeoutMs, this.run, this.monotonic);
+            const git = (...args: string[]) => invocation.command(args);
             const repository = git('rev-parse', '--show-toplevel');
             if (repository.code !== 0)
                 return { value: null, reason: 'not_repo' };
-            const head = commit('HEAD');
-            let base: string | null = null, selected = baseRef;
-            for (const ref of baseRef === null ? ['origin/HEAD', 'main', 'master'] : [baseRef]) {
-                base = commit(ref);
-                if (base) {
-                    selected = ref;
-                    break;
-                }
-            }
-            if (!head || !base)
+            const candidates = baseRef === null ? ['origin/HEAD', 'main', 'master'] : [baseRef];
+            const [head, ...bases] = commits(invocation, ['HEAD', ...candidates]);
+            const index = bases.findIndex(oid => oid !== null);
+            if (!head || index < 0)
                 return { value: null, reason: 'base_unavailable' };
-            const key = sha256(Buffer.concat([strip(repository.stdout), Buffer.from('\0' + head + '\0' + base)])), target = join(this.directory(), 'diff-' + key + '.json');
-            const success = (value: unknown) => ({ value, reason: null, base_ref: selected, head, base });
+            const base = bases[index]!, selected = candidates[index]!;
+            const repositoryPath = withoutLineEnd(repository.stdout);
+            if (!repositoryPath.length || repositoryPath.includes(0)) return { value: null, reason: 'source_unavailable' };
+            const identity = Buffer.from('\0' + head + '\0' + base + '\0' + gitCacheEnvironmentKey());
+            const key = sha256(Buffer.concat([repositoryPath, identity]));
+            const cacheRoot = resolvedPath(this.context.cacheRoot);
+            const target = join(cacheRoot, 'git_cache', 'diff-' + key + '.json');
+            const success = (value: Data) => ({ value, reason: null, base_ref: selected, head, base });
             try {
-                const cached = this.io.isLink(target) ? null : readStored(this.io, target, true);
+                safeTarget(cacheRoot, target);
+                const cached = readStored(this.io, target, true);
                 if (validDiffCounts(cached))
                     return success(cached);
             }
             catch { /* Regenerate only this immutable commit-pair cache entry. */ }
             const ancestor = git('merge-base', base, head);
-            if (ancestor.code !== 0)
+            const mergeBase = withoutLineEnd(ancestor.stdout).toString('utf8');
+            if (ancestor.code !== 0 || !OBJECT_ID.test(mergeBase))
                 return { value: null, reason: 'merge_base_unavailable' };
-            const diff = git('diff', '--no-ext-diff', '--no-textconv', '--numstat', '-z', ascii(strip(ancestor.stdout)), head, '--');
+            const diff = git('diff', '--no-ext-diff', '--no-textconv', '--numstat', '-z', mergeBase, head, '--');
             if (diff.code !== 0)
                 return { value: null, reason: 'source_unavailable' };
             const value = numstat(diff.stdout);
             try {
+                safeTarget(cacheRoot, target);
                 this.io.write(target, Buffer.from(pythonJson(value)));
-                this.prune();
+                if (prune) this.prune();
             }
             catch { /* A read result does not depend on cache publication. */ }
             return success(value);

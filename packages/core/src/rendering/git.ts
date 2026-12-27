@@ -15,12 +15,12 @@ export function component(result: unknown, item: string, language: Presentation,
         return 'Git …';
     if (result.kind === 'error')
         return 'Git!';
-    if (result.kind !== 'ok')
-        return null;
-    if (item === 'git-branch') {
+    if (item === 'git-branch' && (result.kind === 'ok' || result.kind === 'branch')) {
         const branch = sanitizePayloadText(result.branch);
         return branch ? 'Git ' + branch : null;
     }
+    if (result.kind !== 'ok')
+        return null;
     if (item === 'git-changes') {
         const markers = changeMarkers(result, compactStaged);
         return 'Git ' + (markers.length ? markers.join(' ') : language.text('git.clean'));

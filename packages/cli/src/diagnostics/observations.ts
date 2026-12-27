@@ -12,7 +12,7 @@ import { fresh, validateState, type LiveState } from '@fbincon/statusline-core/r
 import { canonicalPrompt } from '@fbincon/statusline-core/runtime/live/ownership';
 import { latestAgentTurnEnds, type AgentEndEvidence } from '@fbincon/statusline-core/runtime/live/agent-endings';
 import { snapshotMetrics, unavailable, LIVE_ITEMS } from '@fbincon/statusline-core/runtime/live/snapshot';
-import { GIT_CACHE_VERSION, GIT_CACHE_TTL_NS, validGitResult } from '@fbincon/statusline-core/runtime/git';
+import { GIT_CACHE_VERSION, GIT_CACHE_TTL_NS, gitBranchOnly, validGitBranch, validGitResult } from '@fbincon/statusline-core/runtime/git';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { diagnosticFiles, type DiagnosticFiles } from '@fbincon/statusline-platform/diagnostic-files';
@@ -21,7 +21,7 @@ import { activeSubagents, activeSubagentsFromState, activeSubagentsPath } from '
 import { managesAgentRows } from '../integration/agent-row-session.js';
 import { readDataJson } from '../runtime/json-data.js';
 import { GIT_DISPLAY_MAX_AGE_MS, recent } from '@fbincon/statusline-core/runtime/render-refresh';
-import { gitDisplayLocation, readGitDisplay } from '../runtime/git-display-snapshot.js';
+import { gitCacheEnvironmentKey, gitDisplayLocation, gitSessionCacheFile, readGitDisplay } from '../runtime/git-display-snapshot.js';
 import type { ExplanationFacts } from '@fbincon/statusline-core/rendering/explain';
 
 type Status = DiagnosticEvidence['status'];
@@ -196,29 +196,41 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
         env.usage = () => observation;
     }
     if (scope === 'main' && GIT.some(id => selected.has(id))) {
-        const loaded = read(join(context.cacheRoot, 'git_cache', sha256(session ?? '') + '.json'));
-        const cwd = liveDirectory(input);
-        let status = loaded.status, stamp: number | null = null, cached: unknown;
-        if (loaded.value) {
-            stamp = nsMs(loaded.value.checked_ns);
-            if (int(loaded.value.version) !== BigInt(GIT_CACHE_VERSION) || !validGitResult(loaded.value.value)) status = 'invalid_field';
-            else if (!cwd || loaded.value.cwd !== resolve(cwd)) status = 'association_unavailable';
-            else if (newer(stamp)) status = 'newer_than_input';
-            else if (stamp === null || at - stamp < 0 || at - stamp > Number(GIT_CACHE_TTL_NS / 1000000n)) status = 'stale';
-            else cached = loaded.value.value;
-        }
+        const cwd = liveDirectory(input), branchOnly = gitBranchOnly(selected);
+        const sessionCache = (branch: boolean) => {
+            const loaded = read(join(context.cacheRoot, 'git_cache', gitSessionCacheFile(session ?? '', branch)));
+            let status = loaded.status, stamp: number | null = null, cached: unknown;
+            if (loaded.value) {
+                stamp = nsMs(loaded.value.checked_ns);
+                const valid = branch ? validGitBranch : validGitResult;
+                if (int(loaded.value.version) !== BigInt(GIT_CACHE_VERSION) || !valid(loaded.value.value)) status = 'invalid_field';
+                else if (!cwd || loaded.value.cwd !== resolve(cwd) ||
+                    branch && loaded.value.environment !== gitCacheEnvironmentKey()) status = 'association_unavailable';
+                else if (newer(stamp)) status = 'newer_than_input';
+                else if (stamp === null || at - stamp < 0 || at - stamp > Number(GIT_CACHE_TTL_NS / 1000000n)) status = 'stale';
+                else cached = loaded.value.value;
+            }
+            return { status, stamp, cached };
+        };
+        let { status, stamp, cached } = sessionCache(branchOnly);
+        // A legacy full session cache has no Git environment binding.
+        // Use it only when there is no branch-specific evidence to assess.
+        if (branchOnly && status === 'not_observed') ({ status, stamp, cached } = sessionCache(false));
         // The current working-directory observation is shared by sessions.
         // Never run a Git query or create a refresh reservation in diagnosis.
         if (includeLocal && session && cwd) {
             const diff = selected.has('branch-diff');
-            const query = { cwd: resolve(cwd), status: true, diff, base: diff ? draft.display.metrics.branch_diff_base_ref : null };
-            const sample = readGitDisplay(gitDisplayLocation(context, query), query,
-                files === diagnosticFiles ? undefined : path => files.read(path))?.sample;
-            if (sample?.status && (!cached || stamp === null || sample.checked > stamp && sample.checked <= at)) {
-                stamp = sample.checked;
-                if (newer(stamp)) status = 'newer_than_input';
-                else if (!recent(stamp, at, GIT_DISPLAY_MAX_AGE_MS)) status = 'stale';
-                else cached = sample.status;
+            for (const branch of branchOnly ? [true, false] : [false]) {
+                const query = { cwd: resolve(cwd), status: true, diff, base: diff ? draft.display.metrics.branch_diff_base_ref : null,
+                    branchOnly: branch || undefined };
+                const sample = readGitDisplay(gitDisplayLocation(context, query), query,
+                    files === diagnosticFiles ? undefined : path => files.read(path))?.sample;
+                if (sample?.status && (!cached || stamp === null || sample.checked > stamp && sample.checked <= at)) {
+                    stamp = sample.checked;
+                    if (newer(stamp)) status = 'newer_than_input';
+                    else if (!recent(stamp, at, GIT_DISPLAY_MAX_AGE_MS)) status = 'stale';
+                    else cached = sample.status;
+                }
             }
         }
         if (object(cached)) {

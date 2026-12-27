@@ -7,6 +7,14 @@ export class ConfigError extends Error {
     }
 }
 export function fail(key: string, params: Record<string, unknown> = {}): never { throw new ConfigError(key, params); }
+/** Shared with the Git worker, which has no need for display catalogs. */
+export function baseRef(value: unknown): string | null {
+    if (value === null) return null;
+    if (typeof value !== 'string' || !value || value.length > 512 || [...value].length > 256 ||
+        value.startsWith('-') || /[\p{White_Space}\p{Cc}\p{Cs}]/u.test(value))
+        fail('errors.metrics.branch_diff_base_ref_must_be_null');
+    return value;
+}
 export function isSchema(value: unknown, version: number): boolean {
     try { return jsonInteger(value) === BigInt(version); } catch { return false; }
 }

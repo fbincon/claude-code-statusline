@@ -9,7 +9,7 @@ import { updateDisplay } from '@fbincon/statusline-core/config/instances';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { render } from '@fbincon/statusline-cli/rendering/main';
 import { repoRoot } from '../../migration/ts-03/common.js';
-import { bundleRenderCommand, bundleWindowsClient } from '../render-command.js';
+import { bundleCollectors, bundleRenderCommand, bundleWindowsClient } from '../render-command.js';
 
 test('the installed Windows client loads the renderer only on fallback', async t => {
     const scratch = mkdtempSync(join(repoRoot, 'dist', 'Windows client 中文 '));
@@ -26,6 +26,20 @@ test('the installed Windows client loads the renderer only on fallback', async t
     const frames: string[] = [];
     await windowsMain(Buffer.from('{'), (text: string) => frames.push(text));
     assert.deepEqual(frames, ['']);
+});
+
+test('standalone collection workers bundle reproducibly without display catalogs or the main renderer', async t => {
+    const scratch = mkdtempSync(join(repoRoot, 'dist', 'collectors 中文 '));
+    t.after(() => { removeTree(scratch); assert(!existsSync(scratch)); });
+    const paths = ['git-display-worker.js', 'usage-replay-worker.js'].map(name => join(scratch, name));
+    await bundleCollectors(repoRoot, scratch);
+    const contents = paths.map(file => readFileSync(file, 'utf8'));
+    for (const code of contents) {
+        assert(!code.includes('configuredRows(') && !code.includes('generated-locales.js'));
+        assert(!code.includes(repoRoot));
+    }
+    await bundleCollectors(repoRoot, scratch);
+    assert.deepEqual(paths.map(file => readFileSync(file, 'utf8')), contents);
 });
 
 test('packed render command is reproducible, relocatable and agrees with the shared renderer', async t => {

@@ -2,13 +2,60 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, delimiter } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { join, delimiter, dirname, resolve } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { GitInvocation, GitPolicyError, gitEnvironment, filterEntries, filterOverrides } from '../src/git.js';
+import { removeTree } from '../src/remove-tree.js';
+
+test('a detached POSIX collector finishes its timeout path and stops the remaining helper', {
+    skip: process.platform !== 'darwin' && process.platform !== 'linux', timeout: 15_000,
+}, async t => {
+    const { root } = fixture(t);
+    const marker = join(root, 'helper-pulse'), reported = join(root, 'reported');
+    const helper = join(root, 'helper.mjs'), tool = join(root, 'slow.mjs'), driver = join(root, 'worker.mjs');
+    fs.writeFileSync(helper, [
+        "import { appendFileSync } from 'node:fs';",
+        "setInterval(() => appendFileSync(process.argv[2], 'x'), 40);",
+        "setTimeout(() => process.exit(), 6000);",
+    ].join('\n'));
+    fs.writeFileSync(tool, [
+        "import { spawn } from 'node:child_process';",
+        "process.on('SIGTERM', () => {});",
+        "spawn(process.execPath, process.argv.slice(2), { stdio: 'ignore' });",
+    ].join('\n'));
+    fs.writeFileSync(driver, [
+        'import { withWorkerCommands } from ' + JSON.stringify(new URL('../src/node-worker.js', import.meta.url).href) + ';',
+        'import { CommandTimeout } from ' + JSON.stringify(new URL('../src/command.js', import.meta.url).href) + ';',
+        "import { writeFileSync } from 'node:fs';",
+        'withWorkerCommands(run => {',
+        '  try { run({ executable: process.execPath, args: process.argv.slice(3) }, { timeoutMs: 2000 }); }',
+        '  catch (error) { if (!(error instanceof CommandTimeout)) throw error; }',
+        '  writeFileSync(process.argv[2], "finished");',
+        '});',
+    ].join('\n'));
+    const child = spawn(process.execPath, [driver, reported, tool, helper, marker], {
+        cwd: root, detached: true, stdio: 'ignore', timeout: 10_000,
+    });
+    const [code, signal] = await once(child, 'exit');
+    assert.deepEqual([code, signal], [null, 'SIGKILL']);
+    assert.equal(fs.readFileSync(reported, 'utf8'), 'finished');
+    const bytes = fs.statSync(marker).size;
+    assert(bytes > 0);
+    await delay(400);
+    assert.equal(fs.statSync(marker).size, bytes);
+});
 
 function fixture(t: TestContext) {
-    const root = fs.mkdtempSync(join(tmpdir(), 'git policy 中文 ~(paths) ')), repo = join(root, 'repo spaces'), global = join(root, 'global');
-    t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+    const temporary = resolve(tmpdir());
+    const root = fs.mkdtempSync(join(temporary, 'git policy 中文 ~(paths) ')), repo = join(root, 'repo spaces'), global = join(root, 'global');
+    t.after(() => {
+        assert.equal(dirname(resolve(root)), temporary);
+        removeTree(root);
+        assert.equal(fs.existsSync(root), false);
+    });
     fs.mkdirSync(repo); fs.writeFileSync(global, '');
     const env = { ...process.env };
     for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
@@ -95,6 +142,49 @@ test('indirect Git receives policy after both forms of user runtime configuratio
     assert.equal(spawnSync('git', ['-C', f.repo, 'config', '--get', 'user.name'], { env, encoding: 'utf8' }).stdout.trim(), 'Kept');
     assert.throws(() => gitEnvironment({GIT_CONFIG_COUNT:'-1'}), GitPolicyError);
     assert.throws(() => gitEnvironment({GIT_CONFIG_COUNT:'1'}), GitPolicyError);
+});
+test('local Git probes disable lazy fetching without changing provider environment construction', () => {
+    const env = { GIT_NO_LAZY_FETCH: '0' };
+    const invocation = new GitInvocation(process.cwd(), 1000, (_spec, options) => {
+        assert.equal(options.environment?.GIT_NO_LAZY_FETCH, '1');
+        return { code: 0, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+    }, () => 0, env);
+    assert.equal(invocation.command(['rev-parse', 'HEAD']).code, 0);
+    assert.equal(env.GIT_NO_LAZY_FETCH, '0');
+    assert.equal(gitEnvironment(env).GIT_NO_LAZY_FETCH, '0');
+});
+test('a local batch probe leaves a missing partial-clone object unhydrated', t => {
+    const f = fixture(t);
+    const support = spawnSync('git', ['--no-lazy-fetch', '--version'], { env: f.env, encoding: 'utf8', timeout: 5000, windowsHide: true });
+    if (support.status !== 0 && support.stderr?.includes('unknown option: --no-lazy-fetch')) {
+        t.skip('This Git version has no opt-out for lazy object fetches');
+        return;
+    }
+    assert.equal(support.status, 0, support.stderr);
+    f.git('config', 'uploadpack.allowFilter', 'true');
+    f.git('config', 'uploadpack.allowAnySHA1InWant', 'true');
+    const clone = join(f.root, 'partial clone');
+    const partial = spawnSync('git', ['-C', f.repo, '-c', 'protocol.file.allow=always', 'clone', '-q',
+        '--filter=blob:none', '--no-checkout', pathToFileURL(f.repo).href, clone],
+    { env: f.env, encoding: 'utf8', timeout: 10000, windowsHide: true });
+    if (partial.stderr && /unknown option:? [\x27"]?(?:--)?filter|filtering not recognized by server, ignoring/u.test(partial.stderr)) {
+        t.skip('This Git or its local transport does not support filtered clones');
+        return;
+    }
+    assert.equal(partial.status, 0, partial.stderr);
+    const oid = f.git('rev-parse', 'HEAD:file.txt').trim();
+    const pack = join(clone, '.git', 'objects', 'pack');
+    const before = fs.readdirSync(pack).sort();
+    const probe = f.invocation(clone).command(['cat-file', '--batch-check=%(objectname) %(objecttype)'], [], { input: Buffer.from(oid + '\n') });
+    assert.equal(probe.code, 0, probe.stderr.toString('utf8'));
+    assert.equal(probe.stdout.toString('utf8').trim(), oid + ' missing');
+    assert.deepEqual(fs.readdirSync(pack).sort(), before);
+
+    const control = spawnSync('git', ['-C', clone, '-c', 'protocol.file.allow=always', 'cat-file', '-t', oid],
+        { env: f.env, encoding: 'utf8', timeout: 10000, windowsHide: true });
+    assert.equal(control.status, 0, control.stderr);
+    assert.equal(control.stdout.trim(), 'blob');
+    assert.notDeepEqual(fs.readdirSync(pack).sort(), before);
 });
 test('known drivers pin external executables and reject repository shims, operators and unsafe names', t => {
     const f = fixture(t), external = join(f.root, process.platform === 'win32' ? 'git-crypt.exe' : 'git-crypt');

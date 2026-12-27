@@ -16,6 +16,13 @@ export function validGitResult(value: unknown): value is Data {
         return false;
     return ['ahead', 'behind', 'staged', 'unstaged', 'conflicts', 'untracked'].every(key => { const count = int(value[key]); return count !== null && count >= 0n; });
 }
+export function validGitBranch(value: unknown): value is Data {
+    return object(value) && (value.kind === 'not_repo' || value.kind === 'error' ||
+        value.kind === 'branch' && typeof value.branch === 'string' && !!value.branch && !/[\p{Cc}\p{Cs}]/u.test(value.branch));
+}
+export function gitBranchOnly(items: ReadonlySet<string>): boolean {
+    return items.has('git-branch') && !['git', 'git-changes', 'git-ahead-behind', 'branch-diff'].some(item => items.has(item));
+}
 function decimal(value: string): bigint {
     const raw = trim(value);
     if (!/^[+-]?\d(?:_?\d)*$/u.test(raw))

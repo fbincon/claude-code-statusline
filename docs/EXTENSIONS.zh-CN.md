@@ -235,6 +235,8 @@ stdin 是仅包含选定映射的 JSON 对象。可用字段为 `project`、`ses
 
 状态为 `valid`、`missing`、`partial`、`error` 或 `unsupported`；有效结果必须包含标量值。`observed_at` 可为 null，表示新鲜度未知。超时默认 5 秒，可配置 100 毫秒至 30 秒；stdout/stderr 总量上限 1 MiB。超时、取消、非零退出、输出超限及格式错误分别记录，同时终止后代进程，防止其保留管道。
 
+如果命令已无法确认所请求数据的归属，返回 `"state": "unsupported"` 且 `"value": null`，即可撤回该上下文上一次成功的值。即使下一次请求超时，也不会再显示这个旧值。仅暂时缺少数据且之前的值仍适用时，使用 `missing`。
+
 手动调用方仍保留需求时达到执行时限，任务记录为失败、原因 `timeout`，保留实际可用的执行诊断，并发布可供 `source diagnose` 检查的错误观测。仅仅达到 deadline 不表示调用方取消。明确取消或释放全部适用消费者仍独立处理，过时的来源修订或上下文身份不能发布结果。
 
 `source refresh ID` 等待完成；`--no-wait` 返回任务 ID，供 `source status JOB_ID` 和 `source cancel JOB_ID` 使用。中断等待中的 CLI 仅释放自身消费者；`--no-wait` 返回后仍保留需求至完成或原 deadline 的超时结果发布。命令源同一时间只运行一个刷新。GitHub 按来源修订和上下文身份合并刷新；手动刷新登记独立消费者，不改写自动任务的初始身份。停用、删除、编辑会取消旧任务，配置修订与上下文检查会拒绝迟到结果。

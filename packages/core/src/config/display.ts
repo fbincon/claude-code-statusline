@@ -10,8 +10,8 @@ import { integer as jsonInteger, canonical, scalarCompare, isLosslessNumber, pyt
 import { LANGUAGES, resolveLanguage } from '../i18n/registry.js';
 import { DEFAULT_DISPLAY, DEFAULT_SUBAGENTS, DEFAULT_ITEM, DEFAULT_FORMATTING, DEFAULT_POWERLINE, DEFAULT_SCOPE_LABEL_STYLE } from './defaults.js';
 import { BY_SCOPE, canonicalItem, conflicts } from './catalog.js';
-import { object, exact, fail, clone, choice, nullableInteger, ConfigError, isSchema } from './validation.js';
-export { isSchema } from './validation.js';
+import { object, exact, fail, clone, choice, nullableInteger, ConfigError, isSchema, baseRef } from './validation.js';
+export { isSchema, baseRef } from './validation.js';
 import * as options from './formatting.js';
 import { reference, SOURCE_TYPES } from '../extensions/model.js';
 
@@ -76,13 +76,6 @@ function repr(value: unknown): string {
     return Number.isFinite(number) ? pythonFloat(number) : number < 0 ? '-inf' : 'inf';
   }
   return String(value);
-}
-export function baseRef(value: unknown): string | null {
-  if (value === null) return null;
-  if (typeof value !== 'string' || !value || [...value].length > 256 || value.startsWith('-') || /[\p{White_Space}\p{Cc}\p{Cs}]/u.test(value)) {
-    fail('errors.metrics.branch_diff_base_ref_must_be_null');
-  }
-  return value;
 }
 function metrics(value: unknown): MetricsDraft {
   if (!object(value) || Object.keys(value).length !== 1 || !Object.hasOwn(value, 'branch_diff_base_ref')) fail('errors.metrics.metrics_requires_exactly_branch_diff_base_ref');

@@ -53,18 +53,37 @@ export function resolveProfile(display: DisplayDraft, collection: ProfileCollect
         shared_projects: collection.bindings.filter(b => b.profile_id === id).map(b => b.root) } };
 }
 
+/** One worker owns this state. Never reuse the outcome of a filesystem path
+ * comparison. Even unchanged bindings can select a different project. */
+export interface RenderConfigurationCache {
+    display?: { bytes: Buffer; value: DisplayDraft };
+    profiles?: { bytes: Buffer; bindings: ProfileCollection['bindings'] | null; collection?: ProfileCollection };
+}
+// Large configurations remain valid but need not stay resident between frames.
+export const CACHEABLE_CONFIGURATION_BYTES = 1024 * 1024;
+
 /** Only strict validation may select a Profile. The inexpensive probe can return the default. */
-export function resolveRenderDisplay(directory: string, io: Pick<Storage, 'read'>, display: DisplayDraft, path: string | null): DisplayDraft {
+export function resolveRenderDisplay(directory: string, io: Pick<Storage, 'read'>, display: DisplayDraft, path: string | null,
+    cache?: RenderConfigurationCache): DisplayDraft {
     if (!path) return display;
     try {
         const raw = io.read(join(directory, PROFILES_FILENAME));
         if (!raw || raw.length > MAX_PROFILES_BYTES) return display;
-        const text = decodeUtf8(raw);
-        try {
-            const probe: unknown = JSON.parse(text);
-            if (object(probe) && 'reason' in projectBinding(validateProfileBindings(probe.bindings), path, projectPaths)) return display;
-        } catch { /* Use the full compatibility reader when the probe cannot decide. */ }
-        return resolveProfile(display, parseProfiles(text), { kind: 'project', path }).display;
+        let file = cache?.profiles;
+        let text: string | undefined;
+        if (!file || !file.bytes.equals(raw)) {
+            text = decodeUtf8(raw);
+            let bindings: ProfileCollection['bindings'] | null = null;
+            try {
+                const probe: unknown = JSON.parse(text);
+                if (object(probe)) bindings = validateProfileBindings(probe.bindings);
+            } catch { /* Use the full compatibility reader when the probe cannot decide. */ }
+            file = { bytes: raw, bindings };
+            if (cache) cache.profiles = raw.length <= CACHEABLE_CONFIGURATION_BYTES ? file : undefined;
+        }
+        if (!file.collection && file.bindings && 'reason' in projectBinding(file.bindings, path, projectPaths)) return display;
+        file.collection ??= parseProfiles(text ?? decodeUtf8(raw));
+        return resolveProfile(display, file.collection, { kind: 'project', path }).display;
     } catch {
         return display;
     }

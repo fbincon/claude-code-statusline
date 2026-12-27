@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import test from 'node:test';
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import test, { type TestContext } from 'node:test';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONFIG_FILENAME, defaultDisplay } from '@fbincon/statusline-core/config/display';
@@ -12,10 +13,14 @@ import { CommandTimeout } from '@fbincon/statusline-platform/command';
 import { lock } from '@fbincon/statusline-platform/files';
 import { GitInvocation } from '@fbincon/statusline-platform/git';
 import { projectPaths } from '@fbincon/statusline-platform/project-paths';
+import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { renderEnvironment } from '../src/rendering/environment.js';
+import { runtimeContext } from '../src/runtime/context.js';
+import { displayGit, refreshGit } from '../src/runtime/git-display.js';
 import { contextFor } from '../src/sources/context.js';
 import { SourceObservations } from '../src/sources/observations.js';
 import { renderSources } from '../src/sources/rendering.js';
+import { RenderSourceCache } from '../src/sources/render-project-cache.js';
 import { setup } from './final-support.js';
 import { traced } from './final-cli-support.js';
 import { agentConfig, config, rendered } from './render-support.js';
@@ -145,6 +150,193 @@ test('a cold command need not discover a project until it has a saved observatio
     git.mock.mockImplementation(() => { throw new CommandTimeout('unavailable'); });
     assert.equal(view().reason, 'timeout');
     assert.equal(view().value, null);
+});
+
+function sourceCacheFixture(t: TestContext): string {
+    const root = mkdtempSync(join(tmpdir(), 'source checkout cache '));
+    t.after(() => { removeTree(root); assert.equal(existsSync(root), false); });
+    return projectPaths.canonical(root)!;
+}
+
+test('a verified renderer reuses project-only command evidence and drops it when checkout inputs change', t => {
+    const root = sourceCacheFixture(t);
+    mkdirSync(join(root, 'project'));
+    const project = projectPaths.canonical(join(root, 'project'))!;
+    const gitDir = join(project, '.git'), head = 'a'.repeat(40), changedHead = 'b'.repeat(40);
+    const loose = join(gitDir, 'objects', head.slice(0, 2)), ref = join(gitDir, 'refs', 'heads', 'main');
+    mkdirSync(loose, { recursive: true });
+    mkdirSync(join(gitDir, 'refs', 'heads'), { recursive: true });
+    writeFileSync(join(loose, head.slice(2)), 'fixture object');
+    writeFileSync(join(gitDir, 'config'), '[core]\nrepositoryformatversion = 0\n');
+    writeFileSync(join(gitDir, 'HEAD'), 'ref: refs/heads/main\n');
+    writeFileSync(ref, head + '\n');
+    const system = join(root, 'system-config'), global = join(root, 'global-config');
+    writeFileSync(system, '[core]\neditor = code\n');
+    const path = join(root, 'bin'), gitName = process.platform === 'win32' ? 'git.exe' : 'git';
+    mkdirSync(path);
+    writeFileSync(join(path, gitName), 'placeholder used only for file identity', { mode: 0o700 });
+    const env: NodeJS.ProcessEnv = { PATH: path, PROGRAMDATA: project, GIT_CONFIG_NOSYSTEM: '0', GIT_CONFIG_GLOBAL: global };
+    let now = 0;
+    const cache = new RenderSourceCache(() => now, env);
+    const source = definition({
+        id: 'project-value', revision: 'r1', name: 'Cost', enabled: true, kind: 'command', ttl_seconds: 60,
+        scope: { project: null, session: null, agent: null },
+        settings: { executable: process.execPath, args: [], cwd: project, input: { root: 'project', id: 'session' } },
+    });
+    const node = { ...newInstance('external-value', []), source: { binding: source.id, hint: '' } };
+    writeFileSync(join(root, SOURCE_FILENAME), JSON.stringify({ version: SOURCE_REGISTRY_VERSION, sources: [source],
+        bindings: [{ id: source.id, source_id: source.id }], automatic: [] }));
+    const payload = { cwd: project, session_id: 'session' };
+    const context = { project, session: 'session', agent: null, branch: null, head: null };
+    const observations = new SourceObservations(root);
+    observations.publish(source, context, parseObservation({ value: 7 }, source, context));
+    let verifiedHead = head, verify = 0, discovery = 0, timeout = false, returnedGlobal = global;
+    t.mock.method(GitInvocation.prototype, 'command', (args: readonly string[]) => {
+        if (args[0] === 'var') {
+            discovery++;
+            return { code: 0, stdout: Buffer.from((args[1] === 'GIT_CONFIG_SYSTEM' ? system : returnedGlobal) + '\n'), stderr: Buffer.alloc(0) };
+        }
+        verify++;
+        if (timeout) throw new CommandTimeout('checkout now unavailable');
+        return { code: 0, stdout: Buffer.from(project + '\n' + verifiedHead + '\n'), stderr: Buffer.alloc(0) };
+    });
+    const view = (delivered = true) => {
+        cache.begin();
+        const result = renderSources(root, payload, 180, cache)(node, payload);
+        if (delivered) cache.delivered();
+        return result;
+    };
+    const hasIdentity = (target: string): boolean => {
+        const file = statSync(target, { bigint: true });
+        return file.ino !== 0n && file.dev !== 0n;
+    };
+    const identitiesAvailable = [project, gitDir, ref, join(path, gitName)].every(hasIdentity);
+    const discoveryExpected = identitiesAvailable ? 2 : 0;
+    assert.equal(view(false).value, 7);
+    assert.equal(discovery, 0);
+    assert.equal(view().value, 7);
+    assert.equal(discovery, discoveryExpected, 'config path discovery takes place only after delivery');
+    assert.equal(view(false).value, 7);
+    assert.equal(verify, 3);
+    assert.equal(view().value, 7);
+    assert.equal(verify, 4, 'discard an authenticated result whose client did not ACK the frame');
+
+    now = 1000;
+    assert.equal(view().value, 7);
+    assert.equal(verify, identitiesAvailable ? 4 : 5);
+    now = 4001;
+    assert.equal(view().value, 7);
+    assert.equal(verify, identitiesAvailable ? 5 : 6);
+    assert.equal(discovery, discoveryExpected);
+
+    if (identitiesAvailable) {
+        now = 7001;
+        assert.equal(view(false).value, 7);
+        assert.equal(verify, 5, 'a still current frame does not wait for a renewal');
+        assert.equal(view().value, 7);
+        assert.equal(verify, 6, 'the acknowledged response renews the verified checkout');
+        now = 8050;
+        assert.equal(view().value, 7);
+        assert.equal(verify, 6);
+        now = 10001;
+        timeout = true;
+        assert.equal(view().value, 7, 'the response was valid at delivery');
+        assert.equal(view().reason, 'timeout', 'a failed renewal invalidates the old result');
+    }
+    timeout = true;
+    writeFileSync(global, '[include]\npath = relative-to-global\n');
+    assert.equal(view().reason, 'timeout', 'new config inputs invalidate the sample before the next display');
+    writeFileSync(global, '[core]\neditor = code\n');
+    assert.equal(view().reason, 'timeout');
+
+    timeout = false;
+    assert.equal(view().value, 7);
+    writeFileSync(ref, changedHead + '\n');
+    verifiedHead = changedHead;
+    timeout = true;
+    assert.equal(view().reason, 'timeout', 'a different HEAD never receives the previous checkout result');
+    timeout = false;
+    const newLoose = join(gitDir, 'objects', changedHead.slice(0, 2));
+    mkdirSync(newLoose);
+    writeFileSync(join(newLoose, changedHead.slice(2)), 'second object');
+    assert.equal(view().value, 7);
+    env.GIT_WORK_TREE = join(project, 'different-root');
+    timeout = true;
+    assert.equal(view().reason, 'timeout');
+    assert.equal(discovery, discoveryExpected, 'unsupported or failed probes do not repeat preparation');
+
+    delete env.GIT_WORK_TREE;
+    timeout = false;
+    assert.equal(view().value, 7);
+
+    const redirectedConfig = join(root, 'redirected-config-dir');
+    symlinkSync(project, redirectedConfig, process.platform === 'win32' ? 'junction' : 'dir');
+    env.GIT_CONFIG_GLOBAL = returnedGlobal = join(redirectedConfig, 'global');
+    writeFileSync(join(project, 'global'), '[core]\neditor = code\n');
+    assert.equal(view().value, 7);
+    assert.equal(view().value, 7);
+    timeout = true;
+    assert.equal(view().reason, 'timeout', 'the cache declines configuration with a linked ancestor');
+
+    if (process.platform === 'win32') {
+        const previousDiscovery = discovery;
+        env.GIT_CONFIG_GLOBAL = '\\\\127.0.0.1\\statusline-fixture-no-share\\config';
+        timeout = false;
+        assert.equal(view().value, 7);
+        assert.equal(discovery, previousDiscovery, 'an explicit UNC configuration never starts cache preparation');
+        env.GIT_CONFIG_GLOBAL = global;
+        returnedGlobal = '\\\\127.0.0.1\\statusline-fixture-no-share\\config';
+        assert.equal(view().value, 7);
+        timeout = true;
+        assert.equal(view().reason, 'timeout', 'a UNC path reported by Git cannot enable reuse');
+    }
+    env.GIT_CONFIG_GLOBAL = returnedGlobal = global;
+    timeout = false;
+    assert.equal(view().value, 7);
+    assert.equal(view().value, 7);
+    const beforeLink = discovery;
+    const original = join(root, 'moved-git-dir');
+    renameSync(gitDir, original);
+    symlinkSync(original, gitDir, process.platform === 'win32' ? 'junction' : 'dir');
+    timeout = true;
+    assert.equal(view().reason, 'timeout', 'a redirected Git directory never supplies reusable evidence');
+    assert.equal(discovery, beforeLink);
+});
+
+test('a verified Git display snapshot cannot authorize a project-only command observation', t => {
+    const root = sourceCacheFixture(t), project = projectPaths.canonical(root)!;
+    const source = definition({
+        id: 'cost', revision: 'r1', name: 'Cost', enabled: true, kind: 'command', ttl_seconds: 60,
+        scope: { project: null, session: null, agent: null },
+        settings: { executable: process.execPath, args: [], cwd: project, input: { root: 'project', id: 'session' } },
+    });
+    const node = { ...newInstance('external-value', []), source: { binding: source.id, hint: '' } };
+    writeFileSync(join(root, SOURCE_FILENAME), JSON.stringify({ version: SOURCE_REGISTRY_VERSION, sources: [source],
+        bindings: [{ id: source.id, source_id: source.id }], automatic: [] }));
+    const context = { project, session: 'session', agent: null, branch: null, head: null };
+    new SourceObservations(root).publish(source, context, parseObservation({ value: 7 }, source, context));
+    const runtime = runtimeContext(root, {}), query = { cwd: project, status: true, diff: false, base: null };
+    let ticket = '';
+    displayGit(runtime, query, action => action(), (_directory, _query, id) => { ticket = id; });
+    assert.ok(ticket);
+    assert(refreshGit(runtime, query, ticket, () => ({ checked: runtime.nowMs(), diff: null,
+        status: { kind: 'ok', branch: 'main', oid: 'a'.repeat(40), upstream: null, upstream_gone: false,
+            ahead: 0, behind: 0, staged: 0, unstaged: 0, conflicts: 0, untracked: 0 } })));
+    assert.equal(displayGit(runtime, query, () => assert.fail('Fresh snapshot should be reusable'))?.status?.branch, 'main');
+
+    const cache = new RenderSourceCache(), input = { cwd: project, session_id: 'session' };
+    const probe = t.mock.method(GitInvocation.prototype, 'command', (args: readonly string[]) => {
+        assert.equal(args[0], 'rev-parse', 'failed verification should not start config discovery');
+        throw new CommandTimeout('fixture timed out');
+    });
+    for (let frame = 0; frame < 2; ++frame) {
+        cache.begin();
+        const view = renderSources(root, input, 180, cache)(node, input);
+        assert.equal(view.reason, 'timeout');
+        assert.equal(view.value, null);
+        cache.delivered();
+    }
+    assert.equal(probe.mock.callCount(), 2);
 });
 
 test('an expired checkout never uses the unverified directory as a project scope', t => {
