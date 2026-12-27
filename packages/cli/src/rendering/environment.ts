@@ -1,17 +1,20 @@
 import { supportsLinks } from '@fbincon/statusline-core/terminal/links';
 import { SOURCE_TYPES } from '@fbincon/statusline-core/extensions/model';
 import { homedir, release } from 'node:os';
+import { resolve } from 'node:path';
 import type { DisplayDraft } from '@fbincon/statusline-core/contracts/ui';
 import type { RenderEnvironment, UsageObservation } from '@fbincon/statusline-core/rendering/context';
 import { Presentation } from '@fbincon/statusline-core/rendering/language';
 import { resolveLanguage } from '@fbincon/statusline-core/i18n/registry';
 import { liveDirectory } from '@fbincon/statusline-core/rendering/items';
 import { effortIdentity, sessionEffortEnabled } from '@fbincon/statusline-core/rendering/subagent-effort';
-import { sessionTokenCounts } from '@fbincon/statusline-core/runtime/usage';
-import { truth, string, object } from '@fbincon/statusline-core/runtime/values';
+import { truth, string, object, type Data } from '@fbincon/statusline-core/runtime/values';
 import { unavailable } from '@fbincon/statusline-core/runtime/live/snapshot';
+import { SOURCE_CHECKOUT_MS } from '@fbincon/statusline-core/runtime/render-refresh';
 import { directory, pathName, formatDate, hostName } from '@fbincon/statusline-platform/presentation';
 import type { RuntimeContext } from '../runtime/context.js';
+import type { RuntimeIO } from '../runtime/io.js';
+import type { TaskService } from '../runtime/tasks/service.js';
 export interface EnvironmentOptions {
     configDir?: string;
     home?: string;
@@ -29,21 +32,24 @@ export function baseEnvironment(language: Presentation, options: EnvironmentOpti
     const absent = () => { throw new Error('Unselected rendering source was requested'); };
     return { language, links: supportsLinks(process.env), compactStaged: process.platform === 'win32' || process.platform === 'linux' && Boolean(process.env.WSL_INTEROP || process.env.WSL_DISTRO_NAME || release().toLowerCase().includes('microsoft')), now: options.now ?? (() => Date.now() / 1000),
         directory: (value, style, project) => directory(value, style, project, options.home ?? homedir()), basename: pathName, formatDate, hostname: hostName,
-        git: absent, branchDiff: absent, usage: () => null, task: absent, activePoint: () => ({ value: null }), hasActiveSubagents: () => null,
+        git: absent, branchDiff: absent, usage: () => null, task: () => null, activePoint: () => ({ value: null }), hasActiveSubagents: () => null,
         live: () => unavailable('not_observed'), agentEndings: () => ({}), ...options.observations };
 }
 /** Import sources for enabled components only; each source is collected lazily by RenderState. */
-export async function renderEnvironment(config: DisplayDraft, data: unknown, options: EnvironmentOptions = {}, subagents = false): Promise<RenderEnvironment> {
+export async function renderEnvironment(config: DisplayDraft, data: unknown, options: EnvironmentOptions = {}, subagents = false,
+    defer?: (action: () => void) => void): Promise<RenderEnvironment> {
     const env = baseEnvironment(await presentation(config.statusline_language), options);
     const selected = new Set((subagents ? config.subagents.instances : config.instances).filter(node => node.enabled).map(node => node.type_id));
     const has = (...types: string[]) => types.some(type => selected.has(type)), payload = object(data) ? data : {}, sid = truth(payload.session_id), overrides = options.observations ?? {};
     let context = options.runtime;
     const runtime = async () => context ??= (await import('../runtime/context.js')).runtimeContext(options.configDir);
+    let clock: ReturnType<RuntimeContext['sample']> | undefined;
+    const frameTime = (ctx: RuntimeContext) => clock ??= ctx.sample();
     const sourceBound = (subagents ? config.subagents.instances : config.instances)
         .some(node => node.enabled && node.source?.binding && SOURCE_TYPES.includes(node.type_id));
     if (sourceBound && !overrides.source) {
         const { renderSources } = await import('../sources/rendering.js');
-        env.source = renderSources((await runtime()).configDir, payload);
+        env.source = renderSources((await runtime()).configDir, payload, defer ? SOURCE_CHECKOUT_MS : undefined);
     }
     if (subagents) {
         if (!overrides.sessionEffort && effortIdentity(payload.session_id) && Array.isArray(payload.tasks) && payload.tasks.length && sessionEffortEnabled(config)) {
@@ -56,47 +62,68 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
         }
         return env;
     }
-    if (liveDirectory(data) && has('git', 'git-branch', 'git-changes', 'git-ahead-behind', 'branch-diff')) {
-        if (has('git', 'git-branch', 'git-changes', 'git-ahead-behind') && !overrides.git || has('branch-diff') && !overrides.branchDiff) {
+    const directory = liveDirectory(data);
+    const status = has('git', 'git-branch', 'git-changes', 'git-ahead-behind') && !overrides.git;
+    const diff = has('branch-diff') && !overrides.branchDiff;
+    if (directory && (status || diff)) {
+        if (defer) {
+            const { displayGit } = await import('../runtime/git-display.js');
+            const query = { cwd: resolve(directory), status, diff, base: diff ? config.metrics.branch_diff_base_ref : null };
+            const snapshot = displayGit(await runtime(), query, defer);
+            if (status) env.git = () => snapshot?.status ?? { kind: 'pending' };
+            if (diff) env.branchDiff = () => snapshot?.diff ?? { value: null, reason: 'not_observed' };
+        } else {
             const { GitCollector } = await import('../runtime/git.js'), source = new GitCollector(await runtime());
-            if (!overrides.git)
-                env.git = (cwd, session) => source.status(cwd, session);
-            if (!overrides.branchDiff)
-                env.branchDiff = (cwd, base) => cwd ? source.branchDiff(cwd, base) : { value: null, reason: 'not_observed' };
+            if (status) env.git = (cwd, session) => source.status(cwd, session);
+            if (diff) env.branchDiff = (cwd, base) => cwd ? source.branchDiff(cwd, base) : { value: null, reason: 'not_observed' };
         }
-    }
-    else if (!overrides.branchDiff)
+    } else if (!overrides.branchDiff)
         env.branchDiff = () => ({ value: null, reason: 'not_observed' });
-    const usageSelected = has('tokens', 'input-tokens', 'output-tokens', 'task-timer', 'task-active-timer');
     const promptMetrics = has('run-state', 'active-agents', 'task-progress', 'last-tool', 'ttft', 'output-rate', 'prompt-input-tokens', 'prompt-output-tokens', 'prompt-cost');
-    const readUsage = usageSelected && !overrides.usage, readTask = has('task-timer') && !overrides.task;
-    let refreshLifecycle: ((value: unknown) => void) | undefined;
-    if (sid && truth(payload.transcript_path) && (readUsage || readTask || promptMetrics && !overrides.live)) {
-        const { UsageCollector } = await import('../runtime/usage.js'), source = new UsageCollector(await runtime());
+    const readUsage = has('tokens', 'input-tokens', 'output-tokens') && !overrides.usage;
+    const readTask = has('task-timer') && !overrides.task && !overrides.taskSnapshot;
+    const readActive = has('task-active-timer') && !overrides.activePoint;
+    const readLive = (promptMetrics || has('permission-mode')) && !overrides.live;
+    let renderIO: RuntimeIO | undefined, taskService: TaskService | undefined;
+    const io = async () => renderIO ??= (await import('../runtime/io.js')).renderRuntimeIO();
+    let refreshLifecycle: ((value: unknown) => Data | null) | undefined;
+    if (sid && typeof payload.transcript_path === 'string' && payload.transcript_path && (readUsage || readTask || readActive || promptMetrics && readLive)) {
+        const { UsageCollector } = await import('../runtime/usage.js');
+        const source = new UsageCollector(await runtime(), await io(), { pruneHistory: 'on-create', defer });
+        const usageCounts = readUsage ? (await import('@fbincon/statusline-core/runtime/usage')).sessionTokenCounts : null;
+        taskService = source.tasks;
+        let previous: unknown, usage: UsageObservation | null = null, lifecycle: Data | null = null;
+        const collect = (value: unknown) => {
+            if (value === previous) return;
+            previous = value;
+            usage = lifecycle = null;
+            try {
+                if (usageCounts) {
+                    const totals = source.collect(value, entry => { lifecycle = entry; });
+                    if (totals)
+                        usage = { hit: totals[0], miss: totals[1], out: totals[2], last_prompt: totals[3], entry: totals[4], counts: usageCounts(totals[4]) };
+                }
+                else
+                    lifecycle = source.collectLifecycle(value);
+            }
+            catch { /* The per-session snapshots remain independently readable. */ }
+        };
         if (readUsage) {
-            let previous: unknown, cached: UsageObservation | null;
             env.usage = value => {
-                if (value !== previous) {
-                    const totals = source.collect(value);
-                    cached = totals ? { hit: totals[0], miss: totals[1], out: totals[2], last_prompt: totals[3], entry: totals[4], counts: sessionTokenCounts(totals[4]) } : null;
-                    previous = value;
-                }
-                return cached ?? null;
+                collect(value);
+                return usage;
             };
         }
-        if (promptMetrics) {
-            refreshLifecycle = value => {
-                try {
-                    if (readUsage) env.usage(value);
-                    else source.collectLifecycle(value);
-                }
-                catch { /* Existing live evidence is still independently readable. */ }
-            };
-        }
-        if (readTask) {
-            const { collectTask } = await import('../runtime/tasks/collect.js');
-            env.task = (value, usage) => { const data = object(value) ? value : {}; return { state: collectTask(source.tasks, data.session_id, data.prompt_id, usage.last_prompt, usage.entry), sample: source.context.sample() }; };
-        }
+        refreshLifecycle = value => { collect(value); return lifecycle; };
+    }
+    if (sid && readTask) {
+        const [{ collectTask }, { TaskService }] = await Promise.all([import('../runtime/tasks/collect.js'), import('../runtime/tasks/service.js')]);
+        const service = taskService ?? new TaskService(await runtime(), await io(), { pruneHistory: 'on-create' });
+        env.task = value => {
+            if (!object(value)) return null;
+            const lifecycle = refreshLifecycle?.(value) ?? null;
+            return { state: collectTask(service, value.session_id, value.prompt_id, lifecycle?.last_pt, lifecycle), sample: frameTime(service.context) };
+        };
     }
     if (sid && config.scope_labels === 'when-subagents') {
         const ctx = await runtime();
@@ -113,29 +140,41 @@ export async function renderEnvironment(config: DisplayDraft, data: unknown, opt
             };
         }
     }
-    if (sid && (promptMetrics || has('permission-mode')) && !overrides.live) {
-        const [{ LiveStore }, { collectMetrics }] = await Promise.all([import('../runtime/live/store.js'), import('../runtime/live/collect.js')]);
-        const store = new LiveStore(await runtime());
-        env.live = (value, now) => {
-            const data = object(value) ? value : {};
-            return collectMetrics(store, data.session_id, data.prompt_id, now, refreshLifecycle && (() => refreshLifecycle(value)));
-        };
-    }
-    if (sid && has('task-active-timer') && !overrides.activePoint) {
-        const [{ LiveStore }, { loadRuntime }, { activePoint }, { fresh }] = await Promise.all([import('../runtime/live/store.js'), import('../config/runtime-preferences.js'), import('@fbincon/statusline-core/runtime/tasks/view'), import('@fbincon/statusline-core/runtime/live/state')]);
-        const store = new LiveStore(await runtime());
-        env.activePoint = value => {
-            const data = object(value) ? value : {};
-            let enabled: boolean;
-            try {
-                enabled = loadRuntime(store.context.configDir).native_timing;
-            }
-            catch {
-                return { value: null, reason: 'source_unavailable' };
-            }
-            const record = enabled ? store.tasks.state(data.session_id, data.prompt_id) : null;
-            return activePoint(record, enabled, record?.status === 'running' ? fresh(store.load(string(data.session_id)), store.context.nowMs()) : true, store.context.sample);
-        };
+    if (sid && (readLive || readActive)) {
+        const [{ LiveStore }, { readRuntimeSnapshot }] = await Promise.all([import('../runtime/live/store.js'), import('../runtime/io.js')]);
+        const store = new LiveStore(await runtime(), { ...await io(), read: readRuntimeSnapshot });
+        if (readLive) {
+            const { collectMetrics } = await import('../runtime/live/collect.js');
+            env.live = (value, now) => {
+                const input = object(value) ? value : {};
+                return collectMetrics(store, input.session_id, input.prompt_id, now,
+                    promptMetrics && refreshLifecycle ? () => refreshLifecycle?.(value) : undefined);
+            };
+        }
+        if (readActive) {
+            const [{ loadRuntime }, { activePoint, awaitingActiveEnd }, { fresh }, { findTurn, lifecycleId }] = await Promise.all([
+                import('../config/runtime-preferences.js'), import('@fbincon/statusline-core/runtime/tasks/view'),
+                import('@fbincon/statusline-core/runtime/live/state'), import('@fbincon/statusline-core/runtime/tasks/model'),
+            ]);
+            env.activePoint = value => {
+                const input = object(value) ? value : {};
+                const context = store.context;
+                let enabled: boolean;
+                try { enabled = loadRuntime(context.configDir).native_timing; }
+                catch { return { value: null, reason: 'source_unavailable' }; }
+                if (!enabled) return activePoint(null, false, false, context.sample);
+                refreshLifecycle?.(value);
+                const history = store.tasks.load(input.session_id);
+                const prompt = input.prompt_id == null ? history?.current_prompt_id : lifecycleId(input.prompt_id);
+                const record = history && prompt ? findTurn(history, prompt) : null;
+                const current = record?.status !== 'running' || fresh(store.load(string(input.session_id)), context.nowMs());
+                const point = activePoint(record, true, current, () => frameTime(context));
+                if (defer && record && point.reason === 'incomplete' && awaitingActiveEnd(record, frameTime(context)) &&
+                    fresh(store.load(string(input.session_id)), context.nowMs()))
+                    return { ...point, pending: true };
+                return point;
+            };
+        }
     }
     return env;
 }

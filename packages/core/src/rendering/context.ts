@@ -40,7 +40,7 @@ export interface RenderEnvironment {
     git(cwd: string, session: unknown): Data;
     branchDiff(cwd: string | null, base: string | null): Data;
     usage(data: unknown): UsageObservation | null;
-    task(data: unknown, usage: UsageObservation): TaskObservation;
+    task(data: unknown): TaskObservation | null;
     activePoint(data: unknown): Data;
     /** Session activity is independent of the current prompt's live counter. */
     hasActiveSubagents(data: unknown): boolean | null;

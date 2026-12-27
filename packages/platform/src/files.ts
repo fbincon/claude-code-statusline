@@ -80,8 +80,8 @@ function trackedLock(path: string, nonBlocking: boolean, readOnly?: FileIdentity
   return () => { if (active) { active = false; try { release(); } finally { held.delete(key); } } };
 }
 
-export function withLock<T>(path: string, action: () => T): T {
-  const release = lock(path);
+export function withLock<T>(path: string, action: () => T, nonBlocking = false): T {
+  const release = lock(path, nonBlocking);
   try { return synchronousResult(action()); } finally { release(); }
 }
 
@@ -189,7 +189,8 @@ export function syncDirectory(path: string): boolean | null {
     throw e;
   } finally { fs.closeSync(fd); }
 }
-export function atomicWrite(path: string, content: string | Buffer, stage: (name: string) => void = () => {}): boolean | null {
+export function atomicWrite(path: string, content: string | Buffer, stage: (name: string) => void = () => {}, retrySharing = true): boolean | null {
+  const publish = retrySharing ? retryWindows : (operation: () => void) => operation();
   fs.mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   if (isLinkOrReparse(path)) throw new Error('Unsafe publication target');
   const temporary = join(dirname(path), `.${basename(path)}.statusline-${randomUUID()}.tmp`);
@@ -197,11 +198,11 @@ export function atomicWrite(path: string, content: string | Buffer, stage: (name
   try {
     fs.writeFileSync(fd, content); stage('written');
     fs.fsyncSync(fd); stage('synced'); fs.closeSync(fd); fd = undefined;
-    stage('before-replace'); retryWindows(() => fs.renameSync(temporary, path)); stage('replaced');
+    stage('before-replace'); publish(() => fs.renameSync(temporary, path)); stage('replaced');
     return syncDirectory(path);
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
-    try { retryWindows(() => fs.unlinkSync(temporary)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+    try { publish(() => fs.unlinkSync(temporary)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   }
 }
 

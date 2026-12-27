@@ -4,24 +4,11 @@ import type { SourceDefinition, SourceContext, SourceObservation, SourceCheck } 
 import { parseObservation, emptyObservation, scalar, sourceError, executionSummary, githubBranch } from '@fbincon/statusline-core/extensions/model';
 import { ConfigError, object } from '@fbincon/statusline-core/config/validation';
 import { readJson } from '@fbincon/statusline-core/json-read';
-import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
-import { readSourceFile } from '@fbincon/statusline-platform/source-files';
 import { runSourceProcess, type SourceProcessOptions, type SourceProcessResult } from '@fbincon/statusline-platform/source-process';
 import { authRevision } from './context.js';
 import { gitEnvironment, GitInvocation, GitPolicyError } from '@fbincon/statusline-platform/git';
 export function failure(source: SourceDefinition, context: SourceContext, error: unknown): SourceObservation {
     return emptyObservation(source, context, error instanceof GitPolicyError ? error.reason : error instanceof ConfigError ? error.code : 'read_error');
-}
-export function readLocal(source: SourceDefinition, context: SourceContext): SourceObservation {
-    try {
-        const bytes = readSourceFile(source.settings.path!);
-        if (bytes === null)
-            return emptyObservation(source, context, 'missing_file', 'missing');
-        return parseObservation(readJson(decodeUtf8(bytes), { duplicate: () => sourceError('invalid'), constant: () => sourceError('type') }), source, context);
-    }
-    catch (error) {
-        return failure(source, context, error);
-    }
 }
 export type SourceRunner = (options: SourceProcessOptions) => Promise<SourceProcessResult>;
 export async function refreshCommand(source: SourceDefinition, context: SourceContext, signal: AbortSignal, run: SourceRunner = runSourceProcess): Promise<SourceObservation> {

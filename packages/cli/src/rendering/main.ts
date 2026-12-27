@@ -11,6 +11,7 @@ import { DEFAULT_TERMINAL_COLUMNS, MIN_CONTENT_WIDTH, STATUSLINE_WIDTH_MARGIN } 
 import { coercedInteger } from '@fbincon/statusline-core/rendering/formatters';
 import { effortIdentity, sessionEffortEnabled } from '@fbincon/statusline-core/rendering/subagent-effort';
 import { object } from '@fbincon/statusline-core/runtime/values';
+import { FAST_REFRESH_SECONDS } from '@fbincon/statusline-core/runtime/render-refresh';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { readDiagnosticFile } from '@fbincon/statusline-platform/diagnostic-files';
 import { renderEnvironment, type EnvironmentOptions } from './environment.js';
@@ -44,14 +45,23 @@ function standaloneWidth(columns: number = DEFAULT_TERMINAL_COLUMNS): number {
 export function contentWidth(columns?: string): number {
     return standaloneWidth(terminalColumns(columns));
 }
-function readHostPadding(directory: string): number {
+function readHostLine(directory: string): Record<string, unknown> {
     try {
         const raw = readDiagnosticFile(join(directory, 'settings.json'), true);
         const settings = raw && readJson(decodeUtf8(raw));
-        if (object(settings) && object(settings.statusLine))
-            return safeInteger(settings.statusLine.padding ?? 0, 0, 32);
-    } catch { /* Missing or unusable host settings leave the default gutters. */ }
-    return 0;
+        if (object(settings) && object(settings.statusLine)) return settings.statusLine;
+    } catch { /* Missing settings give no evidence of a periodic callback. */ }
+    return {};
+}
+function hostPadding(line: Record<string, unknown>): number {
+    try { return safeInteger(line.padding ?? 0, 0, 32); }
+    catch { return 0; }
+}
+/** An event-only line might not get a follow-up callback. Never defer its only sample. */
+export function frequentWindowsLine(line: Record<string, unknown>, platform = process.platform): boolean {
+    if (platform !== 'win32' || line.type !== 'command') return false;
+    try { return safeInteger(line.refreshInterval, 1, 3600) <= FAST_REFRESH_SECONDS; }
+    catch { return false; }
 }
 // Claude Code uses two terminal cells on each side, plus twice the configured padding.
 function visibleHostWidth(columns: number, padding: number): number {
@@ -83,24 +93,31 @@ export async function render(read: () => string | Uint8Array, options: Environme
         ]);
         publishSessionEffort(options.runtime ?? runtimeContext(configDir), data, observedAt);
     }
-    const env = await renderEnvironment(config, data, { ...options, configDir }, subagents);
+    const insideClaude = !subagents && process.env.CLAUDECODE === '1' && object(data) && typeof data.version === 'string';
+    const reportedColumns = terminalColumns(columns);
+    const powerline = insideClaude && config.separator_style === 'powerline' && reportedColumns !== undefined;
+    const autoIcons = insideClaude && !powerline && config.instances.some(node =>
+        node.enabled && node.options.icon === null && isAutoIconMode(node.options.formatting.icons ?? config.formatting.icons));
+    const line = insideClaude && (process.platform === 'win32' || powerline || autoIcons)
+        ? readHostLine(configDir) : {};
+    const afterRender: (() => void)[] = [];
+    const defer = insideClaude && object(data) && effortIdentity(data.session_id) && frequentWindowsLine(line)
+        ? (action: () => void) => { afterRender.push(action); } : undefined;
+    const env = await renderEnvironment(config, data, { ...options, configDir }, subagents, defer);
     if (subagents) {
         const { renderPayload } = await import('@fbincon/statusline-core/rendering/subagents');
         return renderPayload(data, config, env).map(item => pythonJson(item, { ensureAscii: false, compact: true }) + '\n').join('');
     }
-    const reportedColumns = terminalColumns(columns);
     let width = standaloneWidth(reportedColumns);
-    const insideClaude = process.env.CLAUDECODE === '1' && object(data) && typeof data.version === 'string';
-    if (insideClaude && config.separator_style === 'powerline' && reportedColumns !== undefined) {
-        width = visibleHostWidth(reportedColumns, readHostPadding(configDir));
+    if (powerline) {
+        width = visibleHostWidth(reportedColumns, hostPadding(line));
         if (!width)
             return '';
-    } else if (insideClaude &&
-        config.instances.some(node => node.enabled && node.options.icon === null &&
-            isAutoIconMode(node.options.formatting.icons ?? config.formatting.icons))) {
+    } else if (autoIcons) {
         // Preserve the existing text budget for standalone width fallback and other styles.
-        env.mainIconColumns = visibleHostWidth(width + STATUSLINE_WIDTH_MARGIN, readHostPadding(configDir));
+        env.mainIconColumns = visibleHostWidth(width + STATUSLINE_WIDTH_MARGIN, hostPadding(line));
     }
     const rows = configuredRows(data, config, width, env);
+    for (const action of afterRender) action();
     return rows.length ? rows.join('\n') + '\n' : '';
 }

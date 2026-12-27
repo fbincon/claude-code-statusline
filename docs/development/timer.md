@@ -38,7 +38,11 @@ Execution time uses its own accumulated/resume clock. Parallel work is not added
 
 ## Persistence and compatibility
 
-The lifecycle scan advances its own complete-line cursor after the task-store update. Enabling live items alone uses this cursor for the main transcript. A one-time backfill links older task records and preserves settled durations. When only the old task ledger is available, a task superseded by a newer prompt can yield the timer display to a newer verified current task. Selection leaves both stored records intact.
+When only timers or lifecycle metrics need the transcript, the renderer updates the main lifecycle cursor without counting tokens or walking the subagent tree. With token items enabled, the same pass supplies lifecycle evidence. Both clocks use one clock sample for a frame. If a lock is busy or input is missing, the renderer can read an attributable task snapshot without applying an idle registry transition. A new ledger triggers history retention. Appending to an existing ledger avoids a repeated sweep.
+
+During [frequent Windows refreshes](rendering.md#windows-main-refresh), a confirmed transcript stop can arrive before the matching native completion. With fresh, trusted execution evidence, the renderer reserves the active item's position for up to 2 seconds with `Active …`. The protocol continues to withhold the number until native evidence confirms it. Missing wait coverage, stale state and clock failures still suppress execution time.
+
+The lifecycle scan advances its own complete-line cursor after the task-store update. Each scan stops at the measured file size. An optional `partial_end` records the inspected end of an unfinished line so an unchanged tail does not trigger repeated work. Appending bytes resumes at the last complete line. Enabling live items alone uses this cursor for the main transcript. A one-time backfill links older task records and preserves settled durations. When only the old task ledger is available, a task superseded by a newer prompt can yield the timer display to a newer verified current task. Selection leaves both stored records intact.
 
 The storage location and schema-1 mirror remain unchanged. Lifecycle v4 reads v2/v3; old frozen values remain recorded history rather than being reinterpreted into a new metric. Missing execution evidence stays unavailable. Reads and previews do not migrate files; writes occur under the session lock and atomically publish normalized state.
 

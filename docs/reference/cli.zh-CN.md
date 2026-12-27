@@ -913,6 +913,8 @@ claude-statusline config set refresh-interval event
 
 使用 `event` 时，运行中的 `task-timer` 不会按秒连续变化，只会在下一个状态事件触发后更新。
 
+刷新间隔控制调用频率，Claude Code 决定何时显示结果。Windows 主栏设置为每一秒或两秒刷新时，Git 字段可以先显示等待状态，大量会话记录可以交给后台读取并在后续帧补齐。仅事件刷新、更长刷新间隔和独立命令仍同步采集这些数据。[Windows 主栏刷新](../development/rendering.zh-CN.md#windows-main-refresh)
+
 ### 条件显示与外观
 
 使用 `config set theme classic|dark|light|terminal|ocean|ember|slate|blossom`、`config set separator-style classic|compact|powerline` 和 `config set powerline-glyph ascii|powerline`。作用域 `config item` 新增 `foreground`、`background`、`visibility`、`visibility-threshold`。详见[语法、适用项目及恢复](../APPEARANCE.zh-CN.md)。

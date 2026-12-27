@@ -82,6 +82,27 @@ test('a zero row limit depends on the current session or an owned, supported leg
     }
 });
 
+test('verified AgentRow sessions can be read without loading the editor locale catalog', async t => {
+    const f = fixture(t, false);
+    assert.equal(agentRowReady(f.dir, f.identity, f.prove()), 'mod');
+    const loader = `
+        export function load(url, context, nextLoad) {
+            if (url.endsWith('/i18n/generated-locales.js')) throw new Error('Loaded the editor locale catalog');
+            return nextLoad(url, context);
+        }
+    `;
+    const script = `
+        import assert from 'node:assert/strict';
+        import { register } from 'node:module';
+        register(${JSON.stringify('data:text/javascript,' + encodeURIComponent(loader))}, import.meta.url);
+        const { managesAgentRows } = await import(${JSON.stringify(new URL('../src/integration/agent-row-session.js', import.meta.url).href)});
+        assert.equal(managesAgentRows(${JSON.stringify(f.dir)}, ${JSON.stringify({ version: f.identity.host_version, session_id: f.identity.session_id })}), true);
+    `;
+    const result = await run({ executable: process.execPath, args: [] }, ['--input-type=module', '--eval', script]);
+    assert.equal(result.timedOut, false);
+    assert.equal(result.code, 0, result.stderr);
+});
+
 test('agent row install plans stay read-only, stable and preserve explicit unavailable and foreign choices', t => {
     const f = fixture(t), read = () => readFileSync(join(f.dir, AGENT_ROW_ROUTE_FILE));
     const original = read(), state = readAgentRowRoute(f.dir)!;

@@ -73,6 +73,11 @@ export function verifyContents(entries: Map<string, Buffer>, commit: string, cur
         }
     }
     assert(entries.has('node_modules/@fbincon/statusline-cli/dist/src/entry.js'));
+    if (currentBuild || Object.hasOwn(source.source_hashes, 'packages/cli/src/rendering/command.ts')) {
+        for (const required of ['rendering/command.js', 'runtime/git-display-worker.js', 'runtime/usage-replay-worker.js']) {
+            assert(entries.get('node_modules/@fbincon/statusline-cli/dist/src/' + required)?.length, 'Missing render dependency: ' + required);
+        }
+    }
     const languages = read('node_modules/@fbincon/statusline-core/resources/i18n/languages.json').map((row: any) => row.code);
     assert.deepEqual(languages, [...LANGUAGES]);
     for (const code of languages) assert(entries.has('node_modules/@fbincon/statusline-core/resources/i18n/locales/' + code + '.json'), 'Missing language pack');

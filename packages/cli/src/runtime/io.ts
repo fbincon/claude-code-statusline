@@ -4,6 +4,7 @@ import { readJson } from '@fbincon/statusline-core/json-read';
 import { trim } from '@fbincon/statusline-core/runtime/transcript';
 import { atomicWrite, durableUnlink, isLinkOrReparse, withLock, privateDirectory } from '@fbincon/statusline-platform/files';
 import { readCompleteLines } from '@fbincon/statusline-platform/line-cursor';
+import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
 import { decodeUtf8, decodeJsonBytes } from '@fbincon/statusline-platform/utf8';
 import { readDataJson } from './json-data.js';
@@ -22,6 +23,7 @@ export interface Entry {
 }
 export interface RuntimeIO {
     read(path: string): Buffer | null;
+    readPrivateSnapshot?(path: string): Buffer | null;
     write(path: string, raw: Buffer): void;
     remove(path: string): void;
     privateDirectory(path: string): void;
@@ -30,7 +32,7 @@ export interface RuntimeIO {
     entries(path: string): Entry[];
     isLink(path: string): boolean;
     resolve(path: string): string;
-    lines(path: string, start: bigint, visit: (line: Buffer) => void): bigint;
+    lines(path: string, start: bigint, visit: (line: Buffer) => void, end?: bigint): bigint;
 }
 export function runtimeIO(): RuntimeIO {
     return {
@@ -50,7 +52,25 @@ export function runtimeIO(): RuntimeIO {
         isLink: isLinkOrReparse, resolve: resolvedPath, lines: readCompleteLines,
     };
 }
-export function readStored(io: RuntimeIO, path: string, bytes = false): unknown {
+/** Renderer maintenance can retry on the next frame without stalling stdout. */
+export function renderRuntimeIO(): RuntimeIO {
+    return {
+        ...runtimeIO(),
+        readPrivateSnapshot: readRuntimeSnapshot,
+        lock: (path, action) => withLock(path, action, true),
+        write(path, raw) { atomicWrite(path, raw, undefined, false); },
+    };
+}
+
+export function readRuntimeSnapshot(path: string): Buffer | null {
+    try { return readPrivateState(path, 32 * 1024 * 1024); }
+    catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+        throw error;
+    }
+}
+
+export function readStored(io: Pick<RuntimeIO, 'read'>, path: string, bytes = false): unknown {
     const raw = io.read(path);
     return raw === null ? null : readJson(bytes ? decodeJsonBytes(raw) : decodeUtf8(raw));
 }
@@ -64,7 +84,8 @@ export function transcriptChunk(io: RuntimeIO, path: string, start: bigint): {
 }
 /** Visit parsed complete records without retaining the transcript. A caller must
  * stage its reductions until success; I/O failure discards the entire chunk. */
-export function visitTranscript(io: RuntimeIO, path: string, start: bigint, visit: (row: unknown, end: bigint) => void): { cursor: bigint; count: number } | null {
+export function visitTranscript(io: RuntimeIO, path: string, start: bigint, visit: (row: unknown, end: bigint) => void,
+    limit?: bigint): { cursor: bigint; count: number } | null {
     let first = true;
     let count = 0, consumerFailed = false, end = start;
     try {
@@ -83,7 +104,7 @@ export function visitTranscript(io: RuntimeIO, path: string, start: bigint, visi
             count++;
             try { visit(row, end); }
             catch (error) { consumerFailed = true; throw error; }
-        });
+        }, limit);
         return { count, cursor };
     }
     catch (error) {

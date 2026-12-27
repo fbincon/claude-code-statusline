@@ -18,6 +18,8 @@ import { readJson } from '@fbincon/statusline-core/json-read';
 import { PACKAGE_COMPATIBILITY, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL } from '@fbincon/statusline-core/management/compatibility';
 import { AGENT_ROW_MINIMUM, LEGACY_ROW_RANGES } from '@fbincon/statusline-core/integration/agent-row-capabilities';
 import { MAX_REQUESTS, MAX_TASKS, MAX_TOOLS, MAX_TURNS } from '@fbincon/statusline-core/runtime/live/model';
+import { ACTIVE_END_GRACE_MS, FAST_REFRESH_SECONDS, FRAME_SCAN_BYTES, GIT_DISPLAY_MAX_AGE_MS, GIT_REFRESH_MS,
+    SOURCE_CHECKOUT_MS, WORKER_START_MS } from '@fbincon/statusline-core/runtime/render-refresh';
 import { DEVELOPMENT_CONTENT_PATHS, DOCUMENT_CONTENT_PATHS } from './impact-documentation.js';
 import { developmentFacts, sourceReader, type SourceReader } from './docs-source-facts.js';
 import { checkInterfaceVersions, checkNpmScripts, documentationProse, NUMBER, numericClaims } from './docs-markdown.js';
@@ -416,6 +418,24 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             if (existsSync(join(root, 'docs/development/history/deliveries', relative + '.md')))
                 assert(body.includes('history/deliveries/' + relative), 'Missing delivery record link');
             switch (base) {
+                case 'docs/development/rendering':
+                    numeric((zh ? '命令刷新间隔为 ' : 'refresh interval of ') + NUMBER + '–' + NUMBER + (zh ? ' 秒' : ' seconds'),
+                        [1, FAST_REFRESH_SECONDS], 'Fast main-line cadence differs from the renderer');
+                    numeric((zh ? 'Git 刷新最早在 ' : 'Git refresh becomes eligible after ') + NUMBER + (zh ? ' 秒' : ' seconds'),
+                        [GIT_REFRESH_MS / 1000], 'Git refresh cadence differs from the renderer');
+                    numeric((zh ? '样本在 ' : 'Samples expire after ') + NUMBER + (zh ? ' 秒' : ' seconds'),
+                        [GIT_DISPLAY_MAX_AGE_MS / 1000], 'Git display sample expiry differs from the renderer');
+                    numeric((zh ? '预估最多读取 ' : 'A frame estimates up to ') + NUMBER + ' MiB',
+                        [Number(FRAME_SCAN_BYTES) / 1048576], 'Transcript scan budget differs from the renderer');
+                    numeric((zh ? '未领取的请求在 ' : 'Unclaimed requests expire after ') + NUMBER + (zh ? ' 秒' : ' seconds'),
+                        [WORKER_START_MS / 1000], 'Background worker startup deadline differs');
+                    numeric((zh ? '来源的 Git 查询共享 ' : 'Source Git queries share a ') + NUMBER + (zh ? ' 毫秒' : ' ms'),
+                        [SOURCE_CHECKOUT_MS], 'Source checkout budget differs from the renderer');
+                    break;
+                case 'docs/development/timer':
+                    numeric((zh ? '保留位置，最多 ' : 'position for up to ') + NUMBER + (zh ? ' 秒' : ' seconds'),
+                        [ACTIVE_END_GRACE_MS / 1000], 'Active timer completion window differs from the renderer');
+                    break;
                 case 'docs/development/testing':
                     numeric(NUMBER + (zh ? ' 安装目标' : ' installations'), [facts.installations], 'Installed target count differs from the matrix');
                     numeric(NUMBER + (zh ? ' 个 Node 场景' : ' Node cases'), [facts.nodeCases], 'Node case count differs from the matrix');

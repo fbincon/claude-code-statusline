@@ -44,7 +44,10 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             stdout(await slashHook(read, environment));
         }
         else {
-            const { render } = await import('./rendering/main.js');
+            // The installed process boundary has a single-file renderer. Keep
+            // injected callers on the shared module graph (including its locks).
+            const { render } = Object.keys(environment).length === 0
+                ? await import('./rendering/command.js') : await import('./rendering/main.js');
             stdout(await render(read, { configDir: environment.configDir, runtime: environment.runtime, now: environment.now ? () => environment.now!().getTime() / 1000 : undefined, observations: environment.renderObservations }, command === 'render-subagents'));
         }
         return 0;
@@ -56,9 +59,19 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
         stdout(await agentRowCommand(args.slice(1), environment.configDir, environment.stdin));
         return 0;
     }
-    if (args.length === 1 && args[0] === 'runtime') {
-        const { runtimeCommand } = await import('./runtime/command.js');
-        return runtimeCommand(environment, stdout, stderr);
+    if (args[0] === 'runtime') {
+        // The Mod passes a single directory argument. The general parser still
+        // owns help, extra arguments and positional values that resemble options.
+        const flag = args[1], value = args[2];
+        let directory: string | undefined;
+        if (args.length === 3 && flag === '--config-dir' && value !== undefined && !value.startsWith('-'))
+            directory = value;
+        else if (args.length === 2 && flag?.startsWith('--config-dir='))
+            directory = flag.slice('--config-dir='.length);
+        if (args.length === 1 || directory !== undefined) {
+            const { runtimeCommand } = await import('./runtime/command.js');
+            return runtimeCommand(environment, stdout, stderr, directory);
+        }
     }
     // Self-replacement must move to an independent process before storage or
     // terminal adapters can load the installed native module on Windows.
@@ -223,11 +236,8 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
                 await hook(environment.stdin ?? (() => readFileSync(0)), context);
                 return 0;
             }
-            const { RuntimeProtocol } = await import('./runtime/live/protocol.js');
-            const { readLimitedInput } = await import('@fbincon/statusline-platform/input');
-            const result = await new RuntimeProtocol(context).handle(environment.stdin ?? (() => readLimitedInput(1048576)));
-            stdout(result.stdout);
-            return result.status;
+            const { serveRuntime } = await import('./runtime/command.js');
+            return await serveRuntime(context, environment.stdin, stdout);
         }
         if (command === 'config' && args[0] === 'shortcuts') {
             const { shortcutCommand } = await import('./config/shortcut-command.js');

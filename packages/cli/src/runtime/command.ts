@@ -1,23 +1,28 @@
 import { resolve } from 'node:path';
+import { MAX_BYTES } from '@fbincon/statusline-core/runtime/live/model';
 import { expandUser, resolvedPath } from '@fbincon/statusline-platform/commands';
 import { isLinkOrReparse } from '@fbincon/statusline-platform/files';
 import { readLimitedInput } from '@fbincon/statusline-platform/input';
-import { runtimeContext } from './context.js';
+import { runtimeContext, type RuntimeContext } from './context.js';
 import { RuntimeProtocol } from './live/protocol.js';
 import type { CliEnvironment } from '../main.js';
 
-/** Bare runtime invocations use the protocol without loading management resources. */
-export async function runtimeCommand(environment: CliEnvironment, stdout: (text: string) => void, stderr: (text: string) => void): Promise<number> {
+export async function serveRuntime(context: RuntimeContext, stdin: CliEnvironment['stdin'], stdout: (text: string) => void): Promise<number> {
+    const result = await new RuntimeProtocol(context).handle(stdin ?? (() => readLimitedInput(MAX_BYTES)));
+    stdout(result.stdout);
+    return result.status;
+}
+
+/** Direct runtime invocations use the protocol without loading management resources. */
+export async function runtimeCommand(environment: CliEnvironment, stdout: (text: string) => void, stderr: (text: string) => void, explicitDirectory?: string): Promise<number> {
     let directory: string | undefined;
     try {
-        const raw = environment.configDir ?? process.env.CLAUDE_CONFIG_DIR;
+        const raw = explicitDirectory ?? environment.configDir ?? process.env.CLAUDE_CONFIG_DIR;
         let target = resolve(expandUser(raw?.trim() ? raw : '~/.claude'));
         if (isLinkOrReparse(target)) target = resolvedPath(target);
         directory = target;
         const context = environment.runtime ?? runtimeContext(directory);
-        const result = await new RuntimeProtocol(context).handle(environment.stdin ?? (() => readLimitedInput(1048576)));
-        stdout(result.stdout);
-        return result.status;
+        return await serveRuntime(context, environment.stdin, stdout);
     } catch (error) {
         // Keep the existing localized CLI failure boundary, loading it only on failure.
         const [{ t }, { ConfigError }, { localizedError }] = await Promise.all([

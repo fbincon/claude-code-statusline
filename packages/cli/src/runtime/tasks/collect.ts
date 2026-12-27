@@ -1,6 +1,6 @@
 import { int, numeric, object, truth, string, type Data } from '@fbincon/statusline-core/runtime/values';
 import { roundedInteger } from '@fbincon/statusline-core/runtime/transcript';
-import { findTurn, type Turn } from '@fbincon/statusline-core/runtime/tasks/model';
+import { findTurn, lifecycleId, type Turn } from '@fbincon/statusline-core/runtime/tasks/model';
 import { mainExecutionObserved, supersededSubmission } from '@fbincon/statusline-core/runtime/tasks/identity';
 import { registryStatus } from '../registry.js';
 import { TaskService } from './service.js';
@@ -15,17 +15,19 @@ export function localCommandIsCurrent(local: unknown, payload: string | null, re
     const ts = numeric(local.ts), last = numeric(lastPrompt);
     return ts !== null && (lastPrompt == null || last !== null && ts > last);
 }
-export function collectTask(service: TaskService, sessionId: unknown, promptId: unknown, lastPrompt: unknown, entry: Data): Turn | null {
+export function collectTask(service: TaskService, sessionId: unknown, promptId: unknown, lastPrompt: unknown, entry: Data | null): Turn | null {
     if (!truth(sessionId))
         return null;
-    const session = string(sessionId), payload = truth(promptId) ? string(promptId) : null, real = truth(entry.last_prompt_id) ? string(entry.last_prompt_id) : null;
-    const local = localCommandIsCurrent(entry.last_local_command, payload, real, lastPrompt);
+    const session = string(sessionId), payload = lifecycleId(promptId), real = lifecycleId(entry?.last_prompt_id);
+    const local = localCommandIsCurrent(entry?.last_local_command, payload, real, lastPrompt);
     if (local && !real)
         return null;
     const history = service.store.load(session), timestamp = numeric(lastPrompt);
-    let effective = real ?? payload;
-    const realTime = timestamp !== null ? roundedInteger(timestamp * 1e9) : null;
+    const realTime = timestamp !== null && Number.isFinite(timestamp * 1e9) ? roundedInteger(timestamp * 1e9) : null;
     const current = history?.current_prompt_id ? findTurn(history, history.current_prompt_id) : null;
+    // The ledger's current task is useful when statusline stdin omits a prompt ID.
+    // An explicit unknown prompt cannot borrow another task's clock.
+    let effective = real ?? payload ?? (promptId == null ? current?.prompt_id ?? null : null);
     const latestHuman = int(current?.started_wall_ns, false) ?? realTime;
     const configure = history?.turns.reduce<Turn | null>((latest, record) => {
         const started = int(record.started_wall_ns, false);
@@ -49,30 +51,30 @@ export function collectTask(service: TaskService, sessionId: unknown, promptId: 
                 (current.submission_verified || mainExecutionObserved(current, service.context.sample().wall_ns))))
             return current;
     }
-    if (!state && real === effective && timestamp !== null) {
+    if (!state && real === effective && realTime !== null) {
         try {
-            service.transcript(session, [{ kind: 'prompt', prompt_id: effective, wall_ns: roundedInteger(timestamp * 1e9) }]);
+            service.transcript(session, [{ kind: 'prompt', prompt_id: effective, wall_ns: realTime }]);
             state = service.store.state(session, effective);
         }
         catch {
             state = null;
         }
     }
-    if (!state)
-        return null;
-    if (state.status === 'running') {
-        const sessionState = registryStatus(service.context, session, service.io);
-        if (sessionState) {
-            const end = int(sessionState.status_updated_wall_ns, false), start = int(state.started_wall_ns, false);
-            const status = ['idle', 'busy'].includes(String(sessionState.status)) ? String(sessionState.status) : 'other';
-            const previous = object(state.registry_observation) ? int(state.registry_observation.wall_ns, false) : null;
-            if (end !== null && end <= service.context.sample().wall_ns && (start === null || end >= start) && (status === 'idle' || previous === null || end > previous)) {
-                try {
-                    service.registry(session, effective, end, status);
-                    state = service.store.state(session, effective) ?? state;
-                }
-                catch { /* Keep the last trustworthy lifecycle view. */ }
+    // An unchecked transcript may contain newer activity than the registry.
+    // Read the published clock without applying any registry transition.
+    if (entry === null || state?.status !== 'running')
+        return state;
+    const sessionState = registryStatus(service.context, session, service.io);
+    if (sessionState) {
+        const end = int(sessionState.status_updated_wall_ns, false), start = int(state.started_wall_ns, false);
+        const status = ['idle', 'busy'].includes(String(sessionState.status)) ? String(sessionState.status) : 'other';
+        const previous = object(state.registry_observation) ? int(state.registry_observation.wall_ns, false) : null;
+        if (end !== null && end <= service.context.sample().wall_ns && (start === null || end >= start) && (status === 'idle' || previous === null || end > previous)) {
+            try {
+                service.registry(session, effective, end, status);
+                state = service.store.state(session, effective) ?? state;
             }
+            catch { /* Keep the last trustworthy lifecycle view. */ }
         }
     }
     return state;

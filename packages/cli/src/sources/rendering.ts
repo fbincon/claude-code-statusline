@@ -4,24 +4,37 @@ import { compatibleSourceType, sourceContextFields } from '@fbincon/statusline-c
 import { incompatibleSourceView, matchesScope, observationContext, sourceView } from '@fbincon/statusline-core/extensions/model';
 import type { RenderEnvironment } from '@fbincon/statusline-core/rendering/context';
 import { liveDirectory } from '@fbincon/statusline-core/rendering/items';
+import { CommandTimeout, monotonicMilliseconds } from '@fbincon/statusline-platform/command';
 import { projectPaths } from '@fbincon/statusline-platform/project-paths';
-import { ConfigurationService } from '../config/service.js';
-import { createStorage } from '../config/storage.js';
 import { checkoutBranch, sourceCheckout } from './context.js';
-import { SourceService } from './service.js';
+import { SourceObservations } from './observations.js';
+
+type CheckoutError = 'timeout' | 'read_error';
+const checkoutError = (error: unknown): CheckoutError => error instanceof CommandTimeout ? 'timeout' : 'read_error';
+
+function unavailable(source: SourceDefinition, reason: CheckoutError): SourceView {
+    return { source_id: source.id, name: source.name, state: 'error', reason, observed_at: null,
+        freshness: 'unknown', value: null, unit: null };
+}
 
 /** A batch reads each applicable observation once. Nothing is shared across batches. */
-export function renderSources(configDir: string, payload: Record<string, unknown>): NonNullable<RenderEnvironment['source']> {
-    const service = new SourceService(new ConfigurationService({
-        configDir, launch: { executable: process.execPath, args: [] }, hostVersion: () => null,
-    }, createStorage()));
+export function renderSources(configDir: string, payload: Record<string, unknown>,
+    checkoutBudgetMs?: number): NonNullable<RenderEnvironment['source']> {
+    const observations = new SourceObservations(configDir);
     const session = typeof payload.session_id === 'string' ? payload.session_id : null;
     const sessionDir = liveDirectory(payload);
     const directories = new Map<string, string | null>();
-    const checkouts = new Map<string, ReturnType<typeof sourceCheckout>>();
-    const branches = new Map<string, string | null>();
+    const checkouts = new Map<string, ReturnType<typeof sourceCheckout> | CheckoutError>();
+    const branches = new Map<string, { branch: string | null } | CheckoutError>();
     const views = new Map<string, SourceView>();
     let indexes: { bindings: Map<string, string>; sources: Map<string, SourceDefinition> } | null | undefined;
+    let checkoutDeadline: number | undefined;
+    const remainingBudget = () => {
+        if (checkoutBudgetMs === undefined) return undefined;
+        const now = monotonicMilliseconds();
+        checkoutDeadline ??= now + checkoutBudgetMs;
+        return checkoutDeadline - now;
+    };
 
     return (node, input, agent) => {
         const context: SourceContext = { project: null, session, agent: agent ?? null, branch: null, head: null };
@@ -31,7 +44,7 @@ export function renderSources(configDir: string, payload: Record<string, unknown
             reason: 'invalid', observed_at: null, freshness: 'unknown', value: null, unit: null });
         if (indexes === undefined) {
             try {
-                const registry = service.read();
+                const registry = observations.readRegistry();
                 indexes = { bindings: new Map(registry.bindings.map(binding => [binding.id, binding.source_id])),
                     sources: new Map(registry.sources.map(source => [source.id, source])) };
             } catch { indexes = null; }
@@ -47,27 +60,37 @@ export function renderSources(configDir: string, payload: Record<string, unknown
         const fields = sourceContextFields(source);
         if (fields.project) {
             const cwd = liveDirectory(input) ?? sessionDir;
+            if (!cwd && checkoutBudgetMs !== undefined)
+                return unavailable(source, 'read_error');
             if (cwd) {
                 let path = directories.get(cwd);
                 if (path === undefined) {
                     path = projectPaths.canonical(resolve(cwd));
                     directories.set(cwd, path);
                 }
+                if (!path && checkoutBudgetMs !== undefined)
+                    return unavailable(source, 'read_error');
                 if (path) {
                     let checkout = checkouts.get(path);
                     if (!checkout) {
-                        checkout = sourceCheckout(path);
+                        try { checkout = sourceCheckout(path, remainingBudget()); }
+                        catch (error) { checkout = checkoutError(error); }
                         checkouts.set(path, checkout);
                     }
+                    if (typeof checkout === 'string')
+                        return unavailable(source, checkout);
                     context.project = checkout.project;
                     if (fields.head) context.head = checkout.head;
                     if (fields.branch && matchesScope(source.scope, context)) {
                         let branch = branches.get(path);
                         if (branch === undefined) {
-                            branch = checkoutBranch(checkout);
+                            try { branch = { branch: checkoutBranch(checkout, checkoutBudgetMs !== undefined) }; }
+                            catch (error) { branch = checkoutError(error); }
                             branches.set(path, branch);
                         }
-                        context.branch = branch;
+                        if (typeof branch === 'string')
+                            return unavailable(source, branch);
+                        context.branch = branch.branch;
                     }
                 }
             }
@@ -76,7 +99,7 @@ export function renderSources(configDir: string, payload: Record<string, unknown
         const key = source.id + ':' + JSON.stringify(observationContext(source, context));
         let view = views.get(key);
         if (!view) {
-            try { view = service.viewSource(source, context); } catch { view = broken(); }
+            try { view = observations.viewSource(source, context, { nonBlocking: true }); } catch { view = broken(); }
             views.set(key, view);
         }
         return view;

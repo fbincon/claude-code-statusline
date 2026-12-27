@@ -69,6 +69,21 @@ Ordinary subagent rows use the same separator rules to measure fitting candidate
 
 The production TypeScript entry supports `render` (UTF-8 JSON stdin, main rows on stdout) and the legacy `render-subagents` command (one compact NDJSON record per accepted ID). Both accept a UTF-8 BOM, quietly ignore invalid input and use defaults for invalid display configuration. `CLAUDE_CONFIG_DIR` selects the configuration directory for these two forms. The current editor protocol returns semantic spans for both scopes, applying host padding only to the main preview.
 
+The npm packer uses the pinned development build of esbuild to combine the short-lived render command's application modules into one ESM entry. Node built-ins, native bindings, the lossless number library, release identity, theme registry and per-language resources stay separate. The packer records the resulting files in the existing inventory. Injected callers retain the workspace module graph and shared lock state. [Bundle checks](../../tools/build/test/render-command.test.ts)
+
+<a id="windows-main-refresh"></a>
+
+### Windows main-line refresh
+
+The [refresh policy](../../packages/core/src/runtime/render-refresh.ts) applies to the Windows main callback with `CLAUDECODE=1`, a host version, a session ID and a user `statusLine` command with a refresh interval of 1–2 seconds. This is a hint from the selected configuration directory. Project or managed settings may change the effective cadence. Standalone, event-only and slower calls still collect Git and transcript data directly.
+
+- The main line uses a private Git snapshot keyed by the configuration, working directory, Git environment, enabled query types and comparison base. Git refresh becomes eligible after 3 seconds. Samples expire after 8 seconds. An existing sample can remain visible during a refresh. A cold request shows `Git …` and `Diff —` until another call can read the result. The worker runs the normal Git policy checks, keeps the commit-pair cache and never fetches.
+- A frame estimates up to 1 MiB of unread transcript data across its scans. When a scan would exceed that budget, a short-lived worker resumes the transaction from committed cursors. The private request contains the session, path and collection mode. Only its digest and the configuration path go on the command line. A busy usage lock leaves the [task clocks](timer.md#persistence-and-compatibility) free to read their own ledger.
+- Both workers start after layout, with no inherited terminal streams. Unclaimed requests expire after 3 seconds. Nonblocking admission and worker locks prevent duplicate collection for the same key. The Git worker uses a fixed set of lock files, and transcript replay uses the existing usage lock. Neither worker runs continuously.
+- Bound sources verify their own checkout identity. Source Git queries share a 180 ms budget. A failed check makes only the affected values unavailable. A Git display snapshot cannot authorize a source or establish its branch. Command and GitHub providers still run outside rendering.
+
+These limits control individual operations. They do not bound the host's launch time, disk latency, or the interval between visible frames. Use an installed Windows session to compare first visible output, subsequent Git data, timer gaps, command completion and process cleanup. Include a busy lock, a long resume and a stream with tools. [Host scheduling](https://code.claude.com/docs/en/statusline#when-the-status-line-updates)
+
 <a id="main-callback-width"></a>
 
 ### Width of the main callback

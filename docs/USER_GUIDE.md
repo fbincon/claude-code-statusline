@@ -545,7 +545,7 @@ Use Settings or `config set OPTION VALUE` for appearance, directory styles, sepa
 
 Use **Settings → Appearance** to control when the main session label appears or customize its text and colors. The default shows it while the session has an active subagent and hides it on the next refresh after the last one ends. [Main session label](APPEARANCE.md#main-session-label)
 
-`refresh-interval event` refreshes only on Claude events; a running timer will not change each second. Restore continuous updates with `claude-statusline config set refresh-interval 1`.
+`refresh-interval event` refreshes only on Claude events. Use `claude-statusline config set refresh-interval 1` to request an update every second. Claude Code can combine events or cancel an unfinished command, so visible updates can still skip a second. [Host refresh behavior](https://code.claude.com/docs/en/statusline#when-the-status-line-updates)
 
 ### Configuration files
 
@@ -807,6 +807,8 @@ To preserve manual edits, restore from the latest backup or repair the JSON befo
 
 ### Git information is missing or shows `Git!`
 
+On Windows with a one- or two-second refresh, `Git …` and `Diff —` can appear while a short-lived worker checks the repository. A later callback fills in the values. After a branch switch or file edit, allow a few seconds for the Git fields to catch up. The timers can advance during this check. [Main-line refresh](development/rendering.md#windows-main-refresh)
+
 Check whether Git is on PATH with `command -v git` on Linux or macOS, or `Get-Command git` in PowerShell. Outside a repository the worktree status items are omitted. `Git!` indicates a failed worktree status observation, which can include a collection policy refusal. Run `claude-statusline doctor` from the project directory to inspect the filter policy. [Git collection policy](DIAGNOSTICS.md#git-collection-policy)
 
 To stop the renderer's built-in Git queries, disable the compound, its independent status items and the committed branch comparison. Use this command for a type-based user-default display.
@@ -821,7 +823,7 @@ If the project uses a named scheme or the display contains repeated instances, s
 
 ### Tokens or timer are temporarily missing
 
-These items depend on Claude Code's session ID, transcript path, and lifecycle events. Temporary omission is normal before the first real model response, during special local commands, or before a transcript exists.
+On a long resume, token totals may appear after the first line. The timers can use the last verified record for this task while accounting catches up. Before task evidence arrives, or during special local commands, some fields can be absent. [Task and execution clocks](DISPLAY_ITEMS.md#timer-definitions)
 
 If the timer appears but does not advance continuously while running, check whether refresh is event-only:
 
@@ -829,6 +831,8 @@ If the timer appears but does not advance continuously while running, check whet
 claude-statusline config show
 claude-statusline config set refresh-interval 1
 ```
+
+If the whole line stays blank, check workspace trust and the first command's exit status with `claude --debug`. If updates slow down only in large repositories, temporarily disable the Git items above. Compare the same session with and without project-bound sources. Use a longer interval to reduce background work if you prefer fewer updates.
 
 <a id="输出在窄终端中换成多行"></a>
 

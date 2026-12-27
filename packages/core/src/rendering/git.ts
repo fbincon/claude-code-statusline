@@ -11,6 +11,8 @@ export function divergenceMarkers(result: Data, language: Presentation, showZero
 export function component(result: unknown, item: string, language: Presentation, compactStaged = false): string | null {
     if (!object(result) || result.kind === 'not_repo')
         return null;
+    if (result.kind === 'pending')
+        return 'Git …';
     if (result.kind === 'error')
         return 'Git!';
     if (result.kind !== 'ok')
@@ -26,6 +28,8 @@ export function component(result: unknown, item: string, language: Presentation,
     return truth(result.upstream) ? 'Git ' + divergenceMarkers(result, language, true).join(' ') : null;
 }
 export function segment(result: Data, palette: Palette, language: Presentation, compactStaged = false): string | null {
+    if (result.kind === 'pending')
+        return palette.branch + 'Git …' + palette.reset;
     if (result.kind === 'error')
         return palette.git_error + 'Git!' + palette.reset;
     if (result.kind !== 'ok')

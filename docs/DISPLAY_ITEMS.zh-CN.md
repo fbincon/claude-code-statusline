@@ -352,7 +352,7 @@ Unicode 图标模式下，`status` 和 `status-elapsed` 用 `⏸` 表示暂停�
 
 `task-active-timer` 默认未选中，需要 Claude Code 2.1.289+ 和显式启用的原生计时。新安装默认关闭原生计时，重装保留已有偏好，高级实时指标独立设置。启用步骤见[使用指南](USER_GUIDE.zh-CN.md#任务总耗时与执行耗时)。
 
-任务或等待观测不完整、等待边界未知、状态过期或时钟不可信时隐藏执行耗时。详见[计时契约](development/timer.zh-CN.md)与[官方会话和 API 字段](https://code.claude.com/docs/en/statusline)。
+任务或等待观测不完整、等待边界未知、状态过期或时钟不可信时隐藏执行耗时。[Windows 高频刷新](development/rendering.zh-CN.md#windows-main-refresh)时，如果会话记录已确认停止、原生执行时钟尚待结算，该项可短暂显示省略号（英文为 `Active …`）以保留位置，不显示估算时长。详见[计时契约](development/timer.zh-CN.md)与[官方会话和 API 字段](https://code.claude.com/docs/en/statusline)。
 
 后台代理报告可能具有不同宿主 prompt ID，明确所属关系使其继续属于原人类任务。本地 `/statusline-config show` 等快捷命令不启动新计时任务；隐藏 `tokens` 后仍可保留任务计时。
 

@@ -42,12 +42,14 @@ test('tests.rendering.test_statusline_configurable.ConfiguredRenderingTests.test
 test('tests.rendering.test_statusline_configurable.ConfiguredRenderingTests.test_unselected_expensive_sources_are_not_loaded', () => {
     assert.equal(rendered(base(), config(['model-with-effort']), { git: () => assert.fail('Git was collected'), usage: () => assert.fail('Usage was collected') }), 'test-model high');
 });
+// The migrated test ID is retained. Timer providers now collect lifecycle evidence directly.
 test('tests.rendering.test_statusline_configurable.ConfiguredRenderingTests.test_timer_loads_totals_even_when_tokens_are_hidden', () => {
-    let totals = 0, tasks = 0;
-    const value = rendered(base(), config(['task-timer']), { usage: () => { totals++; return usage(); }, task: (_data, observed) => { tasks++; assert.equal(observed.last_prompt, 1); return { state: { status: 'completed', duration_ns: 1000000000n }, sample: { wall_ns: 100n, boot_ns: null, boot_id: null } }; } });
-    assert.equal(value, '✓ 0m 01s');
-    assert.equal(totals, 1);
-    assert.equal(tasks, 1);
+    const value = rendered(base(), config(['task-timer', 'task-active-timer']), {
+        usage: () => assert.fail('Timer invoked the usage provider'),
+        task: () => ({ state: { status: 'completed', duration_ns: 1000000000n }, sample: { wall_ns: 100n, boot_ns: null, boot_id: null } }),
+        activePoint: () => ({ value: 1 }),
+    });
+    assert.equal(value, '✓ 0m 01s | Active 0m 01s');
 });
 test('tests.rendering.test_statusline_configurable.ConfiguredRenderingTests.test_project_relative_directory', () => {
     const data = base();

@@ -1,4 +1,5 @@
 import { GitInvocation } from '@fbincon/statusline-platform/git';
+import { CommandTimeout } from '@fbincon/statusline-platform/command';
 import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -6,31 +7,80 @@ import { createHash } from 'node:crypto';
 import type { SourceContext } from '@fbincon/statusline-core/contracts/ui';
 import { projectPaths } from '@fbincon/statusline-platform/project-paths';
 type Checkout = Pick<SourceContext, 'project' | 'head'> & { invocation?: GitInvocation };
+const BRANCH_PREFIX = 'refs/heads/';
+
+function outputText(bytes: Buffer): string {
+    return bytes.toString('utf8').replace(/\r?\n$/u, '');
+}
 
 function revParse(invocation: GitInvocation, ...args: string[]): string {
     const result = invocation.command(['rev-parse', ...args]);
     if (result.code !== 0) throw new Error('Git identity unavailable');
-    return result.stdout.toString('utf8').replace(/\r?\n$/u, '');
+    return outputText(result.stdout);
 }
 
-/** A project-scoped local source still matches its working directory outside a usable checkout. */
-export function sourceCheckout(project: string | null): Checkout {
+function unbornHead(invocation: GitInvocation): boolean {
+    const symbolic = invocation.command(['symbolic-ref', '-q', 'HEAD']);
+    const ref = outputText(symbolic.stdout);
+    if (symbolic.code !== 0 || symbolic.stderr.length || !ref.startsWith(BRANCH_PREFIX) ||
+        ref.length <= BRANCH_PREFIX.length || /[\p{Cc}\p{Cs}]/u.test(ref))
+        return false;
+    const refs = invocation.command(['for-each-ref', '--count=1', '--format=%(refname)', '--', ref]);
+    return refs.code === 0 && !refs.stdout.length && !refs.stderr.length;
+}
+
+/** A bounded probe can fall back to the working directory when Git confirms
+ * there is no repository or that its symbolic HEAD has no branch ref yet. */
+export function sourceCheckout(project: string | null, timeoutMs?: number): Checkout {
     if (!project) return { project, head: null };
     try {
-        const invocation = new GitInvocation(project, 1000);
-        const lines = revParse(invocation, '--show-toplevel', '--verify', 'HEAD^{commit}').split(/\r?\n/u);
-        if (lines.length === 2 && /^[a-f0-9]{40,64}$/u.test(lines[1]!))
-            return { project: projectPaths.canonical(lines[0]!) ?? project, head: lines[1]!, invocation };
-    } catch { /* A local source does not require a Git repository. */ }
+        if (timeoutMs !== undefined && timeoutMs <= 0)
+            throw new CommandTimeout('Source checkout deadline expired');
+        const invocation = new GitInvocation(project, timeoutMs ?? 1000);
+        const result = invocation.command(['rev-parse', '--show-toplevel', '--verify', 'HEAD^{commit}']);
+        const stdout = outputText(result.stdout);
+        if (result.code === 0) {
+            const lines = stdout.split(/\r?\n/u);
+            if (lines.length === 2 && /^[a-f0-9]{40,64}$/u.test(lines[1]!)) {
+                const root = projectPaths.canonical(lines[0]!);
+                if (root || timeoutMs === undefined)
+                    return { project: root ?? project, head: lines[1]!, invocation };
+            }
+        }
+        else if (result.code === 128) {
+            const stderr = outputText(result.stderr);
+            if (/^fatal: not a git repository\b/mu.test(stderr))
+                return { project, head: null };
+            // Missing and broken HEAD both fail --verify. Confirm the
+            // worktree and the absent branch ref within the same deadline.
+            if (timeoutMs !== undefined && stderr === 'fatal: Needed a single revision' &&
+                projectPaths.canonical(stdout) && unbornHead(invocation))
+                return { project, head: null };
+        }
+        if (timeoutMs !== undefined)
+            throw new Error('Git checkout could not be verified');
+    } catch (error) {
+        if (timeoutMs !== undefined) throw error;
+    }
     return { project, head: null };
 }
 
-export function checkoutBranch(checkout: Checkout): string | null {
+export function checkoutBranch(checkout: Checkout, strict = false): string | null {
     if (!checkout.invocation) return null;
     try {
-        const ref = revParse(checkout.invocation, '--symbolic-full-name', 'HEAD'), prefix = 'refs/heads/';
-        return ref.startsWith(prefix) ? ref.slice(prefix.length) : null;
-    } catch { return null; }
+        const ref = revParse(checkout.invocation, '--symbolic-full-name', 'HEAD');
+        if (ref.startsWith(BRANCH_PREFIX)) {
+            const branch = ref.slice(BRANCH_PREFIX.length);
+            if (!strict || branch && !/[\p{Cc}\p{Cs}]/u.test(branch))
+                return branch;
+        }
+        if (strict && ref !== 'HEAD')
+            throw new Error('Git branch could not be verified');
+        return null;
+    } catch (error) {
+        if (strict) throw error;
+        return null;
+    }
 }
 
 export function contextFor(project: string | null, session: string | null = null, agent: string | null = null): SourceContext {
