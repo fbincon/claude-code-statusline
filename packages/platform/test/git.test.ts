@@ -8,7 +8,35 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { GitInvocation, GitPolicyError, gitEnvironment, filterEntries, filterOverrides } from '../src/git.js';
+import { configurationInputs } from '../src/git-project.js';
 import { removeTree } from '../src/remove-tree.js';
+
+test('a cached Windows checkout follows direct executable lookup and refuses a shadowing COM program',
+    { skip: process.platform !== 'win32' }, t => {
+        const { root, repo } = fixture(t);
+        const first = join(root, 'earlier'), second = join(root, 'later');
+        fs.mkdirSync(first);
+        fs.mkdirSync(second);
+        const env = { PATH: [first, second].join(delimiter), PROGRAMDATA: root, PATHEXT: '.EXE;.BAT;.CMD;.COM' };
+        fs.writeFileSync(join(first, 'git.exe.CMD'), 'unused');
+        assert.equal(configurationInputs(repo, env), null);
+        const git = join(second, 'git.exe');
+        fs.writeFileSync(git, 'ordinary');
+        const original = configurationInputs(repo, env);
+        if (!fs.statSync(git, { bigint: true }).dev) {
+            assert.equal(original, null, 'without a volume identity, use the live probe');
+            return;
+        }
+        assert.ok(original);
+        fs.writeFileSync(join(first, 'git.exe.CMD'), 'another shell-only suffix');
+        assert.equal(configurationInputs(repo, env)?.key, original.key);
+        fs.writeFileSync(join(first, 'git.exe'), 'new first executable');
+        const changed = configurationInputs(repo, env);
+        assert.ok(changed);
+        assert.notEqual(changed.key, original.key);
+        fs.writeFileSync(join(first, 'git.com'), 'ambiguous');
+        assert.equal(configurationInputs(repo, env), null);
+    });
 
 test('a detached POSIX collector finishes its timeout path and stops the remaining helper', {
     skip: process.platform !== 'darwin' && process.platform !== 'linux', timeout: 15_000,

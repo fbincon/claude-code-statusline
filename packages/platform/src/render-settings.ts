@@ -26,12 +26,12 @@ export function allowsPeriodicRender(launch: string | null, agrees: (raw: Buffer
             const marker = join(directory, '.git'), git = metadata(marker);
             // Linked worktrees may take local settings from another checkout.
             // A marker file cannot establish that no such override exists.
-            if (git && (!git.isDirectory() || isLinkOrReparse(marker))) return false;
+            if (git && (!git.isDirectory() || isLinkOrReparse(marker, git))) return false;
             if (depth === 0 || git) {
                 const local = join(directory, '.claude');
                 const folder = metadata(local);
                 if (folder) {
-                    if (!folder.isDirectory() || isLinkOrReparse(local)) return false;
+                    if (!folder.isDirectory() || isLinkOrReparse(local, folder)) return false;
                     for (const name of ['settings.json', 'settings.local.json']) {
                         const file = join(local, name), info = metadata(file);
                         if (!info) continue;

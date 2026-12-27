@@ -38,7 +38,7 @@ function localPaths() {
 function fileStamp(path: string, kind: FileKind, optional = false): string {
     try {
         const s = lstatSync(path, { bigint: true });
-        if ((kind === 'file' ? !s.isFile() : !s.isDirectory()) || !s.ino || !s.dev || isLinkOrReparse(path))
+        if ((kind === 'file' ? !s.isFile() : !s.isDirectory()) || !s.ino || !s.dev || isLinkOrReparse(path, s))
             throw new Error('Unsupported project path');
         const identity = [s.dev, s.ino, s.birthtimeNs, s.mode, s.uid, s.gid];
         // A sibling file appearing under HOME or the project is not a
@@ -49,6 +49,21 @@ function fileStamp(path: string, kind: FileKind, optional = false): string {
         if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT') return '';
         throw error;
     }
+}
+
+/** The direct Windows spawn of "git" tries .com and .exe in each folder,
+ * independently of PATHEXT. Shell suffixes such as git.exe.CMD are unrelated.
+ * Leave alternate executables and ambiguous paths to the live probe.
+ * https://github.com/libuv/libuv/blob/v1.x/src/win/process.c */
+function windowsGit(path: string): string | null {
+    for (const folder of path.split(delimiter)) {
+        if (!folder) continue;
+        if (lstatSync(join(folder, 'git.com'), { throwIfNoEntry: false })) return null;
+        const executable = join(folder, 'git.exe');
+        const entry = lstatSync(executable, { throwIfNoEntry: false });
+        if (entry) return entry.isFile() ? executable : null;
+    }
+    return null;
 }
 
 export function configurationInputs(cwd: string, env = process.env) {
@@ -76,7 +91,7 @@ export function configurationInputs(cwd: string, env = process.env) {
     // next to the launched process on Windows, where the current directory can
     // take precedence over PATH.
     try {
-        const executable = which(windows ? 'git.exe' : 'git', effective);
+        const executable = windows ? windowsGit(effective.PATH ?? '') : which('git', effective);
         if (!executable) return null;
         if (windows && (!local(process.cwd()) ||
             ['git.exe', 'git.com'].some(name => fileStamp(join(process.cwd(), name), 'file', true)))) return null;

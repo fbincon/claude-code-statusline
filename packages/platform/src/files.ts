@@ -52,12 +52,14 @@ export function privateDirectory(path: string): void {
   }
 }
 
-export function isLinkOrReparse(path: string): boolean {
+export function isLinkOrReparse(path: string, entry?: Pick<fs.Stats, 'isSymbolicLink'>): boolean {
   try {
-    if (fs.lstatSync(path).isSymbolicLink()) return true;
+    if ((entry ?? fs.lstatSync(path)).isSymbolicLink()) return true;
     if (process.platform === 'win32') {
       const attr = nativeFunction('kernel32.dll', 'uint32_t GetFileAttributesW(const char16_t *path)')(path);
-      return attr !== 0xffffffff && Boolean(attr & 0x400);
+      // A caller checking a previously observed entry needs positive evidence
+      // that the path is still ordinary, including when it just disappeared.
+      return attr === 0xffffffff ? entry !== undefined : Boolean(attr & 0x400);
     }
   } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   return false;
