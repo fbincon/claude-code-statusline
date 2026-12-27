@@ -1,5 +1,5 @@
 /** Session leases are the only automatic dispatch entry; rendering never calls it. */
-import type { AutomaticPolicy, SourceContext, SourceDefinition, SourceRegistry } from '@fbincon/statusline-core/contracts/ui';
+import type { AutomaticPolicy, SourceContext, SourceDefinition, SourceJob, SourceRegistry } from '@fbincon/statusline-core/contracts/ui';
 import { exact, integer, object } from '@fbincon/statusline-core/config/validation';
 import { sourceId, sourceText, matchesScope, observationContext, githubBranch } from '@fbincon/statusline-core/extensions/model';
 import { sourceContextFields } from '@fbincon/statusline-core/editor/source-compatibility';
@@ -31,6 +31,16 @@ function approvedSources(registry: SourceRegistry): ApprovedSource[] {
 interface Target {
     project: string;
     agent: string | null;
+}
+
+// A new session can receive a heartbeat before its first record exists.
+// Consume that result once, with the reviewed interval and no success stamp.
+function awaitingSessionData(source: SourceDefinition, schedule: Schedule, job: SourceJob): boolean {
+    return schedule.processed === null && schedule.last_success === null && schedule.failures === 0 &&
+        schedule.paused === null && schedule.job_id === job.id && job.trigger === 'automatic' &&
+        source.kind === 'command' && source.settings.output === 'json' &&
+        Object.values(source.settings.input ?? {}).includes('session') && !!job.context.session &&
+        job.state === 'completed' && job.reason === 'missing' && job.result?.exit_code === 0 && job.result.reason === 'completed';
 }
 
 function leaseTargets(project: string, agents: unknown): Target[] {
@@ -160,14 +170,20 @@ export class AutomaticRefresh {
                     }
                     const latest = jobs.latest(key, schedule.processed);
                     if (latest && latest.state !== 'running' && latest.id !== schedule.processed) {
+                        const waiting = awaitingSessionData(source, schedule, latest);
                         schedule.processed = latest.id; schedule.last_attempt = latest.started_at;
                         const outcome = automaticOutcome(latest);
                         if (outcome.kind === 'success') {
                             schedule.failures = 0; schedule.paused = null; schedule.last_success = outcome.finished_at;
-                        } else if (outcome.kind === 'failure') {
+                        } else if (outcome.kind === 'failure' && !waiting) {
                             schedule.failures = Math.min(10, schedule.failures + 1); schedule.paused = outcome.paused;
                         }
-                        if (latest.reason !== 'context_changed')
+                        if (waiting) {
+                            // Another session can settle the job while this
+                            // heartbeat is still checking its own project.
+                            const settled = Math.max(now, this.sources.now(), Date.parse(latest.started_at));
+                            schedule.next = settled + policy.interval_seconds * 1000;
+                        } else if (latest.reason !== 'context_changed')
                             schedule.next = now + Math.min(86400000, policy.interval_seconds * 1000 * 2 ** schedule.failures);
                     } else if (latest && latest.state !== 'running')
                         reconcileAutomaticOutcome(schedule, latest, policy.interval_seconds * 1000, now);

@@ -413,6 +413,58 @@ test('command scheduling uses separate approval, a 300s default, serial fair con
     assert.equal(f.service.read().automatic.length,0);assert.equal(f.service.source('github').enabled,false);
 });
 
+test('a first missing record waits one reviewed interval and keeps backoff independent per session', async t => {
+    const f = fixture(t), scope = { project: null, session: null, agent: null };
+    const settings = { executable: process.execPath, args: ['-e', 'process.stdout.write(require("node:fs").readFileSync("response.json"))'],
+        cwd: f.root, input: { id: 'session' }, output: 'json', timeout_ms: 10000 };
+    const spec = { name: 'Session value', kind: 'command', scope, ttl_seconds: 120, settings };
+    const review = () => {
+        const review_revision = f.service.review('github').review_revision;
+        f.change('enable', { review_revision });
+        f.change('auto-on', { review_revision, interval_seconds: 60 });
+    };
+    const refresh = async (session: string, value: number | null, scoped = true) => {
+        const state = value === null ? 'missing' : 'valid';
+        writeFileSync(join(f.root, 'response.json'), JSON.stringify({ version: 1, source_id: 'github', scope,
+            observed_at: new Date(f.now()).toISOString(), state, value, unit: null }));
+        assert.equal(f.tick(session).scheduled, 1);
+        const job = f.launched.at(-1)!;
+        assert.equal(job.context.session, scoped ? session : null);
+        assert.equal(job.trigger, 'automatic');
+        await f.service.work(job.id);
+        const done = f.service.job(job.id);
+        assert.equal(done.state, 'completed');
+        assert.equal(done.reason, state);
+        assert.equal(done.result?.exit_code, 0);
+        if (f.launched.length === 1) beforeNextLock(f, () => f.advance(250));
+        assert.equal(f.tick(session).scheduled, 0);
+        const policy = readAutomatic(f.directory).schedules.find(item => item.key === job.identity)!;
+        assert.equal(policy.processed, job.id);
+        return policy;
+    };
+    f.change('edit', { source: spec });
+    review();
+    const first = await refresh('one', null);
+    assert.equal(first.failures, 0);
+    assert.equal(first.last_success, null);
+    assert.equal(first.next, f.now() + 60000);
+    const second = await refresh('two', 0);
+    assert.notEqual(first.key, second.key);
+    assert(second.last_success);
+    f.advance(59999);
+    assert.equal(f.tick('one').scheduled, 0);
+    f.advance(1);
+    const repeated = await refresh('one', null);
+    assert.equal(repeated.failures, 1);
+    assert.equal(repeated.next, f.now() + 120000);
+    const afterSuccess = await refresh('two', null);
+    assert.equal(afterSuccess.failures, 1);
+    assert.equal(afterSuccess.last_success, second.last_success);
+    f.change('edit', { source: { ...spec, settings: { ...settings, input: {} } } });
+    review();
+    assert.equal((await refresh('one', null, false)).failures, 1, 'other commands retain the first backoff');
+});
+
 test('session-only and inapplicable automatic sources never probe checkout directories', t => {
     const f = fixture(t);
     const spec = {
