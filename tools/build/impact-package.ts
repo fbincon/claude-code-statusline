@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import * as tar from 'tar';
 import { canonical, emitted, hash, git, languagePresentation, messageShape, runtimeManifest } from '../checks/impact-content.ts';
-import { extractFiles, readTar, npmEntry } from './files.ts';
+import { buildInputs, extractFiles, readTar, npmEntry } from './files.ts';
 
 export interface PackageComparison { schema_version: 1; kind: 'package-comparison'; base: string; head: string; base_sha256: string; head_sha256: string; equivalent: boolean; changed_members: string[] }
 function projection(entries: ReadonlyMap<string, Buffer>): Record<string, string> {
@@ -68,9 +68,9 @@ export function buildComparisonPackage(commit: string, output: string): string {
         const snapshot = { schema_version: 1, commit, files: Object.fromEntries([...entries].map(([name, bytes]) => [name, hash(bytes)]).sort(([a], [b]) => a!.localeCompare(b!, 'en'))) };
         fs.writeFileSync(join(checkout, '.candidate-source.json'), JSON.stringify(snapshot, null, 2) + '\n');
         fs.mkdirSync(output, { recursive: true });
-        const env = { ...process.env, npm_config_cache: join(root, 'cache'), npm_config_audit: 'false', npm_config_fund: 'false', TZ: 'UTC', NODE_DISABLE_COMPILE_CACHE: '1' };
+        const { env, install } = buildInputs(join(root, 'cache'));
         const run = (args: string[]) => execFileSync(process.execPath, args, { cwd: checkout, env, encoding: 'utf8', timeout: 600000, maxBuffer: 16 * 1024 * 1024 });
-        const log = run([npmEntry(), 'ci', '--ignore-scripts', '--no-audit', '--no-fund']) + run([npmEntry(), 'run', 'build']) + run(['dist/typescript/tools/generation/resources.js', '--check']);
+        const log = run(install) + run([npmEntry(), 'run', 'build']) + run(['dist/typescript/tools/generation/resources.js', '--check']);
         fs.writeFileSync(join(output, 'build.log'), log);
         const packed = JSON.parse(run(['dist/typescript/tools/build/pack.js', '--output', output, '--commit', commit, '--channel', 'public']).trim());
         fs.writeFileSync(join(output, 'SHA256SUMS'), hash(fs.readFileSync(packed.tarball)) + '  ' + packed.tarball.split(/[\\/]/u).at(-1) + '\n');

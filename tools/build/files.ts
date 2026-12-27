@@ -8,6 +8,19 @@ export function npmEntry(): string {
     if (!found) throw new Error('Run with the pinned npm runtime');
     return found;
 }
+
+/** Windows passes only one spelling of a case-insensitive environment name.
+ * Remove inherited variants before setting the independent build's values. */
+export function buildInputs(cache: string, inherited = process.env) {
+    const local = { npm_config_cache: cache, npm_config_audit: 'false', npm_config_fund: 'false',
+        TZ: 'UTC', NODE_DISABLE_COMPILE_CACHE: '1' };
+    const replaced = new Set(Object.keys(local).map(name => name.toUpperCase()));
+    const keep = Object.entries(inherited).filter(([name]) => !replaced.has(name.toUpperCase()));
+    return {
+        env: { ...Object.fromEntries(keep), ...local },
+        install: [npmEntry(), 'ci', '--cache', cache, '--ignore-scripts', '--no-audit', '--no-fund'],
+    };
+}
 export function files(root: string, prefix = ''): string[] {
     return fs.readdirSync(join(root, prefix), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, 'en')).flatMap(entry => {
         const name = prefix ? prefix + '/' + entry.name : entry.name;

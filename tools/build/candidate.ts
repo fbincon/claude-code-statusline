@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import * as tar from 'tar';
 import { repoRoot } from '../migration/ts-03/common.js';
-import { files, sha256, npmEntry, readTar, extractFiles } from './files.js';
+import { buildInputs, files, sha256, npmEntry, readTar, extractFiles } from './files.js';
 import { identity, sourceFilename, channel, type Channel } from './model.js';
 import { verifyCandidate } from './verify.js';
 
@@ -59,9 +59,9 @@ export async function buildCandidate(commit: string, output: string, sourceArchi
         for (const round of [1, 2]) {
             const root = join(temporary, 'clean-' + round), artifacts = join(temporary, 'artifacts-' + round), cache = join(temporary, 'empty-npm-cache-' + round);
             fs.mkdirSync(root); fs.mkdirSync(artifacts); extractFiles(original, root);
-            const env = { ...process.env, npm_config_cache: cache, npm_config_audit: 'false', npm_config_fund: 'false', TZ: 'UTC', NODE_DISABLE_COMPILE_CACHE: '1' };
+            const { env, install } = buildInputs(cache);
             const run = (args: string[]) => execFileSync(process.execPath, args, { cwd: root, env, encoding: 'utf8', timeout: 600000, maxBuffer: 16 * 1024 * 1024 });
-            const log = run([npmEntry(), 'ci', '--ignore-scripts', '--no-audit', '--no-fund']) + run([npmEntry(), 'run', 'build']) + run(['dist/typescript/tools/generation/resources.js', '--check']);
+            const log = run(install) + run([npmEntry(), 'run', 'build']) + run(['dist/typescript/tools/generation/resources.js', '--check']);
             fs.writeFileSync(join(output, `build-${round}.log`), log);
             const result = JSON.parse(run(['dist/typescript/tools/build/pack.js', '--output', artifacts, '--commit', commit, '--channel', kind]).trim());
             const bytes = fs.readFileSync(result.tarball);
