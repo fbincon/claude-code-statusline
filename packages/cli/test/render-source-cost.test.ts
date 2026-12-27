@@ -216,10 +216,11 @@ test('a verified renderer reuses project-only command evidence and drops it when
     assert.equal(discovery, 0);
     assert.equal(view().value, 7);
     assert.equal(discovery, discoveryExpected, 'config path discovery takes place only after delivery');
+    assert.equal(verify, identitiesAvailable ? 3 : 2, 'the first ACK can seed a verified project after discovery');
     assert.equal(view(false).value, 7);
     assert.equal(verify, 3);
     assert.equal(view().value, 7);
-    assert.equal(verify, 4, 'discard an authenticated result whose client did not ACK the frame');
+    assert.equal(verify, identitiesAvailable ? 3 : 4, 'the next frame can use that verified project');
 
     now = 1000;
     // New siblings of the repository and its config must not force a Git
@@ -227,10 +228,14 @@ test('a verified renderer reuses project-only command evidence and drops it when
     mkdirSync(join(project, 'build-output'));
     writeFileSync(join(root, 'temporary-artifact'), 'artifact');
     assert.equal(view().value, 7);
-    assert.equal(verify, identitiesAvailable ? 4 : 5);
+    assert.equal(verify, identitiesAvailable ? 3 : 5);
     now = 4001;
+    if (identitiesAvailable) {
+        assert.equal(view(false).value, 7);
+        assert.equal(verify, 4);
+    }
     assert.equal(view().value, 7);
-    assert.equal(verify, identitiesAvailable ? 5 : 6);
+    assert.equal(verify, identitiesAvailable ? 5 : 6, 'discard an expired result whose new client did not ACK the frame');
     assert.equal(discovery, discoveryExpected);
 
     if (identitiesAvailable) {

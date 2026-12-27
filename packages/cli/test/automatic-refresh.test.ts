@@ -727,3 +727,72 @@ test('a superseded late worker cannot replace newer successful automatic feedbac
     assert.equal(f.service.diagnose('github', f.context()).view.value, 84); assert.equal(winner.processed, newer.id);
     assert.deepEqual(schedule(f), winner); f.advance(1); f.tick(); assert.deepEqual(schedule(f), winner);
 });
+
+test('automatic checkout sampling shares the tick budget and rotates across distinct directories', async t => {
+    const f = fixture(t), { mkdirSync, realpathSync } = await import('node:fs');
+    const main = realpathSync.native(f.root);
+    const projects = ['agent-a', 'agent-b', 'agent-c'].map(name => {
+        const path = join(f.root, name);
+        mkdirSync(path);
+        return realpathSync.native(path);
+    });
+    const [a, b, c] = projects as [string, string, string];
+    f.change('edit', { source: { name: 'Project amount', kind: 'command',
+        scope: { project: null, session: null, agent: null }, ttl_seconds: 300,
+        settings: { executable: process.execPath, args: [], cwd: f.root, input: { project: 'project', session: 'session' }, output: 'text' } } });
+    f.enable();
+
+    let clock = 0;
+    const originalNow = Object.getOwnPropertyDescriptor(performance, 'now');
+    const nativeCommand = GitInvocation.prototype.command;
+    const attempts: [cwd: string, budget: number][] = [];
+    const run: import('@fbincon/statusline-platform/command').CommandRunner = ({ args }, { timeoutMs }) => {
+        const cwd = args[1]!;
+        assert.deepEqual(args.slice(-4), ['rev-parse', '--show-toplevel', '--verify', 'HEAD^{commit}']);
+        attempts.push([cwd, timeoutMs]);
+        const cost = cwd === main ? 1400 : 620;
+        clock += Math.min(timeoutMs, cost);
+        if (cost > timeoutMs) throw new CommandTimeout('fixture timed out');
+        return { code: 0, stdout: Buffer.from(cwd + '\n' + 'a'.repeat(40) + '\n'), stderr: Buffer.alloc(0) };
+    };
+    t.mock.method(GitInvocation.prototype, 'command', function (this: GitInvocation, ...args: Parameters<GitInvocation['command']>) {
+        Object.defineProperty(this, 'run', { value: run });
+        return nativeCommand.call(this, ...args);
+    });
+    Object.defineProperty(performance, 'now', { value: () => clock, configurable: true });
+    try {
+        const agents = [
+            { id: 'main-alias', project: main + '/.' },
+            { id: 'a', project: a }, { id: 'a-alias', project: a + '/.' },
+            { id: 'b', project: b }, { id: 'c', project: c },
+        ];
+        const expected = [
+            { attempts: [[main, 1000]], project: null, agents: [] },
+            { attempts: [[a, 1000], [b, 380]], project: a, agents: ['a', 'a-alias'] },
+            { attempts: [[b, 1000], [c, 380]], project: b, agents: ['b'] },
+            { attempts: [[c, 1000], [main, 380]], project: c, agents: ['c'] },
+            { attempts: [[main, 1000]], project: null, agents: [] },
+        ];
+        for (const [seq, plan] of expected.entries()) {
+            clock = 0;
+            attempts.length = 0;
+            const start = f.launched.length;
+            const activity = f.scheduler.lifecycle({ session_id: 'session', epoch: 'epoch', seq, project: main,
+                host_version: '2.1.294', event: 'tick', agents: seq % 2 ? [...agents].reverse() : agents });
+            assert.deepEqual(attempts, plan.attempts, 'the leading distinct checkout gets the full budget');
+            assert.equal(clock, 1000, 'subsequent probes share the remaining time');
+            const lease = readAutomatic(f.directory).leases[0]!;
+            assert.deepEqual(lease.contexts, [], 'unknown branch evidence is not a complete context');
+            assert.deepEqual(lease.checked_contexts!.filter(context => context.checked === 'project').map(context => context.agent).sort(), plan.agents);
+            assert(lease.checked_contexts!.filter(context => context.checked === 'none').every(context => context.project === null && context.head === null));
+            assert.equal(lease.keys.length, plan.project ? 1 : 0, 'unavailable projects have no lease key');
+            assert.equal(activity.scheduled, plan.project ? 1 : 0);
+            assert.deepEqual(f.launched.slice(start).map(job => job.context.project), plan.project ? [plan.project] : []);
+            if (plan.project) f.finish('completed', 'valid');
+            f.advance(5000);
+        }
+    } finally {
+        if (originalNow) Object.defineProperty(performance, 'now', originalNow);
+        else Reflect.deleteProperty(performance, 'now');
+    }
+});

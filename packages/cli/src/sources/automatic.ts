@@ -47,30 +47,52 @@ function leaseTargets(project: string, agents: unknown): Target[] {
     return targets;
 }
 
-function sampleTargets(targets: Target[], session: string, approved: ApprovedSource[]): CheckedSourceContext[] {
+function sampleTargets(targets: Target[], session: string, seq: number, approved: ApprovedSource[]): CheckedSourceContext[] {
     const projectSources = approved.filter(({ source, fields }) => fields.project &&
         (source.scope.session === null || source.scope.session === session));
-    // Keep each checkout's bound independent. A slow leading project must
-    // not consume the time for every other project on every heartbeat.
-    const checkouts = new SourceCheckouts(undefined, 1000);
-    return targets.map(({ project, agent }) => {
+    // Leave time for lease updates and dispatch within the two-second host call.
+    const checkouts = new SourceCheckouts(1000);
+    const groups = new Map<string, { cwd: string; targets: { context: CheckedSourceContext; possible: ApprovedSource[] }[] }>();
+    let primary: string | null = null;
+    const contexts = targets.map(({ project, agent }) => {
         const context: CheckedSourceContext = { project: null, session, agent, branch: null, head: null, checked: 'none' };
         const possible = projectSources.filter(({ source }) => source.scope.agent === null || source.scope.agent === agent);
         if (!possible.length) return context;
-        const checkout = checkouts.checkout(project);
-        if ('reason' in checkout || !checkout.value.project) return context;
-        context.project = checkout.value.project;
-        context.head = checkout.value.head;
-        context.checked = checkout.value.invocation ? 'project' : 'branch';
-        if (checkout.value.invocation && possible.some(({ source, fields }) => fields.branch && matchesScope(source.scope, context))) {
-            const branch = checkouts.branch(checkout.value);
-            if ('value' in branch) {
+        const path = checkouts.directory(project);
+        if (!path) return context;
+        let group = groups.get(path);
+        if (!group) groups.set(path, group = { cwd: project, targets: [] });
+        group.targets.push({ context, possible });
+        if (agent === null) primary = path;
+        return context;
+    });
+    if (!groups.size) return contexts;
+
+    // Start with the main project on the first tick, then let every distinct
+    // directory lead a tick even if a slow checkout uses all remaining time.
+    const order = [...groups.keys()].filter(path => path !== primary).sort();
+    if (primary) order.unshift(primary);
+    const first = seq % order.length;
+    for (const path of [...order.slice(first), ...order.slice(0, first)]) {
+        const group = groups.get(path)!;
+        const checkout = checkouts.checkout(group.cwd);
+        if ('reason' in checkout || !checkout.value.project) continue;
+        const { value } = checkout;
+        for (const { context } of group.targets) {
+            context.project = value.project;
+            context.head = value.head;
+            context.checked = value.invocation ? 'project' : 'branch';
+        }
+        if (value.invocation && group.targets.some(({ possible, context }) =>
+            possible.some(({ source, fields }) => fields.branch && matchesScope(source.scope, context)))) {
+            const branch = checkouts.branch(value);
+            if ('value' in branch) for (const { context } of group.targets) {
                 context.branch = branch.value;
                 context.checked = 'branch';
             }
         }
-        return context;
-    });
+    }
+    return contexts;
 }
 
 function applicable({ source, fields }: ApprovedSource, context: SourceContext | CheckedSourceContext): boolean {
@@ -90,7 +112,7 @@ export class AutomaticRefresh {
         const supported = Boolean(version && (version[0]! > 2 || version[0] === 2 && (version[1]! > 1 || version[1] === 1 && version[2]! >= 289)));
         const directory = this.sources.configuration.context.configDir, now = this.sources.now(), id = revision([session, epoch]);
         const contexts = event === 'tick' && supported
-            ? sampleTargets(leaseTargets(project, payload.agents), session, approvedSources(sourceRegistry(directory))) : [];
+            ? sampleTargets(leaseTargets(project, payload.agents), session, seq, approvedSources(sourceRegistry(directory))) : [];
         const requests: { source: string; context: SourceContext; key: string }[] = [];
         const enabled = this.sources.configuration.io.lock(directory, () => {
             const registry = sourceRegistry(directory), state = readAutomatic(directory);
