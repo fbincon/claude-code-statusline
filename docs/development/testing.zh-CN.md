@@ -283,6 +283,16 @@ Registry 为阻断式：`npm run docs:check` 与 `npm run check` 在漂移时失
 不能作为安装命令耗时。采集次数与计时分离；冷读／追加准备恢复完整用量索引。
 Linux GNU time 记录新子进程峰值 RSS。功能正确是硬门槛，该记录不以最低提速或通过 Python 预算为结论条件。
 
+<a id="render-performance"></a>
+
+### 状态栏连续回调
+
+在 [CI diagnostics](../../.github/workflows/ci-diagnostics.yml) 中选定待审分支并选择 `render-performance`。工作流分别为[基线](https://github.com/fbincon/claude-code-statusline/commit/09ceaca6cb2c530f6f6e58e90ef3b4f68ae0000d)和所选提交构建公开格式的包。Linux、Windows 和 macOS 各自在同一台运行器上使用相同的 Node 和 Git，按正反两种顺序比较两个包。
+
+[测量入口](../../tools/benchmarks/render-refresh.ts)使用合成输入运行已安装命令，覆盖单次事件与 1、2、3、5 秒的定时回调。在两个阶段之间切换分支并追加会话记录。每个阶段核对实际分支、工作树变更、提交差异和准确 Token 数。比较命令耗时、首个完整画面的等待时间和当前字段齐全的比例。最后一帧必须匹配预期，两个包的完整输出必须一致。
+
+各运行器保存 `report.json`。单独的跟踪测试统计 Node 进程的启动、退出、CPU 时间与峰值常驻内存，并记录 Git 启动和退出。Node 的 CPU 时间不含 Git、Claude Code 或终端。用安装后的实际终端会话另测可见计时变化和宿主取消。速度差异用于诊断，提速后仍须核对数据与清理结果。
+
 ### 后续性能报告
 
 新的性能报告使用以下结构。[性能索引](history/README.zh-CN.md#performance-reports)中链接的五份历史报告保持冻结，不回填。

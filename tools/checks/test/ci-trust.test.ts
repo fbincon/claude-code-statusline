@@ -42,6 +42,30 @@ test('same-package language comparisons run only on a diagnostic branch dispatch
     assert.match(uploads[0].with.name, /^diagnostic-language-comparison-/u);
 });
 
+test('render performance compares two verified artifacts on each native runner', () => {
+    const workflow = parse(fs.readFileSync('.github/workflows/ci-diagnostics.yml', 'utf8'));
+    const id = 'render-performance', jobs = workflow.jobs, comparison = jobs[id], baseline = jobs['render-baseline'];
+    assert(workflow.on.workflow_dispatch.inputs.validation.options.includes(id));
+    const condition = "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.validation == 'render-performance'";
+    assert.equal(comparison.if, condition);
+    assert.equal(baseline.if, condition);
+    assert.match(baseline.env.BASELINE_COMMIT, /^[a-f0-9]{40}$/u);
+    assert(jobs.candidate.if.includes('"render-performance"'));
+    assert.deepEqual(comparison.needs, ['candidate', 'render-baseline']);
+    assert(!jobs.acceptance.needs.includes(id) && !jobs.acceptance.needs.includes('render-baseline'));
+    assert.deepEqual(comparison.strategy.matrix.include, [
+        { os: 'ubuntu-24.04', arch: 'x64' }, { os: 'windows-2025', arch: 'x64' }, { os: 'macos-15', arch: 'arm64' },
+    ]);
+    const downloads = comparison.steps.filter((step: { uses?: string; with?: { operation: string } }) =>
+        step.uses === './.github/actions/transfer-artifact' && step.with?.operation === 'download');
+    assert.deepEqual(downloads.map((step: { with: Record<string, string> }) => [
+        step.with['artifact-ids'], step.with['expected-digest'], step.with['run-id'],
+    ]), [
+        ['${{ needs.candidate.outputs.candidate_id }}', '${{ needs.candidate.outputs.candidate_digest }}', '${{ github.run_id }}'],
+        ['${{ needs.render-baseline.outputs.artifact_id }}', '${{ needs.render-baseline.outputs.artifact_digest }}', '${{ github.run_id }}'],
+    ]);
+});
+
 test('cross-check loads immutable base code even if HEAD replaces every verifier with a no-op', async t => {
     const root = fs.mkdtempSync(join(tmpdir(), 'trusted-base-')), previous = process.cwd();
     t.after(() => { process.chdir(previous); fs.rmSync(root, { recursive: true, force: true }); });

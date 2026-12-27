@@ -283,6 +283,16 @@ separately from timed samples; cold/append preparation restores the whole usage
 index. Linux GNU time records fresh-child peak RSS. Product correctness is the
 hard gate; its recorded result does not require a minimum speedup or a Python-budget pass.
 
+<a id="render-performance"></a>
+
+### Repeated status line callbacks
+
+Choose `render-performance` in [CI diagnostics](../../.github/workflows/ci-diagnostics.yml) on the branch under review. The workflow builds public-format artifacts for [the baseline](https://github.com/fbincon/claude-code-statusline/commit/09ceaca6cb2c530f6f6e58e90ef3b4f68ae0000d) and the selected commit. Each Linux, Windows and macOS runner compares both packages in both orders, using the same Node and Git for each pair.
+
+The [measurement entry](../../tools/benchmarks/render-refresh.ts) runs an installed command with synthetic input. It measures individual events and 1, 2, 3 and 5 second schedules. Each phase checks the actual branch, changes, commit difference and exact token counts. A branch switch and transcript append separate the two phases. Compare command latency, time to the first complete frame and how often all current fields appeared. The final frame must match, and complete output must agree between packages.
+
+Each runner saves `report.json`. A separate instrumented run counts Node process starts, exits, CPU and peak RSS, and observes Git starts and exits. Node CPU excludes Git, Claude Code and the terminal. Measure visible clock changes and host cancellations separately with an installed terminal session. Timing differences are diagnostic. Check the output and cleanup results even when the command gets faster.
+
 ### Future performance reports
 
 New performance reports use this structure. The five historical reports linked from the [performance index](history/README.md#performance-reports) remain frozen; do not rewrite them.
