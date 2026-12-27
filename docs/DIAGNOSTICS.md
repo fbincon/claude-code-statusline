@@ -89,7 +89,7 @@ See [backend contracts](development/contracts.md#configuration-and-sample-explan
 
 ## Git collection policy
 
-Run `claude-statusline doctor` from the project directory to inspect the active Git policy. The four status fields share a worktree observation. The committed `branch-diff` field has its own query. [Git items and markers](DISPLAY_ITEMS.md#git-markers)
+Run `claude-statusline doctor` from the project directory to inspect the active Git policy. The four status fields can share a worktree observation. The committed `branch-diff` field has its own query. When only `git-branch` is enabled among these items, an ordinary branch lookup can succeed even if `doctor` reports a filter restriction for full status. A visible branch name alone says nothing about uncommitted changes. [Git items and markers](DISPLAY_ITEMS.md#git-markers)
 
 `Git!` with cached `git_policy.filter_blocked` or `git_policy.policy_unavailable` means collection could not safely preserve filter semantics; it never means a clean worktree. `doctor` inspects filter definitions in the current directory without running their commands. See the [compatibility table](development/history/deliveries/m8-m9-delivery.md#git-invocation-policy). Deliberately correct configuration in your own Git workflow; this product never rewrites it. Cached diagnosis never retries Git.
 

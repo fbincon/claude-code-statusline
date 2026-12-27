@@ -273,7 +273,7 @@ The `git` item uses these compact markers:
 
 A clean repository synchronized with upstream shows only its branch name. Detached HEAD appears as `HEAD@` followed by a 7-character commit ID.
 
-The `git` compound and `git-branch`, `git-changes` and `git-ahead-behind` share a worktree observation. `branch-diff` queries committed branch differences separately. Inspect `doctor` for the filter-policy result when collection is blocked. [Git collection policy](DIAGNOSTICS.md#git-collection-policy)
+When displayed together, `git`, `git-branch`, `git-changes` and `git-ahead-behind` share a worktree observation. `branch-diff` queries committed branch differences separately. If `git-branch` is the only one of these five items enabled, a local branch with a commit usually needs only a branch lookup. A detached HEAD, an unborn branch or a Git version without the combined lookup still requires full status. Inspect `doctor` for the filter-policy result when collection is blocked. [Git collection policy](DIAGNOSTICS.md#git-collection-policy)
 
 <a id="branch-base-and-ended-agents"></a>
 
@@ -357,7 +357,7 @@ Reliable failures and user interruptions freeze the accepted terminal value; dup
 
 Execution time is omitted when task or wait observations are incomplete, wait boundaries are unknown, the state is stale or the clock is untrusted. During [periodic main-line refreshes](development/rendering.md#windows-main-refresh), `Active …` can briefly hold the item's place when the transcript confirms a stop just before the native execution clock settles. It supplies no estimated duration. See the [timing contract](development/timer.md) and the [official session and API fields](https://code.claude.com/docs/en/statusline).
 
-At a one-second interval on Windows, a small variation in callback timing can turn a steady tick into a jump followed by a repeated value. The renderer can show the intervening second when a frame arrives just past the boundary. Longer gaps still show the actual elapsed time on the next update. This affects only the running display.
+At a one-second interval, small variations in callback timing can produce a jump followed by a repeated value. On Windows with x64 Node, a reused renderer can show the intervening second when a frame arrives just past the boundary. Longer gaps still show the actual elapsed time on the next update. This affects only the running display.
 
 Background-agent reports can have different host prompt IDs; explicit ownership retains the original human task. Local shortcuts such as `/statusline-config show` do not start a new timed task. Hiding `tokens` still permits task timing.
 
