@@ -47,7 +47,7 @@ export class TaskStore {
         this.io.privateDirectory(this.directory());
         this.io.write(this.path(sessionId), Buffer.from(pythonJson(state, { compact: true, sortKeys: true, allowNan: true })));
     }
-    mutate(sessionId: unknown, transition: (store: State) => unknown): Data | null {
+    mutate(sessionId: unknown, transition: (store: State) => unknown, stillCurrent?: () => boolean): Data | null {
         const session = string(sessionId), target = this.path(session);
         this.io.privateDirectory(dirname(this.directory()));
         this.io.privateDirectory(this.directory());
@@ -56,7 +56,9 @@ export class TaskStore {
             // Best-effort render mutations defer recovery to the normal writers.
             // A rejected private snapshot cannot serve as an empty ledger.
             const raw = this.io.readPrivateSnapshot ? this.read(session) : this.raw(session);
-            const state = storeFromState(raw ?? {}, session), preferred = transition(state);
+            const state = storeFromState(raw ?? {}, session);
+            if (stillCurrent && !stillCurrent()) return null;
+            const preferred = transition(state);
             const updated = mirrorState(session, state, preferred ?? null);
             if (updated && !equalSettings(updated, raw)) {
                 this.write(session, updated);

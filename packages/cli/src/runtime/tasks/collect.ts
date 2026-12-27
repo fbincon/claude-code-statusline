@@ -71,7 +71,7 @@ export function collectTask(service: TaskService, sessionId: unknown, promptId: 
         const previous = object(state.registry_observation) ? int(state.registry_observation.wall_ns, false) : null;
         if (end !== null && end <= service.context.sample().wall_ns && (start === null || end >= start) && (status === 'idle' || previous === null || end > previous)) {
             try {
-                service.registry(session, effective, end, status);
+                service.registry(session, effective, end, status, entry.turn_file);
                 state = service.store.state(session, effective) ?? state;
             }
             catch { /* Keep the last trustworthy lifecycle view. */ }

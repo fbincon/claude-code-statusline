@@ -1,5 +1,5 @@
 import type { RuntimeContext } from '../context.js';
-import { runtimeIO, type RuntimeIO } from '../io.js';
+import { runtimeIO, transcriptAtCursor, type RuntimeIO } from '../io.js';
 import { int, truth, string, object, type Data } from '@fbincon/statusline-core/runtime/values';
 import { findTurn, lifecycleId } from '@fbincon/statusline-core/runtime/tasks/model';
 import { applyHook, blockConfigurationPrompt, needsSubmission, stopTarget, type Evidence } from '@fbincon/statusline-core/runtime/tasks/hooks';
@@ -58,11 +58,13 @@ export class TaskService {
     idle(sessionId: unknown, promptId: unknown, wallValue: unknown): Data | null {
         return this.registry(sessionId, promptId, wallValue, 'idle');
     }
-    registry(sessionId: unknown, promptId: unknown, wallValue: unknown, status: string): Data | null {
+    registry(sessionId: unknown, promptId: unknown, wallValue: unknown, status: string, cursor?: unknown): Data | null {
         const wall = int(wallValue, false);
         if (!truth(sessionId) || !truth(promptId) || wall === null)
             return null;
-        const result = this.store.mutate(string(sessionId), history => reconcileRegistry(history, string(promptId), wall, status));
+        // More activity can arrive while verifying the registry process or acquiring the task lock.
+        const current = cursor === undefined ? undefined : () => transcriptAtCursor(this.io, cursor);
+        const result = this.store.mutate(string(sessionId), history => reconcileRegistry(history, string(promptId), wall, status), current);
         if (this.options.pruneHistory !== 'on-create') this.store.prune();
         return result;
     }

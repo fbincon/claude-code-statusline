@@ -1,7 +1,9 @@
 import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { readJson } from '@fbincon/statusline-core/json-read';
+import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { trim } from '@fbincon/statusline-core/runtime/transcript';
+import { int, object } from '@fbincon/statusline-core/runtime/values';
 import { atomicWrite, durableUnlink, isLinkOrReparse, withLock, privateDirectory } from '@fbincon/statusline-platform/files';
 import { readCompleteLines } from '@fbincon/statusline-platform/line-cursor';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
@@ -73,6 +75,15 @@ export function readRuntimeSnapshot(path: string): Buffer | null {
 export function readStored(io: Pick<RuntimeIO, 'read'>, path: string, bytes = false): unknown {
     const raw = io.read(path);
     return raw === null ? null : readJson(bytes ? decodeJsonBytes(raw) : decodeUtf8(raw));
+}
+/** Registry idle evidence only applies to a complete, unchanged main transcript. */
+export function transcriptAtCursor(io: Pick<RuntimeIO, 'stat'>, cursor: unknown): boolean {
+    if (!object(cursor) || typeof cursor.path !== 'string' || cursor.partial_end != null) return false;
+    try {
+        const stat = io.stat(cursor.path);
+        return stat.size === int(cursor.size) && stat.mtimeNs === int(cursor.mtime_ns) &&
+            equalSettings(cursor.identity, [stat.dev, stat.ino]);
+    } catch { return false; }
 }
 export function transcriptChunk(io: RuntimeIO, path: string, start: bigint): {
     lines: unknown[];

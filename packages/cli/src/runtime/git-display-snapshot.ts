@@ -39,9 +39,12 @@ export interface Snapshot {
 export function gitDisplayLocation(context: RuntimeContext, query: GitQuery, env = process.env) {
     const overrides = Object.keys(env).filter(name => /^(GIT_|HOME$|USERPROFILE$|XDG_CONFIG_HOME$|PATH$|PATHEXT$)/iu.test(name))
         .sort().map(name => [name, env[name]]);
-    const key = sha256(JSON.stringify([context.configDir, query.cwd, query.status, query.diff, query.base, overrides]));
-    // A user's configuration root may be a junction. Reject redirection below that root.
-    const root = resolvedPath(context.cacheRoot || context.configDir), directory = join(root, 'git_cache');
+    // Diagnosis resolves the configured directory before looking up the renderer's sample.
+    // Keep the same identity across a junction, including with a separate runtime root.
+    const configDir = resolvedPath(context.configDir);
+    const key = sha256(JSON.stringify([configDir, query.cwd, query.status, query.diff, query.base, overrides]));
+    const root = context.cacheRoot && context.cacheRoot !== context.configDir ? resolvedPath(context.cacheRoot) : configDir;
+    const directory = join(root, 'git_cache');
     // Lock files are never removed under active readers. Limit the set to 256.
     return { root, key, path: join(directory, 'display-' + key + '.json'), lock: join(directory, 'display-' + key.slice(0, 2) + '.lock') };
 }

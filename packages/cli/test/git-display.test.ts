@@ -132,13 +132,18 @@ test('an explicitly linked cache root works, but a redirected git_cache child is
     fs.mkdirSync(real);
     const link = (target: string, path: string) => fs.symlinkSync(target, path, process.platform === 'win32' ? 'junction' : 'dir');
     link(real, alias);
-    const context = { ...f.context, cacheRoot: alias }, query = queryFor(f.root);
+    const context = { ...f.context, configDir: alias, cacheRoot: alias }, query = queryFor(f.root);
     let ticket = '';
     const frame = () => displayGit(context, query, action => action(), (_cfg, _q, id) => { ticket = id; });
     assert.equal(frame(), null);
     assert(ticket);
     assert(refreshGit(context, query, ticket, () => ({ checked: 1000, status, diff })));
     assert.equal(frame()?.status?.branch, 'topic');
+    const canonical = { ...context, configDir: real, cacheRoot: real };
+    const existing = displayGit(canonical, query, () => assert.fail('The resolved configuration already has a fresh sample'));
+    assert.equal(existing?.status?.branch, 'topic');
+    assert.equal(gitDisplayLocation({ ...context, cacheRoot: f.root }, query).key,
+        gitDisplayLocation({ ...canonical, cacheRoot: f.root }, query).key);
     const outside = join(f.root, 'other');
     fs.renameSync(join(real, 'git_cache'), outside);
     link(outside, join(real, 'git_cache'));

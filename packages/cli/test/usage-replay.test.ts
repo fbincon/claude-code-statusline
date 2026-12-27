@@ -3,16 +3,17 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { lock } from '@fbincon/statusline-platform/files';
 import { sha256 } from '@fbincon/statusline-platform/hash';
-import { int } from '@fbincon/statusline-core/runtime/values';
+import { int, type Data } from '@fbincon/statusline-core/runtime/values';
 import { runtimeContext } from '../src/runtime/context.js';
 import { renderRuntimeIO } from '../src/runtime/io.js';
 import { UsageCollector } from '../src/runtime/usage.js';
+import { collectTask } from '../src/runtime/tasks/collect.js';
 import { FRAME_SCAN_BYTES } from '@fbincon/statusline-core/runtime/render-refresh';
 import { replayPath } from '../src/runtime/usage-replay.js';
 import { renderEnvironment } from '../src/rendering/environment.js';
 import { assistantLine, promptLine } from './lifecycle-support.js';
 import { config, rendered } from './render-support.js';
-import { assert, fs, join, setup, writeLines } from './runtime-support.js';
+import { assert, fs, join, pythonJson, setup, writeLines } from './runtime-support.js';
 
 const padding = (JSON.stringify({ type: 'system', data: 'x'.repeat(4096) }) + '\n').repeat(256);
 const assistant = (id: string, tokens: number) => ({ ...assistantLine(2), message: {
@@ -163,3 +164,121 @@ test('a read stops at the measured EOF and the next frame accounts for a racing 
     assert.equal(int(collector.load().state.sessions.s!.files[path]!.size), before);
     assert.equal(collector.collect(input)?.[1], '15');
 });
+
+for (const [transcript, upgrade] of [
+    ['main', false], ['subagent', false], ['main', true], ['subagent', true],
+] as const) {
+    test((upgrade ? 'upgraded' : 'cold') + ' accounting and snapshot recovery use one measured ' + transcript + ' prefix', t => {
+        const f = setup(t), path = join(f.root, 'main.jsonl'), sub = join(f.root, 'main', 'subagents', 'agent-a.jsonl');
+        const target = transcript === 'main' ? path : sub;
+        const input = { session_id: 's', transcript_path: path };
+        const timedAssistant = (id: string, tokens: number, second: number) =>
+            ({ ...assistant(id, tokens), timestamp: new Date(second * 1000).toISOString() });
+        const snapshot = { type: 'cost-state', timestamp: new Date(2000).toISOString(), modelUsage: { demo: { inputTokens: 100 } } };
+        const prefix = timedAssistant('before', 20, 1), first = timedAssistant('first', 10, 3), later = timedAssistant('later', 5, 4);
+        if (transcript === 'main')
+            writeLines(path, [prefix, snapshot]);
+        else {
+            writeLines(path, [snapshot]);
+            writeLines(sub, [prefix]);
+        }
+        if (upgrade) {
+            const previous = new UsageCollector(f.context, renderRuntimeIO());
+            assert.equal(previous.collect(input)?.[1], '100');
+            const { state } = previous.load();
+            state.sessions.s!.usage_scan_version = 2;
+            fs.writeFileSync(previous.path(), pythonJson(state, { allowNan: true }));
+        }
+        writeLines(target, [first], true);
+        const measuredEnd = fs.statSync(target, { bigint: true }).size;
+        const io = renderRuntimeIO(), lines = io.lines, ends: Array<bigint | undefined> = [];
+        io.lines = (file, start, visit, end) => {
+            if (file === target) {
+                if (!ends.length) writeLines(target, [later], true);
+                ends.push(end);
+            }
+            return lines(file, start, visit, end);
+        };
+        const collector = new UsageCollector(f.context, io, { defer: () => assert.fail('small transcript deferred') });
+        assert.equal(collector.collect(input)?.[1], '110');
+        assert.deepEqual(ends, upgrade ? [measuredEnd, measuredEnd] : [measuredEnd]);
+        assert.equal(int(collector.load().state.sessions.s!.files[target]!.size), measuredEnd);
+        assert.equal(collector.collect(input)?.[1], '115');
+        assert.equal(collector.collect(input)?.[1], '115');
+    });
+}
+
+for (const withTokens of [false, true]) {
+    test('an append after measuring EOF withholds idle registry evidence' + (withTokens ? ' during token collection' : ''), t => {
+        const f = setup(t), path = join(f.root, 'main.jsonl'), io = renderRuntimeIO();
+        const input = { session_id: 's', transcript_path: path, prompt_id: 'p' };
+        f.event('UserPromptSubmit', 1);
+        f.clock(5000000000n);
+        f.context.processToken = pid => pid === 123 ? 'start' : null;
+        writeLines(join(f.context.sessionsDir, '123.json'), [
+            { pid: 123, procStart: 'start', sessionId: 's', status: 'idle', statusUpdatedAt: 3000 },
+        ]);
+        writeLines(path, [promptLine('p', 1)]);
+        const measuredEnd = fs.statSync(path, { bigint: true }).size;
+        const lines = io.lines;
+        let appended = false;
+        io.lines = (file, start, visit, end) => {
+            if (!appended) {
+                assert.equal(end, measuredEnd);
+                writeLines(path, [assistantLine(4)], true);
+                appended = true;
+            }
+            return lines(file, start, visit, end);
+        };
+        const collector = new UsageCollector(f.context, io, { defer: () => assert.fail('small transcript deferred') });
+        const lifecycle = (): Data | null => {
+            if (!withTokens) return collector.collectLifecycle(input);
+            let evidence: Data | null = null;
+            assert(collector.collect(input, value => { evidence = value; }));
+            return evidence;
+        };
+        const first = lifecycle();
+        assert.equal(first, null);
+        assert.equal(collectTask(collector.tasks, 's', 'p', null, first)?.status, 'running');
+        assert.equal(f.tasks.store.state('s', 'p')?.registry_observation ?? null, null);
+        const second = lifecycle();
+        assert(second);
+        const task = collectTask(collector.tasks, 's', 'p', second.last_pt, second);
+        assert.equal(task?.status, 'running');
+        assert.equal(int(task?.last_assistant_wall_ns), 4000000000n);
+    });
+}
+
+for (const change of ['replaced', 'shortened'] as const) {
+    test('a transcript ' + change + ' during the read leaves committed accounting intact', t => {
+        const f = setup(t), path = join(f.root, 'main.jsonl'), io = renderRuntimeIO();
+        const collector = new UsageCollector(f.context, io, { defer: () => assert.fail('small transcript deferred') });
+        const input = { session_id: 's', transcript_path: path };
+        const first = assistant('first', 10), next = assistant('next', 20);
+        writeLines(path, [first]);
+        const committedEnd = fs.statSync(path).size;
+        assert.equal(collector.collect(input)?.[1], '10');
+        const before = fs.readFileSync(collector.path());
+        writeLines(path, [assistant('lost', 30)], true);
+        const lines = io.lines;
+        let changed = false;
+        io.lines = (file, start, visit, end) => {
+            if (!changed) {
+                changed = true;
+                if (change === 'replaced') {
+                    const replacement = join(f.root, 'replacement.jsonl');
+                    writeLines(replacement, [first, next]);
+                    fs.renameSync(replacement, path);
+                } else {
+                    fs.truncateSync(path, committedEnd);
+                }
+            }
+            return lines(file, start, visit, end);
+        };
+        const result = collector.collect(input, () => assert.fail('a changed input cannot attest lifecycle'));
+        assert.equal(result?.[1], '10');
+        assert.deepEqual(fs.readFileSync(collector.path()), before);
+        if (change === 'shortened') writeLines(path, [next], true);
+        assert.equal(collector.collect(input)?.[1], '30');
+    });
+}

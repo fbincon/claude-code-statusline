@@ -400,6 +400,32 @@ test('a ledger fallback does not apply a verified idle stamp while newer transcr
     assert.equal(f.tasks.store.state('s', 'p')?.end_source, 'registry_idle');
 });
 
+test('activity appended during registry verification keeps the task running until the next scan', async t => {
+    const f = lifecycle(t), path = join(f.root, 'transcript.jsonl');
+    fs.writeFileSync(join(f.root, CONFIG_FILENAME), JSON.stringify(config(['task-timer'])));
+    f.rawEvent('UserPromptSubmit', 1);
+    writeLines(path, [promptLine('p', 1)]);
+    const input = { session_id: 's', prompt_id: 'p', transcript_path: path };
+    f.clock(2000000000n);
+    assert.match(await renderTimer(f, input), /⏱ 0m 01s/u);
+    const taskPath = f.tasks.store.path('s'), before = fs.readFileSync(taskPath);
+    registry(f, 's', 3);
+    const verify = f.context.processToken;
+    f.context.processToken = pid => {
+        f.context.processToken = verify;
+        writeLines(path, [assistantLine(4)], true);
+        return verify(pid);
+    };
+    f.clock(5000000000n);
+    assert.match(await renderTimer(f, input), /⏱ 0m 04s/u);
+    assert.equal(f.context.processToken, verify);
+    assert.deepEqual(fs.readFileSync(taskPath), before);
+    assert.match(await renderTimer(f, input), /⏱ 0m 04s/u);
+    assert.equal(int(f.tasks.store.state('s', 'p')?.last_assistant_wall_ns), 4000000000n);
+    registry(f, 's', 5);
+    assert.match(await renderTimer(f, input), /✓ 0m 04s/u);
+});
+
 test('both timers keep ticking while another process holds the usage or task lock', t => {
     const f = setup(t), path = join(f.root, 'transcript.jsonl');
     fs.writeFileSync(join(f.root, CONFIG_FILENAME), JSON.stringify(config(['task-timer', 'task-active-timer'])));
