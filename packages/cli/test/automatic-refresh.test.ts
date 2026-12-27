@@ -32,7 +32,7 @@ import { renderEnvironment } from '../src/rendering/environment.js';
 import { sourceSummary } from '@fbincon/statusline-core/editor/source-summary';
 import { textInput } from '@fbincon/statusline-core/editor/text-input';
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, onLaunch?: (job: SourceJob, directory: string) => void) {
     const root = mkdtempSync(join(tmpdir(), 'automatic refresh ')), directory = join(root, 'config');
     t.after(() => { removeTree(root); assert.equal(existsSync(root), false); });
     const git = (args: string[]) => execFileSync('git', ['-C', root, ...args], { stdio: 'pipe' });
@@ -40,7 +40,10 @@ function fixture(t: TestContext) {
     let now = Date.parse('2026-10-24T00:00:00Z');
     const launched: SourceJob[] = [];
     const configuration = new ConfigurationService({ configDir: directory, hostVersion: () => [2, 1, 294], launch: { executable: process.execPath, args: [] } }, createStorage());
-    const service = new SourceService(configuration, () => now, job => launched.push(job)), scheduler = new AutomaticRefresh(service);
+    const service = new SourceService(configuration, () => now, job => {
+        launched.push(job);
+        onLaunch?.(job, directory);
+    }), scheduler = new AutomaticRefresh(service);
     const spec = { name: 'GitHub', kind: 'github', scope: { project: root, session: null, agent: null }, ttl_seconds: 5, settings: { host: 'github.com', repository: 'owner/repo', branch: 'main', account: 'owner', pr: 12 } };
     const change = (action: string, fields: object = {}) => service.mutate({ action, id: 'github', expected_revision: service.read().revision, ...fields });
     change('add', { source: spec });
@@ -414,7 +417,12 @@ test('command scheduling uses separate approval, a 300s default, serial fair con
 });
 
 test('a first missing record waits one reviewed interval and keeps backoff independent per session', async t => {
-    const f = fixture(t), scope = { project: null, session: null, agent: null };
+    const registration: (string | null | undefined)[] = [];
+    const f = fixture(t, (job, directory) => {
+        const schedule = readAutomatic(directory).schedules.find(row => row.key === job.identity);
+        registration.push(schedule?.job_id);
+    });
+    const scope = { project: null, session: null, agent: null };
     const settings = { executable: process.execPath, args: ['-e', 'process.stdout.write(require("node:fs").readFileSync("response.json"))'],
         cwd: f.root, input: { id: 'session' }, output: 'json', timeout_ms: 10000 };
     const spec = { name: 'Session value', kind: 'command', scope, ttl_seconds: 120, settings };
@@ -431,6 +439,7 @@ test('a first missing record waits one reviewed interval and keeps backoff indep
         const job = f.launched.at(-1)!;
         assert.equal(job.context.session, scoped ? session : null);
         assert.equal(job.trigger, 'automatic');
+        assert.equal(registration.at(-1), job.id, 'the worker can settle as soon as it is launched');
         await f.service.work(job.id);
         const done = f.service.job(job.id);
         assert.equal(done.state, 'completed');
@@ -778,6 +787,34 @@ test('a superseded late worker cannot replace newer successful automatic feedbac
     assert.equal(f.service.job(old.id).state, 'completed'); assert.equal(f.service.job(old.id).result?.summary, '42');
     assert.equal(f.service.diagnose('github', f.context()).view.value, 84); assert.equal(winner.processed, newer.id);
     assert.deepEqual(schedule(f), winner); f.advance(1); f.tick(); assert.deepEqual(schedule(f), winner);
+});
+
+test('invalid text and malformed consumers in history do not block dispatch, joining or settlement', async t => {
+    const f = fixture(t), { mkdirSync } = await import('node:fs');
+    f.enable();
+    const context = f.context(), folder = join(f.service.root, 'jobs');
+    mkdirSync(folder, { recursive: true });
+    const bad = Buffer.from([0xff, 0xfe, 0x7b]), invalid = join(folder, 'invalid.json');
+    writeFileSync(invalid, bad);
+    const row = { id: 'broken', version: 4, source_id: 'github', source_revision: 'prior', owner: 'prior',
+        trigger: 'automatic', consumers: [null], identity: 'a'.repeat(64), context, state: 'completed', reason: 'valid',
+        started_at: new Date(f.now() - 10000).toISOString(), deadline_at: new Date(f.now() - 5000).toISOString() };
+    const broken = join(folder, 'broken.json'), bytes = JSON.stringify(row);
+    writeFileSync(broken, bytes);
+    assert.throws(() => f.service.job('invalid'), /utf-8/u);
+    assert.throws(() => f.service.job('broken'), /invalid/iu);
+    assert.equal(f.tick().scheduled, 1);
+    const job = f.launched[0]!;
+    assert.equal(f.service.start('github', context, 'manual').id, job.id);
+    const worker = new SourceService(f.configuration, f.now, undefined, async (source, current) => ({
+        ...emptyObservation(source, current, 'valid', 'valid'), observed_at: new Date(f.now()).toISOString(), value: 42,
+    }));
+    await worker.work(job.id);
+    assert.equal(f.service.job(job.id).reason, 'valid');
+    assert.equal(f.service.diagnose('github', context).view.value, 42);
+    assert.deepEqual(f.service.jobs().map(row => row.id), [job.id]);
+    assert.deepEqual(readFileSync(invalid), bad);
+    assert.equal(readFileSync(broken, 'utf8'), bytes);
 });
 
 test('an unreadable job directory cannot establish an empty set for automatic or manual work', t => {

@@ -79,6 +79,23 @@ test('a full source history reopens the selected terminal result and every mutab
     assert.deepEqual(f.scan().latest(second, null), late);
 });
 
+test('background continuation can finish a short history even with no foreground read budget', t => {
+    const f = fixture(t, 8);
+    const read = (id: string): SourceJob => JSON.parse(readFileSync(f.file(id), 'utf8'));
+    assert(f.scan().complete);
+    assert(!existsSync(f.path), 'a small warm history does not need a new index');
+    assert(new SourceJobDirectory(f.directory, read, () => epoch, 0).sliced);
+    assert(new SourceJobDirectory(f.directory, read, () => epoch, undefined, write => write()).complete);
+    const next = new SourceJobDirectory(f.directory, read, () => epoch, 0);
+    if (f.indexed) {
+        assert(next.complete);
+        assert.deepEqual(next.latest(first, null), entry(7));
+    } else assert(!next.complete, 'unknown identities still require a real read');
+    f.write(entry(8, first, 'running'));
+    assert(!new SourceJobDirectory(f.directory, read, () => epoch, 0).complete);
+    assert.deepEqual(f.scan().active, [entry(8, first, 'running')]);
+});
+
 test('a partial cold scan checkpoints only validated terminal rows and later reads every remaining name', t => {
     const f = fixture(t, 40);
     const visited = new Set<string>();

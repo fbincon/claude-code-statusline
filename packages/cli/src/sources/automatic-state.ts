@@ -100,9 +100,16 @@ export function refreshIdentity(source: SourceDefinition, context: SourceContext
 export function activeLease(state: AutomaticState, identity: string, now: number): boolean {
     return state.leases.some(l => !l.closed && l.expires > now && l.keys.includes(identity));
 }
-export function automaticJobActive(directory: string, job: SourceJob, now: number): boolean {
+export function activeAutomaticState(directory: string, job: SourceJob, now: number): AutomaticState | null {
     const registry = sourceRegistry(directory), source = registry.sources.find(s => s.id === job.source_id), policy = registry.automatic.find(p => p.source_id === job.source_id);
-    return Boolean(source?.enabled && policy?.enabled && policy.review_revision === source.revision && (source.kind !== 'github' || policy.auth_revision === authRevision()) && refreshIdentity(source, job.context) === job.identity && activeLease(readAutomatic(directory), job.identity, now));
+    if (!source?.enabled || !policy?.enabled || policy.review_revision !== source.revision ||
+        (source.kind === 'github' && policy.auth_revision !== authRevision()) || refreshIdentity(source, job.context) !== job.identity)
+        return null;
+    const state = readAutomatic(directory);
+    return activeLease(state, job.identity, now) ? state : null;
+}
+export function automaticJobActive(directory: string, job: SourceJob, now: number): boolean {
+    return activeAutomaticState(directory, job, now) !== null;
 }
 export function manualJobActive(job: SourceJob, now: number): boolean {
     return job.consumers.some(consumer => Date.parse(consumer.expires_at) > now);

@@ -7,6 +7,7 @@ import { atomicWrite, FileChangedError } from '@fbincon/statusline-platform/file
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { sourceFileStamp } from '@fbincon/statusline-platform/source-files';
+import { InvalidUtf8Error } from '@fbincon/statusline-platform/utf8';
 import { monotonicMilliseconds } from '@fbincon/statusline-platform/command';
 import { safeTarget } from '../integration/paths.js';
 import { sourceRoot } from './storage.js';
@@ -66,7 +67,10 @@ export class SourceJobDirectory {
             if ((error as NodeJS.ErrnoException).code !== 'ENOENT') this.complete = false;
             return;
         }
-        const indexed = names.length >= MIN_HISTORY;
+        // A short history normally needs no index. If it exceeded a heartbeat,
+        // allow the continuation to publish progress and later scans to use it.
+        const indexed = names.length >= MIN_HISTORY ||
+            (names.length > 0 && (publish !== undefined || sourceFileStamp(path) !== null));
         const prior = indexed ? previous(directory, path) : new Map<string, Terminal>();
         const rows: Terminal[] = [];
         let changed = false;
@@ -101,7 +105,7 @@ export class SourceJobDirectory {
             catch (error) {
                 // Keep the historical handling of invalid records. An I/O
                 // refusal, however, cannot prove that a job is inactive.
-                if (!(error instanceof ConfigError || error instanceof SyntaxError) &&
+                if (!(error instanceof ConfigError || error instanceof SyntaxError || error instanceof InvalidUtf8Error) &&
                     (error as NodeJS.ErrnoException).code !== 'ENOENT')
                     this.complete = false;
                 continue;

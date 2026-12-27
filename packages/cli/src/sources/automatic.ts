@@ -206,11 +206,8 @@ export class AutomaticRefresh {
         }
         let scheduled=0;
         for (const request of requests) try {
-            const job=this.sources.start(request.source,request.context,'automatic-'+id.slice(0,32),'automatic',request.key);
-            this.sources.configuration.io.lock(directory,()=>{
-                const state=readAutomatic(directory), schedule=state.schedules.find(s=>s.key===request.key);
-                if(schedule){schedule.job_id=job.id;schedule.last_attempt=job.started_at;}writeAutomatic(directory,state);
-            }); scheduled++;
+            this.sources.start(request.source, request.context, 'automatic-' + id.slice(0, 32), 'automatic', request.key);
+            scheduled++;
         } catch { /* Revision/lease changes between reservation and dispatch remain closed. */ }
         return {backend_version:VERSION,enabled,scheduled};
     }

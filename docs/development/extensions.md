@@ -40,6 +40,7 @@ evidence is in the [delivery record](history/deliveries/extensions.md#extension-
   publication can trigger a fresh sample. Provider-supplied observation time
   still controls freshness. Diagnosis reads without publishing the cache.
 - Automatic refresh checks each approved source's required inputs before probing a checkout. A session-only command does not need a branch lookup. The scheduler records which fields it checked and verifies the review and the lease again before dispatch. A command that returns `unsupported` with a null value withdraws that context’s earlier value. Ordinary timeouts can still show a previous success.
+- The scheduler records a new automatic job under the configuration lock before launching the worker. It never assumes a failed read means no job is running. A complete read with invalid UTF-8, JSON or job structure is skipped. A background scan can save progress even for a small directory when the foreground budget runs out. [Job history checks](../../packages/cli/test/source-job-directory.test.ts)
 - The shared source manager drives both editors. Frontends adapt rendering and
   transport only. Source persistence is separate from display Save and host Apply.
   Binding checks share the component/source type matrix. Saved incompatible

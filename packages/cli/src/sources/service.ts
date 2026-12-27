@@ -17,7 +17,7 @@ import type { ConfigurationService } from '../config/service.js';
 import { jsonBytes, artifact } from '../config/storage.js';
 import { commit } from '../recovery/files.js';
 import { sourceCheckout, SourceCheckouts, authRevision, type CheckoutError } from './context.js';
-import { automaticJobActive, manualJobActive, settlementTime, automaticStatus, refreshIdentity, reconcileAutomaticOutcome, readAutomatic, writeAutomatic } from './automatic-state.js';
+import { activeAutomaticState, automaticJobActive, manualJobActive, settlementTime, automaticStatus, refreshIdentity, reconcileAutomaticOutcome, readAutomatic, writeAutomatic } from './automatic-state.js';
 import { readLocal, SourceObservations } from './observations.js';
 import { refreshCommand, refreshGithub } from './providers.js';
 import { pruneSourceState, readSourceState, writeSourceState } from './storage.js';
@@ -177,10 +177,13 @@ export class SourceService {
         sourceText(job.reason,128,true);
         if(job.result!==undefined&&job.result!==null&&!validSourceExecution(job.result))sourceError('invalid');
         if (!['manual', 'automatic'].includes(job.trigger) || !/^[a-f0-9]{64}$/.test(job.identity)) sourceError('invalid');
-        if (!Array.isArray(job.consumers) || job.consumers.length > 128 || new Set(job.consumers.map(c=>c.owner)).size !== job.consumers.length) sourceError('invalid');
+        if (!Array.isArray(job.consumers) || job.consumers.length > 128) sourceError('invalid');
+        const owners = new Set<string>();
         for(const consumer of job.consumers) {
             if(!object(consumer)||Object.keys(consumer).sort().join(',')!=='expires_at,owner')sourceError('invalid');
-            sourceId(consumer.owner);
+            const owner = sourceId(consumer.owner);
+            if (owners.has(owner)) sourceError('invalid');
+            owners.add(owner);
             if(!stamp(consumer.expires_at)||Date.parse(consumer.expires_at)>Date.parse(job.deadline_at))sourceError('invalid');
         }
         return job;
@@ -277,8 +280,21 @@ export class SourceService {
             const created: SourceJob = { version: 4, result: null, trigger, identity, id: randomUUID(), source_id: source.id, source_revision: source.revision, owner: ownerId, consumers: [], context,
                 started_at: new Date(this.now()).toISOString(), deadline_at: new Date(this.now() + (source.kind === 'github' ? 30000 : source.settings.timeout_ms ?? 5000)).toISOString(), state: 'running', reason: 'running' };
             if(trigger==='manual')created.consumers.push({owner:ownerId,expires_at:created.deadline_at});
-            if (trigger === 'automatic' && !automaticJobActive(this.configuration.context.configDir, created, this.now())) sourceError('disabled');
+            const directory = this.configuration.context.configDir;
+            const automatic = trigger === 'automatic' ? activeAutomaticState(directory, created, this.now()) : undefined;
+            if (automatic === null) sourceError('disabled');
             this.write(this.jobPath(created.id), created);
+            // Bind the attempt under the same lock before a fast worker can
+            // finish and another session can consume its first observation.
+            if (automatic) {
+                const schedule = automatic.schedules.find(row => row.key === identity);
+                if (schedule) {
+                    schedule.job_id = created.id;
+                    schedule.last_attempt = created.started_at;
+                    try { writeAutomatic(directory, automatic); }
+                    catch { /* The job is durable. An unrecorded attempt retains the conservative retry policy. */ }
+                }
+            }
             createdNew = true;
             return created;
         });
