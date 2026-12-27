@@ -47,7 +47,7 @@ Current guides live under [`docs/development`](../). This directory owns frozen 
 | Setup and configuration | [Setup/complete schemes](deliveries/setup-appearance.md) · [Configuration experience](deliveries/configuration-experience.md) · [Profiles/projects/tasks](deliveries/profiles-projects-tasks.md) · [Real-input diagnosis](deliveries/real-input-diagnostics.md) · [Native header recovery controls](deliveries/native-header-recovery-controls.md) |
 | Earlier milestones and repairs | [M4–M7](deliveries/m4-m7-delivery.md) · [M8–M9](deliveries/m8-m9-delivery.md) · [M10–M12](deliveries/m10-m12-delivery.md) · [Correctness maintenance](deliveries/correctness-maintenance.md) |
 | Post-migration review | [Findings](migration/post-migration-review.md) · [Repairs](migration/post-migration-fixes.md) · [External TUI parity](migration/external-tui-parity.md) · [External TUI regressions](migration/external-tui-regressions.md) |
-| Performance | [Reports by version](#performance-reports) |
+| Performance | [Windows status line refresh during tasks](deliveries/windows-main-refresh.md) · [Reports by version](#performance-reports) |
 | Demonstration delivery | [SHOWCASE-01](deliveries/showcase.md#delivery) |
 
 <a id="documentation-maintenance-records"></a>
