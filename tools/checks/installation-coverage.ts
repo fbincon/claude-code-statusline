@@ -9,14 +9,17 @@ import type { SourceReader } from './docs-source-facts.js';
 const cases = {
     'explicit-empty-config': 'packages/cli/test/config-directory.test.ts',
     'protected-export': 'packages/cli/test/export-target.test.ts',
+    'local-package-export': 'packages/cli/test/export-target.test.ts',
     'future-preferences': 'tools/migration/ts-04/test/install.test.ts',
     'preference-repair-conflict': 'packages/cli/test/preference-repair.test.ts',
+    'unpublished-repair': 'packages/cli/test/preference-repair.test.ts',
     'legacy-observation': 'packages/cli/test/source-observation-storage.test.ts',
     'case-distinct-observations': 'packages/cli/test/source-observation-storage.test.ts',
     'source-history-refusal': 'packages/cli/test/source-job-directory.test.ts',
     'runtime-link-refusal': 'packages/cli/test/runtime-file-targets.test.ts',
     'runtime-size-and-legacy': 'packages/cli/test/runtime-file-targets.test.ts',
     'package-runtime-refusal': 'packages/cli/test/package-management.test.ts',
+    'package-probe-refusal': 'packages/cli/test/package-management.test.ts',
     'tests.integration.test_runtime_installer.RuntimeInstallerTests.test_install_migrates_old_preferences_only_in_a_backed_up_transaction':
         'tools/migration/ts-04/test/mod-install.test.ts',
 } as const;
@@ -105,7 +108,7 @@ type Writer = { role: WriterRole | readonly WriterRole[]; effects: readonly stri
 const writers: Readonly<Record<string, Writer>> = {
     'config/storage.ts#createStorage.write': { role: 'transaction-files', effects: ['atomicWrite'] },
     'config/storage.ts#createStorage.backup': { role: 'backups', effects: ['mkdirSync'] },
-    'config/storage.ts#createStorage.backup.snapshot': { role: 'backups', effects: ['openSync', 'writeFileSync'] },
+    'config/storage.ts#createStorage.backup.snapshot': { role: 'backups', effects: ['createPrivateFile', 'writeFileSync'] },
     'config/transfer.ts#exportBytes': { role: 'external-export', effects: ['writeExport'] },
     'integration/agent-row-evidence.ts#saveEvidence': { role: 'agent-evidence', effects: ['atomicWrite'] },
     'integration/doctor.ts#storageDiagnostics': { role: 'probe', effects: ['probeDirectory'] },
@@ -162,7 +165,7 @@ const writers: Readonly<Record<string, Writer>> = {
     'management/mod-transition-runner.ts#<module>': { role: 'temporary-launch', effects: ['writeFileSync'] },
     'management/review-jobs.ts#packageReviewJob': { role: 'temporary-launch', effects: ['atomicWrite'] },
     'management/review-jobs.ts#writeReviewRecord': { role: 'temporary-launch', effects: ['atomicWrite'] },
-    'management/service.ts#manage': { role: ['package-state', 'temporary-launch'], effects: ['atomicWrite', 'chmodSync', 'mkdtempSync', 'renameSync'] },
+    'management/service.ts#manage': { role: ['package-state', 'temporary-launch', 'probe'], effects: ['atomicWrite', 'chmodSync', 'mkdtempSync', 'probeStorageDirectories', 'renameSync'] },
     'management/store.ts#finishOperation': { role: 'package-reservation', effects: ['durableUnlink'] },
     'management/store.ts#recordInstallation': { role: 'package-state', effects: ['atomicWrite'] },
     'management/store.ts#saveOperation': { role: 'package-state', effects: ['atomicWrite'] },
@@ -213,7 +216,7 @@ export function installationWriterErrors(paths: readonly string[], read: SourceR
         const file = parse(path, read(path));
         const filesystem = imports(file, ['node:fs', 'fs', 'node:fs/promises', 'fs/promises']);
         const platform = imports(file, ['@fbincon/statusline-platform/files', '@fbincon/statusline-platform/export-target',
-            '@fbincon/statusline-platform/file-access']);
+            '@fbincon/statusline-platform/file-access', '@fbincon/statusline-platform/file-locations']);
         const relative = posix.relative(posix.dirname(path), CLI_SOURCE + '/sources/storage.js');
         const sourceStorage = imports(file, [relative.startsWith('.') ? relative : './' + relative, '@fbincon/statusline-cli/sources/storage']);
         const visit = (node: ts.Node) => {
@@ -224,7 +227,8 @@ export function installationWriterErrors(paths: readonly string[], read: SourceR
                 let effect: string | undefined;
                 if (fsName && (FILE_OPERATIONS.has(fsName.replace(/Sync$/u, '')) || fsName === 'createWriteStream' ||
                     (fsName === 'open' || fsName === 'openSync') && !readFlags(node.arguments[1]))) effect = fsName;
-                else if (platformName && ['atomicWrite', 'durableUnlink', 'probeDirectory', 'restoreFileMode', 'writeExport'].includes(platformName))
+                else if (platformName && ['atomicWrite', 'createPrivateFile', 'durableUnlink', 'probeDirectory',
+                    'probeStorageDirectories', 'restoreFileMode', 'writeExport'].includes(platformName))
                     effect = platformName;
                 else if (callName(expression, sourceStorage) === 'writeSourceState') effect = 'writeSourceState';
                 else if (ts.isPropertyAccessExpression(expression) && ['write', 'remove'].includes(expression.name.text) &&

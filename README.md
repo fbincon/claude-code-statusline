@@ -88,7 +88,9 @@ claude-statusline doctor
 
 On Windows, use `claude-statusline.cmd`, or invoke the installed JavaScript entry with Node. Restart Claude Code in a trusted terminal after integration. Package installation, display Save and Claude integration are separate stages; setup reports partial completion if a later stage fails.
 
-Both editors default on for compatible hosts and preserve saved choices. Native timing and advanced live metrics require explicit opt-in. See [first-use setup](docs/SETUP.md), [offline/fixed-version installation](docs/USER_GUIDE.md#installation-and-integration), [conflict handling](docs/USER_GUIDE.md#handle-an-existing-status-line-or-skill-with-the-same-name) and [Python migration](docs/USER_GUIDE.md#migrate-from-python).
+Both editors default on for compatible hosts and preserve saved choices. Native timing and advanced live metrics require explicit opt-in.
+
+If installation stops because a preference file is damaged or has incorrect permissions, run `claude-statusline doctor` and review the suggested repair before applying it. See [first-use setup](docs/SETUP.md), [offline/fixed-version installation](docs/USER_GUIDE.md#installation-and-integration), [conflict handling](docs/USER_GUIDE.md#handle-an-existing-status-line-or-skill-with-the-same-name) and [Python migration](docs/USER_GUIDE.md#migrate-from-python).
 
 <a id="常用配置"></a>
 

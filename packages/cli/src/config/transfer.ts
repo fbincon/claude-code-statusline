@@ -88,6 +88,7 @@ function exportDestination(path: string, directory: string, kind: 'configuration
         const reasons: Record<string, string> = {
             EEXIST: 'export_exists', ENOENT: 'export_missing_directory', ENOTDIR: 'export_missing_directory',
             EACCES: 'export_permission', EPERM: 'export_permission', EROFS: 'export_permission',
+            ERR_PRIVATE_FILE_MODE: 'export_permission',
         };
         throw new ConfigError('errors.transfer.' + (reasons[code] ?? 'export_io'), { path, code }, 'io_error');
     }

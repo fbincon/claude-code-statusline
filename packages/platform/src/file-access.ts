@@ -4,8 +4,7 @@ import {
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { PRIVATE_FILE_MODE } from '@fbincon/statusline-core/config/file-rules';
-import { FileChangedError, isLinkOrReparse, ownedByCurrentUser, sameFileIdentity } from './files.js';
+import { createPrivateFile, FileChangedError, isLinkOrReparse, ownedByCurrentUser, sameFileIdentity } from './files.js';
 import { inspectRegularFile, readBoundedRegularSnapshot, readRegularSnapshotOnce, RegularFileError } from './regular-file.js';
 
 export class UnsafeArtifactPath extends Error {}
@@ -168,7 +167,7 @@ export function probeDirectory(path: string): void {
     if (!inspectOwnedDirectory(path))
         throw new OwnedFileError('target', path);
     const probe = join(path, '.statusline-probe-' + randomUUID());
-    const fd = openSync(probe, 'wx', PRIVATE_FILE_MODE);
+    const fd = createPrivateFile(probe);
     try {
         try {
             if (writeSync(fd, Buffer.from('1')) !== 1)

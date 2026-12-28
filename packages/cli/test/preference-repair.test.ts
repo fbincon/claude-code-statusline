@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { renderMessage } from '@fbincon/statusline-core/i18n/messages';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
-import { createStorage, type Storage } from '../src/config/storage.js';
+import { createStorage, jsonBytes, type Storage } from '../src/config/storage.js';
 import { PREFERENCE_ROLES, type PreferenceRole } from '../src/integration/arguments.js';
 import { doctor } from '../src/integration/doctor.js';
 import { installContext } from '../src/integration/install.js';
@@ -228,6 +228,39 @@ test('the transaction rechecks permission-only repairs immediately before public
     } finally { release(); }
 });
 
+function interruptRepair(args: string[], point: string): void {
+    const journal = new URL('../src/recovery/journal.js', import.meta.url).href;
+    const init = `import {observeTransactions} from ${JSON.stringify(journal)};
+        observeTransactions((stage, journal) => {
+            if (journal.action === 'repair-native-editor' && stage === ${JSON.stringify(point)}) process.exit(77);
+        });`;
+    const preload = 'data:text/javascript;base64,' + Buffer.from(init).toString('base64');
+    const child = spawnSync(process.execPath, ['--import', preload, entry, ...args], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(child.status, 77, child.error?.message ?? child.stderr);
+}
+
+test('[unpublished-repair] recovery preserves an independent repair after a crash before publication', async t => {
+    const desired = jsonBytes(disabled['native-editor']);
+    for (const original of posix ? [desired, damaged] : [damaged]) {
+        const f = fixture(t), path = f.path('native-editor');
+        fs.writeFileSync(path, original, { mode: 0o600 });
+        if (posix) fs.chmodSync(path, 0o644);
+        const { args } = await f.preview('native-editor');
+        interruptRepair(args, 'prepared');
+        assert.equal(pending(f.root).length, 1);
+        assert.deepEqual(fs.readFileSync(path), original);
+        if (!original.equals(desired)) fs.writeFileSync(path, desired);
+        if (posix) fs.chmodSync(path, 0o600);
+        const before = snapshot(f.root), context = installContext(f.root, launch, null);
+        assert.equal(recover(context, true).transactions[0]?.outcome, 'rollback');
+        assert.deepEqual(snapshot(f.root), before);
+        assert.equal(recover(context).transactions[0]?.outcome, 'rollback');
+        assert.deepEqual(fs.readFileSync(path), desired);
+        if (posix) assert.equal(fs.statSync(path).mode & 0o777, 0o600);
+        assert.deepEqual(pending(f.root), []);
+    }
+});
+
 test('a process exit after publishing a repair rolls back the original bytes and mode through standard recovery', async t => {
     const f = fixture(t), path = f.path('native-editor');
     fs.writeFileSync(path, damaged, { mode: 0o600 });
@@ -235,14 +268,7 @@ test('a process exit after publishing a repair rolls back the original bytes and
     const { args, out } = await f.preview('native-editor');
     if (posix) assert.match(out, /0640.*0600/u);
     assert.match(out, /"native_editor": false/u);
-    const journal = new URL('../src/recovery/journal.js', import.meta.url).href;
-    const init = `import {observeTransactions} from ${JSON.stringify(journal)};
-        observeTransactions((stage, journal) => {
-            if (journal.action === 'repair-native-editor' && stage === 'applied:0') process.exit(77);
-        });`;
-    const preload = 'data:text/javascript;base64,' + Buffer.from(init).toString('base64');
-    const child = spawnSync(process.execPath, ['--import', preload, entry, ...args], { encoding: 'utf8', timeout: 15000 });
-    assert.equal(child.status, 77, child.error?.message ?? child.stderr);
+    interruptRepair(args, 'applied:0');
     assert.equal(pending(f.root).length, 1);
     assert.deepEqual(JSON.parse(fs.readFileSync(path, 'utf8')), disabled['native-editor']);
     const before = snapshot(f.root);

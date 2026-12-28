@@ -23,7 +23,7 @@ function requireStatus(result: ReturnType<typeof invokeInstalled>, status: numbe
     return result;
 }
 
-export function installedWriteProtection(fixture: InstalledCommandFixture, config: string, profile: string) {
+export function installedWriteProtection(fixture: InstalledCommandFixture & { bin: string }, config: string, profile: string) {
     const home = join(fixture.temporary, 'write protection home');
     const backup = join(config, 'backups', 'statusline', 'protected-export-fixture');
     const runtime = join(fixture.temporary, 'external runtime 中文');
@@ -61,6 +61,12 @@ export function installedWriteProtection(fixture: InstalledCommandFixture, confi
     const external = requireStatus(command(['config', 'export', externalTarget, '--overwrite'],
         { ...environment, CLAUDE_STATUSLINE_RUNTIME_DIR: runtime }), 2);
     assert.match(external.stderr, /live configuration or an owned resource/u);
+    const launcher = fixture.bin + (process.platform === 'win32' ? '.cmd' : '');
+    const launcherState = () => ({ mode: fs.lstatSync(launcher).mode, bytes: fs.readFileSync(launcher) });
+    const beforeExport = launcherState();
+    const toLauncher = requireStatus(command(['config', 'export', launcher, '--overwrite']), 2);
+    assert.match(toLauncher.stderr, /live configuration or an owned resource/u);
+    assert.deepEqual(launcherState(), beforeExport);
     assert.deepEqual(snapshot(config), initial[0]);
     assert.deepEqual(snapshot(home), homeAfterFallback);
     assert.deepEqual(snapshot(runtime), initial[2]);
@@ -71,6 +77,7 @@ export function installedWriteProtection(fixture: InstalledCommandFixture, confi
         blank_environment_selected_default: true,
         protected_backup_exports_refused: 3,
         external_runtime_export_refused: true,
+        npm_launcher_export_refused: true,
         preserved_bytes_and_modes: true,
     };
 }

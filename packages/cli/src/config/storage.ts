@@ -1,11 +1,11 @@
 import * as fs from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { atomicWrite, durableUnlink, withLock, privateDirectory, syncDirectory } from '@fbincon/statusline-platform/files';
+import { atomicWrite, createPrivateFile, durableUnlink, withLock, privateDirectory, syncDirectory } from '@fbincon/statusline-platform/files';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { errorDescription } from '@fbincon/statusline-platform/errors';
 import { readBoundedRegularFile } from '@fbincon/statusline-platform/regular-file';
 import { readOwnedFile } from '@fbincon/statusline-platform/file-access';
-import { CONFIGURATION_LIMIT, FILE_RULES, PRIVATE_DIRECTORY_MODE, PRIVATE_FILE_MODE, transactionFile } from '@fbincon/statusline-core/config/file-rules';
+import { CONFIGURATION_LIMIT, FILE_RULES, PRIVATE_DIRECTORY_MODE, transactionFile } from '@fbincon/statusline-core/config/file-rules';
 import { safeTarget } from '../integration/paths.js';
 export { decodeUtf8 };
 import { readJson } from '@fbincon/statusline-core/json-read';
@@ -73,7 +73,7 @@ export function createStorage(now: () => Date = () => new Date()): Storage {
                 }
                 function snapshot(target: string, bytes: Buffer): void {
                     safeTarget(directory, target);
-                    const fd = fs.openSync(target, 'wx', PRIVATE_FILE_MODE);
+                    const fd = createPrivateFile(target);
                     try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
                     for (let parent = dirname(target); parent.startsWith(directory) && parent !== dirname(directory); parent = dirname(parent)) syncDirectory(join(parent, 'snapshot'));
                 }

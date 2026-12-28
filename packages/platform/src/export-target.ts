@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import { basename, dirname, isAbsolute, join, parse, sep } from 'node:path';
-import { PRIVATE_FILE_MODE } from '@fbincon/statusline-core/config/file-rules';
-import { isLinkOrReparse, retryWindows, sameFileIdentity, syncDirectory } from './files.js';
+import { createPrivateFile, isLinkOrReparse, retryWindows, sameFileIdentity, syncDirectory } from './files.js';
 
 export interface ProtectedLocation {
     path: string;
@@ -164,7 +163,7 @@ export function checkExportTarget(path: string, locations: readonly ProtectedLoc
 export function writeExport(path: string, bytes: Buffer, locations: readonly ProtectedLocation[], overwrite: boolean): void {
     const before = inspect(path, locations, overwrite);
     const temporary = join(before.directory.existingPath, `.statusline-export-${randomUUID()}`);
-    const fd = fs.openSync(temporary, 'wx', PRIVATE_FILE_MODE);
+    const fd = createPrivateFile(temporary);
     try {
         try {
             fs.writeFileSync(fd, bytes);

@@ -83,6 +83,9 @@ test('the review rejects a missing refusal or compatibility scenario in each per
         ['runtime-file-targets.test.ts', 'runtime-link-refusal'],
         ['runtime-file-targets.test.ts', 'runtime-size-and-legacy'],
         ['package-management.test.ts', 'package-runtime-refusal'],
+        ['package-management.test.ts', 'package-probe-refusal'],
+        ['preference-repair.test.ts', 'unpublished-repair'],
+        ['export-target.test.ts', 'local-package-export'],
     ]) {
         const path = 'packages/cli/test/' + file, source = read(path);
         const title = new RegExp(`^test\\((['"])\\[${id}\\]`, 'mu');

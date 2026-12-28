@@ -53,6 +53,13 @@ export function recoverFiles(journal: FileJournal, io: Storage, dryRun = false):
             complete(journal);
         return 'committed';
     }
+    if (journal.phase === 'prepared') {
+        // Publication starts only after the applying checkpoint is durable.
+        // A user may have independently made the very change we proposed.
+        if (journal.progress !== 0) throw new RecoveryRequired('Unexpected progress before publication');
+        if (!dryRun) complete(journal);
+        return 'rollback';
+    }
     if (dryRun)
         return 'rollback';
     journal.phase = 'rolling-back';
@@ -119,11 +126,13 @@ export function commit(directory: string, action: string, changes: Change[], io:
     checkpoint('prepared', journal);
     let startedWriting = false;
     try {
-        journal.phase = 'applying';
-        persist(journal);
         for (let i = 0; i < changes.length; i++) {
             const change = changes[i]!;
             checkpoint('before-write:' + i, journal);
+            if (i === 0) {
+                journal.phase = 'applying';
+                persist(journal);
+            }
             safeTarget(directory, change.path);
             if (change.reviewed) checkReview(change, io);
             else if (hash(io.read(change.path)) !== journal.entries[i]!.before)

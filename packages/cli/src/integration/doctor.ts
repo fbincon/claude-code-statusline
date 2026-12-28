@@ -34,8 +34,8 @@ import { captureWindowsModes } from '@fbincon/statusline-platform/terminal/windo
 import { agentRowDiagnostics } from './agent-row-diagnostics.js';
 import { cliCommandHint } from './command-hint.js';
 
-/** Only doctor runs these temporary write probes. Neither setup inspection nor
- * a repair preview needs a trial write, a directory creation or a chmod. */
+/** Neither setup inspection nor a repair preview needs a trial write,
+ * a directory creation or a chmod. */
 function storageDiagnostics(configDir: string, rows: Diagnostic[]): void {
     for (const [path, { root, probe }] of storageDirectories(storageRoots(configDir))) {
         try {

@@ -204,7 +204,9 @@ New product-private files and directories use `0600` and `0700` modes on POSIX a
 
 ### Inspection and repair
 
-Ordinary reads keep the original bytes. A read may use the shared configuration lock when the lock file already exists. `doctor` reports preference problems and can create and remove a temporary file when probing an existing runtime or cache directory. Setup and preference repair previews skip the write probe. [Diagnostics](../../packages/cli/src/integration/doctor.ts)
+Ordinary reads keep the original bytes. A read may use the shared configuration lock when the lock file already exists. `doctor` checks preferences and may create and remove a temporary file in an existing runtime or cache directory. A confirmed integrated package update or rollback probes those directories before replacement. Setup inspection and repair or package previews skip those probes. [Diagnostics](../../packages/cli/src/integration/doctor.ts) · [Package management](../PACKAGE_MANAGEMENT.md#check-and-review)
+
+On POSIX, staging checks the actual mode of the empty file before writing private configuration, snapshots or exports. A transaction in the `prepared` phase has published nothing. After verification, recovery clears that journal without rewriting a preference the user may have repaired independently.
 
 Use the separate preference repair preview to review the target, replacement or mode, and backup plan. Applying it rechecks the reviewed target, bytes and mode under the configuration lock. An unsupported future schema blocks replacement. The repair publishes through the file transaction, which can recover bytes and modes after interruption. Use ordinary recovery to review a pending transaction. [Preference repair](../reference/cli.md#repair-preferences) · [Installation and recovery](#candidate-installation-and-recovery)
 

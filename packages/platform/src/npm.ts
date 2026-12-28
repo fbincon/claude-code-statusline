@@ -35,16 +35,30 @@ export function globalPrefixForRoot(root: string): string | null {
     return normalizedPath(globalPackageRoot(prefix)) === normalizedPath(root) ? prefix : null;
 }
 
-/** Recognize a retained global binding from its exact layout. Never start the
- * bound executable or search arbitrary parent manifests supplied by that file. */
-export function boundPackage(entry: string): { prefix: string; package: string } | null {
+function localModules(root: string): string | null {
+    const modules = dirname(dirname(root));
+    return normalizedPath(join(dirname(modules), 'node_modules', PACKAGE_NAME)) === normalizedPath(root) ? modules : null;
+}
+
+/** A global prefix and an offline npm install --prefix can both own a
+ * retained binding. Do not run it or search arbitrary parent manifests. */
+export function boundPackage(entry: string): { prefix: string | null; package: string } | null {
     if (!isAbsolute(entry) || entry !== resolve(entry)) return null;
     const relativeEntry = 'node_modules/@fbincon/statusline-cli/dist/src/entry.js';
     let root = entry;
     for (const _ of relativeEntry.split('/')) root = dirname(root);
     if (normalizedPath(join(root, relativeEntry)) !== normalizedPath(entry)) return null;
-    const prefix = globalPrefixForRoot(root);
-    return prefix ? { prefix, package: root } : null;
+    return localModules(root) ? { prefix: globalPrefixForRoot(root), package: root } : null;
+}
+
+/** Windows uses the same node_modules layout for local and global installs.
+ * Reserve only the product's launcher names in either possible bin folder. */
+export function packageLaunchers(root: string): string[] {
+    const modules = localModules(root), prefix = globalPrefixForRoot(root);
+    const bases: string[] = [];
+    if (prefix) bases.push(process.platform === 'win32' ? join(prefix, 'claude-statusline') : globalPackageBin(prefix));
+    if (modules && (!prefix || process.platform === 'win32')) bases.push(join(modules, '.bin', 'claude-statusline'));
+    return process.platform === 'win32' ? bases.flatMap(path => [path, path + '.cmd', path + '.ps1']) : bases;
 }
 function readManifest(path: string, maximum = FILE_RULES['npm-manifest'].maxBytes): Record<string, any> {
     try {

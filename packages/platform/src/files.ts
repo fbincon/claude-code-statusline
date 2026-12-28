@@ -222,13 +222,30 @@ export function syncDirectory(path: string): boolean | null {
     throw e;
   } finally { fs.closeSync(fd); }
 }
+
+/** A requested POSIX mode is not proof that the volume applied it. Check
+ * the still-empty file before sending any private bytes to the descriptor. */
+export function createPrivateFile(path: string): number {
+  const fd = fs.openSync(path, 'wx', PRIVATE_FILE_MODE);
+  if (process.platform === 'win32') return fd;
+  try {
+    const stat = fs.fstatSync(fd, { bigint: true });
+    if (!safeFileStat(stat) || Number(stat.mode & 0o7777n) !== PRIVATE_FILE_MODE)
+      throw Object.assign(new Error('Cannot create a private file with mode 0600: ' + path), { code: 'ERR_PRIVATE_FILE_MODE' });
+    return fd;
+  } catch (error) {
+    try { fs.closeSync(fd); } finally { fs.unlinkSync(path); }
+    throw error;
+  }
+}
+
 export function atomicWrite(path: string, content: string | Buffer, stage: (name: string) => void = () => {},
   retrySharing = true, beforeReplace?: () => void): boolean | null {
   const publish = retrySharing ? retryWindows : (operation: () => void) => operation();
   ensureDirectory(dirname(path), false);
   safeFileTarget(path, 'Unsafe publication target');
   const temporary = join(dirname(path), `.${basename(path)}.statusline-${randomUUID()}.tmp`);
-  let fd: number | undefined = fs.openSync(temporary, 'wx', PRIVATE_FILE_MODE);
+  let fd: number | undefined = createPrivateFile(temporary);
   try {
     fs.writeFileSync(fd, content); stage('written');
     fs.fsyncSync(fd); stage('synced'); fs.closeSync(fd); fd = undefined;

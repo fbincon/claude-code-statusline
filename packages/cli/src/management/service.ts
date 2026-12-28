@@ -15,7 +15,7 @@ import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { detectClaudeVersion, resolveConfigDirectory, resolvedPath, which, sameLaunchEntry } from '@fbincon/statusline-platform/commands';
 import { readPreferences } from '../config/preferences.js';
 import { storageRoots } from '../config/file-locations.js';
-import { unusableStorageDirectory } from '@fbincon/statusline-platform/file-locations';
+import { probeStorageDirectories, unusableStorageDirectory } from '@fbincon/statusline-platform/file-locations';
 import { configurationLockPath, createStorage } from '../config/storage.js';
 import { previousBinding } from '../integration/ownership.js';
 import { cliCommandHint } from '../integration/command-hint.js';
@@ -349,6 +349,10 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
             releaseConfiguration = lockConfiguration(configDir);
             assertReviewedConfiguration();
             assertClear(configDir, true);
+            if (integrated) {
+                const failed = probeStorageDirectories(storageRoots(configDir, environment));
+                if (failed) throw new PackageError('conflict', t('doctor.directory_failed', language, { path: failed }));
+            }
             operation = startOperation(configDir, layout.prefix, target.version, target.registry, before, flags.command as 'update' | 'rollback');
             operation.snapshot = saveSnapshot(configDir, dirname(operationPath(operation)), bytes);
             operation.beforeCompatibility = installedCompatibility(before!);

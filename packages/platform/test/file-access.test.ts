@@ -26,6 +26,30 @@ function ownedReason(reason: OwnedFileError['reason']) {
     return (error: unknown) => error instanceof OwnedFileError && error.reason === reason;
 }
 
+test('private publication stops before writing bytes if the filesystem ignores the requested mode', { skip: windows }, t => {
+    const folder = directory(t), path = join(folder, 'preference.json');
+    fs.writeFileSync(path, 'original', { mode: 0o600 });
+    const open = fs.openSync;
+    let staged = false;
+    const forced = t.mock.method(fs, 'openSync', (...args: Parameters<typeof open>) => {
+        const fd = open(...args);
+        if (args[1] === 'wx' && String(args[0]).startsWith(join(folder, '.preference.json.statusline-'))) {
+            staged = true;
+            fs.fchmodSync(fd, 0o644);
+        }
+        return fd;
+    });
+    syncBuiltinESMExports();
+    const phases: string[] = [];
+    try { assert.throws(() => atomicWrite(path, 'private data', phase => phases.push(phase)), /0600/u); }
+    finally { forced.mock.restore(); syncBuiltinESMExports(); }
+    assert.equal(staged, true);
+    assert.deepEqual(phases, []);
+    assert.deepEqual(fs.readdirSync(folder), ['preference.json']);
+    assert.equal(fs.readFileSync(path, 'utf8'), 'original');
+    assert.equal(fs.statSync(path).mode & 0o777, 0o600);
+});
+
 test('owned file snapshots report identity and permissions without changing the file', t => {
     const folder = directory(t), path = join(folder, 'native 中文.json');
     assert.equal(inspectOwnedFile(path, maximum), null);

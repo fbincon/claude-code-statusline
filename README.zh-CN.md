@@ -79,7 +79,9 @@ claude-statusline doctor
 
 Windows 使用 `claude-statusline.cmd`，或用 Node 调用安装后的 JavaScript 入口。接入后在受信任终端重启 Claude Code。软件包安装、显示保存与 Claude 接入是不同阶段；后续阶段失败时，向导会报告已完成部分。
 
-兼容宿主上两个编辑器默认启用，并保留已保存选择。原生计时和高级实时指标需明确启用。参见[首次设置](docs/SETUP.zh-CN.md)、[离线／固定版本安装](docs/USER_GUIDE.zh-CN.md#安装与接入)、[冲突处理](docs/USER_GUIDE.zh-CN.md#处理已有-statusline-或同名-skill)和 [Python 迁移](docs/USER_GUIDE.zh-CN.md#从-python-迁移)。
+兼容宿主上两个编辑器默认启用，并保留已保存选择。原生计时和高级实时指标需明确启用。
+
+如果安装因偏好文件损坏或权限不符而停止，请运行 `claude-statusline doctor`，先预览建议的修复，再决定是否应用。参见[首次设置](docs/SETUP.zh-CN.md)、[离线／固定版本安装](docs/USER_GUIDE.zh-CN.md#安装与接入)、[冲突处理](docs/USER_GUIDE.zh-CN.md#处理已有-statusline-或同名-skill)和 [Python 迁移](docs/USER_GUIDE.zh-CN.md#从-python-迁移)。
 
 ## 常用配置
 

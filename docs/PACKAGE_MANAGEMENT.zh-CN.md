@@ -44,6 +44,8 @@ claude-statusline rollback
 
 存在多套安装时指定 `--prefix 路径`，并使用拥有集成的同一 `--config-dir 路径`。目标须位于 npm 缓存之外。权限不足时选择或修复可写 prefix，产品不会运行 sudo 或弹出提权提示。没有 Claude 集成的安装只更换包；已有集成则要求可识别的兼容宿主，并刷新其自有资源。
 
+已接入 Claude 的安装变更版本时，如遇[偏好权限问题](reference/cli.zh-CN.md#repair-preferences)，请先修复再重新审核。确认变更后，命令会在已有的运行和缓存目录创建并移除临时文件，验证可写后才会替换软件包。探测失败时停止替换。预演或取消操作时跳过这些探测。
+
 ### 回退前检查快捷键
 
 用 `rollback --check --json` 检查元数据，或用 `rollback --dry-run` 在临时目录校验安装。两者选其一。出现 `shortcut_schema` 表示目标编辑器无法读取已保存的快捷键。分端改绑、强制本端预设、扩展按键和新保存的进度按键需要[当前快捷键格式](reference/cli.zh-CN.md#editor-shortcut-preferences)。旧格式中的进度按键也可能阻止回退。检查会保留文件原样。

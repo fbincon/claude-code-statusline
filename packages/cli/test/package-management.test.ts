@@ -232,6 +232,40 @@ test('[package-runtime-refusal] package integration refuses an invalid external 
     }
 });
 
+test('[package-probe-refusal] only a confirmed integrated replacement probes for actual create access before npm', async t => {
+    const f = packagePreferenceFixture(t), root = join(f.temporary, 'readable runtime'), original = f.snapshot();
+    fs.mkdirSync(root, { mode: 0o700 });
+    f.options.environment = { CLAUDE_STATUSLINE_RUNTIME_DIR: root };
+    // Simulate a directory that passes metadata checks but refuses new files.
+    const open = mutableFs.openSync, attempts: string[] = [];
+    const denied = t.mock.method(mutableFs, 'openSync', (...args: Parameters<typeof open>) => {
+        const path = String(args[0]);
+        if (dirname(path) === root && args[1] === 'wx') {
+            attempts.push(path);
+            throw Object.assign(new Error('create denied'), { code: 'EACCES' });
+        }
+        return open(...args);
+    });
+    syncBuiltinESMExports();
+    try {
+        assert.equal(await manage(f.args('update', ['--dry-run']), f.options), 0, f.state().output);
+        assert.deepEqual(attempts, []);
+        assert.equal(await manage(f.args(), { ...f.options, confirm: async () => false }), 0, f.state().output);
+        assert.deepEqual(attempts, []);
+        f.clear();
+        assert.equal(await manage(f.args(), f.options), 2, f.state().output);
+        assert.equal(attempts.length, 1);
+        assert.ok(f.state().output.includes(root), f.state().output);
+        assert.equal(f.state().replacements, 0);
+        assert.deepEqual(f.phases, [true, true, true]);
+        assert.deepEqual(f.snapshot(), original);
+        assert.deepEqual(fs.readdirSync(root), []);
+        assert.deepEqual(productIdentity(f.layout.root, f.prefix), f.current);
+        assert.equal(fs.existsSync(pendingPath(f.prefix)), false);
+        assert.equal(fs.existsSync(join(f.configDir, FILE_RULES['package-state'].path)), false);
+    } finally { denied.mock.restore(); syncBuiltinESMExports(); }
+});
+
 test('unconnected package replacement retains the contents and permissions of its preferences', { skip: process.platform === 'win32' }, async t => {
     const f = packagePreferenceFixture(t, false);
     for (const name of preferenceFiles) fs.chmodSync(f.path(name), 0o644);

@@ -5,12 +5,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
+import { PACKAGE_NAME } from '@fbincon/statusline-core/release';
 import { PROFILE_FORMAT, PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import { FORMAT } from '@fbincon/statusline-core/config/transfer';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
-import { globalPackageRoot } from '@fbincon/statusline-platform/npm';
+import { globalPackageBin, globalPackageRoot } from '@fbincon/statusline-platform/npm';
 import { MANAGED_MODS, OWNER } from '../src/integration/model.js';
 import { BINDING_FILE } from '../src/integration/ownership.js';
 import { exportBytes } from '../src/config/transfer.js';
@@ -139,7 +140,7 @@ test('exports protect installed Mod caches, Claude registries and a separately b
         ...MANAGED_MODS.map(spec => join(config, 'plugins/cache', spec.marketplace, spec.name, '1.0.0', 'resource-manifest.json')),
         join(config, 'plugins/installed_plugins.json'), join(config, 'plugins/known_marketplaces.json'),
         join(prefix, '.claude-statusline-operation.json'), join(prefix, '.claude-statusline-editor-operation.json'),
-        join(prefix, '.claude-statusline-install.lock'), join(installed, 'package.json'), entry,
+        join(prefix, '.claude-statusline-install.lock'), join(installed, 'package.json'), entry, globalPackageBin(prefix),
     ];
     for (const path of paths) {
         fs.mkdirSync(dirname(path), { recursive: true });
@@ -161,6 +162,34 @@ test('exports protect installed Mod caches, Claude registries and a separately b
     fs.mkdirSync(other, { recursive: true });
     for (const path of [join(other, 'independent.json'), join(prefix, 'independent.json')])
         assert.equal((await run(commands[0]!, path, false)).status, 0);
+});
+
+test('[local-package-export] a separate exporter protects the bound offline installation and its npm launchers', async t => {
+    const { root, config, run } = fixture(t);
+    const modules = join(root, 'offline install', 'node_modules'), installed = join(modules, PACKAGE_NAME);
+    const entry = join(installed, 'node_modules/@fbincon/statusline-cli/dist/src/entry.js');
+    const binding = join(config, BINDING_FILE);
+    fs.mkdirSync(dirname(binding), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(binding, JSON.stringify({ owner: OWNER, schema_version: 1, backend_version: '3.18.0',
+        launch: { executable: process.execPath, args: [entry] } }), { mode: 0o600 });
+    const launcher = join(modules, '.bin', 'claude-statusline');
+    const paths = [entry, join(installed, 'package.json'), launcher];
+    if (process.platform === 'win32') paths.push(launcher + '.cmd', launcher + '.ps1');
+    for (const path of paths) {
+        fs.mkdirSync(dirname(path), { recursive: true });
+        fs.writeFileSync(path, 'retain offline install', { mode: 0o644 });
+    }
+    const before = snapshot(root);
+    for (const command of commands) {
+        for (const path of [...paths, join(installed, 'new.json')]) {
+            const result = await run(command, path, true);
+            assert.equal(result.status, 2, command.name + ' ' + path);
+            if (command.name === 'shortcuts') assert.equal(JSON.parse(result.stdout).error.localization.key, 'errors.transfer.export_protected_target');
+            else assert.match(result.stderr, /live configuration or an owned resource/u);
+            assert.deepEqual(snapshot(root), before);
+        }
+    }
+    assert.equal((await run(commands[0]!, join(modules, '.bin', 'other.json'), false)).status, 0);
 });
 
 test('all three exports create and overwrite independent portable files', async t => {

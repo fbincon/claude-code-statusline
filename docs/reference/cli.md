@@ -703,7 +703,7 @@ Display, Profile and shortcut exports use the same checks. Choose a separate fil
 
 The checks protect the selected configuration, owned skills and plugin resources, runtime state, caches, locks, backups and recovery records. They cover redirected runtime and cache locations and path aliases that refer to protected files or directories. This protection applies to new destinations inside these directories and to existing files. `--overwrite` permits replacing an eligible export destination. A refused export exits 2 and preserves the protected file.
 
-Protected destinations include the Claude plugin and marketplace registries, installed caches for this product’s plugins, and the package files and reservation markers for the current command and the bound global installation. Other plugins may share the parent cache directory without making the entire directory a reserved destination.
+Protected destinations include Claude’s plugin and marketplace registries and the installed caches for this product’s plugins. Exports also protect the package files and npm launchers of the running command and the bound installation, including local offline installs. Global installation locks and operation markers stay reserved. Other plugins may share the parent cache directory without making the entire directory a reserved destination.
 
 ### Selective display reuse
 
