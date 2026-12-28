@@ -170,6 +170,8 @@ Windows [Shell 测试](../../tools/acceptance/editor-shells.ts)优先使用 `TS0
 
 包测试使用临时 prefix、配置目录、受控 loopback registry 和禁用生命周期脚本的真实 npm。往返、中断及独立恢复前，先核验公开 v3.7.0 归档摘要；可用 `TS06_LEGACY_370_ARTIFACT` 指向已下载副本，仍执行相同摘要检查。runtime 与官方宿主回执必须包含每项操作结果。测试不更改开发者日常 Claude 配置，也不调用模型。当前发布要求见[发布指南](../RELEASING.zh-CN.md#current-typescript-publication)。
 
+本地内存有限时，设置 `STATUSLINE_TEST_WORKERS=1`，依次执行 3.7.0 和 3.8.0 两条独立的历史安装流程。完整历史仍覆盖两份归档，沿用原有超时限制。Windows 本来就按顺序执行。GitHub Actions 继续使用各平台原有的调度方式。
+
 在 Claude Code 2.1.326 和 2.1.332 上，[历史安装流程](../../tools/acceptance/version-management/legacy-bootstrap.ts)要求用未经修改的 3.7.0 和 3.8.0 安装器复现本地插件被拒绝的问题。短程只用 3.8.0。测试记录原始退出码 2，严格验证两个市场根目录，再逐个比较内置插件的严格和普通校验报告。只接受已核对的 TS5097 位置和目录元数据问题。候选包的目标安装程序在同一宿主上预览首次集成并安装这两个插件。此准备步骤不执行包降级。测试核对已安装的归档内容，并从宿主读回两个插件的实际绑定，之后继续原有升级和回退。通过的 `legacy_bootstrap` 表示恢复成功。这两个旧版 CLI 在上述宿主上直接安装仍不兼容。其他固定宿主仍要求原安装器成功。
 
 在发版源码上运行 `plugin-recovery` CI 诊断，在 Windows x64 重放未完成的 3.16.4 升级。先在 Claude Code 2.1.322 上安装固定摘要的 3.16.3 包，再用 2.1.330 验证升级失败、由独立安装的候选包恢复、完成升级及全新安装。引用结果前，将报告里的源码和包摘要与发版候选核对。

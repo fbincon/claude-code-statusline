@@ -11,6 +11,14 @@ import { startWindows } from '@fbincon/statusline-platform/terminal/launchers';
 import { compareVersions } from '@fbincon/statusline-core/management/compatibility';
 import { openPty } from '../migration/ts-04/test/pty.js';
 
+/** Keep the host and Node identities without retaining large binary buffers
+ * while the validator or an official test child is running. */
+export async function executableDigest(path: string): Promise<string> {
+    const digest = createHash('sha256');
+    for await (const chunk of fs.createReadStream(path)) digest.update(chunk);
+    return digest.digest('hex');
+}
+
 /** These hosts' validator ignores its own compiler's import settings and
  * cannot see the local version fixture. The exact host tsc still runs. */
 export function checkModValidation(raw: string, plugin: string, version: string) {

@@ -9,6 +9,36 @@ import { sha256 } from '../../build/files.js';
 import { historyProfileBudget, officialHistoryProfilePhases, officialTransitionPhases, OFFICIAL_VERSION_SEQUENCE_MS,
     supervisionBudget, versionChildBudget, versionManagementBudget, VERSION_SEQUENCE_MS } from '../budgets.js';
 import { shortHistoryObserver, verifyShortInstalledArchive } from '../short-history.js';
+import { settlePackageHistories } from '../version-management.js';
+
+test('local one-worker histories keep both archives in order without changing hosted scheduling', async () => {
+    const versions = ['3.7.0', '3.8.0'] as const;
+    for (const [platform, env, expected] of [
+        ['linux', { STATUSLINE_TEST_WORKERS: '1' }, 1],
+        ['darwin', { STATUSLINE_TEST_WORKERS: '1' }, 1],
+        ['linux', { STATUSLINE_TEST_WORKERS: '2' }, 2],
+        ['linux', { GITHUB_ACTIONS: 'true', STATUSLINE_TEST_WORKERS: '1' }, 2],
+        ['win32', { GITHUB_ACTIONS: 'true' }, 1],
+    ] as const) {
+        let active = 0, peak = 0;
+        const results = await settlePackageHistories(versions, async version => {
+            peak = Math.max(peak, ++active);
+            await Promise.resolve();
+            active--;
+            return version;
+        }, platform, env);
+        assert.equal(peak, expected);
+        assert.deepEqual(results, versions.map(value => ({ status: 'fulfilled', value })));
+    }
+    const failure = new Error('history interrupted');
+    const attempted: string[] = [];
+    const failed = await settlePackageHistories(versions, async version => {
+        attempted.push(version);
+        throw failure;
+    }, 'linux', { STATUSLINE_TEST_WORKERS: '1' });
+    assert.deepEqual(attempted, ['3.7.0']);
+    assert.deepEqual(failed, [{ status: 'rejected', reason: failure }]);
+});
 
 test('the short profile admits the original baseline without either the other archive or the separate editor allowance', () => {
     for (const official of [true, false]) {
