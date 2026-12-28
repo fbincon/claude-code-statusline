@@ -111,6 +111,13 @@ test('[legacy-observation] legacy snapshots are read only when both observation 
     assert.equal(readdirSync(f.directory).length, 1);
     assert.equal(existsSync(join(f.cache.root, 'observations.lock')), false);
 
+    // A native parser would keep the last ID and make this ambiguous record look valid.
+    const ambiguous = before.toString().replace('"source_id":', '"source_id":"build","source_id":');
+    assert.notEqual(ambiguous, before.toString());
+    writeFileSync(path, ambiguous);
+    assert.equal(view().reason, 'not_refreshed');
+    assert.equal(readFileSync(path, 'utf8'), ambiguous);
+
     const mismatched = [
         { ...current, source_id: 'build' },
         { ...current, source_revision: 'r2' },

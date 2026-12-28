@@ -5,6 +5,7 @@ import { resolvedPath } from '@fbincon/statusline-platform/commands';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { decode } from '@fbincon/statusline-core/json';
 import { object } from '@fbincon/statusline-core/config/validation';
+import { modCachePath } from '@fbincon/statusline-core/config/file-rules';
 import { isSchema } from '@fbincon/statusline-core/config/display';
 import { decodeUtf8, type Storage } from '../config/storage.js';
 import { AGENT_ROWS, OWNER, OWNER_FILE, type ModSpec } from './model.js';
@@ -88,7 +89,7 @@ export function cacheOwned(directory: string, spec: ModSpec, row: Record<string,
         prefix = dirname(prefix);
     if (resolvedPath(prefix) !== configRoot)
         throw new Error('Foreign Mod cache location');
-    const path = join(configRoot, relative(prefix, resolve(row.installPath))), root = join(configRoot, 'plugins/cache', spec.marketplace, spec.name), rel = relative(root, path);
+    const path = join(configRoot, relative(prefix, resolve(row.installPath))), root = join(configRoot, modCachePath(spec)), rel = relative(root, path);
     if (!rel || rel.startsWith('..') || isAbsolute(rel))
         throw new Error('Foreign Mod cache location');
     safeTarget(configRoot, path);

@@ -6,11 +6,11 @@ import { recent } from '@fbincon/statusline-core/runtime/render-refresh';
 import { lifecycleId } from '@fbincon/statusline-core/runtime/tasks/model';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { sha256 } from '@fbincon/statusline-platform/hash';
-import { safeTarget } from '../integration/paths.js';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { dumpDataJson, readDataJson } from './json-data.js';
 import type { RuntimeContext } from './context.js';
 import { transcriptAtCursor, type RuntimeIO, type FileInfo } from './io.js';
+import { guardRuntimeArtifact } from './artifact.js';
 
 const MAX_BYTES = 64 * 1024, MAX_WATCHES = 32, MAX_AGE_MS = 30_000;
 const stamp = (file: FileInfo) => [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs ?? file.mtimeNs, file.regular].map(String).join(':');
@@ -77,7 +77,7 @@ export class UsageDisplayWatch {
         if (!this.complete || !this.files.get(path) || !safeIdentity(session)) return;
         try {
             const target = usageDisplayPath(context, session);
-            safeTarget(context.cacheRoot, target);
+            guardRuntimeArtifact(context.cacheRoot, target, { sharedRoot: context.configDir });
             // Publish the committed prefix before releasing the shared lock.
             // The next frame may race another session and cannot be relied
             // upon to seed the new view. Unchanged frames bypass this path.
@@ -128,7 +128,7 @@ export function readUsageDisplay(context: RuntimeContext, io: RuntimeIO, data: u
     const { session, path } = input, roots = agentRoots(path, session);
     try {
         const target = usageDisplayPath(context, session);
-        safeTarget(context.cacheRoot, target);
+        guardRuntimeArtifact(context.cacheRoot, target, { sharedRoot: context.configDir });
         const raw = readDataJson(decodeUtf8(readPrivateState(target, MAX_BYTES)));
         const checked = object(raw) ? numeric(raw.checked) : null;
         if (!object(raw) || raw.version !== 1 || raw.turn !== TURN_SCAN_VERSION || raw.tokens !== USAGE_SCAN_VERSION ||
@@ -139,7 +139,7 @@ export function readUsageDisplay(context: RuntimeContext, io: RuntimeIO, data: u
         // An explicit removal of authoritative usage also retires its read
         // view. Other sessions can update the shared file independently.
         const ledger = usageLedgerPath(context);
-        safeTarget(context.cacheRoot, ledger);
+        guardRuntimeArtifact(context.cacheRoot, ledger, { sharedRoot: context.configDir });
         if (io.stat(ledger, false).regular === false) return null;
         const visited = new Set<string>();
         let main: FileInfo | undefined;

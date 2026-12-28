@@ -7,7 +7,7 @@ import { gitEnvironmentInputs } from '@fbincon/statusline-platform/git';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
-import { safeTarget } from '../integration/paths.js';
+import { guardRuntimeArtifact } from './artifact.js';
 import type { RuntimeContext } from './context.js';
 import { readDataJson } from './json-data.js';
 
@@ -63,7 +63,7 @@ export function gitDisplayLocation(context: RuntimeContext, query: GitQuery, env
     const root = gitCacheRoot(context, configDir);
     const directory = join(root, FILE_RULES['git-cache'].path);
     // Lock files are never removed under active readers. Limit the set to 256.
-    return { root, key, path: join(directory, 'display-' + key + '.json'), lock: join(directory, 'display-' + key.slice(0, 2) + '.lock') };
+    return { root, sharedRoot: configDir, key, path: join(directory, 'display-' + key + '.json'), lock: join(directory, 'display-' + key.slice(0, 2) + '.lock') };
 }
 export type Location = ReturnType<typeof gitDisplayLocation>;
 
@@ -90,7 +90,7 @@ function gitDisplaySnapshot(raw: unknown, key: string, query: GitQuery): Snapsho
 
 export function readGitDisplay(location: Location, query: GitQuery, read?: (path: string) => Buffer | null): Snapshot | null {
     try {
-        safeTarget(location.root, location.path);
+        guardRuntimeArtifact(location.root, location.path, { sharedRoot: location.sharedRoot });
         const bytes = read ? read(location.path) : readPrivateState(location.path, GIT_DISPLAY_BYTES);
         if (!bytes || bytes.length > GIT_DISPLAY_BYTES) return null;
         const raw = readDataJson(decodeUtf8(bytes));

@@ -1,8 +1,9 @@
-import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exportProtection, type StorageRoots } from '@fbincon/statusline-platform/file-locations';
-import { globalPackageRoot, productRoot } from '@fbincon/statusline-platform/npm';
+import { boundPackage, globalPrefixForRoot, productRoot } from '@fbincon/statusline-platform/npm';
+import { previousBinding } from '../integration/ownership.js';
 import { runtimeDirectories } from '../runtime/context.js';
+import { createStorage } from './storage.js';
 
 export function storageRoots(configDir: string, environment: NodeJS.ProcessEnv = process.env): StorageRoots {
     const { configDir: config, runtimeRoot: runtime, cacheRoot: cache } = runtimeDirectories(configDir, environment);
@@ -15,10 +16,14 @@ export function protectedLocations(configDir: string): readonly { path: string; 
     const installed = productRoot(fileURLToPath(import.meta.url));
     if (installed) {
         roots.package = installed;
-        for (let dir = dirname(installed); ; dir = dirname(dir)) {
-            if (globalPackageRoot(dir) === installed) { roots.prefix = dir; break; }
-            if (dir === dirname(dir)) break;
-        }
+        roots.prefix = globalPrefixForRoot(installed) ?? undefined;
     }
-    return exportProtection(roots);
+    // A temporary npx copy can export for a different, persistent installation.
+    // A missing or invalid binding cannot establish another owned package.
+    let retained: ReturnType<typeof boundPackage> = null;
+    try {
+        const launch = previousBinding(roots.config, createStorage());
+        if (launch?.args.length === 1) retained = boundPackage(launch.args[0]!);
+    } catch { /* Keep all known paths protected, including the binding itself. */ }
+    return exportProtection(roots, retained);
 }

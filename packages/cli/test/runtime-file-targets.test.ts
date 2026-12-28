@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -52,6 +53,8 @@ function snapshot(path: string): unknown {
 
 test('an external runtime and cache root supports reads and publication using the current paths', t => {
     const f = fixture(t), context = f.forRoot(f.external), task = new TaskService(context);
+    if (process.platform !== 'win32') chmodSync(f.external, 0o755);
+    const mode = statSync(f.external).mode;
     task.handle(promptEvent);
     task.handle(subagentEvent);
     const durations = new AgentDurations(context);
@@ -77,9 +80,10 @@ test('an external runtime and cache root supports reads and publication using th
     assert.equal(details.prompt_id, prompt);
     assert.equal(details.evidence[0]?.status, 'partial');
     assert.equal(existsSync(join(f.config, 'statusline_runtime')), false);
+    assert.equal(statSync(f.external).mode, mode);
 });
 
-test('a linked runtime root or store cannot supply state or create locks in its destination', async t => {
+test('[runtime-link-refusal] a linked runtime root or store cannot supply state or create locks in its destination', async t => {
     const f = fixture(t), actual = f.forRoot(f.external), task = new TaskService(actual);
     task.handle(promptEvent);
     new LiveStore(actual).observe([makeObservation('heartbeat')]);
@@ -119,7 +123,67 @@ test('a linked runtime root or store cannot supply state or create locks in its 
     assert.deepEqual(snapshot(f.external), before);
 });
 
-test('oversized existing task state is preserved and legacy usage remains readable', t => {
+test('an external directory owned by another POSIX user is rejected before creating state or locks', { skip: process.platform === 'win32' }, t => {
+    const f = fixture(t), context = f.forRoot(f.external);
+    chmodSync(f.external, 0o775);
+    const before = snapshot(f.external), owner = statSync(f.external).uid;
+    const effectiveUser = t.mock.method(process as NodeJS.Process & { geteuid(): number }, 'geteuid', () => owner ^ 1);
+    try {
+        assert.throws(() => new LiveStore(context).observe([makeObservation('heartbeat')]), { name: 'OwnedFileError', reason: 'owner' });
+        assert.throws(() => new AgentDurations(context).observe(subagentEvent), { name: 'OwnedFileError', reason: 'owner' });
+        assert.throws(() => new TaskService(context).handle(promptEvent), { name: 'OwnedFileError', reason: 'owner' });
+        assert.equal(new SubmissionIndex(context, runtimeIO()).time(f.transcript, prompt), null);
+        assert.equal(new UsageCollector(context).collectLifecycle({ session_id: session, transcript_path: f.transcript }), null);
+        new GitCollector(context).writeCache(session, f.root, branch, true);
+        observeSubagents(context, subagentEvent);
+        publishSessionEffort(context, effort, when);
+    } finally { effectiveUser.mock.restore(); }
+    assert.deepEqual(snapshot(f.external), before);
+});
+
+function withForeignDirectory(t: TestContext, directory: string, run: () => void): void {
+    const readStat = fs.lstatSync, owner = statSync(directory).uid ^ 1;
+    const stat = t.mock.method(fs, 'lstatSync', ((...args: Parameters<typeof readStat>) => {
+        const info = readStat(...args);
+        if (args[0] === directory && info?.isDirectory())
+            Object.defineProperty(info, 'uid', { value: typeof info.uid === 'bigint' ? BigInt(owner) : owner });
+        return info;
+    }) as typeof readStat);
+    syncBuiltinESMExports();
+    try { run(); }
+    finally { stat.mock.restore(); syncBuiltinESMExports(); }
+}
+
+test('foreign product subdirectories cannot supply state or be written under an owned external root', { skip: process.platform === 'win32' }, t => {
+    const f = fixture(t), context = f.forRoot(f.external), live = new LiveStore(context);
+    live.observe([makeObservation('heartbeat')]);
+    const before = snapshot(f.external);
+    withForeignDirectory(t, live.directory(), () => {
+        assert.equal(live.load(session), null);
+        assert.equal(detailService({ session_id: session }, context).evidence[1]?.status, 'source_unavailable');
+        assert.throws(() => live.observe([makeObservation('heartbeat', 0, when, { session: 'new-session' })]),
+            { name: 'OwnedFileError', reason: 'owner' });
+        assert.deepEqual(snapshot(f.external), before);
+    });
+    assert.equal(live.load(session)?.session_id, session);
+});
+
+test('an ordinary shared Claude configuration root does not need product directory ownership', { skip: process.platform === 'win32' }, t => {
+    const f = fixture(t), context = f.forRoot(f.config), mode = statSync(f.config).mode;
+    withForeignDirectory(t, f.config, () => {
+        const tasks = new TaskService(context);
+        tasks.handle(promptEvent);
+        assert.equal(tasks.store.state(session, prompt)?.prompt_id, prompt);
+        const live = new LiveStore(context);
+        assert.equal(live.observe([makeObservation('heartbeat')]).accepted, 1);
+        const git = new GitCollector(context);
+        git.writeCache(session, f.root, branch, true);
+        assert.deepEqual(git.readCache(session, f.root, true), branch);
+    });
+    assert.equal(statSync(f.config).mode, mode);
+});
+
+test('[runtime-size-and-legacy] oversized existing task state is preserved and legacy usage remains readable', t => {
     const f = fixture(t), context = f.forRoot(f.external), task = new TaskService(context);
     task.handle(promptEvent);
     const target = task.store.path(session), maximum = FILE_RULES.turns.maxBytes, mode = statSync(target).mode;

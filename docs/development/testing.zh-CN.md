@@ -39,7 +39,7 @@
 
 ### 安装文件检查
 
-[文件职责规则](contracts.zh-CN.md#file-responsibilities)维护存储清单。新增职责时，同步更新两版契约表格和受影响的读取、写入、监控与恢复检查。[维护测试](../../tools/checks/test/installation-coverage.test.ts)检查 CLI 配置、接入与恢复模块的直接写入操作，以及拒绝和兼容场景的登记。文档内容测试分别核对两版指南与源码。登记后的用例仍须通过行为测试。
+[文件职责规则](contracts.zh-CN.md#file-responsibilities)维护存储清单。新增职责时，同步更新两版契约表格和受影响的读取、写入、监控与恢复检查。[维护测试](../../tools/checks/test/installation-coverage.test.ts)检查 CLI 的配置、接入、运行、来源、包管理与恢复模块中的直接写入操作，以及拒绝和兼容场景的登记。文档内容测试分别核对两版指南与源码。登记后的用例仍须通过行为测试。
 
 构建后，在两类存储上分别运行[导出](../../packages/cli/test/export-target.test.ts)和[观测](../../packages/cli/test/source-observation-storage.test.ts)测试。将 `STATUSLINE_TEST_STORAGE_ROOT` 指向隔离的可写测试目录。将 `STATUSLINE_TEST_STORAGE_CASE` 设为 `sensitive` 或 `insensitive`，要求文件查找分别区分或不区分大小写。两项测试都会核实各自目录的真实行为。省略这两个变量时使用临时目录并报告实际结果。
 

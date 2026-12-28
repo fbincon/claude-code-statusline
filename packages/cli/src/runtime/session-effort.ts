@@ -4,11 +4,11 @@ import { deepGet } from '@fbincon/statusline-core/rendering/formatters';
 import { effortIdentity, SESSION_EFFORT_TTL_MS, type SessionEffortObservation, type SessionEffortReader } from '@fbincon/statusline-core/rendering/subagent-effort';
 import { object } from '@fbincon/statusline-core/runtime/values';
 import { atomicWrite, lock, privateDirectory } from '@fbincon/statusline-platform/files';
-import { guardArtifactPath } from '@fbincon/statusline-platform/file-access';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import type { RuntimeContext } from './context.js';
+import { guardRuntimeArtifact } from './artifact.js';
 
 const MAX_SESSIONS = 100;
 const EFFORT_RULE = FILE_RULES['session-effort'];
@@ -18,7 +18,7 @@ type Snapshot = CachedObservation[] | null;
 function paths(context: RuntimeContext) {
     const directory = join(context.runtimeRoot, EFFORT_RULE.path);
     const data = join(directory, 'observations.json');
-    guardArtifactPath(context.runtimeRoot, data);
+    guardRuntimeArtifact(context.runtimeRoot, data, { sharedRoot: context.configDir });
     return { directory, data, lock: join(directory, 'observations.lock') };
 }
 
@@ -81,7 +81,7 @@ export function publishSessionEffort(context: RuntimeContext, input: unknown, ob
     const namespace = sha256(context.configDir);
     try {
         const target = paths(context);
-        guardArtifactPath(context.runtimeRoot, target.lock);
+        guardRuntimeArtifact(context.runtimeRoot, target.lock, { sharedRoot: context.configDir });
         privateDirectory(target.directory);
         const release = lock(target.lock, true);
         try {
@@ -98,7 +98,7 @@ export function publishSessionEffort(context: RuntimeContext, input: unknown, ob
             // A sharing violation is retried by a later frame, never by sleeping here.
             const bytes = Buffer.from(JSON.stringify({ version: 1, observations }) + '\n');
             if (bytes.length > EFFORT_RULE.maxBytes) return;
-            guardArtifactPath(context.runtimeRoot, target.data);
+            guardRuntimeArtifact(context.runtimeRoot, target.data, { sharedRoot: context.configDir });
             atomicWrite(target.data, bytes, undefined, false);
         } finally { release(); }
     } catch { /* Contention and unavailable private state must never delay or alter the main row. */ }

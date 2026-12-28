@@ -14,6 +14,8 @@ import { copyPackage } from '@fbincon/statusline-platform/package-copy';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { detectClaudeVersion, resolveConfigDirectory, resolvedPath, which, sameLaunchEntry } from '@fbincon/statusline-platform/commands';
 import { readPreferences } from '../config/preferences.js';
+import { storageRoots } from '../config/file-locations.js';
+import { unusableStorageDirectory } from '@fbincon/statusline-platform/file-locations';
 import { configurationLockPath, createStorage } from '../config/storage.js';
 import { previousBinding } from '../integration/ownership.js';
 import { cliCommandHint } from '../integration/command-hint.js';
@@ -227,6 +229,8 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
         };
         const assertPreferenceReview = () => {
             if (!preferenceTargets) return;
+            const unusable = unusableStorageDirectory(storageRoots(configDir, environment));
+            if (unusable) throw new PackageError('conflict', t('doctor.directory_failed', language, { path: unusable }));
             let current: PackagePreferenceTarget[];
             try { current = packagePreferenceTargets(configDir); }
             catch { throw new PackageError('conflict'); }
@@ -275,6 +279,7 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
             return 0;
         }
         assertClear(configDir, true);
+        assertPreferenceReview();
         temporary = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), 'claude-statusline-operation-')));
         fs.chmodSync(temporary, 0o700);
         let archive: string;

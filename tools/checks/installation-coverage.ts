@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import ts from 'typescript';
 import { FILE_RULES, type FileRole } from '@fbincon/statusline-core/config/file-rules';
 import type { SourceReader } from './docs-source-facts.js';
@@ -13,6 +13,10 @@ const cases = {
     'preference-repair-conflict': 'packages/cli/test/preference-repair.test.ts',
     'legacy-observation': 'packages/cli/test/source-observation-storage.test.ts',
     'case-distinct-observations': 'packages/cli/test/source-observation-storage.test.ts',
+    'source-history-refusal': 'packages/cli/test/source-job-directory.test.ts',
+    'runtime-link-refusal': 'packages/cli/test/runtime-file-targets.test.ts',
+    'runtime-size-and-legacy': 'packages/cli/test/runtime-file-targets.test.ts',
+    'package-runtime-refusal': 'packages/cli/test/package-management.test.ts',
     'tests.integration.test_runtime_installer.RuntimeInstallerTests.test_install_migrates_old_preferences_only_in_a_backed_up_transaction':
         'tools/migration/ts-04/test/mod-install.test.ts',
 } as const;
@@ -82,10 +86,9 @@ export function checkInstallationCases(read: SourceReader): void {
 }
 
 const CLI_SOURCE = 'packages/cli/src';
-// These modules own installation and persistent configuration. Runtime and
-// package caches have other lifecycle boundaries. Transaction callers all use
-// the same runtime allowlist. This audit covers direct effects outside it.
-const MANAGED_AREAS = ['config', 'integration', 'recovery'];
+// Transaction callers share the runtime allowlist. Check direct file effects
+// and known storage adapters in the CLI's installation and persistence modules.
+const MANAGED_AREAS = ['config', 'integration', 'recovery', 'sources', 'runtime', 'management'];
 export function installationSources(root: string): string[] {
     function walk(relative: string): string[] {
         return readdirSync(join(root, relative), { withFileTypes: true }).flatMap(entry => {
@@ -97,7 +100,8 @@ export function installationSources(root: string): string[] {
     return MANAGED_AREAS.flatMap(area => walk(CLI_SOURCE + '/' + area)).sort();
 }
 
-type Writer = { role: FileRole | 'transaction-files' | 'external-export' | 'temporary-launch' | 'probe'; effects: readonly string[] };
+type WriterRole = FileRole | 'transaction-files' | 'runtime-files' | 'external-export' | 'temporary-launch' | 'probe';
+type Writer = { role: WriterRole | readonly WriterRole[]; effects: readonly string[] };
 const writers: Readonly<Record<string, Writer>> = {
     'config/storage.ts#createStorage.write': { role: 'transaction-files', effects: ['atomicWrite'] },
     'config/storage.ts#createStorage.backup': { role: 'backups', effects: ['mkdirSync'] },
@@ -113,6 +117,56 @@ const writers: Readonly<Record<string, Writer>> = {
     'recovery/files.ts#recoverFiles': { role: 'transaction-files', effects: ['restoreFileMode', 'rmdirSync', 'storage.remove', 'storage.write'] },
     'recovery/journal.ts#complete': { role: 'transactions', effects: ['durableUnlink'] },
     'recovery/journal.ts#persist': { role: 'transactions', effects: ['atomicWrite'] },
+
+    'sources/automatic-state.ts#writeAutomatic': { role: 'source-state', effects: ['atomicWrite'] },
+    'sources/bindings.ts#SourceBindings.reserve': { role: 'source-state', effects: ['atomicWrite'] },
+    'sources/job-directory.ts#SourceJobDirectory.constructor.write': { role: 'source-state', effects: ['atomicWrite'] },
+    'sources/observations.ts#SourceObservations.publish': { role: 'source-observations', effects: ['writeSourceState'] },
+    'sources/service.ts#SourceService.work': { role: 'source-jobs', effects: ['mkdirSync', 'rmdirSync'] },
+    'sources/service.ts#SourceService.write': { role: 'source-jobs', effects: ['writeSourceState'] },
+    'sources/storage.ts#pruneSourceState': { role: 'source-state', effects: ['unlinkSync'] },
+    'sources/storage.ts#writeSourceState': { role: 'source-state', effects: ['atomicWrite'] },
+
+    'runtime/active-subagents.ts#prune': { role: 'active-subagents', effects: ['storage.remove'] },
+    'runtime/active-subagents.ts#publish': { role: 'active-subagents', effects: ['atomicWrite'] },
+    'runtime/git-display.ts#write': { role: 'git-cache', effects: ['atomicWrite'] },
+    'runtime/git.ts#GitCollector.branchDiff': { role: 'git-cache', effects: ['storage.write'] },
+    'runtime/git.ts#GitCollector.prune': { role: 'git-cache', effects: ['storage.remove'] },
+    'runtime/git.ts#GitCollector.pruneAfterDisplay': { role: 'git-cache', effects: ['storage.write'] },
+    'runtime/git.ts#GitCollector.writeCache': { role: 'git-cache', effects: ['storage.write'] },
+    'runtime/io.ts#renderRuntimeIO.write': { role: 'runtime-files', effects: ['atomicWrite'] },
+    'runtime/io.ts#runtimeIO.write': { role: 'runtime-files', effects: ['atomicWrite'] },
+    'runtime/live/durations.ts#AgentDurations.observe': { role: 'agent-durations', effects: ['storage.remove', 'storage.write'] },
+    'runtime/live/store.ts#LiveStore.prune': { role: 'live', effects: ['storage.remove'] },
+    'runtime/live/store.ts#LiveStore.publish': { role: 'live', effects: ['storage.write'] },
+    'runtime/session-effort.ts#publishSessionEffort': { role: 'session-effort', effects: ['atomicWrite'] },
+    'runtime/tasks/store.ts#TaskStore.prune': { role: 'turns', effects: ['storage.remove'] },
+    'runtime/tasks/store.ts#TaskStore.write': { role: 'turns', effects: ['storage.write'] },
+    'runtime/tasks/submissions.ts#SubmissionIndex.time': { role: 'submissions', effects: ['storage.write'] },
+    'runtime/usage-display.ts#UsageDisplayWatch.publish': { role: 'usage', effects: ['storage.write'] },
+    'runtime/usage-index.ts#UsageIndex.prune': { role: 'usage', effects: ['storage.remove'] },
+    'runtime/usage-index.ts#UsageIndex.writeBytes': { role: 'usage', effects: ['storage.write'] },
+    'runtime/usage-replay.ts#queueReplay': { role: 'usage', effects: ['atomicWrite'] },
+    'runtime/usage-replay.ts#updateQueue': { role: 'usage', effects: ['atomicWrite'] },
+    'runtime/usage.ts#UsageCollector.replay': { role: 'usage', effects: ['storage.remove'] },
+    'runtime/usage.ts#UsageCollector.save': { role: 'usage', effects: ['storage.remove', 'storage.write'] },
+
+    'management/bootstrap.ts#bootstrap': { role: 'temporary-launch', effects: ['chmodSync', 'mkdtempSync'] },
+    'management/configuration.ts#saveSnapshot': { role: 'package-state', effects: ['atomicWrite'] },
+    'management/execution.ts#detachExecution': { role: 'package-state', effects: ['atomicWrite'] },
+    'management/execution.ts#executionWorker': { role: ['package-state', 'editor-reservation'], effects: ['durableUnlink', 'mkdirSync', 'rmdirSync'] },
+    'management/execution.ts#startExecution': { role: 'editor-reservation', effects: ['atomicWrite'] },
+    'management/execution.ts#writeExecution': { role: 'package-state', effects: ['atomicWrite'] },
+    'management/integration-runner.ts#<module>': { role: 'temporary-launch', effects: ['writeFileSync'] },
+    'management/integration.ts#refreshIntegration': { role: 'temporary-launch', effects: ['unlinkSync', 'writeFileSync'] },
+    'management/mod-transition-runner.ts#<module>': { role: 'temporary-launch', effects: ['writeFileSync'] },
+    'management/review-jobs.ts#packageReviewJob': { role: 'temporary-launch', effects: ['atomicWrite'] },
+    'management/review-jobs.ts#writeReviewRecord': { role: 'temporary-launch', effects: ['atomicWrite'] },
+    'management/service.ts#manage': { role: ['package-state', 'temporary-launch'], effects: ['atomicWrite', 'chmodSync', 'mkdtempSync', 'renameSync'] },
+    'management/store.ts#finishOperation': { role: 'package-reservation', effects: ['durableUnlink'] },
+    'management/store.ts#recordInstallation': { role: 'package-state', effects: ['atomicWrite'] },
+    'management/store.ts#saveOperation': { role: 'package-state', effects: ['atomicWrite'] },
+    'management/store.ts#startOperation': { role: 'package-reservation', effects: ['atomicWrite'] },
 };
 
 const FILE_OPERATIONS = new Set([
@@ -133,14 +187,15 @@ function readFlags(flags: ts.Expression | undefined): boolean {
 function namesAround(node: ts.Node): string {
     const names: string[] = [];
     for (let parent = node.parent; parent; parent = parent.parent) {
-        if ((ts.isFunctionDeclaration(parent) || ts.isMethodDeclaration(parent)) && parent.name) {
+        if ((ts.isFunctionDeclaration(parent) || ts.isMethodDeclaration(parent) || ts.isClassDeclaration(parent)) && parent.name) {
             const name = property(parent.name);
             if (name) names.unshift(name);
         }
         if ((ts.isArrowFunction(parent) || ts.isFunctionExpression(parent)) && ts.isVariableDeclaration(parent.parent) &&
             ts.isIdentifier(parent.parent.name)) names.unshift(parent.parent.name.text);
+        if (ts.isConstructorDeclaration(parent)) names.unshift('constructor');
     }
-    return names.join('.');
+    return names.join('.') || '<module>';
 }
 
 function callName(expression: ts.Expression, bindings: ReturnType<typeof imports>): string | undefined {
@@ -159,6 +214,8 @@ export function installationWriterErrors(paths: readonly string[], read: SourceR
         const filesystem = imports(file, ['node:fs', 'fs', 'node:fs/promises', 'fs/promises']);
         const platform = imports(file, ['@fbincon/statusline-platform/files', '@fbincon/statusline-platform/export-target',
             '@fbincon/statusline-platform/file-access']);
+        const relative = posix.relative(posix.dirname(path), CLI_SOURCE + '/sources/storage.js');
+        const sourceStorage = imports(file, [relative.startsWith('.') ? relative : './' + relative, '@fbincon/statusline-cli/sources/storage']);
         const visit = (node: ts.Node) => {
             if (ts.isCallExpression(node)) {
                 const expression = node.expression;
@@ -169,6 +226,7 @@ export function installationWriterErrors(paths: readonly string[], read: SourceR
                     (fsName === 'open' || fsName === 'openSync') && !readFlags(node.arguments[1]))) effect = fsName;
                 else if (platformName && ['atomicWrite', 'durableUnlink', 'probeDirectory', 'restoreFileMode', 'writeExport'].includes(platformName))
                     effect = platformName;
+                else if (callName(expression, sourceStorage) === 'writeSourceState') effect = 'writeSourceState';
                 else if (ts.isPropertyAccessExpression(expression) && ['write', 'remove'].includes(expression.name.text) &&
                     (ts.isIdentifier(expression.expression) && expression.expression.text === 'io' ||
                         ts.isPropertyAccessExpression(expression.expression) && expression.expression.name.text === 'io'))
@@ -177,8 +235,10 @@ export function installationWriterErrors(paths: readonly string[], read: SourceR
                     const location = path.slice(CLI_SOURCE.length + 1) + '#' + namesAround(node);
                     const writer = writers[location];
                     if (!writer?.effects.includes(effect)) errors.push(`Unclassified installation writer ${location} (${effect})`);
-                    else if (writer.role in FILE_RULES && FILE_RULES[writer.role as FileRole].write === 'read-only')
-                        errors.push(`Installation writer ${location} targets the read-only role ${writer.role}`);
+                    else for (const role of typeof writer.role === 'string' ? [writer.role] : writer.role) {
+                        if (role in FILE_RULES && FILE_RULES[role as FileRole].write === 'read-only')
+                            errors.push(`Installation writer ${location} targets the read-only role ${role}`);
+                    }
                 }
             }
             ts.forEachChild(node, visit);

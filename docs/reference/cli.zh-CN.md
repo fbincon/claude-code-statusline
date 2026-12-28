@@ -62,6 +62,8 @@ Windows PowerShell 使用 `claude-statusline.cmd`，命令参数和输出格式�
 
 显式 `--config-dir PATH` 优先于 `CLAUDE_CONFIG_DIR`。省略该参数时，环境变量未设置、为空或全是空白字符，就使用 `~/.claude`。`--config-dir PATH` 和 `--config-dir=PATH` 均拒绝空值或纯空白值。路径中实际存在的空格应保留，传入时请加引号。
 
+用户选定的配置目录可以是指向现有目录的符号链接或 Windows 联接点。管理命令、渲染和钩子使用解析后的同一配置根。产品内部路径仍会检查链接。使用 `CLAUDE_STATUSLINE_RUNTIME_DIR` 时，请指定本人拥有的普通目录。
+
 按下表放置该参数。
 
 | 命令族 | `--config-dir PATH` 的位置 |
@@ -697,6 +699,8 @@ claude-statusline config import ./statusline.json
 显示设置、Profile 和快捷键导出遵循同一套检查。请在已有目录中选择独立文件。例如，`claude-statusline config export ./statusline.json` 会将可移植文件写入当前目录。
 
 检查保护所选配置、产品技能和插件资源、运行状态、缓存、锁、备份及恢复记录。外置运行目录和缓存目录，以及指向受保护文件或目录的路径别名，也在保护范围内。检查同时覆盖这些目录下的新文件和已有文件。`--overwrite` 只允许替换符合条件的导出目标。拒绝导出时退出码为 2，受保护文件保持原样。
+
+保护范围还包括 Claude 的插件与市场登记文件、本产品各插件的已安装缓存，以及当前命令和已绑定全局安装的包文件与保留标记。其他插件的目录不会仅因共用同一上层缓存目录而被占用。
 
 ### 选择性复用显示设置
 

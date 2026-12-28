@@ -113,7 +113,10 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
         const first = !args.length || ['--prefix','--config-dir','--dry-run'].some(flag=>args[0]===flag || args[0]?.startsWith(flag+'='));
         const administrative = first || ['setup', 'install', 'uninstall', 'doctor', 'recover'].includes(args[0] ?? '');
         const directoryAnywhere = administrative || ['diagnose', 'task', 'update', 'rollback'].includes(args[0] ?? '');
-        const directoryIndex = directoryAnywhere ? optionArgs.findIndex(isConfigDirectoryOption) : 1;
+        // Bare host callbacks do not own --config-dir. Their help must still
+        // work when preceded by an unrecognized argument.
+        const directoryIndex = directoryAnywhere ? optionArgs.findIndex(isConfigDirectoryOption)
+            : ['config', 'ui', 'runtime', 'configure', 'source'].includes(args[0] ?? '') ? 1 : -1;
         const help = optionArgs.includes('--help') || optionArgs.includes('-h');
         let directory: ReturnType<typeof configDirectoryArgument>;
         try {
@@ -138,11 +141,10 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             const code = await independentEditor(argv);
             if (code !== null) return code;
         }
-        const [{ resolveConfigDirectory, detectClaudeVersion, resolvedPath }, { isLinkOrReparse }, { ConfigurationService }, { createStorage }, { readPreferences }] =
-            await Promise.all([import('@fbincon/statusline-platform/commands'), import('@fbincon/statusline-platform/files'), import('./config/service.js'),
+        const [{ resolveConfigDirectory, detectClaudeVersion }, { ConfigurationService }, { createStorage }, { readPreferences }] =
+            await Promise.all([import('@fbincon/statusline-platform/commands'), import('./config/service.js'),
                 import('./config/storage.js'), import('./config/preferences.js')]);
-        let configDir = resolveConfigDirectory(directory?.value ?? environment.configDir, process.env.CLAUDE_CONFIG_DIR);
-        if (isLinkOrReparse(configDir)) configDir = resolvedPath(configDir);
+        const configDir = resolveConfigDirectory(directory?.value ?? environment.configDir, process.env.CLAUDE_CONFIG_DIR);
         const preferences = readPreferences(configDir, createStorage(environment.now));
         language = (selectedLanguage ?? preferences.ui_language) as Language;
         if (help) {

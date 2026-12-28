@@ -64,6 +64,8 @@ Internal `render`, `render-subagents`, `hook`, `slash-hook`, `ui` and `runtime` 
 
 An explicit `--config-dir PATH` takes precedence over `CLAUDE_CONFIG_DIR`. With no explicit option, an unset or all-whitespace environment value selects `~/.claude`. An empty or all-whitespace explicit path is an argument error in both `--config-dir PATH` and `--config-dir=PATH` forms. Quote paths containing spaces and preserve any spaces that are part of the actual name.
 
+The selected configuration root may be a symbolic link or Windows junction to an existing directory. Management commands, rendering and hooks use the same resolved root. Link checks still apply within product storage. For `CLAUDE_STATUSLINE_RUNTIME_DIR`, choose a regular directory you own.
+
 Place the option according to the command.
 | Command family | Position of `--config-dir PATH` |
 | --- | --- |
@@ -700,6 +702,8 @@ Files are UTF-8 (a BOM is accepted on import), limited to 1 MiB, and reject dupl
 Display, Profile and shortcut exports use the same checks. Choose a separate file in an existing directory. For example, `claude-statusline config export ./statusline.json` writes a portable file in the current directory.
 
 The checks protect the selected configuration, owned skills and plugin resources, runtime state, caches, locks, backups and recovery records. They cover redirected runtime and cache locations and path aliases that refer to protected files or directories. This protection applies to new destinations inside these directories and to existing files. `--overwrite` permits replacing an eligible export destination. A refused export exits 2 and preserves the protected file.
+
+Protected destinations include the Claude plugin and marketplace registries, installed caches for this product’s plugins, and the package files and reservation markers for the current command and the bound global installation. Other plugins may share the parent cache directory without making the entire directory a reserved destination.
 
 ### Selective display reuse
 

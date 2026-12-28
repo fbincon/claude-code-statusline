@@ -1,7 +1,6 @@
 import { join } from 'node:path';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
-import { guardArtifactPath } from '@fbincon/statusline-platform/file-access';
 import { decodeJsonBytes, decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
@@ -10,7 +9,7 @@ import { int, object, dictionary, own, type Data } from '@fbincon/statusline-cor
 import { realPrompt, timestamp, roundedInteger } from '@fbincon/statusline-core/runtime/transcript';
 import type { RuntimeContext } from '../context.js';
 import type { RuntimeIO } from '../io.js';
-import { readRuntimeArtifact } from '../artifact.js';
+import { guardRuntimeArtifact, readRuntimeArtifact } from '../artifact.js';
 export function readSubmissionChunk(io: RuntimeIO, path: string, cursor: bigint): {
     prompts: Data;
     cursor: bigint;
@@ -42,12 +41,12 @@ export class SubmissionIndex {
     time(path: string, promptId: string): bigint | null {
         try {
             const stat = this.io.stat(path), identity = [stat.dev, stat.ino], key = sha256(this.io.resolve(path));
-            const root = this.context.runtimeRoot, { path: directory, maxBytes } = FILE_RULES.submissions;
+            const root = this.context.runtimeRoot, sharedRoot = this.context.configDir, { path: directory, maxBytes } = FILE_RULES.submissions;
             const target = join(root, directory, key + '.json'), lock = target.slice(0, -5) + '.lock';
-            guardArtifactPath(root, target);
-            guardArtifactPath(root, lock);
+            guardRuntimeArtifact(root, target, { sharedRoot });
+            guardRuntimeArtifact(root, lock, { sharedRoot });
             return this.io.lock(lock, () => {
-                const bytes = readRuntimeArtifact(root, target, maxBytes, (target, limit) => this.io.read(target, limit));
+                const bytes = readRuntimeArtifact(root, target, maxBytes, (target, limit) => this.io.read(target, limit), sharedRoot);
                 let state: Data;
                 try {
                     const loaded = bytes === null ? null : readJson(decodeJsonBytes(bytes));
@@ -71,7 +70,7 @@ export class SubmissionIndex {
                 if (!equalSettings(updated, state)) {
                     const content = Buffer.from(pythonJson(updated));
                     if (content.length > maxBytes) return null;
-                    guardArtifactPath(root, target);
+                    guardRuntimeArtifact(root, target, { sharedRoot });
                     this.io.write(target, content);
                 }
                 return int(own(prompts, promptId));

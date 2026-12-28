@@ -211,6 +211,27 @@ test('an integrated replacement reviews private preference permissions before st
     assert(!fs.existsSync(pendingPath(f.prefix)));
 });
 
+test('[package-runtime-refusal] package integration refuses an invalid external runtime root before switching packages', async t => {
+    for (const when of ['preview', 'before-mutation'] as const) {
+        const f = packagePreferenceFixture(t), root = join(f.temporary, 'runtime base');
+        const occupy = () => fs.writeFileSync(root, 'other file');
+        f.options.environment = { CLAUDE_STATUSLINE_RUNTIME_DIR: root };
+        if (when === 'preview') {
+            occupy();
+            f.npm.download = async () => assert.fail('unexpected download');
+        } else f.options.beforeMutation = occupy;
+        const original = f.snapshot();
+        const args = when === 'preview' ? f.args('update', ['--dry-run']) : f.args();
+        assert.equal(await manage(args, f.options), 2, f.state().output);
+        assert.ok(f.state().output.includes(root), f.state().output);
+        assert.equal(f.state().replacements, 0);
+        assert.equal(fs.readFileSync(root, 'utf8'), 'other file');
+        assert.deepEqual(f.snapshot(), original);
+        assert.equal(fs.existsSync(pendingPath(f.prefix)), false);
+        assert.equal(fs.existsSync(join(f.configDir, 'statusline_runtime', 'package-management')), false);
+    }
+});
+
 test('unconnected package replacement retains the contents and permissions of its preferences', { skip: process.platform === 'win32' }, async t => {
     const f = packagePreferenceFixture(t, false);
     for (const name of preferenceFiles) fs.chmodSync(f.path(name), 0o644);

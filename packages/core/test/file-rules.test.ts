@@ -8,6 +8,7 @@ import { CONFIG_FORMATS, PACKAGE_COMPATIBILITY } from '../src/management/compati
 test('storage roles describe unique portable paths and bounded, explicit write policies', () => {
     const locations = new Set<string>();
     const legacy = new Set(['statusline_runtime', 'slash_tui', 'statusline_usage_v2', 'statusline_state.json', 'git_cache']);
+    const host = new Set(['installed_plugins.json', 'known_marketplaces.json']);
     for (const role of FILE_ROLES) {
         const rule = fileRule(role);
         assert.match(role, /^[a-z][a-z0-9-]*$/u);
@@ -15,7 +16,7 @@ test('storage roles describe unique portable paths and bounded, explicit write p
         assert(!locations.has(key), key);
         locations.add(key);
         for (const segment of rule.path.split('/')) {
-            if (!legacy.has(segment))
+            if (!legacy.has(segment) && !(rule.owner === 'claude' && host.has(segment)))
                 assert.match(segment, /^\.?[a-z][a-z0-9-]*(?:\.[a-z0-9]+)?$/u, role);
         }
         assert.ok(Object.hasOwn(FILE_FORMATS, rule.format));

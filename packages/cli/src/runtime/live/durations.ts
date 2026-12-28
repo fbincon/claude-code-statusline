@@ -1,6 +1,5 @@
 import { join } from 'node:path';
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
-import { guardArtifactPath } from '@fbincon/statusline-platform/file-access';
 import { decodeJsonBytes } from '@fbincon/statusline-platform/utf8';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
@@ -11,7 +10,7 @@ import { object, own, numeric, dictionary, type Data } from '@fbincon/statusline
 import { float } from '@fbincon/statusline-core/runtime/transcript';
 import type { RuntimeContext } from '../context.js';
 import { runtimeIO, type RuntimeIO } from '../io.js';
-import { readRuntimeArtifact, runtimeSessionPath } from '../artifact.js';
+import { guardRuntimeArtifact, readRuntimeArtifact, runtimeSessionPath } from '../artifact.js';
 import { LiveStore } from './store.js';
 export class AgentDurations {
     readonly live: LiveStore;
@@ -24,7 +23,7 @@ export class AgentDurations {
     }
     private read(session: string): Record<string, Data> {
         const bytes = readRuntimeArtifact(this.context.runtimeRoot, this.path(session), FILE_RULES['agent-durations'].maxBytes,
-            (path, limit) => this.io.read(path, limit));
+            (path, limit) => this.io.read(path, limit), this.context.configDir);
         try {
             const data = bytes === null ? null : readJson(decodeJsonBytes(bytes));
             if (object(data) && data.session_id === session && object(data.agents))
@@ -42,8 +41,9 @@ export class AgentDurations {
         const at = number(nowMs, 'agent observation time');
         const target = this.path(session);
         const lock = target.slice(0, -5) + '.lock';
-        guardArtifactPath(this.context.runtimeRoot, target);
-        guardArtifactPath(this.context.runtimeRoot, lock);
+        const root = this.context.runtimeRoot, sharedRoot = this.context.configDir;
+        guardRuntimeArtifact(root, target, { sharedRoot });
+        guardRuntimeArtifact(root, lock, { sharedRoot });
         this.io.lock(lock, () => {
             const agents = this.read(session), record = own(agents, agent);
             if (data.hook_event_name === 'SubagentStart') {
@@ -71,17 +71,17 @@ export class AgentDurations {
                 delete agents[Object.keys(agents).reduce((best, key) => numeric(agents[key]!.started_at_ms)! < numeric(agents[best]!.started_at_ms)! ? key : best)];
             const bytes = Buffer.from(pythonJson({ session_id: session, agents }, { allowNan: true }));
             if (bytes.length > FILE_RULES['agent-durations'].maxBytes) throw new Error('Oversized agent duration store');
-            guardArtifactPath(this.context.runtimeRoot, target);
+            guardRuntimeArtifact(root, target, { sharedRoot });
             this.io.write(target, bytes);
         });
-        guardArtifactPath(this.context.runtimeRoot, this.directory());
+        guardRuntimeArtifact(root, this.directory(), { sharedRoot, directory: true });
         const entries = this.io.entries(this.directory()).filter(entry => entry.file && !entry.link && entry.name.endsWith('.json'))
             .map(entry => ({ ...entry, stamp: this.io.stat(entry.path, false).mtimeNs }))
             .sort((a, b) => a.stamp > b.stamp ? -1 : a.stamp < b.stamp ? 1 : 0);
         for (const entry of entries.slice(MAX_SESSIONS)) {
             const entryLock = entry.path.slice(0, -5) + '.lock';
-            guardArtifactPath(this.context.runtimeRoot, entry.path);
-            guardArtifactPath(this.context.runtimeRoot, entryLock);
+            guardRuntimeArtifact(root, entry.path, { sharedRoot });
+            guardRuntimeArtifact(root, entryLock, { sharedRoot });
             this.io.lock(entryLock, () => this.io.remove(entry.path));
         }
     }

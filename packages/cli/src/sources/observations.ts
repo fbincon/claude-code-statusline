@@ -3,6 +3,7 @@ import { opendirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SourceContext, SourceDefinition, SourceObservation, SourceRegistry, SourceView } from '@fbincon/statusline-core/contracts/ui';
 import { fileRule } from '@fbincon/statusline-core/config/file-rules';
+import { decodeRecord } from '@fbincon/statusline-core/json';
 import { ConfigError, object } from '@fbincon/statusline-core/config/validation';
 import { emptyObservation, githubBranch, matchesScope, observationAt, observationContext,
     parseObservation, sameContext, scalar, sourceContext, sourceError, sourceId, sourceText, sourceView, stamp,
@@ -26,7 +27,7 @@ function observationFile(name: string): boolean {
 
 function readObservation(path: string): unknown {
     const bytes = readOwnedFile(path, OBSERVATION_RULE.maxBytes);
-    return bytes === null ? undefined : JSON.parse(decodeUtf8(bytes));
+    return bytes === null ? undefined : decodeRecord(decodeUtf8(bytes));
 }
 
 function contextMatches(value: unknown, context: SourceContext): boolean {

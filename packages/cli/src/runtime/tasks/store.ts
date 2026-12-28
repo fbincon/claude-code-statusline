@@ -1,6 +1,5 @@
-import { join, dirname } from 'node:path';
+import { join } from 'node:path';
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
-import { guardArtifactPath } from '@fbincon/statusline-platform/file-access';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
@@ -9,7 +8,7 @@ import { storeFromState, findTurn, mirrorState, type TaskStore as State, type Tu
 import type { RuntimeContext } from '../context.js';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { runtimeIO, type RuntimeIO } from '../io.js';
-import { readRuntimeArtifact, runtimeSessionPath } from '../artifact.js';
+import { guardRuntimeArtifact, readRuntimeArtifact, runtimeSessionPath } from '../artifact.js';
 
 const MAX_SESSIONS = 100;
 
@@ -25,7 +24,7 @@ export class TaskStore {
     private read(sessionId: string, tolerateInvalid = false): Data | null {
         const target = this.path(sessionId);
         const bytes = readRuntimeArtifact(this.context.runtimeRoot, target, FILE_RULES.turns.maxBytes,
-            (path, limit) => this.io.readPrivateSnapshot ? this.io.readPrivateSnapshot(path, limit) : this.io.read(path, limit));
+            (path, limit) => this.io.readPrivateSnapshot ? this.io.readPrivateSnapshot(path, limit) : this.io.read(path, limit), this.context.configDir);
         if (bytes === null) return null;
         try {
             const state = readJson(decodeUtf8(bytes));
@@ -52,8 +51,7 @@ export class TaskStore {
     }
     write(sessionId: string, state: Data): void {
         const target = this.path(sessionId);
-        guardArtifactPath(this.context.runtimeRoot, target);
-        this.io.privateDirectory(dirname(this.directory()));
+        guardRuntimeArtifact(this.context.runtimeRoot, target, { sharedRoot: this.context.configDir });
         this.io.privateDirectory(this.directory());
         const bytes = Buffer.from(pythonJson(state, { compact: true, sortKeys: true, allowNan: true }));
         if (bytes.length > FILE_RULES.turns.maxBytes) throw new Error('Oversized task store');
@@ -62,9 +60,8 @@ export class TaskStore {
     mutate(sessionId: unknown, transition: (store: State) => unknown, stillCurrent?: () => boolean): Data | null {
         const session = string(sessionId), target = this.path(session);
         const lock = target.slice(0, -5) + '.lock';
-        guardArtifactPath(this.context.runtimeRoot, target);
-        guardArtifactPath(this.context.runtimeRoot, lock);
-        this.io.privateDirectory(dirname(this.directory()));
+        guardRuntimeArtifact(this.context.runtimeRoot, target, { sharedRoot: this.context.configDir });
+        guardRuntimeArtifact(this.context.runtimeRoot, lock, { sharedRoot: this.context.configDir });
         this.io.privateDirectory(this.directory());
         let created = false;
         const result = this.io.lock(lock, () => {
@@ -87,7 +84,8 @@ export class TaskStore {
     }
     prune({ retain }: { retain?: string } = {}): void {
         try {
-            guardArtifactPath(this.context.runtimeRoot, this.directory());
+            const root = this.context.runtimeRoot, sharedRoot = this.context.configDir;
+            guardRuntimeArtifact(root, this.directory(), { sharedRoot, directory: true });
             const entries = this.io.entries(this.directory()).filter(entry => entry.file && !entry.link &&
                 (retain ? /^[a-f0-9]{64}\.json$/u.test(entry.name) : entry.name.endsWith('.json')));
             if (entries.length <= MAX_SESSIONS)
@@ -98,7 +96,7 @@ export class TaskStore {
                 a.info.mtimeNs > b.info.mtimeNs ? -1 : a.info.mtimeNs < b.info.mtimeNs ? 1 : 0);
             for (const entry of ranked.slice(capacity)) {
                 try {
-                    guardArtifactPath(this.context.runtimeRoot, entry.path);
+                    guardRuntimeArtifact(root, entry.path, { sharedRoot });
                     if (!retain) {
                         this.io.remove(entry.path);
                         continue;
@@ -106,7 +104,7 @@ export class TaskStore {
                     // A concurrent writer can replace a ledger after the scan.
                     // Leave changed or locked files for a later sweep.
                     const lock = entry.path.slice(0, -5) + '.lock';
-                    guardArtifactPath(this.context.runtimeRoot, lock);
+                    guardRuntimeArtifact(root, lock, { sharedRoot });
                     this.io.lock(lock, () => {
                         const previous = entry.info, now = this.io.stat(entry.path, false);
                         if (now.dev === previous.dev && now.ino === previous.ino && now.mtimeNs === previous.mtimeNs)

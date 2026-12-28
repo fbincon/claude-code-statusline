@@ -3,8 +3,8 @@ import { isSchema } from '@fbincon/statusline-core/config/validation';
 import { nonBlankPath } from '@fbincon/statusline-core/integration/binding';
 import { decode } from '@fbincon/statusline-core/json';
 import { object } from '@fbincon/statusline-core/runtime/values';
-import { resolveConfigDirectory, resolvedPath } from '@fbincon/statusline-platform/commands';
-import { FileLockBusyError, isLinkOrReparse } from '@fbincon/statusline-platform/files';
+import { resolveConfigDirectory } from '@fbincon/statusline-platform/commands';
+import { FileLockBusyError } from '@fbincon/statusline-platform/files';
 import { readLimitedInput } from '@fbincon/statusline-platform/input';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { AGENT_ROW_PROTOCOL_BYTES, retainedAgentRowInputs } from './agent-row-inputs.js';
@@ -37,8 +37,7 @@ export async function agentRowCommand(args: readonly string[], defaultDirectory?
         if (!object(data) || !isSchema(data.protocol, 1)) return PASS;
         const identity = identityOf(data);
         if (!identity) return PASS;
-        let target = resolveConfigDirectory(directory, process.env.CLAUDE_CONFIG_DIR);
-        if (isLinkOrReparse(target)) target = resolvedPath(target);
+        const target = resolveConfigDirectory(directory, process.env.CLAUDE_CONFIG_DIR);
         if (operation === '--agent-row-loaded' || operation === '--agent-row-ready') {
             const mode = operation === '--agent-row-loaded'
                 ? agentRowLoaded(target, identity)

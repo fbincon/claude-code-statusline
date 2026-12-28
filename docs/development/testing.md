@@ -39,7 +39,7 @@ Cleanup regressions use isolated temporary directories to verify previews, compl
 
 ### Installation file checks
 
-The [file rules](contracts.md#file-responsibilities) own the storage inventory. When adding a role, update the two contract tables and the affected readers, writers, watches and recovery checks. The [maintenance tests](../../tools/checks/test/installation-coverage.test.ts) check direct write operations in the CLI configuration, integration and recovery modules and the registration of refusal and compatibility scenarios. The document content tests compare each guide to the source. A registered scenario still has to pass its behavioral test.
+The [file rules](contracts.md#file-responsibilities) own the storage inventory. When adding a role, update the two contract tables and the affected readers, writers, watches and recovery checks. The [maintenance tests](../../tools/checks/test/installation-coverage.test.ts) check direct write operations in the CLI configuration, integration, runtime, source, package management and recovery modules and the registration of refusal and compatibility scenarios. The document content tests compare each guide to the source. A registered scenario still has to pass its behavioral test.
 
 After building, run the [export](../../packages/cli/test/export-target.test.ts) and [observation](../../packages/cli/test/source-observation-storage.test.ts) tests on both kinds of storage. Set `STATUSLINE_TEST_STORAGE_ROOT` to a writable, isolated fixture directory. Set `STATUSLINE_TEST_STORAGE_CASE` to `sensitive` or `insensitive` to require the corresponding lookup behavior. Both tests check their actual directories. Without those variables they use the temporary directory and report the observed behavior.
 

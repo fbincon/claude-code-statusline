@@ -157,6 +157,11 @@ Core defines each storage role with its owner, lifetime, format, publication met
 | `native-mod` | `config` | `statusline-native` | `transaction` | Owned Native editor marketplace source. |
 | `runtime-mod` | `config` | `statusline-runtime` | `transaction` | Owned Runtime marketplace source. |
 | `agent-rows-mod` | `config` | `statusline-agent-rows` | `transaction` | Owned AgentRow marketplace source. |
+| `native-cache` | `config` | `plugins/cache/claude-statusline-local/statusline-native` | `read-only` | Claude-managed cache of the installed Native editor. |
+| `runtime-cache` | `config` | `plugins/cache/claude-statusline-runtime-local/statusline-runtime` | `read-only` | Claude-managed cache of the installed Runtime plugin. |
+| `agent-rows-cache` | `config` | `plugins/cache/claude-statusline-agent-rows-local/statusline-agent-rows` | `read-only` | Claude-managed cache of the installed AgentRow plugin. |
+| `plugin-registry` | `config` | `plugins/installed_plugins.json` | `read-only` | Host plugin registrations, protected from exports. |
+| `marketplace-registry` | `config` | `plugins/known_marketplaces.json` | `read-only` | Host marketplace registrations, protected from exports. |
 | `binding` | `config` | `statusline_runtime/installation.json` | `transaction` | Installation identity, backend binding and retained refresh intents. |
 | `agent-route` | `config` | `statusline_runtime/agent-row-route.json` | `transaction` | Selected AgentRow integration and routing preference. |
 | `agent-evidence` | `config` | `statusline_runtime/agent-row-evidence.json` | `atomic` | Recent session evidence for that integration. |

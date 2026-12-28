@@ -29,6 +29,23 @@ export interface RegistryPackage {
 }
 export const globalPackageRoot = (prefix: string) => join(prefix, process.platform === 'win32' ? 'node_modules' : 'lib/node_modules', PACKAGE_NAME);
 export const globalPackageBin = (prefix: string) => join(prefix, process.platform === 'win32' ? 'claude-statusline.cmd' : 'bin/claude-statusline');
+export function globalPrefixForRoot(root: string): string | null {
+    let prefix = root;
+    for (let i = 0; i < (process.platform === 'win32' ? 3 : 4); i++) prefix = dirname(prefix);
+    return normalizedPath(globalPackageRoot(prefix)) === normalizedPath(root) ? prefix : null;
+}
+
+/** Recognize a retained global binding from its exact layout. Never start the
+ * bound executable or search arbitrary parent manifests supplied by that file. */
+export function boundPackage(entry: string): { prefix: string; package: string } | null {
+    if (!isAbsolute(entry) || entry !== resolve(entry)) return null;
+    const relativeEntry = 'node_modules/@fbincon/statusline-cli/dist/src/entry.js';
+    let root = entry;
+    for (const _ of relativeEntry.split('/')) root = dirname(root);
+    if (normalizedPath(join(root, relativeEntry)) !== normalizedPath(entry)) return null;
+    const prefix = globalPrefixForRoot(root);
+    return prefix ? { prefix, package: root } : null;
+}
 function readManifest(path: string, maximum = FILE_RULES['npm-manifest'].maxBytes): Record<string, any> {
     try {
         const bytes = readBoundedRegularFile(path, maximum);

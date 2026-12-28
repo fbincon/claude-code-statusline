@@ -10,12 +10,11 @@ import { sha256 } from '@fbincon/statusline-platform/hash';
 import { runCommand, CommandTimeout, monotonicMilliseconds, type CommandRunner } from '@fbincon/statusline-platform/command';
 import type { RuntimeContext } from './context.js';
 import { runtimeIO, type RuntimeIO } from './io.js';
-import { readRuntimeArtifact } from './artifact.js';
+import { guardRuntimeArtifact, readRuntimeArtifact } from './artifact.js';
 import { readDataJson } from './json-data.js';
 import { decodeJsonBytes, decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { GitInvocation, GitPolicyError } from '@fbincon/statusline-platform/git';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
-import { safeTarget } from '../integration/paths.js';
 import { gitSessionCacheFile, gitCacheEnvironmentKey, gitCacheRoot } from './git-display-snapshot.js';
 
 const BRANCH_PREFIX = 'refs/heads/';
@@ -89,7 +88,7 @@ export class GitCollector {
             return null;
         try {
             const bytes = readRuntimeArtifact(gitCacheRoot(this.context), this.path(session, branchOnly), CACHE.maxBytes,
-                (path, limit) => this.io.read(path, limit));
+                (path, limit) => this.io.read(path, limit), this.context.configDir);
             const raw = bytes === null ? null : readDataJson(decodeUtf8(bytes));
             if (!object(raw) || !equalSettings(raw.version, GIT_CACHE_VERSION) || raw.cwd !== resolve(cwd) ||
                 branchOnly && raw.environment !== gitCacheEnvironmentKey())
@@ -109,7 +108,7 @@ export class GitCollector {
         }[] = [];
         let entries;
         try {
-            safeTarget(gitCacheRoot(this.context), this.directory());
+            guardRuntimeArtifact(gitCacheRoot(this.context), this.directory(), { sharedRoot: this.context.configDir, directory: true });
             entries = this.io.entries(this.directory());
         }
         catch {
@@ -121,7 +120,7 @@ export class GitCollector {
             try {
                 const stamp = this.io.stat(entry.path, false).mtimeNs, age = now - stamp;
                 if (age >= 0n && age > maxAge) {
-                    safeTarget(gitCacheRoot(this.context), entry.path);
+                    guardRuntimeArtifact(gitCacheRoot(this.context), entry.path, { sharedRoot: this.context.configDir });
                     this.io.remove(entry.path);
                 } else
                     live.push({ path: entry.path, stamp });
@@ -131,7 +130,7 @@ export class GitCollector {
         if (live.length > maxFiles)
             for (const entry of live.sort((a, b) => a.stamp < b.stamp ? -1 : a.stamp > b.stamp ? 1 : a.path < b.path ? -1 : 1).slice(0, live.length - maxFiles)) {
                 try {
-                    safeTarget(gitCacheRoot(this.context), entry.path);
+                    guardRuntimeArtifact(gitCacheRoot(this.context), entry.path, { sharedRoot: this.context.configDir });
                     this.io.remove(entry.path);
                 }
                 catch { /* Retry on later pruning. */ }
@@ -152,13 +151,13 @@ export class GitCollector {
             }
         };
         try {
-            safeTarget(gitCacheRoot(this.context), marker);
+            guardRuntimeArtifact(gitCacheRoot(this.context), marker, { sharedRoot: this.context.configDir });
             if (!due()) return;
-            safeTarget(gitCacheRoot(this.context), lockPath);
+            guardRuntimeArtifact(gitCacheRoot(this.context), lockPath, { sharedRoot: this.context.configDir });
             this.io.lock(lockPath, () => {
                 if (!due()) return;
                 this.prune();
-                safeTarget(gitCacheRoot(this.context), marker);
+                guardRuntimeArtifact(gitCacheRoot(this.context), marker, { sharedRoot: this.context.configDir });
                 this.io.write(marker, Buffer.alloc(0));
             });
         } catch { /* A later publisher can retry maintenance. */ }
@@ -168,7 +167,7 @@ export class GitCollector {
             return;
         try {
             const path = this.path(session, branchOnly);
-            safeTarget(gitCacheRoot(this.context), path);
+            guardRuntimeArtifact(gitCacheRoot(this.context), path, { sharedRoot: this.context.configDir });
             this.io.privateDirectory(this.directory());
             const record = { version: GIT_CACHE_VERSION, checked_ns: this.context.sample().wall_ns, cwd: resolve(cwd), value,
                 ...(branchOnly ? { environment: gitCacheEnvironmentKey() } : {}) };
@@ -232,7 +231,7 @@ export class GitCollector {
             const cacheRoot = gitCacheRoot(this.context);
             const target = join(cacheRoot, CACHE.path, 'diff-' + key + '.json');
             try {
-                const bytes = readRuntimeArtifact(cacheRoot, target, CACHE.maxBytes, (path, limit) => this.io.read(path, limit));
+                const bytes = readRuntimeArtifact(cacheRoot, target, CACHE.maxBytes, (path, limit) => this.io.read(path, limit), this.context.configDir);
                 const cached = bytes === null ? null : readJson(decodeJsonBytes(bytes));
                 if (validDiffCounts(cached))
                     return success(cached);
@@ -247,7 +246,7 @@ export class GitCollector {
                 return { value: null, reason: 'source_unavailable' };
             const value = numstat(diff.stdout);
             try {
-                safeTarget(cacheRoot, target);
+                guardRuntimeArtifact(cacheRoot, target, { sharedRoot: this.context.configDir });
                 const bytes = Buffer.from(pythonJson(value));
                 if (bytes.length <= CACHE.maxBytes) this.io.write(target, bytes);
                 if (prune) this.prune();

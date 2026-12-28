@@ -45,6 +45,22 @@ function preference<const P extends string>(path: P, maxBytes = MiB) {
 function resource<const P extends string>(path: P) {
     return { ...config(path, CONFIGURATION_LIMIT), lifecycle: 'integration', tree: true, format: 'bundle' } as const;
 }
+export const MOD_LOCATIONS = {
+    native: { name: 'statusline-native', marketplace: 'claude-statusline-local' },
+    runtime: { name: 'statusline-runtime', marketplace: 'claude-statusline-runtime-local' },
+    agentRows: { name: 'statusline-agent-rows', marketplace: 'claude-statusline-agent-rows-local' },
+} as const;
+
+export function modCachePath(mod: { name: string; marketplace: string }): string {
+    return 'plugins/cache/' + mod.marketplace + '/' + mod.name;
+}
+function installedMod(mod: typeof MOD_LOCATIONS[keyof typeof MOD_LOCATIONS]) {
+    return { ...resource(modCachePath(mod)), owner: 'claude', write: 'read-only' } as const;
+}
+function pluginRegistry(path: string) {
+    return { ...config(path, CONFIGURATION_LIMIT, undefined, 'claude'), lifecycle: 'integration',
+        write: 'read-only', format: 'record' } as const;
+}
 function state<const P extends string>(root: FileRoot, path: P, lifecycle: Lifecycle, maxBytes: number, tree = true) {
     return { root, path, tree, owner: 'product', lifecycle, write: 'atomic', format: 'record', maxBytes } as const;
 }
@@ -64,9 +80,14 @@ export const FILE_RULES = {
     shortcuts: preference('statusline-shortcuts.json', 16 * KiB),
     'config-skill': resource('skills/statusline-config'),
     'editor-skill': resource('skills/statusline-configure'),
-    'native-mod': resource('statusline-native'),
-    'runtime-mod': resource('statusline-runtime'),
-    'agent-rows-mod': resource('statusline-agent-rows'),
+    'native-mod': resource(MOD_LOCATIONS.native.name),
+    'runtime-mod': resource(MOD_LOCATIONS.runtime.name),
+    'agent-rows-mod': resource(MOD_LOCATIONS.agentRows.name),
+    'native-cache': installedMod(MOD_LOCATIONS.native),
+    'runtime-cache': installedMod(MOD_LOCATIONS.runtime),
+    'agent-rows-cache': installedMod(MOD_LOCATIONS.agentRows),
+    'plugin-registry': pluginRegistry('plugins/installed_plugins.json'),
+    'marketplace-registry': pluginRegistry('plugins/known_marketplaces.json'),
     binding: { ...config('statusline_runtime/installation.json', 64 * KiB), lifecycle: 'integration' },
     'agent-route': { ...config('statusline_runtime/agent-row-route.json', 64 * KiB, 'settings'), lifecycle: 'integration' },
     'agent-evidence': state('config', 'statusline_runtime/agent-row-evidence.json', 'session', 64 * KiB, false),

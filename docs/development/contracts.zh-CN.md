@@ -154,6 +154,11 @@ core 定义每类文件的归属、生命周期、格式、写入方式和单文
 | `native-mod` | `config` | `statusline-native` | `transaction` | 本产品拥有的原生编辑器市场源。 |
 | `runtime-mod` | `config` | `statusline-runtime` | `transaction` | 本产品拥有的 Runtime 市场源。 |
 | `agent-rows-mod` | `config` | `statusline-agent-rows` | `transaction` | 本产品拥有的 AgentRow 市场源。 |
+| `native-cache` | `config` | `plugins/cache/claude-statusline-local/statusline-native` | `read-only` | Claude 管理的原生编辑器已安装缓存。 |
+| `runtime-cache` | `config` | `plugins/cache/claude-statusline-runtime-local/statusline-runtime` | `read-only` | Claude 管理的已安装 Runtime 缓存。 |
+| `agent-rows-cache` | `config` | `plugins/cache/claude-statusline-agent-rows-local/statusline-agent-rows` | `read-only` | Claude 管理的已安装 AgentRow 缓存。 |
+| `plugin-registry` | `config` | `plugins/installed_plugins.json` | `read-only` | 宿主维护的插件登记文件，禁止导出覆盖。 |
+| `marketplace-registry` | `config` | `plugins/known_marketplaces.json` | `read-only` | 宿主维护的市场登记文件，禁止导出覆盖。 |
 | `binding` | `config` | `statusline_runtime/installation.json` | `transaction` | 安装身份、后端绑定和保留的刷新意图。 |
 | `agent-route` | `config` | `statusline_runtime/agent-row-route.json` | `transaction` | 选定的 AgentRow 接入方式和路由偏好。 |
 | `agent-evidence` | `config` | `statusline_runtime/agent-row-evidence.json` | `atomic` | 该接入方式的近期会话证据。 |

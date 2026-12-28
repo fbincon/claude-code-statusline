@@ -25,7 +25,8 @@ export function detailService(payload: unknown, context: RuntimeContext, files: 
     const read = (role: 'turns' | 'live', result: TaskEvidence) => {
         try {
             const root = context.runtimeRoot, path = runtimeSessionPath(root, role, session);
-            const raw = readRuntimeArtifact(root, path, FILE_RULES[role].maxBytes, files === diagnosticFiles ? undefined : target => files.read(target));
+            const raw = readRuntimeArtifact(root, path, FILE_RULES[role].maxBytes,
+                files === diagnosticFiles ? undefined : target => files.read(target), context.configDir);
             if (raw === null) return null;
             const data = readDataJson(decodeUtf8(raw));
             if (!object(data) || data.session_id !== session) { result.status = 'session_mismatch'; return null; }

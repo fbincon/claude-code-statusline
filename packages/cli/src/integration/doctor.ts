@@ -1,8 +1,8 @@
 import { automaticRequested } from '../sources/automatic-state.js';
 import * as fs from 'node:fs';
 import { join } from 'node:path';
-import { guardArtifactPath, inspectOwnedDirectory, inspectOwnedFile, probeDirectory } from '@fbincon/statusline-platform/file-access';
-import { storageLocations } from '@fbincon/statusline-platform/file-locations';
+import { inspectOwnedFile, probeDirectory } from '@fbincon/statusline-platform/file-access';
+import { inspectStorageDirectory, storageDirectories } from '@fbincon/statusline-platform/file-locations';
 import { which, ownedCommand, resolvedPath, sameLaunchEntry } from '@fbincon/statusline-platform/commands';
 import { HOOK_TIMEOUT_SECONDS } from '@fbincon/statusline-platform/terminal/bridge';
 import { chooseLauncher } from '@fbincon/statusline-platform/terminal/launchers';
@@ -13,7 +13,7 @@ import { supportedNode, NODE_RUNTIME_RANGE } from '@fbincon/statusline-core/node
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { CONFIG_FILENAME, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { enabledByDefault } from '@fbincon/statusline-core/config/backend-preferences';
-import { DEFAULT_RUNTIME_DIRECTORY, FILE_RULES, PRIVATE_DIRECTORY_MODE, PRIVATE_FILE_MODE } from '@fbincon/statusline-core/config/file-rules';
+import { FILE_RULES, PRIVATE_DIRECTORY_MODE, PRIVATE_FILE_MODE } from '@fbincon/statusline-core/config/file-rules';
 import { atLeast } from '../config/service.js';
 import { hostFromSettings } from '../config/host.js';
 import { storageRoots } from '../config/file-locations.js';
@@ -37,19 +37,9 @@ import { cliCommandHint } from './command-hint.js';
 /** Only doctor runs these temporary write probes. Neither setup inspection nor
  * a repair preview needs a trial write, a directory creation or a chmod. */
 function storageDiagnostics(configDir: string, rows: Diagnostic[]): void {
-    const roots = storageRoots(configDir);
-    const directories = new Map<string, { root: string; probe: boolean }>();
-    if (roots.runtime !== roots.config) directories.set(roots.runtime, { root: roots.runtime, probe: true });
-    directories.set(join(roots.config, DEFAULT_RUNTIME_DIRECTORY), { root: roots.config, probe: true });
-    for (const { rule, path } of storageLocations(roots)) {
-        if (!rule.tree || rule.format === 'bundle') continue;
-        const root = roots[rule.root];
-        if (root) directories.set(path, { root, probe: rule.root === 'cache' });
-    }
-    for (const [path, { root, probe }] of directories) {
+    for (const [path, { root, probe }] of storageDirectories(storageRoots(configDir))) {
         try {
-            if (path !== root) guardArtifactPath(root, path);
-            const entry = inspectOwnedDirectory(path);
+            const entry = inspectStorageDirectory(root, path);
             if (!entry) {
                 if (probe) rows.push({ level: 'OK', message: text('doctor.directory_missing', { path }) });
                 continue;
@@ -60,10 +50,15 @@ function storageDiagnostics(configDir: string, rows: Diagnostic[]): void {
                     path, mode: entry.mode.toString(8).padStart(4, '0'),
                 }) });
             if (!probe) continue;
+        } catch {
+            rows.push({ level: 'ERROR', message: text('doctor.directory_failed', { path }) });
+            continue;
+        }
+        try {
             probeDirectory(path);
             rows.push({ level: 'OK', message: text('doctor.directory_probe', { path }) });
         } catch {
-            rows.push({ level: 'ERROR', message: text('doctor.directory_failed', { path }) });
+            rows.push({ level: 'ERROR', message: text('doctor.doctor.runtime_directory_is_not_writable', { runtime_dir: path }) });
         }
     }
 }

@@ -14,6 +14,19 @@ export function decode(text: string): unknown {
     if (!context.source) throw new Error('JSON source lexemes are unavailable');
     return new LosslessNumber(context.source);
   });
+  checkUniqueKeys(raw);
+  return value;
+}
+
+/** Runtime records use native numbers. Check keys before accepting any identity
+ * field, even if two spellings of the same key decode to the same value. */
+export function decodeRecord(raw: string): unknown {
+  const value: unknown = JSON.parse(raw);
+  checkUniqueKeys(raw);
+  return value;
+}
+
+function checkUniqueKeys(raw: string): void {
   // The dependency parser suppresses equal duplicates. Scan keys after the
   // native parser has checked grammar, decoding escaped keys before comparison.
   const stack: { object: boolean; key: boolean; seen: Set<string> }[] = [];
@@ -28,7 +41,6 @@ export function decode(text: string): unknown {
       top.seen.add(key); top.key = false;
     }
   }
-  return value;
 }
 
 export function integer(value: unknown): bigint {

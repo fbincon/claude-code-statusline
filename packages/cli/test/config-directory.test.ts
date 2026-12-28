@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -121,6 +121,31 @@ test('rendering and hooks share the effective directory and stay silent on malfo
     assert.ok(existsSync(join(f.fallback, 'statusline_runtime', 'active-subagents')));
     assert.equal(existsSync(join(f.configured, 'statusline_runtime')), false);
     assert.equal(existsSync(join(f.cwd, 'statusline_runtime')), false);
+});
+
+test('a linked configuration root selects the same installation for commands, rendering, runtime and both hooks', t => {
+    const f = fixture(t), alias = join(f.root, 'selected configuration');
+    symlinkSync(f.configured, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    const env = { CLAUDE_CONFIG_DIR: alias };
+    const real = realpathSync.native(f.configured);
+    assert.equal(runtimeDirectories(undefined, env).configDir, real);
+    writeFileSync(join(real, 'claude-statusline-features.json'), '{"schema_version":1,"experimental_slash_tui":false}', { mode: 0o600 });
+    writeFileSync(join(real, 'claude-statusline-runtime.json'), '{"schema_version":2,"native_timing":false,"live_metrics":true}', { mode: 0o600 });
+    const display = config(['model']);
+    display.instances.find(item => item.type_id === 'model')!.options.label = 'Symlink root';
+    writeFileSync(join(real, CONFIG_FILENAME), JSON.stringify(display), { mode: 0o600 });
+    assert.match(f.run(['render'], JSON.stringify({ model: { id: 'test-model' } }), env).stdout, /Symlink root/u);
+    assert.equal(JSON.parse(f.run(['runtime'], runtimeRead, env).stdout).result.enabled, true);
+    const slash = JSON.stringify({ hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command',
+        command_name: 'statusline-configure', command_args: '' });
+    assert.match(JSON.parse(f.run(['slash-hook'], slash, env).stdout).reason, /disabled.*install --experimental-slash-tui/u);
+    const event = JSON.stringify({ hook_event_name: 'SessionStart', session_id: 'linked', source: 'startup' });
+    assert.deepEqual(f.run(['hook'], event, env), { status: 0, stdout: '', stderr: '' });
+    assert.ok(existsSync(join(real, 'statusline_runtime', 'active-subagents')));
+    assert.equal(f.run(['config', '--config-dir', alias, 'language', 'set', 'fr']).status, 0);
+    assert.equal(f.language(real), 'fr');
+    assert.equal(f.language(f.fallback), 'en');
+    assert.equal(f.language(f.cwd), 'en');
 });
 
 test('Agent Rows refuses an explicit blank directory without reading its pipe', async t => {

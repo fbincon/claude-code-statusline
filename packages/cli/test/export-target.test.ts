@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { PROFILE_FORMAT, PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
@@ -10,6 +10,9 @@ import { FORMAT } from '@fbincon/statusline-core/config/transfer';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
+import { globalPackageRoot } from '@fbincon/statusline-platform/npm';
+import { MANAGED_MODS, OWNER } from '../src/integration/model.js';
+import { BINDING_FILE } from '../src/integration/ownership.js';
 import { exportBytes } from '../src/config/transfer.js';
 import { main } from '../src/main.js';
 
@@ -122,6 +125,42 @@ test('[protected-export] display, profile and shortcut exports preserve protecte
         }
         assert.deepEqual(snapshot(root), before, context);
     }
+});
+
+test('exports protect installed Mod caches, Claude registries and a separately bound global package', async t => {
+    const { root, config, run } = fixture(t);
+    const prefix = join(root, 'global prefix'), installed = globalPackageRoot(prefix);
+    const entry = join(installed, 'node_modules/@fbincon/statusline-cli/dist/src/entry.js');
+    const binding = join(config, BINDING_FILE);
+    fs.mkdirSync(dirname(binding), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(binding, JSON.stringify({ owner: OWNER, schema_version: 1, backend_version: '3.18.0',
+        launch: { executable: process.execPath, args: [entry] } }), { mode: 0o600 });
+    const paths = [
+        ...MANAGED_MODS.map(spec => join(config, 'plugins/cache', spec.marketplace, spec.name, '1.0.0', 'resource-manifest.json')),
+        join(config, 'plugins/installed_plugins.json'), join(config, 'plugins/known_marketplaces.json'),
+        join(prefix, '.claude-statusline-operation.json'), join(prefix, '.claude-statusline-editor-operation.json'),
+        join(prefix, '.claude-statusline-install.lock'), join(installed, 'package.json'), entry,
+    ];
+    for (const path of paths) {
+        fs.mkdirSync(dirname(path), { recursive: true });
+        fs.writeFileSync(path, 'keep installed bytes', { mode: 0o644 });
+    }
+    const alias = join(root, 'registered cache');
+    fs.symlinkSync(dirname(paths[0]!), alias, 'junction');
+    const before = snapshot(root);
+    for (const action of commands) {
+        for (const path of [...paths, join(alias, 'new.json')]) {
+            const result = await run(action, path, true);
+            assert.equal(result.status, 2, action.name + ' ' + path);
+            if (action.name === 'shortcuts') assert.equal(JSON.parse(result.stdout).error.localization.key, 'errors.transfer.export_protected_target');
+            else assert.match(result.stderr, /live configuration or an owned resource/u);
+            assert.deepEqual(snapshot(root), before);
+        }
+    }
+    const other = join(config, 'plugins/cache', 'other-market', 'other-plugin');
+    fs.mkdirSync(other, { recursive: true });
+    for (const path of [join(other, 'independent.json'), join(prefix, 'independent.json')])
+        assert.equal((await run(commands[0]!, path, false)).status, 0);
 });
 
 test('all three exports create and overwrite independent portable files', async t => {

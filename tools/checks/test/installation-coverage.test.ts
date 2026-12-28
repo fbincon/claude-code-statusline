@@ -14,7 +14,10 @@ import { checkInstallationCases, installationSources, installationWriterErrors }
 const read = sourceReader(process.cwd());
 
 test('installation writers and acceptance cases are classified in the current source', () => {
-    assert.deepEqual(installationWriterErrors(installationSources(process.cwd()), read), []);
+    const sources = installationSources(process.cwd());
+    for (const path of ['sources/observations.ts', 'runtime/live/store.ts', 'management/store.ts'])
+        assert(sources.includes('packages/cli/src/' + path), 'Missing writer audit input ' + path);
+    assert.deepEqual(installationWriterErrors(sources, read), []);
     checkInstallationCases(read);
 });
 
@@ -35,6 +38,33 @@ test('a new installation writer outside a registered boundary requires classific
     ]);
 });
 
+test('new source, runtime and package writers require classification at their call sites', () => {
+    const fixtures = {
+        'sources/unregistered.ts': {
+            source: `import { writeSourceState as publish } from './storage.js';
+                export function save(root: string, path: string) { publish(root, path, {}); }`,
+            writer: 'save (writeSourceState)',
+        },
+        'runtime/unregistered.ts': {
+            source: `export class Cache {
+                constructor(private readonly io: RuntimeIO) {}
+                save(path: string, bytes: Buffer) { this.io.write(path, bytes); }
+            }`,
+            writer: 'Cache.save (storage.write)',
+        },
+        'management/unregistered.ts': {
+            source: `import * as files from '@fbincon/statusline-platform/files';
+                export function save(path: string) { files.atomicWrite(path, '{}'); }`,
+            writer: 'save (atomicWrite)',
+        },
+    };
+    for (const [path, { source, writer }] of Object.entries(fixtures)) {
+        assert.deepEqual(installationWriterErrors(['packages/cli/src/' + path], () => source), [
+            'Unclassified installation writer ' + path + '#' + writer,
+        ]);
+    }
+});
+
 test('a missing or disabled refusal case fails even when the ID is present in the source', () => {
     const fixture = 'packages/cli/test/export-target.test.ts';
     const source = read(fixture);
@@ -44,6 +74,22 @@ test('a missing or disabled refusal case fails even when the ID is present in th
         const changed = source.replace(title, replacement);
         assert.throws(() => checkInstallationCases(path => path === fixture ? changed : read(path)),
             /requires one active installation scenario \[protected-export\]/u);
+    }
+});
+
+test('the review rejects a missing refusal or compatibility scenario in each persistence area', () => {
+    for (const [file, id] of [
+        ['source-job-directory.test.ts', 'source-history-refusal'],
+        ['runtime-file-targets.test.ts', 'runtime-link-refusal'],
+        ['runtime-file-targets.test.ts', 'runtime-size-and-legacy'],
+        ['package-management.test.ts', 'package-runtime-refusal'],
+    ]) {
+        const path = 'packages/cli/test/' + file, source = read(path);
+        const title = new RegExp(`^test\\((['"])\\[${id}\\]`, 'mu');
+        assert.match(source, title);
+        const changed = source.replace(title, 'test($1[unregistered]');
+        assert.throws(() => checkInstallationCases(input => input === path ? changed : read(input)),
+            (error: unknown) => error instanceof Error && error.message.includes('requires one active installation scenario [' + id + ']'));
     }
 });
 

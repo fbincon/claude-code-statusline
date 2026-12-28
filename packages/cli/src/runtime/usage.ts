@@ -15,9 +15,8 @@ import { orderedDataRecord, recordEntries } from '@fbincon/statusline-core/order
 import { UsageIndex } from './usage-index.js';
 import { FRAME_SCAN_BYTES } from '@fbincon/statusline-core/runtime/render-refresh';
 import { dismissReplayWaiter, queueReplay, readReplay, replayPath, type Defer } from './usage-replay.js';
-import { safeTarget } from '../integration/paths.js';
 import { agentRoots, usageInput, usageDisplayPath, usageLedgerPath, UsageDisplayWatch } from './usage-display.js';
-import { readRuntimeArtifact } from './artifact.js';
+import { guardRuntimeArtifact, readRuntimeArtifact } from './artifact.js';
 export const humanizeTokens = usage.usageTokenText;
 export type UsageResult = [
     string,
@@ -82,7 +81,8 @@ export class UsageCollector {
         dropped: boolean;
     } {
         const root = this.context.cacheRoot;
-        const read = (path: string, maxBytes: number) => readRuntimeArtifact(root, path, maxBytes, (file, limit) => this.io.read(file, limit));
+        const read = (path: string, maxBytes: number) =>
+            readRuntimeArtifact(root, path, maxBytes, (file, limit) => this.io.read(file, limit), this.context.configDir);
         let current: Buffer | null, bytes: Buffer | null;
         try {
             current = read(this.path(), FILE_RULES.usage.maxBytes);
@@ -178,7 +178,8 @@ export class UsageCollector {
         if (scan.observed && entry.token_observed) Object.assign(entry.token_observed, scan.observed);
         if (scan.ids) {
             if (!this.index) {
-                this.index = new UsageIndex(join(this.context.cacheRoot, FILE_RULES.usage.path, sha256(session ?? this.activeSession)), this.context.cacheRoot, this.io, entry.usage_index);
+                this.index = new UsageIndex(join(this.context.cacheRoot, FILE_RULES.usage.path, sha256(session ?? this.activeSession)),
+                    this.context.cacheRoot, this.io, entry.usage_index, undefined, this.context.configDir);
                 if (entry.usage_index == null) {
                     // Seed exact retained identities without changing their totals.
                     this.index.merge(entry.ids, { ids: dictionary(), base: { ...usage.BASE }, files: dictionary() });
@@ -269,8 +270,8 @@ export class UsageCollector {
         let entered = false;
         try {
             const target = this.path(), lock = target + '.lock';
-            safeTarget(this.context.cacheRoot, target);
-            safeTarget(this.context.cacheRoot, lock);
+            guardRuntimeArtifact(this.context.cacheRoot, target, { sharedRoot: this.context.configDir });
+            guardRuntimeArtifact(this.context.cacheRoot, lock, { sharedRoot: this.context.configDir });
             return this.io.lock(lock, () => {
                 entered = true;
                 this.remaining = this.options.defer ? FRAME_SCAN_BYTES : null;
@@ -316,8 +317,8 @@ export class UsageCollector {
      * dispatch another worker, or replay a superseded or modified request. */
     replay(digest: string): boolean {
         const target = this.path(), lock = target + '.lock';
-        safeTarget(this.context.cacheRoot, target);
-        safeTarget(this.context.cacheRoot, lock);
+        guardRuntimeArtifact(this.context.cacheRoot, target, { sharedRoot: this.context.configDir });
+        guardRuntimeArtifact(this.context.cacheRoot, lock, { sharedRoot: this.context.configDir });
         return this.io.lock(lock, () => {
             const job = readReplay(this.context, digest);
             if (!job) return false;
@@ -343,21 +344,22 @@ export class UsageCollector {
         try {
             const target = this.path(), bytes = Buffer.from(dumpDataJson(state));
             if (bytes.length > FILE_RULES.usage.maxBytes) return false;
-            safeTarget(this.context.cacheRoot, target);
+            guardRuntimeArtifact(this.context.cacheRoot, target, { sharedRoot: this.context.configDir });
             this.io.write(target, bytes);
         }
         catch { return false; /* This invocation can still display its result. */ }
         for (const old of evicted) {
             try {
                 const snapshot = usageDisplayPath(this.context, old);
-                safeTarget(this.context.cacheRoot, snapshot);
+                guardRuntimeArtifact(this.context.cacheRoot, snapshot, { sharedRoot: this.context.configDir });
                 this.io.remove(snapshot);
             } catch { /* An inaccessible view remains bounded by its freshness window. */ }
         }
         try {
             if (accounting) {
                 this.pruneIndex();
-                UsageIndex.pruneSessions(join(this.context.cacheRoot, FILE_RULES.usage.path), this.context.cacheRoot, Object.keys(state.sessions), this.io);
+                UsageIndex.pruneSessions(join(this.context.cacheRoot, FILE_RULES.usage.path), this.context.cacheRoot,
+                    Object.keys(state.sessions), this.io, this.context.configDir);
             }
         }
         catch { /* Cleanup can be retried independently of the committed result. */ }

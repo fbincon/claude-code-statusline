@@ -50,7 +50,8 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
     const read = (root: string, path: string, maxBytes: number): Loaded => {
         if (!includeLocal || !session) return { value: null, status: initial };
         try {
-            const bytes = readRuntimeArtifact(root, path, maxBytes, files === diagnosticFiles ? undefined : target => files.read(target));
+            const bytes = readRuntimeArtifact(root, path, maxBytes,
+                files === diagnosticFiles ? undefined : target => files.read(target), context.configDir);
             if (bytes === null) return { value: null, status: 'not_observed' };
             const value = readDataJson(decodeUtf8(bytes));
             if (!object(value)) return { value: null, status: 'invalid_field' };
