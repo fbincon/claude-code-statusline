@@ -16,6 +16,7 @@
 | 理解实现 | [架构](architecture.zh-CN.md) · [共享契约](contracts.zh-CN.md) · [渲染与 Unicode](rendering.zh-CN.md) |
 | 选择验证与 CI 证据 | [测试与验收](testing.zh-CN.md) · [影响检查](impact-checks.zh-CN.md) · [CI 维护／晋级](ci-maintenance.zh-CN.md) · [CI 实测耗时](ci-efficiency.zh-CN.md) |
 | 维护宿主接入 | [原生编辑器](native.zh-CN.md) · [容量／恢复](native-capacity.zh-CN.md) · [任务计时](timer.zh-CN.md) · [实时指标](live.zh-CN.md) |
+| 规划安装与运行管理 | [优先级与依赖](roadmap.zh-CN.md#installation-management) · [文件规则、迁移与验收](development-plan.zh-CN.md#installation-management) |
 | 配置与显示 | [首次设置与外观](setup-appearance.zh-CN.md) · [方案、项目与任务](profiles-projects-tasks.zh-CN.md) · [配置体验](configuration-experience.zh-CN.md) |
 | 渲染、预览与诊断 | [自适应行](adaptive-row-scenarios.zh-CN.md) · [外观／预览诊断](appearance-preview-diagnosis.zh-CN.md) · [真实输入诊断](real-input-diagnostics.zh-CN.md) |
 | 扩展来源、任务与工作流 | [扩展](extensions.zh-CN.md#职责与契约) · [来源／命令／包管理](source-command-package-management.zh-CN.md) · [任务与版本审阅](task-version-review.zh-CN.md) · [内置技能工作流](skill-workflows.zh-CN.md) |

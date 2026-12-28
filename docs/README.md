@@ -31,6 +31,7 @@
 | --- | --- |
 | Set up the workspace and contribute | [Development guide](development/README.md) · [Contributing](../CONTRIBUTING.md) |
 | Plan work and verify changes | [Roadmap](development/roadmap.md) · [Development plan](development/development-plan.md#work-index) · [Testing and acceptance](development/testing.md) |
+| Plan installation, migration and recovery changes | [Selected work and dependencies](development/roadmap.md#installation-management) · [Design and acceptance](development/development-plan.md#installation-management) |
 | Prepare and verify a release | [Release process](RELEASING.md#current-typescript-publication) |
 
 ## History and releases

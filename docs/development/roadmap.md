@@ -4,13 +4,15 @@
 
 This roadmap owns product direction, priorities and work-package status. The [development plan](development-plan.md#work-index) explains how to define scope, dependencies, slices and acceptance. The [history index](history/README.md#delivery-records) links implementation and publication evidence.
 
-[Development status](#status) · [Candidates](#candidates) · [Stages and dependencies](#milestones)
+[Development status](#status) · [Installation and runtime management](#installation-management) · [Candidates](#candidates) · [Stages and dependencies](#milestones)
 
 <a id="status"></a>
 
 ## Current development status
 
-M1–M12 and the eighteen selected follow-up packages are delivered. [SHOWCASE-01](showcase.md#delivery) demonstrates those workflows using the published v3.16.0 package. See the [release notes](../releases/README.md) for subsequent versions and fixes.
+The current development plan includes seven [installation and runtime management packages](#installation-management).
+
+M1–M12 and the eighteen previously selected follow-up packages are delivered. [SHOWCASE-01](showcase.md#delivery) demonstrates those workflows using the published v3.16.0 package. See the [release notes](../releases/README.md) for subsequent versions and fixes.
 
 <a id="delivery-history"></a><a id="delivered-work-and-historical-evidence"></a>
 
@@ -18,6 +20,22 @@ The [work packages by version](history/README.md#delivery-by-version) index reco
 
 - <a id="planning-baseline-and-product-direction"></a><a id="baseline"></a><a id="current-baseline-and-product-direction"></a>[Planning baseline and product direction](history/roadmap-milestones.md#baseline)
 - <a id="reference-projects-and-acknowledgements"></a><a id="reference"></a>[Reference projects and acknowledgements](history/roadmap-milestones.md#reference)
+
+<a id="installation-management"></a>
+
+## Installation and runtime management
+
+Begin with the protections in INSTALL-01. Once INSTALL-02 establishes the file rules, preparation for INSTALL-04 and INSTALL-05 can proceed in parallel. For implementation steps and acceptance criteria, see the [installation and runtime management plan](development-plan.md#installation-management).
+
+| Work package | Priority | Status | Dependencies |
+| --- | --- | --- | --- |
+| [INSTALL-01 Protect write targets and stored data](development-plan.md#install-01) | P0 | `NOT_STARTED` | Recheck the documented failure cases on `main` when work starts. |
+| [INSTALL-02 File ownership, permissions, formats and naming](development-plan.md#install-02) | P1 | `NOT_STARTED` | Build on the safeguards from INSTALL-01. |
+| [INSTALL-03 Directory layout, name migration and rollback](development-plan.md#install-03) | P1 | `NOT_STARTED` | Apply the protections from INSTALL-01 and the file rules from INSTALL-02. |
+| [INSTALL-04 Installation identity, plugin state, previews and upgrades](development-plan.md#install-04) | P1 | `NOT_STARTED` | Prepare after INSTALL-02. Include the INSTALL-03 migration in acceptance. |
+| [INSTALL-05 Backup, recovery, capacity and cleanup](development-plan.md#install-05) | P1 | `NOT_STARTED` | Prepare after INSTALL-02. Acceptance covers the INSTALL-03 migration and the package identity and recovery rules from INSTALL-04. |
+| [INSTALL-06 CLI, editor, data source and diagnostic behavior](development-plan.md#install-06) | P2 | `NOT_STARTED` | Build on the results of INSTALL-01 through INSTALL-05. |
+| [INSTALL-07 Automated checks, cross-platform testing and maintenance](development-plan.md#install-07) | Ongoing | `NOT_STARTED` | Add regression tests as each package proceeds. Complete the maintenance coverage with the results of INSTALL-01 through INSTALL-06. |
 
 <a id="candidates"></a>
 

@@ -8,8 +8,120 @@ Use this plan to define work-package scope, dependencies, implementation slices 
 
 ## Work package index
 
+- **Selected work** · [Installation and runtime management](#installation-management) · [Priorities and dependencies](roadmap.md#installation-management)
 - **Current planning** · [Unselected candidates and entry conditions](roadmap.md#candidates) · [Shared design rules](#design-rules) · [Acceptance matrix](#acceptance-matrix) · [Handoff](#handoff)
 - **Delivered work** · [Original designs](history/work-package-designs.md#completed-designs) · [Delivery and verification records](history/README.md#delivery-records)
+
+<a id="installation-management"></a>
+
+## Installation and runtime management
+
+A user who upgrades, moves a configuration or reinstalls the tool should be able to tell **which installation will change, what will survive and how to undo a failed change**. The [roadmap](roadmap.md#installation-management) tracks the seven selected packages, their dependencies, priority and status. The paths and behaviors below are design targets. Use the [CLI reference](../reference/cli.md#configuration-files) for current files.
+
+[Protect writes](#install-01) · [Define file rules](#install-02) · [Migrate once](#install-03) · [Verify installations](#install-04) · [Recover and clean up](#install-05) · [Explain outcomes](#install-06) · [Maintain coverage](#install-07)
+
+The review used source [`e9a7453c`](https://github.com/fbincon/claude-code-statusline/commit/e9a7453c5329430a6ea2f7065c9465c6d7e476a1) and isolated Linux installations. A fresh npm install left the Claude directory untouched. Direct integration on Claude Code 2.1.358 added four product-specific top-level entries. Saving profiles, sources and optional preferences, enabling timing and live collection, and rendering a Git and usage sample brought the sample to eight files and six directories. Shared host locations and user scripts are outside that count. Treat these cases as regression inputs. Recheck the baseline on the implementation branch.
+
+<a id="install-01"></a>
+
+### INSTALL-01 · Protect existing data before moving it
+
+Start with the current layout. Each row can ship independently. Reuse the [configuration transaction](../../packages/cli/src/recovery/files.ts) and test the old reader as well as the new writer.
+
+| Reproduced case | First change and responsible code | Required evidence |
+| --- | --- | --- |
+| An empty `--config-dir` sent a language write to the default home despite a selected environment directory. Shortcuts refused it. | Share target selection across [management](../../packages/cli/src/main.ts), rendering and hooks. Reject empty or whitespace-only explicit paths before writes. Treat a blank environment value as unset. | Use distinct home, environment and working directories. Check omission, empty forms, valid spaces and Unicode. Rejected calls leave all three untouched. Silent consumers use the same effective root. |
+| Display and profile exports could overwrite a test backup copy. Shortcut export refused. | Apply one [destination policy](../../packages/cli/src/config/transfer.ts) to all exports. Protect live settings, owned resources, state and recovery material even with overwrite. | Try a new file, an existing snapshot and aliases of both in an isolated backup tree. Verify refusal, original bytes and mode, and success for a separate export. |
+| Explicit editor or collection flags replaced simulated future preferences after backup. Language and shortcut writes refused. | Distinguish missing, damaged, older readable and newer unsupported formats in core parsers and the [installer](../../packages/cli/src/integration/install.ts). Require separate review for destructive repair. | Default and explicit writes preserve future bytes and unknown fields. A damaged-file repair shows the replacement and backup. Reads never migrate. |
+| With identical context, `Build` and `build` alternated between valid and missing on a case-insensitive Linux directory. | Keep both logical IDs. Derive [observation names](../../packages/cli/src/sources/observations.ts) from the exact ID and context using stable digests. Update lookup, prefix scanning and pruning together. | Alternate refreshes of distinct values on both filesystem types. Both values survive reopen. Read an old entry only after verifying ID, revision and context. Leave ambiguous entries unobserved until an authorized refresh is due or requested. Migration must never run a command or contact a provider. |
+
+<a id="install-02"></a>
+
+### INSTALL-02 · Define file ownership and access
+
+1. **Describe each file once.** Core assigns a stable role, format, lifetime and permitted operations. Platform resolves physical paths and checks ownership, links, permissions and size bounds. CLI uses those rules for reading, writing, export protection, editor watches, diagnosis and recovery. Include overrides for runtime state and cache. List the actual paths separately from Claude session inputs.
+2. **Apply policy by role.** Use lowercase hyphenated names within product directories. Preserve public commands, skill names, locale codes, opaque IDs, package manifests and host conventions. Specify UTF-8, field validation, newline and timestamp rules per format. Keep independent version ranges and existing readers. A read must preserve the original bytes.
+3. **Separate inspection from repair.** Report mode drift across all private preferences. Apply changes only after review. Use private files and directories (`0600` and `0700` on POSIX) and the applicable Windows ACLs. Retain ordinary package permissions and Claude’s control of shared files. Publish temporary files atomically in the target directory.
+
+**Acceptance.** Exercise all three preference files at `0644` in isolation. The baseline repair left Native at `0644` while correcting the other two. Require consistent diagnosis, no changes during inspection, verified modes after repair and byte preservation for unrelated files. Test readable public npm manifests separately. Distinguish a no-write read, a read taking a lock and a temporary write probe.
+
+<a id="install-03"></a>
+
+### INSTALL-03 · Move paths and names in one migration
+
+Let `C` be the selected Claude configuration directory. The proposed product root is `C/claude-statusline/`. Reserve it only after checking ownership. Aim for one product-owned top-level entry on a fresh default installation. Allow legacy paths during transition. Leave user-created `C/statusline/` and unrelated files untouched. Keep npm’s installed tree and prefix locks, Claude’s `settings.json`, `skills/`, plugin registry and cache in place. Do not point current installations at the proposed paths by hand.
+
+| Current location under `C` | Proposed path under the product root | What must survive |
+| --- | --- | --- |
+| `claude-statusline.json`, `claude-statusline-profiles.json` | `config/display.json`, `config/profiles.json` | Display, instance IDs, profiles and project bindings |
+| `claude-statusline-sources.json` | `config/sources.json` | Definitions, bindings and existing permission decisions without granting new access |
+| `claude-statusline-features.json`, `claude-statusline-native.json` | `config/external-editor.json`, `config/native-editor.json` | Explicit editor opt-outs, including suspended ones |
+| `claude-statusline-runtime.json` | `config/collection.json` | Timing and live metric choices |
+| `statusline-ui.json`, `statusline-shortcuts.json` | `config/ui-language.json`, `config/shortcuts.json` | UI language and per-editor bindings |
+| `statusline-native/`, `statusline-runtime/`, `statusline-agent-rows/` | `marketplaces/` with the same three names | Marketplace and plugin IDs, backend binding and disabled state |
+| `statusline_runtime/installation.json`, `agent-row-*.json` in the same directory | `state/integration/binding.json` and adjacent agent row files | Backend binding, route and session evidence |
+| Session, live and source records in `statusline_runtime/` | `state/sessions/`, `state/live-observations/`, `state/sources/` | Turns, agent durations, observations and jobs |
+| `statusline_usage_v2/`, `git_cache/` | `state/usage/` with `state.json` renamed to `ledger.json`, `cache/git/` | Keep the ledger and deduplication pages together. Rebuild derived views and Git samples. |
+| `statusline_runtime/slash_tui/` and locks | `run/external-editor/` and `run/locks/` | Active handoffs and the same lock identity throughout transition |
+| `backups/statusline/`, `statusline_runtime/transactions/` and `statusline_runtime/package-management/` | `recovery/backups/`, `recovery/transactions/` and `recovery/packages/` for new records | Historical paths, backup metadata, recovery runners and references remain readable in place |
+
+Preserve [runtime overrides](../../packages/cli/src/runtime/context.ts). If `CLAUDE_STATUSLINE_RUNTIME_DIR` points outside `C`, inventory that location separately and leave it in place by default. For an approved cross-volume move, stage, verify and publish each file on the destination volume. Retain the source until recovery is possible. Keep package installation records, executions and transactions in separate subdirectories of `recovery/packages/`.
+
+**Why the order matters.** The hyphenated `statusline-runtime/` holds a plugin source. The underscored `statusline_runtime/` holds state. Blind punctuation replacement collides. When a fixture contained only the proposed names, the current reader found neither the profile nor the source. Setup showed both previously disabled editors as enabled.
+
+1. **Read and preview first.** Inventory both layouts without creating them. Map each logical role to its owner, revision, destination and disposition. Use old paths for existing installations until explicit migration. Block differing copies, unowned destinations, internal links and unresolved transactions. Show conflicts without choosing by modification time.
+2. **Coordinate writers.** Identify old CLI bindings and sessions sharing this root. Pause writes and drain handoffs and pending replay. Stop if exclusive access or executor exit cannot be confirmed. Recheck the reviewed revisions under the existing locks. Snapshot bytes, modes and absence, then journal each publication. Record the active layout durably only after verifying the complete set. Keep one lock identity per resource.
+3. **Rebind and recover.** Use official host operations to register each moved source and verify the installed cache, identity and preferences. Keep old journal readers and [uninstall evidence](../../packages/cli/src/integration/ownership.ts). On interruption resume or restore the verified snapshot. Before downgrade, restore readable old paths from current values under review or block the downgrade. A separately launched old binary can still recreate old files. If they diverge, keep the selected layout for reads, stop affected writes and require reconciliation.
+
+**Acceptance.** Cover fresh and legacy installs, identical and conflicting copies, interrupted publication and registration, repeated migration, an old writer restarting after cutover, an external runtime root and downgrade. Compare settings, permissions, disabled choices, source grants and totals after replaying the same transcript. Nested source registration worked on Linux with Claude Code 2.1.332 and 2.1.358. Full migration still needs end-to-end host and platform evidence.
+
+<a id="install-04"></a>
+
+### INSTALL-04 · Verify the installation and preview its effects
+
+1. **Resolve the installation.** Have the CLI and editors compare the explicit prefix, npm default, running entry, PATH and Claude binding using [package inspection](../../packages/cli/src/management/inspection.ts). Show conflicts before replacement. A temporary npx entry may hand off to a verified persistent installation. Keep the separate recovery runner usable outside the package being replaced.
+2. **Compare builds.** Match the Node and CLI paths, version, inventory digest and recorded origin. Distinguish a verified match, an unverified target and a conflicting record in both inspection and [update review](../../packages/cli/src/management/service.ts). Require an explicit decision before adopting or replacing a different build with the same version.
+3. **Preview and recheck.** Show affected fields, skill files, backup scope, plugin operations and restart needs. List actual [planned file changes](../../packages/cli/src/integration/install.ts) even when `settings.json` stays unchanged. Mark host work that a dry run cannot verify. If two Claude roots share a prefix, explain which other known integration needs a refresh. Change only the selected root’s host settings. Include source refresh policy in the reviewed inputs. Under lock, reject changed targets or revisions. Report each completed stage if registration fails after file publication.
+4. **Preserve intent.** Track product preferences, host disablement, compatibility suspension, registration, loading and observed use separately for all three plugins. Compare the current bundle with the source and cache. Keep a deliberate disablement across reinstall until explicitly changed. Show both timing and metrics when a legacy option changes both.
+
+**Acceptance.** Test a working non-default prefix with an empty npm default. Simulate an equal version with a different recorded digest and verify that all entry points expose the conflict. Repair only a changed owned skill, check the preview against actual bytes and verify its backup. Bind two roots to one prefix and compare both before and after an upgrade. Disable all three plugins through Claude, rerun `install`, disconnect, reinstall and inspect a restarted session. In the Linux sample `install` preserved all three opt-outs, but reinstall after removal re-enabled Native and Runtime when product preferences remained on.
+
+<a id="install-05"></a>
+
+### INSTALL-05 · Make recovery and cleanup predictable
+
+Start from [package history protection](../../packages/cli/src/management/history.ts). A user freeing disk space needs the size, owner, age, references and reason for keeping each item. Show the expected reclaimable space separately from the total. Count recovery runners and retained archives even when they sit under a runtime directory.
+
+| Operation | Scope of the proposed review | Acceptance under interruption or conflict |
+| --- | --- | --- |
+| Resume an operation | Identify the pending file, plugin or package journal and the correct recovery entry. | Stop for unknown executor liveness or an unreadable reference. Resume the verified operation without repeating a completed replacement. |
+| Restore settings | Preview selected ordinary backups, including `.before` and `.absent`, separately from package snapshots of displays and profiles. | Check original targets and current revisions. Preserve unrelated Claude edits, recheck bindings and never silently reinstate command or network grants. |
+| Free space | Separate rebuildable caches from retained backups. Recheck ownership and references under the relevant locks immediately before deletion. | Protect active work, current and previous rollback material, required uninstall evidence and unknown files. Reconcile failed executions and check references before retiring them. Verify actual removals and repeat with no further changes. |
+| Disconnect or reinstall | Separate integration removal, npm removal, retained data and an optional reviewed restoration of the previous status line. | After a forced takeover, verify the original backup and restore only the reviewed `statusLine` field. A later third-party edit must block that restoration. Leave other settings and user files intact. |
+
+Keep the [existing recovery procedures](../PACKAGE_MANAGEMENT.md) available during rollout. A clean transaction queue can coexist with many ordinary backups. Confirm that a cancelled review leaves the files and their permissions unchanged.
+
+<a id="install-06"></a>
+
+### INSTALL-06 · Explain the active target and result
+
+1. **Show what changes.** Have CLI services resolve the target and expose it through the shared editor protocol. Use the same target summary in setup, the CLI, the question wizard and both editors. Include the user default, resolved profile and project root, shared host fields and when edits take effect. Carry the reviewed revision through multi-step saves. On conflict, keep the draft. Preserve separate UI-language, display and Claude preference commits.
+2. **Label the evidence.** Identify sample versus captured input, draft versus saved settings, terminal width and padding. In [source status](../../packages/cli/src/sources/automatic-state.ts), check the project scope before reporting a missing session. Explain when automatic refresh alone needs the Runtime plugin. Separate permission, attempted execution, completion, usable value, origin and freshness.
+3. **Make diagnostics useful to scripts.** Share stable reason codes, severity, target, evidence and next action across [installation checks](../../packages/cli/src/integration/doctor.ts) and input diagnostics. Cover the effective runtime and cache roots as well as the installation directory. Document the effects of probes. Keep existing exit codes, localized text, machine-only protocol output and silent render and hook failures. Redact paths and private values for sharing.
+
+**Acceptance.** Bind a project to a profile, edit the user default and show why rendering still follows the profile. Change a revision between review and save. Compare a missing JSON value with a real zero, and an out-of-scope source with one waiting for a session. Override the runtime root with a regular file and expect a precise diagnostic even when the default root is writable. Test machine-readable failures, localized guidance and terminal-specific key handling.
+
+<a id="install-07"></a>
+
+### INSTALL-07 · Keep the guarantees under test
+
+Add the smallest failing fixture with each affected slice. Once the earlier packages supply their cases, consolidate them in the existing tooling and [acceptance matrix](#acceptance-matrix).
+
+- **Core and platform tests** exercise target selection, identity, file roles and invalid inputs. Check bytes, modes, locks and recovery under concurrent edits, failed writes and interruption. Include case-sensitive and case-insensitive storage, Unicode, spaces and shell metacharacters.
+- **Installed and host tests** follow a fresh installation through upgrade, migration, cancellation, restart, downgrade and uninstall. Exercise the supported Node and OS combinations, both editors and applicable Claude hosts. Record actual observations separately from simulations, PTYs and physical checks.
+- **Maintenance checks** flag an unclassified new file or writer, missing migration or refusal coverage, and disagreement between the two language guides. Verify that a deliberate omission fails the relevant check. Keep product documentation and release evidence tied to the implementation that ships.
+
+**Completion evidence.** For each changed flow record the source and artifact identities, platform, checks, actual results and remaining limitations. Reuse the [testing guide](testing.md#known-validation-gaps) for outstanding gaps. Documentation validation establishes the plan’s consistency only. Close a package only after verifying its product behavior.
 
 <a id="design-rules"></a>
 

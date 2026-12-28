@@ -31,6 +31,7 @@
 | --- | --- |
 | 准备工作区并参与贡献 | [开发指南](development/README.zh-CN.md) · [贡献指南](../CONTRIBUTING.zh-CN.md) |
 | 规划工作并验证变更 | [路线图](development/roadmap.zh-CN.md) · [开发计划](development/development-plan.zh-CN.md#work-index) · [测试与验收](development/testing.zh-CN.md) |
+| 规划安装、迁移和恢复变更 | [已选工作与依赖](development/roadmap.zh-CN.md#installation-management) · [设计与验收](development/development-plan.zh-CN.md#installation-management) |
 | 准备和核验发布 | [发布流程](RELEASING.zh-CN.md#current-typescript-publication) |
 
 ## 历史与发布
