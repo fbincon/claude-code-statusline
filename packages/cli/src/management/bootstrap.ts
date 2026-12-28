@@ -7,9 +7,14 @@ import { productIdentity, productRoot } from '@fbincon/statusline-platform/npm';
 import { copyPackage } from '@fbincon/statusline-platform/package-copy';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { VERSION } from '@fbincon/statusline-core/release';
+import { nonBlankPath } from '@fbincon/statusline-core/integration/binding';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { managementOptions } from './arguments.js';
+import { configDirectoryArgument } from '../config/arguments.js';
 import { expandUser, resolvedPath } from '@fbincon/statusline-platform/commands';
+
+const directoryOverrides = ['CLAUDE_CONFIG_DIR', 'CLAUDE_STATUSLINE_RUNTIME_DIR', 'CLAUDE_STATUSLINE_SESSIONS_DIR'] as const;
+
 /** Resolve user paths before moving the executor's working directory. */
 export function managementPaths(argv: readonly string[], environment: NodeJS.ProcessEnv, cwd = process.cwd()): {
     args: string[];
@@ -17,8 +22,16 @@ export function managementPaths(argv: readonly string[], environment: NodeJS.Pro
 } {
     const args = [...argv], absolute = (value: string) => resolvedPath(resolve(cwd, expandUser(value)));
     for (let i = 0; i < args.length; i++) {
+        if (args[i] === '--') break;
+        const directory = configDirectoryArgument(args, i);
+        if (directory) {
+            const target = absolute(directory.value);
+            if (directory.count === 1) args[i] = '--config-dir=' + target;
+            else args[++i] = target;
+            continue;
+        }
         const name = args[i]!.split('=')[0]!;
-        if (!['--prefix', '--config-dir'].includes(name))
+        if (name !== '--prefix')
             continue;
         if (args[i]!.includes('='))
             args[i] = name + '=' + absolute(args[i]!.slice(name.length + 1));
@@ -27,10 +40,12 @@ export function managementPaths(argv: readonly string[], environment: NodeJS.Pro
             i++;
         }
     }
-    const selected = environment.CLAUDE_CONFIG_DIR;
-    const result = Object.fromEntries(Object.entries(environment).filter(([key]) => key.toUpperCase() !== 'CLAUDE_CONFIG_DIR'));
-    if (selected?.trim())
-        result.CLAUDE_CONFIG_DIR = absolute(selected);
+    const result = Object.fromEntries(Object.entries(environment).filter(([key]) => !directoryOverrides.some(name => key.toUpperCase() === name)));
+    for (const name of directoryOverrides) {
+        const value = nonBlankPath(environment[name]);
+        if (value !== undefined)
+            result[name] = name === 'CLAUDE_CONFIG_DIR' ? absolute(value) : resolve(cwd, value);
+    }
     return { args, environment: result };
 }
 /** Do not load the original package's native adapter before replacing it on Windows. */

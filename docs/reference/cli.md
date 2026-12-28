@@ -11,10 +11,12 @@ With no subcommand, an interactive invocation opens the reviewed [persistent-ins
 - [CLI overview](#cli-overview)
 - [Languages](#languages)
 - [Installation and diagnostics](#installation-and-diagnostics)
+  - [Repair a preference file](#repair-preferences)
 - [Configuration command reference](#configuration-command-reference)
 - [Editor shortcut commands](#shortcut-commands)
 - [Profiles and projects](#profiles-and-projects)
 - [Import, export and reuse](#import-export-and-reuse)
+  - [Protected export destinations](#export-destinations)
 - [Source management](#source-management)
 - [Diagnosis and task inspection](#diagnosis-and-task-inspection)
 - [Appearance and display options](#appearance-and-display-options)
@@ -46,7 +48,7 @@ In Windows PowerShell use `claude-statusline.cmd`; command arguments and output 
 | Commands | Reference | Purpose |
 | --- | --- | --- |
 | `setup / install / uninstall / configure` | [Installation and diagnostics](#installation-and-diagnostics) | Installation, integration and editor entry |
-| `update / rollback / recover` | [Package management and recovery](#package-management-and-recovery) | Package review, replacement and three recovery forms |
+| `update / rollback / recover` | [Package management and recovery](#package-management-and-recovery) | Package review, replacement and recovery |
 | `config show / list-items / set-items / enable / disable / order / subagents / set / apply / preset / reset` | [Configuration command reference](#configuration-command-reference) | User-default display and host settings |
 | `config instance / group / layout / alignment / item` | [Configuration command reference](#configuration-command-reference) | Instances, composition and scoped options |
 | `config shortcuts` | [Editor shortcut commands](#shortcut-commands) | Inspect, customize and transfer keyboard bindings |
@@ -60,8 +62,11 @@ Internal `render`, `render-subagents`, `hook`, `slash-hook`, `ui` and `runtime` 
 
 ### Directory selection and help
 
-An explicit `--config-dir PATH` selects storage before `CLAUDE_CONFIG_DIR`, then `~/.claude`. Its placement depends on the command:
+An explicit `--config-dir PATH` takes precedence over `CLAUDE_CONFIG_DIR`. With no explicit option, an unset or all-whitespace environment value selects `~/.claude`. An empty or all-whitespace explicit path is an argument error in both `--config-dir PATH` and `--config-dir=PATH` forms. Quote paths containing spaces and preserve any spaces that are part of the actual name.
 
+The selected configuration root may be a symbolic link or Windows junction to an existing directory. Management commands, rendering and hooks use the same resolved root. Link checks still apply within product storage. For `CLAUDE_STATUSLINE_RUNTIME_DIR`, choose a regular directory you own.
+
+Place the option according to the command.
 | Command family | Position of `--config-dir PATH` |
 | --- | --- |
 | `config`, `source` | Immediately after the command, before its action |
@@ -128,7 +133,7 @@ After installing the npm package, use `setup` to preview a display and review Cl
 | `install --subagent-renderer auto\|mod\|legacy` | Save the renderer preference for this installation. `auto` selects the AgentRow Mod where available or the verified command callback. `mod` and `legacy` require the requested integration. |
 | `install --force` | Permit replacement of a conflicting main command or same-name skill. With legacy row integration it also permits replacing a third-party subagent command. Plugin identity conflicts require resolving ownership. |
 | `uninstall [--dry-run]` | Remove or preview removal of owned integration; retain display settings, preferences, state, and backups |
-| `doctor` | Diagnose installation without rewriting settings or opening an editor |
+| `doctor` | Check installation, preference permissions and the effective state directories. Report any temporary writability probes. |
 | `configure` | Open the Node terminal editor in the current terminal; requires valid settings, installation ownership, TTY input/output, and at least 64×18 |
 
 All commands accept `--config-dir PATH` after the command name. The four independent `install` preference pairs are:
@@ -139,6 +144,8 @@ All commands accept `--config-dir PATH` after the command name. The four indepen
 - `--live-metrics` / `--no-live-metrics`: advanced live collection, 2.1.289+.
 
 Each pair is mutually exclusive. Explicit flags override saved values, which override defaults. Editors default on; native timing and advanced live metrics default off. `--no-live-metrics` retains the legacy choice to disable both timing and advanced collection; an explicit timing flag in the same command controls timing separately. Incompatible or unknown hosts suspend requested integration without discarding its preference. Host-disabled plugins remain disabled. Restart Claude Code after changing integration. See [installation](../USER_GUIDE.md#installation-and-integration), [backups](../USER_GUIDE.md#backups-and-rollback), and [uninstalling](../USER_GUIDE.md#uninstalling).
+
+Installation checks the saved external editor, native editor and collection preferences before applying flags or changing integration. Damaged content or a permission mismatch needs a separate review. A future schema must be read by a compatible version before it can be changed. This applies to `install` with `--dry-run`, explicit switches or `--force`. See [preference repair](#repair-preferences).
 
 ### First-use setup and complete schemes
 
@@ -177,6 +184,8 @@ claude-statusline recover --package [--version EXACT] [--prefix PATH] [--config-
   [--dry-run] [--yes] [--json]
 claude-statusline recover --restore-config BACKUP_ID [--prefix PATH] [--config-dir PATH]
   [--dry-run] [--yes] [--json]
+claude-statusline recover --repair-preference KIND [--config-dir PATH] --dry-run
+claude-statusline recover --repair-preference KIND [--config-dir PATH] --expected-revision REV --yes
 ```
 
 | Form | Purpose and restrictions |
@@ -186,6 +195,7 @@ claude-statusline recover --restore-config BACKUP_ID [--prefix PATH] [--config-d
 | `recover` | Recovers unfinished file/plugin transactions; takes no package/version/JSON options. Preview before applying. |
 | `recover --package` | Reviews and resumes a retained package transaction, checking actual installed bytes and executor liveness. |
 | `recover --restore-config` | Restores a selected package backup's display/Profile configuration separately; `BACKUP_ID` is the actual `pkg-` plus UUID identifier. Rejects `--version`; source execution permissions stay current. |
+| `recover --repair-preference` | Previews and applies a single preference repair. Applying requires the reviewed revision and `--yes`. See [preference repair](#repair-preferences). |
 
 Package `--json` requires `--check` or `--dry-run`. Noninteractive package replacement requires exact `--version`, explicit `--prefix` and `--yes`; configuration restore instead requires `--prefix` and `--yes`, with its backup ID. Interactive writes present a review and require confirmation unless `--yes` is supplied. `--prefix` selects the persistent npm installation, independently of `--config-dir`.
 
@@ -195,6 +205,35 @@ claude-statusline recover --dry-run
 ```
 
 This ordinary recovery preview reports retained transactions, or that none exist, without applying recovery. Package checks may use registry/network access and normal npm caches; dry-run does not change the target installation/configuration. [Full review and recovery workflows](../PACKAGE_MANAGEMENT.md).
+
+<a id="repair-preferences"></a>
+
+### Repair a preference file
+
+Use the `KIND` that matches the path in the diagnostic.
+
+| `KIND` | File under the selected configuration directory | Repair available |
+| --- | --- | --- |
+| `external-editor` | `claude-statusline-features.json` | Damaged content or incorrect permissions |
+| `native-editor` | `claude-statusline-native.json` | Damaged content or incorrect permissions |
+| `collection` | `claude-statusline-runtime.json` | Damaged content or incorrect permissions |
+| `ui-language` | `statusline-ui.json` | Incorrect permissions on a supported preference |
+| `shortcuts` | `statusline-shortcuts.json` | Incorrect permissions on a supported preference |
+
+This example previews repair of the native editor preference. If you use a custom configuration directory, add `--config-dir PATH`.
+
+<!-- docs-example: cli-repair-preference -->
+```text
+claude-statusline recover --repair-preference native-editor --dry-run
+```
+
+Review the target, proposed replacement or permission change and backup location. Repairing damaged content sets every option in the selected file to off. Permission-only repair sets the mode to `0600` on Linux and macOS while preserving the original bytes. Windows uses inherited ACLs.
+
+Use `config language set LANGUAGE` or `config language reset` for damaged UI language content. To repair damaged shortcut content, use `config shortcuts reset` for the full map or review an import before applying `config shortcuts import PATH --overwrite`.
+
+If you accept the preview, run the command it prints with `--expected-revision REV --yes`. The write rechecks the target, content and permissions before backing up and replacing the file. Run the preview again if these change. A newer schema, an unsafe file or an unfinished file transaction prevents repair. Use a compatible version for newer schemas and ordinary `recover --dry-run` to review unfinished transactions.
+
+The repair applies to the selected preference file. To apply repaired editor or collector choices to Claude, run `install` for the same configuration directory. See [installation troubleshooting](../USER_GUIDE.md#repair-installation-preferences).
 
 <a id="配置命令详解"></a>
 
@@ -583,7 +622,7 @@ claude-statusline config --config-dir "/path/to/shortcut config" shortcuts show 
 
 ### Export and import after review
 
-Use a separate UTF-8 JSON file. Import and `check PATH` accept shortcut files up to 16 KiB in supported schemas. They reject invalid maps, duplicate members and conflicting keys and validate the file without compatibility cleanup. Transfer commands protect the live shortcut file and files in the `backups` folder of the selected configuration directory. Choose a separate path even when exporting for use in another configuration directory.
+Use a separate UTF-8 JSON file. Import and `check PATH` accept shortcut files up to 16 KiB in supported schemas. They reject invalid maps, duplicate members and conflicting keys and validate the file without compatibility cleanup. Import protects the live shortcut file and the `backups` folder of the selected configuration directory. Shortcut export uses the [shared destination checks](#export-destinations), even when exporting for use in another configuration directory.
 
 Export from the previous example and import into a second test directory that already has a different shortcut map. Choose a fresh export filename. Before running the final line, replace `TARGET_REV` with the preview's `expected_revision` and `SOURCE_REV` with its `source_revision`. For an absent target file, use `absent`. The source revision is the SHA-256 of the import file's bytes. `check PATH --json` also returns it. The human-readable check and import preview show the value to pass with `--source-revision`. A changed target or source revision requires a new review.
 
@@ -654,9 +693,17 @@ claude-statusline config import ./statusline.json
 
 The portable envelope contains exactly `format: "claude-code-statusline"`, `version: 1`, and `draft` with `display`/`host`. It excludes installation, paths, revisions, runtime state, editor/live preferences and Claude appearance/behavior preferences. Imports also accept display-only files within the current display read range, preserving current host settings in that case. Actual import requires installation ownership and atomically saves the validated draft.
 
-Files are UTF-8 (a BOM is accepted on import), limited to 1 MiB, and reject duplicate keys, non-finite numbers, invalid fields/types, and unsupported versions. Relative paths use the current working directory; `~` expands. Export validates and writes configuration without changing settings. Existing destinations are refused unless `--overwrite` is set; live configuration and owned plugin/runtime resources remain protected even with that flag. In editors, import replaces only the unsaved draft and export includes current unsaved edits.
+Files are UTF-8 (a BOM is accepted on import), limited to 1 MiB, and reject duplicate keys, non-finite numbers, invalid fields or types, and unsupported versions. Relative paths use the current working directory. `~` expands. In editors, import replaces only the unsaved draft and export includes current unsaved edits.
 
-Exporting to a protected configuration path is rejected with a configuration error and exit code 2, leaving the protected file unchanged. Choose a separate export destination; scripts should treat any nonzero result as failure.
+<a id="export-destinations"></a>
+
+### Protected export destinations
+
+Display, Profile and shortcut exports use the same checks. Choose a separate file in an existing directory. For example, `claude-statusline config export ./statusline.json` writes a portable file in the current directory.
+
+The checks protect the selected configuration, owned skills and plugin resources, runtime state, caches, locks, backups and recovery records. They cover redirected runtime and cache locations and path aliases that refer to protected files or directories. This protection applies to new destinations inside these directories and to existing files. `--overwrite` permits replacing an eligible export destination. A refused export exits 2 and preserves the protected file.
+
+Protected destinations include Claude’s plugin and marketplace registries and the installed caches for this product’s plugins. Exports also protect the package files and npm launchers of the running command and the bound installation, including local offline installs. Global installation locks and operation markers stay reserved. Other plugins may share the parent cache directory without making the entire directory a reserved destination.
 
 ### Selective display reuse
 
@@ -754,7 +801,9 @@ claude-statusline diagnose --input FILE|- [--scope main|subagent] [--width N]
   [--observed-at ISO_TIME] [--input-only] [--json] [--config-dir PATH]
 ```
 
-`doctor` checks installation and local policy, reports text rows and exits 1 if any row is ERROR. It does not repair settings. `diagnose` requires supplied statusline JSON (a file or `-` for stdin); scope defaults to `main`, width to 120 with range 2–10000. `--observed-at` must be a known input capture time including a timezone, never a file mtime. UTF-8/BOM is accepted; input must be one object, at most 32 MiB, without duplicate keys or non-finite constants.
+`doctor` checks installation and local policy, reports text rows and exits 1 if any row is ERROR. It reports private preference issues and checks the effective runtime and cache directories. Where it tests writability, it creates and removes a private temporary file. Configuration repairs require a [separate review](#repair-preferences).
+
+`diagnose` requires supplied statusline JSON (a file or `-` for stdin). Scope defaults to `main`, width to 120 with range 2–10000. `--observed-at` must be a known input capture time including a timezone, never a file mtime. UTF-8/BOM is accepted. Input must be one object, at most 32 MiB, without duplicate keys or non-finite constants.
 
 Diagnosis uses the saved display resolved for the input project and matching existing local observations; `--input-only` excludes local observation stores and the local hostname but still reads configuration/installation/collector choices. No collection, source execution, network, repair or cache publication is started. `--json` returns structured evidence/reason codes, or an `error` object on failure. Exit 0 means a report was generated, including unavailable/stale evidence; malformed input, arguments and read failures exit 2.
 
@@ -1318,7 +1367,7 @@ Both independent files use the same preferences schema:
 
 These booleans independently control external and in-session editors. Missing files default on in the current package. Explicit flags record true/false; unsupported hosts suspend without rewriting preferences. Reinstall and uninstall preserve them; external disablement records false instead of deleting the file.
 
-Fields, types, duplicate keys and schema are strictly validated; install/doctor report invalid preferences rather than guessing. Explicit flags back up and repair the corresponding preference. Linux/macOS use 0600 permissions; Windows uses inherited ACLs.
+The reader validates schema, fields, types and duplicate keys. `install` and `doctor` report an invalid file. To replace damaged content or correct permissions, use [preference repair](#repair-preferences). Private preference files use `0600` on Linux and macOS and inherited ACLs on Windows.
 
 ### Live-collection preference
 
@@ -1329,6 +1378,8 @@ Fields, types, duplicate keys and schema are strictly validated; install/doctor 
 ```
 
 A missing file defaults to both native timing and advanced metrics off. `install --native-timing` / `install --no-native-timing` controls timing independently; `--live-metrics` enables complete collection and `--no-live-metrics` retains the legacy all-off choice. An explicit timing flag overrides the timing part. Reinstall preserves saved preferences; unsupported hosts retain them but suspend collection. [Enabling collection and display](../USER_GUIDE.md#opt-in-live-state).
+
+The older single-switch format remains readable. Its `live_metrics` value sets both options in memory. Reading leaves the file unchanged. An explicit installation can save it in the current format after backing it up.
 
 <a id="claude-code-宿主配置"></a>
 
@@ -1411,7 +1462,7 @@ Canonical types and validation live in the linked source files. Envelope, operat
 
 ## Custom configuration directory and environment variables
 
-The tool respects Claude Code's `CLAUDE_CONFIG_DIR`:
+Set Claude Code's `CLAUDE_CONFIG_DIR` to select a non-default configuration directory.
 
 ```bash
 CLAUDE_CONFIG_DIR=/path/to/claude-config claude-statusline install
@@ -1428,7 +1479,7 @@ claude-statusline.cmd configure
 claude-statusline.cmd config show
 ```
 
-Management commands also accept explicit `--config-dir PATH`, which takes precedence over the environment variable.
+Management commands also accept explicit `--config-dir PATH`. They use the same directory selection rules as the rendering and hook entry points. See [directory selection and help](#directory-selection-and-help).
 
 The following runtime-location overrides are also supported:
 
@@ -1436,7 +1487,7 @@ The following runtime-location overrides are also supported:
 - `CLAUDE_STATUSLINE_SESSIONS_DIR`: overrides the Claude Code session registry directory.
 - Set `CLAUDE_STATUSLINE_RENDER_WORKER=0` to turn off [Windows renderer reuse](../development/rendering.md#windows-main-refresh) for a process and its children. The refresh interval and the separate Git and transcript workers are unchanged.
 
-These last two variables are usually unnecessary. Changing them may temporarily hide existing session state, without changing display configuration itself.
+Empty or all-whitespace location overrides are treated as unset. Changing the runtime or session locations can temporarily hide existing session state. Keep installation, configuration and Claude Code launches pointed at the same locations.
 
 <a id="退出码"></a>
 

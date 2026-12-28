@@ -1,3 +1,4 @@
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import * as fs from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -48,9 +49,11 @@ function strict(raw: Buffer): unknown {
     return value(decode(decodeUtf8(raw)));
 }
 export function resultPath(configDir: string, raw: string): string {
-    if (!isAbsolute(raw) || raw !== resolve(raw) || raw.includes('\0') || basename(raw) !== 'result.json' || dirname(dirname(raw)) !== join(configDir, 'statusline_runtime/slash_tui') || !/^invocation-[A-Za-z0-9_.-]+$/u.test(basename(dirname(raw))))
+    const bridge = join(configDir, FILE_RULES['editor-bridge'].path), invocation = dirname(raw);
+    if (!isAbsolute(raw) || raw !== resolve(raw) || raw.includes('\0') || basename(raw) !== 'result.json' ||
+        dirname(invocation) !== bridge || !/^invocation-[A-Za-z0-9_.-]+$/u.test(basename(invocation)))
         throw new Error('Invalid slash TUI result path');
-    for (const path of [configDir, join(configDir, 'statusline_runtime'), dirname(dirname(raw)), dirname(raw)]) {
+    for (const path of [configDir, dirname(bridge), bridge, invocation]) {
         if (isLinkOrReparse(path) || !fs.lstatSync(path).isDirectory())
             throw new Error('Invalid slash TUI result directory');
     }
@@ -114,7 +117,7 @@ export function deadline(env: NodeJS.ProcessEnv, now = performance.now()): numbe
     return now + seconds * 1000;
 }
 export function prepare(configDir: string, backend: LaunchSpec, cwd: string, now = Date.now()) {
-    const base = join(configDir, 'statusline_runtime/slash_tui');
+    const base = join(configDir, FILE_RULES['editor-bridge'].path);
     for (const path of [configDir, dirname(base), base])
         if (isLinkOrReparse(path))
             throw new Error('Runtime path is a symbolic link or reparse point');

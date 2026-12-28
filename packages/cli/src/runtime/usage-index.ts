@@ -1,11 +1,12 @@
 import { join } from 'node:path';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { BASE, MAX_IDS, usageInt, type Counters, type UsageEntry } from '@fbincon/statusline-core/runtime/usage';
 import { dictionary, int, object } from '@fbincon/statusline-core/runtime/values';
 import { recordEntries } from '@fbincon/statusline-core/ordered-record';
 import { sha256 } from '@fbincon/statusline-platform/hash';
-import { safeTarget } from '../integration/paths.js';
 import { readDataJson, dumpDataJson } from './json-data.js';
+import { guardRuntimeArtifact, readRuntimeArtifact } from './artifact.js';
 import type { RuntimeIO } from './io.js';
 
 const FIELDS = ['i', 'o', 'cc', 'cr'] as const;
@@ -16,10 +17,11 @@ type Page = Record<string, Counters>;
  * point for pages, totals AND cursors; an interrupted writer leaves only
  * unreachable files. No probabilistic membership filter can drop real usage. */
 export class UsageIndex {
-    static pruneSessions(root: string, boundary: string, sessions: readonly string[], io: RuntimeIO): void {
+    static pruneSessions(root: string, boundary: string, sessions: readonly string[], io: RuntimeIO, sharedRoot?: string): void {
         const keep = new Set(sessions.map(sha256));
+        guardRuntimeArtifact(boundary, root, { sharedRoot, directory: true });
         for (const entry of io.entries(root)) if (entry.directory && !entry.link && digest(entry.name) && !keep.has(entry.name)) {
-            safeTarget(boundary, entry.path);
+            guardRuntimeArtifact(boundary, entry.path, { sharedRoot, directory: true });
             removeTree(entry.path);
         }
     }
@@ -29,7 +31,7 @@ export class UsageIndex {
     private staged = new Map<string, Buffer>();
     private stagedBytes = 0;
     constructor(readonly directory: string, readonly boundary: string, readonly io: RuntimeIO, reference: unknown,
-        private readonly maxStagedBytes = 32 * 1024 * 1024) {
+        private readonly maxStagedBytes = 32 * 1024 * 1024, private readonly sharedRoot?: string) {
         if (!Number.isSafeInteger(maxStagedBytes) || maxStagedBytes < 0) throw new Error('Invalid usage index staging bound');
         this.reference = digest(reference) ? reference : null;
         if (reference != null && !this.reference) throw new Error('Invalid usage index reference');
@@ -42,13 +44,14 @@ export class UsageIndex {
     }
     private read(kind: string, hash: string): unknown {
         const path = join(this.directory, `${kind}-${hash}.json`);
-        safeTarget(this.boundary, path);
-        const bytes = (kind === 'b' ? this.staged.get(hash) : undefined) ?? this.io.read(path);
+        const bytes = (kind === 'b' ? this.staged.get(hash) : undefined) ??
+            readRuntimeArtifact(this.boundary, path, FILE_RULES.usage.maxBytes, (target, limit) => this.io.read(target, limit), this.sharedRoot);
         if (!bytes || sha256(bytes) !== hash) throw new Error('Missing or damaged usage index page');
         return readDataJson(bytes.toString('utf8'));
     }
     private write(kind: string, value: unknown): string {
         const bytes = Buffer.from(dumpDataJson(value)), hash = sha256(bytes);
+        if (bytes.length > FILE_RULES.usage.maxBytes) throw new Error('Oversized usage index page');
         if (kind === 'b') {
             if (!this.staged.has(hash)) {
                 this.staged.set(hash, bytes);
@@ -74,9 +77,9 @@ export class UsageIndex {
     }
     private writeBytes(kind: string, hash: string, bytes: Buffer): void {
         const path = join(this.directory, `${kind}-${hash}.json`);
-        safeTarget(this.boundary, path);
+        guardRuntimeArtifact(this.boundary, path, { sharedRoot: this.sharedRoot });
         this.io.privateDirectory(this.directory);
-        const existing = this.io.read(path);
+        const existing = this.io.read(path, FILE_RULES.usage.maxBytes);
         if (existing === null) this.io.write(path, bytes);
         else if (sha256(existing) !== hash) throw new Error('Damaged usage index page');
     }
@@ -142,8 +145,12 @@ export class UsageIndex {
     /** Run only AFTER the referencing cache commit succeeds. */
     prune(): void {
         const keep = new Set([`m-${this.reference}.json`, ...Object.values(this.pages).map(hash => `b-${hash}.json`)]);
+        guardRuntimeArtifact(this.boundary, this.directory, { sharedRoot: this.sharedRoot, directory: true });
         for (const entry of this.io.entries(this.directory)) {
-            if (entry.file && !entry.link && /^[bm]-[a-f0-9]{64}\.json$/u.test(entry.name) && !keep.has(entry.name)) this.io.remove(entry.path);
+            if (entry.file && !entry.link && /^[bm]-[a-f0-9]{64}\.json$/u.test(entry.name) && !keep.has(entry.name)) {
+                guardRuntimeArtifact(this.boundary, entry.path, { sharedRoot: this.sharedRoot });
+                this.io.remove(entry.path);
+            }
         }
     }
 }

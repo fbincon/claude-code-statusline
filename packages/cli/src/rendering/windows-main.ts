@@ -27,7 +27,7 @@ export function renderBinding(input: Buffer, env = process.env, cwd = process.cw
         const data = JSON.parse(input.toString('utf8').replace(/^\uFEFF/u, ''));
         if (typeof data?.version !== 'string' || typeof data.session_id !== 'string' ||
             !data.session_id || data.session_id.length > 256) return null;
-        const directory = configDirectory(env.CLAUDE_CONFIG_DIR ?? '~/.claude');
+        const directory = configDirectory(undefined, env, cwd);
         const key = digest([command.href, identity(command), identity(worker), identity(gitWorker), process.execPath, process.version, cwd,
             directory, identity(join(directory, 'settings.json')), data.session_id, env.COLUMNS, env.LINES]).toString('hex');
         const environment = digest(Object.keys(env).sort().map(name => [name, env[name]]));

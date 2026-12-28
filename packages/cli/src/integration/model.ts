@@ -3,6 +3,7 @@ import type { Storage } from '../config/storage.js';
 import type { LocalizedText } from '@fbincon/statusline-core/i18n/messages';
 import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { AGENT_ROW_MINIMUM } from '@fbincon/statusline-core/integration/agent-row-capabilities';
+import { MOD_LOCATIONS } from '@fbincon/statusline-core/config/file-rules';
 export const OWNER = 'claude-code-statusline';
 export const OWNER_FILE = '.claude-statusline-owner.json';
 export const HOOKS = ['SessionStart', 'UserPromptSubmit', 'Stop', 'StopFailure', 'SessionEnd'] as const;
@@ -16,12 +17,12 @@ export interface ModSpec {
     protocol: number;
     plugin: string;
 }
-function spec(name: string, marketplace: string, minimum: readonly number[], protocol: number): ModSpec {
+function spec({ name, marketplace }: typeof MOD_LOCATIONS[keyof typeof MOD_LOCATIONS], minimum: readonly number[], protocol: number): ModSpec {
     return { name, marketplace, minimum, protocol, plugin: name + '@' + marketplace };
 }
-export const NATIVE = spec('statusline-native', 'claude-statusline-local', [2, 1, 287], PROTOCOL_VERSION);
-export const RUNTIME = spec('statusline-runtime', 'claude-statusline-runtime-local', [2, 1, 289], 3);
-export const AGENT_ROWS = spec('statusline-agent-rows', 'claude-statusline-agent-rows-local', AGENT_ROW_MINIMUM, 1);
+export const NATIVE = spec(MOD_LOCATIONS.native, [2, 1, 287], PROTOCOL_VERSION);
+export const RUNTIME = spec(MOD_LOCATIONS.runtime, [2, 1, 289], 3);
+export const AGENT_ROWS = spec(MOD_LOCATIONS.agentRows, AGENT_ROW_MINIMUM, 1);
 export const MANAGED_MODS = [NATIVE, RUNTIME, AGENT_ROWS] as const;
 export interface Host {
     run(args: readonly string[], values?: Record<string, string>, json?: boolean): unknown;

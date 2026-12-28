@@ -11,6 +11,7 @@ This page defines the current editor/backend interface and persistence boundarie
 - [Operation inventory](#operation-inventory)
 - [Configuration data model](#configuration-data-model)
 - [Revision and transactions](#revision-and-transactions)
+- [File responsibilities](#file-responsibilities)
 - [Feature contracts](#feature-contracts)
 - [Errors and response handling](#errors-and-response-handling)
 - [Compatibility and migration](#compatibility-and-migration)
@@ -131,6 +132,83 @@ the existing changes review with the explicit editing target. A failed read in
 that review keeps the known refusal and retained draft; it cannot create an
 unknown write outcome. Other profile errors keep their existing classifications.
 Profile-switch and package-manager saves retain their manager-specific flows.
+
+<a id="file-responsibilities"></a>
+
+## File responsibilities
+
+Core defines each storage role with its owner, lifetime, format, publication method and per-file size bound. Platform resolves those paths and applies the role's type, link, ownership and size checks. The CLI uses the inventory to protect export targets, select editor watches and diagnose storage. Transaction targets also pass the recovery allowlist for their file or bundled resource. [Core file rules](../../packages/core/src/config/file-rules.ts) · [Platform path resolution](../../packages/platform/src/file-locations.ts)
+
+`transaction` uses the configuration transaction. `atomic` publishes a staged file. `snapshot` stores backup data. `lock` coordinates access, and `read-only` supplies input to a reader.
+
+| Role | Root | Relative path | Write policy | Responsibility |
+| --- | --- | --- | --- | --- |
+| `settings` | `config` | `settings.json` | `transaction` | Claude manages this file. Statusline merges its owned integration and host fields. |
+| `display` | `config` | `claude-statusline.json` | `transaction` | User-default display configuration. |
+| `profiles` | `config` | `claude-statusline-profiles.json` | `transaction` | Profile library and project bindings. |
+| `sources` | `config` | `claude-statusline-sources.json` | `transaction` | Source definitions, permissions and bindings. |
+| `external-editor` | `config` | `claude-statusline-features.json` | `transaction` | External editor preference. |
+| `native-editor` | `config` | `claude-statusline-native.json` | `transaction` | Native editor preference. |
+| `collection` | `config` | `claude-statusline-runtime.json` | `transaction` | Task timing and live collection preferences. |
+| `ui-language` | `config` | `statusline-ui.json` | `transaction` | Interface language preference. |
+| `shortcuts` | `config` | `statusline-shortcuts.json` | `transaction` | Shared and editor-specific shortcut preferences. |
+| `config-skill` | `config` | `skills/statusline-config` | `transaction` | Bundled configuration skill and ownership marker. |
+| `editor-skill` | `config` | `skills/statusline-configure` | `transaction` | Bundled editor entry and ownership marker. |
+| `native-mod` | `config` | `statusline-native` | `transaction` | Owned Native editor marketplace source. |
+| `runtime-mod` | `config` | `statusline-runtime` | `transaction` | Owned Runtime marketplace source. |
+| `agent-rows-mod` | `config` | `statusline-agent-rows` | `transaction` | Owned AgentRow marketplace source. |
+| `native-cache` | `config` | `plugins/cache/claude-statusline-local/statusline-native` | `read-only` | Claude-managed cache of the installed Native editor. |
+| `runtime-cache` | `config` | `plugins/cache/claude-statusline-runtime-local/statusline-runtime` | `read-only` | Claude-managed cache of the installed Runtime plugin. |
+| `agent-rows-cache` | `config` | `plugins/cache/claude-statusline-agent-rows-local/statusline-agent-rows` | `read-only` | Claude-managed cache of the installed AgentRow plugin. |
+| `plugin-registry` | `config` | `plugins/installed_plugins.json` | `read-only` | Host plugin registrations, protected from exports. |
+| `marketplace-registry` | `config` | `plugins/known_marketplaces.json` | `read-only` | Host marketplace registrations, protected from exports. |
+| `binding` | `config` | `statusline_runtime/installation.json` | `transaction` | Installation identity, backend binding and retained refresh intents. |
+| `agent-route` | `config` | `statusline_runtime/agent-row-route.json` | `transaction` | Selected AgentRow integration and routing preference. |
+| `agent-evidence` | `config` | `statusline_runtime/agent-row-evidence.json` | `atomic` | Recent session evidence for that integration. |
+| `config-lock` | `config` | `statusline_runtime/install.lock` | `lock` | Coordinates configuration publication. |
+| `admin-lock` | `config` | `statusline_runtime/admin.lock` | `lock` | Coordinates installation, repair and recovery. |
+| `editor-bridge` | `config` | `statusline_runtime/slash_tui` | `atomic` | Private external editor handoff and results. |
+| `source-state` | `config` | `statusline_runtime/sources` | `atomic` | Source coordination and automatic refresh state. |
+| `source-observations` | `config` | `statusline_runtime/sources/observations` | `atomic` | Bounded source observations by identity and context. |
+| `source-jobs` | `config` | `statusline_runtime/sources/jobs` | `atomic` | Source execution and job state. |
+| `transactions` | `config` | `statusline_runtime/transactions` | `atomic` | File and official integration recovery journals. |
+| `backups` | `config` | `backups/statusline` | `snapshot` | Immutable originals and backup metadata. |
+| `package-state` | `config` | `statusline_runtime/package-management` | `atomic` | Package history, execution state and recovery material. |
+| `turns` | `runtime` | `turns` | `atomic` | Session turn timing. |
+| `submissions` | `runtime` | `submission-index` | `atomic` | Indexed prompt submission evidence. |
+| `active-subagents` | `runtime` | `active-subagents` | `atomic` | Subagent lifecycle state. |
+| `session-effort` | `runtime` | `session-effort` | `atomic` | Recent session effort observations. |
+| `live` | `runtime` | `live` | `atomic` | Live session observations. |
+| `agent-durations` | `runtime` | `agent-durations` | `atomic` | Recorded subagent durations. |
+| `usage` | `cache` | `statusline_usage_v2` | `atomic` | Usage ledger, deduplication pages and derived views. |
+| `legacy-usage` | `cache` | `statusline_state.json` | `read-only` | Compatibility input for the usage ledger. |
+| `git-cache` | `cache` | `git_cache` | `atomic` | Cached Git observations. |
+| `prefix-lock` | `prefix` | `.claude-statusline-install.lock` | `lock` | Coordinates writes at the selected npm prefix. |
+| `package-reservation` | `prefix` | `.claude-statusline-operation.json` | `atomic` | Identifies an unfinished package operation. |
+| `editor-reservation` | `prefix` | `.claude-statusline-editor-operation.json` | `atomic` | Identifies an editor-owned package execution. |
+| `npm-manifest` | `package` | `package.json` | `read-only` | npm-managed identity and metadata. |
+
+### Roots and names
+
+`config` is the directory selected by `--config-dir`, `CLAUDE_CONFIG_DIR` or the default `~/.claude`. Management commands refuse an explicit empty or whitespace-only path. A blank environment value leaves the default available. The `runtime` root defaults to `statusline_runtime` under `config`, and `cache` defaults to `config`. `CLAUDE_STATUSLINE_RUNTIME_DIR` can set both to the same external directory. Roles with `config` roots keep their listed locations under that override. The `prefix` and `package` roots refer to the selected npm prefix and installed product root. [Runtime path selection](../../packages/cli/src/runtime/context.ts) · [CLI configuration files](../reference/cli.md#configuration-files)
+
+Claude session and transcript files are inputs with separate readers. This includes the session directory selected by `CLAUDE_STATUSLINE_SESSIONS_DIR` and transcripts identified by a host payload. A session override grants no ownership over its contents. [Session registry](../../packages/cli/src/runtime/registry.ts)
+
+Existing paths such as `statusline_runtime`, `slash_tui` and `git_cache` retain their spelling until an explicit migration. New internal names use lowercase English and hyphens where the format permits. Public commands, skill names, locale tags and opaque identifiers follow their own conventions, as do filenames such as `SKILL.md` and `package.json`. Source observation filenames derive from the exact source ID and context. If the current file is absent, the reader can use an older entry after matching its recorded identity, revision and context. Compatibility reads preserve the older bytes and do not invoke a provider. [Observation storage](../../packages/cli/src/sources/observations.ts)
+
+### Formats and permissions
+
+Configuration writers emit UTF-8 JSON followed by LF. Configuration timestamps and UTF-8 runtime record timestamps follow their respective schemas. Runtime records also use schema-specific newline conventions. File recovery journals end with LF and use an ISO 8601 creation timestamp. Bundled resources and backup snapshots preserve original bytes, including newline and timestamp representations. Lock files coordinate access and carry no configuration fields. Each format's reader validates the fields, types, duplicate keys and versions according to its own rules. Current read ranges and version numbers are maintained in the CLI reference. [Format rules](../../packages/core/src/config/file-rules.ts) · [Protocol and schema versions](../reference/cli.md#protocol-and-schema-versions)
+
+New product-private files and directories use `0600` and `0700` modes on POSIX and the applicable filesystem ACLs on Windows. Ordinary reads and lock acquisition preserve existing modes. A private preference reader may report a POSIX mode difference for review. Recovery journals and backup snapshots use the stricter private recovery reader. Claude continues to own shared settings. The installed npm manifest uses the ordinary bounded reader, which accepts normal package permissions. Atomic publication stages the replacement in the target directory. [Platform readers and file checks](../../packages/platform/src/file-access.ts) · [Recovery reader](../../packages/cli/src/recovery/journal.ts)
+
+### Inspection and repair
+
+Ordinary reads keep the original bytes. A read may use the shared configuration lock when the lock file already exists. `doctor` checks preferences and may create and remove a temporary file in an existing runtime or cache directory. A confirmed integrated package update or rollback probes those directories before replacement. Setup inspection and repair or package previews skip those probes. [Diagnostics](../../packages/cli/src/integration/doctor.ts) · [Package management](../PACKAGE_MANAGEMENT.md#check-and-review)
+
+On POSIX, staging checks the actual mode of the empty file before writing private configuration, snapshots or exports. A transaction in the `prepared` phase has published nothing. After verification, recovery clears that journal without rewriting a preference the user may have repaired independently.
+
+Use the separate preference repair preview to review the target, replacement or mode, and backup plan. Applying it rechecks the reviewed target, bytes and mode under the configuration lock. An unsupported future schema blocks replacement. The repair publishes through the file transaction, which can recover bytes and modes after interruption. Use ordinary recovery to review a pending transaction. [Preference repair](../reference/cli.md#repair-preferences) · [Installation and recovery](#candidate-installation-and-recovery)
 
 ## Feature contracts
 
@@ -352,7 +430,7 @@ Package review checks the target's read range against the stored user display an
 
 ### Installation and recovery
 
-The backend provides `install`, `uninstall`, read-only `doctor` and explicit
+The backend provides `install`, `uninstall`, `doctor` diagnostics and explicit
 `recover [--config-dir PATH] [--dry-run]`. File phases use version-1 journals and
 hash-bound before-images; interrupted work blocks new configuration writes while
 rendering/runtime observations remain available. Recovery validates every target

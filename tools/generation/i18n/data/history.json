@@ -43070,6 +43070,279 @@
         "terms": []
       },
       "terms": {}
+    },
+    "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5": {
+      "key": "doctor.directory_failed",
+      "english": "Cannot use {path} for statusline data. Check that it is a writable directory without unsafe links.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "doctor.directory_failed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1": {
+      "key": "doctor.directory_missing",
+      "english": "Directory not created yet: {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "doctor.directory_missing",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76": {
+      "key": "doctor.directory_probe",
+      "english": "Tested temporary file creation and removal in {path}.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "A write probe finished successfully. A temporary file was created and removed within the named directory.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1": {
+      "key": "install.preferences.apply",
+      "english": "To apply only these changes, run {command}",
+      "placeholders": [
+        "command"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The command placeholder is a full copyable command including the reviewed revision and explicit confirmation. This command applies the previewed repair.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624": {
+      "key": "install.preferences.arguments",
+      "english": "Choose one preference with --repair-preference. Use --dry-run to preview or --expected-revision REV --yes to apply a reviewed repair.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.preferences.arguments",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e": {
+      "key": "install.preferences.changed",
+      "english": "The target, file contents, permissions or proposed repair changed. Review the repair again.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.preferences.changed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0": {
+      "key": "install.preferences.damaged",
+      "english": "The preferences in {path} are damaged. Review the proposed replacement and backup with {command}",
+      "placeholders": [
+        "command",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The command placeholder is a full copyable command that only previews the proposed replacement and backup.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a": {
+      "key": "install.preferences.done",
+      "english": "Repaired {path}. The backup is in {backup}.",
+      "placeholders": [
+        "backup",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The preference repair has been applied. The backup placeholder is the exact backup directory for this operation.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba": {
+      "key": "install.preferences.future",
+      "english": "The preferences in {path} use a newer format (schema {schema}). Upgrade before changing this file.",
+      "placeholders": [
+        "path",
+        "schema"
+      ],
+      "context": {
+        "version": 1,
+        "description": "A newer version of claude-statusline wrote this file. The current command refuses to overwrite it and directs the user to upgrade the application.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa": {
+      "key": "install.preferences.help",
+      "english": "Preview a repair with --dry-run. To apply it, use the revision from the preview and --yes. The repair applies only to the selected preferences.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.preferences.help",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7": {
+      "key": "install.preferences.mode",
+      "english": "Change permissions from {mode} to 0600. Keep the original bytes.",
+      "placeholders": [
+        "mode"
+      ],
+      "context": {
+        "version": 1,
+        "description": "install.preferences.mode",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468": {
+      "key": "install.preferences.none",
+      "english": "No repair is needed at {path}.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "install.preferences.none",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04": {
+      "key": "install.preferences.other",
+      "english": "Use {command} to review changes to the preferences in {path}.",
+      "placeholders": [
+        "command",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "For an invalid UI-language or editor-shortcut preference file, suggest its own configuration command for review. The path is the file containing those preferences.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1": {
+      "key": "install.preferences.permissions",
+      "english": "Private preferences in {path} have mode {mode}. Expected 0600. Review the permission change with {command}",
+      "placeholders": [
+        "command",
+        "mode",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The mode is the current POSIX permission in octal, including its leading zero. The command previews a repair which keeps the original file bytes when the contents are valid.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48": {
+      "key": "install.preferences.preview",
+      "english": "Review the repair for {path}. A backup of the original bytes will be saved under {backup}.",
+      "placeholders": [
+        "backup",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "This is a preview. The backup placeholder is the parent directory under which a new backup will be created only if the repair is applied.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b": {
+      "key": "install.preferences.replace",
+      "english": "The repair will replace the damaged file with this content and turn all its options off. {content}",
+      "placeholders": [
+        "content"
+      ],
+      "context": {
+        "version": 1,
+        "description": "This line previews the literal JSON that will replace a damaged installation preference file. Turning off options is limited to that file. Applying the proposal requires explicit confirmation.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42": {
+      "key": "install.preferences.unsafe",
+      "english": "Cannot safely inspect {path}. Check ownership, links, file size and read access.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "install.preferences.unsafe",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192": {
+      "key": "cli.help.diagnose_the_installation_without_changing_files",
+      "english": "inspect the installation and test directory access with temporary files",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Public command help for doctor. Diagnostics read the existing configuration. Directory access probes may create and remove temporary files.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd": {
+      "key": "doctor.private_directory_mode",
+      "english": "The private directory {path} has mode {mode}. Expected 0700. Review its permissions before changing them.",
+      "placeholders": [
+        "mode",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Diagnostic warning about the permissions on a private product directory. Shared Claude directories and user-selected roots have their own rules. The mode is the actual POSIX permission in octal with a leading zero.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81": {
+      "key": "install.preferences.backup_unsafe",
+      "english": "Cannot safely create a backup under {path}. Check the directory and its permissions.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The proposed repair cannot safely place a backup under this directory. This path is the backup location, distinct from the file proposed for repair.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea": {
+      "key": "install.preferences.replace_mode",
+      "english": "Replacing the file also changes its permissions from {mode} to 0600.",
+      "placeholders": [
+        "mode"
+      ],
+      "context": {
+        "version": 1,
+        "description": "A preference repair preview has both replacement contents and a POSIX permission change. The original mode is formatted in octal with a leading zero. This line accompanies the proposed replacement contents.",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {
@@ -45251,6 +45524,15 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "cli.help.diagnose_the_installation_without_changing_files": [
+        {
+          "source": "a812e4912eeb5da71167d75925682bf5e95a1b28b9e958195ac6028fdd6c3a6c",
+          "translation": "6c77eac9e705f1e422b95b7ed51a7eb0ea0e385bc4b9f013b29e148d13741c03",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
       ]
     },
     "ja": {
@@ -47026,6 +47308,15 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "cli.help.diagnose_the_installation_without_changing_files": [
+        {
+          "source": "a812e4912eeb5da71167d75925682bf5e95a1b28b9e958195ac6028fdd6c3a6c",
+          "translation": "2edb0220e9b6f05386941f88d8ef9269c2973cdaa1baac5ebde941919160da4a",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
       ]
     },
     "ko": {
@@ -48779,6 +49070,15 @@
         {
           "source": "b1be64a8fcd4aaf8125a29bfa6d28be364934d1c5e15c4cea04a89f22bb79523",
           "translation": "da97ae93c418a2060d2a6d648ff6f298156a1a2a9b70c2cc770a389bef263601",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "cli.help.diagnose_the_installation_without_changing_files": [
+        {
+          "source": "a812e4912eeb5da71167d75925682bf5e95a1b28b9e958195ac6028fdd6c3a6c",
+          "translation": "2903a0e45df8fac2dac769b12681715ac71dd344cada46c3c56162d5f02d0b0f",
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
@@ -50996,6 +51296,15 @@
         {
           "source": "b1be64a8fcd4aaf8125a29bfa6d28be364934d1c5e15c4cea04a89f22bb79523",
           "translation": "140dfe70c5c91f97638f0406ece40f1b10f3503d4af9b3599a6d09a1f585bd8a",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "cli.help.diagnose_the_installation_without_changing_files": [
+        {
+          "source": "a812e4912eeb5da71167d75925682bf5e95a1b28b9e958195ac6028fdd6c3a6c",
+          "translation": "8cfadc4a22086bf83706f71223d02475081281d9218ce7b827ca84ef5cd88b07",
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
@@ -53417,6 +53726,15 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "cli.help.diagnose_the_installation_without_changing_files": [
+        {
+          "source": "a812e4912eeb5da71167d75925682bf5e95a1b28b9e958195ac6028fdd6c3a6c",
+          "translation": "65720f358633c6a6a69caca8ee9f0153de50b88d3fa4864d54194697246f37a2",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
       ]
     },
     "zh-TW": {
@@ -55211,6 +55529,15 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "cli.help.diagnose_the_installation_without_changing_files": [
+        {
+          "source": "a812e4912eeb5da71167d75925682bf5e95a1b28b9e958195ac6028fdd6c3a6c",
+          "translation": "65720f358633c6a6a69caca8ee9f0153de50b88d3fa4864d54194697246f37a2",
+          "method": "baseline_accepted",
+          "validation_version": 1,
+          "evidence": "v3.14.0-verified-pr"
+        }
       ]
     },
     "es": {
@@ -56955,6 +57282,15 @@
         {
           "source": "b1be64a8fcd4aaf8125a29bfa6d28be364934d1c5e15c4cea04a89f22bb79523",
           "translation": "0fb86026b077e98e630202d803e0a2b23540a6ec5396a6cce8d9c51ac13674d3",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "cli.help.diagnose_the_installation_without_changing_files": [
+        {
+          "source": "a812e4912eeb5da71167d75925682bf5e95a1b28b9e958195ac6028fdd6c3a6c",
+          "translation": "526671616f32fb9b4ca6784d099d2f4fc5589bcc1b2f22bbe9c62b77e8d2a9a3",
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
@@ -58707,6 +59043,15 @@
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
         }
+      ],
+      "cli.help.diagnose_the_installation_without_changing_files": [
+        {
+          "source": "a812e4912eeb5da71167d75925682bf5e95a1b28b9e958195ac6028fdd6c3a6c",
+          "translation": "168c0a1c83a4bebc86e23451156d1eac824726757e192fd5907ee03a1538b0e9",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
       ]
     },
     "de": {
@@ -60433,6 +60778,15 @@
         {
           "source": "b1be64a8fcd4aaf8125a29bfa6d28be364934d1c5e15c4cea04a89f22bb79523",
           "translation": "38555633f521a77c09d790c24214dc643e1889b89ade40c296afdd5ada3339a0",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "cli.help.diagnose_the_installation_without_changing_files": [
+        {
+          "source": "a812e4912eeb5da71167d75925682bf5e95a1b28b9e958195ac6028fdd6c3a6c",
+          "translation": "03bd0ae6a2bfc9f3ce0f130ca03071fe0ea743b8d7c50539641e5f9d8843f541",
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
@@ -62167,6 +62521,15 @@
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
         }
+      ],
+      "cli.help.diagnose_the_installation_without_changing_files": [
+        {
+          "source": "a812e4912eeb5da71167d75925682bf5e95a1b28b9e958195ac6028fdd6c3a6c",
+          "translation": "9d26e7193fa0e20aac8b107841e6d0ea4669438ef9a141dfdedd4be6d4c7c561",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
       ]
     },
     "id": {
@@ -63897,6 +64260,15 @@
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
         }
+      ],
+      "cli.help.diagnose_the_installation_without_changing_files": [
+        {
+          "source": "a812e4912eeb5da71167d75925682bf5e95a1b28b9e958195ac6028fdd6c3a6c",
+          "translation": "5e1e2a891364013c46541ec78e1fa9256e932d55f72777813256a41fff4ae426",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
       ]
     },
     "ru": {
@@ -65623,6 +65995,15 @@
         {
           "source": "b1be64a8fcd4aaf8125a29bfa6d28be364934d1c5e15c4cea04a89f22bb79523",
           "translation": "842f5cfd9660db05be7162733e15bb7972bb2bc8de5e6eab7deca902b5a73548",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "cli.help.diagnose_the_installation_without_changing_files": [
+        {
+          "source": "a812e4912eeb5da71167d75925682bf5e95a1b28b9e958195ac6028fdd6c3a6c",
+          "translation": "ff305d84893c2b33d7cdc6abe05d90fa6a6cd0d4d1094777c3dd8aec3678774d",
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"

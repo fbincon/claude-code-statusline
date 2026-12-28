@@ -1,18 +1,17 @@
 import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
 import { unboundDisplay } from '@fbincon/statusline-core/extensions/portable';
 import * as fs from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
 import type { Draft } from '@fbincon/statusline-core/contracts/ui';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { validateDraft } from '@fbincon/statusline-core/config/draft';
 import { isSchema } from '@fbincon/statusline-core/config/display';
 import { FORMAT, VERSION, MAX_BYTES, exportText } from '@fbincon/statusline-core/config/transfer';
 import { fail, object, ConfigError } from '@fbincon/statusline-core/config/validation';
-import { expandUser, resolvedPath } from '@fbincon/statusline-platform/commands';
-import { retryWindows, syncDirectory } from '@fbincon/statusline-platform/files';
+import { expandUser } from '@fbincon/statusline-platform/commands';
+import { checkExportTarget, ProtectedExportTarget, writeExport } from '@fbincon/statusline-platform/export-target';
 import { decodeUtf8, errorDetail } from './storage.js';
-import { MANAGED_MODS } from '../integration/model.js';
+import { protectedLocations } from './file-locations.js';
 export function importFile(path: string, current: Draft): Draft {
     const fd = fs.openSync(expandUser(path), 'r');
     let raw: Buffer;
@@ -53,53 +52,44 @@ export function exportFile(path: string, draft: Draft, directory: string, overwr
     const raw = Buffer.from(exportText(draft));
     return exportBytes(path, raw, directory, overwrite);
 }
-export function exportBytes(path: string, raw: Buffer, directory: string, overwrite = false): string {
-    path = resolve(expandUser(path));
-    const target = resolvedPath(path), root = resolvedPath(directory);
-    const same = (left: string, right: string) => process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
-    const protectedFile = ['settings.json', 'claude-statusline.json', 'claude-statusline-profiles.json', 'claude-statusline-sources.json', 'claude-statusline-features.json', 'claude-statusline-native.json', 'claude-statusline-runtime.json', 'statusline-ui.json', EDITOR_SHORTCUTS_FILENAME].some(name => same(target, join(root, name)));
-    const ownedDirectory = [...MANAGED_MODS.map(mod => mod.name), 'statusline_runtime'].some(name => {
-        const rel = relative(join(root, name), target);
-        return rel !== '..' && !rel.startsWith('..' + (process.platform === 'win32' ? '\\' : '/')) && !isAbsolute(rel);
-    });
-    if (protectedFile || ownedDirectory)
-        fail('errors.transfer.export_protected_target', { path });
+
+export function preflightExport(path: string, directory: string, overwrite: boolean): void {
+    const target = exportPath(path);
+    exportDestination(target, directory, 'configuration', locations => checkExportTarget(target, locations, overwrite));
+}
+
+function exportPath(path: string): string {
+    if (!path.trim() || path.includes('\0'))
+        throw new ConfigError('errors.protocol.path_must_be_nonempty_text_without_nul', {}, 'invalid_request');
+    return resolve(expandUser(path));
+}
+
+export function exportBytes(path: string, raw: Buffer, directory: string, overwrite = false, kind: 'configuration' | 'shortcuts' = 'configuration'): string {
+    path = exportPath(path);
     if (raw.length > MAX_BYTES)
         fail('errors.transfer.export_target_too_large', { path });
-    const temporary = join(dirname(path), `.statusline-export-${randomUUID()}`);
+    exportDestination(path, directory, kind, locations => writeExport(path, raw, locations, overwrite));
+    return path;
+}
+
+function exportDestination(path: string, directory: string, kind: 'configuration' | 'shortcuts',
+    action: (locations: ReturnType<typeof protectedLocations>) => void): void {
+    const locations = protectedLocations(directory);
     try {
-        const fd = fs.openSync(temporary, 'wx', 0o600);
-        try {
-            try {
-                fs.writeFileSync(fd, raw);
-                fs.fsyncSync(fd);
-            }
-            finally {
-                fs.closeSync(fd);
-            }
-            if (overwrite)
-                retryWindows(() => fs.renameSync(temporary, path));
-            else
-                fs.linkSync(temporary, path);
-            syncDirectory(path);
-        }
-        finally {
-            try {
-                fs.unlinkSync(temporary);
-            }
-            catch (error) {
-                if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
-                    throw error;
-            }
-        }
+        action(locations);
     } catch (error) {
+        if (error instanceof ProtectedExportTarget) {
+            const useShortcutMessage = kind === 'shortcuts' && [EDITOR_SHORTCUTS_FILENAME, 'backups'].some(name =>
+                error.location === resolve(directory, name));
+            fail(useShortcutMessage ? 'shortcuts.cli-protected-path' : 'errors.transfer.export_protected_target', { path });
+        }
         const code = (error as NodeJS.ErrnoException).code;
         if (!code) throw error;
         const reasons: Record<string, string> = {
             EEXIST: 'export_exists', ENOENT: 'export_missing_directory', ENOTDIR: 'export_missing_directory',
             EACCES: 'export_permission', EPERM: 'export_permission', EROFS: 'export_permission',
+            ERR_PRIVATE_FILE_MODE: 'export_permission',
         };
         throw new ConfigError('errors.transfer.' + (reasons[code] ?? 'export_io'), { path, code }, 'io_error');
     }
-    return path;
 }

@@ -55,7 +55,9 @@ claude-statusline config profile delete "Imported"
 
 `save` copies the saved user default, not an unsaved editor draft. In an editor, **Save current display as** saves its current display draft. Names are case-sensitive, trimmed and NFC-normalized; they allow 1–128 Unicode code points without control characters. IDs are independent of names.
 
-Existing names and export files require `--overwrite`. Import supports `--name` and `--dry-run`; dry-run validates and prints the display candidate without creating files. Inspection and management commands support `--json`. Place `--config-dir PATH` immediately after `config` to select another user configuration directory.
+Overwriting a saved name or an eligible export destination requires `--overwrite`. Choose a separate file for the export. [Protected export destinations](reference/cli.md#export-destinations)
+
+Import supports `--name` and `--dry-run`. Dry-run validates and prints the display candidate without creating files. Inspection and management commands support `--json`. Place `--config-dir PATH` immediately after `config` to select another user configuration directory.
 
 ## Bind project roots
 

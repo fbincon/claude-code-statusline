@@ -1,9 +1,10 @@
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute } from 'node:path';
 import { isSchema } from '@fbincon/statusline-core/config/validation';
+import { nonBlankPath } from '@fbincon/statusline-core/integration/binding';
 import { decode } from '@fbincon/statusline-core/json';
 import { object } from '@fbincon/statusline-core/runtime/values';
-import { expandUser, resolvedPath } from '@fbincon/statusline-platform/commands';
-import { FileLockBusyError, isLinkOrReparse } from '@fbincon/statusline-platform/files';
+import { resolveConfigDirectory } from '@fbincon/statusline-platform/commands';
+import { FileLockBusyError } from '@fbincon/statusline-platform/files';
 import { readLimitedInput } from '@fbincon/statusline-platform/input';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { AGENT_ROW_PROTOCOL_BYTES, retainedAgentRowInputs } from './agent-row-inputs.js';
@@ -27,8 +28,8 @@ function identityOf(value: Record<string, unknown>): AgentRowIdentity | undefine
 export async function agentRowCommand(args: readonly string[], defaultDirectory?: string, stdin?: () => string): Promise<string> {
     try {
         const [operation, flag, path] = args;
-        let directory = defaultDirectory ?? process.env.CLAUDE_CONFIG_DIR;
-        if (args.length === 3 && flag === '--config-dir' && path && !path.startsWith('--')) directory = path;
+        let directory = defaultDirectory;
+        if (args.length === 3 && flag === '--config-dir' && path && !path.startsWith('--') && nonBlankPath(path)) directory = path;
         else if (args.length !== 1) return PASS;
         const input = stdin ? stdin() : readLimitedInput(AGENT_ROW_PROTOCOL_BYTES, 0, 8192);
         if (Buffer.byteLength(input) > AGENT_ROW_PROTOCOL_BYTES) return PASS;
@@ -36,8 +37,7 @@ export async function agentRowCommand(args: readonly string[], defaultDirectory?
         if (!object(data) || !isSchema(data.protocol, 1)) return PASS;
         const identity = identityOf(data);
         if (!identity) return PASS;
-        let target = resolve(expandUser(directory?.trim() ? directory : '~/.claude'));
-        if (isLinkOrReparse(target)) target = resolvedPath(target);
+        const target = resolveConfigDirectory(directory, process.env.CLAUDE_CONFIG_DIR);
         if (operation === '--agent-row-loaded' || operation === '--agent-row-ready') {
             const mode = operation === '--agent-row-loaded'
                 ? agentRowLoaded(target, identity)

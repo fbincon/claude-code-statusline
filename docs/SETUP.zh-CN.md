@@ -55,6 +55,8 @@ claude-statusline.cmd setup --config-dir 'C:\Users\Example\Claude Config'
 
 只读权限检查不能保证之后的磁盘写入一定成功。提交前还会再次检查修订与资源归属。
 
+编辑器或采集偏好阻止接入时，请使用独立修复命令审阅报告的文件。确认并应用修改后，再对同一目录运行设置向导。[修复偏好文件](reference/cli.zh-CN.md#repair-preferences)
+
 ## 应用与恢复
 
 最终审阅先列出可执行的操作。接入检查通过时提供**保存显示并接入 Claude**。接入受阻但可保存显示时，默认选择**仅保存显示**，并展示阻止接入的检查结果。用 PgUp/PgDn 查看显示变更以及所选操作涉及的资源。Backspace 返回上一步，Esc 取消。

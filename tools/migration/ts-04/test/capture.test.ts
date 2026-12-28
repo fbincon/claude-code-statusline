@@ -1,11 +1,30 @@
 import test from 'node:test';
 import { fixture, assert, fs, join, bounded, frame, repoRoot } from './support.js';
-import { Capture, cellColors, contrast, verifyColors, TERMINAL_THEMES, XTERM_PALETTE } from '../capture.js';
+import { Capture, cellColors, checkedItemClick, contrast, selectedInFrame, verifyColors, TERMINAL_THEMES, XTERM_PALETTE } from '../capture.js';
 import { ansiFrame } from '@fbincon/statusline-tui/drawing';
 import { colorCapacity } from '@fbincon/statusline-tui/session';
 import { dimensions } from '@fbincon/statusline-tui/layout';
 import { KeyDecoder } from '@fbincon/statusline-platform/terminal/input';
 import { SCHEMA_VERSION } from '@fbincon/statusline-core/config/display';
+test('native focus follows the visible checkbox across pane widths and incomplete paints', () => {
+    const screen = new Capture(120, 36);
+    screen.feed('\x1b[5;68HClick the editor body first.\x1b[8;68H› [x');
+    assert.equal(checkedItemClick(screen.buffer), null);
+    screen.feed('] Model and effort');
+    assert.equal(checkedItemClick(screen.buffer), '\x1b[<0;71;8M\x1b[<0;71;8m');
+    screen.feed('\x1b[2J\x1b[10;49H中文 [x] Model');
+    assert.equal(checkedItemClick(screen.buffer), '\x1b[<0;55;10M\x1b[<0;55;10m');
+});
+test('source and preset choices use the selected item, including inverse cells without a marker', () => {
+    const screen = new Capture(120, 36);
+    screen.feed('\x1b[8;68H\x1b[38;2;0;0;0;48;2;255;255;255mReview and enable\x1b[0m');
+    screen.feed('\x1b[9;68HInspect observations');
+    assert(selectedInFrame(screen, 'Review and enable'));
+    assert(!selectedInFrame(screen, 'Inspect observations'));
+    screen.feed('\x1b[2J\x1b[10;49H› Quota overview');
+    assert(!selectedInFrame(screen, 'Review and enable'));
+    assert(selectedInFrame(screen, 'Quota overview'));
+});
 test('native incremental redraws retain reused cells across horizontal absolute positioning', () => {
     const screen = new Capture(24, 4);
     screen.feed('Loading…\x1b[2;1HLoading…');

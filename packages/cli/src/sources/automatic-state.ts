@@ -1,13 +1,14 @@
 /** Local scheduling state. Reading it never starts a process or refresh. */
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { join } from 'node:path';
-import type { AutomaticStatus, SourceContext, SourceDefinition, SourceJob, SourceRegistry } from '@fbincon/statusline-core/contracts/ui';
-import { emptyRegistry, registry, SOURCE_FILENAME, observationContext, MAX_SOURCE_BYTES, githubBranch, matchesScope } from '@fbincon/statusline-core/extensions/model';
-import { readJson } from '@fbincon/statusline-core/json-read';
-import { sourceError } from '@fbincon/statusline-core/extensions/model';
+import type { AutomaticStatus, SourceContext, SourceDefinition, SourceJob } from '@fbincon/statusline-core/contracts/ui';
+import { observationContext, MAX_SOURCE_BYTES, githubBranch, matchesScope } from '@fbincon/statusline-core/extensions/model';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { revision } from '@fbincon/statusline-platform/hash';
-import { readSourceFile } from '@fbincon/statusline-platform/source-files';
+import { decodeRecord } from '@fbincon/statusline-core/json';
+import { readOwnedFile } from '@fbincon/statusline-platform/file-access';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
+import { readSourceRegistry as sourceRegistry } from './storage.js';
 import { privateDirectory, atomicWrite } from '@fbincon/statusline-platform/files';
 import { safeTarget } from '../integration/paths.js';
 import { authRevision } from './context.js';
@@ -57,7 +58,7 @@ export function reconcileAutomaticOutcome(schedule: Schedule, job: SourceJob, in
     }
     return false;
 }
-const path = (directory: string) => join(directory, 'statusline_runtime', 'sources', 'automatic.json');
+const path = (directory: string) => join(directory, FILE_RULES['source-state'].path, 'automatic.json');
 const hash = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
 function contextShape(value: unknown): value is SourceContext {
     return object(value) && ['project', 'session', 'agent', 'branch', 'head'].every(key => value[key] === null || typeof value[key] === 'string');
@@ -71,9 +72,11 @@ function contextList(value: unknown, valid: (item: unknown) => boolean): boolean
     return value === undefined || Array.isArray(value) && value.length <= 257 && value.every(valid);
 }
 export function readAutomatic(directory: string): AutomaticState {
-    const bytes = readSourceFile(path(directory));
-    if (!bytes) return { version: 1, leases: [], schedules: [] };
-    const value: unknown = JSON.parse(decodeUtf8(bytes));
+    const target = path(directory);
+    safeTarget(directory, target);
+    const bytes = readOwnedFile(target, FILE_RULES['source-state'].maxBytes);
+    if (bytes === null) return { version: 1, leases: [], schedules: [] };
+    const value = decodeRecord(decodeUtf8(bytes));
     if (!object(value) || value.version !== 1 || !Array.isArray(value.leases) || !Array.isArray(value.schedules) || value.leases.length > 64 || value.schedules.length > 512 ||
         !value.leases.every(l => object(l) && hash(l.id) && typeof l.session === 'string' && typeof l.epoch === 'string' && Number.isSafeInteger(l.seq) && typeof l.expires === 'number' && Number.isFinite(l.expires) && typeof l.closed === 'boolean' && Array.isArray(l.keys) && l.keys.length <= 32768 && l.keys.every(hash) &&
             contextList(l.contexts, contextShape) && contextList(l.checked_contexts, checkedContextShape)) ||
@@ -82,15 +85,12 @@ export function readAutomatic(directory: string): AutomaticState {
 }
 export function writeAutomatic(directory: string, state: AutomaticState): void {
     const target = path(directory);
-    safeTarget(directory, target); privateDirectory(join(directory, 'statusline_runtime', 'sources')); safeTarget(directory, target);
+    safeTarget(directory, target); privateDirectory(join(directory, FILE_RULES['source-state'].path)); safeTarget(directory, target);
     const bytes = Buffer.from(JSON.stringify(state) + '\n');
     if (bytes.length > MAX_SOURCE_BYTES) throw new Error('Automatic refresh state exceeds its size limit');
     atomicWrite(target, bytes);
 }
-export function sourceRegistry(directory: string): SourceRegistry {
-    const bytes = readSourceFile(join(directory, SOURCE_FILENAME));
-    return bytes ? registry(readJson(decodeUtf8(bytes), { duplicate: () => sourceError('invalid'), constant: () => sourceError('type') })) : emptyRegistry();
-}
+export { sourceRegistry };
 export function automaticRequested(directory: string): boolean {
     return sourceRegistry(directory).automatic.some(p => p.enabled);
 }

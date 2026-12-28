@@ -1,3 +1,4 @@
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { join, dirname } from 'node:path';
 import { PackageError } from '@fbincon/statusline-core/management/package';
 import { compatibility } from '@fbincon/statusline-core/management/compatibility';
@@ -27,7 +28,7 @@ export async function restoreConfiguration(flags: ManagementOptions, configDir: 
     const declared = compatibility(operation.beforeCompatibility, operation.before.version);
     if (configurationCompatibility(backup, declared).length)
         throw new PackageError('backup');
-    const names = ['claude-statusline.json', 'claude-statusline-profiles.json'];
+    const names = [FILE_RULES.display.path, FILE_RULES.profiles.path];
     const proposed = { ...current, ...Object.fromEntries(names.map(name => [name, backup[name] ?? null])) };
     // Product preferences and execution grants always remain current. The target
     // rollback will recheck all of them before replacing the package.

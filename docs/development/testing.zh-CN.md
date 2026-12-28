@@ -35,6 +35,22 @@
 
 清理命令的回归测试在隔离临时目录中验证预览、完整删除、重复执行、符号链接边界，以及源码和历史资料的保留。重建检查前可运行 `npm run clean -- --dry-run` 和 `npm run clean`；命令范围见[开发指南](README.zh-CN.md#清理编译输出)。
 
+<a id="installation-file-checks"></a>
+
+### 安装文件检查
+
+[文件职责规则](contracts.zh-CN.md#file-responsibilities)维护存储清单。新增职责时，同步更新两版契约表格和受影响的读取、写入、监控与恢复检查。[维护测试](../../tools/checks/test/installation-coverage.test.ts)检查 CLI 的配置、接入、运行、来源、包管理与恢复模块中的直接写入操作，以及拒绝和兼容场景的登记。文档内容测试分别核对两版指南与源码。登记后的用例仍须通过行为测试。
+
+构建后，在两类存储上分别运行[导出](../../packages/cli/test/export-target.test.ts)和[观测](../../packages/cli/test/source-observation-storage.test.ts)测试。将 `STATUSLINE_TEST_STORAGE_ROOT` 指向隔离的可写测试目录。将 `STATUSLINE_TEST_STORAGE_CASE` 设为 `sensitive` 或 `insensitive`，要求文件查找分别区分或不区分大小写。两项测试都会核实各自目录的真实行为。省略这两个变量时使用临时目录并报告实际结果。
+
+```bash
+node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/source-observation-storage.test.js
+```
+
+[修复测试](../../packages/cli/test/preference-repair.test.ts)覆盖审阅修订、并发编辑、进程退出与恢复。除状态和原因外，还要比较原始字节、权限及文件是否存在。拒绝检查应纳入锁文件、探针和备份目录。安装套件会使用候选包复测主要拒绝与修复流程，并检查实际安装的 npm 启动脚本是否受保护。
+
+[已安装宿主探测](../../tools/migration/ts-04/host-smoke.ts)根据终端当前显示的单元格定位控件。在隔离的 Claude 会话中，打开并取消来源权限审阅，保存完整显示方案，再读取一条合成任务。来源登记表和任务文件的字节与权限必须保持不变。该探测无需付费模型调用。
+
 <a id="candidate-build-and-isolated-installation"></a>
 
 ### 候选包构建与隔离安装
@@ -153,6 +169,8 @@ v3.15.0 及之后的安装验收契约要求 27 类检查（更早版本为 26 �
 Windows [Shell 测试](../../tools/acceptance/editor-shells.ts)优先使用 `TS04_GIT_BASH` 指定的程序。未设置该变量时，先检查 Git for Windows 的默认安装位置，再查找 `PATH` 中 Git 的 `bin` 或 `cmd` 目录。自定义安装需要包含 Git Bash 和 `usr/bin/cygpath.exe`。
 
 包测试使用临时 prefix、配置目录、受控 loopback registry 和禁用生命周期脚本的真实 npm。往返、中断及独立恢复前，先核验公开 v3.7.0 归档摘要；可用 `TS06_LEGACY_370_ARTIFACT` 指向已下载副本，仍执行相同摘要检查。runtime 与官方宿主回执必须包含每项操作结果。测试不更改开发者日常 Claude 配置，也不调用模型。当前发布要求见[发布指南](../RELEASING.zh-CN.md#current-typescript-publication)。
+
+本地内存有限时，设置 `STATUSLINE_TEST_WORKERS=1`，依次执行 3.7.0 和 3.8.0 两条独立的历史安装流程。完整历史仍覆盖两份归档，沿用原有超时限制。Windows 本来就按顺序执行。GitHub Actions 继续使用各平台原有的调度方式。
 
 在 Claude Code 2.1.326 和 2.1.332 上，[历史安装流程](../../tools/acceptance/version-management/legacy-bootstrap.ts)要求用未经修改的 3.7.0 和 3.8.0 安装器复现本地插件被拒绝的问题。短程只用 3.8.0。测试记录原始退出码 2，严格验证两个市场根目录，再逐个比较内置插件的严格和普通校验报告。只接受已核对的 TS5097 位置和目录元数据问题。候选包的目标安装程序在同一宿主上预览首次集成并安装这两个插件。此准备步骤不执行包降级。测试核对已安装的归档内容，并从宿主读回两个插件的实际绑定，之后继续原有升级和回退。通过的 `legacy_bootstrap` 表示恢复成功。这两个旧版 CLI 在上述宿主上直接安装仍不兼容。其他固定宿主仍要求原安装器成功。
 

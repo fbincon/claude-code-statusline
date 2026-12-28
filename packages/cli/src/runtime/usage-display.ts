@@ -1,15 +1,16 @@
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { int, numeric, object, string, truth, type Data } from '@fbincon/statusline-core/runtime/values';
 import { USAGE_SCAN_VERSION, TURN_SCAN_VERSION, usageTokenText } from '@fbincon/statusline-core/runtime/usage';
 import { recent } from '@fbincon/statusline-core/runtime/render-refresh';
 import { lifecycleId } from '@fbincon/statusline-core/runtime/tasks/model';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { sha256 } from '@fbincon/statusline-platform/hash';
-import { safeTarget } from '../integration/paths.js';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { dumpDataJson, readDataJson } from './json-data.js';
 import type { RuntimeContext } from './context.js';
 import { transcriptAtCursor, type RuntimeIO, type FileInfo } from './io.js';
+import { guardRuntimeArtifact } from './artifact.js';
 
 const MAX_BYTES = 64 * 1024, MAX_WATCHES = 32, MAX_AGE_MS = 30_000;
 const stamp = (file: FileInfo) => [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs ?? file.mtimeNs, file.regular].map(String).join(':');
@@ -30,11 +31,11 @@ export function agentRoots(path: string, session: string): [string, string] {
 }
 
 export function usageDisplayPath(context: RuntimeContext, session: string): string {
-    return join(context.cacheRoot, 'statusline_usage_v2', 'render-' + sha256(session) + '.json');
+    return join(context.cacheRoot, FILE_RULES.usage.path, 'render-' + sha256(session) + '.json');
 }
 
 export function usageLedgerPath(context: RuntimeContext): string {
-    return join(context.cacheRoot, 'statusline_usage_v2', 'state.json');
+    return join(context.cacheRoot, FILE_RULES.usage.path, 'state.json');
 }
 
 function scope(context: RuntimeContext): string {
@@ -76,7 +77,7 @@ export class UsageDisplayWatch {
         if (!this.complete || !this.files.get(path) || !safeIdentity(session)) return;
         try {
             const target = usageDisplayPath(context, session);
-            safeTarget(context.cacheRoot, target);
+            guardRuntimeArtifact(context.cacheRoot, target, { sharedRoot: context.configDir });
             // Publish the committed prefix before releasing the shared lock.
             // The next frame may race another session and cannot be relied
             // upon to seed the new view. Unchanged frames bypass this path.
@@ -127,7 +128,7 @@ export function readUsageDisplay(context: RuntimeContext, io: RuntimeIO, data: u
     const { session, path } = input, roots = agentRoots(path, session);
     try {
         const target = usageDisplayPath(context, session);
-        safeTarget(context.cacheRoot, target);
+        guardRuntimeArtifact(context.cacheRoot, target, { sharedRoot: context.configDir });
         const raw = readDataJson(decodeUtf8(readPrivateState(target, MAX_BYTES)));
         const checked = object(raw) ? numeric(raw.checked) : null;
         if (!object(raw) || raw.version !== 1 || raw.turn !== TURN_SCAN_VERSION || raw.tokens !== USAGE_SCAN_VERSION ||
@@ -137,7 +138,9 @@ export function readUsageDisplay(context: RuntimeContext, io: RuntimeIO, data: u
             return null;
         // An explicit removal of authoritative usage also retires its read
         // view. Other sessions can update the shared file independently.
-        if (io.stat(usageLedgerPath(context), false).regular === false) return null;
+        const ledger = usageLedgerPath(context);
+        guardRuntimeArtifact(context.cacheRoot, ledger, { sharedRoot: context.configDir });
+        if (io.stat(ledger, false).regular === false) return null;
         const visited = new Set<string>();
         let main: FileInfo | undefined;
         for (const row of raw.files) {

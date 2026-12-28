@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import { delimiter, dirname, extname, join, parse, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { executableDigest } from './mod-types.js';
 import { parseArgs } from 'node:util';
 import assert from 'node:assert/strict';
 import { release } from 'node:os';
@@ -18,7 +18,7 @@ import { sourceHashes } from '../migration/ts-03/common.js';
 import { sha256 } from '../build/files.js';
 import { nativeCapacityData } from '../generation/native-capacity.js';
 import { openPty } from '../migration/ts-04/test/pty.js';
-import { Capture, cellColors, cellColumn, showsInputCaret, type Cell } from '../migration/ts-04/capture.js';
+import { Capture, cellColors, cellColumn, checkedItemClick, selectedInFrame, showsInputCaret, type Cell } from '../migration/ts-04/capture.js';
 import { EDITOR_SHORTCUTS_FILENAME, type Draft } from '@fbincon/statusline-core/contracts/ui';
 import { CONFIG_FILENAME, ICON_DISPLAY_SCHEMA, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
@@ -124,14 +124,9 @@ function prepareCollector<T>(stage: string, action: () => T): T {
 const matrix = prepareCollector('load-fixtures', nativeCapacityData);
 const project = join(installed.temporary, 'project 中文 &'), template = join(installed.temporary, 'template'), shim = join(installed.temporary, 'backend-entry.mjs');
 const probe = join(installed.temporary, 'editor-transport.mjs');
-async function fileDigest(path: string): Promise<string> {
-    const digest = createHash('sha256');
-    for await (const chunk of fs.createReadStream(path)) digest.update(chunk);
-    return digest.digest('hex');
-}
 async function prepareInstallation() {
     try {
-        const hostSha = usability ? await fileDigest(host.executable) : undefined;
+        const hostSha = usability ? await executableDigest(host.executable) : undefined;
         const env = officialEnvironment(installed);
         if (windows) {
             const system = env.SYSTEMROOT ?? env.SystemRoot ?? 'C:\\Windows';
@@ -162,7 +157,7 @@ async function prepareInstallation() {
             if (windows) {
                 const privateHost = join(installed.nodeDir, 'claude.exe');
                 fs.copyFileSync(host.executable, privateHost, fs.constants.COPYFILE_EXCL);
-                assert.equal(await fileDigest(privateHost), hostSha, 'Private Claude lookup differs from the selected host');
+                assert.equal(await executableDigest(privateHost), hostSha, 'Private Claude lookup differs from the selected host');
             } else fs.symlinkSync(host.executable, join(installed.nodeDir, 'claude'));
         }
         return { env, version, publicBin, manifestBytes, installedManifest, binHash, entryHash, hostSha };
@@ -307,19 +302,6 @@ function showsText(screen: Capture, text: string, bold: boolean): boolean {
         const start = cellColumn(row, text);
         return start >= 0 && row.slice(start, start + displayWidth(text))
             .every(cell => !cell.data.trim() || cell.bold === bold);
-    });
-}
-
-function selectedInFrame(screen: Capture, label: string): boolean {
-    const width = displayWidth(label);
-    return screen.buffer.some(row => {
-        const start = cellColumn(row, label);
-        if (start < 0) return false;
-        const inverse = (cell: Cell) => cell.reverse || cell.bg === 'ffffff' && cell.fg === '000000';
-        const end = start + width;
-        const emptyFieldCaret = row[end]?.data === ':' && row[end + 2]?.data === ' ' && inverse(row[end + 2]!);
-        return row.slice(0, start).slice(-6).some(cell => cell.data === '›') ||
-            row.slice(start, end).filter(cell => cell.data.trim()).every(inverse) || emptyFieldCaret;
     });
 }
 
@@ -589,11 +571,9 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         }
     };
     const focusBody = async () => {
-        for (let y = 0; y < screen.buffer.length; y++) {
-            const row = screen.buffer[y]!, x = row.findIndex((cell, i) => cell.data === '[' && row[i + 1]?.data === 'x' && row[i + 2]?.data === ']');
-            if (x >= 0) { await key(`\x1b[<0;${x + 2};${y + 1}M\x1b[<0;${x + 2};${y + 1}m`, 'focus Client'); return; }
-        }
-        assert.fail('No observed Client item to focus');
+        const click = checkedItemClick(screen.buffer);
+        assert.ok(click, 'No observed Client item to focus');
+        await key(click, 'focus Client');
     };
     let status = 'fail', error: string | null = null, bodyColumns: number | undefined;
     const evidenceErrors: Record<string, string> = {};
@@ -1836,7 +1816,7 @@ try {
         (windows && failedJourney?.error ? '\n' + String(failedJourney.error) : ''));
     if (windows) {
         assert(reports.every(report => report.model_calls === 0), 'The Windows Native task journey made a model request');
-        assert.equal(await fileDigest(host.executable), hostSha, 'Selected Claude executable changed during the journey');
+        assert.equal(await executableDigest(host.executable), hostSha, 'Selected Claude executable changed during the journey');
     }
 } catch (error) { runError = String(error); console.error(runError); process.exitCode = 1; }
 finally {

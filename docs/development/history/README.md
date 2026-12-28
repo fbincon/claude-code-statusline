@@ -20,6 +20,7 @@ Current guides live under [`docs/development`](../). This directory owns frozen 
 
 | Area | Delivery records |
 | --- | --- |
+| Installation and runtime management | [Installation file protection and preference repair](deliveries/installation-file-protection.md) |
 | Session labels and shortcuts | [Session labels and shortcut details](deliveries/session-labels-and-shortcuts.md) |
 | Layout and metrics | [Stable statusline layout and context measurements](deliveries/stable-layout-and-context.md) |
 | Component icons | [Component icon presets](deliveries/component-icon-presets.md) |

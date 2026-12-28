@@ -402,11 +402,11 @@
       "evidence": "v3.14.0-verified-pr"
     },
     "cli.help.diagnose_the_installation_without_changing_files": {
-      "source": "a812e4912eeb5da71167d75925682bf5e95a1b28b9e958195ac6028fdd6c3a6c",
-      "translation": "2903a0e45df8fac2dac769b12681715ac71dd344cada46c3c56162d5f02d0b0f",
-      "method": "baseline_accepted",
+      "source": "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192",
+      "translation": "37f2f879406c64a3e87a4c0320bc403954b5acd7eabcf7008d5bdff615ca3232",
+      "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "v3.14.0-verified-pr"
+      "evidence": "615243bb638574a860f1524a3f6e911005ad4f16d5742515ae642faf35cb9944"
     },
     "cli.help.disable_native_timing_while_retaining_hook_transcript_timing": {
       "source": "8c85aa1bd70cf88ae23f557e9a5a73a68c4be07ca31c455e6a9a435781515e72",
@@ -22716,6 +22716,146 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "9790d6d47509c08aa6dcc9de7d4acfb6105ed9d20f2fc61a54a804fe767abea5"
+    },
+    "doctor.directory_failed": {
+      "source": "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5",
+      "translation": "0e2965c2c30517bc7e60813d7052f7bce4e2ce0f038a3c9613fbbf262543a8a5",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "doctor.directory_missing": {
+      "source": "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1",
+      "translation": "6c4fb63ff8197d0b9a205fe6dc888bca08113b6fadeb96b6af13ced4a89c150d",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "doctor.directory_probe": {
+      "source": "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76",
+      "translation": "4e69c302824e0028a6a377523fd640d9fcd3ab0fc7739b99f0301838fe2783dc",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.apply": {
+      "source": "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1",
+      "translation": "9881481fa9b870ab441803bde2303bff5ffb83c6ee16be7a254ebd8dfb036086",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.arguments": {
+      "source": "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624",
+      "translation": "1c8ef6f9189cb335cd594e6f9af971ad9191065c8be962cb4741a4c7dd42bf11",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.changed": {
+      "source": "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e",
+      "translation": "2dde086624f04c3a8a716de91cc3176e4767cac8b1d4bb6406a5fb469c065b9e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.damaged": {
+      "source": "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0",
+      "translation": "75b1225fc9a75728a3b452e937dd5ce4d0ebbf2f647f2b5bd94f365705f17e9b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.done": {
+      "source": "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a",
+      "translation": "2c389ccc2066b1c44d26cff189df4bcec165bfa93754d9e20a23dfaeb6dc45df",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.future": {
+      "source": "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba",
+      "translation": "84b4e31c26f3ecc8f12797f52b6fb5547a08e76d41a0d83d9691ba2e06ca036a",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.help": {
+      "source": "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa",
+      "translation": "9bc86bb071c05ec6fe04ff54f4bc7f9966a1b5534955c0296b105017eff0fc13",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.mode": {
+      "source": "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7",
+      "translation": "e90c7d93a69df20b32bd5fb73c71e718f69cedacf7883ea2469ef4b965c627f1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.none": {
+      "source": "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468",
+      "translation": "e0a78a903677deed902068293c76761d9ca23589d610f93e202a96e9eba56b49",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.other": {
+      "source": "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04",
+      "translation": "2e73dc69764e74b8255747758e446b8e044d0172a2f37232977524d0e7f6cf8b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.permissions": {
+      "source": "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1",
+      "translation": "20bc3ab015c5d2e4e8fffb31e7f483c897cc451bc5c5ec2c0fd8ecbc295d2f8c",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.preview": {
+      "source": "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48",
+      "translation": "39f488f8fcb524d1be7c8fe0a123c968ba19fa50f7ec9de3360f215620242087",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.replace": {
+      "source": "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b",
+      "translation": "8e0a7fdcd36983d6e8f064a03ae4c7689b86b618190538bf140c16effd9fd0bc",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "install.preferences.unsafe": {
+      "source": "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42",
+      "translation": "6583ea2860f9e7133746f379e9a91b47d7a06ab26bb8fa350933053d0f5bce85",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c"
+    },
+    "doctor.private_directory_mode": {
+      "source": "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd",
+      "translation": "de7c124eff6ce9dff5d8bdf53441b868cb6bcf5ffe09da53d236e466ac97ef2e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "615243bb638574a860f1524a3f6e911005ad4f16d5742515ae642faf35cb9944"
+    },
+    "install.preferences.backup_unsafe": {
+      "source": "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81",
+      "translation": "da328c9cd7ab78da3fa74c1c633790f51c3ff2033e2148002399b64a1574121e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "615243bb638574a860f1524a3f6e911005ad4f16d5742515ae642faf35cb9944"
+    },
+    "install.preferences.replace_mode": {
+      "source": "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea",
+      "translation": "7ebbef36aef205a9eb9ee67452506ef19104d03a9c40165a71f38df37b82ee6d",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "615243bb638574a860f1524a3f6e911005ad4f16d5742515ae642faf35cb9944"
     }
   }
 }

@@ -7,7 +7,7 @@ import { tapStream, usage } from '../lib/streams.ts';
 import { cost } from '../lib/costs.ts';
 import { promptLink, reportAgent } from '../lib/identity.ts';
 import { WaitCoverage } from '../lib/timing.ts';
-import { binding } from '../lib/launch.ts';
+import { binding, nonBlankPath } from '../lib/launch.ts';
 
 type FlushEvent = { epoch: string; run: () => void };
 type State = { endedSession: string | null; sourceSequence: number; sourceBusy: boolean; sourceEnded: boolean; queue: Queue; ready: boolean;
@@ -16,8 +16,7 @@ type State = { endedSession: string | null; sourceSequence: number; sourceBusy: 
 
 async function loadBinding($: EngineInterface, options: PluginOptions, state: State, session: string): Promise<void> {
   const launch = binding(options, await $.env.get('CLAUDE_STATUSLINE_RUNTIME_EXECUTABLE') || undefined);
-  const directory = (await $.env.get('CLAUDE_CONFIG_DIR')) ||
-    (typeof options.configDir === 'string' ? options.configDir : '');
+  const directory = nonBlankPath(await $.env.get('CLAUDE_CONFIG_DIR')) ?? nonBlankPath(options.configDir) ?? '';
   const hostVersion = (await $.session.version()).version;
   const now = await $.clock.now();
   if (state.endedSession === session) return;

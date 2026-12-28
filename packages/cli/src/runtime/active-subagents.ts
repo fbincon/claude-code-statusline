@@ -1,35 +1,35 @@
 import { basename, dirname, join } from 'node:path';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { applySubagentActivity, deliveredSubagents, emptySubagentState, observedSubagentActivity,
     readSubagentState, subagentActivity, type SubagentActivity, type TerminalAgentNotification } from '@fbincon/statusline-core/runtime/active-subagents';
 import { classicResumePrompt } from '@fbincon/statusline-core/runtime/live/agent-endings';
 import { lifecycleId, storeFromState } from '@fbincon/statusline-core/runtime/tasks/model';
 import type { Data } from '@fbincon/statusline-core/runtime/values';
 import type { Sample } from '@fbincon/statusline-core/timing/sample';
-import { atomicWrite, isLinkOrReparse, privateDirectory, withLock } from '@fbincon/statusline-platform/files';
+import { atomicWrite, privateDirectory, withLock } from '@fbincon/statusline-platform/files';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import type { RuntimeContext } from './context.js';
 import { runtimeIO } from './io.js';
+import { guardRuntimeArtifact } from './artifact.js';
 import { TaskStore } from './tasks/store.js';
 
-const MAX_BYTES = 1024 * 1024;
 const MAX_SESSIONS = 100;
 
 export function activeSubagentsPath(context: RuntimeContext, sessionId: string): string {
-    return join(context.runtimeRoot, 'active-subagents', sha256(context.configDir), sha256(sessionId) + '.json');
+    return join(context.runtimeRoot, FILE_RULES['active-subagents'].path, sha256(context.configDir), sha256(sessionId) + '.json');
 }
 export function activeSubagentsFromState(raw: unknown, sessionId: unknown, observedThroughMs: number): boolean | null {
     const id = lifecycleId(sessionId);
     return id ? observedSubagentActivity(readSubagentState(raw, id), observedThroughMs) : null;
 }
-function checkDirectories(directory: string): void {
-    if (isLinkOrReparse(directory) || isLinkOrReparse(dirname(directory)))
-        throw new Error('Linked active subagent state directory');
-}
-function snapshot(target: string, session: string) {
+function snapshot(context: RuntimeContext, target: string, session: string) {
     let bytes: Buffer;
-    try { bytes = readPrivateState(target, MAX_BYTES); }
+    try {
+        guardRuntimeArtifact(context.runtimeRoot, target, { sharedRoot: context.configDir });
+        bytes = readPrivateState(target, FILE_RULES['active-subagents'].maxBytes);
+    }
     catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
         throw error;
@@ -44,8 +44,7 @@ export function activeSubagents(context: RuntimeContext, sessionId: unknown, obs
     if (!session) return null;
     try {
         const target = activeSubagentsPath(context, session);
-        checkDirectories(dirname(target));
-        const state = snapshot(target, session);
+        const state = snapshot(context, target, session);
         if (state?.boot_id) {
             const boot = context.sample().boot_id;
             if (boot !== null && boot !== state.boot_id) return null;
@@ -53,24 +52,31 @@ export function activeSubagents(context: RuntimeContext, sessionId: unknown, obs
         return observedSubagentActivity(state, observedThroughMs);
     } catch { return null; }
 }
-function prune(directory: string, own: string): void {
+function prune(context: RuntimeContext, directory: string, own: string): void {
     try {
+        const root = context.runtimeRoot, sharedRoot = context.configDir;
+        guardRuntimeArtifact(root, directory, { sharedRoot, directory: true });
         const io = runtimeIO();
         const others = io.entries(directory).filter(entry => entry.file && !entry.link &&
             entry.name !== own && /^[a-f0-9]{64}\.json$/u.test(entry.name));
         if (others.length < MAX_SESSIONS) return;
         const ranked = others.map(entry => ({ ...entry, time: io.stat(entry.path, false).mtimeNs }))
             .sort((a, b) => a.time > b.time ? -1 : a.time < b.time ? 1 : 0);
-        for (const row of ranked.slice(MAX_SESSIONS - 1)) io.remove(row.path);
+        for (const row of ranked.slice(MAX_SESSIONS - 1)) {
+            guardRuntimeArtifact(root, row.path, { sharedRoot });
+            io.remove(row.path);
+        }
     } catch { /* Keep inaccessible state and preserve the new snapshot. */ }
 }
 
 function publish(context: RuntimeContext, event: SubagentActivity, clock: Sample): void {
     const target = activeSubagentsPath(context, event.session), directory = dirname(target);
-    checkDirectories(directory);
+    const root = context.runtimeRoot, sharedRoot = context.configDir, lock = join(directory, 'publish.lock');
+    guardRuntimeArtifact(root, target, { sharedRoot });
+    guardRuntimeArtifact(root, lock, { sharedRoot });
     privateDirectory(directory);
-    withLock(join(directory, 'publish.lock'), () => {
-        const previous = snapshot(target, event.session);
+    withLock(lock, () => {
+        const previous = snapshot(context, target, event.session);
         const boot = clock.boot_id;
         const state = previous && (!previous.boot_id || !boot || previous.boot_id === boot)
             ? previous : emptySubagentState(event.session, boot);
@@ -79,8 +85,11 @@ function publish(context: RuntimeContext, event: SubagentActivity, clock: Sample
             return history !== null && classicResumePrompt(history, agent, prompt, at) !== null;
         });
         if (!changed) return;
-        atomicWrite(target, JSON.stringify(state) + '\n');
-        if (!previous) prune(directory, basename(target));
+        const bytes = Buffer.from(JSON.stringify(state) + '\n');
+        if (bytes.length > FILE_RULES['active-subagents'].maxBytes) return;
+        guardRuntimeArtifact(root, target, { sharedRoot });
+        atomicWrite(target, bytes);
+        if (!previous) prune(context, directory, basename(target));
     });
 }
 export function observeSubagents(context: RuntimeContext, input: unknown): void {

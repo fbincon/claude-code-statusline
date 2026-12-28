@@ -1,4 +1,3 @@
-import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { CONFIG_FORMATS, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL, type PackageCompatibility } from '@fbincon/statusline-core/management/compatibility';
 import { PackageError } from '@fbincon/statusline-core/management/package';
@@ -9,57 +8,63 @@ import type { DisplayDraft } from '@fbincon/statusline-core/contracts/ui';
 import { validateProfiles } from '@fbincon/statusline-core/config/profiles';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { registry } from '@fbincon/statusline-core/extensions/model';
-import { parseNative, parseFeature, parseRuntime } from '@fbincon/statusline-core/config/backend-preferences';
+import { INSTALLATION_PREFERENCE_KINDS, parseNative, parseFeature, parseRuntime, type InstallationPreferenceKind } from '@fbincon/statusline-core/config/backend-preferences';
+import { CONFIGURATION_LIMIT, FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { resolveLanguage } from '@fbincon/statusline-core/i18n/registry';
 import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
-import { readBoundedRegularFile } from '@fbincon/statusline-platform/regular-file';
+import { readBoundedRegularFile, RegularFileError } from '@fbincon/statusline-platform/regular-file';
+import { inspectOwnedFile, type OwnedFileInfo } from '@fbincon/statusline-platform/file-access';
 import { safeTarget } from '../integration/paths.js';
-import { BINDING_FILE } from '../integration/ownership.js';
 import { AGENT_ROW_ROUTE_FILE } from '../integration/agent-row-paths.js';
 import { routeSnapshot } from '../integration/agent-row-state.js';
 import { hash, readRegular } from '../recovery/journal.js';
 import { atomicWrite } from '@fbincon/statusline-platform/files';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { EDITOR_SHORTCUTS_MAX_BYTES, parseShortcutDocument } from '../config/shortcut-document.js';
-export const CONFIG_FILES = [...Object.keys(CONFIG_FORMATS), 'settings.json', BINDING_FILE];
+export const CONFIG_FILES = [...Object.keys(CONFIG_FORMATS), FILE_RULES.settings.path, FILE_RULES.binding.path];
 // The old snapshot reader requires the original exact key set. The current
 // installation route guards package changes but is never restored from a backup.
 const REVIEW_FILES = [...CONFIG_FILES, AGENT_ROW_ROUTE_FILE];
 const PACKAGE_REVIEW_FILES = [...REVIEW_FILES, EDITOR_SHORTCUTS_FILENAME];
 export type ConfigBytes = Record<string, Buffer | null>;
 export type ConfigHashes = Record<string, string | null>;
+
+export interface PackagePreferenceTarget {
+    kind: InstallationPreferenceKind;
+    filename: string;
+    info: OwnedFileInfo | null;
+}
+
+/** Live review evidence stays outside historical snapshots and worker input. */
+export function packagePreferenceTargets(directory: string): PackagePreferenceTarget[] {
+    return INSTALLATION_PREFERENCE_KINDS.map(kind => {
+        const { path: filename, maxBytes } = FILE_RULES[kind], path = join(directory, filename);
+        safeTarget(directory, path);
+        return { kind, filename, info: inspectOwnedFile(path, maxBytes) };
+    });
+}
+
 function readConfigurationBytes(directory: string, files: readonly string[]): ConfigBytes {
     const result: ConfigBytes = {};
-    const fileLimit = 32 * 1024 * 1024;
     let size = 0;
     for (const name of files) {
         const path = join(directory, name);
         safeTarget(directory, path);
+        if (name === AGENT_ROW_ROUTE_FILE) {
+            result[name] = routeSnapshot(directory).raw;
+            continue;
+        }
         try {
-            if (name === AGENT_ROW_ROUTE_FILE) {
-                result[name] = routeSnapshot(directory).raw;
-                continue;
-            }
-            if (name === EDITOR_SHORTCUTS_FILENAME) {
-                // Review all retained bytes, including files the editor's hot
-                // reader deems oversized. Apply the ordinary review size cap.
-                result[name] = readBoundedRegularFile(path, fileLimit);
-            } else {
-                const stat = fs.lstatSync(path);
-                if (!stat.isFile() || stat.size > fileLimit)
-                    throw new PackageError('configuration');
-                result[name] = fs.readFileSync(path);
-            }
-            size += result[name]?.length ?? 0;
-            if (size > 64 * 1024 * 1024)
+            // Package review and older snapshots retain their existing bounds.
+            // This also covers shortcut data too large for the editor reader.
+            result[name] = readBoundedRegularFile(path, CONFIGURATION_LIMIT);
+        } catch (error) {
+            if (error instanceof RegularFileError && name !== EDITOR_SHORTCUTS_FILENAME)
                 throw new PackageError('configuration');
+            throw error;
         }
-        catch (error) {
-            if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-                result[name] = null;
-            else
-                throw error;
-        }
+        size += result[name]?.length ?? 0;
+        if (size > 2 * CONFIGURATION_LIMIT) throw new PackageError('configuration');
     }
     return result;
 }

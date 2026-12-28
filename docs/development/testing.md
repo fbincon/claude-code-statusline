@@ -35,6 +35,22 @@ Normal workflows do not launch Python. All 161 frozen cases and the three approv
 
 Cleanup regressions use isolated temporary directories to verify previews, complete removal, repeated execution, symbolic-link boundaries, and preservation of source and historical records. Before a clean rebuild, use `npm run clean -- --dry-run` and `npm run clean`; see the [development guide](README.md#clean-compiled-outputs) for their scope.
 
+<a id="installation-file-checks"></a>
+
+### Installation file checks
+
+The [file rules](contracts.md#file-responsibilities) own the storage inventory. When adding a role, update the two contract tables and the affected readers, writers, watches and recovery checks. The [maintenance tests](../../tools/checks/test/installation-coverage.test.ts) check direct write operations in the CLI configuration, integration, runtime, source, package management and recovery modules and the registration of refusal and compatibility scenarios. The document content tests compare each guide to the source. A registered scenario still has to pass its behavioral test.
+
+After building, run the [export](../../packages/cli/test/export-target.test.ts) and [observation](../../packages/cli/test/source-observation-storage.test.ts) tests on both kinds of storage. Set `STATUSLINE_TEST_STORAGE_ROOT` to a writable, isolated fixture directory. Set `STATUSLINE_TEST_STORAGE_CASE` to `sensitive` or `insensitive` to require the corresponding lookup behavior. Both tests check their actual directories. Without those variables they use the temporary directory and report the observed behavior.
+
+```bash
+node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/source-observation-storage.test.js
+```
+
+The [repair tests](../../packages/cli/test/preference-repair.test.ts) exercise the review token, concurrent edits, process exit and recovery. Compare raw bytes, permissions and file presence as well as status and reason. Include lock files, probes and backup directories in refusal checks. The installed suite repeats the main refusal and repair paths and checks protection of the actual npm launcher.
+
+The [installed host probe](../../tools/migration/ts-04/host-smoke.ts) locates controls in the visible terminal cells. It opens and cancels a source permission review, saves a complete display scheme and reads a synthetic task for the isolated Claude session. The source registry and task bytes and modes must survive unchanged. The probe uses no paid model calls.
+
 <a id="candidate-build-and-isolated-installation"></a>
 
 ### Build and install an isolated candidate
@@ -151,6 +167,8 @@ The v3.15.0+ installed-acceptance contract requires 27 check categories (26 for 
 The Windows [shell tests](../../tools/acceptance/editor-shells.ts) use `TS04_GIT_BASH` when set. Otherwise they check the standard Git for Windows installation and then Git's `bin` or `cmd` directories on `PATH`. A custom installation must include Git Bash and `usr/bin/cygpath.exe`.
 
 Package tests use temporary prefixes and configuration directories, a controlled loopback registry and real npm with lifecycle scripts disabled. They verify the public v3.7.0 archive digest before roundtrips, interruption and separate restoration. `TS06_LEGACY_370_ARTIFACT` may point to an already downloaded copy; the same digest check still applies. Runtime and official-host receipts must include every operation result. These tests do not change the developer's ordinary Claude configuration or make model calls. Current publication requirements are in the [release guide](../RELEASING.md#current-typescript-publication).
+
+For a memory-constrained local run, set `STATUSLINE_TEST_WORKERS=1` to run the independent 3.7.0 and 3.8.0 installation histories one at a time. Full history still covers both archives with the same deadlines. Windows already runs these histories sequentially. GitHub Actions retains its platform-specific schedule.
 
 On Claude Code 2.1.326 and 2.1.332, the [historical bootstrap](../../tools/acceptance/version-management/legacy-bootstrap.ts) requires the unmodified 3.7.0 and 3.8.0 installers to reproduce their local plugin refusal. A short history uses 3.8.0 only. The test records the original exit code 2, checks both marketplaces strictly, then compares the strict and ordinary validation reports for each bundled plugin. Only the reviewed TS5097 locations and directory metadata findings are accepted. The candidate’s target installer previews the initial integration and installs the two plugins on that same host. No package downgrade runs during this setup. The test verifies installed archive bytes and reads back both live bindings before continuing the normal upgrade and rollback. A passing `legacy_bootstrap` records successful recovery. Direct installation by those old CLIs remains incompatible. Other fixed hosts still require a successful original installation.
 

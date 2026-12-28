@@ -1,3 +1,4 @@
+import { FILE_RULES } from '../config/file-rules.js';
 import { graphemes, clip } from '../unicode/index.js';
 import { SOURCE_REGISTRY_VERSION } from '../contracts/ui.js';
 import type { AutomaticPolicy, SourceContext, SourceDefinition, SourceObservation, SourceReference, SourceRegistry, SourceScope, SourceSettings, SourceView } from '../contracts/ui.js';
@@ -5,8 +6,8 @@ import { ConfigError, object, exact, integer, isSchema } from '../config/validat
 import { numeric } from '../runtime/values.js';
 import { sameContext } from '../editor/source-compatibility.js';
 export { observationContext, sameContext } from '../editor/source-compatibility.js';
-export const SOURCE_FILENAME = 'claude-statusline-sources.json';
-export const MAX_SOURCE_BYTES = 1048576;
+export const SOURCE_FILENAME = FILE_RULES.sources.path;
+export const MAX_SOURCE_BYTES = FILE_RULES.sources.maxBytes;
 export const SOURCE_TYPES = ['external-value', 'github-pr', 'github-ci'];
 export const INPUT_FIELDS = ['project', 'session', 'agent', 'branch', 'head'] as const;
 export const emptyRegistry = (): SourceRegistry => ({ version: 2, sources: [], bindings: [], automatic: [] });

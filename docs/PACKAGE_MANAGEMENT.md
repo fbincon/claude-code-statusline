@@ -42,7 +42,9 @@ Checks query the configured scoped npm registry, or its default registry. Stable
 
 The review identifies the current and target package, registry, prefix, absolute Node/JS entry, Node/host compatibility, configuration formats, and artifact integrity. `--check` reports metadata compatibility without downloading the archive; its JSON explicitly reports `artifact_verified: false`. `--dry-run` also verifies a downloaded archive in a temporary staging prefix; when the installation is already current, it can instead return `unchanged: true` and `artifact_verified: false` without downloading. Neither writes the target installation or configuration. Temporary files and ordinary npm cache activity are separate from the target.
 
-Pass `--prefix PATH` when multiple installations exist, and use the same `--config-dir PATH` that owns the integration. The target must be outside the npm cache. Permission failures require choosing or repairing a writable prefix; the product never invokes sudo or an elevation prompt. An installation without Claude integration stays package-only. An integrated installation requires a recognized compatible host and refreshes its owned resources.
+Pass `--prefix PATH` when multiple installations exist, and use the same `--config-dir PATH` that owns the integration. The target must be outside the npm cache. Permission failures require choosing or repairing a writable prefix. The product never invokes sudo or an elevation prompt. An installation without Claude integration stays package-only. An integrated installation requires a recognized compatible host and refreshes its owned resources.
+
+For an integrated version change, repair any reported [preference permissions](reference/cli.md#repair-preferences) before reviewing the change again. After confirmation, the command creates and removes temporary files in existing runtime and cache directories to verify write access before replacing the package. A failed probe stops the replacement. Preview and cancellation skip these probes.
 
 ### Check shortcuts before rolling back
 
@@ -99,6 +101,10 @@ The executor is copied outside the package before npm can replace it. A retained
 Recovery first inspects the actual package on disk. A valid target is verified and proceeds to integration without repeating the global npm replacement. A recorded incomplete/old package can be repaired from the verified retained archive after review. An unexpected package, changed target or invalid record blocks recovery. Ordinary `recover --dry-run` handles separate file/plugin transactions; resolve those before resuming the package operation.
 
 If an unfinished package transaction owns an AgentRow refresh, ordinary `recover` and `recover --dry-run` can direct you to `recover --package`. This also works when the selected configuration directory is reached through a system path alias such as `/var` on macOS. Use the same npm prefix and configuration directory for package recovery.
+
+If a diagnostic names a damaged preference or a permission mismatch, use the separate review for that file. Package transaction recovery and backup restoration use their own commands. [Repair a preference file](reference/cli.md#repair-preferences)
+
+When replacing a different version in a connected installation, the review checks the three installation preferences and the effective runtime and cache directories. Replacing a preference file or changing its permissions after review invalidates the approval even when the bytes match. A metadata-only `--check` leaves these files untouched.
 
 Package replacement and integration are separate durable stages. A successful npm exit is not an upgrade-complete result. Failed integration, interruption or a configuration edit during npm leaves an incomplete record; review the actual state before resuming. The flow does not promise atomicity across npm and configuration. Completed transitions preserve schemes, project bindings, execution authorization and independent disabled options. Restart Claude after the verified integration to load matching resources.
 

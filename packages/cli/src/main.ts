@@ -1,6 +1,6 @@
 import { VERSION } from '@fbincon/statusline-core/release';
+import { nonBlankPath } from '@fbincon/statusline-core/integration/binding';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
@@ -34,7 +34,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
     }
     if (args.length === 1 && args[0] === 'hook') {
         const [{ hook }, { runtimeContext }] = await Promise.all([import('./runtime/hook.js'), import('./runtime/context.js')]);
-        await hook(environment.stdin ?? (() => readFileSync(0)), environment.runtime ?? runtimeContext(environment.configDir));
+        try {
+            await hook(environment.stdin ?? (() => readFileSync(0)), environment.runtime ?? runtimeContext(environment.configDir));
+        } catch { /* An unusable configuration target must leave the host turn alone. */ }
         return 0;
     }
     async function renderer(command: string): Promise<number> {
@@ -68,7 +70,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             directory = value;
         else if (args.length === 2 && flag?.startsWith('--config-dir='))
             directory = flag.slice('--config-dir='.length);
-        if (args.length === 1 || directory !== undefined) {
+        if (args.length === 1 || nonBlankPath(directory) !== undefined) {
             const { runtimeCommand } = await import('./runtime/command.js');
             return runtimeCommand(environment, stdout, stderr, directory);
         }
@@ -80,57 +82,72 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
         const { bootstrap } = await import('./management/bootstrap.js');
         return bootstrap(args, stderr);
     }
-    const interactiveCommand=args[0]==='--language'?args[2]:args[0]?.startsWith('--language=')?args[1]:args[0];
-    // Creating Node's stdin stream can make a pipe nonblocking. Inspect the
-    // command first so machine protocols keep their synchronous input contract.
-    if((interactiveCommand==='configure'||interactiveCommand==='setup')&&Object.keys(environment).length===0&&process.stdin.isTTY&&process.stdout.isTTY){
-        const {independentEditor}=await import('./integration/editor-bootstrap.js');
-        const code=await independentEditor(args);if(code!==null)return code;
-    }
     // Management translations and storage stay outside the rendering hot path.
-    const { ArgumentError, parseConfig, validateConfigHelp, optionToken } = await import('./config/arguments.js');
-    const { expandUser, detectClaudeVersion, resolvedPath } = await import('@fbincon/statusline-platform/commands');
-    const { isLinkOrReparse } = await import('@fbincon/statusline-platform/files');
-    const { ConfigurationService } = await import('./config/service.js');
-    const { createStorage } = await import('./config/storage.js');
-    const { readPreferences } = await import('./config/preferences.js');
+    const { ArgumentError, configDirectoryArgument, isConfigDirectoryOption, parseConfig, validateConfigHelp } = await import('./config/arguments.js');
     const { ConfigError } = await import('@fbincon/statusline-core/config/validation');
     const { t } = await import('@fbincon/statusline-core/i18n/messages');
     const { resolveLanguage } = await import('@fbincon/statusline-core/i18n/registry');
     const { localizedError } = await import('./errors.js');
     let selectedLanguage: string | undefined;
     let language: Language = 'en';
+    function taskFailure(error: unknown): number {
+        const localization = error instanceof ConfigError ? localizedError(error) : null;
+        const message = localization ? t(localization.key, language, localization.params) : errorDescription(error);
+        stdout(JSON.stringify({ error: { code: error instanceof ConfigError ? error.code : 'invalid_request', message, localization } }) + '\n');
+        return 2;
+    }
     try {
         if (args[0] === '--language' || args[0]?.startsWith('--language=')) {
             const flag = args.shift()!;
             selectedLanguage = resolveLanguage(flag.includes('=') ? flag.slice(11) : args.shift()) ?? undefined;
             if (selectedLanguage === undefined)
                 throw new ArgumentError('unsupported --language');
+            language = selectedLanguage as Language;
         }
         if (args.length === 1 && args[0] === '--version') {
             stdout(`claude-statusline ${VERSION}\n`);
             return 0;
         }
-        // Resolve preferences without creating files, including before help/parser errors.
-        // Only the command's own directory option selects storage. A literal
-        // item value after -- must never redirect a configuration write.
+        // A literal after -- belongs to the command's payload.
+        const literal = args.indexOf('--'), optionArgs = literal < 0 ? args : args.slice(0, literal);
         const first = !args.length || ['--prefix','--config-dir','--dry-run'].some(flag=>args[0]===flag || args[0]?.startsWith(flag+'='));
         const administrative = first || ['setup', 'install', 'uninstall', 'doctor', 'recover'].includes(args[0] ?? '');
-        const directoryIndex = administrative || args[0] === 'diagnose' || args[0] === 'task' ? args.findIndex(arg => arg === '--config-dir' || arg.startsWith('--config-dir=')) : 1;
-        const directoryFlag = args[directoryIndex];
-        const requestedDirectory = directoryFlag === '--config-dir' ? args[directoryIndex + 1] : directoryFlag?.startsWith('--config-dir=') ? directoryFlag.slice(13) : undefined;
-        const configOffset = directoryFlag === '--config-dir' ? 3 : directoryFlag?.startsWith('--config-dir=') ? 2 : 1;
-        // Never redirect a scripted shortcut reset to the user's default directory on an empty argument.
-        if (args[0] === 'config' && args[configOffset] === 'shortcuts' && configOffset > 1 && !requestedDirectory?.trim())
-            throw new ArgumentError('--config-dir requires a path', 'cli.option_requires_value', { option: '--config-dir' });
-        const rawDirectory = requestedDirectory ?? environment.configDir ?? process.env.CLAUDE_CONFIG_DIR;
-        let configDir = resolve(expandUser(rawDirectory?.trim() ? rawDirectory : '~/.claude'));
-        if (isLinkOrReparse(configDir)) configDir = resolvedPath(configDir);
+        const directoryAnywhere = administrative || ['diagnose', 'task', 'update', 'rollback'].includes(args[0] ?? '');
+        // Bare host callbacks do not own --config-dir. Their help must still
+        // work when preceded by an unrecognized argument.
+        const directoryIndex = directoryAnywhere ? optionArgs.findIndex(isConfigDirectoryOption)
+            : ['config', 'ui', 'runtime', 'configure', 'source'].includes(args[0] ?? '') ? 1 : -1;
+        const help = optionArgs.includes('--help') || optionArgs.includes('-h');
+        let directory: ReturnType<typeof configDirectoryArgument>;
+        try {
+            directory = configDirectoryArgument(optionArgs, directoryIndex);
+        } catch (error) {
+            // Preserve the JSON interfaces for diagnosed inputs and saved tasks.
+            if (error instanceof ArgumentError && !help && optionArgs.includes('--json')) {
+                if (args[0] === 'task') return taskFailure(error);
+                if (args[0] === 'diagnose') {
+                    const { reportDiagnosticFailure } = await import('./diagnostics/command.js');
+                    return reportDiagnosticFailure(new ConfigError('diagnose.error.argument', { value: optionArgs[directoryIndex] }, 'invalid_request'),
+                        language, stdout, stderr, true);
+                }
+            }
+            throw error;
+        }
+        const configOffset = 1 + (directory?.count ?? 0);
+        // Inspect the command before touching TTY streams. The independent editor
+        // must start before native storage calls can pin the installed package.
+        if (!help && (args[0] === 'configure' || args[0] === 'setup') && Object.keys(environment).length === 0 && process.stdin.isTTY && process.stdout.isTTY) {
+            const { independentEditor } = await import('./integration/editor-bootstrap.js');
+            const code = await independentEditor(argv);
+            if (code !== null) return code;
+        }
+        const [{ resolveConfigDirectory, detectClaudeVersion }, { ConfigurationService }, { createStorage }, { readPreferences }] =
+            await Promise.all([import('@fbincon/statusline-platform/commands'), import('./config/service.js'),
+                import('./config/storage.js'), import('./config/preferences.js')]);
+        const configDir = resolveConfigDirectory(directory?.value ?? environment.configDir, process.env.CLAUDE_CONFIG_DIR);
         const preferences = readPreferences(configDir, createStorage(environment.now));
         language = (selectedLanguage ?? preferences.ui_language) as Language;
-        if (['setup', 'install', 'uninstall', 'doctor', 'recover', 'config', 'ui', 'runtime', 'configure', 'diagnose', 'task', 'source'].includes(args[0] ?? '') && directoryFlag === '--config-dir' && (requestedDirectory === undefined || optionToken(requestedDirectory))) throw new ArgumentError('--config-dir requires a path');
-        const literal = args.indexOf('--'), optionArgs = literal < 0 ? args : args.slice(0, literal);
-        if (optionArgs.includes('--help') || optionArgs.includes('-h')) {
+        if (help) {
             const command = args[0];
             if (command && !command.startsWith('-') && !['update', 'rollback', 'setup', 'install', 'uninstall', 'doctor', 'recover', 'config', 'ui', 'runtime', 'configure', 'diagnose', 'task', 'source', 'hook', 'render', 'render-subagents', 'slash-hook'].includes(command)) throw new ArgumentError(`unknown command: ${command}`);
             if (command === 'config') {
@@ -158,7 +175,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             const { installContext, install, uninstall } = await import('./integration/install.js');
             const { renderMessage } = await import('@fbincon/statusline-core/i18n/messages');
             const launch = environment.launch ?? { executable: process.execPath, args: [fileURLToPath(new URL('./entry.js', import.meta.url))] };
-            const context = installContext(configDir, launch, (environment.hostVersion ?? detectClaudeVersion)(), environment.installation?.io, environment.installation?.host);
+            const version = options.repair ? null : (environment.hostVersion ?? detectClaudeVersion)();
+            const context = installContext(configDir, launch, version, environment.installation?.io, environment.installation?.host);
+            if (options.repair) {
+                const { repairPreference } = await import('./integration/preference-repair.js');
+                for (const message of repairPreference(context, options.repair)) stdout(renderMessage(message, language) + '\n');
+                return 0;
+            }
             if (command === 'setup') {
                 const { setup } = await import('./integration/setup.js');
                 return setup(context, options.dryRun ?? false, language, stdout, stderr);
@@ -205,10 +228,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
                 return 0;
             } catch (error) {
                 if (!args.includes('--json')) throw error;
-                const localization = error instanceof ConfigError ? localizedError(error) : null;
-                const message = localization ? t(localization.key, language, localization.params) : errorDescription(error);
-                stdout(JSON.stringify({error:{code:error instanceof ConfigError ? error.code : 'invalid_request',message,localization}})+'\n');
-                return 2;
+                return taskFailure(error);
             }
         }
         if (command === 'diagnose') {
@@ -217,15 +237,10 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             const { diagnosticCommand } = await import('./diagnostics/command.js');
             return diagnosticCommand(args, service, language, stdout, stderr, { stdin: environment.stdin, runtime: environment.runtime, now: environment.now ? () => environment.now!().getTime() : undefined });
         }
-        let explicit: string | undefined;
-        if (args[0] === '--config-dir' || args[0]?.startsWith('--config-dir=')) {
-            const flag = args.shift()!;
-            explicit = flag.includes('=') ? flag.slice(13) : args.shift();
-            if (explicit === undefined)
-                throw new ArgumentError('--config-dir requires a path');
-        }
+        if (directory)
+            args.splice(0, directory.count);
         if (command === 'runtime' || command === 'hook') {
-            if (command === 'hook' && explicit !== undefined)
+            if (command === 'hook' && directory)
                 throw new ArgumentError('hook does not accept --config-dir');
             if (args.length)
                 throw new ArgumentError(`${command} takes no positional arguments`);

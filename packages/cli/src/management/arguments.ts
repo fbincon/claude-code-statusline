@@ -1,4 +1,4 @@
-import { ArgumentError, optionToken } from '../config/arguments.js';
+import { ArgumentError, configDirectoryArgument, optionToken } from '../config/arguments.js';
 import { exactVersion } from '@fbincon/statusline-core/management/package';
 import { resolveLanguage } from '@fbincon/statusline-core/i18n/registry';
 import type { Language } from '@fbincon/statusline-core/i18n/messages';
@@ -50,9 +50,12 @@ export function managementOptions(argv: readonly string[]): ManagementOptions {
         }
         if (!['--prefix', '--config-dir', '--version', '--channel', '--restore-config'].includes(name))
             throw new ArgumentError('unrecognized arguments: ' + arg);
-        const value = arg.includes('=') ? arg.slice(name.length + 1) : args[++i];
-        if (!value || optionToken(value) || /[\0\r\n]/u.test(value))
+        const directory = configDirectoryArgument(args, i);
+        const value = directory?.value ?? (arg.includes('=') ? arg.slice(name.length + 1) : args[++i]);
+        if (!value || !directory && optionToken(value) || /[\0\r\n]/u.test(value))
             throw new ArgumentError(name + ' requires a value');
+        if (directory)
+            i += directory.count - 1;
         if (name === '--version' && !exactVersion(value))
             throw new ArgumentError('--version requires an exact version');
         if (name === '--channel' && !['latest', 'beta'].includes(value))

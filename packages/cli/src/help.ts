@@ -97,6 +97,11 @@ export function helpText(command: string | undefined, language: Language): strin
     if (command === 'task') lines.push('', '  show --session-id ID [--prompt-id ID] [--json] [--config-dir PATH]', '  view --session-id ID [--prompt-id ID] [--config-dir PATH]', '  ' + t('task.help',language));
     if (command === 'configure') lines.push('', '  [--user | --profile NAME | --project PATH]', '  Ctrl+O  ' + t('profiles.title',language));
     if (command === 'setup') lines.push('', '  ' + t('setup.steps', language));
+    if (command === 'recover') lines.push('',
+        '  recover --repair-preference KIND --dry-run',
+        '  recover --repair-preference KIND --expected-revision REV --yes',
+        '  KIND: external-editor | native-editor | collection | ui-language | shortcuts',
+        '  ' + t('install.preferences.help', language));
     if (['update','rollback','recover'].includes(command??'')) lines.push('',
         '  update --check [--version EXACT | --channel latest|beta] [--json]',
         '  update [--version EXACT | --channel latest|beta]',

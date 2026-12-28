@@ -1,3 +1,4 @@
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { join } from 'node:path';
 import { atomicWrite } from '@fbincon/statusline-platform/files';
 import { sha256 } from '@fbincon/statusline-platform/hash';
@@ -37,7 +38,7 @@ function validSession(value: unknown): value is SessionEvidence {
 }
 
 export function readEvidence(directory: string, installationId: string): Evidence {
-    const bytes = optionalPrivateBytes(directory, AGENT_ROW_EVIDENCE_FILE, 64 * 1024);
+    const bytes = optionalPrivateBytes(directory, AGENT_ROW_EVIDENCE_FILE, FILE_RULES['agent-evidence'].maxBytes);
     const empty = (): Evidence => ({ schema_version: 1, installationId, sessions: [] });
     if (bytes === null) return empty();
     const value = privateJson(bytes);

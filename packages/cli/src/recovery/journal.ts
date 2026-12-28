@@ -1,8 +1,9 @@
-import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
+import { FILE_RULES, transactionFile } from '@fbincon/statusline-core/config/file-rules';
 import * as fs from 'node:fs';
 import { join, dirname, relative, isAbsolute } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
-import { atomicWrite, durableUnlink, privateDirectory, syncDirectory, isLinkOrReparse, sameFileIdentity, fileIdentity } from '@fbincon/statusline-platform/files';
+import { atomicWrite, durableUnlink, privateDirectory, syncDirectory, FileChangedError } from '@fbincon/statusline-platform/files';
+import { OwnedFileError, readImmutablePrivateFile } from '@fbincon/statusline-platform/file-access';
 import { processToken, processMatches } from '@fbincon/statusline-platform/processes';
 import { decode } from '@fbincon/statusline-core/json';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
@@ -10,8 +11,7 @@ import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
 import { safeTarget } from '../integration/paths.js';
 import { MANAGED_MODS } from '../integration/model.js';
-import { AGENT_ROW_ROUTE_FILE } from '../integration/agent-row-paths.js';
-export const ROOT = 'statusline_runtime/transactions';
+export const ROOT = FILE_RULES.transactions.path;
 export const hash = (raw: Buffer | null): string | null => raw === null ? null : createHash('sha256').update(raw).digest('hex');
 export class RecoveryRequired extends ConfigError {
     constructor(message = 'An unfinished transaction requires `claude-statusline recover` before another configuration write') { super('recovery.required', { detail: message }, 'configuration_conflict'); this.message = message; this.name = 'RecoveryRequired'; }
@@ -89,11 +89,11 @@ export function pending(directory: string): string[] {
 }
 const refreshing = new Set<string>();
 export function refreshIntents(directory: string): string[] {
-    const path = join(directory, 'statusline_runtime/installation.json');
+    const path = join(directory, FILE_RULES.binding.path);
     safeTarget(directory, path);
     let raw: Buffer;
     try {
-        raw = readRegular(path);
+        raw = readRegular(path, FILE_RULES.binding.maxBytes);
     }
     catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT')
@@ -123,30 +123,21 @@ export function permitRefresh<T>(directory: string, action: () => T): T {
 export function assertClear(directory: string, allowRefresh = false): void { if (pending(directory).length || !allowRefresh && !refreshing.has(directory) && refreshIntents(directory).length)
     throw new RecoveryRequired(); }
 export function active(journal: Base): boolean { return journal.process.pid !== process.pid && processMatches(journal.process.pid, journal.process.token); }
-export function readRegular(path: string, maximum = 32 * 1024 * 1024): Buffer {
-    const stat = fs.lstatSync(path, { bigint: true });
-    if (!stat.isFile() || isLinkOrReparse(path) || stat.size > BigInt(maximum) || process.platform !== 'win32' && (stat.mode & 0o077n) !== 0n)
-        throw new RecoveryRequired('Unsafe, non-private or oversized recovery artifact: ' + path);
-    const identity = fileIdentity(path, stat);
-    const fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
-    try {
-        const opened = fs.fstatSync(fd, { bigint: true });
-        if (!sameFileIdentity(opened, identity) || !opened.isFile())
-            throw new RecoveryRequired('Recovery artifact changed while opening');
-        const bytes = fs.readFileSync(fd);
-        if (bytes.length > maximum)
-            throw new RecoveryRequired('Recovery artifact grew past its limit');
-        return bytes;
-    }
-    finally {
-        fs.closeSync(fd);
+export function readRegular(path: string, maximum = FILE_RULES.backups.maxBytes): Buffer {
+    try { return readImmutablePrivateFile(path, maximum); }
+    catch (error) {
+        if (error instanceof OwnedFileError)
+            throw new RecoveryRequired('Unsafe, non-private or oversized recovery artifact: ' + path);
+        if (error instanceof FileChangedError)
+            throw new RecoveryRequired('Recovery artifact changed while reading: ' + path);
+        throw error;
     }
 }
 function record(value: unknown): value is Record<string, any> { return !!value && typeof value === 'object' && !Array.isArray(value); }
 export function readJournal(directory: string, path: string): Journal {
     safeTarget(directory, path);
     // Duplicate keys are forbidden even when their values happen to agree.
-    const raw = decodeUtf8(readRegular(path, 4 * 1024 * 1024));
+    const raw = decodeUtf8(readRegular(path, FILE_RULES.transactions.maxBytes));
     decode(raw);
     const value = JSON.parse(raw);
     if (!record(value) || value.schema_version !== 1 || !/^txn-[0-9a-f-]{36}$/u.test(value.id) || typeof value.configDir !== 'string' || !isAbsolute(value.configDir) || resolvedPath(value.configDir) !== resolvedPath(directory) || resolvedPath(journalPath(value as Base)) !== resolvedPath(path) || typeof value.action !== 'string' || typeof value.created !== 'string' || !record(value.process) || !Number.isSafeInteger(value.process.pid) || value.process.pid <= 0 || typeof value.process.token !== 'string' || !['files', 'official'].includes(value.kind))
@@ -176,7 +167,9 @@ export function readJournal(directory: string, path: string): Journal {
 export function allowedArtifact(path: string): boolean {
     if (path.includes('\\') || isAbsolute(path) || path.split('/').some(x => !x || x === '.' || x === '..'))
         return false;
-    if (['settings.json', 'claude-statusline.json', 'claude-statusline-profiles.json', 'claude-statusline-sources.json', 'statusline-ui.json', EDITOR_SHORTCUTS_FILENAME, 'claude-statusline-features.json', 'claude-statusline-native.json', 'claude-statusline-runtime.json', 'statusline_runtime/installation.json', AGENT_ROW_ROUTE_FILE].includes(path) || /^skills\/statusline-(?:config|configure)\/(?:SKILL\.md|\.claude-statusline-owner\.json)$/u.test(path)) return true;
+    if (transactionFile(path)) return true;
+    if ([FILE_RULES['config-skill'], FILE_RULES['editor-skill']].some(rule =>
+        path === rule.path + '/SKILL.md' || path === rule.path + '/.claude-statusline-owner.json')) return true;
     const spec = MANAGED_MODS.find(mod => path.startsWith(mod.name + '/'));
     if (!spec) return false;
     const file = path.slice(spec.name.length + 1), plugin = 'plugins/' + spec.name + '/';

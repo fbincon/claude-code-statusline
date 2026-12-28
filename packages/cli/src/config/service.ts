@@ -6,15 +6,17 @@ import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { revision } from '@fbincon/statusline-platform/hash';
+import { readWithExistingLock } from '@fbincon/statusline-platform/files';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { hostFromSettings, installationIdentity, settingsWithHost } from './host.js';
-import { artifact, createStorage, errorDetail, jsonBytes, readDisplay, readSettings, type Storage } from './storage.js';
+import { artifact, configurationLockPath, createStorage, errorDetail, jsonBytes, readDisplay, readSettings, type Storage } from './storage.js';
 import { commit } from '../recovery/files.js';
 import { assertClear } from '../recovery/journal.js';
 import { readProfiles } from '../rendering/configuration.js';
 import { configuredAgentRows, reconcileAgentRowSettings } from './agent-rows.js';
 import { agentRowCapabilities, inspectAgentRowRoute } from '../integration/agent-row-route.js';
 import { latestAgentRowEvidence } from '../integration/agent-row-evidence.js';
+import { safeTarget } from '../integration/paths.js';
 export interface ConfigurationContext {
     configDir: string;
     launch: LaunchSpec;
@@ -98,6 +100,17 @@ export class ConfigurationService {
             const [display] = readDisplay(this.context.configDir, this.io);
             const [settings] = readSettings(this.context.configDir, this.io);
             return this.snapshot(display, settings);
+        });
+    }
+    /** Take a coherent portable snapshot without creating a configuration lock. */
+    readDraftForExport(): Draft {
+        const { configDir, launch } = this.context;
+        const lockPath = configurationLockPath(configDir);
+        safeTarget(configDir, lockPath);
+        return readWithExistingLock(lockPath, () => {
+            const [display] = readDisplay(configDir, this.io);
+            const [settings] = readSettings(configDir, this.io);
+            return { display, host: hostFromSettings(settings, launch).host };
         });
     }
     /** Setup can save a display before integration; this never applies host preferences. */

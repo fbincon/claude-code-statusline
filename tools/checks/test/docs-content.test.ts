@@ -8,6 +8,7 @@ import { shortcutSchema } from '@fbincon/statusline-core/editor/shortcut-map';
 import { PACKAGE_COMPATIBILITY, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL } from '@fbincon/statusline-core/management/compatibility';
 import { LANGUAGES, LANGUAGE_NAMES } from '@fbincon/statusline-core/i18n/registry';
 import { EDITOR_SHORTCUTS_MAX_BYTES } from '@fbincon/statusline-cli/config/shortcut-document';
+import { fileRule } from '@fbincon/statusline-core/config/file-rules';
 import { developmentFacts, sourceReader, type SourceReader } from '../docs-source-facts.js';
 
 const pages = contentDocuments(process.cwd());
@@ -18,6 +19,22 @@ test('current bilingual documentation facts and JSON examples agree with product
     const lf = new Map([...pages].map(([path, text]) => [path, text.replaceAll('\r\n', '\n')]));
     for (const ending of ['\n', '\r\n'])
         assert.deepEqual(contentErrors(new Map([...lf].map(([path, text]) => [path, text.replaceAll('\n', ending)]))), []);
+});
+test('both contracts guides reject an omitted or stale file responsibility', () => {
+    for (const suffix of ['', '.zh-CN']) {
+        const path = `docs/development/contracts${suffix}.md`;
+        const original = pages.get(path)!;
+        const row = original.match(/^\|\s*`native-editor`\s*\|[^\r\n]*\r?\n/mu)?.[0];
+        assert(row, path + ' lacks the Native preference row');
+        for (const [replacement, message] of [
+            ['', 'Missing file responsibilities: native-editor'],
+            [row.replace(fileRule('native-editor').path, 'untracked.json'), 'native-editor path differs from the core file rule'],
+        ] as const) {
+            const changed = new Map(pages);
+            changed.set(path, original.replace(row, replacement));
+            assert(contentErrors(changed).some(error => error.startsWith(path + ':') && error.includes(message)), path);
+        }
+    }
 });
 test('documentation checks reject changed counts, missing IDs/languages/presets and stale contracts', () => {
     for (const suffix of ['', '.zh-CN']) {

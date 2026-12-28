@@ -53,6 +53,25 @@ export async function installedHistoryProfile(installed: ReturnType<typeof insta
     const result = await versionManagement(installed, depth, host, tracePath);
     return depth === 'full' ? { depth, sequence: result } : result;
 }
+
+/** The two histories exercise independent installations. Respect a local
+ * one-worker request without changing hosted scheduling or any timeout. */
+export async function settlePackageHistories<T>(
+    versions: readonly HistoricalRelease[], run: (version: HistoricalRelease) => Promise<T>,
+    platform = process.platform, env: NodeJS.ProcessEnv = process.env,
+): Promise<PromiseSettledResult<T>[]> {
+    if (platform !== 'win32' && (env.GITHUB_ACTIONS || env.STATUSLINE_TEST_WORKERS !== '1'))
+        return Promise.allSettled(versions.map(run));
+
+    const results: PromiseSettledResult<T>[] = [];
+    for (const version of versions) {
+        const [result] = await Promise.allSettled([run(version)]);
+        results.push(result);
+        if (result.status === 'rejected') break;
+    }
+    return results;
+}
+
 async function versionManagement(installed: ReturnType<typeof installCandidate>, depth: HistoryDepth, host?: VersionHost, tracePath?: string): Promise<Record<string, unknown>> {
     const target = JSON.parse(fs.readFileSync(join(installed.root, 'package.json'), 'utf8')).version;
     const controller = new AbortController(), stop = () => controller.abort();
@@ -62,17 +81,7 @@ async function versionManagement(installed: ReturnType<typeof installCandidate>,
         let primaryFailure: { error: unknown } | undefined;
         const run = (version: HistoricalRelease) => historicalSequence(installed, version, depth, controller.signal, host,
             version === '3.7.0' || depth === 'short' || !tracePath ? tracePath : tracePath + '.3.8.0.jsonl').catch(error => { primaryFailure ??= { error }; controller.abort(); throw error; });
-        const results: PromiseSettledResult<Record<string, unknown>>[] = [];
-        // These are independent historical compatibility journeys, not a
-        // concurrent-install test. Avoid two npm/copy-heavy fixtures competing
-        // on Windows. Each original sequence retains its own budget; additional
-        // editor execution has a separate, independently enforced envelope.
-        if(process.platform==='win32'){
-            for(const version of versions){
-                const [result]=await Promise.allSettled([run(version)]);results.push(result!);
-                if(result?.status==='rejected')break;
-            }
-        }else results.push(...await Promise.allSettled(versions.map(run)));
+        const results = await settlePackageHistories(versions, run);
         if (primaryFailure) throw primaryFailure.error;
         const failed = results.find(result => result.status === 'rejected');
         if (failed?.status === 'rejected') throw failed.reason;

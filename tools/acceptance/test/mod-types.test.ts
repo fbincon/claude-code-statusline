@@ -1,10 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { checkModValidation, declarationIdentity, recordModHost } from '../mod-types.js';
+import { checkModValidation, declarationIdentity, executableDigest, recordModHost } from '../mod-types.js';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
+
+test('streamed executable identities cover every byte and reject a missing input', async t => {
+    const dir = fs.mkdtempSync(join(tmpdir(), 'host identity '));
+    t.after(() => { removeTree(dir); assert(!fs.existsSync(dir)); });
+    const path = join(dir, 'host 中文');
+    const bytes = Buffer.alloc(2 * 1024 * 1024 + 3, 0x81);
+    bytes.writeUInt32BE(0xff020304, 65534);
+    const expected = createHash('sha256').update(bytes).digest('hex');
+    fs.writeFileSync(path, bytes);
+    assert.equal(await executableDigest(path), expected);
+    fs.appendFileSync(path, Buffer.of(0));
+    assert.notEqual(await executableDigest(path), expected);
+    await assert.rejects(executableDigest(join(dir, 'missing')), { code: 'ENOENT' });
+});
 
 test('pinned hosts accept only their known runtime validation warnings before exact typechecking', () => {
     const dir = fs.mkdtempSync(join(tmpdir(), 'official-validator-')), version = '2.1.332';

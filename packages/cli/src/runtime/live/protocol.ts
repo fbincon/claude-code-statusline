@@ -8,6 +8,7 @@ import { fresh } from '@fbincon/statusline-core/runtime/live/state';
 import { resolveMetrics } from '@fbincon/statusline-core/runtime/live/snapshot';
 import { activePoint } from '@fbincon/statusline-core/runtime/tasks/view';
 import { decodeUtf8Sig } from '@fbincon/statusline-platform/utf8';
+import { OwnedFileError, UnsafeArtifactPath } from '@fbincon/statusline-platform/file-access';
 import { loadRuntime } from '../../config/runtime-preferences.js';
 import type { RuntimeContext } from '../context.js';
 import { runtimeIO, type RuntimeIO } from '../io.js';
@@ -83,7 +84,8 @@ export class RuntimeProtocol {
                 const [{ renderMessage }, { localizedError }] = await Promise.all([import('@fbincon/statusline-core/i18n/messages'), import('../../errors.js')]);
                 message = renderMessage(localizedError(error));
             }
-            else if (error instanceof Error && typeof (error as NodeJS.ErrnoException).code === 'string') {
+            else if (error instanceof OwnedFileError || error instanceof UnsafeArtifactPath ||
+                error instanceof Error && typeof (error as NodeJS.ErrnoException).code === 'string') {
                 code = 'source_unavailable';
                 message = 'Runtime state cannot be read or published';
             }

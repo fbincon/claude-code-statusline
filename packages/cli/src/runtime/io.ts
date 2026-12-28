@@ -4,7 +4,9 @@ import { readJson } from '@fbincon/statusline-core/json-read';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { trim } from '@fbincon/statusline-core/runtime/transcript';
 import { int, object } from '@fbincon/statusline-core/runtime/values';
+import { CONFIGURATION_LIMIT } from '@fbincon/statusline-core/config/file-rules';
 import { atomicWrite, durableUnlink, isLinkOrReparse, withLock, privateDirectory } from '@fbincon/statusline-platform/files';
+import { readOwnedFile } from '@fbincon/statusline-platform/file-access';
 import { readCompleteLines } from '@fbincon/statusline-platform/line-cursor';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { readBoundedRegularFile } from '@fbincon/statusline-platform/regular-file';
@@ -27,8 +29,9 @@ export interface Entry {
     link: boolean;
 }
 export interface RuntimeIO {
-    read(path: string): Buffer | null;
-    readPrivateSnapshot?(path: string): Buffer | null;
+    /** Supplying a bound selects the reader for owned artifacts. Host inputs use their own reader. */
+    read(path: string, ownedMaximum?: number): Buffer | null;
+    readPrivateSnapshot?(path: string, maximum?: number): Buffer | null;
     readRegistry?(path: string): Buffer | null;
     write(path: string, raw: Buffer): void;
     remove(path: string): void;
@@ -42,7 +45,9 @@ export interface RuntimeIO {
 }
 export function runtimeIO(): RuntimeIO {
     return {
-        read(path) {
+        read(path, ownedMaximum) {
+            if (ownedMaximum !== undefined)
+                return readOwnedFile(path, ownedMaximum);
             try {
                 return fs.readFileSync(path);
             }
@@ -72,8 +77,8 @@ export function renderRuntimeIO(): RuntimeIO {
     };
 }
 
-export function readRuntimeSnapshot(path: string): Buffer | null {
-    try { return readPrivateState(path, 32 * 1024 * 1024); }
+export function readRuntimeSnapshot(path: string, maximum = CONFIGURATION_LIMIT): Buffer | null {
+    try { return readPrivateState(path, maximum); }
     catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
         throw error;

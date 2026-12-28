@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { claudeLaunch } from '@fbincon/statusline-platform/commands';
 import { architecture } from '@fbincon/statusline-platform/architecture';
-import { checkModValidation, prepareModTypes, recordModHost, isolatedHostEnvironment } from './mod-types.js';
+import { checkModValidation, executableDigest, prepareModTypes, recordModHost, isolatedHostEnvironment } from './mod-types.js';
 import { verifyCandidate } from '../build/verify.js';
 import { repoRoot } from '../migration/ts-03/common.js';
 import { Writable } from 'node:stream';
@@ -14,7 +14,6 @@ import { HOSTED_JOB_MS, OFFICIAL_TRANSITION_MS, officialTransitionPhases, requir
 import { nativeCapacity } from './native-capacity.js';
 import { phaseEvent, superviseInstalled } from './installed-supervisor.js';
 import { retainLog, sanitizeLog } from './diagnostics.js';
-import { sha256 } from '../build/files.js';
 import assert from 'node:assert/strict';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { runOfficialTestBatches, type OfficialTestExecute } from './official-tests.js';
@@ -61,7 +60,8 @@ try {
         assert.equal(host.args.length, 0, 'Physical host acceptance requires the installed native binary');
     }
     report.host = version; report.platform = process.platform; report.target = process.platform + '-' + version;
-    report.node_sha256 = sha256(fs.readFileSync(process.execPath)); report.host_sha256 = sha256(fs.readFileSync(host.executable));
+    report.node_sha256 = await executableDigest(process.execPath);
+    report.host_sha256 = await executableDigest(host.executable);
     const applicable = officialModsForHost(version, agentRows);
     if (!applicable.includes('statusline-runtime'))
         report.mods['statusline-runtime'] = { status: 'unsupported', reason: 'Runtime Mod requires host 2.1.289+' };
@@ -90,7 +90,7 @@ try {
     report.installed = JSON.parse(fs.readFileSync(installedReport, 'utf8'));
     if (report.installed.tarball_sha256 !== candidate.sha256 || report.installed.status !== 'pass') throw new Error('Installed Mod evidence differs from candidate');
     if (windowMs === null && !releaseSmoke) await legacyHistories(version);
-    if (releaseSmoke) assert.equal(sha256(fs.readFileSync(host.executable)), report.host_sha256, 'Official binary changed during smoke');
+    if (releaseSmoke) assert.equal(await executableDigest(host.executable), report.host_sha256, 'Official binary changed during smoke');
     if (process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch') {
         report.envelope = createAcceptanceEnvelope({
             schema_version: 1, kind: 'acceptance-envelope', status: 'pass', producer: { kind: 'official Mods' },

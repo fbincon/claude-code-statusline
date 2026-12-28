@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
+import { CONFIGURATION_LIMIT, FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { readLimitedInput } from '@fbincon/statusline-platform/input';
 import { modFailureDetail } from '../integration/mod-diagnostic.js';
 import type { InstallContext } from '../integration/model.js';
@@ -18,17 +19,16 @@ try {
             safeTarget(request.configDir, path);
             let hash: string | null = null;
             try {
-                const limit = 32 * 1024 * 1024;
                 const stat = fs.lstatSync(path);
-                if (!stat.isFile() || stat.size > limit)
+                if (!stat.isFile() || stat.size > CONFIGURATION_LIMIT)
                     throw new Error('Invalid configuration file');
                 const fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
                 try {
                     const opened = fs.fstatSync(fd);
-                    if (!opened.isFile() || opened.size > limit)
+                    if (!opened.isFile() || opened.size > CONFIGURATION_LIMIT)
                         throw new Error('Invalid configuration file');
-                    const raw = readLimitedInput(limit, fd, opened.size);
-                    if (raw.length > limit)
+                    const raw = readLimitedInput(CONFIGURATION_LIMIT, fd, opened.size);
+                    if (raw.length > CONFIGURATION_LIMIT)
                         throw new Error('Configuration file is oversized');
                     hash = createHash('sha256').update(raw).digest('hex');
                 } finally {
@@ -45,7 +45,7 @@ try {
     };
     guard();
     const target: InstallContext = installContext(request.configDir, { executable: process.execPath, args: [request.entry] }, request.host);
-    const bindingPath = join(request.configDir, 'statusline_runtime', 'installation.json');
+    const bindingPath = join(request.configDir, FILE_RULES.binding.path);
     // An old installer checks the names in this field even during preview. Only
     // project the intent the current runner will remove before the real install.
     const io = request.dryRun && !model.AGENT_ROWS ? { ...target.io, read(path: string) {

@@ -1,3 +1,4 @@
+import { FILE_RULES } from './file-rules.js';
 import { THEME_IDS } from '../editor/themes.js';
 import { validAlignments, alignmentConflicts } from '../editor/alignments.js';
 import { validCostRateOptions } from '../editor/cost-rate.js';
@@ -20,7 +21,7 @@ export const LEGACY_DISPLAY_SCHEMA = 17;
 export const ICON_DISPLAY_SCHEMA = 18;
 export const SCOPE_LABEL_STYLE_SCHEMA = ICON_DISPLAY_SCHEMA + 1;
 const LEGACY_ICON_MODES: ReadonlySet<string> = new Set(['legacy', 'unicode', 'ascii', 'off']);
-export const CONFIG_FILENAME = 'claude-statusline.json';
+export const CONFIG_FILENAME = FILE_RULES.display.path;
 const v1 = ['schema_version', 'items', 'use_colors', 'palette', 'directory_style', 'separator_style'];
 const v2 = [...v1, 'scope_labels', 'subagents'];
 const v3 = [...v2, 'formatting', 'item_options', 'layout'];

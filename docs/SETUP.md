@@ -55,6 +55,8 @@ Integration requires a detected Claude version of at least 2.1.205. This is the 
 
 Permission checks are read-only and cannot guarantee that a later disk write will succeed. Revisions and ownership are checked again before committing.
 
+If an editor or collector preference blocks integration, review the affected file with the separate repair command. After reviewing and applying the change, reopen setup for the same directory. [Repair a preference file](reference/cli.md#repair-preferences)
+
 ## Apply and recovery
 
 The final review lists the available actions first. It offers **Save display and integrate with Claude** when the integration checks pass. If integration is blocked and the display can still be saved, **Save display only** is selected and the review shows the check that blocked integration. Use PgUp/PgDn to browse the display changes and resources for the selected action. Backspace returns to the previous step and Esc cancels.

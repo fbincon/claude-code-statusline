@@ -1,3 +1,4 @@
+import { FILE_RULES } from '../config/file-rules.js';
 import { SCHEMA_VERSION } from '../config/display.js';
 import { PackageError, exactVersion } from './package.js';
 import { PROTOCOL_VERSION, SOURCE_REGISTRY_VERSION } from '../contracts/ui.js';
@@ -7,13 +8,13 @@ export const SCOPED_SHORTCUTS_PROTOCOL = 35;
 export const PAUSE_PROGRESS_PROTOCOL = 34;
 
 export const CONFIG_FORMATS = {
-    'claude-statusline.json': 'display',
-    'claude-statusline-profiles.json': 'profiles',
-    'claude-statusline-sources.json': 'sources',
-    'claude-statusline-runtime.json': 'runtime_preferences',
-    'claude-statusline-native.json': 'native_preferences',
-    'claude-statusline-features.json': 'external_preferences',
-    'statusline-ui.json': 'ui_preferences',
+    [FILE_RULES.display.path]: 'display',
+    [FILE_RULES.profiles.path]: 'profiles',
+    [FILE_RULES.sources.path]: 'sources',
+    [FILE_RULES.collection.path]: 'runtime_preferences',
+    [FILE_RULES['native-editor'].path]: 'native_preferences',
+    [FILE_RULES['external-editor'].path]: 'external_preferences',
+    [FILE_RULES['ui-language'].path]: 'ui_preferences',
 } as const;
 export type ConfigurationFormat = typeof CONFIG_FORMATS[keyof typeof CONFIG_FORMATS];
 export interface PackageCompatibility {

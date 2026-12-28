@@ -9,7 +9,7 @@ import { which, normalizedPath, resolvedPath, sameLaunchEntry } from './commands
 import { runSourceProcess, type SourceProcessOptions, type SourceProcessResult } from './source-process.js';
 import { phaseTimer } from './performance.js';
 import { readBoundedRegularFile } from './regular-file.js';
-import { MAX_SOURCE_BYTES } from '@fbincon/statusline-core/extensions/model';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { decodeUtf8 } from './utf8.js';
 export interface NpmLayout {
     prefix: string;
@@ -29,7 +29,38 @@ export interface RegistryPackage {
 }
 export const globalPackageRoot = (prefix: string) => join(prefix, process.platform === 'win32' ? 'node_modules' : 'lib/node_modules', PACKAGE_NAME);
 export const globalPackageBin = (prefix: string) => join(prefix, process.platform === 'win32' ? 'claude-statusline.cmd' : 'bin/claude-statusline');
-function readManifest(path: string, maximum = MAX_SOURCE_BYTES): Record<string, any> {
+export function globalPrefixForRoot(root: string): string | null {
+    let prefix = root;
+    for (let i = 0; i < (process.platform === 'win32' ? 3 : 4); i++) prefix = dirname(prefix);
+    return normalizedPath(globalPackageRoot(prefix)) === normalizedPath(root) ? prefix : null;
+}
+
+function localModules(root: string): string | null {
+    const modules = dirname(dirname(root));
+    return normalizedPath(join(dirname(modules), 'node_modules', PACKAGE_NAME)) === normalizedPath(root) ? modules : null;
+}
+
+/** A global prefix and an offline npm install --prefix can both own a
+ * retained binding. Do not run it or search arbitrary parent manifests. */
+export function boundPackage(entry: string): { prefix: string | null; package: string } | null {
+    if (!isAbsolute(entry) || entry !== resolve(entry)) return null;
+    const relativeEntry = 'node_modules/@fbincon/statusline-cli/dist/src/entry.js';
+    let root = entry;
+    for (const _ of relativeEntry.split('/')) root = dirname(root);
+    if (normalizedPath(join(root, relativeEntry)) !== normalizedPath(entry)) return null;
+    return localModules(root) ? { prefix: globalPrefixForRoot(root), package: root } : null;
+}
+
+/** Windows uses the same node_modules layout for local and global installs.
+ * Reserve only the product's launcher names in either possible bin folder. */
+export function packageLaunchers(root: string): string[] {
+    const modules = localModules(root), prefix = globalPrefixForRoot(root);
+    const bases: string[] = [];
+    if (prefix) bases.push(process.platform === 'win32' ? join(prefix, 'claude-statusline') : globalPackageBin(prefix));
+    if (modules && (!prefix || process.platform === 'win32')) bases.push(join(modules, '.bin', 'claude-statusline'));
+    return process.platform === 'win32' ? bases.flatMap(path => [path, path + '.cmd', path + '.ps1']) : bases;
+}
+function readManifest(path: string, maximum = FILE_RULES['npm-manifest'].maxBytes): Record<string, any> {
     try {
         const bytes = readBoundedRegularFile(path, maximum);
         if (!bytes) throw new Error('missing manifest');
@@ -39,7 +70,7 @@ function readManifest(path: string, maximum = MAX_SOURCE_BYTES): Record<string, 
     } catch { throw new PackageError('identity'); }
 }
 /** Authoritative manifest reads run in the independent worker, after bootstrap. */
-export function readPackageManifest(root: string): Record<string, any> { return readManifest(join(root, 'package.json')); }
+export function readPackageManifest(root: string): Record<string, any> { return readManifest(join(root, FILE_RULES['npm-manifest'].path)); }
 export function verifyArchive(path: string, target: RegistryPackage): void {
     const finish = phaseTimer('package.verify-archive');
     try { verifyArchiveBytes(path, target); } finally { finish(); }

@@ -36,6 +36,7 @@ import { MIN_COLUMNS, MIN_ROWS } from '@fbincon/statusline-tui/layout';
 import { candidateCasesForNode } from './release-ci-policy.js';
 import { AGENT_ROWS_MANIFEST } from './runtime-inputs.js';
 import { SCOPED_HOSTED_JOB_MS } from './impact-budget.js';
+import { checkFileResponsibilityTable } from './file-responsibilities.js';
 
 export type Documents = ReadonlyMap<string, string>;
 export function contentDocuments(root: string): Documents {
@@ -400,7 +401,7 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             assert.deepEqual([...(iconRow?.[2] ?? '').matchAll(/`([^`]+)`/gu)].map(match => match[1]), [...FORMAT_CHOICES.icons],
                 'Icon styles differ from core');
             assert.equal(iconRow?.[3]?.trim(), '`' + defaults.formatting.icons + '`', 'Icon fallback differs from core');
-            for (const id of ['cli-order', 'cli-layout', 'cli-icons', 'cli-semantic-separators', 'cli-profile-target', 'cli-recover', 'cli-style-reuse', 'cli-group-reuse', 'cli-diagnose', 'cli-task'])
+            for (const id of ['cli-order', 'cli-layout', 'cli-icons', 'cli-semantic-separators', 'cli-profile-target', 'cli-recover', 'cli-repair-preference', 'cli-style-reuse', 'cli-group-reuse', 'cli-diagnose', 'cli-task'])
                 example(body, id, 'text');
         });
     }
@@ -460,6 +461,7 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                     numeric(NUMBER + (zh ? ' 类检查' : ' check categories'), [facts.installedCategories], 'Installed check category count differs');
                     break;
                 case 'docs/development/contracts': {
+                    checkFileResponsibilityTable(body);
                     numeric(zh ? '全部 ' + NUMBER + ' 项' : 'all ' + NUMBER + ' current OPERATIONS', [OPERATIONS.length], 'Operation count differs from core');
                     for (const operation of OPERATIONS.filter(name => name.endsWith('_editor_shortcuts'))) expected('`' + operation + '`', 'Missing shortcut operation ' + operation);
                     numeric(NUMBER + (zh ? ' 个主栏类型和 ' : ' main and ') + NUMBER + (zh ? ' 个子代理类型' : ' subagent types'),

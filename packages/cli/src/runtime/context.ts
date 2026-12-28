@@ -1,20 +1,33 @@
 import { join, resolve } from 'node:path';
+import { DEFAULT_RUNTIME_DIRECTORY } from '@fbincon/statusline-core/config/file-rules';
+import { nonBlankPath } from '@fbincon/statusline-core/integration/binding';
 import { sample } from '@fbincon/statusline-platform/clocks';
 import { processToken } from '@fbincon/statusline-platform/processes';
-import { expandUser } from '@fbincon/statusline-platform/commands';
+import { resolveConfigDirectory } from '@fbincon/statusline-platform/commands';
 import type { Sample } from '@fbincon/statusline-core/timing/sample';
-export interface RuntimeContext {
+export interface RuntimeDirectories {
     configDir: string;
     runtimeRoot: string;
     cacheRoot: string;
     sessionsDir: string;
+}
+export interface RuntimeContext extends RuntimeDirectories {
     sample(): Sample;
     nowMs(): number;
     processToken(pid: number): string | null;
 }
+export function runtimeDirectories(configDir?: string, environment: NodeJS.ProcessEnv = process.env, cwd = process.cwd()): RuntimeDirectories {
+    const directory = resolveConfigDirectory(configDir, environment.CLAUDE_CONFIG_DIR, cwd);
+    const runtime = nonBlankPath(environment.CLAUDE_STATUSLINE_RUNTIME_DIR);
+    const sessions = nonBlankPath(environment.CLAUDE_STATUSLINE_SESSIONS_DIR);
+    const override = runtime === undefined ? undefined : resolve(cwd, runtime);
+    return {
+        configDir: directory,
+        runtimeRoot: override ?? join(directory, DEFAULT_RUNTIME_DIRECTORY),
+        cacheRoot: override ?? directory,
+        sessionsDir: sessions === undefined ? join(directory, 'sessions') : resolve(cwd, sessions),
+    };
+}
 export function runtimeContext(configDir?: string, environment: NodeJS.ProcessEnv = process.env): RuntimeContext {
-    const directory = resolve(expandUser(configDir ?? environment.CLAUDE_CONFIG_DIR ?? '~/.claude'));
-    return { configDir: directory, runtimeRoot: environment.CLAUDE_STATUSLINE_RUNTIME_DIR || join(directory, 'statusline_runtime'),
-        cacheRoot: environment.CLAUDE_STATUSLINE_RUNTIME_DIR ?? directory, sessionsDir: environment.CLAUDE_STATUSLINE_SESSIONS_DIR ?? join(directory, 'sessions'),
-        sample, nowMs: () => Date.now(), processToken };
+    return { ...runtimeDirectories(configDir, environment), sample, nowMs: () => Date.now(), processToken };
 }

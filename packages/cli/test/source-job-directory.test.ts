@@ -198,7 +198,7 @@ test('a background reader can only publish terminal hints with an active lease',
     if (f.indexed) assert.equal(JSON.parse(readFileSync(f.path, 'utf8')).rows.length, 40);
 });
 
-test('read-only source history neither creates nor trusts an index or a mismatched job identifier', t => {
+test('[source-history-refusal] read-only source history neither creates nor trusts an index or a mismatched job identifier', t => {
     const f = fixture(t, 40);
     const service = new SourceService(new ConfigurationService({ configDir: f.directory, hostVersion: () => null,
         launch: { executable: process.execPath, args: [] } }, createStorage()));

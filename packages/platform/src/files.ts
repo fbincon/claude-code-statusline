@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import { dirname, basename, join, resolve, toNamespacedPath } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { PRIVATE_DIRECTORY_MODE, PRIVATE_FILE_MODE } from '@fbincon/statusline-core/config/file-rules';
 import { nativeApi, nativeFunction, winError } from './native.js';
 
 export class FileChangedError extends Error {
@@ -11,14 +12,18 @@ export class FileLockBusyError extends Error {
   constructor(message = 'File lock is busy') { super(message); this.name = 'FileLockBusyError'; }
 }
 
-type FileIdentity = Pick<fs.BigIntStats, 'dev' | 'ino'>;
+export type FileIdentity = Pick<fs.BigIntStats, 'dev' | 'ino'>;
 
-function windowsHandleIdentity(handle: unknown): FileIdentity {
+function windowsHandleIdentity(handle: unknown): FileIdentity & { nlink: bigint } {
   // BY_HANDLE_FILE_INFORMATION consists entirely of 32-bit fields.
   const info = Buffer.alloc(52);
   if (!nativeFunction('kernel32.dll', 'bool GetFileInformationByHandle(void *handle, _Out_ void *info)')(handle, info)) throw winError('GetFileInformationByHandle');
   if (info.readUInt32LE(0) & (0x400 | 0x10)) throw new Error('File became a reparse point or directory while checking identity');
-  return { dev: BigInt(info.readUInt32LE(28)), ino: BigInt(info.readUInt32LE(44)) << 32n | BigInt(info.readUInt32LE(48)) };
+  return {
+    dev: BigInt(info.readUInt32LE(28)),
+    ino: BigInt(info.readUInt32LE(44)) << 32n | BigInt(info.readUInt32LE(48)),
+    nlink: BigInt(info.readUInt32LE(40)),
+  };
 }
 
 /** Older Windows libuv reports a 64-bit path volume serial but a 32-bit fd
@@ -41,22 +46,35 @@ export function fileIdentity(path: string, stat: Pick<fs.BigIntStats, 'dev' | 'i
   try {
     const identity = windowsHandleIdentity(h);
     if (identity.ino !== stat.ino) throw new FileChangedError('File changed while checking identity');
-    return identity;
+    return { dev: identity.dev, ino: identity.ino };
   } finally { nativeFunction('kernel32.dll', 'bool CloseHandle(void *handle)')(h); }
 }
 
-export function privateDirectory(path: string): void {
-  fs.mkdirSync(path, { recursive: true, mode: 0o700 });
-  if (process.platform !== 'win32') {
-    try { fs.chmodSync(path, 0o700); } catch { /* Match best-effort legacy permissions. */ }
+/** Windows applies filesystem access through its ACL checks. */
+export function ownedByCurrentUser(stat: { uid: number | bigint }): boolean {
+  return process.platform === 'win32' || Number(stat.uid) === process.geteuid!();
+}
+
+function ensureDirectory(path: string, owned: boolean): void {
+  let entry = fs.lstatSync(path, { throwIfNoEntry: false });
+  if (!entry) {
+    fs.mkdirSync(path, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
+    entry = fs.lstatSync(path);
   }
+  if (!entry.isDirectory() || isLinkOrReparse(path, entry) || (owned && !ownedByCurrentUser(entry)))
+    throw new Error('Unsafe directory: ' + path);
+}
+
+/** Create private storage without rewriting the mode of an existing directory. */
+export function privateDirectory(path: string): void {
+  ensureDirectory(path, true);
 }
 
 export function isLinkOrReparse(path: string, entry?: Pick<fs.Stats, 'isSymbolicLink'>): boolean {
   try {
     if ((entry ?? fs.lstatSync(path)).isSymbolicLink()) return true;
     if (process.platform === 'win32') {
-      const attr = nativeFunction('kernel32.dll', 'uint32_t GetFileAttributesW(const char16_t *path)')(path);
+      const attr = nativeFunction('kernel32.dll', 'uint32_t GetFileAttributesW(const char16_t *path)')(toNamespacedPath(resolve(path)));
       // A caller checking a previously observed entry needs positive evidence
       // that the path is still ordinary, including when it just disappeared.
       return attr === 0xffffffff ? entry !== undefined : Boolean(attr & 0x400);
@@ -91,12 +109,28 @@ function synchronousResult<T>(result: T): T {
   return result;
 }
 
+function safeFileStat(stat: fs.BigIntStats): boolean {
+  return stat.isFile() && stat.nlink === 1n && ownedByCurrentUser(stat);
+}
+
+function safeFileTarget(path: string, message: string): fs.BigIntStats | undefined {
+  const stat = fs.lstatSync(path, { bigint: true, throwIfNoEntry: false });
+  if (stat && (!safeFileStat(stat) || isLinkOrReparse(path, stat)))
+    throw new Error(message);
+  return stat;
+}
+
+function assertCurrentLock(path: string, identity: FileIdentity): void {
+  const current = existingLockIdentity(path);
+  if (!current || !sameFileIdentity(identity, current)) throw new FileChangedError();
+}
+
 function acquire(path: string, nonBlocking: boolean, readOnly?: FileIdentity): () => void {
-  if (!readOnly) fs.mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  if (isLinkOrReparse(path)) throw new Error('Unsafe lock target');
+  if (!readOnly) ensureDirectory(dirname(path), false);
+  const before = readOnly ?? existingLockIdentity(path);
   if (process.platform === 'win32') {
     const h = nativeFunction('kernel32.dll', 'void *CreateFileW(const char16_t *path, uint32_t access, uint32_t share, void *security, uint32_t disposition, uint32_t flags, void *template)')(
-      readOnly ? toNamespacedPath(resolve(path)) : path, readOnly ? 0x80000000 : 0xc0000000, 7, null, readOnly ? 3 : 4, readOnly ? 0x00200080 : 0x80, null);
+      toNamespacedPath(resolve(path)), readOnly ? 0x80000000 : 0xc0000000, 7, null, readOnly ? 3 : 4, 0x00200080, null);
     if (!h || nativeApi().address(h) === 0xffffffffffffffffn) {
       const error = winError('CreateFileW');
       if (readOnly && (error as { winerror?: number }).winerror === 32) throw new FileLockBusyError();
@@ -105,7 +139,9 @@ function acquire(path: string, nonBlocking: boolean, readOnly?: FileIdentity): (
     const close = () => { nativeFunction('kernel32.dll', 'bool CloseHandle(void *handle)')(h); };
     // Same byte-range namespace as Python's msvcrt.locking, including empty files.
     try {
-      if (readOnly && !sameFileIdentity(readOnly, windowsHandleIdentity(h))) throw new FileChangedError();
+      const opened = windowsHandleIdentity(h);
+      if (opened.nlink !== 1n) throw new Error('Unsafe lock target');
+      if (before && !sameFileIdentity(before, opened)) throw new FileChangedError();
       const flags = (readOnly ? 0 : 2) | (nonBlocking ? 1 : 0);
       if (!nativeFunction('kernel32.dll', 'bool LockFileEx(void *handle, uint32_t flags, uint32_t reserved, uint32_t low, uint32_t high, _Inout_ void *overlapped)')(h, flags, 0, 1, 0, Buffer.alloc(32))) {
         const error = winError('LockFileEx');
@@ -114,16 +150,16 @@ function acquire(path: string, nonBlocking: boolean, readOnly?: FileIdentity): (
           throw readOnly ? new FileLockBusyError() : Object.assign(new FileLockBusyError(error.message), { winerror });
         throw error;
       }
+      if (!readOnly) assertCurrentLock(path, opened);
       return close;
     } catch (error) { close(); throw error; }
   }
-  const flags = readOnly ? fs.constants.O_RDONLY | fs.constants.O_NONBLOCK : fs.constants.O_CREAT | fs.constants.O_RDWR;
-  const fd = fs.openSync(path, flags | fs.constants.O_NOFOLLOW, 0o600);
+  const flags = readOnly ? fs.constants.O_RDONLY : fs.constants.O_CREAT | fs.constants.O_RDWR;
+  const fd = fs.openSync(path, flags | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK, PRIVATE_FILE_MODE);
   try {
-    if (readOnly) {
-      const opened = fs.fstatSync(fd, { bigint: true });
-      if (!opened.isFile() || !sameFileIdentity(readOnly, opened)) throw new FileChangedError();
-    } else fs.fchmodSync(fd, 0o600);
+    const opened = fs.fstatSync(fd, { bigint: true });
+    if (!safeFileStat(opened)) throw new Error('Unsafe lock target');
+    if (before && !sameFileIdentity(before, opened)) throw new FileChangedError();
     const flock = nativeFunction(process.platform === 'darwin' ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6', 'int flock(int fd, int op)');
     if (flock(fd, (readOnly ? 1 : 2) | (nonBlocking ? 4 : 0))) {
       const api = nativeApi();
@@ -131,15 +167,14 @@ function acquire(path: string, nonBlocking: boolean, readOnly?: FileIdentity): (
         throw new FileLockBusyError(readOnly ? undefined : 'flock failed');
       throw new Error('flock failed');
     }
+    if (!readOnly) assertCurrentLock(path, opened);
     return () => fs.closeSync(fd);
   } catch (error) { fs.closeSync(fd); throw error; }
 }
 
 function existingLockIdentity(path: string): FileIdentity | null {
-  const stat = fs.lstatSync(path, { bigint: true, throwIfNoEntry: false });
-  if (!stat) return null;
-  if (!stat.isFile() || isLinkOrReparse(path)) throw new Error('Unsafe lock target');
-  return fileIdentity(path, stat);
+  const stat = safeFileTarget(path, 'Unsafe lock target');
+  return stat ? fileIdentity(path, stat) : null;
 }
 
 function sharedLockIfPresent(path: string): (() => void) | null {
@@ -150,10 +185,8 @@ function sharedLockIfPresent(path: string): (() => void) | null {
     try {
       const release = trackedLock(path, true, identity);
       return () => {
-        try {
-          const current = existingLockIdentity(path);
-          if (!current || !sameFileIdentity(identity, current)) throw new FileChangedError();
-        } finally { release(); }
+        try { assertCurrentLock(path, identity); }
+        finally { release(); }
       };
     } catch (error) { if (!(error instanceof FileLockBusyError)) throw error; }
   }
@@ -189,16 +222,41 @@ export function syncDirectory(path: string): boolean | null {
     throw e;
   } finally { fs.closeSync(fd); }
 }
-export function atomicWrite(path: string, content: string | Buffer, stage: (name: string) => void = () => {}, retrySharing = true): boolean | null {
+
+/** A requested POSIX mode is not proof that the volume applied it. Check
+ * the still-empty file before sending any private bytes to the descriptor. */
+export function createPrivateFile(path: string): number {
+  const fd = fs.openSync(path, 'wx', PRIVATE_FILE_MODE);
+  if (process.platform === 'win32') return fd;
+  try {
+    const stat = fs.fstatSync(fd, { bigint: true });
+    if (!safeFileStat(stat) || Number(stat.mode & 0o7777n) !== PRIVATE_FILE_MODE)
+      throw Object.assign(new Error('Cannot create a private file with mode 0600: ' + path), { code: 'ERR_PRIVATE_FILE_MODE' });
+    return fd;
+  } catch (error) {
+    try { fs.closeSync(fd); } finally { fs.unlinkSync(path); }
+    throw error;
+  }
+}
+
+export function atomicWrite(path: string, content: string | Buffer, stage: (name: string) => void = () => {},
+  retrySharing = true, beforeReplace?: () => void): boolean | null {
   const publish = retrySharing ? retryWindows : (operation: () => void) => operation();
-  fs.mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  if (isLinkOrReparse(path)) throw new Error('Unsafe publication target');
+  ensureDirectory(dirname(path), false);
+  safeFileTarget(path, 'Unsafe publication target');
   const temporary = join(dirname(path), `.${basename(path)}.statusline-${randomUUID()}.tmp`);
-  let fd: number | undefined = fs.openSync(temporary, 'wx', 0o600);
+  let fd: number | undefined = createPrivateFile(temporary);
   try {
     fs.writeFileSync(fd, content); stage('written');
     fs.fsyncSync(fd); stage('synced'); fs.closeSync(fd); fd = undefined;
-    stage('before-replace'); publish(() => fs.renameSync(temporary, path)); stage('replaced');
+    stage('before-replace');
+    publish(() => {
+      safeFileTarget(path, 'Unsafe publication target');
+      // Check the reviewed input after staging and again on every sharing retry.
+      beforeReplace?.();
+      fs.renameSync(temporary, path);
+    });
+    stage('replaced');
     return syncDirectory(path);
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
@@ -207,7 +265,7 @@ export function atomicWrite(path: string, content: string | Buffer, stage: (name
 }
 
 export function durableUnlink(path: string): void {
-  if (isLinkOrReparse(path)) throw new Error('Unsafe deletion target');
+  safeFileTarget(path, 'Unsafe deletion target');
   try { retryWindows(() => fs.unlinkSync(path)); }
   catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
   syncDirectory(path);

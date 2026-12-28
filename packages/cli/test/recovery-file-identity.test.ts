@@ -20,6 +20,9 @@ test('recovery readers accept private regular files across supported Node versio
   const raw = Buffer.from('{"value":"中文"}\n'); writeFileSync(path, raw, { mode: 0o600 });
   assert.deepEqual(readRegular(path), raw);
   assert.throws(() => readRegular(path, raw.length - 1), /oversized/);
+  fs.linkSync(path, path + '.second-name');
+  assert.throws(() => readRegular(path), /Unsafe/u);
+  assert.deepEqual(fs.readFileSync(path), raw);
 });
 
 test('Windows native path identity supplies a real volume and rejects replacement', { skip: process.platform !== 'win32' }, t => {

@@ -10,7 +10,6 @@ import { SOURCE_REGISTRY_VERSION, type SourceDefinition, type SourceContext, typ
 import { SOURCE_FILENAME, MAX_SOURCE_BYTES, registry, definition, executionSummary, sourceError, sourceField, sourceId, sourceText, sourceContext, matchesScope, sameContext, observationContext, sourceView, emptyObservation, stamp } from '@fbincon/statusline-core/extensions/model';
 import { object, ConfigError, integer } from '@fbincon/statusline-core/config/validation';
 import { revision } from '@fbincon/statusline-platform/hash';
-import { readSourceFile } from '@fbincon/statusline-platform/source-files';
 import { expandUser, which } from '@fbincon/statusline-platform/commands';
 import { projectPaths } from '@fbincon/statusline-platform/project-paths';
 import type { ConfigurationService } from '../config/service.js';
@@ -72,7 +71,7 @@ export class SourceService {
             const current = this.read();
             if (value.expected_revision !== current.revision)
                 sourceError('conflict');
-            const path = join(this.configuration.context.configDir, SOURCE_FILENAME), raw = readSourceFile(path);
+            const path = join(this.configuration.context.configDir, SOURCE_FILENAME), raw = this.configuration.io.read(path);
             const state = registry({ version: current.version, sources: current.sources, bindings: current.bindings, automatic: current.automatic });
             let binding: SourceReference | undefined;
             const id = sourceField('id', () => sourceId(value.id)), selected = state.sources.find(s => s.id === id);

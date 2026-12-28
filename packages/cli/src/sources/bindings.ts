@@ -9,7 +9,6 @@ import { validateProfiles } from '@fbincon/statusline-core/config/profiles';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { atomicWrite, privateDirectory } from '@fbincon/statusline-platform/files';
 import { revision } from '@fbincon/statusline-platform/hash';
-import { readSourceFile } from '@fbincon/statusline-platform/source-files';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { safeTarget } from '../integration/paths.js';
 import { configurationBytes, readSnapshot } from '../management/configuration.js';
@@ -100,7 +99,7 @@ export class SourceBindings {
             const registry=this.service.read(), first=this.review(0,true), all=first.rows;
             if(first.revision!==expected||first.uncertain)sourceError('conflict');
             if(ids.some(id=>!all.some(row=>row.id===id&&row.removable)))sourceError('referenced');
-            const path=join(this.service.configuration.context.configDir,SOURCE_FILENAME),raw=readSourceFile(path);
+            const path=join(this.service.configuration.context.configDir,SOURCE_FILENAME),raw=this.service.configuration.io.read(path);
             const {revision:_,...value}=registry;value.bindings=value.bindings.filter(b=>!ids.includes(b.id));
             commit(this.service.configuration.context.configDir,'source-bindings-cleanup',[{...artifact(path,raw),desired:jsonBytes(value)}],this.service.configuration.io);
             return this.review();

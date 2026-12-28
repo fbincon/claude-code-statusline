@@ -40,8 +40,8 @@ try {
     fs.writeFileSync(wizard,`import {pathToFileURL} from 'node:url';\nconst [entry,config,language]=process.argv.slice(2);\nconst {main}=await import(pathToFileURL(entry));\nprocess.exitCode=await main(['--language',language,'setup','--config-dir',config],{hostVersion:()=>[2,1,258]});\n`);
     for(const language of LANGUAGES) {
         const config=join(installed.temporary,'wizard-'+language);fs.mkdirSync(config);
-        fs.writeFileSync(join(config,'claude-statusline-native.json'),'{"schema_version":1,"native_editor":false}');
-        fs.writeFileSync(join(config,'claude-statusline-features.json'),'{"schema_version":1,"experimental_slash_tui":false}');
+        fs.writeFileSync(join(config,'claude-statusline-native.json'),'{"schema_version":1,"native_editor":false}', { mode: 0o600 });
+        fs.writeFileSync(join(config,'claude-statusline-features.json'),'{"schema_version":1,"experimental_slash_tui":false}', { mode: 0o600 });
         const original=fs.readdirSync(config).sort();
         const pty=openPty(config,120,32,installed.env,language,{executable:installed.node,args:[wizard,join(installed.modules,'statusline-cli/dist/src/main.js'),config,language],cwd:installed.temporary});
         try {

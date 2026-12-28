@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { object } from '@fbincon/statusline-core/runtime/values';
@@ -8,9 +9,9 @@ import { sha256 } from '@fbincon/statusline-platform/hash';
 import { startNodeWorker } from '@fbincon/statusline-platform/node-worker';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
-import { safeTarget } from '../integration/paths.js';
 import type { RuntimeContext } from './context.js';
 import type { RuntimeIO } from './io.js';
+import { guardRuntimeArtifact } from './artifact.js';
 
 export type Defer = (start: () => void) => void;
 const PENDING_BYTES = 64 * 1024;
@@ -28,8 +29,8 @@ const sameJob = (left: Replay, right: Replay) => left.session === right.session 
 const covers = (left: Replay, right: Replay) => sameJob(left, right) && (left.accounting || !right.accounting);
 
 export function replayPath(context: RuntimeContext) {
-    const path = join(context.cacheRoot, 'statusline_usage_v2', 'pending-render.json');
-    safeTarget(context.cacheRoot, path);
+    const path = join(context.cacheRoot, FILE_RULES.usage.path, 'pending-render.json');
+    guardRuntimeArtifact(context.cacheRoot, path, { sharedRoot: context.configDir });
     return path;
 }
 
@@ -57,7 +58,7 @@ function isPending(row: unknown): row is PendingReplay {
 }
 
 function queuedPath(context: RuntimeContext): string {
-    return join(context.cacheRoot, 'statusline_usage_v2', 'pending-render-queue.json');
+    return join(context.cacheRoot, FILE_RULES.usage.path, 'pending-render-queue.json');
 }
 
 function isWaiter(row: unknown): row is Waiter {
@@ -68,7 +69,7 @@ function isWaiter(row: unknown): row is Waiter {
 
 function readQueue(context: RuntimeContext, path: string): QueueRead {
     try {
-        safeTarget(context.cacheRoot, path);
+        guardRuntimeArtifact(context.cacheRoot, path, { sharedRoot: context.configDir });
         const bytes = readPrivateState(path, QUEUE_BYTES);
         if (bytes.length) {
             const data: unknown = JSON.parse(decodeUtf8(bytes));
@@ -85,12 +86,14 @@ function readQueue(context: RuntimeContext, path: string): QueueRead {
 function updateQueue<T>(context: RuntimeContext, update: (queue: Waiter[], save: () => void, expired: boolean) => T): T | null {
     try {
         const path = queuedPath(context), lock = path + '.lock';
-        safeTarget(context.cacheRoot, lock);
+        guardRuntimeArtifact(context.cacheRoot, path, { sharedRoot: context.configDir });
+        guardRuntimeArtifact(context.cacheRoot, lock, { sharedRoot: context.configDir });
         return withLock(lock, () => {
             const { requests: queue, expired } = readQueue(context, path);
             return update(queue, () => {
                 const body = queue.length ? Buffer.from(JSON.stringify({ version: 1, requests: queue })) : Buffer.alloc(0);
                 if (body.length > QUEUE_BYTES) throw new Error('Transcript refresh queue is full');
+                guardRuntimeArtifact(context.cacheRoot, path, { sharedRoot: context.configDir });
                 atomicWrite(path, body, undefined, false);
             }, expired);
         }, true);
@@ -119,6 +122,7 @@ function waiter(context: RuntimeContext, job: Replay, at: number): Waiter {
 export function dismissReplayWaiter(context: RuntimeContext, io: Pick<RuntimeIO, 'stat'>, job: Replay): void {
     const path = queuedPath(context);
     try {
+        guardRuntimeArtifact(context.cacheRoot, path, { sharedRoot: context.configDir });
         const stat = io.stat(path, false);
         if (stat.regular === false || stat.size === 0n || stat.size > QUEUE_BYTES) return;
     } catch { return; }

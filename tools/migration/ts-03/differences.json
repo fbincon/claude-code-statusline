@@ -3,8 +3,8 @@
     "case": "cli-help",
     "path": "/value/stdout",
     "before_sha256": "0b0a5acd2ab97f4f7bb0a8a59de0ed0311edbda3e281b33a755667cce6fff1ea",
-    "after_sha256": "8fe395edada34edc77aa494a66885bf664efd5ff83796e9197ab5c9e388b0cb7",
-    "reason": "The approved first-entry and explicit update/rollback commands extend human CLI help; only this exact help-text hash changes. Frozen fixtures and other streams remain exact."
+    "after_sha256": "686678bd6e1c678e3cd2c0bb702321fabf076b5b267a9d64da435891a6b1414f",
+    "reason": "Human help retains the first-entry and update/rollback commands. INSTALL-02 now discloses the temporary directory probes used by doctor. Only this exact stdout hash differs from the frozen help."
   },
   {
     "case": "cli-config-refused",

@@ -23,9 +23,9 @@ function event(item: AgentInfo, rowIds: string[], extra: Partial<Row['props']> =
   return { component: 'AgentRow', surface: 'terminal', requestId: item.id,
     props: { ...item, columns: 42, rowIds, isHidden: false, ...extra } };
 }
-function setup(on: On, engine: Engine) {
+function setup(on: On, engine: Engine, configuredDirectory = '/config 中文') {
   const clock = mock.clock(on, { now: 1000 });
-  mock.env(on, { CLAUDE_CONFIG_DIR: '/config 中文' });
+  mock.env(on, { CLAUDE_CONFIG_DIR: configuredDirectory });
   const parent = agent('a', { name: '父', model: 'sonnet', effort: 'high', contextWindowSize: 200000 });
   const child = agent('b', { parentId: 'a', status: 'waiting', taskStatus: 'completed' });
   const grandchild = agent('c', { parentId: 'b' });
@@ -85,6 +85,12 @@ function setup(on: On, engine: Engine) {
   }
   return { clock, controls, parent, child, grandchild, paint };
 }
+
+test('blank host configuration selects the bound Agent Rows directory', OPTIONS, async ($, on) => {
+  const { controls } = setup(on, $, ' \t\u3000');
+  await $.session.start(START);
+  expect(controls.calls.find(c => c.operation === 'loaded')!.argv.slice(-2)).toEqual(['--config-dir', '/different']);
+});
 
 test('batches concurrent rows in host order and computes per-level budgets with the classic fields', OPTIONS, async ($, on) => {
   const { controls, parent, child, grandchild, paint } = setup(on, $);

@@ -10,7 +10,7 @@
 
 ## 当前开发状态
 
-七个[安装与运行管理工作包](#installation-management)已正式列入开发计划。
+[安装文件保护与偏好修复](history/deliveries/installation-file-protection.zh-CN.md)已完成。下一步由 [INSTALL-03](development-plan.zh-CN.md#install-03) 处理目录迁移与回退。
 
 M1–M12 和此前选定的十八个后续工作包均已交付。[SHOWCASE-01](showcase.zh-CN.md#delivery)使用已发布的 v3.16.0 软件包展示这些流程。后续版本及修复见[发布说明](../releases/README.zh-CN.md)。
 
@@ -25,17 +25,17 @@ M1–M12 和此前选定的十八个后续工作包均已交付。[SHOWCASE-01](
 
 ## 安装与运行管理
 
-先落实 INSTALL-01 的保护措施。INSTALL-02 确立文件规则后，INSTALL-04 与 INSTALL-05 可并行准备。实施步骤和验收标准见[安装与运行管理开发计划](development-plan.zh-CN.md#installation-management)。
+当前实现保留原有布局。下一步是 INSTALL-03，期间可并行准备 INSTALL-04 与 INSTALL-05。步骤与验收条件见[开发计划](development-plan.zh-CN.md#installation-management)。
 
 | 工作包 | 优先级 | 状态 | 依赖 |
 | --- | --- | --- | --- |
-| [INSTALL-01 保护写入目标与已有数据](development-plan.zh-CN.md#install-01) | P0 | `NOT_STARTED` | 在当时的 `main` 上复核已记录的失败场景。 |
-| [INSTALL-02 文件归属、权限、格式与命名](development-plan.zh-CN.md#install-02) | P1 | `NOT_STARTED` | 以 INSTALL-01 的保护措施为基础。 |
+| [INSTALL-01 保护写入目标与已有数据](development-plan.zh-CN.md#install-01) | P0 | `DONE` | [已复现基线问题并验证修正](history/deliveries/installation-file-protection.zh-CN.md)。 |
+| [INSTALL-02 文件归属、权限、格式与命名](development-plan.zh-CN.md#install-02) | P1 | `DONE` | [文件规则](contracts.zh-CN.md#file-responsibilities)基于 INSTALL-01 的保护措施。 |
 | [INSTALL-03 目录重组、命名迁移与回退](development-plan.zh-CN.md#install-03) | P1 | `NOT_STARTED` | 应用 INSTALL-01 的保护措施和 INSTALL-02 的文件规则。 |
 | [INSTALL-04 安装身份、插件状态、预演与升级](development-plan.zh-CN.md#install-04) | P1 | `NOT_STARTED` | INSTALL-02 完成后准备，验收须覆盖 INSTALL-03 的迁移。 |
 | [INSTALL-05 备份、恢复、容量管理与清理](development-plan.zh-CN.md#install-05) | P1 | `NOT_STARTED` | INSTALL-02 完成后准备，验收须覆盖 INSTALL-03 的迁移和 INSTALL-04 的包身份与恢复规则。 |
 | [INSTALL-06 CLI、编辑器、数据源与诊断行为](development-plan.zh-CN.md#install-06) | P2 | `NOT_STARTED` | 以 INSTALL-01 至 INSTALL-05 的交付结果为基础。 |
-| [INSTALL-07 自动化检查、跨平台回归与维护](development-plan.zh-CN.md#install-07) | 持续建设 | `NOT_STARTED` | 各包同步补充回归检查。根据 INSTALL-01 至 INSTALL-06 的交付结果补齐长期维护覆盖。 |
+| [INSTALL-07 自动化检查、跨平台回归与维护](development-plan.zh-CN.md#install-07) | 持续建设 | `IN_PROGRESS` | [INSTALL-01 与 INSTALL-02 的配套检查](testing.zh-CN.md#installation-file-checks)已完成。后续随 INSTALL-03 至 INSTALL-06 继续补充。 |
 
 <a id="candidates"></a>
 

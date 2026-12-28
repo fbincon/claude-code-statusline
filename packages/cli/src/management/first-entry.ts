@@ -1,3 +1,4 @@
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import * as fs from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,7 @@ import { PackageError, entryAction, type PackageIdentity } from '@fbincon/status
 import { Npm, persistentStatuslineEntry, productRoot, productIdentity, writablePrefix, within } from '@fbincon/statusline-platform/npm';
 import { lock } from '@fbincon/statusline-platform/files';
 import { sameLaunchEntry } from '@fbincon/statusline-platform/commands';
-import { ArgumentError, optionToken } from '../config/arguments.js';
+import { ArgumentError, configDirectoryArgument, optionToken } from '../config/arguments.js';
 import { createPrefix, pendingPath, startOperation, saveOperation, recordInstallation, finishOperation, observeOperation } from './store.js';
 import { previousBinding } from '../integration/ownership.js';
 import { createStorage } from '../config/storage.js';
@@ -33,9 +34,12 @@ export function entryOptions(args: readonly string[]): {
         }
         if (!['--prefix', '--config-dir'].includes(name!))
             throw new ArgumentError('unrecognized arguments: ' + args[i]);
-        const value = args[i]!.includes('=') ? args[i]!.slice(name!.length + 1) : args[++i];
-        if (!value || optionToken(value) || /[\0\r\n]/u.test(value))
+        const directory = configDirectoryArgument(args, i);
+        const value = directory?.value ?? (args[i]!.includes('=') ? args[i]!.slice(name!.length + 1) : args[++i]);
+        if (!value || !directory && optionToken(value) || /[\0\r\n]/u.test(value))
             throw new ArgumentError(name + ' requires a path');
+        if (directory)
+            i += directory.count - 1;
         if (name === '--prefix')
             result.prefix = value;
     }
@@ -138,7 +142,7 @@ export async function firstEntry(args: readonly string[], options: FirstEntryOpt
             return await handoff(before);
         }
         createPrefix(layout.prefix);
-        release = lock(join(layout.prefix, '.claude-statusline-install.lock'), true);
+        release = lock(join(layout.prefix, FILE_RULES['prefix-lock'].path), true);
         if (JSON.stringify(productIdentity(layout.root, layout.prefix)) !== JSON.stringify(before) || fs.existsSync(pendingPath(layout.prefix)))
             throw new PackageError('conflict');
         const operation = startOperation(configDir, layout.prefix, VERSION, layout.registry, before);

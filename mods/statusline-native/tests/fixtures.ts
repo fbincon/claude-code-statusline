@@ -224,7 +224,7 @@ interface Behavior {
 }
 
 export function setup(on: On, executableOverride: string | undefined = '/tmp/bin with spaces/claude-statusline',
-  options: { mockClock?: boolean } = {}) {
+  options: { mockClock?: boolean; configuredDirectory?: string } = {}) {
   const calls: { operation: string; payload: any; argv: readonly string[] }[] =
     [];
   const configCalls: { key: string; value: unknown }[] = [];
@@ -318,7 +318,7 @@ export function setup(on: On, executableOverride: string | undefined = '/tmp/bin
   on('env.get', ($, e) => ({
     value:
       e.name === 'CLAUDE_CONFIG_DIR'
-        ? '/tmp/config 中文 $`'
+        ? options.configuredDirectory ?? '/tmp/config 中文 $`'
         : e.name === 'CLAUDE_STATUSLINE_NATIVE_EXECUTABLE'
           ? executableOverride
           : undefined,

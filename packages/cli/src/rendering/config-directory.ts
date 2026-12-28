@@ -1,7 +1,5 @@
-import { join, resolve } from 'node:path';
-import { homedir } from 'node:os';
+import { resolveConfigDirectory } from '@fbincon/statusline-platform/commands';
 
-export function configDirectory(value = process.env.CLAUDE_CONFIG_DIR ?? '~/.claude'): string {
-    return resolve(value === '~' ? homedir() :
-        value.startsWith('~/') || value.startsWith('~\\') ? join(homedir(), value.slice(2)) : value);
+export function configDirectory(value?: string, environment = process.env, cwd = process.cwd()): string {
+    return resolveConfigDirectory(value, environment.CLAUDE_CONFIG_DIR, cwd);
 }

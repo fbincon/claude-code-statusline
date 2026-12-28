@@ -6,13 +6,13 @@ import { atomicWrite, withLock } from '@fbincon/statusline-platform/files';
 import { gitHeadMarker } from '@fbincon/statusline-platform/git-project';
 import { GIT_CACHE_TTL_NS } from '@fbincon/statusline-core/runtime/git';
 import { startNodeWorker } from '@fbincon/statusline-platform/node-worker';
-import { safeTarget } from '../integration/paths.js';
+import { guardRuntimeArtifact } from './artifact.js';
 import type { RuntimeContext } from './context.js';
 import { GIT_DISPLAY_BYTES, gitDisplayLocation, readGitDisplay, validSample,
     type GitQuery, type GitSample, type Location, type Snapshot } from './git-display-snapshot.js';
 
 function write(location: Location, snapshot: Snapshot): void {
-    safeTarget(location.root, location.path);
+    guardRuntimeArtifact(location.root, location.path, { sharedRoot: location.sharedRoot });
     const bytes = Buffer.from(pythonJson({ version: 1, key: location.key, ...snapshot }, { compact: true }));
     if (bytes.length > GIT_DISPLAY_BYTES) throw new Error('Oversized Git display snapshot');
     atomicWrite(location.path, bytes, undefined, false);
@@ -44,7 +44,7 @@ export function displayGit(context: RuntimeContext, query: GitQuery, defer?: (ac
         // snapshot fallback must not repeat the HEAD probe or start work.
         if (defer && due(snapshot, now, query.cwd, interval)) defer(() => {
             try {
-                safeTarget(location.root, location.lock);
+                guardRuntimeArtifact(location.root, location.lock, { sharedRoot: location.sharedRoot });
                 const reserved = withLock(location.lock, () => {
                     const current = readGitDisplay(location, query), at = context.nowMs();
                     if (!due(current, at, query.cwd, interval)) return null;
@@ -63,7 +63,7 @@ export function displayGit(context: RuntimeContext, query: GitQuery, defer?: (ac
  * The OS releases the lock on termination, even after a host cancellation. */
 export function refreshGit(context: RuntimeContext, query: GitQuery, id: string, collect: () => GitSample | null): boolean {
     const location = gitDisplayLocation(context, query);
-    safeTarget(location.root, location.lock);
+    guardRuntimeArtifact(location.root, location.lock, { sharedRoot: location.sharedRoot });
     return withLock(location.lock, () => {
         const current = readGitDisplay(location, query), pending = current?.pending;
         if (pending?.id !== id || !recent(pending.at, context.nowMs(), WORKER_START_MS)) return false;

@@ -1,4 +1,5 @@
 import { VERSION } from '@fbincon/statusline-core/release';
+import { enabledByDefault } from '@fbincon/statusline-core/config/backend-preferences';
 import { EDITOR_OUTCOME_MESSAGES, EDITOR_SAVE_UNCONFIRMED, isEditorOutcome, isConfirmedEditorSave } from '@fbincon/statusline-core/terminal/editor-result';
 import { fileURLToPath } from 'node:url';
 import { object } from '@fbincon/statusline-core/runtime/values';
@@ -11,7 +12,7 @@ import { errorDescription } from '@fbincon/statusline-platform/errors';
 import type { CliEnvironment } from '../main.js';
 import { ConfigurationService, atLeast } from '../config/service.js';
 import { createStorage } from '../config/storage.js';
-import { loadFeature } from '../config/backend-preferences.js';
+import { inspectInstallationPreference, type InstallationPreference } from '../config/installation-preferences.js';
 import { readPreferences } from '../config/preferences.js';
 import { executeConfig, parseSlashArguments } from '../config/commands.js';
 import { ArgumentError, CONFIG_ACTIONS } from '../config/arguments.js';
@@ -80,20 +81,21 @@ export async function handlePayload(data: unknown, environment: CliEnvironment =
         return decision(text('slash.no_arguments', { usage: text('slash.tui_usage') }));
     const hint = (...args: string[]) => cliCommandHint(launch(), ...args, '--config-dir', configDir);
     try {
-        let enabled: boolean;
+        let preference: InstallationPreference<'external-editor'>;
         try {
-            enabled = loadFeature(configDir, VERSION, io);
+            preference = inspectInstallationPreference(configDir, 'external-editor', io);
         }
         catch (error) {
-            if (!(error instanceof ConfigError))
-                throw error;
-            const notice = error.key === 'errors.features.cannot_read' ? 'slash.tui_preference_unreadable'
-                : error.key === 'errors.features.unsupported_feature_configuration_schema_in' ? 'slash.tui_preference_unsupported'
-                    : 'slash.tui_preference_invalid';
-            return decision(text(notice, {
-                detail: localizedError(error), doctor: hint('doctor'), enable: hint('install', '--experimental-slash-tui'),
-            }));
+            if (!(error instanceof ConfigError)) throw error;
+            return decision(text('slash.tui_preference_unreadable', { detail: localizedError(error), doctor: hint('doctor') }));
         }
+        if (preference.state === 'future')
+            return decision(text('slash.tui_preference_unsupported', { detail: localizedError(preference.error), doctor: hint('doctor') }));
+        if (preference.state === 'damaged')
+            return decision(text('install.preferences.damaged', {
+                path: preference.path, command: hint('recover', '--repair-preference', 'external-editor', '--dry-run'),
+            }));
+        const enabled = preference.state === 'missing' ? enabledByDefault(VERSION) : preference.value;
         if (!enabled)
             return decision(text('slash.tui_disabled', { enable: hint('install', '--experimental-slash-tui'), configure: hint('configure') }));
         const version = (environment.hostVersion ?? detectClaudeVersion)();

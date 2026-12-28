@@ -1,10 +1,11 @@
 import { EDITOR_SHORTCUTS_SCHEMA_VERSION } from '@fbincon/statusline-core/contracts/ui';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { integer } from '@fbincon/statusline-core/json';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 
-export const EDITOR_SHORTCUTS_MAX_BYTES = 16 * 1024;
+export const EDITOR_SHORTCUTS_MAX_BYTES = FILE_RULES.shortcuts.maxBytes;
 
 /** Parse the persistence envelope before applying import or compatibility rules. */
 export function parseShortcutDocument(raw: Uint8Array): { schema_version: 1 | 2; bindings: unknown } | 'future' | null {

@@ -1,16 +1,17 @@
-import { readdirSync, statSync, unlinkSync } from 'node:fs';
+import { lstatSync, readdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { SourceRegistry } from '@fbincon/statusline-core/contracts/ui';
+import { fileRule } from '@fbincon/statusline-core/config/file-rules';
 import { MAX_SOURCE_BYTES, SOURCE_FILENAME, emptyRegistry, registry, sourceError } from '@fbincon/statusline-core/extensions/model';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
-import { atomicWrite, privateDirectory } from '@fbincon/statusline-platform/files';
-import { readSourceFile } from '@fbincon/statusline-platform/source-files';
+import { atomicWrite, isLinkOrReparse, ownedByCurrentUser, privateDirectory } from '@fbincon/statusline-platform/files';
+import { readOwnedFile } from '@fbincon/statusline-platform/file-access';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { safeTarget } from '../integration/paths.js';
 
 export function sourceRoot(configDir: string): string {
-    return join(configDir, 'statusline_runtime', 'sources');
+    return join(configDir, fileRule('source-state').path);
 }
 
 export function readSourceJson(bytes: Buffer): unknown {
@@ -18,12 +19,12 @@ export function readSourceJson(bytes: Buffer): unknown {
 }
 
 export function readSourceRegistry(configDir: string): SourceRegistry {
-    const bytes = readSourceFile(join(configDir, SOURCE_FILENAME));
+    const bytes = readOwnedFile(join(configDir, SOURCE_FILENAME), fileRule('sources').maxBytes);
     return bytes === null ? emptyRegistry() : registry(readSourceJson(bytes));
 }
 
 export function readSourceState(path: string): unknown {
-    const bytes = readSourceFile(path);
+    const bytes = readOwnedFile(path, fileRule('source-state').maxBytes);
     return bytes === null ? null : JSON.parse(decodeUtf8(bytes));
 }
 
@@ -38,14 +39,16 @@ export function writeSourceState(configDir: string, path: string, value: unknown
     atomicWrite(path, bytes, undefined, retrySharing);
 }
 
-export function pruneSourceState(root: string, now: () => number): void {
+export function pruneSourceState(root: string, now: () => number, matches = (name: string) => /^[A-Za-z0-9_-]+\.json$/u.test(name)): void {
     try {
-        const names = readdirSync(root).filter(name => /^[A-Za-z0-9_-]+\.json$/u.test(name));
+        const names = readdirSync(root).filter(matches);
         if (names.length <= 512)
             return;
-        const paths = names.map(name => {
+        const paths = names.flatMap(name => {
             const path = join(root, name);
-            return { path, modifiedAt: statSync(path).mtimeMs };
+            const stat = lstatSync(path, { throwIfNoEntry: false });
+            return stat?.isFile() && stat.nlink === 1 && ownedByCurrentUser(stat) && !isLinkOrReparse(path, stat)
+                ? [{ path, modifiedAt: stat.mtimeMs }] : [];
         }).sort((a, b) => b.modifiedAt - a.modifiedAt);
         const olderThan = now() - 60_000;
         for (const entry of paths.slice(512))

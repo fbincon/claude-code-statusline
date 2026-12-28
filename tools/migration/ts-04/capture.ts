@@ -17,6 +17,31 @@ export function cellColumn(row: readonly Cell[], text: string): number {
         row.slice(column, column + width).map(cell => cell.data).join('') === text);
 }
 
+/** SGR mouse events use one-based cells. The host determines the Client's
+ * location, so focus an observed checked item only after it has been painted. */
+export function checkedItemClick(rows: readonly (readonly Cell[])[]): string | null {
+    for (const [row, cells] of rows.entries()) {
+        const column = cellColumn(cells, '[x]');
+        if (column < 0) continue;
+        const position = (column + 2) + ';' + (row + 1);
+        return '\x1b[<0;' + position + 'M\x1b[<0;' + position + 'm';
+    }
+    return null;
+}
+
+export function selectedInFrame(screen: Capture, label: string): boolean {
+    const width = displayWidth(label);
+    return screen.buffer.some(row => {
+        const start = cellColumn(row, label);
+        if (start < 0) return false;
+        const inverse = (cell: Cell) => cell.reverse || cell.bg === 'ffffff' && cell.fg === '000000';
+        const end = start + width;
+        const emptyFieldCaret = row[end]?.data === ':' && row[end + 2]?.data === ' ' && inverse(row[end + 2]!);
+        return row.slice(0, start).slice(-6).some(cell => cell.data === '›') ||
+            row.slice(start, end).filter(cell => cell.data.trim()).every(inverse) || emptyFieldCaret;
+    });
+}
+
 export function showsInputCaret(row: readonly Cell[], start: number, value: string, beforeCaret: string, marked: (cell: Cell) => boolean): boolean {
     const end = start + displayWidth(value);
     if (!value.startsWith(beforeCaret) || start < 0 || row[end]?.data !== ' ' || row.slice(start, end).map(cell => cell.data).join('') !== value)

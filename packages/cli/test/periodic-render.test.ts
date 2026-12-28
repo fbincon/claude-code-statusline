@@ -110,9 +110,10 @@ test('the warm reply precedes Git admission and a conflicting project setting re
     const status = t.mock.method(GitCollector.prototype, 'status', () => ({ kind: 'ok', branch: 'one-shot' }));
     const packet = JSON.stringify({ version: '2.1.358', session_id: 's', workspace: { project_dir: launch },
         cwd: project, model: { id: 'Sample' } });
-    const scheduled: Array<() => void> = [];
+    const scheduled: Array<() => void> = [], policyRoot = join(root, 'system');
+    fs.mkdirSync(policyRoot);
     const frame = (snapshotsOnly = false) => render(() => packet, {
-        configDir: root, runtime: context, snapshotsOnly, afterReply: action => scheduled.push(action),
+        configDir: root, runtime: context, snapshotsOnly, policyRoot, afterReply: action => scheduled.push(action),
     }, false, '160');
     const first = await frame();
     assert.match(first, /Sample/);
@@ -136,6 +137,10 @@ test('the warm reply precedes Git admission and a conflicting project setting re
     assert.equal(scheduled.length, 3);
     fs.writeFileSync(local, JSON.stringify({ statusLine: line }));
     fs.writeFileSync(join(root, 'settings.json'), '{}');
+    assert.match(await frame(), /Git one-shot/);
+    // An otherwise eligible timer on a managed machine must still run synchronously.
+    fs.writeFileSync(join(root, 'settings.json'), JSON.stringify({ statusLine: line }));
+    fs.writeFileSync(join(policyRoot, 'managed-settings.json'), '{}');
     assert.match(await frame(), /Git one-shot/);
     assert.equal(scheduled.length, 3);
 });

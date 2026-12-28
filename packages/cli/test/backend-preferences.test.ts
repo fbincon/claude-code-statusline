@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadFeature, loadNative, loadRuntime, writeFeature } from '../src/config/backend-preferences.js';
-import { createStorage } from '../src/config/storage.js';
+import { loadFeature, loadNative, loadRuntime } from '../src/config/backend-preferences.js';
+import { createStorage, jsonBytes } from '../src/config/storage.js';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
-import { parseRuntime, parseNative, parseFeature } from '@fbincon/statusline-core/config/backend-preferences';
+import { FEATURE_FILENAME, NATIVE_FILENAME, RUNTIME_FILENAME, classifyInstallationPreference, parseRuntime, parseNative, parseFeature } from '@fbincon/statusline-core/config/backend-preferences';
+import { fileRule } from '@fbincon/statusline-core/config/file-rules';
+import { removeTree } from '@fbincon/statusline-platform/remove-tree';
+import { inspectInstallationPreference } from '../src/config/installation-preferences.js';
 import { localizedError } from '../src/errors.js';
 test('independent runtime preferences retain v1 opt-outs and reject numeric boolean or duplicate fields', t => {
     const root = fs.mkdtempSync(join(tmpdir(), 'ts03-preferences-'));
@@ -30,7 +33,9 @@ test('native and external editor preferences remain independent, strict, private
         assert.equal(loadNative(directory, undefined, version), version === '1.3.0');
     }
     assert.equal(fs.existsSync(directory), false);
-    const path = writeFeature(directory, false);
+    fs.mkdirSync(directory, { mode: 0o700 });
+    const path = join(directory, FEATURE_FILENAME);
+    fs.writeFileSync(path, jsonBytes({ schema_version: 1, experimental_slash_tui: false }), { mode: 0o600 });
     assert.equal(loadFeature(directory), false);
     assert.equal(loadNative(directory), true);
     if (process.platform !== 'win32')
@@ -40,4 +45,83 @@ test('native and external editor preferences remain independent, strict, private
     for (const raw of ['{"schema_version":true,"native_editor":true}', '{"schema_version":1,"native_editor":1}', '{"schema_version":1,"native_editor":true,"native_editor":false}'])
         assert.throws(() => parseNative(raw), ConfigError);
     assert.equal(parseNative('{"schema_version":1,"native_editor":false}'), false);
+});
+
+test('installation preference checks distinguish missing, legacy, current, damaged and future bytes', t => {
+    const directory = fs.mkdtempSync(join(tmpdir(), 'installation-preference-'));
+    t.after(() => { removeTree(directory); assert.equal(fs.existsSync(directory), false); });
+    const cases = [
+        ['external-editor', FEATURE_FILENAME, { schema_version: 1, experimental_slash_tui: true }],
+        ['native-editor', NATIVE_FILENAME, { schema_version: 1, native_editor: false }],
+        ['collection', RUNTIME_FILENAME, { schema_version: 2, native_timing: false, live_metrics: true }],
+    ] as const;
+    for (const [kind, filename, value] of cases) {
+        const path = join(directory, filename);
+        const read = () => inspectInstallationPreference(directory, kind);
+        assert.deepEqual(read(), { state: 'missing', kind, filename, path, raw: null, mode: null, identity: null });
+        const currentRaw = Buffer.from('  ' + JSON.stringify(value) + '\r\n');
+        fs.writeFileSync(path, currentRaw, { mode: 0o600 });
+        const current = read();
+        assert.equal(current.state, 'current');
+        assert.deepEqual(current.raw, currentRaw);
+        assert.equal(current.mode, process.platform === 'win32' ? null : 0o600);
+        assert.ok(current.identity);
+        assert.deepEqual(fs.readFileSync(path), currentRaw);
+
+        const futureRaw = Buffer.from('{"schema_version":9007199254740993,"new_field":{"enabled":true}}\r\n');
+        fs.writeFileSync(path, futureRaw);
+        const future = inspectInstallationPreference(directory, kind, createStorage());
+        assert.equal(future.state, 'future');
+        assert.equal(future.schema, '9007199254740993');
+        assert.deepEqual(future.raw, futureRaw);
+        assert.deepEqual(fs.readFileSync(path), futureRaw);
+
+        for (const raw of [Buffer.from([0xff]), Buffer.from('{"schema_version":1.0}'), Buffer.from('{"schema_version":1,"schema_version":1}')]) {
+            fs.writeFileSync(path, raw);
+            const damaged = read();
+            assert.equal(damaged.state, 'damaged');
+            assert.ok(damaged.error instanceof ConfigError);
+            assert.deepEqual(fs.readFileSync(path), raw);
+        }
+    }
+    assert.deepEqual(classifyInstallationPreference('collection', '{"schema_version":1,"live_metrics":true}'), {
+        state: 'legacy', schema: 1, value: { schema_version: 2, native_timing: true, live_metrics: true },
+    });
+});
+
+test('installation preference inspection rejects unsafe or oversized paths before attempting an injected read', t => {
+    const directory = fs.mkdtempSync(join(tmpdir(), 'preference-reader-'));
+    t.after(() => { removeTree(directory); assert.equal(fs.existsSync(directory), false); });
+    const path = join(directory, FEATURE_FILENAME), foreign = join(directory, 'other.json');
+    const expectBlocked = () => assert.throws(
+        () => inspectInstallationPreference(directory, 'external-editor', { read() { assert.fail('unexpected read'); } }),
+        error => error instanceof ConfigError && error.key === 'errors.features.cannot_read' &&
+            !String(error.params.exc).includes('unexpected read'),
+    );
+    const raw = jsonBytes({ schema_version: 1, experimental_slash_tui: true });
+    fs.writeFileSync(foreign, raw, { mode: 0o600 });
+    fs.linkSync(foreign, path);
+    expectBlocked();
+    assert.deepEqual(fs.readFileSync(foreign), raw);
+    fs.unlinkSync(path);
+    const oversized = Buffer.alloc(fileRule('external-editor').maxBytes + 1);
+    fs.writeFileSync(path, oversized, { mode: 0o600 });
+    expectBlocked();
+    assert.deepEqual(fs.readFileSync(path), oversized);
+});
+
+test('installation preference inspection rejects mode changes during a supplied read', { skip: process.platform === 'win32' }, t => {
+    const directory = fs.mkdtempSync(join(tmpdir(), 'preference-mode-'));
+    t.after(() => { removeTree(directory); assert.equal(fs.existsSync(directory), false); });
+    const path = join(directory, NATIVE_FILENAME), raw = jsonBytes({ schema_version: 1, native_editor: true });
+    fs.writeFileSync(path, raw, { mode: 0o600 });
+    assert.throws(() => inspectInstallationPreference(directory, 'native-editor', {
+        read(target) {
+            assert.equal(target, path);
+            fs.chmodSync(path, 0o644);
+            return fs.readFileSync(path);
+        },
+    }), error => error instanceof ConfigError && error.params.exc === 'file_changed');
+    assert.deepEqual(fs.readFileSync(path), raw);
+    assert.equal(fs.statSync(path).mode & 0o777, 0o644);
 });

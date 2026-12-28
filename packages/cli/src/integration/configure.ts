@@ -1,12 +1,9 @@
-import { basename, dirname, join } from 'node:path';
 import { EditorObservations } from './editor-observations.js';
 import { isBackgroundEditorRead } from './observation-message.js';
 import { Session, outcome, type Backend } from '@fbincon/statusline-tui/session';
 import { RESULT_ENV, REQUEST_ENV, NONCE_ENV, resultPath, requestGuard, deadline, writeResult, EditorRevoked } from '@fbincon/statusline-platform/terminal/bridge';
 import { watchDirectoryEntries } from '@fbincon/statusline-platform/directory-watch';
-import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
-import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
-import { SOURCE_FILENAME } from '@fbincon/statusline-core/extensions/model';
+import { watchedFiles } from '@fbincon/statusline-platform/file-locations';
 import type { Language } from '@fbincon/statusline-core/i18n/messages';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { parseResponse, requestText } from '@fbincon/statusline-core/editor/backend';
@@ -14,7 +11,6 @@ import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { ConfigurationService } from '../config/service.js';
 import { ConfigurationProtocol } from '../ui/protocol.js';
 import { localizedError } from '../errors.js';
-import { AGENT_ROW_ROUTE_FILE } from './agent-row-paths.js';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { renderMessage } from '@fbincon/statusline-core/i18n/messages';
 import type { ConfigTarget, Operation, ResultFor } from '@fbincon/statusline-core/contracts/ui';
@@ -48,11 +44,9 @@ export async function configure(service: ConfigurationService, language: Languag
             observe: (operation, payload, signal, control, options) => observations.read(operation, payload, signal, control, options),
             control: (control, operation, payload = {}) => observations.control(control, operation, payload),
             watchList(kind, hint) {
-                if (kind === 'sources') return watchDirectoryEntries(configDir, [SOURCE_FILENAME], hint);
-                const closeSettings = watchDirectoryEntries(configDir, [PROFILES_FILENAME, CONFIG_FILENAME, 'settings.json'], hint);
-                const route = join(configDir, AGENT_ROW_ROUTE_FILE);
-                const closeRoute = watchDirectoryEntries(dirname(route), [basename(route)], hint);
-                return () => { closeSettings(); closeRoute(); };
+                const files = watchedFiles(configDir, kind === 'sources' ? 'sources' : 'settings');
+                const watches = Array.from(files, ([directory, names]) => watchDirectoryEntries(directory, names, hint));
+                return () => { for (const close of watches) close(); };
             },
             request<O extends Operation>(operation: O, payload: unknown = {}): ResultFor<O> | Promise<ResultFor<O>> {
                 if (operation === 'read' && Object.keys(payload as object).length === 0 && target) payload = { target };
