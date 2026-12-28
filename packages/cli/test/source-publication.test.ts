@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -11,6 +11,7 @@ import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
 import { definition, emptyObservation, parseObservation, sourceView } from '@fbincon/statusline-core/extensions/model';
 import { newInstance } from '@fbincon/statusline-core/editor/instances';
 import { atomicWrite } from '@fbincon/statusline-platform/files';
+import { revision } from '@fbincon/statusline-platform/hash';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { ConfigurationService } from '../src/config/service.js';
 import { SourceService } from '../src/sources/service.js';
@@ -79,7 +80,7 @@ fs.closeSync = fd => {
 syncBuiltinESMExports();
 `;
 
-for (const scenario of ['render', 'worker', 'source failure', 'definition edit'] as const) {
+for (const scenario of ['render', 'worker', 'source failure', 'definition edit', 'legacy transition'] as const) {
     test(`a delayed JSON read preserves another process's newer good value during ${scenario}`, async t => {
         const root = mkdtempSync(join(tmpdir(), 'source publication 中文 '));
         t.after(() => removeTree(root));
@@ -130,6 +131,14 @@ for (const scenario of ['render', 'worker', 'source failure', 'definition edit']
         // Exercise the existing v1 envelope without any publication metadata.
         const { version, current, good } = cache();
         atomicWrite(cachePath, JSON.stringify({ version, current, good }));
+        const legacyPath = join(cacheDir, id + '-' + revision(context) + '.json');
+        const legacy = scenario === 'legacy transition';
+        const legacyBytes = legacy ? readFileSync(cachePath) : null;
+        const legacyMode = legacy ? statSync(cachePath).mode : null;
+        if (legacy) {
+            assert.notEqual(cachePath, legacyPath);
+            renameSync(cachePath, legacyPath);
+        }
 
         provide(21);
         const job = scenario === 'worker' ? sources.start(id, context, 'source-test') : null;
@@ -169,6 +178,10 @@ for (const scenario of ['render', 'worker', 'source failure', 'definition edit']
         assert.equal(cache().current.value, scenario === 'source failure' ? null : 42);
         assert.equal(cache().good.value, 42);
         assert.equal(cache().good.source_revision, sources.review(id).review_revision);
+        if (legacy) {
+            assert.deepEqual(readFileSync(legacyPath), legacyBytes);
+            assert.equal(statSync(legacyPath).mode, legacyMode);
+        }
 
         atomicWrite(path, '{"value":');
         const before = readFileSync(cachePath), mode = statSync(cachePath).mode;

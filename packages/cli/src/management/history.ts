@@ -1,4 +1,5 @@
 /** Explicit cleanup of owned completed records; reviews never repair history. */
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import * as fs from 'node:fs';
 import { join, relative, isAbsolute, sep } from 'node:path';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
@@ -70,7 +71,7 @@ function ownedTree(directory:string,path:string,execution:boolean):void {
 }
 export function cleanupHistory(context:InspectionContext,prefix:string,expected:unknown,ids:unknown):PackageCleanupReview {
     if(typeof expected!=='string'||!Array.isArray(ids)||!ids.length||ids.length>16||ids.some(id=>typeof id!=='string'||!/^(?:pkg|execution)-[0-9a-f-]{36}$/u.test(id)))throw new PackageError('arguments');
-    const release=lock(join(prefix,'.claude-statusline-install.lock'),true);
+    const release=lock(join(prefix,FILE_RULES['prefix-lock'].path),true);
     try{return createStorage().lock(context.configDir,()=>{
         const review=reviewHistory(context,prefix,0,true);
         if(review.revision!==expected||review.uncertain||ids.some(id=>!review.rows.some(row=>row.id===id&&row.removable)))throw new PackageError('conflict');

@@ -14,7 +14,7 @@ import { previousBinding } from '../integration/ownership.js';
 import { safeTarget } from '../integration/paths.js';
 import { createStorage } from '../config/storage.js';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
-import { packageConfigurationBytes, configurationHashes, reviewConfiguration, readSnapshot, type ConfigBytes } from './configuration.js';
+import { packageConfigurationBytes, packagePreferenceTargets, configurationHashes, reviewConfiguration, readSnapshot, type ConfigBytes, type PackagePreferenceTarget } from './configuration.js';
 import { MANAGEMENT_ROOT, operationPath, pendingPath, readInstallation, readOperation, type PackageOperation } from './store.js';
 export interface InspectionContext {
     configDir: string;
@@ -55,6 +55,7 @@ export function inspectPackage(context: InspectionContext, explicit: string | nu
             reasons.push(candidates.size ? 'prefix_ambiguous' : 'not_installed');
     }
     let identity: ReturnType<typeof productIdentity> = null, history: ReturnType<typeof readInstallation> = null, pending: PackageOperation | null = null;
+    let integrated = false;
     let host: string | null = null;
     try {
         host = context.hostVersion()?.join('.') ?? null;
@@ -83,6 +84,7 @@ export function inspectPackage(context: InspectionContext, explicit: string | nu
                 reasons.push(...runtimeCompatibility(declared, process.versions.node, process.platform + '-' + process.arch, host, binding !== null));
                 if (binding && (binding.args.length !== 1 || resolvedPath(binding.args[0]!) !== identity.entry))
                     reasons.push('prefix_ambiguous');
+                else integrated = binding !== null;
                 if (bytes) {
                     const review = reviewConfiguration(bytes, declared);
                     if (review.conflicts.some(name => name !== EDITOR_SHORTCUTS_FILENAME)) reasons.push('configuration');
@@ -150,9 +152,16 @@ export function inspectPackage(context: InspectionContext, explicit: string | nu
     }
     let execution:import('@fbincon/statusline-core/contracts/ui').PackageExecution|null=null;
     if(prefix)try{execution=activeExecution(configDir,prefix);}catch(error){reasons.push(packageReason(error));}
+    let preferences: PackagePreferenceTarget[] | null | undefined;
+    if (integrated && !pending) {
+        // A separately approved editor review must also notice a changed
+        // permission or a same-byte replacement. Keep the public check read-only.
+        try { preferences = packagePreferenceTargets(configDir); }
+        catch { preferences = null; }
+    }
     const unique = [...new Set(reasons)];
     return { version: 1, execution, backend_version: VERSION, captured_at: new Date().toISOString(),
-        revision: sha256(JSON.stringify({ identity, history, pending, hashes, prefix, configDir, host })), prefix, entry: identity?.entry ?? null, config_dir: configDir,
+        revision: sha256(JSON.stringify({ identity, history, pending, hashes, prefix, configDir, host, preferences })), prefix, entry: identity?.entry ?? null, config_dir: configDir,
         current: identity?.version ?? null, previous: history?.previous?.version ?? null, channel: history?.channel ?? null, node_version: process.versions.node, host,
         compatible: !!identity && !unique.length, reasons: unique, pending: pending ? row(pending) : null, history: records, offset, total };
 }

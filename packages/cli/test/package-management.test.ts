@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { PACKAGE_NAME } from '@fbincon/statusline-core/release';
 import { PACKAGE_COMPATIBILITY, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL } from '@fbincon/statusline-core/management/compatibility';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
+import { FEATURE_FILENAME, NATIVE_FILENAME, RUNTIME_FILENAME } from '@fbincon/statusline-core/config/backend-preferences';
 import { CONFIG_FILENAME, defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import { PackageError } from '@fbincon/statusline-core/management/package';
@@ -67,6 +69,23 @@ function fixture(t: TestContext) {
     const state = () => ({ output, replacements, metadata });
     const clear = () => { output = ''; };
     return { temporary, prefix, configDir, layout, npm, options, args, write, state, clear };
+}
+
+const preferenceFiles = [FEATURE_FILENAME, NATIVE_FILENAME, RUNTIME_FILENAME] as const;
+function packagePreferenceFixture(t: TestContext, integrated = true) {
+    const f = fixture(t), current = productIdentity(f.layout.root, f.prefix)!;
+    if (integrated) f.write(BINDING_FILE, { owner: OWNER, schema_version: 1, backend_version: current.version,
+        launch: { executable: process.execPath, args: [current.entry] } });
+    f.write(FEATURE_FILENAME, { schema_version: 1, experimental_slash_tui: false });
+    f.write(NATIVE_FILENAME, { schema_version: 1, native_editor: false });
+    f.write(RUNTIME_FILENAME, { schema_version: 2, native_timing: false, live_metrics: false });
+    const phases: boolean[] = [];
+    f.options.host = () => [2, 1, 358];
+    f.options.integrate = async (_root, _identity, _configuration, _host, _hashes, _workspace, dryRun) => { phases.push(dryRun); };
+    const inspect = () => inspectPackage({ configDir: f.configDir, origin: f.options.origin, hostVersion: f.options.host! }, f.prefix);
+    const path = (name: typeof preferenceFiles[number]) => join(f.configDir, name);
+    const snapshot = () => preferenceFiles.map(name => ({ bytes: fs.readFileSync(path(name)), mode: fs.statSync(path(name)).mode }));
+    return { ...f, current, phases, path, snapshot, inspect };
 }
 test('script mutations require exact version, prefix and yes; help and legacy recovery stay separate', () => {
     for (const args of [['update', '--yes'], ['rollback', '--prefix', '/p', '--yes'], ['recover', '--package', '--yes'], ['update', '--version', 'latest'], ['update', '--version', '3.8.0', '--channel', 'latest'], ['rollback', '--channel', 'beta'], ['recover', '--package', '--restore-config', 'pkg-' + 'a'.repeat(36)]])
@@ -161,6 +180,92 @@ test('verified update preserves configuration and records original identity, sna
     assert(operation.snapshot);
     assert.deepEqual(operation.results, { package: true, integration: true });
 });
+test('an integrated replacement reviews private preference permissions before staging a package', { skip: process.platform === 'win32' }, async t => {
+    const f = packagePreferenceFixture(t);
+    for (const name of preferenceFiles) fs.chmodSync(f.path(name), 0o644);
+    const original = f.snapshot();
+    f.npm.download = async () => assert.fail('unexpected archive download');
+    f.options.beforeMutation = () => assert.fail('unexpected mutation');
+    f.options.operationStarted = () => assert.fail('unexpected operation');
+    assert.equal(await manage(f.args('update', ['--check', '--json']), f.options), 0, f.state().output);
+    assert.deepEqual(JSON.parse(f.state().output).reasons, []);
+    f.clear();
+    assert.equal(await manage(f.args('update', ['--version', f.current.version]), f.options), 0, f.state().output);
+    f.clear();
+    assert.equal(await manage(f.args('update', ['--dry-run', '--json']), f.options), 2, f.state().output);
+    const review = JSON.parse(f.state().output);
+    assert.deepEqual(review.reasons, ['configuration']);
+    assert.deepEqual(review.configuration_conflicts, [...preferenceFiles]);
+    assert.equal(review.artifact_verified, false);
+    f.clear();
+    assert.equal(await manage(f.args(), f.options), 2, f.state().output);
+    for (const kind of ['external-editor', 'native-editor', 'collection'])
+        assert.ok(f.state().output.includes('recover --repair-preference ' + kind));
+    assert.doesNotMatch(f.state().output, /--restore-config/u);
+    assert.deepEqual(f.snapshot(), original);
+    assert.deepEqual(productIdentity(f.layout.root, f.prefix), f.current);
+    assert.deepEqual(f.phases, []);
+    assert.equal(f.state().replacements, 0);
+    assert(!fs.existsSync(join(f.configDir, FILE_RULES['package-state'].path)));
+    assert(!fs.existsSync(join(f.prefix, FILE_RULES['prefix-lock'].path)));
+    assert(!fs.existsSync(pendingPath(f.prefix)));
+});
+
+test('unconnected package replacement retains the contents and permissions of its preferences', { skip: process.platform === 'win32' }, async t => {
+    const f = packagePreferenceFixture(t, false);
+    for (const name of preferenceFiles) fs.chmodSync(f.path(name), 0o644);
+    const original = f.snapshot();
+    assert.equal(await manage(f.args(), f.options), 0, f.state().output);
+    assert.equal(f.state().replacements, 1);
+    assert.deepEqual(f.snapshot(), original);
+    assert.deepEqual(f.phases, []);
+});
+
+for (const phase of ['confirmation', 'before mutation', 'installing'] as const) {
+    const changesMode = phase !== 'before mutation';
+    test('a preference ' + (changesMode ? 'mode change' : 'replacement with identical bytes') + ' during ' + phase + ' stops the package replacement',
+        { skip: process.platform === 'win32' && changesMode }, async t => {
+        const f = packagePreferenceFixture(t), path = f.path(NATIVE_FILENAME), original = f.snapshot();
+        const revision = f.inspect().revision, failures: string[] = [];
+        let changed = false, operations = 0;
+        const change = () => {
+            if (changesMode) fs.chmodSync(path, 0o644);
+            else {
+                const replacement = path + '.replacement';
+                fs.writeFileSync(replacement, fs.readFileSync(path), { mode: 0o600, flag: 'wx' });
+                assert.notEqual(fs.statSync(replacement, { bigint: true }).ino, fs.statSync(path, { bigint: true }).ino);
+                fs.renameSync(replacement, path);
+            }
+            changed = true;
+        };
+        if (phase === 'confirmation') f.options.confirm = async () => { change(); return true; };
+        else if (phase === 'before mutation') f.options.beforeMutation = change;
+        else f.options.checkpoint = stage => { if (stage === 'installing') change(); };
+        f.options.operationStarted = () => { operations++; };
+        f.options.failure = reason => failures.push(reason);
+        assert.equal(await manage(f.args(), f.options), 2, f.state().output);
+        assert.deepEqual(failures, ['conflict']);
+        assert.equal(changed, true);
+        assert.equal(f.state().replacements, 0);
+        assert.deepEqual(f.phases, [true]);
+        assert.deepEqual(productIdentity(f.layout.root, f.prefix), f.current);
+        assert.deepEqual(f.snapshot().map(item => item.bytes), original.map(item => item.bytes));
+        assert.equal(fs.statSync(path).mode & 0o777, changesMode ? 0o644 : original[1]!.mode & 0o777);
+        if (changesMode) assert.match(f.state().output, /recover --repair-preference native-editor/u);
+        assert.notEqual(f.inspect().revision, revision);
+        assert(!fs.existsSync(pendingPath(f.prefix)));
+        assert.equal(readInstallation(f.configDir, f.prefix), null);
+        if (phase === 'installing') {
+            assert.equal(operations, 1);
+            const row = f.inspect().history[0]!;
+            assert.equal(row.stage, 'reviewed');
+            assert.deepEqual(readOperation(f.configDir, f.prefix, row.id).results, { package: false, integration: false, error: 'conflict' });
+        } else {
+            assert.equal(operations, 0);
+            assert(!fs.existsSync(join(f.configDir, FILE_RULES['package-state'].path)));
+        }
+    });
+}
 test('unknown npm result is reconciled from disk without a second replacement', async (t) => {
     const f = fixture(t), install = f.npm.installArchive.bind(f.npm);
     let failed = false;

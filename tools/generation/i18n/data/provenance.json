@@ -117533,6 +117533,1566 @@
       },
       "review": "Reviewed the changed scope labels, editor hints, and schema messages in the context of each language pack.",
       "validated_inputs_sha256": "6e996dd4646d56aef46ca1fa2e8d6d6ececa6547141096a070482a9e47819d94"
+    },
+    "25b365dd52171ef067fec5342b95b620b62399f601347b350849e7dacb08a91e": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "en": {
+          "doctor.directory_failed": {
+            "source": "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5",
+            "translation": "972139a6882c8a2ee5f174ea99e3fede3f2e5f71f52a2e4a0a771d37178f2063"
+          },
+          "doctor.directory_missing": {
+            "source": "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1",
+            "translation": "e81ed7c31629d5d3c7c21265a1795f431d4d034188a58ea2836fb906a36acc62"
+          },
+          "doctor.directory_probe": {
+            "source": "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76",
+            "translation": "952d09c1ed0ec2d41df99fc446043116526f2c47cc11de1abc9be8cf9a4c50ea"
+          },
+          "install.preferences.apply": {
+            "source": "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1",
+            "translation": "2ee1c95c66f27a617895d9ea1a6a80dc06c74f5e0a16ecfa7f71d2acb3310fc6"
+          },
+          "install.preferences.arguments": {
+            "source": "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624",
+            "translation": "4593eaf28fd88e91cb0a52beea6ecc4a4818c6c3d0edeb88e42bef3c86c42d8b"
+          },
+          "install.preferences.changed": {
+            "source": "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e",
+            "translation": "1d35086dd5a5c171842135531ad263c8cccb2f993796214d3543a0a7460601f1"
+          },
+          "install.preferences.damaged": {
+            "source": "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0",
+            "translation": "db939911cb701ba340004a45280d2913ea0f2d55a26c745b14f775dd4d72d314"
+          },
+          "install.preferences.done": {
+            "source": "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a",
+            "translation": "a8c33327077474b0d1e7925c78a8a7d024cd8391c6a632fa87eb85c7aa8fe765"
+          },
+          "install.preferences.future": {
+            "source": "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba",
+            "translation": "9566f808204a107236564bb0b494c80fed957cab9b327c71561b200ef75827f3"
+          },
+          "install.preferences.help": {
+            "source": "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa",
+            "translation": "6a3e0baa3f4ed9a927e71b73040307b861651ed6aa560b91bd7bae4d9aa45267"
+          },
+          "install.preferences.mode": {
+            "source": "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7",
+            "translation": "c2a4fe12422c10a2e624527e6b851b2639ba4a339e97d8f91736cd1660e913ff"
+          },
+          "install.preferences.none": {
+            "source": "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468",
+            "translation": "da0f78370bec65717d7d9ba0758e2338af108e39cc7fba2c399ea469d522388e"
+          },
+          "install.preferences.other": {
+            "source": "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04",
+            "translation": "ef7536a0a1d3d97e4498dce28f9f11197165f292c367a2c3e8f6e53e09d12d01"
+          },
+          "install.preferences.permissions": {
+            "source": "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1",
+            "translation": "f2726920e92bb3ad194edb5ac708c52bfcbf3613340c82a70df55ce6cbbe9ef4"
+          },
+          "install.preferences.preview": {
+            "source": "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48",
+            "translation": "a63e512bbc16b5245752daf6a6871937a03163799cc4537f4594b5d7fb5cec34"
+          },
+          "install.preferences.replace": {
+            "source": "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b",
+            "translation": "abdd36c66005e9a2b249ba9a0abd469799b7ee9253a7486888961f46402de4bb"
+          },
+          "install.preferences.unsafe": {
+            "source": "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42",
+            "translation": "25ec91a183978fa1f5b858e13d18248539b0ae480b18fcfe5021f5c8693357e6"
+          }
+        }
+      },
+      "review": "Reviewed en diagnostics and repair messages in context. Checked future-format protection, the distinction between preview and apply, octal permissions, the backup location, literal command flags and the temporary write probe.",
+      "validated_inputs_sha256": "e83be40ba30e4ef8860afec67ba485296db198c97a8f0890d2e68e321436715f"
+    },
+    "d7559451a9c00c12de2cb9aa26b402d92f8394b2747b68bd755f60aabcba0036": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "zh-CN": {
+          "doctor.directory_failed": {
+            "source": "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5",
+            "translation": "aa6e5a5d2f1228d1961c5a94736cf14de595d2f203c91b6c48813c745e888b00"
+          },
+          "doctor.directory_missing": {
+            "source": "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1",
+            "translation": "46a2d9e232c294bf75ac10ba20c4a31ae9f4813f56dc8d65cb7e86a4a6e44c2b"
+          },
+          "doctor.directory_probe": {
+            "source": "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76",
+            "translation": "165775511bce57405c126a6082162d08783bede73781506cdc4ddf27dce22b2f"
+          },
+          "install.preferences.apply": {
+            "source": "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1",
+            "translation": "0ad9fe3e48ec3212665c15de0d830b80ef21154fdec0b8078b9a856414164fc1"
+          },
+          "install.preferences.arguments": {
+            "source": "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624",
+            "translation": "64b10f33f4cd8b90c669aaac1ae65d20616a7ea9daf50b55c0a609f517f1396d"
+          },
+          "install.preferences.changed": {
+            "source": "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e",
+            "translation": "c3c63402698ed67cbf47861399879065dc2084d7f7d609258a40b0763d3ccbb8"
+          },
+          "install.preferences.damaged": {
+            "source": "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0",
+            "translation": "77bb98838e610fe88ac5dcdfe0a0020bd15c25ba628d3cf3a15ae392da6fa810"
+          },
+          "install.preferences.done": {
+            "source": "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a",
+            "translation": "93f7a5b97b30db84f2fca4785c890381bcf157781745a9ab57aa841ce2a24e6a"
+          },
+          "install.preferences.future": {
+            "source": "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba",
+            "translation": "3c903122de57fd0736b5ff4925f4c0a0dad3e9df8bb764e2d8b9f7f9d35b0d8d"
+          },
+          "install.preferences.help": {
+            "source": "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa",
+            "translation": "31358531438c9f53e2c969c3eaa6fa027f4c3b45759ee9baf4fd76bde733bf16"
+          },
+          "install.preferences.mode": {
+            "source": "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7",
+            "translation": "c3eae5106f87063312c3629b39a792ebb423202bea28f4c15ba98075e12d28dd"
+          },
+          "install.preferences.none": {
+            "source": "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468",
+            "translation": "edb9f1946398d380000f5428904b60f8548a11518cf95afd8d6c1bd2552aab65"
+          },
+          "install.preferences.other": {
+            "source": "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04",
+            "translation": "52b7a1751015e0db6e7819533888398f00d34f02cbd58cdcc8baf66460eb8a85"
+          },
+          "install.preferences.permissions": {
+            "source": "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1",
+            "translation": "97ecc782f3ca5f2e9c8deb48a7fc877fc8751a01cb3a61120dd05d17346a47f4"
+          },
+          "install.preferences.preview": {
+            "source": "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48",
+            "translation": "3e27a42d32c5870b178407f49cc96487d1e23da8cc758231ef5d7f8bd54b5429"
+          },
+          "install.preferences.replace": {
+            "source": "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b",
+            "translation": "72f66a0042e44320a4d729848c7fb7579817b4fb0bf5fd5cc7b05378d6017d5b"
+          },
+          "install.preferences.unsafe": {
+            "source": "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42",
+            "translation": "1f02881c7e48d0be1e86d15ae9260063a2c45d83ce8038cbd1e181a8a3bf8260"
+          }
+        }
+      },
+      "review": "Reviewed zh-CN diagnostics and repair messages in context. Checked future-format protection, the distinction between preview and apply, octal permissions, the backup location, literal command flags and the temporary write probe.",
+      "validated_inputs_sha256": "53a5efde06faa299df8e251d0fe911ee630a846f10ec8472171c46f09e4d6e3c"
+    },
+    "3663f85e90155ec31ddcc5dfc33d4d04f7acb238752496f74b7a5ea23b1dc65c": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "zh-TW": {
+          "doctor.directory_failed": {
+            "source": "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5",
+            "translation": "16a452bc5d5204f1aa3ae554566e9373158cdc6c6476e183baa7f8c22eb9d2b7"
+          },
+          "doctor.directory_missing": {
+            "source": "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1",
+            "translation": "ff183095fb2293e82953d8ab1ff988571463f1a32cf193b804a0d6bfc3182f29"
+          },
+          "doctor.directory_probe": {
+            "source": "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76",
+            "translation": "41cc307d4815e4c7ca0b65293e76f8de42ab36b60f47ee196017c2fa51703754"
+          },
+          "install.preferences.apply": {
+            "source": "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1",
+            "translation": "bbe4f4d26b578b5276f20364b94eb82f3d14861f9e3350224b7023a830dbf2a1"
+          },
+          "install.preferences.arguments": {
+            "source": "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624",
+            "translation": "ea0abee8ac2e11b47ed7159db9523d9eba7aad4a183f5baa1851bb33d9d08293"
+          },
+          "install.preferences.changed": {
+            "source": "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e",
+            "translation": "36051f5fa334e5cd78b4e86309f52b7d29af448d76745e921f0f7dc36117356c"
+          },
+          "install.preferences.damaged": {
+            "source": "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0",
+            "translation": "12ff7ad35c0a31964e86ad2245ca403ad7fbf8d1b740fa85d00c18061fc76541"
+          },
+          "install.preferences.done": {
+            "source": "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a",
+            "translation": "1bcd71263396d4bc6871f446a1cccc0c2bb5fba545824c20cd88214da79a2cdf"
+          },
+          "install.preferences.future": {
+            "source": "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba",
+            "translation": "05f848b51ec7a031363915f4f2d00abb3be971908e816e74a2917c4b0552d252"
+          },
+          "install.preferences.help": {
+            "source": "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa",
+            "translation": "9f8869b0a5506000edd67a2b546491e6e867046b19255d0a2b6988e00728db24"
+          },
+          "install.preferences.mode": {
+            "source": "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7",
+            "translation": "e3b5c42e89c08036ce7254dac03d3a854dc055b4fad368d15c4f9fa87e2da86e"
+          },
+          "install.preferences.none": {
+            "source": "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468",
+            "translation": "eceff8e20ebfb349358edeeea2d12b97c3f197bfe014d17939988849b1921517"
+          },
+          "install.preferences.other": {
+            "source": "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04",
+            "translation": "c2402c2da722e5a9d27ba3192954888c398fe818badbaa10ab3ac0e5c34c8df9"
+          },
+          "install.preferences.permissions": {
+            "source": "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1",
+            "translation": "91d14d602d0cc8f59b1c140ca7c52fb7b60d1ae231e4f41b85b954e8864188ec"
+          },
+          "install.preferences.preview": {
+            "source": "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48",
+            "translation": "672d8bff16a288900844b8241bb9b11319610e3aac4229ed5916c1ae33a2072b"
+          },
+          "install.preferences.replace": {
+            "source": "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b",
+            "translation": "2f09a5248dd94238eed3470028340dc0534f14a7ddb9fbd07f6e5d71e0727566"
+          },
+          "install.preferences.unsafe": {
+            "source": "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42",
+            "translation": "5706d92ff79a666e94ecc2aabfae4b3a3e6fcc7753021bf6c897dbf30157fe95"
+          }
+        }
+      },
+      "review": "Reviewed zh-TW diagnostics and repair messages in context. Checked future-format protection, the distinction between preview and apply, octal permissions, the backup location, literal command flags and the temporary write probe.",
+      "validated_inputs_sha256": "753ef7c06c39af3ce960a944bc90c7966a1a056942dc0f03208b7a66d98b7371"
+    },
+    "d17dfc9ed333b83e98d43356380d4d1ad67e53071ecb75dc0b7d436a2bf0b3a9": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "zh-HK": {
+          "doctor.directory_failed": {
+            "source": "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5",
+            "translation": "418aa3a7ffde5a623d1dd73955dc5da311a81bfd97c0719218a55e7ade9f5747"
+          },
+          "doctor.directory_missing": {
+            "source": "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1",
+            "translation": "ff183095fb2293e82953d8ab1ff988571463f1a32cf193b804a0d6bfc3182f29"
+          },
+          "doctor.directory_probe": {
+            "source": "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76",
+            "translation": "1ee20e71acd851f62956fdca0a793e18df0df0f8d2e358a0afe344a524ba6184"
+          },
+          "install.preferences.apply": {
+            "source": "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1",
+            "translation": "dcabd0cde8df2d362549ceba7193b0c2bab778d121d4705e1382c14b0f8660d9"
+          },
+          "install.preferences.arguments": {
+            "source": "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624",
+            "translation": "e8365a6d89bc46b8c88cb598b13cf1f0e231e6225d81ded2e6163f486e2cfb2b"
+          },
+          "install.preferences.changed": {
+            "source": "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e",
+            "translation": "209b5ade35636e9ead98acba20072d6b67c50275d3e73854101f81ddbcc8a66d"
+          },
+          "install.preferences.damaged": {
+            "source": "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0",
+            "translation": "9b4196218d703aae4cc96abc969615c2479a7c3dee8e09bd6d7a138c7b779456"
+          },
+          "install.preferences.done": {
+            "source": "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a",
+            "translation": "1bcd71263396d4bc6871f446a1cccc0c2bb5fba545824c20cd88214da79a2cdf"
+          },
+          "install.preferences.future": {
+            "source": "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba",
+            "translation": "05f848b51ec7a031363915f4f2d00abb3be971908e816e74a2917c4b0552d252"
+          },
+          "install.preferences.help": {
+            "source": "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa",
+            "translation": "f34022cd7ec90c133023bc4912e77462f1b38172dcd6a03a26275f2e02af3b53"
+          },
+          "install.preferences.mode": {
+            "source": "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7",
+            "translation": "9fc1a1207521bd05c2cfa4cb8a5ca3eff593485e67ec4dd18b91cd2ac97042da"
+          },
+          "install.preferences.none": {
+            "source": "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468",
+            "translation": "eceff8e20ebfb349358edeeea2d12b97c3f197bfe014d17939988849b1921517"
+          },
+          "install.preferences.other": {
+            "source": "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04",
+            "translation": "c2402c2da722e5a9d27ba3192954888c398fe818badbaa10ab3ac0e5c34c8df9"
+          },
+          "install.preferences.permissions": {
+            "source": "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1",
+            "translation": "7560037925b6a93dd867b7e3603947090300f017fe6bab19b918d38940c02c0d"
+          },
+          "install.preferences.preview": {
+            "source": "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48",
+            "translation": "9e73ed6f7c0a38d2668a06d642caa077901e9b2416e19632e265c4d05a6ae379"
+          },
+          "install.preferences.replace": {
+            "source": "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b",
+            "translation": "66ec2f3b0bd9396dc6094ea695becc8e2eae878f3759352c67f7cfd94b8d4857"
+          },
+          "install.preferences.unsafe": {
+            "source": "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42",
+            "translation": "25fe4aef3723f66f9d92f4a9888290e9b4da8903618a246c423e01636372c6d5"
+          }
+        }
+      },
+      "review": "Reviewed zh-HK diagnostics and repair messages in context. Checked future-format protection, the distinction between preview and apply, octal permissions, the backup location, literal command flags and the temporary write probe.",
+      "validated_inputs_sha256": "24f596b8112d26d66db03f8bce46f1fe8aa67680d8223a9c96b312f529de609e"
+    },
+    "ab1197f6db7c819f12f41c3e71b8c1c332727f8cb2105cb8b42a7827aa7c3998": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "ja": {
+          "doctor.directory_failed": {
+            "source": "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5",
+            "translation": "b7ae44b2b71c00387e8daf5e979ab9c6c664e547facf72ba40e73467e9cb7a59"
+          },
+          "doctor.directory_missing": {
+            "source": "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1",
+            "translation": "cd510998a48666910a0a1745ffdd47fa478909381b74a8d6f868a7d462b61497"
+          },
+          "doctor.directory_probe": {
+            "source": "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76",
+            "translation": "1cf69fd0c81e6624a48b30ebe24840320b71d7674ed7178d70fc0aa7059ea3ce"
+          },
+          "install.preferences.apply": {
+            "source": "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1",
+            "translation": "6c8fc2bd8d1703647d7112b0a8436fc68a9fddf6728e955b0aec89b8c1ce4394"
+          },
+          "install.preferences.arguments": {
+            "source": "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624",
+            "translation": "59969cbd60432408c6e7d3e2adb55782ea2cc715f3b4bb8807c05b5776a91293"
+          },
+          "install.preferences.changed": {
+            "source": "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e",
+            "translation": "32a3a8f31cf402056239c4a5ea4e0590d4bda6f5aea9e8d118deccb8a08b9bf9"
+          },
+          "install.preferences.damaged": {
+            "source": "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0",
+            "translation": "99b83b0232957a6d4d6f4ab0e53db4d88caf0eb87299649aad27df0440d87aed"
+          },
+          "install.preferences.done": {
+            "source": "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a",
+            "translation": "948b13834d6a673ef717d5789a54cb49c6e80aeda43c4a3c21b09b540ddd4f04"
+          },
+          "install.preferences.future": {
+            "source": "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba",
+            "translation": "69612887b284aee78ccbfcad5b47fc63db472394f94038122a79b186d7e0eadb"
+          },
+          "install.preferences.help": {
+            "source": "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa",
+            "translation": "fec5c368a7c6f58d9b8b14aca10a9aa5586e68e57b579ccbc1128984ef604cf0"
+          },
+          "install.preferences.mode": {
+            "source": "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7",
+            "translation": "39bf23f9153a3f7ae695b3d33132f3206ad92c635435f275111ab7ef2c5cf26e"
+          },
+          "install.preferences.none": {
+            "source": "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468",
+            "translation": "6e2b24e2266c1f745e7db896a25d373dcba5313f5f3043b0344ccdb96483c2f4"
+          },
+          "install.preferences.other": {
+            "source": "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04",
+            "translation": "1b37ab69ec6423a6739dd16cd9d065a39692786e14c4a0453c4915cb708d76a7"
+          },
+          "install.preferences.permissions": {
+            "source": "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1",
+            "translation": "caf22e161dc174bc7b7666bb0dbcadb62ad1d8d944a558ccb0781bcf29d5ca98"
+          },
+          "install.preferences.preview": {
+            "source": "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48",
+            "translation": "d50758120b07aec01400cb623360fcad9a6db83ec3805c62107fe0f81dd4286d"
+          },
+          "install.preferences.replace": {
+            "source": "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b",
+            "translation": "18d4dec8945508b31685bfb46b880d919fd503e698114cfef594c26713b03500"
+          },
+          "install.preferences.unsafe": {
+            "source": "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42",
+            "translation": "564aa4c3539e96590bb0e89799055f9dd4852a242943f6d2ef34c838e81504c2"
+          }
+        }
+      },
+      "review": "Reviewed ja diagnostics and repair messages in context. Checked future-format protection, the distinction between preview and apply, octal permissions, the backup location, literal command flags and the temporary write probe.",
+      "validated_inputs_sha256": "f9f20b7e9ba0670fb2d7ec34d379b0744d9b33512c665aedaf7dd841ba40e9de"
+    },
+    "41367f9f82f4d6885d7cf7562c335fd4dd89e0197cd4badc7508043de86c287c": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "ko": {
+          "doctor.directory_failed": {
+            "source": "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5",
+            "translation": "0e2965c2c30517bc7e60813d7052f7bce4e2ce0f038a3c9613fbbf262543a8a5"
+          },
+          "doctor.directory_missing": {
+            "source": "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1",
+            "translation": "6c4fb63ff8197d0b9a205fe6dc888bca08113b6fadeb96b6af13ced4a89c150d"
+          },
+          "doctor.directory_probe": {
+            "source": "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76",
+            "translation": "4e69c302824e0028a6a377523fd640d9fcd3ab0fc7739b99f0301838fe2783dc"
+          },
+          "install.preferences.apply": {
+            "source": "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1",
+            "translation": "9881481fa9b870ab441803bde2303bff5ffb83c6ee16be7a254ebd8dfb036086"
+          },
+          "install.preferences.arguments": {
+            "source": "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624",
+            "translation": "1c8ef6f9189cb335cd594e6f9af971ad9191065c8be962cb4741a4c7dd42bf11"
+          },
+          "install.preferences.changed": {
+            "source": "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e",
+            "translation": "2dde086624f04c3a8a716de91cc3176e4767cac8b1d4bb6406a5fb469c065b9e"
+          },
+          "install.preferences.damaged": {
+            "source": "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0",
+            "translation": "75b1225fc9a75728a3b452e937dd5ce4d0ebbf2f647f2b5bd94f365705f17e9b"
+          },
+          "install.preferences.done": {
+            "source": "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a",
+            "translation": "2c389ccc2066b1c44d26cff189df4bcec165bfa93754d9e20a23dfaeb6dc45df"
+          },
+          "install.preferences.future": {
+            "source": "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba",
+            "translation": "84b4e31c26f3ecc8f12797f52b6fb5547a08e76d41a0d83d9691ba2e06ca036a"
+          },
+          "install.preferences.help": {
+            "source": "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa",
+            "translation": "9bc86bb071c05ec6fe04ff54f4bc7f9966a1b5534955c0296b105017eff0fc13"
+          },
+          "install.preferences.mode": {
+            "source": "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7",
+            "translation": "e90c7d93a69df20b32bd5fb73c71e718f69cedacf7883ea2469ef4b965c627f1"
+          },
+          "install.preferences.none": {
+            "source": "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468",
+            "translation": "e0a78a903677deed902068293c76761d9ca23589d610f93e202a96e9eba56b49"
+          },
+          "install.preferences.other": {
+            "source": "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04",
+            "translation": "2e73dc69764e74b8255747758e446b8e044d0172a2f37232977524d0e7f6cf8b"
+          },
+          "install.preferences.permissions": {
+            "source": "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1",
+            "translation": "20bc3ab015c5d2e4e8fffb31e7f483c897cc451bc5c5ec2c0fd8ecbc295d2f8c"
+          },
+          "install.preferences.preview": {
+            "source": "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48",
+            "translation": "39f488f8fcb524d1be7c8fe0a123c968ba19fa50f7ec9de3360f215620242087"
+          },
+          "install.preferences.replace": {
+            "source": "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b",
+            "translation": "8e0a7fdcd36983d6e8f064a03ae4c7689b86b618190538bf140c16effd9fd0bc"
+          },
+          "install.preferences.unsafe": {
+            "source": "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42",
+            "translation": "6583ea2860f9e7133746f379e9a91b47d7a06ab26bb8fa350933053d0f5bce85"
+          }
+        }
+      },
+      "review": "Reviewed ko diagnostics and repair messages in context. Checked future-format protection, the distinction between preview and apply, octal permissions, the backup location, literal command flags and the temporary write probe.",
+      "validated_inputs_sha256": "95b51a464ac7fed7b4a92a91986056cbafdfc046ac26d58fbdb3cd8f3b3f6f16"
+    },
+    "6b4a63d7f2601821cb8277624a3ce50aa77fda0ede347c1c17abf791b3578e9a": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "es": {
+          "doctor.directory_failed": {
+            "source": "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5",
+            "translation": "57dc73f2a1126e4ab95b9e71855a2630684168dad8371012d8b121e5d8584d0c"
+          },
+          "doctor.directory_missing": {
+            "source": "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1",
+            "translation": "29eaf05465aef0d756595c3e7033c47ecda885d41583c413b6b0215c6fd78efc"
+          },
+          "doctor.directory_probe": {
+            "source": "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76",
+            "translation": "859d7c28081af97b4619115174d4bad29a50fbb419d4d336ff068a1a840c5dde"
+          },
+          "install.preferences.apply": {
+            "source": "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1",
+            "translation": "0709be83f5ea3af6cbc4f7889f742bc7ecefbcad80df88549b0cf5b59044728c"
+          },
+          "install.preferences.arguments": {
+            "source": "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624",
+            "translation": "ea720ceabfe6dc0594b54e8db5931b672b5daaad65bfd82969af2e623c40d51f"
+          },
+          "install.preferences.changed": {
+            "source": "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e",
+            "translation": "14c4d90424b29579355389c998907618cf86230cb79ececb23f442450840b46f"
+          },
+          "install.preferences.damaged": {
+            "source": "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0",
+            "translation": "0cea02db4c1f01b0c3dc40e627b5d6ec18082e2f9c8240d828232c31bbb44519"
+          },
+          "install.preferences.done": {
+            "source": "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a",
+            "translation": "aae841503e40892e6c43d24b8e1973fff42c6b1505c02e4ed65e004aec826100"
+          },
+          "install.preferences.future": {
+            "source": "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba",
+            "translation": "9e02520e9d46295ada0fa47ba5766bfdaa8c45d4ef2a60a6bc2f456f5260cd30"
+          },
+          "install.preferences.help": {
+            "source": "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa",
+            "translation": "e2902734af0b5d3a5cd1275ace1a57202470269e1d3e51fe869a46d2875de416"
+          },
+          "install.preferences.mode": {
+            "source": "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7",
+            "translation": "5daabc859718040c7822dd18118c97ab618b73040759b4e33ad6908c55b0a7a2"
+          },
+          "install.preferences.none": {
+            "source": "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468",
+            "translation": "de8b03ab185df2f23e0d0aa876f03bb4d2765eff091d5172bdf1f91be8637319"
+          },
+          "install.preferences.other": {
+            "source": "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04",
+            "translation": "010830ba57b4ffab786af3cdf810d4f9332e633c965807b3fcb2db84a65d7578"
+          },
+          "install.preferences.permissions": {
+            "source": "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1",
+            "translation": "6dc0e66163fcb92a1c88d889afef85dd39961e8741a38efc4965deb9aa0b3dcc"
+          },
+          "install.preferences.preview": {
+            "source": "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48",
+            "translation": "42a6a0b32037f035fdf237ba8d05eca888ea436334042efa3c203a78a2f5a41a"
+          },
+          "install.preferences.replace": {
+            "source": "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b",
+            "translation": "9b9613c2cf0343b026e90c366c1979e9bf02478dc70a06cb8da7385b04eebd27"
+          },
+          "install.preferences.unsafe": {
+            "source": "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42",
+            "translation": "261b76d5d06f175b730056241ca1f15c033be20bb25b82ae23d5770444d487e6"
+          }
+        }
+      },
+      "review": "Reviewed es diagnostics and repair messages in context. Checked future-format protection, the distinction between preview and apply, octal permissions, the backup location, literal command flags and the temporary write probe.",
+      "validated_inputs_sha256": "ed902b50640cb5856682b53b9d864690a1efc05d5832e29b918644a3b284df4a"
+    },
+    "6af5c11e33024c8f82d8449a10637cf59d556c1200d7ecf8ac2e7f8002dbdf82": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "fr": {
+          "doctor.directory_failed": {
+            "source": "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5",
+            "translation": "a882706e44a91c07970c5bd46b51606ff8c0a1f908a1d2b694807881c5f70482"
+          },
+          "doctor.directory_missing": {
+            "source": "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1",
+            "translation": "f38504c4ad340376a02508cd7eae35dd2ba4de45504ba4dbff573b5e677a0b7f"
+          },
+          "doctor.directory_probe": {
+            "source": "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76",
+            "translation": "8f78a5c800e419b2ca9a6bdafefb9a31ed5c471e554b917f3255fb93448dcb4a"
+          },
+          "install.preferences.apply": {
+            "source": "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1",
+            "translation": "95e51f571d3ec20a2859a9d7b90414fc8b5462bd1d6085196670f08c3ed30cff"
+          },
+          "install.preferences.arguments": {
+            "source": "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624",
+            "translation": "ee00967a51a55d2140f242149b9ac87d5107f5e019d7adbca6e028c28ee203c7"
+          },
+          "install.preferences.changed": {
+            "source": "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e",
+            "translation": "8daa726a2eab31cff8ccf61305f1c161342399948a6836ecef8683ffbd6316ba"
+          },
+          "install.preferences.damaged": {
+            "source": "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0",
+            "translation": "b66fbd91d6d1cd9b5f124657e74e0466f144ac69dbf48f6c19f1a38a79184675"
+          },
+          "install.preferences.done": {
+            "source": "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a",
+            "translation": "c9ef672c9e6c97e2ac18dd37102d08f4762cf0524e186ab0b68382a3d316e12d"
+          },
+          "install.preferences.future": {
+            "source": "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba",
+            "translation": "c578f9211fef0ec9762f72a5a008cae337c23ff854a2cae7b69fa151f5573c64"
+          },
+          "install.preferences.help": {
+            "source": "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa",
+            "translation": "03ebdfb5a67444a2fe6354905f6d382e2aad6ad73eac5b37e5144ef3ad3ffdc5"
+          },
+          "install.preferences.mode": {
+            "source": "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7",
+            "translation": "92927a50644a772c0cb6d533535b42a233f93363dcd93cddb99524292464fd23"
+          },
+          "install.preferences.none": {
+            "source": "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468",
+            "translation": "50aa1b27588fee67259e38746216ddfea6c501bf8ae9b43859eee9df339b6573"
+          },
+          "install.preferences.other": {
+            "source": "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04",
+            "translation": "fdde967897786ccf64763a3d17038071f7d26831c16594f9908542e6c38f8f4c"
+          },
+          "install.preferences.permissions": {
+            "source": "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1",
+            "translation": "821a28e7abb7b8a60c46ab43d5b27e3bc2691f2e6811abe92ae09c732e53dc58"
+          },
+          "install.preferences.preview": {
+            "source": "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48",
+            "translation": "6f7ab64e39d5b97905f7103ca86045e01e7f1d91dc5c1738b51c0eacb3910dec"
+          },
+          "install.preferences.replace": {
+            "source": "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b",
+            "translation": "6cd1604613b9520efb064b130cc9ac0102d295518b7022a69e114abd1a18a2cc"
+          },
+          "install.preferences.unsafe": {
+            "source": "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42",
+            "translation": "3f0052e287838571326f317dae87a88c0e88a7bb584e0a9e774dee21ed84a081"
+          }
+        }
+      },
+      "review": "Reviewed fr diagnostics and repair messages in context. Checked future-format protection, the distinction between preview and apply, octal permissions, the backup location, literal command flags and the temporary write probe.",
+      "validated_inputs_sha256": "bf90646d274b5aa51e11c154b43cbb91a8db3ae967092d97d449b1017fd13eb1"
+    },
+    "a08f0b049bca63b38a8f4dd43d73f4a87b8d94fb839a054aafa0842dfda43615": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "de": {
+          "doctor.directory_failed": {
+            "source": "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5",
+            "translation": "616e514157f1b594adcedbac944b6640cefcd6211096b4307124c9d1a37cc3f4"
+          },
+          "doctor.directory_missing": {
+            "source": "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1",
+            "translation": "bd781304c40dcde62980d4f0c8d41d9e9b3698ff3ca3c88047685022e7d02b0a"
+          },
+          "doctor.directory_probe": {
+            "source": "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76",
+            "translation": "af6c01aebf42138a52ef4a12d90a6a4c21f11d1fdab9db255cbbf2bb65a86de8"
+          },
+          "install.preferences.apply": {
+            "source": "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1",
+            "translation": "42a67901a50bf294164257cfb8113ea25f0eb27f4637f3c3a74c814a607ec9bf"
+          },
+          "install.preferences.arguments": {
+            "source": "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624",
+            "translation": "b0728d26e311f1c3cb8848f446f0745abbf05e478ac21150e036bbed901302c2"
+          },
+          "install.preferences.changed": {
+            "source": "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e",
+            "translation": "ce4dea360a3fc19be71f0e9c52c4bf73695d5d6fe046d5f0adc2829493df905f"
+          },
+          "install.preferences.damaged": {
+            "source": "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0",
+            "translation": "ab40915c35e63deafefa96e508a7262a8fc1cac24a382c9f007cb5f2d110e3b2"
+          },
+          "install.preferences.done": {
+            "source": "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a",
+            "translation": "db49453a0ba15c8d8d5926295e2bab3130806f447d450810a5f7467c8ea4162b"
+          },
+          "install.preferences.future": {
+            "source": "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba",
+            "translation": "1c75850795af6a793bab0e7421880adaa8a7d245868073a67b666d655996d9e7"
+          },
+          "install.preferences.help": {
+            "source": "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa",
+            "translation": "e2af9974fd46ccb3c9b8e3e04697540166847f51ab3170c37676eab4cfabeea5"
+          },
+          "install.preferences.mode": {
+            "source": "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7",
+            "translation": "ce40ab8c19625a892b12e240cde71ca94c8d473f3401dbfef2845ee270a4e07f"
+          },
+          "install.preferences.none": {
+            "source": "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468",
+            "translation": "3bce9c6ab1ace608dd2c242257add0f80559fe3a87fa47d83dcf2b451428aa82"
+          },
+          "install.preferences.other": {
+            "source": "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04",
+            "translation": "3d9a046a7f8c3b9b1adf56b0566f8b018a396ddca49acde77de2b504af9c8f92"
+          },
+          "install.preferences.permissions": {
+            "source": "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1",
+            "translation": "90b4a9223522101dfbc3fd22b455d0edf518efb8a22fb0ed51ade12f316e8a2e"
+          },
+          "install.preferences.preview": {
+            "source": "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48",
+            "translation": "fe40c3d1888a3b4c9f9e3b42e3b2a8df05b634bd18e8f5dd8020077a328fdfc3"
+          },
+          "install.preferences.replace": {
+            "source": "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b",
+            "translation": "710f9f9d1074f3b69033ac50a471fad58fbc588370a8a1048465ccdcff39073c"
+          },
+          "install.preferences.unsafe": {
+            "source": "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42",
+            "translation": "cb00bd3081748f1c6d50418a7d43cc6ab1b876a04b896cf25c72d738c7ffb74c"
+          }
+        }
+      },
+      "review": "Reviewed de diagnostics and repair messages in context. Checked future-format protection, the distinction between preview and apply, octal permissions, the backup location, literal command flags and the temporary write probe.",
+      "validated_inputs_sha256": "4a15f5c15e75fc6effd9596951ca225e89cbf8fbe22fc1dc174cbc41d0d8c85c"
+    },
+    "187d22dc6186d15b2002390489fc3c735a08e0fce7cdbb0408b5d89393382db3": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "pt-BR": {
+          "doctor.directory_failed": {
+            "source": "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5",
+            "translation": "6be7aca0d2745849fc331b5ce5e91ce06cabee587e6e57dc0359c1aa0261d2f5"
+          },
+          "doctor.directory_missing": {
+            "source": "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1",
+            "translation": "690e3165ad7d381814a375f1df727a6877463cc3a109002380c4c50d9fc02586"
+          },
+          "doctor.directory_probe": {
+            "source": "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76",
+            "translation": "ded889e51a31e6b67929a735c06f01c602208df2b92e13dba9ab423f28e2228b"
+          },
+          "install.preferences.apply": {
+            "source": "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1",
+            "translation": "71cce14cc6272e2642df39b03b5b7294cde7013ea10828feb66eecec7b225703"
+          },
+          "install.preferences.arguments": {
+            "source": "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624",
+            "translation": "20c388f76647d1968b45934597047a777a009289c756af71ba74f7d78ee0d8ab"
+          },
+          "install.preferences.changed": {
+            "source": "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e",
+            "translation": "80607a1f75a3463add85067a3c7a92cd45aeeec76c28e3c4389e01f31d7e1996"
+          },
+          "install.preferences.damaged": {
+            "source": "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0",
+            "translation": "1d7f2b6830ca1b0c7e42ce5a15aab784f94bf2946158cdf3959c301f574302b1"
+          },
+          "install.preferences.done": {
+            "source": "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a",
+            "translation": "4577610b7c9ef9cb14294ad7a110a6ee983daee24bae1593118adb0fe51ba80c"
+          },
+          "install.preferences.future": {
+            "source": "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba",
+            "translation": "0d20a393944d5d9f524456730b53a484b656dab564a40976f41ee10bebb53188"
+          },
+          "install.preferences.help": {
+            "source": "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa",
+            "translation": "70fdfbc7bef5bb9f7b7d2e2940fe5ef90959e44ccf7fb1f4fb99e18d5acbe6c9"
+          },
+          "install.preferences.mode": {
+            "source": "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7",
+            "translation": "bb1c1b610e28ab4d73db75e9b38dcdd6679935fac20ee58730dedd994509c07b"
+          },
+          "install.preferences.none": {
+            "source": "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468",
+            "translation": "1e81bc91efd307c2bcb518301d05d95076810884457271917da2fcea65e188da"
+          },
+          "install.preferences.other": {
+            "source": "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04",
+            "translation": "2470366fab29d25c3ad2252524e29988acfd68fecfe4923d8db1564ff046e835"
+          },
+          "install.preferences.permissions": {
+            "source": "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1",
+            "translation": "ae2dcef817c4a1ec29e0218c41ea62bd86c2cd841779e2aa07fb813974d5efa2"
+          },
+          "install.preferences.preview": {
+            "source": "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48",
+            "translation": "3a4c9d7a85ed924619d4d8f6a48a68fa309645cc7ff0c99ee34372b2fa906255"
+          },
+          "install.preferences.replace": {
+            "source": "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b",
+            "translation": "028a7de88b2d0d5bac57dd93576361b6e7f9d2e2282a555dd7d9db3eb51f7110"
+          },
+          "install.preferences.unsafe": {
+            "source": "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42",
+            "translation": "e391ca7ef6189ec1b8548b192ad45bbc07e8cd9bc0919e74b96e2799a3577cbb"
+          }
+        }
+      },
+      "review": "Reviewed pt-BR diagnostics and repair messages in context. Checked future-format protection, the distinction between preview and apply, octal permissions, the backup location, literal command flags and the temporary write probe.",
+      "validated_inputs_sha256": "a7a1d37abf7cea0ef7d1ca3e0dd437451ac2feb5981d55fafe2df41d643e77b3"
+    },
+    "43e3cb54b00440b664d0964eab4b864a46ec68c87ed0af4e273b54ddf940bdae": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "ru": {
+          "doctor.directory_failed": {
+            "source": "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5",
+            "translation": "472b2a38d45d12a7c9d834dd60ef9c355747df17026fa28123f2c8c864f0562d"
+          },
+          "doctor.directory_missing": {
+            "source": "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1",
+            "translation": "6da72a94c3ba70a1602ce236deafc45a19fbfe36dfb91e6f1230af80d6e82d90"
+          },
+          "doctor.directory_probe": {
+            "source": "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76",
+            "translation": "0b8d7f4d3c4fa48939209e96ad0f68a26afa4b1214604deddfd25ca473931e78"
+          },
+          "install.preferences.apply": {
+            "source": "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1",
+            "translation": "faea690ca316094122383b168bec4ead592793ce683a6dfab293b33f28fc5073"
+          },
+          "install.preferences.arguments": {
+            "source": "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624",
+            "translation": "9bf9023ad1967689ae52f16bf1cfa58e53e4e15b4db85948b53856785be029c5"
+          },
+          "install.preferences.changed": {
+            "source": "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e",
+            "translation": "8c22994d97658441f20b4f5cab2f7175313b448243b6782393f80966fea59552"
+          },
+          "install.preferences.damaged": {
+            "source": "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0",
+            "translation": "73cd981c297a564e1dfa4f55787d712a52cf18c8e3e9f709c8db1a6082f71969"
+          },
+          "install.preferences.done": {
+            "source": "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a",
+            "translation": "51f445bc640fa6525d085a52757f253e6632b382bb1347ba2bb6e9261b5c2014"
+          },
+          "install.preferences.future": {
+            "source": "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba",
+            "translation": "1052ffbd91f0e62e90c513e349b5a7dae625545cf3e3f1a6f00dedd8972f583f"
+          },
+          "install.preferences.help": {
+            "source": "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa",
+            "translation": "e263ef17775489bd2f281d36dbd2fce767341d0a4f63d87d3953cacd85fe344e"
+          },
+          "install.preferences.mode": {
+            "source": "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7",
+            "translation": "8f104ca1e9d52fa0d95ed7faf07f5038ddf15c3b13145e6ed408dbdfceeb3dde"
+          },
+          "install.preferences.none": {
+            "source": "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468",
+            "translation": "872ccc4e393a1603e1d419a019c56e29ff751cc7f54cfd14d22fe14a01a7639d"
+          },
+          "install.preferences.other": {
+            "source": "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04",
+            "translation": "d3847d8c335d4951d6fed5360f5bb1473af34672f230b0a18d5d0e795c68e379"
+          },
+          "install.preferences.permissions": {
+            "source": "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1",
+            "translation": "256fe36c662a118e72db37377ef92bf3915a8c2dd2591a03811407d5b661e5da"
+          },
+          "install.preferences.preview": {
+            "source": "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48",
+            "translation": "8ecf2b43004958de7b58bab28b8697e59603d32794ced8f0f46cccc96b0e0953"
+          },
+          "install.preferences.replace": {
+            "source": "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b",
+            "translation": "465a32b751e9f22cba66e713b4a1e960191ed330477009bff5c1a1db4c7ece15"
+          },
+          "install.preferences.unsafe": {
+            "source": "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42",
+            "translation": "8d23689c69481de81e4a2d5f8b3f892702b3dda8a8cee2e7db6974f6eea78f7d"
+          }
+        }
+      },
+      "review": "Reviewed ru diagnostics and repair messages in context. Checked future-format protection, the distinction between preview and apply, octal permissions, the backup location, literal command flags and the temporary write probe.",
+      "validated_inputs_sha256": "e2a979026d6415b5f93a373cfee847a94bb37ea5b3ea1d0cd4a0768a84868ac2"
+    },
+    "1637f8f9f7eb70f509d35e3abf8c786013c7165ead2c328c21361834928c95dc": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "id": {
+          "doctor.directory_failed": {
+            "source": "aaeedf54e406ca916d043756fcb71f8142ba420a9a78a0b7d324ae892eb014e5",
+            "translation": "eec8f6fcf63f718cb047a5c67f1795728b4dda1c06cff4cfea0d9674fccefc0d"
+          },
+          "doctor.directory_missing": {
+            "source": "d95c799f14991615be8078f74483ebeb1573340d2dece62a1b4aaa798f6248c1",
+            "translation": "0d283ddf93e14d101d27915a662a91620bfce913e41c86d6c6148fe13913e0de"
+          },
+          "doctor.directory_probe": {
+            "source": "5e48877cfa73dd46935babe722d00db6769c1b5f5fe265c87d2fe9350f08df76",
+            "translation": "a7c18b0abad61ccfcfb878ba9cb50d6d5542df686f6beec7de31b196c0cc717e"
+          },
+          "install.preferences.apply": {
+            "source": "d18e66d1df66df67ddccdcd9e70ef81d360634e808825d1984c28de57b9c1bd1",
+            "translation": "b4493bd1a3813f2f8e3c8c1edd5e3f9b482602133ca1859c4415d3c7fff62c16"
+          },
+          "install.preferences.arguments": {
+            "source": "5a4d6fde0dc28312fd9cb05a48da9b9558473a97ac326c6925abe19585da3624",
+            "translation": "a995ad672df736b9a140848694991965f8f348160c5f9714a985e49e7e1299f1"
+          },
+          "install.preferences.changed": {
+            "source": "96b06233a6cab4b7482cfe68088193c28b7f649865fe41edd2ddfdfc878bed1e",
+            "translation": "dc9b8663f555b4b1dbcfd042b8585370f413f843278e4da7f9ff1046afc029c6"
+          },
+          "install.preferences.damaged": {
+            "source": "44e8a25359bac72e86365e668dc7e88833263b3e7eea2bf6f5e4778847f849e0",
+            "translation": "860c3816259db6de4b30be1bcdbf62e4c3d368ae7f2b4dc7b94f2f6e49dffe7e"
+          },
+          "install.preferences.done": {
+            "source": "a8b2b7ef6543425f247a960716b74ea81b73513e816f66a48fa1aaab8db7143a",
+            "translation": "2bd51a5d39dbfee34b8d042109a10ef6a74063b8fe95786528195e0b43fc019d"
+          },
+          "install.preferences.future": {
+            "source": "ee08850c5749f3aa7cfa998e8c973f014535b04a500cfbdb993e9af6cbd73fba",
+            "translation": "9ac23baf57e4598f282a0c35df06b46391df54c096a41364b31ae2f59bf2edd5"
+          },
+          "install.preferences.help": {
+            "source": "bc1a6176764a5779d575ee9e3acdab5a56c6bb6a37a93a6c1b18267dd313eafa",
+            "translation": "b14c1bf96abf3c0949c511ed4d4c803b8e62aeae02a05dced2917c9e574bf4ae"
+          },
+          "install.preferences.mode": {
+            "source": "f4ae814ffacacf72a7f2c2986b35b776ceafa25ac65c7ef9b9ca0d6dabd884e7",
+            "translation": "dd92da96b42bda0005104fef5c02adaf4b851e5ea3174cf89c873db32e9a65c4"
+          },
+          "install.preferences.none": {
+            "source": "cb754d0ad0def8949e47fd25e5ef57a7882c8f69fcd03ee680e3406fc178a468",
+            "translation": "792b376430adb61dd580495da4dcd2a089fdf5ada1d31f23d59360b1ae32f9fb"
+          },
+          "install.preferences.other": {
+            "source": "efae00a5407404bf698d11d6c94c95c76e29f3c23494feee6d9d742019b64f04",
+            "translation": "819cfa558542c8b34eb9eb8846febecc3e4ee6c12e8075f397954745c532a410"
+          },
+          "install.preferences.permissions": {
+            "source": "41eee0122d6650acb9ea6e958f12226892cf4a7ed21a47e3961bc5ad55fa3bf1",
+            "translation": "d8c717cc1d8f4af51fa068cb6a61c8ade093e023093ce61532b0cab544cbb28c"
+          },
+          "install.preferences.preview": {
+            "source": "57048f07a854575f0f46207c9c6ba520ba283f7908fe68327b69decbff943d48",
+            "translation": "bdce7dacfdab7a6477136196a9eab1de67d3d7268be974129d9911e83c319837"
+          },
+          "install.preferences.replace": {
+            "source": "6d37bcc9cacd69a15d0feab9f4100f78215cc30e1663193ba9734cb971238d2b",
+            "translation": "4640dd5a9e6ad52e529876618c5b727235052d05670fe6bee39c85b4abf3fe22"
+          },
+          "install.preferences.unsafe": {
+            "source": "d6f64e45833fd648db3f4be4038a85afb2c6aaf6dcfe1eff8abd7c1bb0bf2e42",
+            "translation": "fd2e18f33136c9167e19e100cfc53c12439370c680160ec7dcbe75ed4f1d9064"
+          }
+        }
+      },
+      "review": "Reviewed id diagnostics and repair messages in context. Checked future-format protection, the distinction between preview and apply, octal permissions, the backup location, literal command flags and the temporary write probe.",
+      "validated_inputs_sha256": "b5ea41170df162a701c1ffc45bd9adbb3a81e3f3d3a6df4851c857f434954a2b"
+    },
+    "b54833d38ccfa7ffb945bb4b3ff517ef9079c609ff5c0b040c71c741177c9c74": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "en": {
+          "cli.help.diagnose_the_installation_without_changing_files": {
+            "source": "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192",
+            "translation": "7c43adc521bdc22d39b157ccc920fef46ec185bb5a8a3c55ef2e69c2e3e103c0"
+          },
+          "doctor.private_directory_mode": {
+            "source": "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd",
+            "translation": "85dfcfbd605ffde8466859f7490e6f44142854676f75e16f92b199f96eb4a667"
+          },
+          "install.preferences.backup_unsafe": {
+            "source": "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81",
+            "translation": "f6777f8c993b4a1f1c3eb1ca3cce87deaccefddee6b95e5215261033becc5c89"
+          },
+          "install.preferences.replace_mode": {
+            "source": "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea",
+            "translation": "38dc01e76ef34aee8b45d665fc61d872066e0cfb6b83e2ff4361d46a0715aefa"
+          }
+        }
+      },
+      "review": "Reviewed en messages against the repair and doctor flows. Checked octal permissions, the backup target, the distinction between diagnostics and repair, and the temporary file probe in command help.",
+      "validated_inputs_sha256": "62f570d6ddfdf6fab3a6035d0697930869276e2d2aaa3b81a81b742a1c58f923"
+    },
+    "55083458a42c384a973cdc67392ddf080f2c43901d77350ba4e22e6ed42940ca": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "zh-CN": {
+          "cli.help.diagnose_the_installation_without_changing_files": {
+            "source": "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192",
+            "translation": "a9acb0f7e9931121fb68ff39d1b055bfc0a229b3bca9172b79a62e8aa296a08f"
+          },
+          "doctor.private_directory_mode": {
+            "source": "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd",
+            "translation": "3a6b14c0e97f927786a06053879a5aec2138e6f6d7bf4efc29bff7fe104db505"
+          },
+          "install.preferences.backup_unsafe": {
+            "source": "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81",
+            "translation": "b81269e9d27b243c5bccc56247ffab7f60d1224599125b951541bc99c83fa9d2"
+          },
+          "install.preferences.replace_mode": {
+            "source": "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea",
+            "translation": "827fa39dc4508e2732c7452d818d4cf46f656275078260da43b86694e1c7407b"
+          }
+        }
+      },
+      "review": "Reviewed zh-CN messages against the repair and doctor flows. Checked octal permissions, the backup target, the distinction between diagnostics and repair, and the temporary file probe in command help.",
+      "validated_inputs_sha256": "8984a06d917f3de59753c0c9537e76dabc66d8c9406b0123c8bb8ba466966fbe"
+    },
+    "97a3f0c28dbf1587246bec9786f3a9236b47626410bdcb5453566fdebcfd8f80": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "zh-TW": {
+          "cli.help.diagnose_the_installation_without_changing_files": {
+            "source": "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192",
+            "translation": "6ba3cd335fa414c76c42e851bd9bdaede0baece9137c0692e6a865b3960a8efa"
+          },
+          "doctor.private_directory_mode": {
+            "source": "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd",
+            "translation": "e23b0c925ff9f64c45fe4263cbfa02e7c2f3b52938e951ebac81ebd30e7264c5"
+          },
+          "install.preferences.backup_unsafe": {
+            "source": "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81",
+            "translation": "46532b7df59b64e130a22817463c8f559cda69f98bc402316093fe3a6e7fce65"
+          },
+          "install.preferences.replace_mode": {
+            "source": "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea",
+            "translation": "26c5389ea41e1a29fdcc22f0b5ae2555b35821cc390ce08d8ab83e2e61a57117"
+          }
+        }
+      },
+      "review": "Reviewed zh-TW messages against the repair and doctor flows. Checked octal permissions, the backup target, the distinction between diagnostics and repair, and the temporary file probe in command help.",
+      "validated_inputs_sha256": "54af8b81f4ac0f36f25917faf6826f598cab7e8f8cab2fe0da2a3b2b599a35e3"
+    },
+    "27c8bea12ae2635c8a8bb01ba3e15590951d74720cde34577dce82ca3c871e8c": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "zh-HK": {
+          "cli.help.diagnose_the_installation_without_changing_files": {
+            "source": "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192",
+            "translation": "77b7d3cbb07a8c6de4ce73bc3176c45b590ee8344ab43a71ca21922ea26177ea"
+          },
+          "doctor.private_directory_mode": {
+            "source": "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd",
+            "translation": "e23b0c925ff9f64c45fe4263cbfa02e7c2f3b52938e951ebac81ebd30e7264c5"
+          },
+          "install.preferences.backup_unsafe": {
+            "source": "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81",
+            "translation": "b34e883b1e905b570fb94a9b5818cf7b4bb8db9b8cd32e9df6aac9f32c2db8ef"
+          },
+          "install.preferences.replace_mode": {
+            "source": "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea",
+            "translation": "8890f7291a138600f831e71229de0db7d18d951a8280b3b2db210c860c95874c"
+          }
+        }
+      },
+      "review": "Reviewed zh-HK messages against the repair and doctor flows. Checked octal permissions, the backup target, the distinction between diagnostics and repair, and the temporary file probe in command help.",
+      "validated_inputs_sha256": "f06171863bb516726c5e84e7371736921a5151c0506c867efa6a9236fab58f95"
+    },
+    "0f39f5d1c360dd6f06681c90189797a550713c99c99e4a473f91ce3d6d663ee4": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "ja": {
+          "cli.help.diagnose_the_installation_without_changing_files": {
+            "source": "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192",
+            "translation": "a97a8266bed808cfe84fcd7454b043be2f257d1c33b823b35c6dee3bce677b73"
+          },
+          "doctor.private_directory_mode": {
+            "source": "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd",
+            "translation": "48394faec485c731f182a726573bef996d8b2879bb9377f376fedacccbe8e35b"
+          },
+          "install.preferences.backup_unsafe": {
+            "source": "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81",
+            "translation": "84afef4a2d1fe23241691fd39e7b1884f7593b354e71439e190708407aba8cbb"
+          },
+          "install.preferences.replace_mode": {
+            "source": "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea",
+            "translation": "67f7a2bf2a1a529b4779595e4471ce5e3c2d30a5fc0c35dbd6f818512b0f3d13"
+          }
+        }
+      },
+      "review": "Reviewed ja messages against the repair and doctor flows. Checked octal permissions, the backup target, the distinction between diagnostics and repair, and the temporary file probe in command help.",
+      "validated_inputs_sha256": "a515aeaf57e58edfb22e25f44c1eff4070624d5d8e57c9845c4cff679197df27"
+    },
+    "615243bb638574a860f1524a3f6e911005ad4f16d5742515ae642faf35cb9944": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "ko": {
+          "cli.help.diagnose_the_installation_without_changing_files": {
+            "source": "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192",
+            "translation": "37f2f879406c64a3e87a4c0320bc403954b5acd7eabcf7008d5bdff615ca3232"
+          },
+          "doctor.private_directory_mode": {
+            "source": "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd",
+            "translation": "de7c124eff6ce9dff5d8bdf53441b868cb6bcf5ffe09da53d236e466ac97ef2e"
+          },
+          "install.preferences.backup_unsafe": {
+            "source": "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81",
+            "translation": "da328c9cd7ab78da3fa74c1c633790f51c3ff2033e2148002399b64a1574121e"
+          },
+          "install.preferences.replace_mode": {
+            "source": "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea",
+            "translation": "7ebbef36aef205a9eb9ee67452506ef19104d03a9c40165a71f38df37b82ee6d"
+          }
+        }
+      },
+      "review": "Reviewed ko messages against the repair and doctor flows. Checked octal permissions, the backup target, the distinction between diagnostics and repair, and the temporary file probe in command help.",
+      "validated_inputs_sha256": "376f943c84350abbb48680792b5ab303c368408a30d396180e007f0011d1830b"
+    },
+    "71baddeea1c4fb4c421cc8b6c0c96f031caed792e01ff40704111bd912270272": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "es": {
+          "cli.help.diagnose_the_installation_without_changing_files": {
+            "source": "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192",
+            "translation": "d943dafb1bb8b835c88c8a6a2f1f1f6873c7b6acd4fba5403701727a881a15ab"
+          },
+          "doctor.private_directory_mode": {
+            "source": "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd",
+            "translation": "53998d6a8acd514f6801f5cec86d04b9fca44ba8e468bee40b1f2a822871f934"
+          },
+          "install.preferences.backup_unsafe": {
+            "source": "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81",
+            "translation": "855598c2d4aa9e696381b12723c920e61caea2ddd46ad143cc3c4251cd4d4618"
+          },
+          "install.preferences.replace_mode": {
+            "source": "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea",
+            "translation": "a95fa7d511c9f809bfa6086afe52ae3193b35f6d184f4661a90965be93cc0175"
+          }
+        }
+      },
+      "review": "Reviewed es messages against the repair and doctor flows. Checked octal permissions, the backup target, the distinction between diagnostics and repair, and the temporary file probe in command help.",
+      "validated_inputs_sha256": "070af4b3c2332d78c5f346d7d9a51c2534e68543e81d0d5264a6105e1d2ef904"
+    },
+    "232ed19c26fae545ed3ce735c737e453adec38beea769913762f5179105c09f3": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "fr": {
+          "cli.help.diagnose_the_installation_without_changing_files": {
+            "source": "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192",
+            "translation": "79e5699179d9d8fb72de0defbff74a14338fdeafc1a059bd0d36c9a3a93ffefe"
+          },
+          "doctor.private_directory_mode": {
+            "source": "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd",
+            "translation": "27c82fd1d63ac48dbbeba91b0d7c9751fbfc5eefd9510ac35a5ceab06f50ef2b"
+          },
+          "install.preferences.backup_unsafe": {
+            "source": "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81",
+            "translation": "e4506b660ac77d0685803d44d3ad7f9b58727a6181fda8cc4fa31c526c431efe"
+          },
+          "install.preferences.replace_mode": {
+            "source": "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea",
+            "translation": "fe48a9c44f8e50355951b78d3f67bbdaa38681491b06f4b9efa1b0fad5b87c49"
+          }
+        }
+      },
+      "review": "Reviewed fr messages against the repair and doctor flows. Checked octal permissions, the backup target, the distinction between diagnostics and repair, and the temporary file probe in command help.",
+      "validated_inputs_sha256": "0c674b7b8ee333b29cf700e59292c9795f30d5314aac3c60c73a9d591a6181f1"
+    },
+    "0643d5b6c0f8b520d6b167ddb34a76c3289c2b8f6f1379c1211a55bc0cd1142e": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "de": {
+          "cli.help.diagnose_the_installation_without_changing_files": {
+            "source": "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192",
+            "translation": "1a4c0dfff5c33a10659eca950a181ee5fbc87d5b0d865d10c8090964360cfe62"
+          },
+          "doctor.private_directory_mode": {
+            "source": "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd",
+            "translation": "11756202b09a632a577a3d9b773cd2cb02d535abe65e44e0c4fd83e64255d46e"
+          },
+          "install.preferences.backup_unsafe": {
+            "source": "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81",
+            "translation": "9e16301d673b1f43113a8d365757b578bf9ee057b5a3098024a7e8a2da7e71d4"
+          },
+          "install.preferences.replace_mode": {
+            "source": "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea",
+            "translation": "5cd7848069b0914c362e536c8d36dde528d6dbbe877c2d99dbdce39173fcc3a6"
+          }
+        }
+      },
+      "review": "Reviewed de messages against the repair and doctor flows. Checked octal permissions, the backup target, the distinction between diagnostics and repair, and the temporary file probe in command help.",
+      "validated_inputs_sha256": "9d85e6e828a07f77b1f2feba37a10387295dd60a1538a40835f174a05327bf13"
+    },
+    "8a10f31fdf8f7c703c0d5c29dc3f6da18b7787cfa8684c281f0435a15b8b2a13": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "pt-BR": {
+          "cli.help.diagnose_the_installation_without_changing_files": {
+            "source": "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192",
+            "translation": "f3d13698fe0c3ab31ae2dd592341d3e97bca4775501f88663cb21b7adb7b1bbc"
+          },
+          "doctor.private_directory_mode": {
+            "source": "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd",
+            "translation": "e2025943e972c797a0baa5c3f6eb07ec55f6a100ee05f964989335ce6b3c7f73"
+          },
+          "install.preferences.backup_unsafe": {
+            "source": "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81",
+            "translation": "50f629c0921be41017fc65a95c382a76dfca87b32616bff6da0ef13912704596"
+          },
+          "install.preferences.replace_mode": {
+            "source": "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea",
+            "translation": "505737b6abe6c34e0a62fbd843f15fed3f74028139e852218be030d97a2af431"
+          }
+        }
+      },
+      "review": "Reviewed pt-BR messages against the repair and doctor flows. Checked octal permissions, the backup target, the distinction between diagnostics and repair, and the temporary file probe in command help.",
+      "validated_inputs_sha256": "2ce862fcbb7c8b26afc235271399e12a965fab784e59550c407dc6672e125b3f"
+    },
+    "90322c791229a2264aeae3c15213a38a332e932094445cc598780620187101c8": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "ru": {
+          "cli.help.diagnose_the_installation_without_changing_files": {
+            "source": "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192",
+            "translation": "700043b9d7fb88348b587921c452c3f355de01f2fbef318a74ea3a2b1f1bad64"
+          },
+          "doctor.private_directory_mode": {
+            "source": "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd",
+            "translation": "e7d34f7b491175e0b4801b660144d69596164a920c18c4e1c9e38ebe62a6f3a4"
+          },
+          "install.preferences.backup_unsafe": {
+            "source": "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81",
+            "translation": "0477d2d15b2a112cd1fd9f049a01155447b9a05bf9fcd1c765f15a2a568e26a5"
+          },
+          "install.preferences.replace_mode": {
+            "source": "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea",
+            "translation": "fbaaf1a3cd692e9e20c6cc83d85f9b42ed60c9238f47b28be0d2443cea32e194"
+          }
+        }
+      },
+      "review": "Reviewed ru messages against the repair and doctor flows. Checked octal permissions, the backup target, the distinction between diagnostics and repair, and the temporary file probe in command help.",
+      "validated_inputs_sha256": "70df20669e6cc050f55d1982a6006299fcd9a6d35c3991f3304900374b34b24a"
+    },
+    "365b77776a73b8d243fead1bd92fca9d9abd6ab914e48557c00a6fa81716106f": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "id": {
+          "cli.help.diagnose_the_installation_without_changing_files": {
+            "source": "f0622b9059c508ae4a8ba67259912015cb6d3a3e2075b70c44139991ff4d3192",
+            "translation": "4e90de2ae081ca9d306ba94decc648c87b236bc759db0b84906311ecb285f243"
+          },
+          "doctor.private_directory_mode": {
+            "source": "aa78e9612e711cf55e9003437efb4b442b54af11462a2d05f7323949039381cd",
+            "translation": "2c9311e5a0a67e31bcdb0807263a28687873ea374c9d9c2c8a16f66b7f1a7310"
+          },
+          "install.preferences.backup_unsafe": {
+            "source": "d1302be607e7c81ff9d45ad2cbc1d6e00498f692ce4eee6dc10a7c6c6b935c81",
+            "translation": "8998a268edc5a2c5c7c6b488a8cad8d6d2dedb122c9d574cb65c3d21f174a7b5"
+          },
+          "install.preferences.replace_mode": {
+            "source": "aa2dc02f82c83cd3511ace550d2b502e5d252e39dafa407b4be32a3e6065daea",
+            "translation": "6ca64ed36515ff418a38760b52f2015008c94bc6b63b1dfb7dda010efc6397a5"
+          }
+        }
+      },
+      "review": "Reviewed id messages against the repair and doctor flows. Checked octal permissions, the backup target, the distinction between diagnostics and repair, and the temporary file probe in command help.",
+      "validated_inputs_sha256": "9c715cdc3953a48ca8af8af4c46cfee2ef747fad91db9b5ab5566bfb4be04a74"
     }
   }
 }

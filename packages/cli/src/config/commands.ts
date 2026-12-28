@@ -21,6 +21,7 @@ import { hostOption, settingsWithHost } from './host.js';
 import { readPreferences, setLanguage } from './preferences.js';
 import { parseConfig, type ConfigArguments } from './arguments.js';
 import { splitCommand } from '@fbincon/statusline-platform/commands';
+import { exportFile, preflightExport } from './transfer.js';
 export function formatMutation(result: MutationResult, language: Language): string {
     return t('config.changed', language, { state: t(result.changed ? 'state.updated' : 'state.current', language) }) + (result.backup_dir ? t('config.backup', language, { path: result.backup_dir }) : '');
 }
@@ -148,7 +149,14 @@ export function executeConfig(args: ConfigArguments, service: ConfigurationServi
         return formatMutation(setOption(service, args.option!, args.value), language);
     if (action === 'apply')
         return formatMutation(applyFlags(service, flags), language);
-    if (action === 'preset' || action === 'import' || action === 'export') {
+    if (action === 'export') {
+        const { configDir } = service.context;
+        const path = args.path!, overwrite = flags.overwrite === true;
+        preflightExport(path, configDir, overwrite);
+        const written = exportFile(path, service.readDraftForExport(), configDir, overwrite);
+        return t('config.exported', language, { path: written });
+    }
+    if (action === 'preset' || action === 'import') {
         if (action === 'import' && reuseFlags(flags)) return reuseImport(service,args.path!,flags);
         if (action === 'import' && flags.select !== undefined) return selectiveImport(service, args.path!, flags);
         if (action === 'import' && ['user','profile','project'].some(key => flags[key] !== undefined)) throw new ConfigError('review.selection.invalid');
@@ -158,14 +166,9 @@ export function executeConfig(args: ConfigArguments, service: ConfigurationServi
             payload.preset = args.preset;
         else
             payload.path = args.path;
-        if (action === 'export')
-            payload.overwrite = Boolean(flags.overwrite);
         const transformed = protocol.dispatch({ protocol_version: PROTOCOL_VERSION, operation: action, payload }) as {
             draft: Draft;
-            path: string;
         };
-        if (action === 'export')
-            return t('config.exported', language, { path: transformed.path });
         if (flags['dry-run'])
             return pretty(transformed.draft);
         return formatMutation(service.apply(transformed.draft, current.revision), language);

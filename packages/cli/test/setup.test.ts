@@ -20,6 +20,7 @@ import { configuredRows } from '@fbincon/statusline-core/rendering/items';
 import { previewRows as agentPreview, renderPayload } from '@fbincon/statusline-core/rendering/subagents';
 import { displayWidth, strip } from '@fbincon/statusline-core/rendering/layout';
 import { runSetup } from '@fbincon/statusline-tui/setup';
+import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { commandFor, quoteArgument } from '@fbincon/statusline-platform/commands';
 import { baseEnvironment, presentation } from '../src/rendering/environment.js';
 import { previewAdapter } from '../src/rendering/preview.js';
@@ -36,14 +37,14 @@ import { main } from '../src/main.js';
 
 function fixture(t: TestContext, existing = true) {
     const root = fs.mkdtempSync(join(tmpdir(), 'statusline-setup-')), config = join(root, '配置 with spaces');
-    t.after(() => fs.rmSync(root, {recursive:true,force:true}));
+    t.after(() => { removeTree(root); assert.equal(fs.existsSync(root), false); });
     const context = installContext(config, { executable: process.execPath, args: [fileURLToPath(new URL('../src/entry.js', import.meta.url))] }, [2,1,258], createStorage(), () => ({
         run() { assert.fail('disabled plugin called'); }, listing() { assert.fail('disabled plugin listed'); },
     }));
     if (existing) {
         fs.mkdirSync(config);
-        fs.writeFileSync(join(config,'claude-statusline-native.json'),jsonBytes({schema_version:1,native_editor:false}));
-        fs.writeFileSync(join(config,'claude-statusline-features.json'),jsonBytes({schema_version:1,experimental_slash_tui:false}));
+        fs.writeFileSync(join(config,'claude-statusline-native.json'),jsonBytes({schema_version:1,native_editor:false}), { mode: 0o600 });
+        fs.writeFileSync(join(config,'claude-statusline-features.json'),jsonBytes({schema_version:1,experimental_slash_tui:false}), { mode: 0o600 });
     }
     return {root,config,context};
 }

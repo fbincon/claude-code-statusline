@@ -19,7 +19,7 @@ This guide covers installation, editor use, everyday configuration, optional liv
 
 Configuration is stored for the current user; project bindings can select named display schemes. Rendering reads Claude input, local Git, transcripts and state without network requests or model tokens. Explicit source refresh is separate. The question-and-answer wizard uses model turns.
 
-Single-line CLI examples work in Bash, Zsh and PowerShell. Windows uses `claude-statusline.cmd`, or Node with the absolute installed JavaScript entry. `<CLAUDE_CONFIG_DIR>` means the value of `CLAUDE_CONFIG_DIR`, or `~/.claude` if unset; it is a placeholder, not a literal argument.
+Single-line CLI examples work in Bash, Zsh and PowerShell. Windows uses `claude-statusline.cmd`, or Node with the absolute installed JavaScript entry. `<CLAUDE_CONFIG_DIR>` stands for the selected configuration directory. Omit the explicit option to use `CLAUDE_CONFIG_DIR`, or `~/.claude` when the variable is unset or blank.
 
 The current distribution is the TypeScript npm package. Python installations can be retained for explicit rollback; see [upgrading](#upgrading). Development and build instructions are in the [development guide](development/README.md).
 
@@ -47,6 +47,7 @@ The current distribution is the TypeScript npm package. Python installations can
   - [Understand displayed data](#understand-displayed-data)
   - [`doctor` diagnostics](#doctor-diagnostics)
   - [Troubleshooting](#troubleshooting)
+  - [Repair installation preferences](#repair-installation-preferences)
   - [Exit codes](#exit-codes)
   - [Current limitations](#current-limitations)
 - **Maintain**
@@ -158,6 +159,8 @@ The two editor entries default on when there is no saved preference. Explicit pa
 ### Preview installation
 
 `claude-statusline install --dry-run` reports whether files would change and whether it would initialize the Featured display. It leaves settings, resources and backups untouched.
+
+If the preview reports a damaged preference, a newer schema or incorrect permissions, address the named file before installing. Even explicit installation flags and `--force` preserve that file. See [repair installation preferences](#repair-installation-preferences).
 
 ### Handle an existing status line or skill with the same name
 
@@ -504,7 +507,7 @@ claude-statusline config preset developer
 claude-statusline config import statusline.json
 ```
 
-Portable files share display settings and tool-managed padding/refresh/Vim options, excluding installation, runtime state, integration preferences, and Claude appearance/behavior preferences. Export to a separate file, validate an import with `--dry-run`, then import it. Existing export files are refused unless CLI `--overwrite` is explicit. [Transfer formats, validation, and protected destinations](reference/cli.md#portable-import-export).
+Portable files share display settings and tool-managed padding, refresh and Vim options. Export to a separate file, validate the import with `--dry-run`, then apply it. `--overwrite` permits replacing an eligible export destination. The same destination checks apply to display, Profile and shortcut exports. [Transfer format](reference/cli.md#portable-import-export) · [Protected destinations](reference/cli.md#export-destinations)
 
 ### Editing formats and layouts in either editor
 
@@ -560,7 +563,7 @@ claude-statusline config --config-dir /path/to/claude-config show
 claude-statusline configure --config-dir /path/to/claude-config
 ```
 
-The explicit directory takes precedence over `CLAUDE_CONFIG_DIR`, then the default `~/.claude`. Use the same directory when starting Claude Code and managing the integration. [Environment variables and shell examples](reference/cli.md#custom-configuration-directory-and-environment-variables).
+The explicit directory takes precedence over `CLAUDE_CONFIG_DIR`. Omit the option to use the environment or, if the variable is unset or blank, `~/.claude`. An explicit empty or all-whitespace value is rejected. Use the same directory when starting Claude Code and managing the integration. [Environment variables and shell examples](reference/cli.md#custom-configuration-directory-and-environment-variables)
 
 ## Understand displayed data
 
@@ -637,9 +640,11 @@ Restart Claude Code to load collection. Additional collected items are `ttft`, `
 claude-statusline doctor
 ```
 
-Doctor checks platform/Node, PATH, configuration validity, command ownership, hooks, editor preferences/resources, host compatibility, launch prerequisites, runtime collection, and writable state. Skill checks compare the complete installed body with the current bundled template; host checks validate padding, refresh interval and Vim-indicator types/ranges. Runtime writability uses a private temporary probe that is removed immediately. It does not rewrite configuration or open editor windows; macOS may check parent-directory synchronization capability. Passing diagnostics does not independently verify GUI focus or human interaction.
+Doctor checks Node, PATH, command and resource ownership, hooks, host compatibility, startup prerequisites and configuration. Skill checks compare the installed body with the bundled template. Host checks validate padding, refresh interval and Vim-indicator options.
 
-`[OK]` passes; `[WARN]` describes degradation and still allows exit 0; any `[ERROR]` makes exit 1. For stale integration, run `install`, rerun `doctor`, then restart Claude Code. Resolve ownership conflicts before using `--force`.
+Doctor reports private preference permission mismatches and checks the effective runtime and cache directories, including an override. To test writability, it creates and removes a private temporary file in an existing directory. It reports missing directories without creating them. Settings and preferences stay intact. Use the editor in an actual Claude session to check GUI focus and interaction.
+
+`[OK]` passes, `[WARN]` can still exit 0, and any `[ERROR]` makes exit 1. For stale integration, run `install`, rerun `doctor`, then restart Claude Code. Resolve ownership conflicts before using `--force`. If the problem is a preference, follow the [separate repair steps](#repair-installation-preferences).
 
 For an existing display configuration file, the schema check reports the supported version, for example `[OK] display config schema: v17`. A valid older file instead reports, for example:
 
@@ -803,6 +808,18 @@ claude-statusline doctor
 
 To preserve manual edits, restore from the latest backup or repair the JSON before running doctor.
 
+### Repair installation preferences
+
+If `install` stops because it found a damaged preference or incorrect permissions, run `claude-statusline doctor` for the same configuration directory. Identify the file and follow the repair preview shown in the diagnostic. For example, preview a repair to the native editor preference with this command.
+
+```text
+claude-statusline recover --repair-preference native-editor --dry-run
+```
+
+Check the target, proposed changes and backup location. Replacing damaged content turns off every option in that file. If only the permissions need repair, the preview shows the mode change and the repair preserves the original content. Apply by running the command printed by the preview, including `--expected-revision` and `--yes`.
+
+If the file changed after the preview, review the new state before applying. If the file uses a newer schema, use a compatible package to read it. To apply the repaired integration choice, run `install` for the same directory. See [all preference names and recovery options](reference/cli.md#repair-preferences).
+
 <a id="git-信息缺失或显示-git"></a>
 
 ### Git information is missing or shows `Git!`
@@ -931,7 +948,7 @@ Windows uses `claude-statusline.cmd`, or Node with the absolute installed JavaSc
 
 ## Backups and rollback
 
-Actual installation, removal, and configuration changes create backups in:
+Installation, removal, preference repair and other actual configuration changes save backups under this directory.
 
 ```text
 <CLAUDE_CONFIG_DIR>/backups/statusline/cli-<action>-<timestamp>/

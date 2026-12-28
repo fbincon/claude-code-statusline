@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
+import { readOwnedFile } from '@fbincon/statusline-platform/file-access';
 import { join } from 'node:path';
 import { CONFIG_FILENAME, defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { decode, safeInteger } from '@fbincon/statusline-core/json';
@@ -31,7 +32,7 @@ function parseRenderDisplay(read: () => Buffer | null, cache?: RenderConfigurati
     }
 }
 export function readDisplay(directory: string, cache?: RenderConfigurationCache) {
-    return parseRenderDisplay(() => readFileSync(join(directory, CONFIG_FILENAME)), cache);
+    return parseRenderDisplay(() => readOwnedFile(join(directory, CONFIG_FILENAME), FILE_RULES.display.maxBytes), cache);
 }
 export function renderInput(read: () => string | Uint8Array): unknown {
     const raw = read();
@@ -68,7 +69,7 @@ export function periodicRefreshSeconds(line: Record<string, unknown>, platform =
     try { return safeInteger(line.refreshInterval, 1, FAST_REFRESH_SECONDS); }
     catch { return null; }
 }
-function renderInterval(line: Record<string, unknown>, data: Record<string, unknown>): number | null {
+function renderInterval(line: Record<string, unknown>, data: Record<string, unknown>, policyRoot?: string): number | null {
     let interval = periodicRefreshSeconds(line);
     if (!interval || typeof line.command !== 'string' || !line.command.trim()) return null;
     const launch = object(data.workspace) && typeof data.workspace.project_dir === 'string'
@@ -84,7 +85,7 @@ function renderInterval(line: Record<string, unknown>, data: Record<string, unkn
         // invalid override must not leave a lone callback showing pending.
         if (Object.hasOwn(override, 'refreshInterval')) interval = periodicRefreshSeconds(override);
         return interval !== null;
-    });
+    }, policyRoot);
     return allowed ? interval : null;
 }
 // Claude Code uses two terminal cells on each side, plus twice the configured padding.
@@ -96,29 +97,33 @@ export interface RenderConfigurationFiles {
     profiles: Buffer | null;
 }
 export function displayForRender(configDir: string, data: unknown, files?: RenderConfigurationFiles, cache?: RenderConfigurationCache) {
-    return resolveRenderDisplay(configDir, { read: path => files ? files.profiles : readDiagnosticFile(path, true) },
+    return resolveRenderDisplay(configDir, { read: path => files ? files.profiles : readOwnedFile(path, FILE_RULES.profiles.maxBytes) },
         files ? parseRenderDisplay(() => files.display) : readDisplay(configDir, cache), liveDirectory(data), cache);
 }
 interface RenderOptions extends EnvironmentOptions {
     configurationCache?: RenderConfigurationCache;
     afterReply?: (action: () => void) => void;
+    /** Injected for isolated host-policy fixtures. CLI input cannot select it. */
+    policyRoot?: string;
 }
 export async function render(read: () => string | Uint8Array, options: RenderOptions = {}, subagents = false,
     columns = process.env.COLUMNS, onPeriodicFrame?: () => void): Promise<string> {
     let data: unknown;
+    let configDir: string;
     try {
         data = renderInput(read);
+        configDir = configDirectory(options.configDir);
     }
     catch {
         return '';
     }
     const observedAt = options.runtime?.nowMs() ?? Date.now();
-    const configDir = configDirectory(options.configDir), config = displayForRender(configDir, data, undefined, options.configurationCache);
+    const config = displayForRender(configDir, data, undefined, options.configurationCache);
     // An omitted override preserves the host's default agent rows.
     if (subagents && !config.subagents.enabled) return '';
     const insideClaude = !subagents && process.env.CLAUDECODE === '1' && object(data) && typeof data.version === 'string';
     const line = insideClaude ? readHostLine(configDir) : {};
-    const interval = insideClaude && object(data) && effortIdentity(data.session_id) ? renderInterval(line, data) : null;
+    const interval = insideClaude && object(data) && effortIdentity(data.session_id) ? renderInterval(line, data, options.policyRoot) : null;
     // A busy worker may belong to a formerly periodic session. A new
     // project override can make this the only call for the current state.
     const snapshotsOnly = interval !== null && options.snapshotsOnly;

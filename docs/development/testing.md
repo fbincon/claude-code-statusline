@@ -35,6 +35,20 @@ Normal workflows do not launch Python. All 161 frozen cases and the three approv
 
 Cleanup regressions use isolated temporary directories to verify previews, complete removal, repeated execution, symbolic-link boundaries, and preservation of source and historical records. Before a clean rebuild, use `npm run clean -- --dry-run` and `npm run clean`; see the [development guide](README.md#clean-compiled-outputs) for their scope.
 
+<a id="installation-file-checks"></a>
+
+### Installation file checks
+
+The [file rules](contracts.md#file-responsibilities) own the storage inventory. When adding a role, update the two contract tables and the affected readers, writers, watches and recovery checks. The [maintenance tests](../../tools/checks/test/installation-coverage.test.ts) check direct write operations in the CLI configuration, integration and recovery modules and the registration of refusal and compatibility scenarios. The document content tests compare each guide to the source. A registered scenario still has to pass its behavioral test.
+
+After building, run the [export](../../packages/cli/test/export-target.test.ts) and [observation](../../packages/cli/test/source-observation-storage.test.ts) tests on both kinds of storage. Set `STATUSLINE_TEST_STORAGE_ROOT` to a writable, isolated fixture directory. Set `STATUSLINE_TEST_STORAGE_CASE` to `sensitive` or `insensitive` to require the corresponding lookup behavior. Both tests check their actual directories. Without those variables they use the temporary directory and report the observed behavior.
+
+```bash
+node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/source-observation-storage.test.js
+```
+
+The [repair tests](../../packages/cli/test/preference-repair.test.ts) exercise the review token, concurrent edits, process exit and recovery. Compare raw bytes, permissions and file presence as well as status and reason. Include lock files, probes and backup directories in refusal checks. The installed suite repeats the main refusal and repair paths using the candidate.
+
 <a id="candidate-build-and-isolated-installation"></a>
 
 ### Build and install an isolated candidate

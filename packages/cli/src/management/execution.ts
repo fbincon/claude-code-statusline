@@ -1,3 +1,4 @@
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { detectClaudeVersion } from '@fbincon/statusline-platform/commands';
 /** Durable editor handoff. Workers, controls and requests survive package replacement. */
 import * as fs from 'node:fs';
@@ -25,7 +26,7 @@ export function executionFolder(configDir:string,id:string):string {
     if(!/^execution-[0-9a-f-]{36}$/u.test(id))throw new PackageError('arguments');
     const path=join(configDir,MANAGEMENT_ROOT,'executions',id);safeTarget(configDir,path);return path;
 }
-const markerPath=(prefix:string)=>join(prefix,'.claude-statusline-editor-operation.json');
+const markerPath=(prefix:string)=>join(prefix,FILE_RULES['editor-reservation'].path);
 export function writeExecution(record:ExecutionRecord):void {atomicWrite(join(executionFolder(record.configDir,record.value.id),'execution.json'),JSON.stringify(record)+'\n');}
 export function readExecution(configDir:string,id:string):ExecutionRecord {
     const folder=executionFolder(configDir,id),path=join(folder,'execution.json');safeTarget(configDir,path);
@@ -48,11 +49,11 @@ export function startExecution(context:InspectionContext,id:unknown,owner:unknow
     if(inspectPackage(context,request.prefix).revision!==request.expected_revision)throw new PackageError('conflict');
     const origin=productRoot(context.origin);if(!origin||!productIdentity(origin))throw new PackageError('development');
     writablePrefix(request.prefix);
-    const release=lock(join(request.prefix,'.claude-statusline-install.lock'),true);
+    const release=lock(join(request.prefix,FILE_RULES['prefix-lock'].path),true);
     try {
         const marker=markerPath(request.prefix);safeTarget(request.prefix,marker);
         if(fs.existsSync(marker)){
-            const prior=JSON.parse(readPrivateState(marker,65536).toString('utf8'));
+            const prior=JSON.parse(readPrivateState(marker,FILE_RULES['editor-reservation'].maxBytes).toString('utf8'));
             if(prior.configDir!==context.configDir||typeof prior.id!=='string')throw new PackageError('busy');
             const status=executionStatus(context.configDir,prior.id);
             if(status.running!==false)throw new PackageError('busy');
@@ -114,7 +115,7 @@ export async function executionWorker(configDir:string,id:string):Promise<void> 
         record.value.state=code===0?'complete':code===130?'interrupted':'failed';record.value.finished_at=new Date().toISOString();record.value.updated_at=record.value.finished_at;
         if(code===0){record.value.stage='complete';if(record.request.action==='restore-config')record.value.results.configuration=true;else{record.value.results.package=true;record.value.results.integration=true;}}
         writeExecution(record);
-        try {const marker=markerPath(record.request.prefix),value=JSON.parse(readPrivateState(marker,65536).toString('utf8'));if(value.id===id&&value.configDir===configDir)durableUnlink(marker);}catch{/* Preserve an uncertain reservation. */}
+        try {const marker=markerPath(record.request.prefix),value=JSON.parse(readPrivateState(marker,FILE_RULES['editor-reservation'].maxBytes).toString('utf8'));if(value.id===id&&value.configDir===configDir)durableUnlink(marker);}catch{/* Preserve an uncertain reservation. */}
         try{fs.rmdirSync(claim);}catch{/* Never erase recovery data on failed cleanup. */}
     }
 }
@@ -126,7 +127,7 @@ export function detachExecution(configDir:string,id:string,owner:string):Package
 export function activeExecution(configDir:string,prefix:string):PackageExecution|null{
     const marker=markerPath(prefix);safeTarget(prefix,marker);
     if(!fs.existsSync(marker))return null;
-    const data=JSON.parse(readPrivateState(marker,65536).toString('utf8'));
+    const data=JSON.parse(readPrivateState(marker,FILE_RULES['editor-reservation'].maxBytes).toString('utf8'));
     if(data.owner!=='claude-code-statusline'||data.configDir!==configDir||typeof data.id!=='string')throw new PackageError('identity');
     const value=executionStatus(configDir,data.id);if(value.prefix!==prefix)throw new PackageError('identity');return value;
 }

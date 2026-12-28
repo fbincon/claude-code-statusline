@@ -5,22 +5,24 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { PackageError, type PackageIdentity, type PackageReview } from '@fbincon/statusline-core/management/package';
 import { compatibility, compareVersions, runtimeCompatibility } from '@fbincon/statusline-core/management/compatibility';
+import { FILE_RULES, PRIVATE_FILE_MODE } from '@fbincon/statusline-core/config/file-rules';
 import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { Npm, productIdentity, productRoot, writablePrefix, within, verifyArchive, globalPackageRoot, readPackageManifest, type NpmLayout, type RegistryPackage } from '@fbincon/statusline-platform/npm';
 import { lock, atomicWrite, FileLockBusyError, privateDirectory } from '@fbincon/statusline-platform/files';
 import { copyPackage } from '@fbincon/statusline-platform/package-copy';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
-import { detectClaudeVersion, resolvedPath, which, sameLaunchEntry } from '@fbincon/statusline-platform/commands';
+import { detectClaudeVersion, resolveConfigDirectory, resolvedPath, which, sameLaunchEntry } from '@fbincon/statusline-platform/commands';
 import { readPreferences } from '../config/preferences.js';
 import { configurationLockPath, createStorage } from '../config/storage.js';
 import { previousBinding } from '../integration/ownership.js';
+import { cliCommandHint } from '../integration/command-hint.js';
 import { assertClear } from '../recovery/journal.js';
 import { safeTarget } from '../integration/paths.js';
 import { managementOptions, type ManagementOptions } from './arguments.js';
 import { confirmPackage } from './first-entry.js';
 import { pendingPath, startOperation, saveOperation, recordInstallation, finishOperation, operationPath, readInstallation, readOperation, observeOperation, type PackageOperation } from './store.js';
-import { packageConfigurationBytes, configurationHashes, reviewConfiguration, assertConfiguration, assertReviewedShortcuts, saveSnapshot, type ConfigHashes } from './configuration.js';
+import { packageConfigurationBytes, packagePreferenceTargets, configurationHashes, reviewConfiguration, assertConfiguration, assertReviewedShortcuts, saveSnapshot, type ConfigHashes, type PackagePreferenceTarget } from './configuration.js';
 import { refreshIntegration } from './integration.js';
 import { restoreConfiguration } from './restore.js';
 import { ArgumentError } from '../config/arguments.js';
@@ -137,6 +139,10 @@ function targetIntegration(configDir: string, before: PackageIdentity, flags: Ma
     }
     return binding !== null;
 }
+function preferencePermissionProblems(targets: readonly PackagePreferenceTarget[]) {
+    return targets.flatMap(({ kind, filename, info }) => !info || info.mode === null || info.mode === PRIVATE_FILE_MODE ? [] :
+        [{ kind, filename, mode: info.mode.toString(8).padStart(4, '0') }]);
+}
 export async function manage(argv: readonly string[], options: ManagementEnvironment): Promise<number> {
     const mark = phaseMarker();
     const { stdout, stderr } = options, environment = options.environment ?? process.env;
@@ -149,8 +155,7 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
     process.on('SIGTERM', cancel);
     try {
         flags = managementOptions(argv);
-        const requestedDirectory = flags.configDir ?? environment.CLAUDE_CONFIG_DIR;
-        const configDir = resolvedPath(requestedDirectory?.trim() ? requestedDirectory : '~/.claude');
+        const configDir = resolvedPath(resolveConfigDirectory(flags.configDir, environment.CLAUDE_CONFIG_DIR));
         language = flags.language ?? readPreferences(configDir, createStorage()).ui_language;
         mutationAuthorized(flags, options.tty ?? !!(process.stdin.isTTY && process.stdout.isTTY));
         if (flags.restoreConfig && flags.prefix) {
@@ -200,9 +205,40 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
                 throw new PackageError('rollback_direction');
         }
         host = integrated ? (options.host ?? detectClaudeVersion)() : null;
+        const preferenceTargets = integrated && !flags.check && !flags.package && target.version !== before!.version
+            ? packagePreferenceTargets(configDir) : null;
         const bytes = packageConfigurationBytes(configDir);
         hashes = configurationHashes(bytes);
         const { conflicts: configReasons, iconSchema, scopeLabelSchema, shortcutSchema } = reviewConfiguration(bytes, target.compatibility);
+        const incompatibleBytes = configReasons.some(name => name !== EDITOR_SHORTCUTS_FILENAME);
+        const initialPermissionProblems = preferencePermissionProblems(preferenceTargets ?? []);
+        for (const { filename } of initialPermissionProblems)
+            if (!configReasons.includes(filename)) configReasons.push(filename);
+        const permissionHints = (problems: ReturnType<typeof preferencePermissionProblems>) => {
+            if (!problems.length) return [];
+            // The initiating package recognizes this command, even when an
+            // explicitly selected prefix still contains an older CLI.
+            const originEntry = join(options.origin, 'node_modules/@fbincon/statusline-cli/dist/src/entry.js');
+            const launch = { executable: process.execPath, args: [fs.existsSync(originEntry) ? originEntry : before!.entry] };
+            return problems.map(({ kind, filename, mode }) => t('install.preferences.permissions', language, { mode,
+                path: join(configDir, filename),
+                command: cliCommandHint(launch, 'recover', '--repair-preference', kind, '--config-dir', configDir, '--dry-run'),
+            }));
+        };
+        const assertPreferenceReview = () => {
+            if (!preferenceTargets) return;
+            let current: PackagePreferenceTarget[];
+            try { current = packagePreferenceTargets(configDir); }
+            catch { throw new PackageError('conflict'); }
+            if (preferenceTargets.some(({ info }, index) => current[index]?.info?.identity !== info?.identity || current[index]?.info?.mode !== info?.mode)) {
+                const detail = flags?.json ? undefined : permissionHints(preferencePermissionProblems(current)).join('\n');
+                throw new PackageError('conflict', detail);
+            }
+        };
+        const assertReviewedConfiguration = () => {
+            assertPreferenceReview();
+            assertConfiguration(configDir, hashes);
+        };
         // An interrupted replacement may have left no usable previous package.
         // Finish recovery of the verified target while preserving shortcut bytes.
         const resumeTarget = flags.package && observed === target.version;
@@ -212,7 +248,7 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
         const reasons = runtimeCompatibility(target.compatibility, process.versions.node, process.platform + '-' + process.arch, host?.join('.') ?? null, integrated);
         if (!await npm.nodeCompatible(target.nodeEngine) && !reasons.includes('runtime'))
             reasons.push('runtime');
-        if (configReasons.some(name => name !== EDITOR_SHORTCUTS_FILENAME))
+        if (incompatibleBytes || initialPermissionProblems.length)
             reasons.push('configuration');
         if (scopeLabelSchema) reasons.push('scope_label_schema');
         if (iconSchema) reasons.push('icon_schema');
@@ -226,10 +262,11 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
         if (reasons.length) {
             stdout(JSON.stringify(review, null, 2) + '\n');
             if (!flags.json) {
-                stderr(t('package.reason_' + reasons[0], language) + '\n');
-                for (const reason of reasons.slice(1))
-                    if (reason === 'icon_schema' || reason === 'scope_label_schema' || reason === 'shortcut_schema')
+                for (const [index, reason] of reasons.entries())
+                    if (reason === 'icon_schema' || reason === 'scope_label_schema' || reason === 'shortcut_schema' ||
+                        index === 0 && (reason !== 'configuration' || incompatibleBytes))
                         stderr(t('package.reason_' + reason, language) + '\n');
+                for (const hint of permissionHints(initialPermissionProblems)) stderr(hint + '\n');
             }
             return 2;
         }
@@ -269,8 +306,11 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
             if (candidate.state !== observed) throw new PackageError('conflict');
             assertReviewedIdentity(candidate.identity);
         }
-        if (integrated)
+        if (integrated) {
+            assertPreferenceReview();
             await (options.integrate ?? refreshIntegration)(staged.root, expected, configDir, host, hashes, temporary, true, environment, controller.signal);
+            assertPreferenceReview();
+        }
         review.artifact_verified = true;
         options.review?.(review);
         if (!flags.json)
@@ -285,8 +325,8 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
         }
         if (controller.signal.aborted)
             throw new PackageError('interrupted');
-        release = lock(join(layout.prefix, '.claude-statusline-install.lock'), true);
-        assertConfiguration(configDir, hashes);
+        release = lock(join(layout.prefix, FILE_RULES['prefix-lock'].path), true);
+        assertReviewedConfiguration();
         assertClear(configDir, true);
         const actual = flags.package ? observedPackage(layout, operation!) : { identity: productIdentity(layout.root, layout.prefix), state: null };
         const installed = actual.identity;
@@ -302,7 +342,7 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
                 throw new PackageError('conflict');
             options.beforeMutation?.(review);
             releaseConfiguration = lockConfiguration(configDir);
-            assertConfiguration(configDir, hashes);
+            assertReviewedConfiguration();
             assertClear(configDir, true);
             operation = startOperation(configDir, layout.prefix, target.version, target.registry, before, flags.command as 'update' | 'rollback');
             operation.snapshot = saveSnapshot(configDir, dirname(operationPath(operation)), bytes);
@@ -355,7 +395,7 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
             options.checkpoint?.('installing', operation);
             releaseConfiguration ??= lockConfiguration(configDir);
             try {
-                assertConfiguration(configDir, hashes);
+                assertReviewedConfiguration();
             } catch (error) {
                 if (!flags.package && error instanceof PackageError && error.code === 'conflict' &&
                     closeRejectedReview(operation, layout)) operation = undefined;
@@ -375,7 +415,7 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
         saveOperation(operation);
         mark('package-verified');
         options.checkpoint?.('package_verified', operation);
-        assertConfiguration(configDir, hashes);
+        assertReviewedConfiguration();
         if (integrated) {
             operation.stage = 'integrating';
             saveOperation(operation);
@@ -416,6 +456,8 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
         else
             stderr(t('package.failure', language, { reason: message }) + '\n');
         if (error instanceof PackageError && error.code === 'integration_failed' && error.detail)
+            stderr(error.detail + '\n');
+        if (!flags?.json && error instanceof PackageError && error.code === 'conflict' && error.detail)
             stderr(error.detail + '\n');
         if (operation && release)
             stderr(t('management.partial', language, { id: operation.id, version: operation.version, prefix: operation.prefix, config: operation.configDir, stage: operation.stage }) + '\n');

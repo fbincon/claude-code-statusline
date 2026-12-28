@@ -19,7 +19,7 @@
 
 配置保存在当前用户目录，项目绑定可选择命名显示方案。渲染读取 Claude 输入、本地 Git、transcript 和状态，不发网络请求或使用模型 token；明确的来源刷新单独执行。问答向导使用模型回合。
 
-通用单行 CLI 示例适用于 Bash、Zsh 和 PowerShell。Windows 使用 `claude-statusline.cmd`，或用 Node 调用安装后 JavaScript 入口的绝对路径。`<CLAUDE_CONFIG_DIR>` 表示环境变量 `CLAUDE_CONFIG_DIR` 的值，未设置时为 `~/.claude`；这是路径占位符，不要原样输入。
+通用单行 CLI 示例适用于 Bash、Zsh 和 PowerShell。Windows 使用 `claude-statusline.cmd`，或用 Node 调用已安装的 JavaScript 入口绝对路径。`<CLAUDE_CONFIG_DIR>` 是所选配置目录的占位符。省略显式参数时，使用 `CLAUDE_CONFIG_DIR`。环境变量未设置、为空或仅含空白字符时，使用 `~/.claude`。
 
 当前使用 TypeScript npm 分发；已有 Python 环境可保留用于显式回退，见[升级](#升级)。开发与构建步骤见[开发指南](development/README.zh-CN.md)。
 
@@ -47,6 +47,7 @@
   - [理解显示数据](#理解显示数据)
   - [`doctor` 诊断](#doctor-诊断)
   - [故障排查](#故障排查)
+  - [修复接入偏好](#repair-installation-preferences)
   - [退出码](#退出码)
   - [当前边界](#当前边界)
 - **维护**
@@ -158,6 +159,8 @@ Windows 使用 `claude-statusline.cmd`，或明确的 Node/JavaScript 入口。�
 ### 安装前预览
 
 `claude-statusline install --dry-run` 会报告是否需要修改，以及是否会初始化精选图标配置。此操作保留现有配置、资源和备份。
+
+预览如报告偏好文件损坏、schema 较新或权限不符，请先处理所提示的文件。显式安装参数及 `--force` 都会保留该文件。参见[修复接入偏好](#repair-installation-preferences)。
 
 ### 处理已有 statusline 或同名 skill
 
@@ -500,7 +503,7 @@ claude-statusline config preset developer
 claude-statusline config import statusline.json
 ```
 
-可移植文件用于共享显示设置及工具管理的 padding／刷新／Vim 选项，不含安装、运行状态、接入偏好和 Claude 外观及行为偏好。先导出到独立文件，用 `--dry-run` 校验导入，再执行导入；已有导出文件需 CLI 明确传入 `--overwrite` 才能替换。详见[传输格式、校验及受保护目标](reference/cli.zh-CN.md#portable-import-export)。
+可移植文件用于共享显示设置及工具管理的 padding、刷新和 Vim 选项。先导出到独立文件，用 `--dry-run` 校验导入，再执行导入。`--overwrite` 只允许替换符合条件的导出目标。显示设置、Profile 和快捷键导出遵循相同的目标检查。[传输格式](reference/cli.zh-CN.md#portable-import-export) · [受保护的导出目标](reference/cli.zh-CN.md#export-destinations)
 
 ### 两种编辑器中的格式与布局操作
 
@@ -556,7 +559,7 @@ claude-statusline config --config-dir /path/to/claude-config show
 claude-statusline configure --config-dir /path/to/claude-config
 ```
 
-显式目录优先于 `CLAUDE_CONFIG_DIR`，最后使用默认 `~/.claude`。启动 Claude Code 和管理接入时使用同一目录。[环境变量及 shell 示例](reference/cli.zh-CN.md#自定义配置目录与环境变量)。
+显式目录优先于 `CLAUDE_CONFIG_DIR`。省略参数时使用环境变量，环境变量未设置、为空或仅含空白字符时使用 `~/.claude`。显式传入空值或纯空白值会报错。启动 Claude Code 和管理接入时，请使用同一目录。[环境变量及 shell 示例](reference/cli.zh-CN.md#自定义配置目录与环境变量)
 
 ## 理解显示数据
 
@@ -632,9 +635,11 @@ claude-statusline doctor
 claude-statusline doctor
 ```
 
-Doctor 检查平台与 Node、PATH、配置有效性、命令归属、hooks、编辑器偏好及资源、宿主兼容、启动条件、实时采集和状态目录写入能力。Skill 检查比较完整正文与当前内置模板，宿主检查校验 padding、刷新间隔及 Vim 指示器的类型／范围；运行目录用私有临时文件探测写入能力并立即清理。它不重写配置、不打开编辑器窗口；macOS 可检查父目录同步能力。诊断通过不另行证明 GUI 焦点或人工交互有效。
+Doctor 检查 Node、PATH、命令和资源归属、Hooks、宿主兼容性、启动条件及配置。技能检查对比已安装正文与内置模板。宿主检查校验 padding、刷新间隔和 Vim 指示器选项。
 
-`[OK]` 表示通过，`[WARN]` 表示降级但仍可返回 0，存在 `[ERROR]` 时返回 1。接入过时先运行 `install`、再次 `doctor`，然后重启 Claude Code。归属冲突先检查具体目标，再决定是否使用 `--force`。
+Doctor 会报告私有偏好文件的权限问题，并检查实际生效的运行和缓存目录，包括外置位置。探测写入能力时，在已有目录中创建并删除私有临时文件。缺失的目录只报告，原有设置和偏好文件保持原样。请在实际 Claude 会话中打开编辑器，检查 GUI 焦点和交互。
+
+`[OK]` 表示通过，`[WARN]` 仍可能返回 0，存在 `[ERROR]` 时返回 1。接入过时先运行 `install`，再运行 `doctor` 并重启 Claude Code。归属冲突先检查具体目标，再决定是否使用 `--force`。偏好问题请按[独立修复流程](#repair-installation-preferences)处理。
 
 已有显示配置文件时，schema 检查报告程序支持的版本，例如 `[OK] display config schema: v17`。有效旧文件改为提示，例如：
 
@@ -784,6 +789,20 @@ claude-statusline doctor
 
 如需保留手工配置内容，先从最近的备份中恢复或修正 JSON，再运行 doctor。
 
+<a id="repair-installation-preferences"></a>
+
+### 修复接入偏好
+
+如果 `install` 因偏好文件损坏或权限不符而停止，请针对同一配置目录运行 `claude-statusline doctor`。找到对应文件，按诊断给出的命令预览。以下命令预览如何修复原生编辑器偏好。
+
+```text
+claude-statusline recover --repair-preference native-editor --dry-run
+```
+
+核对目标、拟议改动和备份位置。更换损坏的内容会关闭该文件中的所有选项。如果只需修复权限，预览会列出权限变更，执行修复会保留原内容。确认后执行预览给出的命令，其中包含 `--expected-revision` 和 `--yes`。
+
+如果文件在预览后有变化，请先重新审阅。使用较新 schema 的文件请用兼容的软件包读取。要将修复后的接入选项应用到 Claude，请针对同一目录运行 `install`。参见[偏好名称和修复参数](reference/cli.zh-CN.md#repair-preferences)。
+
 ### Git 信息缺失或显示 `Git!`
 
 Windows、Linux 和 macOS 上设置每 1 至 5 秒刷新时，短时后台进程检查仓库期间可能先显示 `Git …` 和 `Diff —`，后续刷新再补齐读数。切换分支或修改文件后，Git 字段可能需要几秒才能反映变化。计时器在此期间可以继续走动。[主栏刷新机制](development/rendering.zh-CN.md#windows-main-refresh)
@@ -906,7 +925,7 @@ Windows 使用 `claude-statusline.cmd`，或用 Node 调用安装后 JavaScript 
 
 ## 备份与回滚
 
-安装、卸载和配置实际修改时，在以下目录创建备份：
+安装、卸载、偏好修复及其他实际配置更改会在以下目录下保存备份。
 
 ```text
 <CLAUDE_CONFIG_DIR>/backups/statusline/cli-<action>-<timestamp>/

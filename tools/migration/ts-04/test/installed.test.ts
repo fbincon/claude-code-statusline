@@ -23,6 +23,7 @@ import { repoRoot, sourceHashes } from '../../ts-03/common.js';
 import { mainPowerlineBaseline } from '../../ts-03/appearance-compatibility.js';
 import { openPty } from './pty.js';
 import { editorJourneys, installedEditorJourney } from './installed-editor-journey.js';
+import { installedPreferenceRepair, installedWriteProtection } from './installed-file-protection.js';
 import { installedTaskEvidence, taskRefreshPty } from './task-refresh-pty.js';
 import { startWindows } from '@fbincon/statusline-platform/terminal/launchers';
 import * as bridge from '@fbincon/statusline-platform/terminal/bridge';
@@ -678,6 +679,7 @@ test('installed native-editor protocol supports describe, preview, revision-boun
     const task=JSON.parse(run(['task','show','--session-id','synthetic-session','--json'],missingTasks));
     assert.equal(task.prompt_id,null); assert.equal(task.version,1); assert.equal(fs.existsSync(missingTasks),false);
     verifyInstalledIconPresets(config);
+    report.installed_write_protection = installedWriteProtection(installed, config, scoped.configuration.profile_name);
     report.profile_project_task_cases = 8;
     checks.native_protocol = true;
 });
@@ -782,8 +784,8 @@ test('installed setup checks, previews, cancels, saves and integrates in a real 
     for (const choice of ['cancel','save','integrate']) {
         const config = join(installed.temporary, 'setup ' + choice);
         fs.mkdirSync(config);
-        fs.writeFileSync(join(config,'claude-statusline-native.json'),'{"schema_version":1,"native_editor":false}');
-        fs.writeFileSync(join(config,'claude-statusline-features.json'),'{"schema_version":1,"experimental_slash_tui":false}');
+        fs.writeFileSync(join(config,'claude-statusline-native.json'),'{"schema_version":1,"native_editor":false}', { mode: 0o600 });
+        fs.writeFileSync(join(config,'claude-statusline-features.json'),'{"schema_version":1,"experimental_slash_tui":false}', { mode: 0o600 });
         if (process.platform === 'win32') {
             const receipt=join(installed.temporary,'setup-console-'+choice+'.json');
             const child=startWindows([installed.node,driver,installed.modules,'windows-setup',config,receipt,choice],installed.directory,installed.env);
@@ -930,6 +932,7 @@ test('installed recovery restores interrupted editor publication without Python'
         assert.deepEqual(fs.readFileSync(join(config, name)), before[index]);
     assert.deepEqual(fs.readdirSync(directory), []);
     assert.match(run(['recover', '--config-dir', config], config), /No unfinished/u);
+    report.installed_preference_repair = installedPreferenceRepair(installed, config);
     checks.recovery = true;
 });
 test('installed candidate upgrades owned Python entry bytes while preserving opt-outs and the old environment', () => {

@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { object, own, int, dictionary, type Data } from '@fbincon/statusline-core/runtime/values';
 import * as usage from '@fbincon/statusline-core/runtime/usage';
 import { applyTurnMetadata, TurnAccumulator, type TurnEvents } from '@fbincon/statusline-core/runtime/transcript';
@@ -16,6 +17,7 @@ import { FRAME_SCAN_BYTES } from '@fbincon/statusline-core/runtime/render-refres
 import { dismissReplayWaiter, queueReplay, readReplay, replayPath, type Defer } from './usage-replay.js';
 import { safeTarget } from '../integration/paths.js';
 import { agentRoots, usageInput, usageDisplayPath, usageLedgerPath, UsageDisplayWatch } from './usage-display.js';
+import { readRuntimeArtifact } from './artifact.js';
 export const humanizeTokens = usage.usageTokenText;
 export type UsageResult = [
     string,
@@ -73,14 +75,24 @@ export class UsageCollector {
         this.tasks = new TaskService(context, io, options);
     }
     path(): string { return usageLedgerPath(this.context); }
-    load(): {
+    load(forMutation = false): {
         state: Data & {
             sessions: Record<string, usage.UsageEntry>;
         };
         dropped: boolean;
     } {
+        const root = this.context.cacheRoot;
+        const read = (path: string, maxBytes: number) => readRuntimeArtifact(root, path, maxBytes, (file, limit) => this.io.read(file, limit));
+        let current: Buffer | null, bytes: Buffer | null;
         try {
-            const current = this.io.read(this.path()), bytes = current ?? this.io.read(join(this.context.cacheRoot, 'statusline_state.json'));
+            current = read(this.path(), FILE_RULES.usage.maxBytes);
+            const legacy = FILE_RULES['legacy-usage'];
+            bytes = current ?? read(join(root, legacy.path), legacy.maxBytes);
+        } catch (error) {
+            if (forMutation) throw error;
+            return { state: { sessions: dictionary() }, dropped: false };
+        }
+        try {
             const raw = bytes === null ? null : readDataJson(decodeUtf8(bytes));
             if (object(raw) && object(raw.sessions)) {
                 const sessions = orderedDataRecord(raw.sessions);
@@ -166,7 +178,7 @@ export class UsageCollector {
         if (scan.observed && entry.token_observed) Object.assign(entry.token_observed, scan.observed);
         if (scan.ids) {
             if (!this.index) {
-                this.index = new UsageIndex(join(this.context.cacheRoot, 'statusline_usage_v2', sha256(session ?? this.activeSession)), this.context.cacheRoot, this.io, entry.usage_index);
+                this.index = new UsageIndex(join(this.context.cacheRoot, FILE_RULES.usage.path, sha256(session ?? this.activeSession)), this.context.cacheRoot, this.io, entry.usage_index);
                 if (entry.usage_index == null) {
                     // Seed exact retained identities without changing their totals.
                     this.index.merge(entry.ids, { ids: dictionary(), base: { ...usage.BASE }, files: dictionary() });
@@ -256,8 +268,10 @@ export class UsageCollector {
         // to the renderer's existing boundary and are never mistaken for valid totals.
         let entered = false;
         try {
-            safeTarget(this.context.cacheRoot, this.path());
-            return this.io.lock(this.path() + '.lock', () => {
+            const target = this.path(), lock = target + '.lock';
+            safeTarget(this.context.cacheRoot, target);
+            safeTarget(this.context.cacheRoot, lock);
+            return this.io.lock(lock, () => {
                 entered = true;
                 this.remaining = this.options.defer ? FRAME_SCAN_BYTES : null;
                 try {
@@ -289,7 +303,7 @@ export class UsageCollector {
         if (input) dismissReplayWaiter(this.context, this.io, { ...input, accounting });
     }
     private lifecycleLocked(session: string, path: string): Data | null {
-        const { state, dropped } = this.load();
+        const { state, dropped } = this.load(true);
         const entry = state.sessions[session] ?? { files: dictionary(), ids: dictionary(), base: { ...usage.BASE } };
         const watch = this.options.display ? new UsageDisplayWatch(this.io) : undefined;
         const { changed, lifecycle } = this.collectFile(entry, path, { session, lifecycleOnly: true, watch });
@@ -301,8 +315,10 @@ export class UsageCollector {
     /** A single worker resumes from the last durable transaction. It cannot
      * dispatch another worker, or replay a superseded or modified request. */
     replay(digest: string): boolean {
-        safeTarget(this.context.cacheRoot, this.path());
-        return this.io.lock(this.path() + '.lock', () => {
+        const target = this.path(), lock = target + '.lock';
+        safeTarget(this.context.cacheRoot, target);
+        safeTarget(this.context.cacheRoot, lock);
+        return this.io.lock(lock, () => {
             const job = readReplay(this.context, digest);
             if (!job) return false;
             try {
@@ -324,7 +340,12 @@ export class UsageCollector {
             delete state.sessions[old];
             evicted.push(old);
         }
-        try { this.io.write(this.path(), Buffer.from(dumpDataJson(state))); }
+        try {
+            const target = this.path(), bytes = Buffer.from(dumpDataJson(state));
+            if (bytes.length > FILE_RULES.usage.maxBytes) return false;
+            safeTarget(this.context.cacheRoot, target);
+            this.io.write(target, bytes);
+        }
         catch { return false; /* This invocation can still display its result. */ }
         for (const old of evicted) {
             try {
@@ -336,7 +357,7 @@ export class UsageCollector {
         try {
             if (accounting) {
                 this.pruneIndex();
-                UsageIndex.pruneSessions(join(this.context.cacheRoot, 'statusline_usage_v2'), this.context.cacheRoot, Object.keys(state.sessions), this.io);
+                UsageIndex.pruneSessions(join(this.context.cacheRoot, FILE_RULES.usage.path), this.context.cacheRoot, Object.keys(state.sessions), this.io);
             }
         }
         catch { /* Cleanup can be retried independently of the committed result. */ }
@@ -345,7 +366,7 @@ export class UsageCollector {
     private locked(session: string, path: string, onLifecycle?: (entry: Data) => void): UsageResult | null {
         this.index = null;
         this.activeSession = session;
-        const { state, dropped } = this.load();
+        const { state, dropped } = this.load(true);
         const entry = state.sessions[session] ??= { files: dictionary(), ids: dictionary(), base: { ...usage.BASE } };
         const watch = this.options.display ? new UsageDisplayWatch(this.io) : undefined;
         let changed = dropped;

@@ -100,6 +100,8 @@ Recovery first inspects the actual package on disk. A valid target is verified a
 
 If an unfinished package transaction owns an AgentRow refresh, ordinary `recover` and `recover --dry-run` can direct you to `recover --package`. This also works when the selected configuration directory is reached through a system path alias such as `/var` on macOS. Use the same npm prefix and configuration directory for package recovery.
 
+If a diagnostic names a damaged preference or a permission mismatch, use the separate review for that file. Package transaction recovery and backup restoration use their own commands. [Repair a preference file](reference/cli.md#repair-preferences)
+
 Package replacement and integration are separate durable stages. A successful npm exit is not an upgrade-complete result. Failed integration, interruption or a configuration edit during npm leaves an incomplete record; review the actual state before resuming. The flow does not promise atomicity across npm and configuration. Completed transitions preserve schemes, project bindings, execution authorization and independent disabled options. Restart Claude after the verified integration to load matching resources.
 
 ### Resume a 3.16.4 update on Claude Code 2.1.330

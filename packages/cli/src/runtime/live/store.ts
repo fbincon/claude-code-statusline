@@ -1,5 +1,6 @@
 import { join } from 'node:path';
-import { sha256 } from '@fbincon/statusline-platform/hash';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
+import { guardArtifactPath } from '@fbincon/statusline-platform/file-access';
 import { lock, withLock } from '@fbincon/statusline-platform/files';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeJsonBytes } from '@fbincon/statusline-platform/utf8';
@@ -14,28 +15,28 @@ import { MAX_SESSIONS, STALE_MS, TIMING_KINDS, number, text, type Observation } 
 import { storeFromState, type TaskStore as History } from '@fbincon/statusline-core/runtime/tasks/model';
 import { observeNative } from '@fbincon/statusline-core/runtime/tasks/native';
 import type { RuntimeContext } from '../context.js';
-import { runtimeIO, readStored, type RuntimeIO } from '../io.js';
+import { runtimeIO, type RuntimeIO } from '../io.js';
+import { readRuntimeArtifact, runtimeSessionPath } from '../artifact.js';
 import { TaskStore } from '../tasks/store.js';
-
-const MAX_HOOK_STATE_BYTES = 32 * 1024 * 1024;
 
 export class LiveStore {
     readonly tasks: TaskStore;
     constructor(public readonly context: RuntimeContext, public readonly io: RuntimeIO = runtimeIO()) { this.tasks = new TaskStore(context, io); }
-    directory(): string { return join(this.context.runtimeRoot, 'live'); }
-    path(session: string): string { return join(this.directory(), sha256(session) + '.json'); }
+    directory(): string { return join(this.context.runtimeRoot, FILE_RULES.live.path); }
+    path(session: string): string { return runtimeSessionPath(this.context.runtimeRoot, 'live', session); }
     private publish(target: string, state: LiveState, previous?: Buffer): boolean {
         const bytes = Buffer.from(pythonJson(state, { ensureAscii: false, compact: true }));
         if (previous?.equals(bytes)) return false;
+        if (bytes.length > FILE_RULES.live.maxBytes) throw new Error('Oversized live store');
+        guardArtifactPath(this.context.runtimeRoot, target);
         this.io.write(target, bytes);
         return true;
     }
     private evidence(session: string): { state: LiveState; bytes: Buffer } | null {
+        const bytes = readRuntimeArtifact(this.context.runtimeRoot, this.path(session), FILE_RULES.live.maxBytes,
+            (path, limit) => this.io.read(path, limit));
+        if (bytes === null) return null;
         try {
-            const path = this.path(session);
-            if (this.io.isLink(path)) return null;
-            const bytes = this.io.read(path);
-            if (!bytes) return null;
             const state = validateState(readJson(decodeJsonBytes(bytes)), session);
             return state ? { state, bytes } : null;
         }
@@ -43,10 +44,15 @@ export class LiveStore {
             return null;
         }
     }
-    load(session: string): LiveState | null { return this.evidence(session)?.state ?? null; }
+    load(session: string): LiveState | null {
+        try { return this.evidence(session)?.state ?? null; }
+        catch { return null; }
+    }
     history(session: string): History | null {
         try {
-            const raw = readStored(this.io, this.tasks.path(session), true);
+            const bytes = readRuntimeArtifact(this.context.runtimeRoot, this.tasks.path(session), FILE_RULES.turns.maxBytes,
+                (path, limit) => this.io.read(path, limit));
+            const raw = bytes === null ? null : readJson(decodeJsonBytes(bytes));
             return object(raw) && raw.session_id === session ? storeFromState(raw, session) : null;
         }
         catch {
@@ -59,11 +65,14 @@ export class LiveStore {
         text(mode, 'mode', false, 64);
         number(observedAt, 'permission observation time');
         const target = this.path(session);
+        const lockPath = target.slice(0, -5) + '.lock';
+        guardArtifactPath(this.context.runtimeRoot, target);
+        guardArtifactPath(this.context.runtimeRoot, lockPath);
         this.io.stat(target, false);
-        const release = lock(target.slice(0, -5) + '.lock', true);
+        const release = lock(lockPath, true);
         try {
             const size = Number(this.io.stat(target, false).size);
-            if (size < 1 || size > MAX_HOOK_STATE_BYTES) return;
+            if (size < 1 || size > FILE_RULES.live.maxBytes) return;
             const state = validateState(readJson(decodeJsonBytes(readPrivateState(target, size))), session);
             if (!state?.epoch) return;
             const now = this.context.nowMs();
@@ -86,7 +95,10 @@ export class LiveStore {
         }
         for (const [session, rows] of grouped) {
             const target = this.path(session);
-            this.io.lock(target.slice(0, -5) + '.lock', () => {
+            const lockPath = target.slice(0, -5) + '.lock';
+            guardArtifactPath(this.context.runtimeRoot, target);
+            guardArtifactPath(this.context.runtimeRoot, lockPath);
+            this.io.lock(lockPath, () => {
                 const previous = this.evidence(session), state = previous?.state ?? empty(session);
                 for (const item of rows) {
                     if (applyObservation(state, item, !advanced && !TIMING_KINDS.has(item.kind)))
@@ -110,13 +122,17 @@ export class LiveStore {
     }
     prune(): void {
         try {
+            guardArtifactPath(this.context.runtimeRoot, this.directory());
             const entries = this.io.entries(this.directory()).filter(entry => entry.file && !entry.link && entry.name.endsWith('.json'));
             if (entries.length <= MAX_SESSIONS) return;
             const ranked = entries.map(entry => ({ ...entry, stat: this.io.stat(entry.path, false) })).sort((a, b) =>
                 a.stat.mtimeNs > b.stat.mtimeNs ? -1 : a.stat.mtimeNs < b.stat.mtimeNs ? 1 : scalarCompare(a.name, b.name));
             for (const entry of ranked.slice(MAX_SESSIONS)) {
                 try {
-                    withLock(entry.path.slice(0, -5) + '.lock', () => {
+                    const lockPath = entry.path.slice(0, -5) + '.lock';
+                    guardArtifactPath(this.context.runtimeRoot, entry.path);
+                    guardArtifactPath(this.context.runtimeRoot, lockPath);
+                    withLock(lockPath, () => {
                         // A writer can publish between the scan and lock acquisition.
                         const current = this.io.stat(entry.path, false), previous = entry.stat;
                         if (current.dev === previous.dev && current.ino === previous.ino &&

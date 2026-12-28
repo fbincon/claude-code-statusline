@@ -2,9 +2,16 @@ import { accessSync, constants, realpathSync, readFileSync, statSync } from 'nod
 import { delimiter, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { nonBlankPath } from '@fbincon/statusline-core/integration/binding';
 import type { LaunchSpec } from './launch.js';
 export function expandUser(value: string): string {
     return value === '~' ? homedir() : /^~[/\\]/u.test(value) ? join(homedir(), value.slice(2)) : value;
+}
+/** Resolve paths lexically. Callers verify the selected target before accessing it. */
+export function resolveConfigDirectory(explicit: string | undefined, configured: string | undefined, cwd = process.cwd()): string {
+    if (explicit !== undefined && !nonBlankPath(explicit))
+        throw new TypeError('--config-dir requires a path');
+    return resolve(cwd, expandUser(explicit ?? nonBlankPath(configured) ?? '~/.claude'));
 }
 export function normalizedPath(value: string): string {
     const path = resolve(expandUser(value));

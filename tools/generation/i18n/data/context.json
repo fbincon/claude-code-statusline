@@ -303,6 +303,71 @@
       "version": 1,
       "description": "Diagnostic indicator that an owned row renderer is configured to hide all custom subagent rows. The conditional main session label is also hidden.",
       "terms": []
+    },
+    "install.preferences.future": {
+      "version": 1,
+      "description": "A newer version of claude-statusline wrote this file. The current command refuses to overwrite it and directs the user to upgrade the application.",
+      "terms": []
+    },
+    "install.preferences.damaged": {
+      "version": 1,
+      "description": "The command placeholder is a full copyable command that only previews the proposed replacement and backup.",
+      "terms": []
+    },
+    "install.preferences.permissions": {
+      "version": 1,
+      "description": "The mode is the current POSIX permission in octal, including its leading zero. The command previews a repair which keeps the original file bytes when the contents are valid.",
+      "terms": []
+    },
+    "install.preferences.preview": {
+      "version": 1,
+      "description": "This is a preview. The backup placeholder is the parent directory under which a new backup will be created only if the repair is applied.",
+      "terms": []
+    },
+    "install.preferences.replace": {
+      "version": 1,
+      "description": "This line previews the literal JSON that will replace a damaged installation preference file. Turning off options is limited to that file. Applying the proposal requires explicit confirmation.",
+      "terms": []
+    },
+    "install.preferences.apply": {
+      "version": 1,
+      "description": "The command placeholder is a full copyable command including the reviewed revision and explicit confirmation. This command applies the previewed repair.",
+      "terms": []
+    },
+    "install.preferences.done": {
+      "version": 1,
+      "description": "The preference repair has been applied. The backup placeholder is the exact backup directory for this operation.",
+      "terms": []
+    },
+    "install.preferences.other": {
+      "version": 1,
+      "description": "For an invalid UI-language or editor-shortcut preference file, suggest its own configuration command for review. The path is the file containing those preferences.",
+      "terms": []
+    },
+    "doctor.directory_probe": {
+      "version": 1,
+      "description": "A write probe finished successfully. A temporary file was created and removed within the named directory.",
+      "terms": []
+    },
+    "install.preferences.replace_mode": {
+      "version": 1,
+      "description": "A preference repair preview has both replacement contents and a POSIX permission change. The original mode is formatted in octal with a leading zero. This line accompanies the proposed replacement contents.",
+      "terms": []
+    },
+    "doctor.private_directory_mode": {
+      "version": 1,
+      "description": "Diagnostic warning about the permissions on a private product directory. Shared Claude directories and user-selected roots have their own rules. The mode is the actual POSIX permission in octal with a leading zero.",
+      "terms": []
+    },
+    "install.preferences.backup_unsafe": {
+      "version": 1,
+      "description": "The proposed repair cannot safely place a backup under this directory. This path is the backup location, distinct from the file proposed for repair.",
+      "terms": []
+    },
+    "cli.help.diagnose_the_installation_without_changing_files": {
+      "version": 1,
+      "description": "Public command help for doctor. Diagnostics read the existing configuration. Directory access probes may create and remove temporary files.",
+      "terms": []
     }
   }
 }

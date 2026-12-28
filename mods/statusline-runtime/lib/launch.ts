@@ -2,6 +2,11 @@
 /** Host-independent argv binding, shared by Node and the sandboxed Mods. */
 export interface LaunchSpec { executable: string; args: readonly string[] }
 
+/** A present directory value keeps its original spelling, including spaces. */
+export function nonBlankPath(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value : undefined;
+}
+
 function executable(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && !/[\0\r\n]/u.test(value);
 }

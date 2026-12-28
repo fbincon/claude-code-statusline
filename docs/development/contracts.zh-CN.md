@@ -11,6 +11,7 @@
 - [操作清单](#操作清单)
 - [配置数据模型](#配置数据模型)
 - [Revision 与事务](#revision-与事务)
+- [文件职责](#file-responsibilities)
 - [功能域契约](#功能域契约)
 - [错误与响应处理](#错误与响应处理)
 - [兼容与迁移](#兼容与迁移)
@@ -128,6 +129,76 @@ apply 在取得共享安装锁之前校验完整草稿和 64 位小写十六进�
 `read` 与 `apply` 还接受可选 `target`：`{kind:"user"}`、`{kind:"profile",id}` 或 `{kind:"project",path}`。定向读取使用有界只读快照，并返回 `configuration` 选择信息；修订覆盖集合、目标、解析出的绑定及基础配置。写入在原有锁内重读，并保留渲染器归属检查。未指定目标的请求沿用原契约。两个编辑器默认打开当前项目，在草稿期间固定编辑目标。详见[方案与项目契约](profiles-projects-tasks.zh-CN.md)。
 
 共享保存状态分类将 `profile_conflict` 与 `configuration_conflict` 都视为已知拒绝。双编辑器的普通 Save 使用明确编辑目标打开现有变更审阅。审阅读取失败时保留已知拒绝和草稿，不能生成未知写入结果。其他方案错误保留既有分类；方案切换和包管理中的保存继续使用各自管理器流程。
+
+<a id="file-responsibilities"></a>
+
+## 文件职责
+
+core 定义每类文件的归属、生命周期、格式、写入方式和单文件大小上限。platform 解析实际路径，按职责核验文件类型、链接、归属和大小。CLI 依据清单保护导出目标、选择编辑器监控项和诊断存储。事务目标还须符合恢复日志对具体文件或随包资源的允许清单。[core 文件规则](../../packages/core/src/config/file-rules.ts) · [platform 路径解析](../../packages/platform/src/file-locations.ts)
+
+`transaction` 使用配置事务。`atomic` 暂存文件后原子发布。`snapshot` 保存备份数据。`lock` 协调访问，`read-only` 为读取器提供输入。
+
+| 角色 | 根 | 相对路径 | 写入方式 | 职责 |
+| --- | --- | --- | --- | --- |
+| `settings` | `config` | `settings.json` | `transaction` | 由 Claude 管理，状态栏合并本产品拥有的接入和宿主字段。 |
+| `display` | `config` | `claude-statusline.json` | `transaction` | 用户默认显示配置。 |
+| `profiles` | `config` | `claude-statusline-profiles.json` | `transaction` | 方案库和项目绑定。 |
+| `sources` | `config` | `claude-statusline-sources.json` | `transaction` | 来源定义、权限和绑定。 |
+| `external-editor` | `config` | `claude-statusline-features.json` | `transaction` | 外部编辑器偏好。 |
+| `native-editor` | `config` | `claude-statusline-native.json` | `transaction` | 原生编辑器偏好。 |
+| `collection` | `config` | `claude-statusline-runtime.json` | `transaction` | 任务计时和实时采集偏好。 |
+| `ui-language` | `config` | `statusline-ui.json` | `transaction` | 界面语言偏好。 |
+| `shortcuts` | `config` | `statusline-shortcuts.json` | `transaction` | 共享及各编辑器的快捷键偏好。 |
+| `config-skill` | `config` | `skills/statusline-config` | `transaction` | 随包配置技能和归属标记。 |
+| `editor-skill` | `config` | `skills/statusline-configure` | `transaction` | 随包编辑器入口和归属标记。 |
+| `native-mod` | `config` | `statusline-native` | `transaction` | 本产品拥有的原生编辑器市场源。 |
+| `runtime-mod` | `config` | `statusline-runtime` | `transaction` | 本产品拥有的 Runtime 市场源。 |
+| `agent-rows-mod` | `config` | `statusline-agent-rows` | `transaction` | 本产品拥有的 AgentRow 市场源。 |
+| `binding` | `config` | `statusline_runtime/installation.json` | `transaction` | 安装身份、后端绑定和保留的刷新意图。 |
+| `agent-route` | `config` | `statusline_runtime/agent-row-route.json` | `transaction` | 选定的 AgentRow 接入方式和路由偏好。 |
+| `agent-evidence` | `config` | `statusline_runtime/agent-row-evidence.json` | `atomic` | 该接入方式的近期会话证据。 |
+| `config-lock` | `config` | `statusline_runtime/install.lock` | `lock` | 协调配置写入。 |
+| `admin-lock` | `config` | `statusline_runtime/admin.lock` | `lock` | 协调安装、修复和恢复。 |
+| `editor-bridge` | `config` | `statusline_runtime/slash_tui` | `atomic` | 外部编辑器的私有交接与结果。 |
+| `source-state` | `config` | `statusline_runtime/sources` | `atomic` | 来源协调与自动刷新状态。 |
+| `source-observations` | `config` | `statusline_runtime/sources/observations` | `atomic` | 按来源身份与上下文保存的有界观测。 |
+| `source-jobs` | `config` | `statusline_runtime/sources/jobs` | `atomic` | 来源执行与作业状态。 |
+| `transactions` | `config` | `statusline_runtime/transactions` | `atomic` | 文件和官方接入操作的恢复日志。 |
+| `backups` | `config` | `backups/statusline` | `snapshot` | 不可变的原始快照和备份元数据。 |
+| `package-state` | `config` | `statusline_runtime/package-management` | `atomic` | 包历史、执行状态和恢复资料。 |
+| `turns` | `runtime` | `turns` | `atomic` | 会话回合计时。 |
+| `submissions` | `runtime` | `submission-index` | `atomic` | 已索引的提示提交证据。 |
+| `active-subagents` | `runtime` | `active-subagents` | `atomic` | 子代理生命周期状态。 |
+| `session-effort` | `runtime` | `session-effort` | `atomic` | 近期会话强度观测。 |
+| `live` | `runtime` | `live` | `atomic` | 实时会话观测。 |
+| `agent-durations` | `runtime` | `agent-durations` | `atomic` | 已记录的子代理时长。 |
+| `usage` | `cache` | `statusline_usage_v2` | `atomic` | 用量账本、去重分页和派生视图。 |
+| `legacy-usage` | `cache` | `statusline_state.json` | `read-only` | 用量账本的兼容输入。 |
+| `git-cache` | `cache` | `git_cache` | `atomic` | Git 观测缓存。 |
+| `prefix-lock` | `prefix` | `.claude-statusline-install.lock` | `lock` | 协调选定 npm prefix 下的写入。 |
+| `package-reservation` | `prefix` | `.claude-statusline-operation.json` | `atomic` | 标识未完成的包操作。 |
+| `editor-reservation` | `prefix` | `.claude-statusline-editor-operation.json` | `atomic` | 标识由编辑器发起的包执行。 |
+| `npm-manifest` | `package` | `package.json` | `read-only` | npm 管理的包身份和元数据。 |
+
+### 根目录与命名
+
+`config` 由 `--config-dir`、`CLAUDE_CONFIG_DIR` 或默认的 `~/.claude` 选定。管理命令拒绝显式空路径和纯空白路径，环境变量为空白时按未设置处理。`runtime` 默认指向 `config` 下的 `statusline_runtime`，`cache` 默认指向 `config`。`CLAUDE_STATUSLINE_RUNTIME_DIR` 可将两者指向同一个外置目录，`config` 根下的角色仍使用表中位置。`prefix` 和 `package` 分别表示选定的 npm prefix 和已安装的产品包根目录。[运行目录选择](../../packages/cli/src/runtime/context.ts) · [CLI 配置文件](../reference/cli.zh-CN.md#配置文件)
+
+Claude 会话与转录文件是单独读取的输入，包括 `CLAUDE_STATUSLINE_SESSIONS_DIR` 选定的会话目录和宿主输入指定的转录文件。会话目录覆盖项不会授予其内容的归属权。[会话注册表](../../packages/cli/src/runtime/registry.ts)
+
+`statusline_runtime`、`slash_tui` 和 `git_cache` 等现有路径保留原有拼写，待显式迁移时再调整。新内部名称在格式允许时使用小写英文与连字符。公开命令、技能名称、地区语言代码、不透明 ID 及 `SKILL.md`、`package.json` 等文件名各自遵循原有规则。来源观测文件名由来源 ID 的原始拼写和上下文生成。当前文件缺失时，读取器可在核对身份、修订和上下文后使用旧条目。兼容读取保留旧字节，不执行提供方。[观测存储](../../packages/cli/src/sources/observations.ts)
+
+### 格式与权限
+
+配置写入使用 UTF-8 JSON，末尾为 LF。配置和 UTF-8 运行记录的时间戳遵循各自 schema。运行记录的换行约定也由其 schema 决定。文件恢复日志以 LF 结尾，创建时间使用 ISO 8601。随包资源和备份快照保留原始字节，包括换行与时间戳的写法。锁文件用于协调操作，无配置字段。各格式的读取器按自身规则校验字段、类型、重复键和版本。现行版本及支持的读取范围见 CLI 参考。[格式规则](../../packages/core/src/config/file-rules.ts) · [协议与 schema 版本](../reference/cli.zh-CN.md#协议与-schema-版本)
+
+新建的产品私有文件和目录在 POSIX 上分别使用 `0600` 和 `0700`，Windows 使用适用的文件系统 ACL。普通读取和获取锁保留已有权限。私有偏好读取可报告 POSIX 权限差异供用户审阅。恢复日志和备份快照使用更严格的私有恢复读取器。共享设置由 Claude 管理。已安装的 npm 清单走普通有界读取，接受常规包文件权限。原子发布在目标目录内暂存替换文件。[平台读取和文件检查](../../packages/platform/src/file-access.ts) · [恢复读取器](../../packages/cli/src/recovery/journal.ts)
+
+### 检查与修复
+
+普通读取保留原始字节，在配置锁文件已存在时可以获取共享锁。`doctor` 报告偏好问题，探测已存在的运行或缓存目录时，可以创建并移除一份临时文件。设置预览和偏好修复预览无需写入探针。[诊断](../../packages/cli/src/integration/doctor.ts)
+
+通过独立的偏好修复预览，审阅目标、替换内容或权限变更以及备份计划。应用时在配置锁内复核已审阅的目标、字节和权限。无法读取的未来 schema 会阻止替换。修复通过文件事务发布，中断后可按事务恢复字节和权限。使用普通恢复入口审阅未完成的事务。[偏好修复](../reference/cli.zh-CN.md#repair-preferences) · [安装与恢复](#候选安装与恢复)
 
 ## 功能域契约
 
@@ -331,7 +402,7 @@ Client 编辑器首次打开时读取目录和配置，保留完整草稿及数�
 
 ### 安装与恢复
 
-后端提供 `install`、`uninstall`、只读 `doctor` 和显式
+后端提供 `install`、`uninstall`、`doctor` 诊断及显式
 `recover [--config-dir PATH] [--dry-run]`。文件阶段使用版本 1 journal 和绑定哈希的
 原始快照；中断待恢复状态阻止新的配置写入，渲染／runtime 观察仍可使用。恢复先核验
 全部目标，再还原字节／缺失状态／模式，或保留已确认提交的阶段。官方写入结果通过

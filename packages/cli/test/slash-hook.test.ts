@@ -15,7 +15,6 @@ import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { readDisplay } from '../src/rendering/main.js';
 import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
 import { CONFIG_ACTIONS } from '../src/config/arguments.js';
-import { writeFeature } from '../src/config/backend-preferences.js';
 import { UI_FILENAME } from '../src/config/preferences.js';
 import { lifecycle, promptLine } from './lifecycle-support.js';
 import { collectTask } from '../src/runtime/tasks/collect.js';
@@ -28,6 +27,9 @@ function setup(t: TestContext) {
 }
 const payload = (command_args: unknown = '', command_name = 'statusline-config') => ({ hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command', command_name, command_args });
 const fileSnapshot = (path: string) => ({ bytes: readFileSync(path), mode: statSync(path).mode });
+function setFeatureFixture(configDir: string, enabled: boolean): void {
+    writeFileSync(join(configDir, FEATURE_FILENAME), JSON.stringify({ schema_version: 1, experimental_slash_tui: enabled }), { mode: 0o600 });
+}
 for (const explicit of [true, false]) test(`blocked configuration hides only its own timer, with prompt ID: ${explicit}`, async testContext => {
     const harness = lifecycle(testContext);
     harness.rawEvent('UserPromptSubmit', 1, 'human', { prompt: 'A real task' });
@@ -147,7 +149,7 @@ test('tests.integration.test_slash_hook.SlashHookTests.test_non_string_arguments
 });
 test('tests.integration.test_slash_hook.ExperimentalSlashHookTests.test_empty_arguments_launch_and_every_outcome_blocks_model', async (t) => {
     const f = setup(t);
-    writeFeature(f.configDir, true);
+    setFeatureFixture(f.configDir, true);
     const cases = [
         ['updated', 'Status line configuration updated. Backup: /backup', 'Status line configuration updated. Backup: /backup'],
         ['already-current', 'Status line configuration already current. · Work', 'Status line configuration already current. · Work'],
@@ -220,17 +222,19 @@ test('tests.integration.test_slash_hook.ExperimentalSlashHookTests.test_disabled
         assert.deepEqual(readdirSync(f.configDir), [FEATURE_FILENAME]);
         return result.reason as string;
     };
-    writeFeature(f.configDir, false);
+    setFeatureFixture(f.configDir, false);
     assert.match(await reason(), /disabled.*install --experimental-slash-tui/u);
     assert.ok((await reason()).includes(cliCommandHint(f.launch, 'install', '--experimental-slash-tui', '--config-dir', f.configDir)));
     assert.ok((await reason()).includes(cliCommandHint(f.launch, 'configure', '--config-dir', f.configDir)));
     writeFileSync(path, 'broken');
-    assert.match(await reason(), /doctor.*install --experimental-slash-tui/u);
-    assert.doesNotMatch(await reason(), /install` to repair/u);
+    const damaged = await reason();
+    assert.ok(damaged.includes(cliCommandHint(f.launch, 'recover', '--repair-preference', 'external-editor', '--dry-run', '--config-dir', f.configDir)));
+    assert.doesNotMatch(damaged, /install --experimental-slash-tui/u);
     writeFileSync(path, JSON.stringify({ schema_version: 2, experimental_slash_tui: true }));
     assert.match(await reason(), /cannot read the external editor entry preference format/u);
     assert.doesNotMatch(await reason(), /install --experimental-slash-tui/u);
-    writeFeature(f.configDir, true);
+    assert.doesNotMatch(await reason(), /--repair-preference/u);
+    setFeatureFixture(f.configDir, true);
     assert.match(await reason({ ...f, hostVersion: () => [2, 1, 257] }), /suspended.*2\.1\.258/u);
     assert.match(await reason({ ...f, hostVersion: () => null }), /claude --version/u);
     const unreadable = setup(t), unreadablePath = join(unreadable.configDir, FEATURE_FILENAME);

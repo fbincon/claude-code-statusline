@@ -1,4 +1,5 @@
 /** Local scheduling state. Reading it never starts a process or refresh. */
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { join } from 'node:path';
 import type { AutomaticStatus, SourceContext, SourceDefinition, SourceJob, SourceRegistry } from '@fbincon/statusline-core/contracts/ui';
 import { emptyRegistry, registry, SOURCE_FILENAME, observationContext, MAX_SOURCE_BYTES, githubBranch, matchesScope } from '@fbincon/statusline-core/extensions/model';
@@ -57,7 +58,7 @@ export function reconcileAutomaticOutcome(schedule: Schedule, job: SourceJob, in
     }
     return false;
 }
-const path = (directory: string) => join(directory, 'statusline_runtime', 'sources', 'automatic.json');
+const path = (directory: string) => join(directory, FILE_RULES['source-state'].path, 'automatic.json');
 const hash = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
 function contextShape(value: unknown): value is SourceContext {
     return object(value) && ['project', 'session', 'agent', 'branch', 'head'].every(key => value[key] === null || typeof value[key] === 'string');
@@ -82,7 +83,7 @@ export function readAutomatic(directory: string): AutomaticState {
 }
 export function writeAutomatic(directory: string, state: AutomaticState): void {
     const target = path(directory);
-    safeTarget(directory, target); privateDirectory(join(directory, 'statusline_runtime', 'sources')); safeTarget(directory, target);
+    safeTarget(directory, target); privateDirectory(join(directory, FILE_RULES['source-state'].path)); safeTarget(directory, target);
     const bytes = Buffer.from(JSON.stringify(state) + '\n');
     if (bytes.length > MAX_SOURCE_BYTES) throw new Error('Automatic refresh state exceeds its size limit');
     atomicWrite(target, bytes);

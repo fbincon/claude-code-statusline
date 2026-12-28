@@ -1,3 +1,4 @@
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { join } from 'node:path';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
@@ -71,7 +72,7 @@ export function idleRoute(preference: AgentRowPreference, mode: 'legacy' | 'buil
 }
 
 export function routeSnapshot(directory: string): { state: AgentRowRoute | null; raw: Buffer | null } {
-    const raw = optionalPrivateBytes(directory, AGENT_ROW_ROUTE_FILE, 64 * 1024);
+    const raw = optionalPrivateBytes(directory, AGENT_ROW_ROUTE_FILE, FILE_RULES['agent-route'].maxBytes);
     if (!raw) return { state: null, raw };
     const value = privateJson(raw);
     const shape = Object.keys(idleRoute('auto', 'builtin', 'not-installed'));

@@ -3,6 +3,7 @@ import { OPTIONS } from './operations.js';
 import { PALETTE_VALUES, DIRECTORYSTYLE_VALUES, SEPARATORSTYLE_VALUES, SCOPELABELS_VALUES, STATUSLINELANGUAGE_VALUES } from '@fbincon/statusline-core/contracts/ui';
 import { ROWS } from '@fbincon/statusline-core/config/presets';
 import { resolveLanguage } from '@fbincon/statusline-core/i18n/registry';
+import { nonBlankPath } from '@fbincon/statusline-core/integration/binding';
 export const REUSE_OPTIONS = ['--style-from','--style-to','--style-fields','--groups','--references','--expected-revision','--source-revision'] as const;
 export const CONFIG_ACTIONS = ['show', 'list-items', 'set-items', 'enable', 'disable', 'order', 'subagents', 'set',
     'apply', 'item', 'instance', 'group', 'alignment', 'layout', 'preset', 'import', 'export', 'language', 'reset'] as const;
@@ -66,6 +67,19 @@ function commandToken(value: string | undefined): void {
 // Business rules validate the entire value after parsing. Spaces also make an
 // otherwise unknown option-looking token positional in the reference parser.
 export const optionToken = (value: string) => value.length > 1 && value.startsWith('-') && !/^-\.?\p{Decimal_Number}/u.test(value) && !value.includes(' ');
+export const isConfigDirectoryOption = (value?: string): boolean => value === '--config-dir' || value?.startsWith('--config-dir=') === true;
+
+/** Read an option at the position allowed by the owning command. */
+export function configDirectoryArgument(args: readonly string[], index: number): { value: string; count: 1 | 2 } | undefined {
+    const flag = args[index];
+    if (flag === undefined || !isConfigDirectoryOption(flag))
+        return undefined;
+    const count = flag === '--config-dir' ? 2 : 1;
+    const value = nonBlankPath(count === 2 ? args[index + 1] : flag.slice('--config-dir='.length));
+    if (value === undefined || count === 2 && optionToken(value))
+        throw new ArgumentError('--config-dir requires a path', 'cli.option_requires_value', { option: '--config-dir' });
+    return { value, count };
+}
 export interface ConfigArguments {
     action: string;
     subaction?: string;

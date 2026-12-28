@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { validDiffCounts, validGitBranch, validGitResult } from '@fbincon/statusline-core/runtime/git';
 import { object, string, type Data } from '@fbincon/statusline-core/runtime/values';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
@@ -45,6 +46,11 @@ export function gitCacheEnvironmentKey(env: NodeJS.ProcessEnv = process.env): st
     return sha256(JSON.stringify(gitEnvironmentInputs(env)));
 }
 
+export function gitCacheRoot(context: RuntimeContext, configDir?: string): string {
+    // A configuration-root alias is part of the selected installation identity.
+    return context.cacheRoot && context.cacheRoot !== context.configDir ? context.cacheRoot : configDir ?? resolvedPath(context.configDir);
+}
+
 /** Keep case-sensitive worktrees and process-specific Git overrides separate.
  * No environment values, user input or session identities are written as keys. */
 export function gitDisplayLocation(context: RuntimeContext, query: GitQuery, env = process.env) {
@@ -54,8 +60,8 @@ export function gitDisplayLocation(context: RuntimeContext, query: GitQuery, env
     const identity = [configDir, query.cwd, query.status, query.diff, query.base, gitEnvironmentInputs(env)];
     if (query.branchOnly) identity.push('branch');
     const key = sha256(JSON.stringify(identity));
-    const root = context.cacheRoot && context.cacheRoot !== context.configDir ? resolvedPath(context.cacheRoot) : configDir;
-    const directory = join(root, 'git_cache');
+    const root = gitCacheRoot(context, configDir);
+    const directory = join(root, FILE_RULES['git-cache'].path);
     // Lock files are never removed under active readers. Limit the set to 256.
     return { root, key, path: join(directory, 'display-' + key + '.json'), lock: join(directory, 'display-' + key.slice(0, 2) + '.lock') };
 }

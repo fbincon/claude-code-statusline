@@ -47,10 +47,12 @@ async function until(predicate: () => boolean | Promise<boolean>, timeout: numbe
     assert.fail(step + ' timed out');
 }
 
-test('worker lookup and one-shot rendering share home and empty-directory expansion', () => {
+test('worker lookup and one-shot rendering share home expansion and ignore blank environment paths', () => {
     assert.equal(configDirectory('~/.claude'), join(homedir(), '.claude'));
     assert.equal(configDirectory('~\\.claude'), join(homedir(), '.claude'));
-    assert.equal(configDirectory(''), process.cwd());
+    assert.equal(configDirectory(undefined, { CLAUDE_CONFIG_DIR: '' }), join(homedir(), '.claude'));
+    assert.equal(configDirectory(undefined, { CLAUDE_CONFIG_DIR: '\t \u3000' }), join(homedir(), '.claude'));
+    assert.throws(() => configDirectory(''), /--config-dir requires a path/u);
 });
 
 test('render requests bind one installation, project, session, settings revision, terminal and environment', t => {

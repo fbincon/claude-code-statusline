@@ -92,9 +92,13 @@ export function validateShortcutHelp(args: readonly string[]): void {
     }
 }
 
-function externalShortcutPath(value: string, directory: string): string {
+function shortcutPath(value: string): string {
     if (!value.trim()) throw new ArgumentError('shortcuts requires a path', 'cli.required', { arguments: 'PATH' });
-    const path = resolve(expandUser(value));
+    return resolve(expandUser(value));
+}
+
+function shortcutImportPath(value: string, directory: string): string {
+    const path = shortcutPath(value);
     const protectedPath = (base: string, target: string) => {
         // A new target on a case-insensitive volume has no canonical filename yet.
         const insensitive = process.platform === 'win32' || process.platform === 'darwin';
@@ -108,7 +112,7 @@ function externalShortcutPath(value: string, directory: string): string {
 }
 
 function readShortcutFile(value: string, directory: string) {
-    const path = externalShortcutPath(value, directory);
+    const path = shortcutImportPath(value, directory);
     let raw: Buffer | null;
     try { raw = readBoundedRegularFile(path, EDITOR_SHORTCUTS_MAX_BYTES); }
     catch (error) {
@@ -239,7 +243,7 @@ export function shortcutCommand(argv: readonly string[], directory: string, io: 
         if (operation === 'export') {
             if (warning) throw currentProblem(current);
             const document = { schema_version: shortcutSchema(bindings), bindings: canonicalShortcutBindings(bindings) };
-            const written = exportBytes(externalShortcutPath(path!, directory), jsonBytes(document), directory, args.overwrite);
+            const written = exportBytes(shortcutPath(path!), jsonBytes(document), directory, args.overwrite, 'shortcuts');
             return emit({ path: written, ...document }, t('shortcuts.cli-exported', language, { path: written }));
         }
 

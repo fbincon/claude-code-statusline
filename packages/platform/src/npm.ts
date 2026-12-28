@@ -9,7 +9,7 @@ import { which, normalizedPath, resolvedPath, sameLaunchEntry } from './commands
 import { runSourceProcess, type SourceProcessOptions, type SourceProcessResult } from './source-process.js';
 import { phaseTimer } from './performance.js';
 import { readBoundedRegularFile } from './regular-file.js';
-import { MAX_SOURCE_BYTES } from '@fbincon/statusline-core/extensions/model';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { decodeUtf8 } from './utf8.js';
 export interface NpmLayout {
     prefix: string;
@@ -29,7 +29,7 @@ export interface RegistryPackage {
 }
 export const globalPackageRoot = (prefix: string) => join(prefix, process.platform === 'win32' ? 'node_modules' : 'lib/node_modules', PACKAGE_NAME);
 export const globalPackageBin = (prefix: string) => join(prefix, process.platform === 'win32' ? 'claude-statusline.cmd' : 'bin/claude-statusline');
-function readManifest(path: string, maximum = MAX_SOURCE_BYTES): Record<string, any> {
+function readManifest(path: string, maximum = FILE_RULES['npm-manifest'].maxBytes): Record<string, any> {
     try {
         const bytes = readBoundedRegularFile(path, maximum);
         if (!bytes) throw new Error('missing manifest');
@@ -39,7 +39,7 @@ function readManifest(path: string, maximum = MAX_SOURCE_BYTES): Record<string, 
     } catch { throw new PackageError('identity'); }
 }
 /** Authoritative manifest reads run in the independent worker, after bootstrap. */
-export function readPackageManifest(root: string): Record<string, any> { return readManifest(join(root, 'package.json')); }
+export function readPackageManifest(root: string): Record<string, any> { return readManifest(join(root, FILE_RULES['npm-manifest'].path)); }
 export function verifyArchive(path: string, target: RegistryPackage): void {
     const finish = phaseTimer('package.verify-archive');
     try { verifyArchiveBytes(path, target); } finally { finish(); }

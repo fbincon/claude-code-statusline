@@ -1,7 +1,8 @@
 import { automaticRequested } from '../sources/automatic-state.js';
 import * as fs from 'node:fs';
-import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { guardArtifactPath, inspectOwnedDirectory, inspectOwnedFile, probeDirectory } from '@fbincon/statusline-platform/file-access';
+import { storageLocations } from '@fbincon/statusline-platform/file-locations';
 import { which, ownedCommand, resolvedPath, sameLaunchEntry } from '@fbincon/statusline-platform/commands';
 import { HOOK_TIMEOUT_SECONDS } from '@fbincon/statusline-platform/terminal/bridge';
 import { chooseLauncher } from '@fbincon/statusline-platform/terminal/launchers';
@@ -11,13 +12,14 @@ import { safeInteger } from '@fbincon/statusline-core/json';
 import { supportedNode, NODE_RUNTIME_RANGE } from '@fbincon/statusline-core/node-runtime';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { CONFIG_FILENAME, storageDisplay } from '@fbincon/statusline-core/config/display';
-import { FEATURE_FILENAME } from '@fbincon/statusline-core/config/backend-preferences';
+import { enabledByDefault } from '@fbincon/statusline-core/config/backend-preferences';
+import { DEFAULT_RUNTIME_DIRECTORY, FILE_RULES, PRIVATE_DIRECTORY_MODE, PRIVATE_FILE_MODE } from '@fbincon/statusline-core/config/file-rules';
 import { atLeast } from '../config/service.js';
 import { hostFromSettings } from '../config/host.js';
-import { safeTarget } from './paths.js';
+import { storageRoots } from '../config/file-locations.js';
 import { readDisplay, readSettings, decodeUtf8 } from '../config/storage.js';
 import { readPreferences } from '../config/preferences.js';
-import { loadFeature, loadNative, loadRuntime } from '../config/backend-preferences.js';
+import { installablePreference } from './install-preferences.js';
 import { readEditorShortcuts } from '../config/editor-shortcuts.js';
 import { localizedError } from '../errors.js';
 import { SKILL, EXTERNAL, OWNER_FILE, HOOKS, SUBAGENT_HOOKS, NATIVE, RUNTIME, VERSION, type InstallContext, type Diagnostic, type ModSpec } from './model.js';
@@ -31,6 +33,40 @@ import { colorCapability } from '@fbincon/statusline-platform/terminal/capabilit
 import { captureWindowsModes } from '@fbincon/statusline-platform/terminal/windows-modes';
 import { agentRowDiagnostics } from './agent-row-diagnostics.js';
 import { cliCommandHint } from './command-hint.js';
+
+/** Only doctor runs these temporary write probes. Neither setup inspection nor
+ * a repair preview needs a trial write, a directory creation or a chmod. */
+function storageDiagnostics(configDir: string, rows: Diagnostic[]): void {
+    const roots = storageRoots(configDir);
+    const directories = new Map<string, { root: string; probe: boolean }>();
+    if (roots.runtime !== roots.config) directories.set(roots.runtime, { root: roots.runtime, probe: true });
+    directories.set(join(roots.config, DEFAULT_RUNTIME_DIRECTORY), { root: roots.config, probe: true });
+    for (const { rule, path } of storageLocations(roots)) {
+        if (!rule.tree || rule.format === 'bundle') continue;
+        const root = roots[rule.root];
+        if (root) directories.set(path, { root, probe: rule.root === 'cache' });
+    }
+    for (const [path, { root, probe }] of directories) {
+        try {
+            if (path !== root) guardArtifactPath(root, path);
+            const entry = inspectOwnedDirectory(path);
+            if (!entry) {
+                if (probe) rows.push({ level: 'OK', message: text('doctor.directory_missing', { path }) });
+                continue;
+            }
+            // An explicit root may be shared with other user files.
+            if (path !== root && entry.mode !== null && entry.mode !== PRIVATE_DIRECTORY_MODE)
+                rows.push({ level: 'WARN', message: text('doctor.private_directory_mode', {
+                    path, mode: entry.mode.toString(8).padStart(4, '0'),
+                }) });
+            if (!probe) continue;
+            probeDirectory(path);
+            rows.push({ level: 'OK', message: text('doctor.directory_probe', { path }) });
+        } catch {
+            rows.push({ level: 'ERROR', message: text('doctor.directory_failed', { path }) });
+        }
+    }
+}
 export function pathCollisions(context: InstallContext, environment: NodeJS.ProcessEnv = process.env): Diagnostic[] {
     const path = which('claude-statusline', environment);
     if (!path || sameLaunchEntry(path, context.launch))
@@ -94,20 +130,7 @@ export function doctor(context: InstallContext, findLauncher = chooseLauncher): 
         const { installed } = hostFromSettings(settings, launch);
         add(installed ? 'OK' : 'ERROR', installed ? 'doctor.doctor.statusline_command_and_host_options' : 'doctor.doctor.statusline_is_not_configured_for_this_executable');
     });
-    capture(() => {
-        const runtime = join(configDir, 'statusline_runtime'), probe = join(runtime, '.doctor-' + randomUUID());
-        let created = false;
-        try {
-            safeTarget(configDir, probe);
-            if (!fs.lstatSync(runtime).isDirectory()) throw new Error('Not a directory');
-            const fd = fs.openSync(probe, 'wx', 0o600);
-            created = true;
-            try { fs.writeFileSync(fd, ''); } finally { fs.closeSync(fd); }
-            add('OK', 'doctor.doctor.runtime_directory', { runtime_dir: runtime });
-        } catch {
-            add('ERROR', 'doctor.doctor.runtime_directory_is_not_writable', { runtime_dir: runtime });
-        } finally { if (created) fs.unlinkSync(probe); }
-    });
+    capture(() => storageDiagnostics(configDir, rows));
     function actions(event: string): Record<string, unknown>[] {
         const groups = object(settings.hooks) ? settings.hooks[event] : [];
         return Array.isArray(groups) ? groups.flatMap(group => object(group) && Array.isArray(group.hooks) ? group.hooks.filter(object) : []) : [];
@@ -130,6 +153,18 @@ export function doctor(context: InstallContext, findLauncher = chooseLauncher): 
     if (shortcuts.warning) rows.push({ level: 'WARN', message: shortcuts.warning });
     const preferences = readPreferences(configDir, io);
     if (preferences.warning) rows.push({ level: 'WARN', message: preferences.warning });
+    for (const [kind, warning] of [['ui-language', preferences.warning], ['shortcuts', shortcuts.warning]] as const) {
+        if (warning) continue;
+        capture(() => {
+            const rule = FILE_RULES[kind], path = join(configDir, rule.path);
+            const mode = inspectOwnedFile(path, rule.maxBytes)?.mode;
+            if (mode != null && mode !== PRIVATE_FILE_MODE)
+                // These two preferences have their own writers. A mode warning
+                // must not turn a successful plugin or package refresh into a failure.
+                add('WARN', 'install.preferences.permissions', { path, mode: mode.toString(8).padStart(4, '0'),
+                    command: cliCommandHint(launch, 'recover', '--repair-preference', kind, '--config-dir', configDir, '--dry-run') });
+        });
+    }
     function checkSkillMenu(name: typeof SKILL | typeof EXTERNAL, root: string, owned: boolean): void {
         const external = name === EXTERNAL;
         const status = owned ? skillMenuStatus(launch, external, preferences.ui_language, io.read(join(root, 'SKILL.md'))) : 'mismatch';
@@ -148,9 +183,8 @@ export function doctor(context: InstallContext, findLauncher = chooseLauncher): 
     const primary = join(configDir, 'skills', SKILL);
     capture(() => checkSkillMenu(SKILL, primary, skillOwned(io.read(join(primary, OWNER_FILE)))));
     capture(() => {
-        const enabled = loadFeature(configDir, VERSION, io), supported = atLeast(version, [2, 1, 258]), preferencePath = join(configDir, FEATURE_FILENAME), raw = io.read(preferencePath);
-        if (raw !== null && process.platform !== 'win32' && (fs.statSync(preferencePath).mode & 0o777) !== 0o600)
-            add('ERROR', 'doctor.doctor.experimental_feature_preferences_permissions_expected_0600_found', { preference_mode: (fs.statSync(preferencePath).mode & 0o777).toString(8) });
+        const entry = installablePreference(context, 'external-editor'), supported = atLeast(version, [2, 1, 258]);
+        const enabled = entry.state === 'missing' ? enabledByDefault(VERSION) : entry.value;
         const root = join(configDir, 'skills', EXTERNAL), owned = skillOwned(io.read(join(root, OWNER_FILE)));
         const groups = object(settings.hooks) && Array.isArray(settings.hooks.UserPromptExpansion) ? settings.hooks.UserPromptExpansion.filter(object) : [];
         const hooks = groups.filter(group => group.matcher === EXTERNAL)
@@ -171,12 +205,19 @@ export function doctor(context: InstallContext, findLauncher = chooseLauncher): 
                 });
         }
     });
-    for (const spec of [NATIVE, RUNTIME])
-        capture(() => modDiagnostics(context, spec, rows));
+    capture(() => {
+        const entry = installablePreference(context, 'native-editor');
+        modDiagnostics(context, NATIVE, entry.state === 'missing' ? enabledByDefault(VERSION) : entry.value, rows);
+    });
+    capture(() => {
+        const entry = installablePreference(context, 'collection');
+        const requested = entry.state !== 'missing' && (entry.value.native_timing || entry.value.live_metrics);
+        modDiagnostics(context, RUNTIME, requested || automaticRequested(configDir), rows);
+    });
     return rows;
 }
-function modDiagnostics(context: InstallContext, spec: ModSpec, rows: Diagnostic[]): void {
-    const { configDir, version, io } = context, modes = spec === RUNTIME ? loadRuntime(configDir, io) : null, requested = modes ? modes.native_timing || modes.live_metrics || automaticRequested(configDir) : loadNative(configDir, undefined, VERSION, io), prefix = spec === RUNTIME ? 'runtime.' : '';
+function modDiagnostics(context: InstallContext, spec: ModSpec, requested: boolean, rows: Diagnostic[]): void {
+    const { configDir, version, io } = context, prefix = spec === RUNTIME ? 'runtime.' : '';
     const add = (level: Diagnostic['level'], key: string, params: Record<string, unknown> = {}) => rows.push({ level, message: text(prefix + 'doctor.native.' + key, params) });
     add('OK', 'native_editor_preference', { value0: requested ? 'enabled' : 'disabled' });
     const marker = owner(configDir, spec, io), compatible = atLeast(version, spec.minimum);

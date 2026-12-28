@@ -16,17 +16,17 @@ Use this plan to define work-package scope, dependencies, implementation slices 
 
 ## Installation and runtime management
 
-A user who upgrades, moves a configuration or reinstalls the tool should be able to tell **which installation will change, what will survive and how to undo a failed change**. The [roadmap](roadmap.md#installation-management) tracks the seven selected packages, their dependencies, priority and status. The paths and behaviors below are design targets. Use the [CLI reference](../reference/cli.md#configuration-files) for current files.
+A user who upgrades, moves a configuration or reinstalls the tool should be able to tell **which installation will change, what will survive and how to undo a failed change**. The [roadmap](roadmap.md#installation-management) tracks the seven selected packages, their dependencies, priority and status. The [file responsibility table](contracts.md#file-responsibilities) and [CLI reference](../reference/cli.md#configuration-files) document the current layout. Paths and behavior for INSTALL-03 through INSTALL-06 remain design targets.
 
 [Protect writes](#install-01) · [Define file rules](#install-02) · [Migrate once](#install-03) · [Verify installations](#install-04) · [Recover and clean up](#install-05) · [Explain outcomes](#install-06) · [Maintain coverage](#install-07)
 
-The review used source [`e9a7453c`](https://github.com/fbincon/claude-code-statusline/commit/e9a7453c5329430a6ea2f7065c9465c6d7e476a1) and isolated Linux installations. A fresh npm install left the Claude directory untouched. Direct integration on Claude Code 2.1.358 added four product-specific top-level entries. Saving profiles, sources and optional preferences, enabling timing and live collection, and rendering a Git and usage sample brought the sample to eight files and six directories. Shared host locations and user scripts are outside that count. Treat these cases as regression inputs. Recheck the baseline on the implementation branch.
+The review used source [`e9a7453c`](https://github.com/fbincon/claude-code-statusline/commit/e9a7453c5329430a6ea2f7065c9465c6d7e476a1) and isolated Linux installations. A fresh npm install left the Claude directory untouched. Direct integration on Claude Code 2.1.358 added four product-specific top-level entries. Saving profiles, sources and optional preferences, enabling timing and live collection, and rendering a Git and usage sample brought the sample to eight files and six directories. Shared host locations and user scripts are outside that count. These cases inform the regression suite. The implementation branch started at [`521a3849`](https://github.com/fbincon/claude-code-statusline/commit/521a3849b9aa8ed96616d1702e8b39b62005b2ad) on main. Isolated checks reproduced the four failures below and the inconsistent treatment of private preference modes.
 
 <a id="install-01"></a>
 
 ### INSTALL-01 · Protect existing data before moving it
 
-Start with the current layout. Each row can ship independently. Reuse the [configuration transaction](../../packages/cli/src/recovery/files.ts) and test the old reader as well as the new writer.
+This stage keeps the current layout. It starts with directory selection and export protection, then addresses preferences and observation storage. Compatibility reads preserve original bytes. Configuration writes reuse the [existing transaction](../../packages/cli/src/recovery/files.ts). The table describes the baseline before the fixes.
 
 | Reproduced case | First change and responsible code | Required evidence |
 | --- | --- | --- |
@@ -38,6 +38,8 @@ Start with the current layout. Each row can ship independently. Reuse the [confi
 <a id="install-02"></a>
 
 ### INSTALL-02 · Define file ownership and access
+
+The [file rules](contracts.md#file-responsibilities) cover the selected configuration, runtime, cache and installation locations. A regular reinstall directs users to a [separate repair review](../reference/cli.md#repair-preferences). Confirmation binds the target, file identity, original bytes, mode and proposed content. Preference formats, editor protocols and read support for older backups stay intact.
 
 1. **Describe each file once.** Core assigns a stable role, format, lifetime and permitted operations. Platform resolves physical paths and checks ownership, links, permissions and size bounds. CLI uses those rules for reading, writing, export protection, editor watches, diagnosis and recovery. Include overrides for runtime state and cache. List the actual paths separately from Claude session inputs.
 2. **Apply policy by role.** Use lowercase hyphenated names within product directories. Preserve public commands, skill names, locale codes, opaque IDs, package manifests and host conventions. Specify UTF-8, field validation, newline and timestamp rules per format. Keep independent version ranges and existing readers. A read must preserve the original bytes.
@@ -115,7 +117,7 @@ Keep the [existing recovery procedures](../PACKAGE_MANAGEMENT.md) available duri
 
 ### INSTALL-07 · Keep the guarantees under test
 
-Add the smallest failing fixture with each affected slice. Once the earlier packages supply their cases, consolidate them in the existing tooling and [acceptance matrix](#acceptance-matrix).
+Add the smallest failing fixture with each affected slice. INSTALL-01 and INSTALL-02 use the [installation file checks](testing.md#installation-file-checks) for paths and aliases, preference repair, observation compatibility and writer registration. INSTALL-03 through INSTALL-06 add migration, rollback, installation identity, cleanup and cross-client cases to the existing tooling and [acceptance matrix](#acceptance-matrix).
 
 - **Core and platform tests** exercise target selection, identity, file roles and invalid inputs. Check bytes, modes, locks and recovery under concurrent edits, failed writes and interruption. Include case-sensitive and case-insensitive storage, Unicode, spaces and shell metacharacters.
 - **Installed and host tests** follow a fresh installation through upgrade, migration, cancellation, restart, downgrade and uninstall. Exercise the supported Node and OS combinations, both editors and applicable Claude hosts. Record actual observations separately from simulations, PTYs and physical checks.

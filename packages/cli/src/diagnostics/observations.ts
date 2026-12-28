@@ -1,4 +1,5 @@
 import { join, resolve } from 'node:path';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import type { Draft, Scope, DiagnosticEvidence } from '@fbincon/statusline-core/contracts/ui';
 import type { RenderEnvironment, UsageObservation } from '@fbincon/statusline-core/rendering/context';
 import { evidence, identity } from '@fbincon/statusline-core/rendering/diagnose';
@@ -13,15 +14,15 @@ import { canonicalPrompt } from '@fbincon/statusline-core/runtime/live/ownership
 import { latestAgentTurnEnds, type AgentEndEvidence } from '@fbincon/statusline-core/runtime/live/agent-endings';
 import { snapshotMetrics, unavailable, LIVE_ITEMS } from '@fbincon/statusline-core/runtime/live/snapshot';
 import { GIT_CACHE_VERSION, GIT_CACHE_TTL_NS, gitBranchOnly, validGitBranch, validGitResult } from '@fbincon/statusline-core/runtime/git';
-import { sha256 } from '@fbincon/statusline-platform/hash';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { diagnosticFiles, type DiagnosticFiles } from '@fbincon/statusline-platform/diagnostic-files';
 import type { RuntimeContext } from '../runtime/context.js';
 import { activeSubagents, activeSubagentsFromState, activeSubagentsPath } from '../runtime/active-subagents.js';
 import { managesAgentRows } from '../integration/agent-row-session.js';
 import { readDataJson } from '../runtime/json-data.js';
+import { readRuntimeArtifact, runtimeSessionPath } from '../runtime/artifact.js';
 import { GIT_DISPLAY_MAX_AGE_MS, recent } from '@fbincon/statusline-core/runtime/render-refresh';
-import { gitCacheEnvironmentKey, gitDisplayLocation, gitSessionCacheFile, readGitDisplay } from '../runtime/git-display-snapshot.js';
+import { gitCacheEnvironmentKey, gitCacheRoot, gitDisplayLocation, gitSessionCacheFile, readGitDisplay } from '../runtime/git-display-snapshot.js';
 import type { ExplanationFacts } from '@fbincon/statusline-core/rendering/explain';
 
 type Status = DiagnosticEvidence['status'];
@@ -46,17 +47,19 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
     const sample = () => inputTime === null ? context.sample() : { wall_ns: BigInt(Math.trunc(inputTime)) * 1000000n, boot_ns: null, boot_id: null };
     const initial: Status = !includeLocal ? 'input_only' : !session ? 'association_unavailable' : 'not_observed';
     const put = (ids: readonly string[], value: DiagnosticEvidence) => { for (const id of ids) result.set(id, [{ ...value, fields: [...value.fields] }]); };
-    const read = (path: string, needsSession = true): Loaded => {
-        if (!includeLocal || needsSession && !session) return { value: null, status: initial };
+    const read = (root: string, path: string, maxBytes: number): Loaded => {
+        if (!includeLocal || !session) return { value: null, status: initial };
         try {
-            const bytes = files.read(path);
+            const bytes = readRuntimeArtifact(root, path, maxBytes, files === diagnosticFiles ? undefined : target => files.read(target));
             if (bytes === null) return { value: null, status: 'not_observed' };
             const value = readDataJson(decodeUtf8(bytes));
             if (!object(value)) return { value: null, status: 'invalid_field' };
-            if (needsSession && Object.hasOwn(value, 'session_id') && value.session_id !== session) return { value: null, status: 'session_mismatch' };
+            if (Object.hasOwn(value, 'session_id') && value.session_id !== session) return { value: null, status: 'session_mismatch' };
             return { value, status: 'observed' };
         } catch { return { value: null, status: 'source_unavailable' }; }
     };
+    const readSession = (role: 'turns' | 'live' | 'agent-durations') =>
+        read(context.runtimeRoot, runtimeSessionPath(context.runtimeRoot, role, session ?? ''), FILE_RULES[role].maxBytes);
     const newer = (stamp: unknown) => inputTime !== null && numeric(stamp) !== null && numeric(stamp)! > inputTime;
     const report = (source: string, measurement: string, status: Status, stamp: unknown = null, current = false): DiagnosticEvidence => {
         const date = iso(stamp);
@@ -78,7 +81,7 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
             env.managesAgentRows = managesAgentRows(context.configDir, input, at);
         // A default diagnosis must enforce the same private-state checks as a live render.
         const active = files === diagnosticFiles ? activeSubagents(context, session, at)
-            : activeSubagentsFromState(read(activeSubagentsPath(context, session)).value, session, at);
+            : activeSubagentsFromState(read(context.runtimeRoot, activeSubagentsPath(context, session), FILE_RULES['active-subagents'].maxBytes).value, session, at);
         env.hasActiveSubagents = () => active;
     }
 
@@ -88,7 +91,7 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
     const needTask = scope === 'subagent' || selected.has('task-timer') || selected.has('task-active-timer') ||
         LIVE_ITEMS.some(id => selected.has(id));
     if (needTask) {
-        const loaded = read(join(context.runtimeRoot, 'turns', sha256(session ?? '') + '.json'));
+        const loaded = readSession('turns');
         taskStatus = loaded.status;
         if (loaded.value) {
             if (int(loaded.value.schema) !== 1n || loaded.value.session_id !== session) taskStatus = 'invalid_field';
@@ -135,7 +138,7 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
         }
     }
     if (scope === 'main' && [...LIVE_ITEMS, 'task-active-timer'].some(id => selected.has(id))) {
-        const loaded = read(join(context.runtimeRoot, 'live', sha256(session ?? '') + '.json'));
+        const loaded = readSession('live');
         liveStatus = loaded.status;
         if (loaded.value) {
             liveTime = numeric(loaded.value.heartbeat_at_ms);
@@ -168,7 +171,7 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
         }
     }
     if (scope === 'main' && [...USAGE, 'task-timer'].some(id => selected.has(id))) {
-        const loaded = read(join(context.cacheRoot, 'statusline_usage_v2', 'state.json'));
+        const loaded = read(context.cacheRoot, join(context.cacheRoot, FILE_RULES.usage.path, 'state.json'), FILE_RULES.usage.maxBytes);
         let status = loaded.status, observation: UsageObservation | null = null;
         const entry = object(loaded.value?.sessions) && session ? own(loaded.value.sessions, session) : null;
         if (loaded.value) {
@@ -198,7 +201,8 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
     if (scope === 'main' && GIT.some(id => selected.has(id))) {
         const cwd = liveDirectory(input), branchOnly = gitBranchOnly(selected);
         const sessionCache = (branch: boolean) => {
-            const loaded = read(join(context.cacheRoot, 'git_cache', gitSessionCacheFile(session ?? '', branch)));
+            const root = includeLocal && session ? gitCacheRoot(context) : context.cacheRoot, rule = FILE_RULES['git-cache'];
+            const loaded = read(root, join(root, rule.path, gitSessionCacheFile(session ?? '', branch)), rule.maxBytes);
             let status = loaded.status, stamp: number | null = null, cached: unknown;
             if (loaded.value) {
                 stamp = nsMs(loaded.value.checked_ns);
@@ -252,11 +256,11 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
         put(['hostname'], report('local_system', 'local', includeLocal ? 'observed' : 'input_only', includeLocal ? now : null));
     }
     if (scope === 'subagent' && ['elapsed', 'status-elapsed'].some(id => selected.has(id))) {
-        const loaded = read(join(context.runtimeRoot, 'agent-durations', sha256(session ?? '') + '.json'));
+        const loaded = readSession('agent-durations');
         const tasks = Array.isArray(input.tasks) ? input.tasks : [];
         const native = includeLocal && session && prompt && tasks.some(raw => object(raw) && identity(raw.id) &&
             ['completed', 'failed', 'killed', 'interrupted'].includes(raw.status as string) && !Object.hasOwn(raw, '_frozen_duration_ms'))
-            ? read(join(context.runtimeRoot, 'live', sha256(session) + '.json')) : null;
+            ? readSession('live') : null;
         const nativeState = native?.value && session ? validateState(native.value, session) : null;
         const nativeTurns = nativeState ? latestAgentTurnEnds(nativeState, at) : null;
         const allTurns = nativeState && inputTime !== null ? latestAgentTurnEnds(nativeState) : null;

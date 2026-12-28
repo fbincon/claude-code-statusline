@@ -1,22 +1,25 @@
 import { join } from 'node:path';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { deepGet } from '@fbincon/statusline-core/rendering/formatters';
 import { effortIdentity, SESSION_EFFORT_TTL_MS, type SessionEffortObservation, type SessionEffortReader } from '@fbincon/statusline-core/rendering/subagent-effort';
 import { object } from '@fbincon/statusline-core/runtime/values';
-import { atomicWrite, isLinkOrReparse, lock, privateDirectory } from '@fbincon/statusline-platform/files';
+import { atomicWrite, lock, privateDirectory } from '@fbincon/statusline-platform/files';
+import { guardArtifactPath } from '@fbincon/statusline-platform/file-access';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import type { RuntimeContext } from './context.js';
 
 const MAX_SESSIONS = 100;
-const MAX_BYTES = 512 * 1024;
+const EFFORT_RULE = FILE_RULES['session-effort'];
 type CachedObservation = SessionEffortObservation & { namespace: string };
 type Snapshot = CachedObservation[] | null;
 
 function paths(context: RuntimeContext) {
-    const directory = join(context.runtimeRoot, 'session-effort');
-    if (isLinkOrReparse(directory)) throw new Error('Linked session effort directory');
-    return { directory, data: join(directory, 'observations.json'), lock: join(directory, 'observations.lock') };
+    const directory = join(context.runtimeRoot, EFFORT_RULE.path);
+    const data = join(directory, 'observations.json');
+    guardArtifactPath(context.runtimeRoot, data);
+    return { directory, data, lock: join(directory, 'observations.lock') };
 }
 
 function validTime(time: unknown): time is number {
@@ -25,7 +28,7 @@ function validTime(time: unknown): time is number {
 
 function readSnapshot(path: string): Snapshot {
     let bytes: Buffer;
-    try { bytes = readPrivateState(path, MAX_BYTES); }
+    try { bytes = readPrivateState(path, EFFORT_RULE.maxBytes); }
     catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
         throw error;
@@ -78,6 +81,7 @@ export function publishSessionEffort(context: RuntimeContext, input: unknown, ob
     const namespace = sha256(context.configDir);
     try {
         const target = paths(context);
+        guardArtifactPath(context.runtimeRoot, target.lock);
         privateDirectory(target.directory);
         const release = lock(target.lock, true);
         try {
@@ -92,7 +96,10 @@ export function publishSessionEffort(context: RuntimeContext, input: unknown, ob
                 .sort((a, b) => b.observed_at_ms - a.observed_at_ms).slice(0, MAX_SESSIONS);
             // Preserve the ordering watermark even for identical observations.
             // A sharing violation is retried by a later frame, never by sleeping here.
-            atomicWrite(target.data, JSON.stringify({ version: 1, observations }) + '\n', undefined, false);
+            const bytes = Buffer.from(JSON.stringify({ version: 1, observations }) + '\n');
+            if (bytes.length > EFFORT_RULE.maxBytes) return;
+            guardArtifactPath(context.runtimeRoot, target.data);
+            atomicWrite(target.data, bytes, undefined, false);
         } finally { release(); }
     } catch { /* Contention and unavailable private state must never delay or alter the main row. */ }
 }

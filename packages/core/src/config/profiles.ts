@@ -1,12 +1,13 @@
+import { FILE_RULES } from './file-rules.js';
 import { unboundDisplay } from '../extensions/portable.js';
 import type { ConfigTarget, DisplayProfile, ProfileCollection } from '../contracts/ui.js';
 import { validateDisplay, isSchema } from './display.js';
 import { ConfigError, object } from './validation.js';
 
-export const PROFILES_FILENAME = 'claude-statusline-profiles.json';
+export const PROFILES_FILENAME = FILE_RULES.profiles.path;
 export const PROFILE_FORMAT = 'claude-code-statusline-profile';
 export const PROFILE_VERSION = 1;
-export const MAX_PROFILES_BYTES = 32 * 1024 * 1024;
+export const MAX_PROFILES_BYTES = FILE_RULES.profiles.maxBytes;
 export const emptyProfiles = (): ProfileCollection => ({ version: 1, profiles: [], bindings: [] });
 export function profileError(reason: string, value = ''): never {
     throw new ConfigError('profiles.error.' + reason, { value }, 'profile_' + reason);

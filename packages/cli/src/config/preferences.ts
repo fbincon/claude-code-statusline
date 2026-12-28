@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { integer } from '@fbincon/statusline-core/json';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { isSchema } from '@fbincon/statusline-core/config/display';
@@ -8,7 +9,7 @@ import { text, type LocalizedText } from '@fbincon/statusline-core/i18n/messages
 import { artifact, createStorage, decodeUtf8, errorDetail, jsonBytes, type Storage } from './storage.js';
 import { commit } from '../recovery/files.js';
 import { assertClear } from '../recovery/journal.js';
-export const UI_FILENAME = 'statusline-ui.json';
+export const UI_FILENAME = FILE_RULES['ui-language'].path;
 export interface Preferences {
     schema_version: 1;
     ui_language: Language;
@@ -32,10 +33,17 @@ export function readPreferences(directory: string, io: Storage = createStorage()
     catch (detail) {
         return { ...base, warning: text('preferences.read_failed', { path, detail: errorDetail(detail) }) };
     }
-    if (raw === null)
-        return { ...base, warning: null };
+    return decodePreferences(path, raw);
+}
+export function decodePreferences(path: string, raw: Buffer | null): Preferences {
+    const base = { schema_version: 1 as const, ui_language: 'en' as const };
+    if (raw === null) return { ...base, warning: null };
     try {
         const data = decode(raw);
+        if (object(data)) {
+            const version = integer(data.schema_version);
+            if (version > 1n) return { ...base, warning: text('preferences.future_schema', { version }) };
+        }
         if (!valid(data))
             throw new Error('unsupported or invalid preferences');
         return { schema_version: 1, ui_language: resolveLanguage(data.ui_language)!, warning: null };

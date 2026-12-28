@@ -1,3 +1,4 @@
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import * as fs from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -14,7 +15,7 @@ import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import type { RegistryPackage } from '@fbincon/statusline-platform/npm';
 import type { ConfigHashes } from './configuration.js';
 import { processToken, processAlive } from '@fbincon/statusline-platform/processes';
-export const MANAGEMENT_ROOT = 'statusline_runtime/package-management';
+export const MANAGEMENT_ROOT = FILE_RULES['package-state'].path;
 export interface PackageOperation {
     schema_version: 1;
     id: string;
@@ -45,7 +46,7 @@ export interface PackageOperation {
     }[];
 }
 export const prefixKey = (prefix: string) => createHash('sha256').update(prefix).digest('hex');
-export const pendingPath = (prefix: string) => join(prefix, '.claude-statusline-operation.json');
+export const pendingPath = (prefix: string) => join(prefix, FILE_RULES['package-reservation'].path);
 /** During package replacement the target CLI entry may be absent. The stable
  * installation binding still identifies its npm prefix and owned operation. */
 export function integrationHandoffPrefix(directory: string, binding: LaunchSpec): string | null {
@@ -132,7 +133,7 @@ function readPendingOperation(configDir: string, prefix: string, allowCanonicalC
     safeTarget(prefix, marker);
     if (!fs.existsSync(marker))
         throw new PackageError('no_pending');
-    const value = JSON.parse(readPrivateState(marker, 65536).toString('utf8'));
+    const value = JSON.parse(readPrivateState(marker, FILE_RULES['package-reservation'].maxBytes).toString('utf8'));
     if (value.owner !== 'claude-code-statusline' || value.schema_version !== 1 || value.prefix !== prefix)
         throw new PackageError('journal');
     if (value.configDir === configDir)

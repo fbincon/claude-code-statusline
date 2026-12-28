@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { BASE, MAX_IDS, usageInt, type Counters, type UsageEntry } from '@fbincon/statusline-core/runtime/usage';
 import { dictionary, int, object } from '@fbincon/statusline-core/runtime/values';
@@ -6,6 +7,7 @@ import { recordEntries } from '@fbincon/statusline-core/ordered-record';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { safeTarget } from '../integration/paths.js';
 import { readDataJson, dumpDataJson } from './json-data.js';
+import { readRuntimeArtifact } from './artifact.js';
 import type { RuntimeIO } from './io.js';
 
 const FIELDS = ['i', 'o', 'cc', 'cr'] as const;
@@ -18,6 +20,7 @@ type Page = Record<string, Counters>;
 export class UsageIndex {
     static pruneSessions(root: string, boundary: string, sessions: readonly string[], io: RuntimeIO): void {
         const keep = new Set(sessions.map(sha256));
+        safeTarget(boundary, root);
         for (const entry of io.entries(root)) if (entry.directory && !entry.link && digest(entry.name) && !keep.has(entry.name)) {
             safeTarget(boundary, entry.path);
             removeTree(entry.path);
@@ -42,13 +45,14 @@ export class UsageIndex {
     }
     private read(kind: string, hash: string): unknown {
         const path = join(this.directory, `${kind}-${hash}.json`);
-        safeTarget(this.boundary, path);
-        const bytes = (kind === 'b' ? this.staged.get(hash) : undefined) ?? this.io.read(path);
+        const bytes = (kind === 'b' ? this.staged.get(hash) : undefined) ??
+            readRuntimeArtifact(this.boundary, path, FILE_RULES.usage.maxBytes, (target, limit) => this.io.read(target, limit));
         if (!bytes || sha256(bytes) !== hash) throw new Error('Missing or damaged usage index page');
         return readDataJson(bytes.toString('utf8'));
     }
     private write(kind: string, value: unknown): string {
         const bytes = Buffer.from(dumpDataJson(value)), hash = sha256(bytes);
+        if (bytes.length > FILE_RULES.usage.maxBytes) throw new Error('Oversized usage index page');
         if (kind === 'b') {
             if (!this.staged.has(hash)) {
                 this.staged.set(hash, bytes);
@@ -76,7 +80,7 @@ export class UsageIndex {
         const path = join(this.directory, `${kind}-${hash}.json`);
         safeTarget(this.boundary, path);
         this.io.privateDirectory(this.directory);
-        const existing = this.io.read(path);
+        const existing = this.io.read(path, FILE_RULES.usage.maxBytes);
         if (existing === null) this.io.write(path, bytes);
         else if (sha256(existing) !== hash) throw new Error('Damaged usage index page');
     }
@@ -142,8 +146,12 @@ export class UsageIndex {
     /** Run only AFTER the referencing cache commit succeeds. */
     prune(): void {
         const keep = new Set([`m-${this.reference}.json`, ...Object.values(this.pages).map(hash => `b-${hash}.json`)]);
+        safeTarget(this.boundary, this.directory);
         for (const entry of this.io.entries(this.directory)) {
-            if (entry.file && !entry.link && /^[bm]-[a-f0-9]{64}\.json$/u.test(entry.name) && !keep.has(entry.name)) this.io.remove(entry.path);
+            if (entry.file && !entry.link && /^[bm]-[a-f0-9]{64}\.json$/u.test(entry.name) && !keep.has(entry.name)) {
+                safeTarget(this.boundary, entry.path);
+                this.io.remove(entry.path);
+            }
         }
     }
 }

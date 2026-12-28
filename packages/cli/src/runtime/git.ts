@@ -1,19 +1,22 @@
 import { join, resolve } from 'node:path';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { baseRef as validateBaseRef } from '@fbincon/statusline-core/config/validation';
 import { object, int, truth, type Data } from '@fbincon/statusline-core/runtime/values';
 import { validGitResult, validGitBranch, validDiffCounts, parsePorcelain, numstat, GIT_CACHE_VERSION, GIT_CACHE_TTL_NS, GIT_CACHE_MAX_AGE_NS, GIT_CACHE_MAX_FILES } from '@fbincon/statusline-core/runtime/git';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
+import { readJson } from '@fbincon/statusline-core/json-read';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { runCommand, CommandTimeout, monotonicMilliseconds, type CommandRunner } from '@fbincon/statusline-platform/command';
 import type { RuntimeContext } from './context.js';
-import { runtimeIO, readStored, type RuntimeIO } from './io.js';
+import { runtimeIO, type RuntimeIO } from './io.js';
+import { readRuntimeArtifact } from './artifact.js';
 import { readDataJson } from './json-data.js';
-import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
+import { decodeJsonBytes, decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { GitInvocation, GitPolicyError } from '@fbincon/statusline-platform/git';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
 import { safeTarget } from '../integration/paths.js';
-import { gitSessionCacheFile, gitCacheEnvironmentKey } from './git-display-snapshot.js';
+import { gitSessionCacheFile, gitCacheEnvironmentKey, gitCacheRoot } from './git-display-snapshot.js';
 
 const BRANCH_PREFIX = 'refs/heads/';
 const COMMIT_ID = '[a-f0-9]{40}(?:[a-f0-9]{24})?';
@@ -21,6 +24,7 @@ const COMMIT_ROW = new RegExp('^(' + COMMIT_ID + ') commit$');
 const OBJECT_ID = new RegExp('^' + COMMIT_ID + '$');
 const COMMIT_LOOKUP_BYTES = 4096;
 const DISPLAY_PRUNE_INTERVAL_MS = 60_000;
+const CACHE = FILE_RULES['git-cache'];
 
 function withoutLineEnd(raw: Buffer): Buffer {
     if (raw.at(-1) !== 10) return raw;
@@ -78,13 +82,14 @@ function commits(invocation: GitInvocation, refs: readonly string[]): Array<stri
 
 export class GitCollector {
     constructor(public readonly context: RuntimeContext, public readonly io: RuntimeIO = runtimeIO(), public readonly run: CommandRunner = runCommand, public readonly monotonic: () => number = monotonicMilliseconds) { }
-    directory(): string { return join(this.context.cacheRoot, 'git_cache'); }
+    directory(): string { return join(gitCacheRoot(this.context), CACHE.path); }
     path(session: unknown, branchOnly = false): string { return join(this.directory(), gitSessionCacheFile(session, branchOnly)); }
     readCache(session: unknown, cwd: string, branchOnly = false): Data | null {
         if (!truth(session))
             return null;
         try {
-            const bytes = this.io.read(this.path(session, branchOnly));
+            const bytes = readRuntimeArtifact(gitCacheRoot(this.context), this.path(session, branchOnly), CACHE.maxBytes,
+                (path, limit) => this.io.read(path, limit));
             const raw = bytes === null ? null : readDataJson(decodeUtf8(bytes));
             if (!object(raw) || !equalSettings(raw.version, GIT_CACHE_VERSION) || raw.cwd !== resolve(cwd) ||
                 branchOnly && raw.environment !== gitCacheEnvironmentKey())
@@ -104,6 +109,7 @@ export class GitCollector {
         }[] = [];
         let entries;
         try {
+            safeTarget(gitCacheRoot(this.context), this.directory());
             entries = this.io.entries(this.directory());
         }
         catch {
@@ -114,9 +120,10 @@ export class GitCollector {
                 continue;
             try {
                 const stamp = this.io.stat(entry.path, false).mtimeNs, age = now - stamp;
-                if (age >= 0n && age > maxAge)
+                if (age >= 0n && age > maxAge) {
+                    safeTarget(gitCacheRoot(this.context), entry.path);
                     this.io.remove(entry.path);
-                else
+                } else
                     live.push({ path: entry.path, stamp });
             }
             catch { /* Ignore inaccessible cache entries. */ }
@@ -124,6 +131,7 @@ export class GitCollector {
         if (live.length > maxFiles)
             for (const entry of live.sort((a, b) => a.stamp < b.stamp ? -1 : a.stamp > b.stamp ? 1 : a.path < b.path ? -1 : 1).slice(0, live.length - maxFiles)) {
                 try {
+                    safeTarget(gitCacheRoot(this.context), entry.path);
                     this.io.remove(entry.path);
                 }
                 catch { /* Retry on later pruning. */ }
@@ -144,12 +152,13 @@ export class GitCollector {
             }
         };
         try {
-            safeTarget(this.context.cacheRoot, marker);
+            safeTarget(gitCacheRoot(this.context), marker);
             if (!due()) return;
-            safeTarget(this.context.cacheRoot, lockPath);
+            safeTarget(gitCacheRoot(this.context), lockPath);
             this.io.lock(lockPath, () => {
                 if (!due()) return;
                 this.prune();
+                safeTarget(gitCacheRoot(this.context), marker);
                 this.io.write(marker, Buffer.alloc(0));
             });
         } catch { /* A later publisher can retry maintenance. */ }
@@ -159,10 +168,13 @@ export class GitCollector {
             return;
         try {
             const path = this.path(session, branchOnly);
+            safeTarget(gitCacheRoot(this.context), path);
             this.io.privateDirectory(this.directory());
             const record = { version: GIT_CACHE_VERSION, checked_ns: this.context.sample().wall_ns, cwd: resolve(cwd), value,
                 ...(branchOnly ? { environment: gitCacheEnvironmentKey() } : {}) };
-            this.io.write(path, Buffer.from(pythonJson(record, { compact: true, allowNan: true })));
+            const bytes = Buffer.from(pythonJson(record, { compact: true, allowNan: true }));
+            if (bytes.length > CACHE.maxBytes) return;
+            this.io.write(path, bytes);
             this.prune();
         }
         catch { /* Git collection remains useful without a cache. */ }
@@ -217,11 +229,11 @@ export class GitCollector {
             if (base === head) return success({ files: 0n, added: 0n, removed: 0n });
             const identity = Buffer.from('\0' + head + '\0' + base + '\0' + gitCacheEnvironmentKey());
             const key = sha256(Buffer.concat([repositoryPath, identity]));
-            const cacheRoot = resolvedPath(this.context.cacheRoot);
-            const target = join(cacheRoot, 'git_cache', 'diff-' + key + '.json');
+            const cacheRoot = gitCacheRoot(this.context);
+            const target = join(cacheRoot, CACHE.path, 'diff-' + key + '.json');
             try {
-                safeTarget(cacheRoot, target);
-                const cached = readStored(this.io, target, true);
+                const bytes = readRuntimeArtifact(cacheRoot, target, CACHE.maxBytes, (path, limit) => this.io.read(path, limit));
+                const cached = bytes === null ? null : readJson(decodeJsonBytes(bytes));
                 if (validDiffCounts(cached))
                     return success(cached);
             }
@@ -236,7 +248,8 @@ export class GitCollector {
             const value = numstat(diff.stdout);
             try {
                 safeTarget(cacheRoot, target);
-                this.io.write(target, Buffer.from(pythonJson(value)));
+                const bytes = Buffer.from(pythonJson(value));
+                if (bytes.length <= CACHE.maxBytes) this.io.write(target, bytes);
                 if (prune) this.prune();
             }
             catch { /* A read result does not depend on cache publication. */ }

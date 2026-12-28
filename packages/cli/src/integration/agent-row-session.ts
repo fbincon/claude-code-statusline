@@ -1,3 +1,4 @@
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { agentRowCapabilities } from '@fbincon/statusline-core/integration/agent-row-capabilities';
@@ -18,7 +19,7 @@ import { addSession, findSession, readEvidence, saveEvidence, type AgentRowIdent
 import { hasAgentRowOptions, ownedLegacyLaunch, reviewedLegacyLaunch } from './agent-row-ownership.js';
 export type { AgentRowIdentity };
 
-const CONFIG_LIMIT = 32 * 1024 * 1024;
+const CONFIG_LIMIT = FILE_RULES.display.maxBytes;
 const CONFIRMATION_LIFETIME_MS = 120_000;
 // Settings, bindings and plugin resources are normal installation artifacts; only
 // our route and its changing session receipt require private-state permissions.
@@ -78,7 +79,7 @@ function reviewRevision(directory: string, identity: AgentRowIdentity, checked: 
 /** Match install/recover lock order. A concurrent installation gets priority over
  * a host observation; the Mod can retry on its next eligible batch. */
 function underInstallLock<T>(directory: string, action: () => T): T {
-    const path = join(directory, 'statusline_runtime/admin.lock');
+    const path = join(directory, FILE_RULES['admin-lock'].path);
     safeTarget(directory, path);
     const release = lock(path, true);
     try {

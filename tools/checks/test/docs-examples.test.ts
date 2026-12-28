@@ -17,6 +17,7 @@ import { contextFor } from '@fbincon/statusline-cli/sources/context';
 import { commandFor, splitCommand } from '@fbincon/statusline-platform/commands';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { CONFIG_FILENAME, defaultDisplay, defaultItem, ICON_DISPLAY_SCHEMA, SCOPE_LABEL_STYLE_SCHEMA, storageDisplay } from '@fbincon/statusline-core/config/display';
+import { NATIVE_FILENAME } from '@fbincon/statusline-core/config/backend-preferences';
 import { ITEMS } from '@fbincon/statusline-core/config/catalog';
 import { autoIcon } from '@fbincon/statusline-core/icons';
 import { Editor, copyDraft } from '@fbincon/statusline-core/editor/draft';
@@ -614,6 +615,24 @@ for (const suffix of ['', '.zh-CN']) {
         reply = await f.call(task.filter(arg => !['--session-id', 'docs-session'].includes(arg)));
         assert.equal(reply.code, 2); assert.equal(JSON.parse(reply.out).error.code, 'invalid_request'); assert.deepEqual(snapshot(f.root), before);
         assert.equal(f.worker.jobs().length, 0);
+    });
+    test(`documented preference repair previews the exact replacement without writing (${suffix || 'en'})`, async t => {
+        const f = fixture(t), path = join(f.configDir, NATIVE_FILENAME);
+        writeFileSync(path, '{damaged preference', { mode: 0o600 });
+        const [line, ...extra] = lines('cli-repair-preference');
+        assert(line);
+        assert.deepEqual(extra, []);
+        const preview = f.line(line);
+        assert.deepEqual(preview, ['recover', '--repair-preference', 'native-editor', '--dry-run']);
+        const before = snapshot(f.root), reply = await f.call(preview);
+        assert.equal(reply.code, 0, reply.err);
+        assert.equal(reply.err, '');
+        assert(reply.out.includes(path));
+        assert(reply.out.includes(join(f.configDir, 'backups', 'statusline')));
+        assert.match(reply.out, /"native_editor": false/u);
+        assert.match(reply.out, /--expected-revision [a-f0-9]{64} --yes/u);
+        assert(!reply.out.includes('--dry-run'), 'The printed command applies the reviewed repair');
+        assert.deepEqual(snapshot(f.root), before, 'Preview preserves paths, bytes and permissions');
     });
     test(`documented local JSON source can publish subagent observation caches (${suffix || 'en'})`, async t => {
         const f = fixture(t), source = JSON.parse(example(pages.get(`docs/EXTENSIONS${suffix}.md`)!, 'local-source', 'json'));

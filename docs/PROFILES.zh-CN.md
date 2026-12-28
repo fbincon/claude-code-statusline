@@ -55,7 +55,9 @@ claude-statusline config profile delete "导入方案"
 
 CLI `save` 复制已保存的用户默认，不读取编辑器未保存草稿。编辑器的**当前显示另存为**保存当前显示草稿。名称区分大小写，去除首尾空白并进行 NFC 规范化，允许 1–128 个 Unicode 码点，不允许控制字符；ID 与名称独立。
 
-覆盖同名方案或导出文件须指定 `--overwrite`。导入支持 `--name` 和 `--dry-run`；dry-run 只验证并输出候选显示配置。检查及管理命令支持 `--json`。选择其他用户配置目录时，将 `--config-dir PATH` 放在 `config` 后面。
+覆盖同名方案或符合条件的导出文件须指定 `--overwrite`。请选择独立的导出文件。[受保护的导出目标](reference/cli.zh-CN.md#export-destinations)
+
+导入支持 `--name` 和 `--dry-run`。预演只验证并输出候选显示配置。检查及管理命令支持 `--json`。选择其他用户配置目录时，将 `--config-dir PATH` 放在 `config` 后面。
 
 ## 绑定项目根目录
 

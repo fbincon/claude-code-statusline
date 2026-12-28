@@ -35,6 +35,20 @@
 
 清理命令的回归测试在隔离临时目录中验证预览、完整删除、重复执行、符号链接边界，以及源码和历史资料的保留。重建检查前可运行 `npm run clean -- --dry-run` 和 `npm run clean`；命令范围见[开发指南](README.zh-CN.md#清理编译输出)。
 
+<a id="installation-file-checks"></a>
+
+### 安装文件检查
+
+[文件职责规则](contracts.zh-CN.md#file-responsibilities)维护存储清单。新增职责时，同步更新两版契约表格和受影响的读取、写入、监控与恢复检查。[维护测试](../../tools/checks/test/installation-coverage.test.ts)检查 CLI 配置、接入与恢复模块的直接写入操作，以及拒绝和兼容场景的登记。文档内容测试分别核对两版指南与源码。登记后的用例仍须通过行为测试。
+
+构建后，在两类存储上分别运行[导出](../../packages/cli/test/export-target.test.ts)和[观测](../../packages/cli/test/source-observation-storage.test.ts)测试。将 `STATUSLINE_TEST_STORAGE_ROOT` 指向隔离的可写测试目录。将 `STATUSLINE_TEST_STORAGE_CASE` 设为 `sensitive` 或 `insensitive`，要求文件查找分别区分或不区分大小写。两项测试都会核实各自目录的真实行为。省略这两个变量时使用临时目录并报告实际结果。
+
+```bash
+node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/source-observation-storage.test.js
+```
+
+[修复测试](../../packages/cli/test/preference-repair.test.ts)覆盖审阅修订、并发编辑、进程退出与恢复。除状态和原因外，还要比较原始字节、权限及文件是否存在。拒绝检查应纳入锁文件、探针和备份目录。安装套件会使用候选包复测主要拒绝与修复流程。
+
 <a id="candidate-build-and-isolated-installation"></a>
 
 ### 候选包构建与隔离安装

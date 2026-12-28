@@ -1,3 +1,4 @@
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { join } from 'node:path';
 import { withLock } from '@fbincon/statusline-platform/files';
 import { AGENT_ROWS, MANAGED_MODS, type InstallContext } from '../integration/model.js';
@@ -12,7 +13,7 @@ export function administration<T>(context: InstallContext, dryRun: boolean, acti
     assertClear(context.configDir, true);
     if (dryRun)
         return action(context);
-    const lock = join(context.configDir, 'statusline_runtime/admin.lock');
+    const lock = join(context.configDir, FILE_RULES['admin-lock'].path);
     safeTarget(context.configDir, lock);
     return withLock(lock, () => {
         assertClear(context.configDir, true);
@@ -77,7 +78,7 @@ export function recover(context: InstallContext, dryRun = false): RecoveryResult
     }
     if (dryRun)
         return finishRefresh(run());
-    const lock = join(context.configDir, 'statusline_runtime/admin.lock');
+    const lock = join(context.configDir, FILE_RULES['admin-lock'].path);
     safeTarget(context.configDir, lock);
     return finishRefresh(withLock(lock, () => context.io.lock(context.configDir, run)));
 }

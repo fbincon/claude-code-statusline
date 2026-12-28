@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { taskDetails } from '@fbincon/statusline-core/runtime/tasks/details';
 import { storeFromState, type TaskStore } from '@fbincon/statusline-core/runtime/tasks/model';
 import { validateState, fresh, type LiveState } from '@fbincon/statusline-core/runtime/live/state';
@@ -6,10 +6,10 @@ import { object, int, numeric } from '@fbincon/statusline-core/runtime/values';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { isLosslessNumber } from '@fbincon/statusline-core/json';
 import type { TaskEvidence } from '@fbincon/statusline-core/contracts/ui';
-import { sha256 } from '@fbincon/statusline-platform/hash';
 import { diagnosticFiles, type DiagnosticFiles } from '@fbincon/statusline-platform/diagnostic-files';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { readDataJson } from '../runtime/json-data.js';
+import { readRuntimeArtifact, runtimeSessionPath } from '../runtime/artifact.js';
 import { type RuntimeContext, runtimeContext } from '../runtime/context.js';
 import { loadRuntime } from '../config/runtime-preferences.js';
 
@@ -22,9 +22,10 @@ export function detailService(payload: unknown, context: RuntimeContext, files: 
     const session = payload.session_id, now = context.nowMs(), sample = context.sample(), evidence = (source: string): TaskEvidence =>
         ({ source, scope: 'task', status: 'not_observed', observed_at: null, freshness: 'unknown' });
     const taskEvidence = evidence('task_store'), liveEvidence = { ...evidence('live_store'), scope: 'session' };
-    const read = (folder: string, result: TaskEvidence) => {
+    const read = (role: 'turns' | 'live', result: TaskEvidence) => {
         try {
-            const raw = files.read(join(context.runtimeRoot, folder, sha256(session) + '.json'));
+            const root = context.runtimeRoot, path = runtimeSessionPath(root, role, session);
+            const raw = readRuntimeArtifact(root, path, FILE_RULES[role].maxBytes, files === diagnosticFiles ? undefined : target => files.read(target));
             if (raw === null) return null;
             const data = readDataJson(decodeUtf8(raw));
             if (!object(data) || data.session_id !== session) { result.status = 'session_mismatch'; return null; }

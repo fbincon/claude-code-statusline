@@ -397,6 +397,8 @@ Full observation times, scope and job reasons are available in source diagnosis.
 Previews always use fixed samples and never read source files, query GitHub or
 run commands.
 
+Source IDs distinguish uppercase and lowercase letters. `Build` and `build` retain separate observations even on storage that treats those names as equivalent. An older observation can be reused when its source ID, saved revision and context match. Reading an older result leaves its file intact. If its identity cannot be verified, use an authorized refresh to obtain a value.
+
 Portable exports retain source hints, but remove machine binding IDs. Imports
 always require a new explicit local binding, including when a same-named source
 already exists. Source definitions are stored in `claude-statusline-sources.json`

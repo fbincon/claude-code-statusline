@@ -1,29 +1,67 @@
-import { ArgumentError, optionToken } from '../config/arguments.js';
+import { ArgumentError, configDirectoryArgument, optionToken } from '../config/arguments.js';
+import { INSTALLATION_PREFERENCE_KINDS } from '@fbincon/statusline-core/config/backend-preferences';
+import { t } from '@fbincon/statusline-core/i18n/messages';
 import type { InstallOptions } from './model.js';
 export const FLAGS = {
     'experimental-slash-tui': 'external', 'native-editor': 'native', 'live-metrics': 'liveMetrics', 'native-timing': 'nativeTiming',
 } as const;
-export function parseAdministration(command: string, args: readonly string[]): InstallOptions & {
+export const PREFERENCE_ROLES = [...INSTALLATION_PREFERENCE_KINDS, 'ui-language', 'shortcuts'] as const;
+export type PreferenceRole = typeof PREFERENCE_ROLES[number];
+export interface RepairRequest {
+    kind: PreferenceRole;
+    /** Only the explicit --expected-revision REV --yes pair authorizes a write. */
+    expectedRevision?: string;
+}
+interface AdministrationOptions extends InstallOptions {
     directory?: string;
-} {
-    const result: InstallOptions & {
-        directory?: string;
-    } = {}, seen = new Set<string>();
+    repair?: RepairRequest;
+}
+function repairUsage(): never {
+    const key = 'install.preferences.arguments';
+    throw new ArgumentError(t(key), key, {});
+}
+export function parseAdministration(command: string, args: readonly string[]): AdministrationOptions {
+    const result: AdministrationOptions = {}, seen = new Set<string>();
+    let kind: PreferenceRole | undefined, expectedRevision: string | undefined, confirm = false;
+    function once(name: string): void {
+        if (seen.has(name)) throw new ArgumentError('duplicate ' + name, 'cli.not_allowed', { argument: name });
+        seen.add(name);
+    }
     for (let i = 0; i < args.length; i++) {
         const arg = args[i]!;
-        if (arg === '--config-dir' || arg.startsWith('--config-dir=')) {
+        const directory = configDirectoryArgument(args, i);
+        if (directory) {
             if (seen.has('directory'))
                 throw new ArgumentError('duplicate --config-dir');
             seen.add('directory');
-            const value = arg.includes('=') ? arg.slice(13) : args[++i];
-            if (value === undefined || optionToken(value))
-                throw new ArgumentError('--config-dir requires a path');
-            result.directory = value;
+            result.directory = directory.value;
+            i += directory.count - 1;
             continue;
         }
         if (arg === '--dry-run' && ['setup', 'install', 'uninstall', 'recover'].includes(command)) {
+            if (command === 'recover') once(arg);
             result.dryRun = true;
             continue;
+        }
+        if (command === 'recover') {
+            const flag = arg.split('=', 1)[0]!;
+            if (arg === '--yes') {
+                once(arg);
+                confirm = true;
+                continue;
+            }
+            if (flag === '--repair-preference' || flag === '--expected-revision') {
+                once(flag);
+                const value = arg === flag ? args[++i] : arg.slice(flag.length + 1);
+                if (flag === '--repair-preference') {
+                    kind = PREFERENCE_ROLES.find(role => role === value);
+                    if (!kind) repairUsage();
+                } else {
+                    if (!value || !/^[0-9a-f]{64}$/u.test(value)) repairUsage();
+                    expectedRevision = value;
+                }
+                continue;
+            }
         }
         if (arg === '--force' && command === 'install') {
             result.force = true;
@@ -52,6 +90,10 @@ export function parseAdministration(command: string, args: readonly string[]): I
             continue;
         }
         throw new ArgumentError('unrecognized arguments: ' + arg);
+    }
+    if (kind || expectedRevision || confirm) {
+        if (!kind || confirm !== Boolean(expectedRevision) || confirm === Boolean(result.dryRun)) repairUsage();
+        result.repair = { kind, expectedRevision };
     }
     return result;
 }

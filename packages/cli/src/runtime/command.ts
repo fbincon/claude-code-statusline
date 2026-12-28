@@ -1,6 +1,5 @@
-import { resolve } from 'node:path';
 import { MAX_BYTES } from '@fbincon/statusline-core/runtime/live/model';
-import { expandUser, resolvedPath } from '@fbincon/statusline-platform/commands';
+import { resolveConfigDirectory, resolvedPath } from '@fbincon/statusline-platform/commands';
 import { isLinkOrReparse } from '@fbincon/statusline-platform/files';
 import { readLimitedInput } from '@fbincon/statusline-platform/input';
 import { runtimeContext, type RuntimeContext } from './context.js';
@@ -17,8 +16,7 @@ export async function serveRuntime(context: RuntimeContext, stdin: CliEnvironmen
 export async function runtimeCommand(environment: CliEnvironment, stdout: (text: string) => void, stderr: (text: string) => void, explicitDirectory?: string): Promise<number> {
     let directory: string | undefined;
     try {
-        const raw = explicitDirectory ?? environment.configDir ?? process.env.CLAUDE_CONFIG_DIR;
-        let target = resolve(expandUser(raw?.trim() ? raw : '~/.claude'));
+        let target = resolveConfigDirectory(explicitDirectory ?? environment.configDir, process.env.CLAUDE_CONFIG_DIR);
         if (isLinkOrReparse(target)) target = resolvedPath(target);
         directory = target;
         const context = environment.runtime ?? runtimeContext(directory);

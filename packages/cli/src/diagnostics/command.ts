@@ -9,6 +9,7 @@ import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { readLimitedInput } from '@fbincon/statusline-platform/input';
 import { MAX_DIAGNOSTIC_BYTES } from '@fbincon/statusline-platform/diagnostic-files';
 import { localizedError } from '../errors.js';
+import { configDirectoryArgument } from '../config/arguments.js';
 import type { ConfigurationService } from '../config/service.js';
 import type { RuntimeContext } from '../runtime/context.js';
 import { diagnosisAdapter, diagnosticSnapshot } from './service.js';
@@ -19,7 +20,15 @@ function argumentsFor(args: readonly string[]) {
         const raw = args[i]!, eq = raw.indexOf('='), key = eq < 0 ? raw : raw.slice(0, eq);
         if (Object.hasOwn(values, key) || !['--input', '--scope', '--width', '--observed-at', '--config-dir', '--json', '--input-only'].includes(key))
             throw new ConfigError('diagnose.error.argument', { value: raw }, 'invalid_request');
-        if (key === '--json' || key === '--input-only') {
+        if (key === '--config-dir') {
+            try {
+                const option = configDirectoryArgument(args, i)!;
+                values[key] = option.value;
+                i += option.count - 1;
+            } catch {
+                throw new ConfigError('diagnose.error.argument', { value: raw }, 'invalid_request');
+            }
+        } else if (key === '--json' || key === '--input-only') {
             if (eq >= 0) throw new ConfigError('diagnose.error.argument', { value: raw }, 'invalid_request');
             values[key] = true;
         } else {
@@ -30,6 +39,14 @@ function argumentsFor(args: readonly string[]) {
     }
     if (typeof values['--input'] !== 'string') throw new ConfigError('diagnose.error.required', {}, 'invalid_request');
     return values;
+}
+export function reportDiagnosticFailure(error: unknown, language: Language,
+    output: (text: string) => void, errors: (text: string) => void, json: boolean): number {
+    const localization = error instanceof ConfigError ? localizedError(error) : { key: 'diagnose.error.read', params: {}, fallback: t('diagnose.error.read', 'en') };
+    const message = t(localization.key, language, localization.params);
+    if (json) output(JSON.stringify({ error: { code: error instanceof ConfigError ? error.code : 'io_error', message, localization } }) + '\n');
+    else errors(t('cli.error', language, { detail: message }) + '\n');
+    return 2;
 }
 export function diagnosticText(result: DiagnoseResult, language: Language): string {
     const tr = (key: string, params: Record<string, unknown> = {}) => t('diagnose.' + key, language, params);
@@ -73,10 +90,6 @@ export async function diagnosticCommand(args: readonly string[], service: Config
         output(json ? pythonJson(result, { ensureAscii: false, indent: 2 }) + '\n' : diagnosticText(result, language));
         return 0;
     } catch (error) {
-        const localization = error instanceof ConfigError ? localizedError(error) : { key: 'diagnose.error.read', params: {}, fallback: t('diagnose.error.read', 'en') };
-        const message = t(localization.key, language, localization.params);
-        if (json) output(JSON.stringify({ error: { code: error instanceof ConfigError ? error.code : 'io_error', message, localization } }) + '\n');
-        else errors(t('cli.error', language, { detail: message }) + '\n');
-        return 2;
+        return reportDiagnosticFailure(error, language, output, errors, json);
     }
 }

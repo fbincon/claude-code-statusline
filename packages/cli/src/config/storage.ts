@@ -4,6 +4,8 @@ import { atomicWrite, durableUnlink, withLock, privateDirectory, syncDirectory }
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { errorDescription } from '@fbincon/statusline-platform/errors';
 import { readBoundedRegularFile } from '@fbincon/statusline-platform/regular-file';
+import { readOwnedFile } from '@fbincon/statusline-platform/file-access';
+import { CONFIGURATION_LIMIT, FILE_RULES, PRIVATE_DIRECTORY_MODE, PRIVATE_FILE_MODE, transactionFile } from '@fbincon/statusline-core/config/file-rules';
 import { safeTarget } from '../integration/paths.js';
 export { decodeUtf8 };
 import { readJson } from '@fbincon/statusline-core/json-read';
@@ -11,8 +13,6 @@ import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { ConfigError, fail, object } from '@fbincon/statusline-core/config/validation';
 import { CONFIG_FILENAME, defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import type { DisplayDraft } from '@fbincon/statusline-core/contracts/ui';
-import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
-import { EDITOR_SHORTCUTS_MAX_BYTES } from './shortcut-document.js';
 export interface Artifact {
     name: string;
     path: string;
@@ -20,7 +20,7 @@ export interface Artifact {
 }
 export interface Storage {
     read(path: string): Buffer | null;
-    write(path: string, raw: Buffer): void;
+    write(path: string, raw: Buffer, beforeReplace?: () => void): void;
     remove(path: string): void;
     lock<T>(directory: string, action: () => T): T;
     backup(directory: string, action: string, artifacts: Artifact[]): string;
@@ -28,7 +28,7 @@ export interface Storage {
 export function jsonBytes(value: unknown): Buffer { return Buffer.from(pythonJson(value, { ensureAscii: false, indent: 2 }) + '\n'); }
 export const errorDetail = errorDescription;
 export { privateDirectory } from '@fbincon/statusline-platform/files';
-export const configurationLockPath = (directory: string): string => join(directory, 'statusline_runtime', 'install.lock');
+export const configurationLockPath = (directory: string): string => join(directory, FILE_RULES['config-lock'].path);
 export function timestamp(now: Date): string {
     const pad = (n: number, size = 2) => String(n).padStart(size, '0');
     const zone = -now.getTimezoneOffset();
@@ -36,20 +36,24 @@ export function timestamp(now: Date): string {
 }
 export function createStorage(now: () => Date = () => new Date()): Storage {
     return {
-        read(path) { if (basename(path) === EDITOR_SHORTCUTS_FILENAME) return readBoundedRegularFile(path, EDITOR_SHORTCUTS_MAX_BYTES); try {
-            return fs.readFileSync(path);
-        }
-        catch (e) {
-            if ((e as NodeJS.ErrnoException).code === 'ENOENT')
-                return null;
-            throw e;
-        } },
-        write(path, raw) { atomicWrite(path, raw); },
+        read(path) {
+            const name = basename(path);
+            const rule = transactionFile(name) ?? transactionFile(basename(dirname(path)) + '/' + name);
+            return rule?.owner === 'product'
+                ? readOwnedFile(path, rule.maxBytes)
+                : readBoundedRegularFile(path, rule?.maxBytes ?? CONFIGURATION_LIMIT);
+        },
+        write(path, raw, beforeReplace) { atomicWrite(path, raw, undefined, true, beforeReplace); },
         remove: durableUnlink,
-        lock(directory, action) { const path = configurationLockPath(directory); privateDirectory(dirname(path)); return withLock(path, action); },
+        lock(directory, action) {
+            const path = configurationLockPath(directory);
+            safeTarget(directory, path);
+            privateDirectory(dirname(path));
+            return withLock(path, action);
+        },
         backup(directory, action, artifacts) {
             try {
-                const root = join(directory, 'backups/statusline');
+                const root = join(directory, FILE_RULES.backups.path);
                 safeTarget(directory, root);
                 privateDirectory(root);
                 const stamp = timestamp(now()).slice(0, 19).replaceAll('-', '').replaceAll(':', '').replace('T', '-');
@@ -58,7 +62,7 @@ export function createStorage(now: () => Date = () => new Date()): Storage {
                 for (;;) {
                     try {
                         safeTarget(directory, path);
-                        fs.mkdirSync(path, { mode: 0o700 });
+                        fs.mkdirSync(path, { mode: PRIVATE_DIRECTORY_MODE });
                         break;
                     }
                     catch (e) {
@@ -69,7 +73,7 @@ export function createStorage(now: () => Date = () => new Date()): Storage {
                 }
                 function snapshot(target: string, bytes: Buffer): void {
                     safeTarget(directory, target);
-                    const fd = fs.openSync(target, 'wx', 0o600);
+                    const fd = fs.openSync(target, 'wx', PRIVATE_FILE_MODE);
                     try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
                     for (let parent = dirname(target); parent.startsWith(directory) && parent !== dirname(directory); parent = dirname(parent)) syncDirectory(join(parent, 'snapshot'));
                 }
@@ -128,7 +132,7 @@ export function readSettings(directory: string, io: Storage): [
     Record<string, unknown>,
     Buffer | null
 ] {
-    const settings_path = join(directory, 'settings.json');
+    const settings_path = join(directory, FILE_RULES.settings.path);
     let raw: Buffer | null;
     try {
         raw = io.read(settings_path);

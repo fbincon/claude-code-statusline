@@ -1,4 +1,5 @@
 import { opendirSync } from 'node:fs';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { basename, join } from 'node:path';
 import { ownedCommand, splitCommand, normalizedPath } from '@fbincon/statusline-platform/commands';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
@@ -9,7 +10,7 @@ import { decodeUtf8, type Storage } from '../config/storage.js';
 import { readRegular } from '../recovery/journal.js';
 import { safeTarget } from './transaction.js';
 import { MANAGED_MODS, OWNER } from './model.js';
-export const BINDING_FILE = 'statusline_runtime/installation.json';
+export const BINDING_FILE = FILE_RULES.binding.path;
 export function skillOwned(raw: Buffer | null): boolean {
     try {
         const value = readJson(decodeUtf8(raw!));
@@ -35,7 +36,7 @@ export function previousBinding(directory: string, io: Storage): LaunchSpec | nu
 
 /** A normal uninstall archives the installed binding even if display settings were implicit. */
 export function hasOwnedUninstallBackup(directory: string): boolean {
-    const root = join(directory, 'backups', 'statusline');
+    const root = join(directory, FILE_RULES.backups.path);
     const binding = normalizedPath(join(directory, BINDING_FILE));
     try {
         safeTarget(directory, root);

@@ -1,6 +1,6 @@
 import type { EngineInterface, PluginOptions, Register, Timer } from 'claude-code';
 import { startBatch } from '../lib/batch';
-import { binding, type LaunchSpec } from '../lib/launch';
+import { binding, nonBlankPath, type LaunchSpec } from '../lib/launch';
 import { columnsOf, replyOf, Roster, usable, type Reply, type RowProps } from '../lib/rows';
 
 const REFRESH_MS = 5000;
@@ -133,7 +133,7 @@ async function load($: EngineInterface, options: PluginOptions, session: Session
           typeof options.backendVersion !== 'string' || !options.backendVersion) return;
       const [host, configured, cwd] = await Promise.all([$.session.version(), $.env.get('CLAUDE_CONFIG_DIR'), $.session.cwd()]);
       const connection: Connection = {
-        launch: binding(options), directory: configured || (typeof options.configDir === 'string' ? options.configDir : ''),
+        launch: binding(options), directory: nonBlankPath(configured) ?? nonBlankPath(options.configDir) ?? '',
         host_version: host.version, backend_version: options.backendVersion, installation_id: options.installationId,
       };
       if (!session.active) return;

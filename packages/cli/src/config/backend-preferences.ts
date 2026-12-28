@@ -1,50 +1,12 @@
 import { VERSION } from '@fbincon/statusline-core/release';
-import { join } from 'node:path';
-import { FEATURE_FILENAME, NATIVE_FILENAME, enabledByDefault, parseFeature, parseNative } from '@fbincon/statusline-core/config/backend-preferences';
+import { enabledByDefault } from '@fbincon/statusline-core/config/backend-preferences';
 export { loadRuntime } from './runtime-preferences.js';
-import { ConfigError } from '@fbincon/statusline-core/config/validation';
-import { createStorage, decodeUtf8, jsonBytes, errorDetail, type Storage } from './storage.js';
-function optional(path: string, io: Storage): Buffer | null {
-    try { return io.read(path); }
-    catch (exc) { throw new ConfigError('errors.storage.cannot_read_2', { path, exc: errorDetail(exc) }); }
+import type { Storage } from './storage.js';
+import { readInstallationPreferenceValue } from './installation-preferences.js';
+
+export function loadNative(directory: string, explicit?: boolean, version = VERSION, io?: Pick<Storage, 'read'>): boolean {
+    return explicit ?? readInstallationPreferenceValue(directory, 'native-editor', io) ?? enabledByDefault(version);
 }
-export function loadNative(directory: string, explicit?: boolean, version = VERSION, io: Storage = createStorage()): boolean {
-    if (explicit !== undefined)
-        return explicit;
-    const raw = optional(join(directory, NATIVE_FILENAME), io);
-    try { return raw === null ? enabledByDefault(version) : parseNative(decodeUtf8(raw)); }
-    catch (exc) {
-        if (exc instanceof ConfigError) throw exc;
-        throw new ConfigError('errors.native.invalid', { FILENAME: NATIVE_FILENAME, exc: errorDetail(exc) });
-    }
-}
-export function loadFeature(directory: string, version = VERSION, io: Storage = createStorage()): boolean {
-    const path = join(directory, FEATURE_FILENAME);
-    let raw: Buffer | null;
-    try {
-        raw = io.read(path);
-    }
-    catch (exc) {
-        throw new ConfigError('errors.features.cannot_read', { path, exc: errorDetail(exc) });
-    }
-    if (raw === null)
-        return enabledByDefault(version);
-    let source: string;
-    try {
-        source = decodeUtf8(raw);
-    }
-    catch (exc) {
-        throw new ConfigError('errors.features.invalid_json_in', { label: path, exc: errorDetail(exc) });
-    }
-    return parseFeature(source, path);
-}
-export function writeFeature(directory: string, enabled: boolean, io: Storage = createStorage()): string {
-    const path = join(directory, FEATURE_FILENAME);
-    try {
-        io.write(path, jsonBytes({ schema_version: 1, experimental_slash_tui: enabled }));
-    }
-    catch (exc) {
-        throw new ConfigError('errors.features.cannot_write', { path, exc: errorDetail(exc) });
-    }
-    return path;
+export function loadFeature(directory: string, version = VERSION, io?: Pick<Storage, 'read'>): boolean {
+    return readInstallationPreferenceValue(directory, 'external-editor', io) ?? enabledByDefault(version);
 }

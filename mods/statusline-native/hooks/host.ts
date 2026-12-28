@@ -2,7 +2,7 @@ import type { EngineInterface, PluginOptions } from 'claude-code';
 import { BackendError, parseResponse, processFailure, requestText } from '../lib/backend.ts';
 import type { Operation, PackageControl, ResultFor } from '../lib/generated-contracts.ts';
 import { text as localizedText, t, type Language } from '../lib/i18n/index.ts';
-import { binding } from '../lib/launch.ts';
+import { binding, nonBlankPath } from '../lib/launch.ts';
 
 export function noArgumentCommandText(raw: unknown, usageKey: string, language: Language): string | undefined {
   const args = raw ?? '';
@@ -28,8 +28,7 @@ export async function requestBackend<O extends Operation>(
 ): Promise<ResultFor<O>> {
   try {
     const launch = control ?? binding(options, await host.executableOverride() || undefined);
-    const directory = control?.config_dir ?? ((await host.configDirectory()) ||
-      (typeof options.configDir === 'string' ? options.configDir : undefined));
+    const directory = control?.config_dir ?? nonBlankPath(await host.configDirectory()) ?? nonBlankPath(options.configDir);
     const argv = directory
       ? [launch.executable, ...launch.args, 'ui', '--config-dir', directory]
       : [launch.executable, ...launch.args, 'ui'];
