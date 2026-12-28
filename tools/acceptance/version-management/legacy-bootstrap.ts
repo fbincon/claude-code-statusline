@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { NATIVE, RUNTIME } from '@fbincon/statusline-cli/integration/model';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { productIdentity } from '@fbincon/statusline-platform/npm';
 import { VERSION_OPERATION_MS } from '../budgets.js';
 import { HISTORICAL_RELEASES, type HistoricalRelease } from '../historical-releases.js';
@@ -43,6 +44,28 @@ export function verifyLegacyCalls(directory: string, calls: unknown[]) {
         { args: ['plugin', 'validate', '--strict', join(directory, name)], code: 0 },
         { args: ['plugin', 'validate', '--strict', join(directory, name, 'plugins', name)], code: 1 },
     ]));
+}
+
+/** The historical installer reports changed files but has no per-plugin
+ * stages. The actual host inventory and bindings are checked separately. */
+export function verifyLegacyIntegrationReceipt(value: ReturnType<typeof read>, reviewed?: string[]): string[] {
+    assert.equal(value.valid, true);
+    const paths = (files: unknown): files is string[] =>
+        Array.isArray(files) && files.every(path => typeof path === 'string' && path.length > 0);
+    if (!reviewed) {
+        assert.deepEqual(Object.keys(value).sort(), ['plan', 'valid']);
+        assert.match(value.plan.revision, /^[0-9a-f]{64}$/u);
+        const changes = value.plan.changes;
+        assert.equal(changes.host_verified, false);
+        assert(paths(changes.files) && paths(changes.backups));
+        assert.deepEqual(changes.plugins, []);
+        return changes.files;
+    }
+    assert.deepEqual(Object.keys(value).sort(), ['progress', 'valid']);
+    assert.deepEqual(value.progress.files, reviewed);
+    assert(paths(value.progress.backups));
+    assert.deepEqual(value.progress.plugins, []);
+    return reviewed;
 }
 
 export async function recoverLegacyBootstrap(input: Input) {
@@ -110,18 +133,20 @@ export async function recoverLegacyBootstrap(input: Input) {
     const { packageConfigurationBytes, configurationHashes } = await import(pathToFileURL(join(management, 'configuration.js')).href);
     const snapshot = () => configurationHashes(packageConfigurationBytes(configDir));
     const hashes = snapshot();
-    const apply = async (label: string, dryRun: boolean) => {
+    const marker = join(configDir, FILE_RULES.layout.path);
+    const apply = async (label: string, reviewed?: string[]) => {
+        assert(!existsSync(marker), 'A historical installation must retain its original unmarked layout');
         const request = join(temporary, label + '-request.json'), reply = join(temporary, label + '-receipt.json');
         writeFileSync(request, JSON.stringify({ root, version, entry, configDir, host: host.version.split('.').map(Number),
-            hashes, dryRun }), { flag: 'wx', mode: 0o600 });
+            hashes, dryRun: !reviewed, layout: 'legacy', layoutDigest: null }), { flag: 'wx', mode: 0o600 });
         assert(!existsSync(reply));
         const outcome = await call(label, node, [join(management, 'integration-runner.js'), request, reply]);
-        assert.deepEqual(read(reply), { valid: true });
-        return outcome;
+        assert(!existsSync(marker));
+        return { code: outcome.code, files: verifyLegacyIntegrationReceipt(read(reply), reviewed) };
     };
-    const preview = await apply('preview', true);
+    const preview = await apply('preview');
     assert.deepEqual(snapshot(), hashes);
-    const refreshed = await apply('refresh', false);
+    const refreshed = await apply('refresh', preview.files);
     const { enabledPlugins, extraKnownMarketplaces, pluginConfigs, ...retained } = read(join(configDir, 'settings.json'));
     assert.deepEqual(retained, before);
     const plugins = [NATIVE.plugin, RUNTIME.plugin].sort();

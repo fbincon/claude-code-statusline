@@ -5,7 +5,7 @@ import { object } from '@fbincon/statusline-core/config/validation';
 import { exactVersion, type PackageIdentity } from '@fbincon/statusline-core/management/package';
 import type { PackageInstallationEvidence, PackageSharedBinding } from '@fbincon/statusline-core/contracts/ui';
 import { normalizedPath, ownedCommand, resolvedPath, splitCommand } from '@fbincon/statusline-platform/commands';
-import { inspectOwnedDirectory } from '@fbincon/statusline-platform/file-access';
+import { checkDirectoryCreation, inspectOwnedDirectory } from '@fbincon/statusline-platform/file-access';
 import { atomicWrite, privateDirectory, withLock } from '@fbincon/statusline-platform/files';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
@@ -27,6 +27,46 @@ function indexDirectory(prefix: string): string {
     if (info && info.mode !== null && (info.mode & 0o077))
         throw new Error('Shared binding records require a private directory');
     return directory;
+}
+
+function registration(prefix: string, configDir: string) {
+    const directory = resolvedPath(configDir), index = indexDirectory(prefix);
+    const path = join(index, configKey(directory));
+    safeTarget(prefix, path);
+    return { index, path, value: JSON.stringify({ schema_version: 1, config_dir: directory }) + '\n' };
+}
+
+function registered({ path, value }: ReturnType<typeof registration>): boolean {
+    if (!fs.lstatSync(path, { throwIfNoEntry: false })) return false;
+    if (readPrivateState(path, role.maxBytes).toString('utf8') !== value)
+        throw new Error('Unverified shared binding record');
+    return true;
+}
+
+export function hasSharedBindingRegistration(prefix: string, configDir: string): boolean {
+    return registered(registration(prefix, configDir));
+}
+
+/** A read-only system installation need not be able to enroll a new root.
+ * Registration itself validates the path again under the package lock. */
+export function plannedSharedBinding(prefix: string, configDir: string): string | undefined {
+    try {
+        const record = registration(prefix, configDir);
+        if (registered(record)) return;
+        checkDirectoryCreation(prefix, record.index);
+        return record.path;
+    } catch { return; }
+}
+
+/** Record the selected root before publishing its binding or changing its
+ * layout. The caller holds the exclusive prefix lock and has verified the
+ * package. An interrupted write still leaves a discoverable scope to inspect. */
+export function registerSharedBindingUnderPrefixLock(prefix: string, configDir: string): void {
+    const record = registration(prefix, configDir);
+    if (registered(record)) return;
+    privateDirectory(record.index);
+    safeTarget(prefix, record.path);
+    atomicWrite(record.path, record.value);
 }
 
 function liveBinding(directory: string): PackageSharedBinding | null {
@@ -85,23 +125,14 @@ export function noteSharedBinding(configDir: string, launch: LaunchSpec): boolea
         if (!identity || !bindingMatches(launch, identity)) return false;
         const directory = resolvedPath(configDir), live = liveBinding(directory);
         if (!live || !bindingMatches({ executable: live.node, args: [live.entry] }, identity)) return false;
-        const index = indexDirectory(prefix), path = join(index, configKey(directory));
-        safeTarget(prefix, path);
-        const value = JSON.stringify({ schema_version: 1, config_dir: directory }) + '\n';
-        if (fs.existsSync(path)) {
-            // Never rewrite an occupied record whose identity is unknown.
-            return readPrivateState(path, role.maxBytes).toString('utf8') === value;
-        }
+        if (hasSharedBindingRegistration(prefix, directory)) return true;
         const lock = join(prefix, FILE_RULES['prefix-lock'].path);
         safeTarget(prefix, lock);
         return withLock(lock, () => {
-            if (fs.existsSync(path)) return readPrivateState(path, role.maxBytes).toString('utf8') === value;
             const verified = productIdentity(globalPackageRoot(prefix), prefix);
             const current = liveBinding(directory);
             if (!verified || !current || !bindingMatches({ executable: current.node, args: [current.entry] }, verified)) return false;
-            privateDirectory(index);
-            safeTarget(prefix, path);
-            atomicWrite(path, value);
+            registerSharedBindingUnderPrefixLock(prefix, directory);
             return true;
         }, true);
     } catch {

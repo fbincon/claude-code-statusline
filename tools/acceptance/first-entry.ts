@@ -81,7 +81,8 @@ export async function firstEntryChild(input: Input): Promise<{
     version: string;
     configDir: string;
 }> {
-    const trace=(stage:string,detail:unknown=null)=>fs.appendFileSync(join(input.temporary,'first-entry-trace.jsonl'),JSON.stringify({stage,detail,node:process.version,native:Object.keys(createRequire(import.meta.url).cache).filter(path=>path.endsWith('.node'))})+'\n',{mode:0o600});
+    const started = performance.now();
+    const trace=(stage:string,detail:unknown=null)=>fs.appendFileSync(join(input.temporary,'first-entry-trace.jsonl'),JSON.stringify({stage,detail,elapsed_ms:performance.now()-started,node:process.version,native:Object.keys(createRequire(import.meta.url).cache).filter(path=>path.endsWith('.node'))})+'\n',{mode:0o600});
     const cacheRoot = join(input.temporary, 'first-entry-cache'), origin = join(cacheRoot, '_npx', 'fixture', 'node_modules/@fbincon/claude-code-statusline');
     trace('copy-start');
     copyPackage(input.root, origin);
@@ -119,11 +120,15 @@ export async function firstEntryChild(input: Input): Promise<{
                 handoff++;
                 entry = identity.entry;
                 assert(!entry.includes('_npx'));
+                trace('handoff-install-start');
                 const result = spawnSync(input.node, [entry, 'install', '--config-dir', configDir, '--no-native-editor', '--no-experimental-slash-tui', '--no-native-timing', '--no-live-metrics'], { env, encoding: 'utf8', timeout: 30000 });
+                trace('handoff-install-complete', { status: result.status, error: (result.error as NodeJS.ErrnoException | undefined)?.code });
                 assert.equal(result.status, 0, result.stdout + result.stderr);
                 const binding = JSON.parse(fs.readFileSync(rolePath(configDir, 'binding'), 'utf8'));
                 assert.equal(binding.launch.args[0], entry);
+                trace('handoff-render-start');
                 const rendered = spawnSync(input.node, [entry, 'render'], { env: { ...env, CLAUDE_CONFIG_DIR: configDir }, input: JSON.stringify({ model: { display_name: 'Durable entry' } }), encoding: 'utf8', timeout: 10000 });
+                trace('handoff-render-complete', { status: rendered.status, error: (rendered.error as NodeJS.ErrnoException | undefined)?.code });
                 assert.equal(rendered.status, 0);
                 assert(rendered.stdout.includes('Durable entry'));
                 trace('handoff-complete');

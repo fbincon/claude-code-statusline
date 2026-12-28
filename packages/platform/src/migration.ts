@@ -22,10 +22,11 @@ export interface MigrationTarget {
 }
 export interface StagingFile {
     name: string;
-    identity: string;
+    identity: string | null;
 }
 export interface Publication {
     check: () => void;
+    reserve: (stage: StagingFile) => void;
     created: (stage: StagingFile) => void;
     staged: () => void;
 }
@@ -103,6 +104,10 @@ export function publishMigrationFile(target: MigrationTarget, before: MigrationF
             recheck();
         }, {
             mode: after.mode,
+            reserve(file) {
+                if (inspectOwnedFile(file, 0)) throw new FileChangedError('Migration staging path already occupied');
+                publication.reserve({ name: basename(file), identity: null });
+            },
             created(file) {
                 temporary = file;
                 identity = inspectOwnedFile(file, 0)!.identity;

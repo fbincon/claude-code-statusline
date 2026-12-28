@@ -15,6 +15,7 @@ import { projectPaths } from '@fbincon/statusline-platform/project-paths';
 import type { ConfigurationService } from '../config/service.js';
 import { jsonBytes, artifact } from '../config/storage.js';
 import { assertLayoutWritable, layoutPath, rolePath } from '../config/layout.js';
+import { runtimeCallbacksBlocked } from '../config/plugin-callbacks.js';
 import { safeTarget } from '../integration/paths.js';
 import { commit } from '../recovery/files.js';
 import { sourceCheckout, SourceCheckouts, authRevision, type CheckoutError } from './context.js';
@@ -228,7 +229,8 @@ export class SourceService {
     }
     private interestedInResult(job: SourceJob): boolean {
         const now = settlementTime(job,this.now());
-        return manualJobActive(job,now) || automaticJobActive(this.configuration.context.configDir,job,now);
+        const directory = this.configuration.context.configDir;
+        return manualJobActive(job, now) || !runtimeCallbacksBlocked(directory) && automaticJobActive(directory, job, now);
     }
     private superseded(job: SourceJob): boolean {
         // The public expiry view can permit another job while this worker waits for its final lock.
@@ -264,6 +266,7 @@ export class SourceService {
         const directory = this.configuration.context.configDir;
         const job = this.configuration.io.lock(directory, () => {
             assertLayoutWritable(directory, SOURCE_FILENAME);
+            if (trigger === 'automatic' && runtimeCallbacksBlocked(directory)) sourceError('disabled');
             const source = this.source(id);
             if (!source.enabled)
                 sourceError('disabled');
@@ -354,10 +357,11 @@ export class SourceService {
         const checks=(observed?.checks??[]).filter(c=>c&&typeof c.name==='string'&&typeof c.state==='string'&&typeof c.bucket==='string').map(c=>({...c,name:executionSummary(c.name),state:executionSummary(c.state),bucket:executionSummary(c.bucket),url:c.url&&/^https?:/u.test(c.url)?safeLink(c.url):null}));
         return {...diagnosis,jobs:diagnosis.jobs.filter(j=>j.source_revision===source.revision).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)).slice(0,16),last_success:eligible?good?.observed_at??null:null,checks:checks.slice(offset,offset+16),checks_observed_at:observed?.observed_at??null,checks_context:observed?.context??null,offset,total:checks.length};
     }
-    withAutomaticJobs<T>(update: (jobs: SourceJobDirectory) => T, deadline?: number): T {
+    withAutomaticJobs<T>(update: (jobs: SourceJobDirectory) => T, deadline?: number, whileRuntimeBlocked?: () => T): T {
         const directory = this.configuration.context.configDir;
         return this.configuration.io.lock(directory, () => {
             assertLayoutWritable(directory, SOURCE_FILENAME);
+            if (whileRuntimeBlocked && runtimeCallbacksBlocked(directory)) return whileRuntimeBlocked();
             const jobs = this.jobDirectory(deadline);
             const result = update(jobs);
             // Only the leases have changed under this lock. Review the

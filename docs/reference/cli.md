@@ -163,6 +163,8 @@ The installer records an explicit Claude plugin disablement separately from prod
 
 Use `install --enable-host-plugin native`, `install --enable-host-plugin runtime` or `install --enable-host-plugin agent-rows` to clear the corresponding saved disablement. Repeat the option for different plugins when needed. The product preference and host support still determine whether the installer requests each plugin. The Runtime plugin can also be requested by an approved data source's automatic refresh policy. An explicit enable in Claude takes effect for an already registered plugin.
 
+Claude Code registers a replacement plugin and restores its disabled status in separate operations. If the process stops between them, run `claude-statusline recover --dry-run` and then `claude-statusline recover` for the same configuration directory before retrying installation. During recovery the current backend blocks the affected Runtime observations and automatic source refresh, Native session evidence, or Agent Rows output. Older packages retain their original callback behavior.
+
 ### First-use setup and complete schemes
 
 `setup` connects checks, candidate preview and explicit display and integration saves. `--dry-run` is read-only and works without a TTY. Normal non-TTY use exits 2. For a first-time integration, the wizard starts with `featured` icons and lets you try other styles before saving. [Setup](../SETUP.md)

@@ -179,7 +179,33 @@ export class MigrationConflicts extends ConfigError {
     }
 }
 
+/** A later external move must check the whole retired set. An old writer
+ * may have added a session which never existed on the current volume. */
+export function verifyRetiredRuntime(roots: Roots, previous: LayoutRecord | null): void {
+    const move = previous?.runtime;
+    if (!roots.external?.target || !move) return;
+    const conflicts: string[] = [];
+    for (const retired of [...move.prior, move]) {
+        const root = retired.source;
+        separateRuntime(roots.directory, root, roots.external.target);
+        if (directoryIdentity(root) !== retired.sourceIdentity)
+            throw new ConfigError('migration.ownership', { path: root }, 'configuration_conflict');
+        const remaining = new Map([...readBaseline(roots.directory, retired.baseline)]
+            .filter(([name]) => name.startsWith('external/')));
+        const check = (item: Item) => {
+            const name = key(item), path = join(root, relativeName(item));
+            const file = migrationFile({ root, path, maximum: fileRule(item.role).maxBytes });
+            if (stamp(file) !== remaining.get(name)) conflicts.push(path);
+            remaining.delete(name);
+        };
+        for (const role of RUNTIME_ROLES) tree(check, root, role, 'legacy', true);
+        for (const name of remaining.keys()) conflicts.push(join(root, name.slice('external/'.length)));
+    }
+    if (conflicts.length) throw new MigrationConflicts(conflicts);
+}
+
 export function inventory(context: InstallContext, roots: Roots, record: LayoutRecord | null) {
+    verifyRetiredRuntime(roots, record);
     const baseline = readBaseline(roots.directory, record?.baseline ?? null);
     const inactive = { ...roots, to: roots.from === 'legacy' ? 'current' as const : 'legacy' as const };
     const seen = new Set<string>(), conflicts: string[] = [], reconciled: string[] = [];
@@ -187,15 +213,21 @@ export function inventory(context: InstallContext, roots: Roots, record: LayoutR
         const source = migrationFile(target(roots, item, 'source'));
         if (item.external && !roots.external?.target) return { ...item, source, before: source };
         const path = target(inactive, item, 'destination'), before = migrationFile(path);
+        if (item.external) {
+            // A new volume is reviewed empty. The last transfer's digests
+            // describe its retired source, not this new destination.
+            if (before) conflicts.push(path.path);
+            return { ...item, source, before };
+        }
         const name = key(item);
         seen.add(name);
         if (stamp(before) !== baseline.get(name)) {
             if (!matchFile(source, before)) conflicts.push(path.path);
             // An old writer may have copied the selected file back verbatim.
             // Only an explicit review can establish that new inactive baseline.
-            else if (!item.external && roots.from === roots.to) reconciled.push(name);
+            else if (roots.from === roots.to) reconciled.push(name);
         }
-        return { ...item, source, before: !item.external && roots.from === roots.to ? source : before };
+        return { ...item, source, before: roots.from === roots.to ? source : before };
     });
     for (const name of baseline.keys()) {
         if (!name.startsWith('external/') && !seen.has(name))

@@ -5,6 +5,7 @@ import { revision } from '@fbincon/statusline-platform/hash';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { CONFIG_FILENAME, SCHEMA_VERSION, isSchema, storageDisplay } from '@fbincon/statusline-core/config/display';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { ConfigError, fail, object } from '@fbincon/statusline-core/config/validation';
 import { text } from '@fbincon/statusline-core/i18n/messages';
 import { atLeast } from '../config/service.js';
@@ -31,7 +32,7 @@ import { planInstallationPreferences, type InstallPreferencePlan } from './insta
 import { readPluginPreferences, mergePluginChoices, settingsPluginChoice } from './plugin-preferences.js';
 import { assertInstallReview, buildInstallReview } from './install-review.js';
 import { agentRowPluginRequest } from './plugin-review.js';
-import { noteSharedBinding } from '../management/shared-bindings.js';
+import { reviewPackageBinding, withPackageBinding } from '../management/prefix-integration.js';
 export const FIRST_INSTALL_ICONS = 'featured' as const;
 export function installContext(configDir: string, launch: LaunchSpec, version: readonly number[] | null, io: Storage = createStorage(), host: (spec: ModSpec) => Host = () => new PluginHost(configDir)): InstallContext {
     return { configDir, launch, version, io, host };
@@ -403,6 +404,7 @@ export function reviewSetupIntegration(context: InstallContext, display: Display
 }
 
 export function install(context: InstallContext, options: InstallOptions = {}): ChangeResult {
+    const binding = options.dryRun ? null : reviewPackageBinding(context.launch);
     return withInstallationLayout(context.configDir, () => {
         if (options.subagentRenderer === undefined && refreshIntents(context.configDir).includes(AGENT_ROWS.name))
             options = { ...options, finishDisabledRefresh: true };
@@ -411,12 +413,20 @@ export function install(context: InstallContext, options: InstallOptions = {}): 
         if (options.dryRun) return preview(context, review, prepared);
         if (review.packageReviewRequired && !options.expectedRevision)
             throw new ConfigError('package.reason_install_build_review', {}, 'configuration_conflict');
-        // An invalid review must fail before claiming a root or creating a lock.
-        ensureLayout(context.configDir);
-        const result = administration(context, false, tracked => installImpl(tracked, options, review));
-        if (!noteSharedBinding(context.configDir, context.launch))
-            result.messages.push(text('install.review.index_unverified'));
-        return result;
+        return withPackageBinding(binding, context.configDir, indexed => {
+            // The package scope is protected before claiming the root or
+            // acquiring any of its writer locks.
+            ensureLayout(context.configDir);
+            const result = administration(context, false, tracked => installImpl(tracked, options, review));
+            const records = review.files.filter(file => file.owner === 'installation' &&
+                (indexed || file.path === join(context.configDir, FILE_RULES.layout.path)));
+            if (records.length) {
+                result.changed = true;
+                result.changedPaths.push(...records.map(file => file.path));
+            }
+            if (!indexed) result.messages.push(text('install.review.index_unverified'));
+            return result;
+        });
     });
 }
 export function uninstall(context: InstallContext, options: InstallOptions = {}): ChangeResult {

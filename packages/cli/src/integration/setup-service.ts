@@ -109,7 +109,8 @@ function inspectSetupPlan(context: InstallContext, project: string): SetupInspec
         ...[SKILL, EXTERNAL].flatMap(name => ['skills/' + name + '/SKILL.md', 'skills/' + name + '/' + OWNER_FILE]),
         ...[NATIVE, RUNTIME, AGENT_ROWS].flatMap(spec => [spec.name, spec.name + '/' + OWNER_FILE])].map(path => pathAt(path)));
     for (const path of ownedArtifacts) paths.add(path);
-    for (const path of facts.resources) paths.add(path);
+    for (const file of facts.preview?.review.files ?? [])
+        if (file.owner !== 'installation') paths.add(file.path);
     // Foreign integration paths can block integration without blocking a safe display save.
     for (const path of displayPaths) check(() => { facts.fingerprints[path] = fileFingerprint(context, path); }, true);
     for (const path of paths) if (!displayPaths.has(path)) check(() => { facts.fingerprints[path] = fileFingerprint(context, path); });

@@ -6,6 +6,7 @@ import { startNodeWorker } from '@fbincon/statusline-platform/node-worker';
 import type { RuntimeContext } from '../runtime/context.js';
 import { ConfigurationService } from '../config/service.js';
 import { configurationLockPath, createStorage } from '../config/storage.js';
+import { runtimeCallbacksBlocked } from '../config/plugin-callbacks.js';
 import { safeTarget } from '../integration/paths.js';
 import { SourceService } from './service.js';
 import { AutomaticRefresh } from './automatic.js';
@@ -29,7 +30,7 @@ export function sourceLifecycle(context: RuntimeContext, payload: unknown) {
  * source execution, lease extension or job mutation in this worker. Readers
  * still check the actual names and fingerprints before using any hint. */
 export function prepareSourceHistory(directory: string): void {
-    const active = () => automaticRequested(directory) && readAutomatic(directory).leases
+    const active = () => !runtimeCallbacksBlocked(directory) && automaticRequested(directory) && readAutomatic(directory).leases
         .some(lease => !lease.closed && lease.expires > Date.now() && lease.keys.length > 0);
     const sources = service(directory, Date.now);
     const lock = sourceLockPath(directory, 'terminal-jobs'), install = configurationLockPath(directory);

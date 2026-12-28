@@ -10,11 +10,12 @@ import {
 } from '@fbincon/statusline-platform/migration';
 import { duringMigration, layoutRecord, usesLegacyLocks } from '../config/layout.js';
 import type { InstallContext } from '../integration/model.js';
+import { registerSharedBindingUnderPrefixLock } from '../management/shared-bindings.js';
 import { pending } from '../recovery/journal.js';
 import { recoverOfficialStage } from '../recovery/service.js';
 import { withRuntimeMigrationLocks } from '../runtime/migration.js';
 import { withSourceMigrationLocks } from '../sources/migration.js';
-import { inventoryItems, key, target, type Entry } from './inventory.js';
+import { inventoryItems, key, target, verifyRetiredRuntime, type Entry } from './inventory.js';
 import {
     checkpoint, completeMigration, discardStagingFile, image, prepareMigration, select, verifyCursor, type Transaction,
 } from './journal.js';
@@ -112,7 +113,11 @@ function publish(tx: Transaction, index: number, restore: boolean): void {
             verifyCursor(tx);
             assertReviewedFile(source, entry.source);
         },
-        created: stage => checkpoint(tx, tx.cursor.phase, tx.cursor.progress, stage),
+        reserve: stage => checkpoint(tx, tx.cursor.phase, tx.cursor.progress, stage),
+        created(stage) {
+            observe?.('created:' + index);
+            checkpoint(tx, tx.cursor.phase, tx.cursor.progress, stage);
+        },
         staged: () => observe?.('staged:' + index),
     });
     if (!desired) trimEmptyParents(plan, entry, dest.path);
@@ -140,6 +145,7 @@ function reconcilePublication(tx: Transaction): void {
 function verifyWholeSet(context: InstallContext, tx: Transaction): void {
     const { plan } = tx;
     verifyProgress(tx, false);
+    if (tx.cursor.phase !== 'restoring') verifyRetiredRuntime(plan, plan.previous);
     const expected = new Set(plan.entries.map(key));
     if (inventoryItems(context, plan).some(entry => !expected.has(key(entry)))) changed();
     assertDrained(plan.directory, plan.prefix, movedRoots(plan));
@@ -194,10 +200,13 @@ export function applyMigration(context: InstallContext, review: Review, expected
         const current = reviewMigration(context, review.request);
         if (current.revision !== expected) changed();
         const { plan } = current;
+        if (plan.to === 'current' && plan.prefix && review.request.operation !== 'rollback')
+            registerSharedBindingUnderPrefixLock(plan.prefix, directory);
         if (!current.transaction && !plan.previous) claimLayoutRoot(directory, 'legacy');
         else if (!current.transaction && revision(layoutRecord(directory)) !== revision(plan.previous)) changed();
         return withSourceMigrationLocks(directory, () => withRuntimeMigrationLocks(directory, () => {
             assertDrained(directory, plan.prefix, movedRoots(plan));
+            if (review.request.operation !== 'rollback') verifyRetiredRuntime(plan, plan.previous);
             const tx = current.transaction ?? prepareMigration(startExternal(plan));
             observe?.(tx.cursor.phase);
             return duringMigration(directory, () => {

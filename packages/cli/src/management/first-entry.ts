@@ -7,11 +7,11 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { VERSION, PACKAGE_NAME } from '@fbincon/statusline-core/release';
-import { supportedNode } from '@fbincon/statusline-core/node-runtime';
+import { NODE_RUNTIME_RANGE, supportedNode } from '@fbincon/statusline-core/node-runtime';
 import { PackageError, entryAction, type PackageIdentity } from '@fbincon/statusline-core/management/package';
 import { runtimeCompatibility } from '@fbincon/statusline-core/management/compatibility';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
-import { Npm, productRoot, productIdentity, verifyArchive, writablePrefix, within } from '@fbincon/statusline-platform/npm';
+import { Npm, productRoot, productIdentity, verifyArchive, writablePrefix, within, type RegistryPackage } from '@fbincon/statusline-platform/npm';
 import { atomicWrite, lock } from '@fbincon/statusline-platform/files';
 import { normalizedPath, resolvedPath } from '@fbincon/statusline-platform/commands';
 import { runInherited } from '@fbincon/statusline-platform/launch';
@@ -183,22 +183,29 @@ export async function firstEntry(args: readonly string[], options: FirstEntryOpt
             // are required when equal version labels describe different builds.
             if (!flags.prefix) throw new PackageError('prefix_ambiguous');
         }
-        const candidate = before ? null : await (async () => {
-            const target = await npm.metadata(VERSION, layout);
-            const reasons = runtimeCompatibility(target.compatibility, process.versions.node, process.platform + '-' + process.arch, null, false);
-            if (reasons.length) throw new PackageError(reasons[0]!);
-            if (!await npm.nodeCompatible(target.nodeEngine)) throw new PackageError('runtime');
-            temporary = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), 'claude-statusline-first-entry-')));
-            fs.chmodSync(temporary, 0o700);
-            const archive = await npm.download(target, join(temporary, 'download'));
-            verifyArchive(archive, target);
-            const staging = join(temporary, 'staging');
+        const stageCandidate = async (target: RegistryPackage, archive: string, directory: string) => {
+            const staging = join(directory, 'staging');
             await npm.installArchive(archive, staging);
             const staged = await npm.validateStaged(staging, target);
             if (staged.inventory_sha256 !== startingPackage.inventory_sha256 || staged.version !== startingPackage.version)
                 throw new PackageError('first_entry_registry_build');
-            stdout(t('package.first_entry_archive', language, { inventory: staged.inventory_sha256, integrity: target.integrity }) + '\n');
-            return { target, archive, staged };
+            return staged;
+        };
+        const candidate = before ? null : await (async () => {
+            const target = await npm.metadata(VERSION, layout);
+            const reasons = runtimeCompatibility(target.compatibility, process.versions.node, process.platform + '-' + process.arch, null, false);
+            if (reasons.length) throw new PackageError(reasons[0]!);
+            // The supportedNode check above already verifies the canonical
+            // product range. Let npm evaluate any other declared range.
+            if (target.nodeEngine !== NODE_RUNTIME_RANGE && !await npm.nodeCompatible(target.nodeEngine)) throw new PackageError('runtime');
+            const directory = temporary = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), 'claude-statusline-first-entry-')));
+            fs.chmodSync(directory, 0o700);
+            const archive = await npm.download(target, join(directory, 'download'));
+            verifyArchive(archive, target);
+            const staged = flags.dryRun || !npm.reviewFirstEntryArchive(archive, target, startingPackage)
+                ? await stageCandidate(target, archive, directory) : null;
+            stdout(t('package.first_entry_archive', language, { inventory: startingPackage.inventory_sha256, integrity: target.integrity }) + '\n');
+            return { target, archive, staged, directory };
         })();
         if (flags.dryRun)
             return 0;
@@ -225,7 +232,8 @@ export async function firstEntry(args: readonly string[], options: FirstEntryOpt
         const assertReview = () => {
             const current = discover(liveDefault);
             assertSelected(current, layout.prefix);
-            if ((before === null ? current.identity !== null : !current.identity || !sameIdentity(current.identity, before)) ||
+            if (!current.origin || !sameIdentity(current.origin, startingPackage) ||
+                (before === null ? current.identity !== null : !current.identity || !sameIdentity(current.identity, before)) ||
                 JSON.stringify(current.binding) !== JSON.stringify(selected.binding) ||
                 JSON.stringify(observedLocations(current)) !== JSON.stringify(observedLocations(selected)) ||
                 JSON.stringify(readInstallation(configDir, layout.prefix)) !== JSON.stringify(history) ||
@@ -240,6 +248,12 @@ export async function firstEntry(args: readonly string[], options: FirstEntryOpt
             return await handoff(before);
         }
         if (!candidate) throw new PackageError('identity');
+        let staged = candidate.staged;
+        if (!staged) {
+            verifyArchive(candidate.archive, candidate.target);
+            staged = await stageCandidate(candidate.target, candidate.archive, candidate.directory);
+        }
+        if (controller.signal.aborted) throw new PackageError('interrupted');
         createPrefix(layout.prefix);
         release = lock(join(layout.prefix, FILE_RULES['prefix-lock'].path), true);
         if (!flags.prefix) liveDefault = await npm.defaultPrefix();
@@ -271,7 +285,7 @@ export async function firstEntry(args: readonly string[], options: FirstEntryOpt
             saveOperation(operation);
             await npm.installArchive(archive, layout.prefix);
             const installed = await npm.validateStaged(layout.prefix, candidate.target);
-            if (!sameIdentity(installed, { ...candidate.staged, prefix: layout.prefix, root: layout.root, entry: packageEntryPath(layout.root) }))
+            if (!sameIdentity(installed, { ...staged, prefix: layout.prefix, root: layout.root, entry: packageEntryPath(layout.root) }))
                 throw new PackageError('integrity');
             operation.after = installed;
             stage = 'package_verified';

@@ -383,7 +383,9 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
         const metadata=await finished(await ui('package_review_start',{owner,request}));assert.equal(metadata.review.artifact_verified,false);
         await ui('package_review_cancel',{id:metadata.id,owner});
         const verified=await finished(await ui('package_review_start',{owner,request:{...request,action:'update',expected_integrity:metadata.review.integrity}}));
-        assert.equal(verified.review.artifact_verified,true);await ui('package_review_cancel',{id:verified.id,owner});
+        assert.equal(verified.review.artifact_verified,true,JSON.stringify(verified.review));
+        assert.equal(verified.review.integrity,metadata.review.integrity);
+        await ui('package_review_cancel',{id:verified.id,owner});
         const rollback=await finished(await ui('package_review_start',{owner,request:{...request,action:'rollback',target:historicalVersion}}));
         assert.equal(rollback.review.artifact_verified,true);await ui('package_review_cancel',{id:rollback.id,owner});
         const restoration=await finished(await ui('package_review_start',{owner,request:{...request,action:'restore-config',target:null,backup_id:marker.id}}));

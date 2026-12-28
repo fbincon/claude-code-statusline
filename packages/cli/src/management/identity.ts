@@ -37,6 +37,7 @@ export interface InstallationSelection {
     identity: PackageIdentity | null;
     binding: LaunchSpec | null;
     boundVersion: string | null;
+    boundIdentity: PackageIdentity | null;
     origin: PackageIdentity | null;
     locations: PackageLocationEvidence[];
     reasons: string[];
@@ -140,7 +141,8 @@ export function selectInstallation(context: InstallationContext): InstallationSe
     }
     return {
         prefix: selected?.evidence.prefix ?? null, identity: selected?.identity ?? null,
-        binding, boundVersion, origin, locations: candidates.map(candidate => candidate.evidence), reasons,
+        binding, boundVersion, boundIdentity: boundCandidate?.identity ?? null,
+        origin, locations: candidates.map(candidate => candidate.evidence), reasons,
     };
 }
 

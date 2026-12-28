@@ -19,6 +19,7 @@ export async function reviewPackage(request: PackageReviewRequest, context: Insp
     else if (request.channel && command === 'update')
         args.push('--channel', request.channel);
     const code = await manage(args, { ...environment, origin: context.origin, host: context.hostVersion, stdout: () => { }, stderr: () => { },
+        verifyArtifact: request.action === 'update' && !!request.expected_integrity,
         review(value) {
             if (value.action !== 'restore-config' && request.expected_integrity && value.integrity !== request.expected_integrity)
                 throw new PackageError('integrity');

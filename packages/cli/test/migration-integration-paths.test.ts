@@ -225,21 +225,36 @@ test('the editor observer reads task state under both the new layout and an expl
     for (const overridden of [false, true]) {
         const configDir = fixture(t);
         claimLayoutRoot(configDir, 'current');
-        const runtime = runtimeContext(configDir, overridden ? { CLAUDE_STATUSLINE_RUNTIME_DIR: join(configDir, 'external state') } : {});
+        const label = overridden ? 'explicit runtime directory' : 'current product layout';
+        const selected = runtimeContext(configDir, overridden
+            ? { CLAUDE_STATUSLINE_RUNTIME_DIR: join(configDir, 'external state') } : {});
+        // The stored update and requested capture share a fixture clock.
+        // Native wall time and Date.now() need not agree at the same millisecond.
+        let now = 4_000;
+        const runtime = { ...selected, nowMs: () => now,
+            sample: () => ({ wall_ns: BigInt(now) * 1_000_000n, boot_ns: null, boot_id: null }) };
         const observer = new EditorObservations({ configDir, launch, hostVersion: () => null }, runtime);
         try {
-            const turn = newRecord('saved-turn', runtime.sample());
-            turn.status = 'completed';
-            turn.duration_ns = 4_000_000_000n;
+            const turn = newRecord('saved-turn', { wall_ns: 1_000_000_000n, boot_ns: null, boot_id: null });
+            Object.assign(turn, { status: 'completed', ended_wall_ns: 5_000_000_000n, updated_wall_ns: 5_000_000_000n,
+                duration_ns: 4_000_000_000n });
             const record = mirrorState('editor-session', { schema: 4, session_id: 'editor-session',
-                current_prompt_id: turn.prompt_id, turns: [turn], updated_wall_ns: turn.updated_wall_ns as bigint });
+                current_prompt_id: turn.prompt_id, turns: [turn], updated_wall_ns: 5_000_000_000n });
             const path = runtimeSessionPath(runtime, 'turns', 'editor-session');
             put(path, pythonJson(record));
             const before = fileState(path);
-            const result = await observer.read('task_details', { session_id: 'editor-session', prompt_id: turn.prompt_id });
-            assert.equal(result.prompt_id, turn.prompt_id);
-            assert.equal(result.elapsed_seconds, 4);
-            assert.deepEqual(fileState(path), before);
+            const payload = { session_id: 'editor-session', prompt_id: turn.prompt_id };
+            const early = await observer.read('task_details', payload);
+            assert.equal(early.evidence[0]?.status, 'newer_than_input', label);
+            assert.equal(early.elapsed_seconds, null, label);
+            now = 6_000;
+            const result = await observer.read('task_details', payload);
+            assert.equal(result.captured_at, new Date(now).toISOString(), label);
+            assert.equal(result.prompt_id, turn.prompt_id, label);
+            assert.equal(result.evidence[0]?.status, 'observed', label);
+            assert.equal(result.status, 'completed', label);
+            assert.equal(result.elapsed_seconds, 4, label);
+            assert.deepEqual(fileState(path), before, label);
         } finally { await observer.close(); }
     }
 });

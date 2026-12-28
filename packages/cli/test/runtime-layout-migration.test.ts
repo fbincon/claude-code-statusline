@@ -8,7 +8,7 @@ import { FILE_RULES, PRODUCT_ROOT, layoutRelative, roleRelative } from '@fbincon
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { WORKER_START_MS } from '@fbincon/statusline-core/runtime/render-refresh';
 import { sessionTokenCounts } from '@fbincon/statusline-core/runtime/usage';
-import { atomicWrite, lock, privateDirectory } from '@fbincon/statusline-platform/files';
+import { atomicWrite, fileIdentity, lock, privateDirectory } from '@fbincon/statusline-platform/files';
 import { inspectOwnedFile } from '@fbincon/statusline-platform/file-access';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { claimLayoutRoot, migrationBackup } from '@fbincon/statusline-platform/layout';
@@ -25,11 +25,20 @@ import { REPLAY_FILE, REPLAY_QUEUE_FILE } from '../src/runtime/usage-replay.js';
 import { allFiles, observation, writeLines } from './runtime-support.js';
 
 function fixture(t: TestContext) {
-    const parent = fs.mkdtempSync(join(tmpdir(), 'statusline-runtime-migration-'));
-    t.after(() => removeTree(parent));
+    const temporary = fs.mkdtempSync(join(tmpdir(), 'statusline-runtime-migration-'));
+    t.after(() => removeTree(temporary));
+    // Windows runners can supply a short spelling of the temporary directory.
+    // Git resolves the selected configuration root before building cache paths.
+    const parent = fs.realpathSync.native(temporary);
     const root = join(parent, '配置 & workspace');
     privateDirectory(root);
-    return { parent, root };
+    return { parent, root: fs.realpathSync.native(root) };
+}
+
+function identityAndMode(path: string) {
+    const stat = fs.lstatSync(path, { bigint: true });
+    const { dev, ino } = fileIdentity(path, stat);
+    return { dev, ino, mode: stat.mode };
 }
 
 function runtimeFixture(context: RuntimeContext) {
@@ -92,13 +101,17 @@ test('[runtime-migration-locks] migration drains existing writers and a resumed 
     const legacy = runtimeFixture(runtimeContext(root, {}));
     legacy.write('before');
     const oldPath = legacy.task.path('session'), oldLock = runtimeSessionLock(legacy.context, 'turns', basename(oldPath));
-    const before = allFiles(root), mode = fs.statSync(oldPath).mode;
+    const before = allFiles(root), oldBytes = fs.readFileSync(oldPath);
+    const oldState = identityAndMode(oldPath), lockIdentity = identityAndMode(oldLock);
     const release = lock(oldLock);
     try {
         assert.throws(() => withRuntimeMigrationLocks(root, () => assert.fail('A writer still owns the old lock')),
             /Cannot reserve runtime storage/u);
-        assert.deepEqual(allFiles(root), before);
     } finally { release(); }
+    // Windows applies the byte-range lock to reads of the lock file as well.
+    assert.deepEqual(allFiles(root), before);
+    assert.deepEqual(identityAndMode(oldPath), oldState);
+    assert.deepEqual(identityAndMode(oldLock), lockIdentity);
 
     withRuntimeMigrationLocks(root, () => selectCurrent(root, [oldPath, legacy.live.path('session')]));
     const selected = runtimeFixture(runtimeContext(root, {}));
@@ -107,9 +120,10 @@ test('[runtime-migration-locks] migration drains existing writers and a resumed 
     assert.equal(selected.live.load('session')?.session_id, 'session');
     assert.throws(() => legacy.write('stale'), (error: unknown) =>
         error instanceof ConfigError && error.key === 'migration.changed' && error.code === 'configuration_conflict');
-    assert.equal(fs.readFileSync(oldPath, 'hex'), before[relative(root, oldPath)]);
-    assert.equal(fs.statSync(oldPath).mode, mode);
+    assert.deepEqual(fs.readFileSync(oldPath), oldBytes);
+    assert.deepEqual(identityAndMode(oldPath), oldState);
     selected.write('after');
+    assert.deepEqual(identityAndMode(oldLock), lockIdentity);
     assert.equal(selected.task.state('session')?.prompt_id, 'after');
     fs.appendFileSync(oldPath, '\n');
     const latest = fs.readFileSync(selected.task.path('session'));

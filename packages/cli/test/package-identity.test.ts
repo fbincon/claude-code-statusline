@@ -1,27 +1,32 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import mutableFs from 'node:fs';
 import * as fs from 'node:fs';
 import { createHash } from 'node:crypto';
+import { syncBuiltinESMExports } from 'node:module';
 import { join, dirname, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PACKAGE_NAME, VERSION } from '@fbincon/statusline-core/release';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
 import type { PackageIdentity, PackageReview } from '@fbincon/statusline-core/management/package';
 import { commandFor } from '@fbincon/statusline-platform/commands';
+import { lock } from '@fbincon/statusline-platform/files';
 import { globalPackageBin, globalPackageRoot, Npm, productIdentity, type NpmLayout, type RegistryPackage } from '@fbincon/statusline-platform/npm';
 import { claimLayoutRoot } from '@fbincon/statusline-platform/layout';
+import { processToken } from '@fbincon/statusline-platform/processes';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { BINDING_FILE } from '../src/integration/ownership.js';
 import { OWNER } from '../src/integration/model.js';
 import { install, installContext } from '../src/integration/install.js';
-import { layoutPath } from '../src/config/layout.js';
+import { layoutOf, layoutPath } from '../src/config/layout.js';
 import { firstEntry, handoffPersistent } from '../src/management/first-entry.js';
 import { directInstallationReview } from '../src/management/direct-installation.js';
 import { inspectPackage } from '../src/management/inspection.js';
 import { reviewPackage } from '../src/management/review.js';
 import { manage, type ManagementEnvironment } from '../src/management/service.js';
-import { knownSharedBindings, noteSharedBinding } from '../src/management/shared-bindings.js';
-import { finishOperation, pendingPath, readInstallation, recordInstallation, startOperation } from '../src/management/store.js';
+import { hasSharedBindingRegistration, knownSharedBindings, noteSharedBinding } from '../src/management/shared-bindings.js';
+import { finishOperation, pendingPath, readInstallation, recordInstallation, saveOperation, startOperation } from '../src/management/store.js';
 
 function write(path: string, value: string): void {
     fs.mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -163,9 +168,11 @@ test('explicit install from verified npm exec delegates literal arguments and re
     assert.equal(calls, 1);
 });
 
-test('forced integration of a different same-version prefix requires a fresh installation review', t => {
+test('forced integration of a different same-version prefix requires a fresh review even with an unavailable prior Node', t => {
     const f = fixture(t), target = join(f.temporary, 'replacement prefix');
-    f.bind(f.configDir);
+    const prior = { ...f.bind(f.configDir), executable: join(f.temporary, 'retired Node') };
+    write(join(f.configDir, BINDING_FILE), JSON.stringify({ owner: OWNER, schema_version: 1, backend_version: VERSION, launch: prior }));
+    write(join(f.configDir, 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: commandFor(prior, 'render') } }));
     linkLauncher(f.prefix);
     const identity = buildProduct(globalPackageRoot(target), VERSION, 'other build');
     const launch = { executable: process.execPath, args: [identity.entry] };
@@ -183,6 +190,10 @@ test('forced integration of a different same-version prefix requires a fresh ins
     })), installationIdentity: inspection };
     const preview = install(context, { dryRun: true, force: true });
     assert.equal(preview.review.packageReviewRequired, true);
+    const registration = preview.review.files.find(file => file.owner === 'installation');
+    assert(registration && registration.path.startsWith(join(target, FILE_RULES['prefix-bindings'].path)));
+    assert(!fs.existsSync(registration.path));
+    assert(!preview.review.backupPaths.includes(registration.path));
     const startingConfig = snapshot(f.configDir);
     assert.throws(() => install(context, { force: true }), { key: 'package.reason_install_build_review' });
     assert.deepEqual(snapshot(f.configDir), startingConfig);
@@ -193,8 +204,100 @@ test('forced integration of a different same-version prefix requires a fresh ins
     const previewAgain = install(revised, { dryRun: true, force: true });
     const applied = install(revised, { force: true, expectedRevision: previewAgain.review.revision });
     assert.equal(applied.failed, false);
+    assert(applied.changedPaths.includes(registration.path));
+    assert.equal(JSON.parse(fs.readFileSync(registration.path, 'utf8')).config_dir, f.configDir);
+    assert.equal(revised.installationIdentity().registration, undefined);
     assert.equal(revised.installationIdentity().requiresReview, false);
     assert.equal(JSON.parse(fs.readFileSync(join(f.configDir, 'settings.json'), 'utf8')).statusLine.command, commandFor(launch, 'render'));
+});
+
+test('[install-prefix-guard] a busy or reserved package prefix leaves a fresh Claude root untouched', t => {
+    const f = fixture(t), directory = join(f.temporary, 'fresh Claude root');
+    const identity = f.identity(), launch = { executable: process.execPath, args: [identity.entry] };
+    const context = installContext(directory, launch, null, undefined, () => ({
+        listing: () => [[], []], run: () => assert.fail('An unavailable host should receive no commands'),
+    }));
+    const prefixLock = join(f.prefix, FILE_RULES['prefix-lock'].path), release = lock(prefixLock, true);
+    try {
+        assert.throws(() => install(context), { key: 'package.reason_busy' });
+        assert.equal(fs.existsSync(directory), false);
+        assert.equal(hasSharedBindingRegistration(f.prefix, directory), false);
+    } finally { release(); }
+    const pending = startOperation(f.configDir, f.prefix, VERSION, 'https://registry.npmjs.org/', identity, 'rollback');
+    assert.throws(() => install(context), { key: 'package.reason_pending' });
+    assert.equal(fs.existsSync(directory), false);
+    assert.equal(hasSharedBindingRegistration(f.prefix, directory), false);
+    finishOperation(pending);
+
+    const attached = install(context);
+    assert.equal(attached.failed, false);
+    assert.equal(layoutOf(directory), 'current');
+    assert.equal(hasSharedBindingRegistration(f.prefix, directory), true);
+    assert.deepEqual(knownSharedBindings(f.prefix, f.configDir).bindings.map(binding => binding.config_dir), [directory]);
+});
+
+test('package integration can complete the held operation without reacquiring its prefix lock', t => {
+    const f = fixture(t), launch = f.bind(f.configDir), identity = f.identity();
+    const prefixLock = join(f.prefix, FILE_RULES['prefix-lock'].path), release = lock(prefixLock, true);
+    try {
+        const operation = startOperation(f.configDir, f.prefix, VERSION, 'https://registry.npmjs.org/', identity, 'update');
+        operation.after = identity;
+        operation.integrated = true;
+        operation.stage = 'integrating';
+        const token = processToken(process.pid);
+        assert(token);
+        const context = installContext(f.configDir, launch, null, undefined, () => ({
+            listing: () => [[], []], run: () => assert.fail('An unavailable host should receive no commands'),
+        }));
+        operation.executors = [{ pid: process.pid, token: 'different-process-identity' }];
+        saveOperation(operation);
+        const previous = snapshot(f.configDir);
+        assert.throws(() => install(context), { key: 'package.reason_busy' });
+        assert.deepEqual(snapshot(f.configDir), previous);
+        assert.equal(hasSharedBindingRegistration(f.prefix, f.configDir), false);
+
+        operation.executors = [{ pid: process.pid, token }];
+        saveOperation(operation);
+        const other = join(f.temporary, 'different configuration');
+        assert.throws(() => install({ ...context, configDir: other }), { key: 'package.reason_busy' });
+        assert.equal(fs.existsSync(other), false);
+        const attached = install(context);
+        assert.equal(attached.failed, false);
+        assert.equal(hasSharedBindingRegistration(f.prefix, f.configDir), true);
+        assert.equal(fs.existsSync(pendingPath(f.prefix)), true);
+        finishOperation(operation);
+    } finally { release(); }
+});
+
+test('ordinary integration keeps a verified read-only system prefix usable', {
+    skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, t => {
+    const f = fixture(t), launch = { executable: process.execPath, args: [f.identity().entry] }, directory = join(f.temporary, 'read-only npm installation');
+    const context = installContext(directory, launch, null, undefined, () => ({
+        listing: () => [[], []], run: () => assert.fail('An unavailable host should receive no commands'),
+    }));
+    const mode = fs.statSync(f.prefix).mode & 0o777, lstat = mutableFs.lstatSync;
+    fs.chmodSync(f.prefix, 0o555);
+    try {
+        assert.throws(() => install(context), { key: 'package.reason_permissions' });
+        assert.equal(fs.existsSync(directory), false);
+        t.mock.method(mutableFs, 'lstatSync', (...args: Parameters<typeof mutableFs.lstatSync>) => {
+            const stat = lstat(...args);
+            if (args[0] === f.prefix && stat && typeof stat.uid === 'number') stat.uid = process.getuid!() + 1;
+            return stat;
+        });
+        syncBuiltinESMExports();
+        const attached = install(context);
+        assert.equal(attached.failed, false);
+        assert(attached.messages.some(message => typeof message !== 'string' && message.key === 'install.review.index_unverified'));
+        assert.equal(hasSharedBindingRegistration(f.prefix, directory), false);
+        assert.equal(fs.existsSync(join(f.prefix, FILE_RULES['prefix-lock'].path)), false);
+        assert.equal(layoutOf(directory), 'current');
+    } finally {
+        t.mock.restoreAll();
+        syncBuiltinESMExports();
+        fs.chmodSync(f.prefix, mode);
+    }
 });
 
 test('an unavailable Node executable never verifies the recorded Claude launch', t => {

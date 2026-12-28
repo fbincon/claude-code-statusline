@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { lstatSync } from 'node:fs';
+import { lstatSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import {
     CONFIGURATION_LIMIT, FILE_ROLES, FILE_RULES, PRODUCT_ROOT, fileRule, layoutRelative, legacyName,
@@ -8,6 +8,7 @@ import {
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { normalizedPath, resolvedPath } from '@fbincon/statusline-platform/commands';
 import { guardArtifactPath } from '@fbincon/statusline-platform/file-access';
+import { sharedLockIfPresent } from '@fbincon/statusline-platform/files';
 import { claimLayoutRoot, directoryIdentity, inactiveStamp, readBaseline } from '@fbincon/statusline-platform/layout';
 import { layoutOf, layoutRecord, selectedLayout, withLayout } from '@fbincon/statusline-platform/layout-selection';
 export { layoutOf, layoutRecord, withLayout };
@@ -74,6 +75,25 @@ export function withInstallationLayout<T>(directory: string, action: () => T): T
     return withLayout(directory, 'current', action);
 }
 
+/** The new root has been reserved exclusively. A legacy writer that passed
+ * its preflight before that reservation must have released its locks and
+ * left neither a transaction nor data before we can select the new paths. */
+function recheckFreshRoot(directory: string): void {
+    function reserve(role: 'config-lock' | 'admin-lock', check: () => void): void {
+        const path = join(directory, roleRelative(role, 'legacy'));
+        guardArtifactPath(directory, path);
+        const release = sharedLockIfPresent(path);
+        try { check(); }
+        finally { release?.(); }
+    }
+    reserve('admin-lock', () => reserve('config-lock', () => {
+        const transactions = join(directory, roleRelative('transactions', 'legacy'));
+        guardArtifactPath(directory, transactions);
+        if (hasLegacyData(directory) || exists(transactions) && readdirSync(transactions).some(name => name.endsWith('.json')))
+            throw new ConfigError('migration.changed', {}, 'configuration_conflict');
+    }));
+}
+
 export function ensureLayout(directory: string): void {
     const planned = layoutOf(directory), record = layoutRecord(directory);
     if (record) {
@@ -82,8 +102,12 @@ export function ensureLayout(directory: string): void {
     }
     if (planned === 'legacy') return;
     if (hasLegacyData(directory)) throw new ConfigError('migration.changed', {}, 'configuration_conflict');
-    try { claimLayoutRoot(directory, 'current'); }
-    catch { ownership(join(directory, PRODUCT_ROOT)); }
+    try { claimLayoutRoot(directory, 'current', () => recheckFreshRoot(directory)); }
+    catch (error) {
+        if (error instanceof ConfigError) throw error;
+        if (!exists(join(directory, PRODUCT_ROOT))) throw new ConfigError('migration.changed', {}, 'configuration_conflict');
+        ownership(join(directory, PRODUCT_ROOT));
+    }
 }
 
 export function migrationPending(directory: string): boolean {
@@ -125,6 +149,11 @@ export function assertLayoutWritable(directory: string, name?: string): Layout {
     const record = layoutRecord(directory);
     const layout = selectedLayout(directory) ?? record?.active ?? 'legacy';
     if (migrating.getStore() === directory) return layout;
+    // An unmarked product root cannot attract a new legacy write while a
+    // fresh claim is pending. Existing legacy installations still work
+    // alongside an unrelated directory with that name.
+    if (!record && layout === 'legacy' && name && exists(join(directory, PRODUCT_ROOT)) && !hasLegacyData(directory))
+        ownership(join(directory, PRODUCT_ROOT));
     if (record ? layout !== record.active : layout === 'current' && name)
         throw new ConfigError('migration.changed', {}, 'configuration_conflict');
     if (!name || !record) return layout;

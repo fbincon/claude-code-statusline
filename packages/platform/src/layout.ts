@@ -5,7 +5,7 @@ import {
 } from '@fbincon/statusline-core/config/file-rules';
 import { decodeRecord } from '@fbincon/statusline-core/json';
 import { object } from '@fbincon/statusline-core/config/validation';
-import { atomicWrite, isLinkOrReparse, privateDirectory, syncDirectory } from './files.js';
+import { atomicWrite, fileIdentity, isLinkOrReparse, privateDirectory, syncDirectory } from './files.js';
 import { guardArtifactPath, inspectOwnedDirectory, readImmutablePrivateFile, readOwnedFile, readOwnedFileSnapshot } from './file-access.js';
 import { revision, sha256 } from './hash.js';
 import { decodeUtf8 } from './utf8.js';
@@ -72,7 +72,10 @@ export function directoryIdentity(path: string, sharedParent = false): string {
     // /tmp and /dev/shm are common shared parents. The selected leaf, in
     // contrast, must be an owned directory and is checked independently.
     if (!stat.isDirectory() || isLinkOrReparse(path, stat)) throw new Error('Invalid storage directory: ' + path);
-    return [stat.dev, stat.ino, stat.birthtimeNs].join('/');
+    // Saved identities must agree across Node versions even when a Windows
+    // path stat returns a zero or wider volume serial than a native handle.
+    const identity = fileIdentity(path, stat, 'directory');
+    return [identity.dev, identity.ino, stat.birthtimeNs].join('/');
 }
 
 // A marker is read across many independently callable services. Cache the
@@ -128,7 +131,7 @@ export function inactiveStamp(root: string, name: string, maximum: number, allow
 
 /** Only a freshly and exclusively created directory can receive its first
  * marker. Existing empty directories are not evidence of ownership. */
-export function claimLayoutRoot(directory: string, active: Layout): LayoutRecord {
+export function claimLayoutRoot(directory: string, active: Layout, recheck?: () => void): LayoutRecord {
     const root = join(directory, PRODUCT_ROOT), path = join(directory, FILE_RULES.layout.path);
     guardArtifactPath(directory, path);
     if (!lstatSync(directory, { throwIfNoEntry: false })) privateDirectory(directory);
@@ -137,6 +140,7 @@ export function claimLayoutRoot(directory: string, active: Layout): LayoutRecord
     try {
         const identity = directoryIdentity(root);
         atomicWrite(path, JSON.stringify(record) + '\n', undefined, true, () => {
+            recheck?.();
             guardArtifactPath(directory, path);
             if (identity !== directoryIdentity(root) || version(path)) throw new Error('Installation root changed');
         });

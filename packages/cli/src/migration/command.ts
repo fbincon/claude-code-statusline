@@ -172,7 +172,10 @@ export async function migrationCommand(context: InstallContext, args: readonly s
             line('cancelled');
             return 0;
         }
-        const backup = applyMigration(context, review, flags.expected ?? review.revision);
+        // A prompt may remain open while another editor saves. Re-read
+        // before creating any locks, then verify again under those locks.
+        const confirmed = flags.interactive && result.changed ? reviewMigration(context, flags) : review;
+        const backup = applyMigration(context, confirmed, flags.expected ?? review.revision);
         if (json) stdout(JSON.stringify({ ...result, backup, phase: 'complete', dry_run: false }) + '\n');
         else {
             if (backup) line('backup', { path: backup });

@@ -9,7 +9,7 @@ import { assertReviewedFile, directoryEntries, matchFile, migrationFile } from '
 import { layoutRecord } from '../config/layout.js';
 import type { InstallContext } from '../integration/model.js';
 import { assertInactive, journalLayout, pending, readJournal } from '../recovery/journal.js';
-import { changes, key, target } from './inventory.js';
+import { changes, key, target, verifyRetiredRuntime } from './inventory.js';
 import { checkedStagingFile, destination, image, loadMigration, original, type Transaction } from './journal.js';
 import { assertDrained, hostRevision, installation, movedRoots, planMigration, type MigrationPlan } from './plan.js';
 import { reviewPluginRecovery } from './plugins.js';
@@ -147,8 +147,9 @@ export function reviewMigration(context: InstallContext, request: Request): Revi
     if (bindingRevision !== plan.bindingRevision || prefix !== plan.prefix) changed();
     if (plan.external?.target) {
         const configured = nonBlankPath(process.env.CLAUDE_STATUSLINE_RUNTIME_DIR);
-        if (!configured || !movedRoots(plan).includes(resolve(configured)))
+        if (!configured || ![plan.external.source, plan.external.target].includes(resolve(configured)))
             throw new ConfigError('migration.runtime_select', { path: plan.external.source }, 'configuration_conflict');
+        if (request.operation === 'resume') verifyRetiredRuntime(plan, plan.previous);
     }
     assertDrained(context.configDir, prefix, movedRoots(plan));
     const progress = verifyProgress(transaction), plugin = pendingPlugin(transaction);

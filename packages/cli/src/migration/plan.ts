@@ -91,8 +91,11 @@ export function assertConfigurationReadable(context: InstallContext, layout: Lay
     });
 }
 
-export function movedRoots(roots: Roots): string[] {
-    return roots.external?.target ? [roots.external.source, roots.external.target] : [];
+export function movedRoots(roots: Roots & Pick<MigrationPlan, 'previous'>): string[] {
+    if (!roots.external?.target) return [];
+    const move = roots.previous?.runtime;
+    const retired = move ? [...move.prior, move].map(item => item.source) : [];
+    return [roots.external.source, roots.external.target, ...retired];
 }
 
 export function planMigration(context: InstallContext, to: Layout, destination?: string): MigrationPlan {
@@ -109,15 +112,13 @@ export function planMigration(context: InstallContext, to: Layout, destination?:
         const active = previous.runtime;
         if (!sameRuntimeRoot(active.target, external.source) || active.targetIdentity !== external.sourceIdentity)
             throw new ConfigError('migration.runtime_select', { path: active.target }, 'configuration_conflict');
-        if ([...active.prior, active].some(item => sameRuntimeRoot(item.source, external.target!)))
-            throw new ConfigError('migration.runtime_target', { path: external.target }, 'configuration_conflict');
     }
-    const roots = { directory, from, to, external };
+    const roots = { directory, from, to, external, previous };
     const { prefix, bindingRevision } = installation(context, from);
     assertDrained(directory, prefix, movedRoots(roots));
     assertConfigurationReadable(context, from);
     const { entries, reconciled } = inventory(context, roots, previous);
     const plugins = from === to ? null : planPluginMigration(context, from, to, true);
-    return { ...roots, directoryIdentity: directoryIdentity(directory), previous, entries, reconciled, plugins, prefix,
+    return { ...roots, directoryIdentity: directoryIdentity(directory), entries, reconciled, plugins, prefix,
         bindingRevision, settingsRevision: hostRevision(directory) };
 }

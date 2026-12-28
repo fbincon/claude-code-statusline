@@ -6,6 +6,7 @@ import { sourceContextFields } from '@fbincon/statusline-core/editor/source-comp
 import { VERSION } from '@fbincon/statusline-core/release';
 import { revision } from '@fbincon/statusline-platform/hash';
 import { monotonicMilliseconds } from '@fbincon/statusline-platform/command';
+import { runtimeCallbacksBlocked } from '../config/plugin-callbacks.js';
 import { SourceCheckouts, authRevision } from './context.js';
 import { readAutomatic, writeAutomatic, sourceRegistry, refreshIdentity, automaticOutcome, reconcileAutomaticOutcome,
     LEASE_MS, type CheckedSourceContext, type Schedule } from './automatic-state.js';
@@ -122,11 +123,13 @@ export class AutomaticRefresh {
         const version = /^(\d+)\.(\d+)\.(\d+)$/.exec(host)?.slice(1).map(Number);
         const supported = Boolean(version && (version[0]! > 2 || version[0] === 2 && (version[1]! > 1 || version[1] === 1 && version[2]! >= 289)));
         const directory = this.sources.configuration.context.configDir, now = this.sources.now(), id = revision([session, epoch]);
+        const targets = event === 'tick' && supported ? leaseTargets(project, payload.agents) : [];
+        if (runtimeCallbacksBlocked(directory)) return { backend_version: VERSION, enabled: false, scheduled: 0 };
         // The Mod allows two seconds including process startup, checkout
         // probes, lock acquisition and dispatch. Slice a cold history scan.
         const deadline = monotonicMilliseconds() + 1100;
         const contexts = event === 'tick' && supported
-            ? sampleTargets(leaseTargets(project, payload.agents), session, seq, approvedSources(sourceRegistry(directory))) : [];
+            ? sampleTargets(targets, session, seq, approvedSources(sourceRegistry(directory))) : [];
         const requests: { source: string; context: SourceContext; key: string }[] = [];
         let sliced = false;
         const enabled = this.sources.withAutomaticJobs(jobs => {
@@ -200,7 +203,7 @@ export class AutomaticRefresh {
                 schedule.next=now+interval; selected.add(source.id); requests.push({source:source.id,context,key:schedule.key});
             }
             writeAutomatic(directory,state); return registry.automatic.some(p=>p.enabled);
-        }, deadline);
+        }, deadline, () => false);
         if (sliced && enabled && event === 'tick' && supported) {
             try { this.prepareHistory?.(); } catch { /* A later heartbeat can continue the scan. */ }
         }

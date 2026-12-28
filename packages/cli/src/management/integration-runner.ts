@@ -119,7 +119,8 @@ try {
         }
     }
 }
-catch {
+catch (error) {
+    if (failure === 'integration_failed' && (error as { code?: unknown })?.code === 'configuration_conflict') failure = 'conflict';
     receiptFile({ valid: false, error: failure, progress });
     process.exitCode = 2;
 }

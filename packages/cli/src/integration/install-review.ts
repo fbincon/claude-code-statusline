@@ -6,7 +6,7 @@ import { object, ConfigError } from '@fbincon/statusline-core/config/validation'
 import { text, type LocalizedText } from '@fbincon/statusline-core/i18n/messages';
 import { revision } from '@fbincon/statusline-platform/hash';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
-import { layoutOf, layoutPath, needsMigration } from '../config/layout.js';
+import { layoutOf, layoutPath, layoutRecord, needsMigration } from '../config/layout.js';
 import { UI_FILENAME } from '../config/preferences.js';
 import { hash } from '../recovery/journal.js';
 import { AGENT_ROW_ROUTE_FILE, type AgentRowInstallPlan } from './agent-row-route.js';
@@ -129,6 +129,15 @@ export function buildInstallReview(context: InstallContext, options: InstallOpti
         observed, prepared, evidence: plans.map(plan => plan.evidence?.signature ?? null),
         packageIdentity: packageIdentity?.revision ?? null,
     });
+    // The layout and prefix are bound above. Their create-only records are
+    // published under separate locks before the file transaction rechecks
+    // this revision. Neither belongs to a configuration backup.
+    if (!uninstall) {
+        if (preview.layout === 'current' && !layoutRecord(configDir))
+            files.push({ path: join(configDir, FILE_RULES.layout.path), change: 'create', owner: 'installation' });
+        if (packageIdentity?.registration)
+            files.push({ path: packageIdentity.registration, change: 'create', owner: 'installation' });
+    }
     return { revision: expected, ...preview };
 }
 

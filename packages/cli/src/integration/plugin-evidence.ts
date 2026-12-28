@@ -193,6 +193,7 @@ export function recordPluginEvidence(context: Context, spec: ModSpec, request: E
             if (!record?.verified || record.id !== request.id || record.launch !== launchKey(directory, context.launch)) return;
             const binding = bindingRecord(directory, context.io);
             if (!binding || binding.backend_version !== record.version || launchKey(directory, binding.launch as LaunchSpec) !== record.launch) return;
+            if (Array.isArray(binding.refresh_disabled) && binding.refresh_disabled.includes(plugin)) return;
             const [settings] = readSettings(directory, context.io);
             if (settings.disableAllHooks === true || !object(settings.enabledPlugins) || settings.enabledPlugins[spec.plugin] !== true ||
                 !object(settings.statusLine) || !ownedCommand(settings.statusLine.command, 'render', context.launch)) return;

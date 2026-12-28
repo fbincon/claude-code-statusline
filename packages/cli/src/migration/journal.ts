@@ -101,7 +101,8 @@ function validateCursor(value: unknown): asserts value is Cursor {
         value.schema_version !== 1 || !migrationId(value.id) || !digest(value.manifest) ||
         !phases.some(phase => value.phase === phase) || typeof value.progress !== 'number' ||
         !Number.isInteger(value.progress) || value.progress < 0 ||
-        value.staged !== null && (!exact(value.staged, ['name', 'identity']) || !identity(value.staged.identity) ||
+        value.staged !== null && (!exact(value.staged, ['name', 'identity']) ||
+            value.staged.identity !== null && !identity(value.staged.identity) ||
             typeof value.staged.name !== 'string' || /[\\/\0]/u.test(value.staged.name)))
         throw new Error('Unrecognized migration checkpoint');
 }
@@ -202,12 +203,16 @@ export function checkedStagingFile(tx: Transaction): string | null {
     if (!staged.name.startsWith(prefix) || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.tmp$/u.test(staged.name.slice(prefix.length)))
         throw new Error('Invalid migration staging name');
     const path = join(dirname(dest.path), staged.name);
-    const actual = migrationFile({ ...dest, path }, bytes => {
+    // The random name is sealed before exclusive creation. Until the
+    // descriptor's identity is sealed, no bytes or mode changes are legal.
+    const unrecorded = staged.identity === null;
+    const actual = migrationFile({ ...dest, path, maximum: unrecorded ? 0 : dest.maximum }, bytes => {
         if (!image(tx, desired, dest.maximum)!.subarray(0, bytes.length).equals(bytes))
             throw new FileChangedError('Unrecognized migration staging contents');
     });
     if (!actual) return null;
-    if (actual.identity !== staged.identity || actual.mode !== desired.mode && actual.mode !== 0o600)
+    if (unrecorded ? actual.mode !== null && actual.mode !== 0o600 :
+        actual.identity !== staged.identity || actual.mode !== desired.mode && actual.mode !== 0o600)
         throw new FileChangedError('Unrecognized migration staging file');
     return path;
 }

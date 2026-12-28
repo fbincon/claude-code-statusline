@@ -35,6 +35,9 @@ import { knownSharedBindings, noteSharedBinding, sharedInstallationEvidence, typ
 import type { PackageInstallationEvidence } from '@fbincon/statusline-core/contracts/ui';
 export interface ManagementEnvironment {
     origin: string;
+    /** The editor can ask to verify the archive after a metadata check,
+     * including when the registry and the local record already agree. */
+    verifyArtifact?: boolean;
     signal?: AbortSignal;
     review?: (review: PackageReview | import('./restore.js').ConfigurationRestoreReview) => void;
     failure?: (reason: string) => void;
@@ -315,7 +318,7 @@ export async function manage(argv: readonly string[], options: ManagementEnviron
             showMigration();
             return 0;
         };
-        if (knownSame) {
+        if (knownSame && !(flags.dryRun && options.verifyArtifact)) {
             return unchanged();
         }
         assertClear(configDir, true);

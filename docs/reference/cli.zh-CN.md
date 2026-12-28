@@ -162,6 +162,8 @@ claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID |
 
 执行 `install --enable-host-plugin native`、`install --enable-host-plugin runtime` 或 `install --enable-host-plugin agent-rows`，可清除对应的禁用选择。需要选择多个插件时，重复使用该选项并指定不同名称。安装器仍然根据产品偏好和宿主支持情况决定是否请求启用插件。已获许可的数据源自动刷新也可能需要 Runtime 插件。仍在 Claude 注册表中的插件也可在宿主中明确启用。
 
+Claude Code 分步重新注册插件和恢复禁用状态。如果操作在两步之间中断，请针对同一配置目录先运行 `claude-statusline recover --dry-run`，再用 `claude-statusline recover` 完成恢复，然后重试安装。恢复禁用期间，当前后端会阻止受影响的 Runtime 观测与自动刷新、Native 会话证据或 Agent Rows 输出。历史软件包仍按其原有行为处理回调。
+
 ### 首次设置与完整方案
 
 `setup` 提供检查、候选预览以及明确的显示保存和接入操作。`--dry-run` 为只读且无需 TTY，普通非 TTY 调用退出码为 2。首次接入时，向导从 `featured` 图标开始，保存前可试用其他风格。[设置向导](../SETUP.zh-CN.md)

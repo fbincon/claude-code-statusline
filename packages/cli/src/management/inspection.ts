@@ -147,7 +147,7 @@ export function inspectPackage(context: InspectionContext, explicit: string | nu
     const recorded = reviewed.state === 'conflict' ? null : history;
     return { version: 1, execution, backend_version: VERSION, captured_at: new Date().toISOString(),
         revision: sha256(JSON.stringify({ identity, history, pending, hashes, prefix, configDir, host, preferences, layout,
-            node: installation.node, binding: selection.binding, boundVersion: selection.boundVersion,
+            node: installation.node, binding: selection.binding, boundVersion: selection.boundVersion, boundIdentity: selection.boundIdentity,
             locations: observedLocations(selection), shared })), prefix, entry: identity?.entry ?? null, config_dir: configDir,
         current: identity?.version ?? null, previous: recorded?.previous?.version ?? null, channel: recorded?.channel ?? null, node_version: process.versions.node, host,
         compatible: !!identity && !unique.length, reasons: unique, pending: pending ? row(pending) : null, history: records, offset, total, installation };

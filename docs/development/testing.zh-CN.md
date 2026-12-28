@@ -55,6 +55,10 @@ node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/
 
 [包身份测试](../../packages/cli/test/package-identity.test.ts)覆盖在非默认 prefix 下运行的安装、版本相同但清单不同的构建，以及多个 Claude 目录共用同一 prefix。[接入审阅测试](../../tools/migration/ts-04/test/install-review.test.ts)验证仅修复一个受管技能的预演、用户主动禁用插件的处理，以及加载和首次使用各自的证据。通过实际宿主会话验证，用户主动禁用的插件在原地重装、解除接入后重装以及重启后仍保持禁用。核对接入改动只发生在选定的 Claude 目录。分别记录模拟宿主、已安装 PTY 和实际宿主的结果。[安装验收](development-plan.zh-CN.md#install-07)
 
+在安装前缀的锁被占用或包事务未完成时，尝试接入第二个 Claude 配置根。核对未新增登记或创建配置目录。只有匹配事务中记录的接入进程可以沿用已持有的锁。再以 Node 可执行文件缺失、已绑定包仍完整的情形复测构建比对。[终端检查](../../tools/migration/ts-04/test/editor-pty.test.ts)依次验证按默认选项取消迁移、在确认期间修改原文件，以及重新审阅后确认迁移。
+
+禁用恢复用例模拟 Claude 尚未恢复禁用状态时中断。核对 Runtime 不写入观测或安排自动刷新，Native 不新增会话证据，Agent Rows 保留宿主自己的行。恢复禁用后，Runtime 仍须拒绝迟到的观测。其他插件刷新时，Runtime 仍应可用。
+
 [已安装宿主探测](../../tools/migration/ts-04/host-smoke.ts)根据终端当前显示的单元格定位控件。在隔离的 Claude 会话中，打开并取消来源权限审阅，保存完整显示方案，再读取一条合成任务。来源登记表和任务文件的字节与权限必须保持不变。该探测无需付费模型调用。
 
 <a id="candidate-build-and-isolated-installation"></a>

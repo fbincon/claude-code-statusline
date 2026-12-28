@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import { dirname, join, resolve, isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { PACKAGE_NAME } from '@fbincon/statusline-core/release';
 import { PackageError, exactVersion, type PackageIdentity } from '@fbincon/statusline-core/management/package';
 import { bundledModProtocols, compatibility, LEGACY_370_SHA256, type PackageCompatibility } from '@fbincon/statusline-core/management/compatibility';
@@ -76,14 +77,122 @@ export function verifyArchive(path: string, target: RegistryPackage): void {
     const finish = phaseTimer('package.verify-archive');
     try { verifyArchiveBytes(path, target); } finally { finish(); }
 }
+const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
 function verifyArchiveBytes(path: string, target: RegistryPackage): void {
     const stat = fs.lstatSync(path);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 64 * 1024 * 1024)
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_ARCHIVE_BYTES)
         throw new PackageError('integrity');
     const bytes = fs.readFileSync(path);
     if ('sha512-' + createHash('sha512').update(bytes).digest('base64') !== target.integrity || target.legacy && createHash('sha256').update(bytes).digest('hex') !== LEGACY_370_SHA256)
         throw new PackageError('integrity');
 }
+
+interface TarEntry {
+    path: string;
+    type: string;
+    size: number;
+    header?: { path?: string };
+    extended?: { path?: string };
+    body?: Iterable<Uint8Array>;
+    on?(event: 'data', read: (value: Buffer) => void): void;
+    on?(event: 'end', end: () => void): void;
+}
+type ListArchive = (options: { file: string; strict: true; maxReadSize: number;
+    maxMetaEntrySize: number; onentry(entry: TarEntry): void }) => void;
+const MAX_EXPANDED_BYTES = 256 * 1024 * 1024;
+const MAX_INVENTORY_BYTES = 8 * 1024 * 1024;
+const MAX_ARCHIVE_ENTRIES = 16000;
+
+function npmArchiveReader(entry: string): ListArchive | null {
+    try {
+        const require = createRequire(entry);
+        const library = require.resolve('tar');
+        if (!within(library, join(dirname(dirname(entry)), 'node_modules', 'tar'))) return null;
+        const reader = require(library);
+        if (typeof reader.listSync === 'function')
+            return options => reader.listSync({ ...options, platform: 'posix' });
+        return typeof reader.list === 'function' ? options => reader.list({ ...options, sync: true }) : null;
+    } catch {
+        // Some packaged npm distributions resolve dependencies outside npm's
+        // own directory. Their normal offline install still validates the archive.
+        return null;
+    }
+}
+
+function verifyFirstEntryContents(list: ListArchive, archive: string, target: RegistryPackage, running: PackageIdentity): void {
+    const checkedInventory = readBoundedRegularFile(join(running.root, 'candidate.json'), MAX_INVENTORY_BYTES);
+    if (!checkedInventory || createHash('sha256').update(checkedInventory).digest('hex') !== running.inventory_sha256)
+        throw new PackageError('identity');
+    const inventory = JSON.parse(decodeUtf8(checkedInventory)).files;
+    if (!inventory || typeof inventory !== 'object' || Array.isArray(inventory) || Object.hasOwn(inventory, 'candidate.json') ||
+        typeof inventory['package.json'] !== 'string') throw new PackageError('identity');
+    const expected = new Map(Object.entries(inventory));
+    const files = new Map<string, string>(), names = new Map<string, { name: string; directory: boolean }>(), listed = new Set<string>();
+    const manifestBytes: Buffer[] = [];
+    let count = 0, expanded = 0;
+    try {
+        const stat = fs.lstatSync(archive);
+        if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_ARCHIVE_BYTES) throw new PackageError('integrity');
+        list({ file: archive, strict: true, maxReadSize: 64 * 1024, maxMetaEntrySize: 1024 * 1024, onentry(entry) {
+            const directory = entry.type === 'Directory';
+            if (++count > MAX_ARCHIVE_ENTRIES || !directory && entry.type !== 'File' ||
+                !Number.isSafeInteger(entry.size) || entry.size < 0 || entry.size > MAX_ARCHIVE_BYTES ||
+                (expanded += entry.size) > MAX_EXPANDED_BYTES || directory && entry.size !== 0)
+                throw new PackageError('integrity');
+            const path = entry.path;
+            if (path.length > 4096 || !path.startsWith('package/') ||
+                [path, entry.header?.path, entry.extended?.path].some(name => name?.includes('\\')))
+                throw new PackageError('integrity');
+            const portable = path.slice('package/'.length);
+            const name = directory && portable.endsWith('/') ? portable.slice(0, -1) : portable;
+            if (listed.has(name)) throw new PackageError('integrity');
+            listed.add(name);
+            if (directory && name === '') return;
+            const parts = name.split('/');
+            let parent = '';
+            for (const [index, part] of parts.entries()) {
+                if (!part || /[:\p{Cc}\p{Cs}]|[. ]$/u.test(part)) throw new PackageError('integrity');
+                parent = parent ? parent + '/' + part : part;
+                const isDirectory = directory || index < parts.length - 1;
+                const normalized = parent.normalize('NFC').toLowerCase(), prior = names.get(normalized);
+                if (prior && (prior.name !== parent || prior.directory !== isDirectory)) throw new PackageError('integrity');
+                names.set(normalized, { name: parent, directory: isDirectory });
+            }
+            if (directory) return;
+            if (name === 'package.json' && entry.size > 1024 * 1024 ||
+                name === 'candidate.json' && entry.size > MAX_INVENTORY_BYTES)
+                throw new PackageError('integrity');
+            const hash = createHash('sha256');
+            const read = (chunk: Uint8Array) => {
+                hash.update(chunk);
+                if (name === 'package.json') manifestBytes.push(Buffer.from(chunk));
+            };
+            const finish = () => files.set(name, hash.digest('hex'));
+            if (entry.body) {
+                for (const chunk of entry.body) read(chunk);
+                finish();
+            } else if (entry.on) {
+                entry.on('data', read);
+                entry.on('end', finish);
+            } else {
+                throw new PackageError('integrity');
+            }
+        } });
+    } catch {
+        throw new PackageError('integrity');
+    }
+    if (files.get('candidate.json') !== running.inventory_sha256)
+        throw new PackageError('first_entry_registry_build');
+    files.delete('candidate.json');
+    if (files.size !== expected.size || [...expected].some(([name, hash]) => files.get(name) !== hash))
+        throw new PackageError('integrity');
+    const manifest = JSON.parse(decodeUtf8(Buffer.concat(manifestBytes)));
+    if (manifest?.name !== PACKAGE_NAME || manifest.version !== target.version ||
+        manifest.bin?.['claude-statusline'] !== 'bin/claude-statusline.js' || manifest.engines?.node !== target.nodeEngine ||
+        !equalSettings(compatibility(manifest.statuslineCompatibility, target.version), target.compatibility))
+        throw new PackageError('identity');
+}
+
 export function within(path: string, root: string): boolean { const normalized = resolvedPath(path), base = resolvedPath(root); return normalized === base || normalized.startsWith(base + (process.platform === 'win32' ? '\\' : '/')); }
 export function productRoot(start: string): string | null {
     for (let root = dirname(start), n = 0; n < 12; n++, root = dirname(root)) {
@@ -305,6 +414,15 @@ export class Npm {
         if (result.reason !== 'completed' || !['true', 'false'].includes(result.stdout))
             throw new PackageError('compatibility_unknown');
         return result.stdout === 'true';
+    }
+    /** Compare exact archive contents on the review path without installing or
+     * executing them. A verified archive still goes through offline staging
+     * after approval, including verification of npm's actual launcher. */
+    reviewFirstEntryArchive(archive: string, target: RegistryPackage, running: PackageIdentity): boolean {
+        const list = npmArchiveReader(this.entry);
+        if (!list) return false;
+        verifyFirstEntryContents(list, archive, target, running);
+        return true;
     }
     async validateStaged(prefix: string, target: RegistryPackage): Promise<PackageIdentity> {
         const root = globalPackageRoot(prefix), identity = productIdentity(root, prefix);

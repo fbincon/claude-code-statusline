@@ -120,8 +120,13 @@ function fixture(t: TestContext, newerEvidence = false) {
         stage() {
             if (!fs.existsSync(join(configDir, 'claude-statusline')))
                 claimLayoutRoot(configDir, 'legacy');
-            for (const spec of MANAGED_MODS)
-                fs.cpSync(from(spec, 'legacy'), from(spec, 'current'), { recursive: true });
+            // Complete even a partially staged fixture, one owned file at
+            // a time. Recursive fs.cpSync can abort Node 22 under Windows ARM.
+            for (const spec of MANAGED_MODS) {
+                const source = from(spec, 'legacy'), target = from(spec, 'current');
+                for (const name of [OWNER_FILE, '.claude-plugin/marketplace.json', join('plugins', spec.name, manifest)])
+                    put(join(target, name), fs.readFileSync(join(source, name)));
+            }
             const binding = withLayout(configDir, 'current', () => layoutPath(configDir, BINDING_FILE));
             put(binding, fs.readFileSync(join(configDir, BINDING_FILE)));
         },

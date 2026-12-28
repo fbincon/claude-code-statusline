@@ -9,10 +9,12 @@ import { defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { PROTOCOL_VERSION, type ProfilesResult, type SourcesResult } from '@fbincon/statusline-core/contracts/ui';
 import { sessionTokenCounts } from '@fbincon/statusline-core/runtime/usage';
+import { withLock } from '@fbincon/statusline-platform/files';
 import { revision, sha256 } from '@fbincon/statusline-platform/hash';
 import { processToken } from '@fbincon/statusline-platform/processes';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { configurationLockPath } from '../src/config/storage.js';
+import { assertLayoutWritable, ensureLayout, runtimeOverrideLockRoot, withInstallationLayout } from '../src/config/layout.js';
 import { install, installContext } from '../src/integration/install.js';
 import { hasOwnedUninstallBackup } from '../src/integration/ownership.js';
 import { runtimeContext } from '../src/runtime/context.js';
@@ -227,12 +229,42 @@ test('[migration-fresh-install] an empty-root first install uses one product ent
     const planned = install(context, { dryRun: true });
     assert.equal(planned.failed, false);
     assert(planned.changedPaths.includes(f.path(product + '/config/display.json')));
+    assert(planned.changedPaths.includes(f.path(product + '/layout.json')));
+    assert(!planned.review.backupPaths.includes(f.path(product + '/layout.json')));
     assert.deepEqual(snapshot(f.root), before);
     const installed = install(context);
     assert.equal(installed.failed, false, JSON.stringify(installed));
+    assert(installed.changedPaths.includes(f.path(product + '/layout.json')));
     assert.deepEqual(fs.readdirSync(f.config).filter(name => !['settings.json', 'skills'].includes(name)), [product]);
     assert(fs.existsSync(f.path(product + '/config/display.json')));
     assert(fs.existsSync(f.path(product + '/state/integration/binding.json')));
+});
+
+test('a first installation cannot select new paths over a legacy writer or its unfinished save', t => {
+    const f = fixture(t);
+    const lock = configurationLockPath(f.config), transaction = f.path('statusline_runtime/transactions/save.json');
+    withInstallationLayout(f.config, () => {
+        withLock(lock, () => {
+            assert.throws(() => ensureLayout(f.config), { key: 'migration.changed' });
+            assert(!fs.existsSync(f.path(product)));
+            write(transaction, '{}\n');
+        });
+        const pending = snapshot(f.root);
+        assert.throws(() => ensureLayout(f.config), { key: 'migration.changed' });
+        assert.deepEqual(snapshot(f.root), pending);
+        removeTree(transaction);
+        assert(!fs.existsSync(transaction));
+        ensureLayout(f.config);
+    });
+    assert.equal(JSON.parse(fs.readFileSync(f.path(product + '/layout.json'), 'utf8')).active, 'current');
+});
+
+test('a new legacy save refuses an unmarked reserved root without claiming it', t => {
+    const f = fixture(t);
+    fs.mkdirSync(f.path(product), { recursive: true, mode: 0o700 });
+    const before = snapshot(f.root);
+    assert.throws(() => assertLayoutWritable(f.config, oldLanguage), { key: 'migration.ownership' });
+    assert.deepEqual(snapshot(f.root), before);
 });
 
 test('migration refuses an unapproved or stale review and preserves the newly edited role', t => {
@@ -396,6 +428,44 @@ test('[migration-runtime-move] an approved external runtime move copies state an
     assert.equal(active.store.load('session')?.current_prompt_id, 'new-write');
     assert.deepEqual(retired.store.load('session'), initial);
     assert.deepEqual(snapshot(originalFile), original);
+
+    // A second move keeps the first lock namespace. A new destination
+    // must not be compared against the previous source's older contents.
+    const next = join(f.root, 'next runtime'), nextFlags = ['--runtime-dir', next] as const;
+    const fromTarget = { runtimeDir: target };
+    const previous = snapshot(active.store.path('session'));
+    const nested = join(source, 'statusline_usage_v2', sha256('old-session'), 'new-runtime');
+    fs.mkdirSync(dirname(nested), { recursive: true, mode: 0o700 });
+    const beforeNested = snapshot(f.root);
+    const unsafe = f.migrate(['--runtime-dir', nested, '--dry-run'], fromTarget);
+    assert.equal(unsafe.status, 2, unsafe.stdout + unsafe.stderr);
+    assert.deepEqual(snapshot(f.root), beforeNested);
+
+    // This session exists only on the first volume, so checking the active
+    // volume's list of sessions alone would silently miss the old writer.
+    const unseen = join(source, 'turns', sha256('old-writer') + '.json');
+    const reviewed = f.preview(nextFlags, fromTarget);
+    write(unseen, '{"session_id":"old-writer"}\n');
+    const beforeConflict = snapshot(f.root);
+    const conflict = f.migrate(nextFlags, fromTarget);
+    assert.equal(conflict.status, 2, conflict.stdout + conflict.stderr);
+    assert.deepEqual(JSON.parse(conflict.stdout).conflicts, [unseen]);
+    assert.equal(f.apply(reviewed, nextFlags, fromTarget).status, 2);
+    assert.deepEqual(snapshot(f.root), beforeConflict);
+    removeTree(unseen);
+    assert(!fs.existsSync(unseen));
+
+    const again = f.apply(f.preview(nextFlags, fromTarget), nextFlags, fromTarget);
+    assert.equal(again.status, 0, again.stdout + again.stderr);
+    const latest = runtime(next);
+    assert.deepEqual(snapshot(latest.store.path('session')), previous);
+    assert.equal(runtimeOverrideLockRoot(f.config, next), source);
+    assert.throws(() => active.handle(event('retired-second')), { key: 'migration.runtime' });
+    assert.throws(() => staleWriter.handle(event('retired-first')), { key: 'migration.runtime' });
+    assert(latest.handle(event('latest')));
+    assert.equal(latest.store.load('session')?.current_prompt_id, 'latest');
+    assert.deepEqual(snapshot(active.store.path('session')), previous);
+    assert.deepEqual(snapshot(originalFile), original);
 });
 
 test('external runtime relocation refuses occupied or overlapping destinations', t => {
@@ -474,7 +544,8 @@ test('[migration-usage-replay] usage migration restores the ledger and deduplica
 });
 
 test('[migration-recovery] a process exit after publication permits reviewed resume or rollback', t => {
-    for (const [stage, recovery] of [['staged:0', '--resume'], ['published:0', '--resume'], ['switched', '--rollback']] as const) {
+    for (const [stage, recovery] of [['created:0', '--resume'], ['staged:0', '--resume'],
+        ['published:0', '--resume'], ['switched', '--rollback']] as const) {
         const f = fixture(t);
         write(f.path(oldLanguage), preference('ja'));
         const old = snapshot(f.path(oldLanguage));
@@ -502,7 +573,7 @@ test('[migration-recovery] a process exit after publication permits reviewed res
 });
 
 test('recovery of an external move refuses an extra writer and leaves the destination reusable after rollback', t => {
-    for (const stage of ['prepared', 'staged:0', 'published:0']) {
+    for (const stage of ['prepared', 'created:0', 'staged:0', 'published:0']) {
         const f = fixture(t), source = join(f.root, 'old runtime'), target = join(f.root, 'new runtime');
         const name = join('turns', sha256('old') + '.json');
         write(f.path(oldLanguage), preference('zh-CN'));
@@ -526,5 +597,22 @@ test('recovery of an external move refuses an extra writer and leaves the destin
         assert.equal(result.status, 0, result.stderr + result.stdout);
         assert.deepEqual(fs.readdirSync(target), []);
         assert.equal(f.preview(args, env).from, 'legacy');
+    }
+});
+
+test('a reserved staging name alone never permits discarding another writer’s bytes', t => {
+    const f = fixture(t);
+    write(f.path(oldLanguage), preference('ja'));
+    const result = f.apply(f.preview(), [], { preload: exitAfter('created:0') });
+    assert.equal(result.status, 77, result.stderr + result.stdout);
+    const cursor = JSON.parse(fs.readFileSync(f.path(product + '/recovery/migration.json'), 'utf8'));
+    assert.equal(cursor.staged.identity, null);
+    const path = join(dirname(f.path(newLanguage)), cursor.staged.name);
+    assert.equal(fs.statSync(path).size, 0);
+    write(path, preference('ja'));
+    const blocked = snapshot(f.root);
+    for (const operation of ['--resume', '--rollback']) {
+        assert.equal(f.migrate([operation, '--dry-run']).status, 2);
+        assert.deepEqual(snapshot(f.root), blocked);
     }
 });

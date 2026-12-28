@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { sameFileIdentity, fileIdentity, FileChangedError } from '@fbincon/statusline-platform/files';
+import { directoryIdentity } from '@fbincon/statusline-platform/layout';
 import { readRegular } from '../src/recovery/journal.js';
 import { setup, writeFileSync, join } from './final-support.js';
 
@@ -29,6 +30,12 @@ test('Windows native path identity supplies a real volume and rejects replacemen
   const f = setup(t), path = join(f.root, 'identity 中文.json');
   writeFileSync(path, '{}', { mode: 0o600 });
   const stat = fs.lstatSync(path, { bigint: true }), identity = fileIdentity(path, { ...stat, dev: 0n });
+  const root = fs.lstatSync(f.root, { bigint: true });
+  const folder = fileIdentity(f.root, { ...root, dev: 0n }, 'directory');
+  assert.equal(folder.dev, identity.dev);
+  assert.equal(directoryIdentity(f.root), [identity.dev, root.ino, root.birthtimeNs].join('/'));
+  assert.throws(() => fileIdentity(f.root, root), /Unexpected file type/);
+  assert.throws(() => fileIdentity(path, stat, 'directory'), /Unexpected file type/);
   const fd = fs.openSync(path, 'r');
   try { assert(sameFileIdentity(identity, fs.fstatSync(fd, { bigint: true }))); }
   finally { fs.closeSync(fd); }

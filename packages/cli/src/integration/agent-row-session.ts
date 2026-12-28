@@ -41,7 +41,8 @@ function current(directory: string, identity: AgentRowIdentity) {
     if (!state || state.installationId !== identity.installation_id || state.backendVersion !== identity.backend_version ||
         (state.mode !== 'standby' && state.mode !== 'mod')) return null;
     const binding = bindingRecord(directory, io);
-    if (!binding || binding.backend_version !== VERSION || state.launchRevision !== revision(binding.launch)) return null;
+    if (!binding || binding.backend_version !== VERSION || state.launchRevision !== revision(binding.launch) ||
+        Array.isArray(binding.refresh_disabled) && binding.refresh_disabled.includes(AGENT_ROWS.name)) return null;
     safeTarget(directory, join(directory, 'settings.json'));
     const [settings, settingsRaw] = readSettings(directory, io);
     // Check the next session's settings as well as the running plugin's identity.

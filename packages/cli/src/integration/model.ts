@@ -39,7 +39,7 @@ export interface InstallContext {
     version: readonly number[] | null;
     io: Storage;
     host: (spec: ModSpec) => Host;
-    installationIdentity?: () => { revision: string; requiresReview: boolean };
+    installationIdentity?: () => { revision: string; requiresReview: boolean; registration?: string };
 }
 export interface InstallOptions {
     dryRun?: boolean;
@@ -72,7 +72,7 @@ export type PluginAction = PackagePluginAction;
 export interface InstallReviewFile {
     path: string;
     change: 'create' | 'replace' | 'remove';
-    owner: 'configuration' | 'plugin';
+    owner: 'configuration' | 'plugin' | 'installation';
 }
 export interface InstallReview {
     revision: string;

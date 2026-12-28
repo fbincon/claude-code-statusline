@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { parseAdministration } from '@fbincon/statusline-cli/integration/arguments';
-import { EXTERNAL, MANAGED_MODS, NATIVE, RUNTIME, SKILL } from '@fbincon/statusline-cli/integration/model';
-import { readAgentRowRoute } from '@fbincon/statusline-cli/integration/agent-row-route';
+import { AGENT_ROWS, EXTERNAL, MANAGED_MODS, NATIVE, RUNTIME, SKILL, VERSION } from '@fbincon/statusline-cli/integration/model';
+import { agentRowAccess, agentRowLoaded, beginAgentRowBatch, readAgentRowRoute } from '@fbincon/statusline-cli/integration/agent-row-route';
 import { readPluginPreferences } from '@fbincon/statusline-cli/integration/plugin-preferences';
 import { applySetup, configurationService, inspectSetup } from '@fbincon/statusline-cli/integration/setup-service';
 import { PROTOCOL_VERSION, SOURCE_REGISTRY_VERSION } from '@fbincon/statusline-core/contracts/ui';
@@ -261,4 +261,77 @@ test('[install-plugin-evidence] authorized callbacks prove loading and use witho
     now++;
     assert.equal((await observe(runtimeId, observation(4, 'prompt', {}))).status, 0);
     assert.deepEqual(pluginEvidence(RUNTIME), unobserved);
+});
+
+test('[install-disabled-refresh-callbacks] an interrupted refresh preserves disablement even when Claude reports the Mods enabled', async t => {
+    const f = fresh(t, [2, 1, 358]), hostVersion = '2.1.358';
+    assert.equal(install(f.context, { native: true, nativeTiming: true }).failed, false);
+    const directory = f.root, binding = rolePath(directory, 'binding'), sourcePath = rolePath(directory, 'sources');
+    const originalBinding = fs.readFileSync(binding);
+    const settings = f.json('settings.json');
+    settings.pluginConfigs = { [AGENT_ROWS.plugin]: { options: f.agentRows.inputs } };
+    f.put('settings.json', settings);
+    const agentIdentity = { session_id: 'agent-proof', host_version: hostVersion, backend_version: VERSION,
+        installation_id: readAgentRowRoute(directory)!.installationId!, cwd: directory };
+    assert.equal(agentRowLoaded(directory, agentIdentity), 'mod');
+    assert(beginAgentRowBatch(directory, agentIdentity).revision);
+
+    const sentinel = join(directory, 'source-executed');
+    const source = {
+        id: 'counter', name: 'Counter', kind: 'command', revision: 'approved', enabled: true, ttl_seconds: 300,
+        scope: { project: null, session: null, agent: null },
+        settings: { executable: process.execPath, args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(sentinel)}, 'ran')`],
+            cwd: directory, input: {}, output: 'json', timeout_ms: 5000 },
+    };
+    const automatic = {
+        source_id: source.id, enabled: true, review_revision: source.revision, interval_seconds: 300,
+        auth_revision: revision([source.id, source.revision]),
+    };
+    fs.writeFileSync(sourcePath, jsonBytes({ version: SOURCE_REGISTRY_VERSION, sources: [source], bindings: [], automatic: [automatic] }), { mode: 0o600 });
+    // An official install returned before restoring disablement. The durable
+    // intent is still present even if its single-operation journal was cleared.
+    fs.writeFileSync(binding, jsonBytes({ ...JSON.parse(originalBinding.toString('utf8')),
+        refresh_disabled: MANAGED_MODS.map(spec => spec.name) }));
+    assert([...f.hosts.values()].every(host => host.listing()[1][0]?.enabled === true));
+    const before = snapshot(directory), time = Date.now(), runtime = new RuntimeProtocol(runtimeContext(directory), undefined, f.context.launch);
+    const proof = { id: f.runtime.inputs.installationEvidenceId!, host_version: hostVersion };
+    const heartbeat = {
+        session_id: 'blocked-runtime', epoch: 'runtime-epoch', observed_at_ms: time, seq: 0, kind: 'heartbeat', source: 'native',
+        prompt_id: null, agent_id: null, parent_agent_id: null, turn_id: null, request_id: null,
+        payload: { host_version: hostVersion, loaded_at_ms: time },
+    };
+    for (const protocol of [1, 2, RUNTIME_PROTOCOL]) {
+        const observed = await runtime.handle(JSON.stringify({
+            protocol_version: protocol, operation: 'observe', payload: { observations: [heartbeat] },
+            ...(protocol === RUNTIME_PROTOCOL ? { plugin_evidence: proof } : {}),
+        }));
+        assert.equal(observed.status, 0);
+        assert.deepEqual(JSON.parse(observed.stdout).result, {
+            backend_version: VERSION, enabled: false, native_timing: true, live_metrics: false, accepted: 0, ignored: 1,
+        });
+    }
+    const lifecycle = await runtime.handle(JSON.stringify({
+        protocol_version: RUNTIME_PROTOCOL, operation: 'source_lifecycle', plugin_evidence: proof,
+        payload: { session_id: 'blocked-runtime', epoch: 'runtime-epoch', seq: 0, project: directory, host_version: hostVersion, event: 'tick' },
+    }));
+    assert.equal(lifecycle.status, 0);
+    assert.deepEqual(JSON.parse(lifecycle.stdout).result, { backend_version: VERSION, enabled: false, scheduled: 0 });
+    assert.equal(fs.existsSync(sentinel), false);
+    const ui = new ConfigurationProtocol(configurationService(f.context));
+    ui.dispatch({ protocol_version: PROTOCOL_VERSION, operation: 'read', payload: {},
+        plugin_evidence: { id: f.host.inputs.installationEvidenceId, host_version: hostVersion } });
+    assert.equal(agentRowAccess(directory, agentIdentity, 'loaded'), 'pass');
+    assert.equal(agentRowLoaded(directory, agentIdentity), 'pass');
+    assert.deepEqual(beginAgentRowBatch(directory, agentIdentity), { mode: 'pass' });
+    assert.deepEqual(snapshot(directory), before);
+
+    // A recovered disable remains effective for a session that happened to
+    // load during the refresh. An unrelated refresh alone does not stop Runtime.
+    fs.writeFileSync(binding, jsonBytes({ ...JSON.parse(originalBinding.toString('utf8')), refresh_disabled: [NATIVE.name] }));
+    f.runtime.enabled(false);
+    assert.equal(runtime.dispatch({ protocol_version: RUNTIME_PROTOCOL, operation: 'observe', payload: { observations: [heartbeat] } }).enabled, false);
+    f.runtime.enabled(true);
+    const accepted = runtime.dispatch({ protocol_version: RUNTIME_PROTOCOL, operation: 'observe', payload: { observations: [heartbeat] } });
+    assert.equal(accepted.enabled, true);
+    assert.equal(accepted.accepted, 1);
 });

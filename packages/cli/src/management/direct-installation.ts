@@ -6,11 +6,11 @@ import { ConfigError, object } from '@fbincon/statusline-core/config/validation'
 import { ownedCommand, sameLaunchEntry } from '@fbincon/statusline-platform/commands';
 import { revision } from '@fbincon/statusline-platform/hash';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
-import { globalPackageBin, globalPackageRoot, globalPrefixForRoot, npmDefaultPrefix, productIdentity } from '@fbincon/statusline-platform/npm';
+import { globalPackageBin, globalPrefixForRoot, npmDefaultPrefix } from '@fbincon/statusline-platform/npm';
 import { needsMigration } from '../config/layout.js';
 import { createStorage, readSettings } from '../config/storage.js';
 import { bindingMatches, observedLocations, originIdentity, reviewedInstallation, selectInstallation, usableExecutable } from './identity.js';
-import { knownSharedBindings, sharedInstallationEvidence } from './shared-bindings.js';
+import { knownSharedBindings, plannedSharedBinding, sharedInstallationEvidence } from './shared-bindings.js';
 import { readInstallation, type InstallationRecord } from './store.js';
 
 export interface DirectInstallationReview {
@@ -18,6 +18,7 @@ export interface DirectInstallationReview {
     evidence: PackageInstallationEvidence;
     revision: string;
     requiresReview: boolean;
+    registration?: string;
     differentBinding: { identity: PackageIdentity; node: string } | null;
 }
 
@@ -54,11 +55,12 @@ export function directInstallationReview(configDir: string, launch: LaunchSpec,
         const reviewed = reviewedInstallation(selected, record);
         const shared = knownSharedBindings(prefix, configDir, identity);
         let differentBinding: DirectInstallationReview['differentBinding'] = null;
-        const bound = selected.locations.find(location => location.source === 'claude');
-        if (bound?.state === 'verified' && bound.prefix && bound.prefix !== prefix && selected.binding) {
-            const other = productIdentity(globalPackageRoot(bound.prefix), bound.prefix);
+        const other = selected.boundIdentity;
+        // Node can be unavailable while the bound CLI's package is intact.
+        // Its build still participates in an explicit prefix takeover.
+        if (other && other.prefix !== prefix && selected.binding) {
             const [settings] = readSettings(configDir, createStorage());
-            if (other && other.version === identity.version && other.inventory_sha256 !== identity.inventory_sha256 &&
+            if (other.version === identity.version && other.inventory_sha256 !== identity.inventory_sha256 &&
                 object(settings.statusLine) && ownedCommand(settings.statusLine.command, 'render', selected.binding))
                 differentBinding = { identity: other, node: selected.binding.executable };
         }
@@ -68,9 +70,10 @@ export function directInstallationReview(configDir: string, launch: LaunchSpec,
             !launcherVerified ? 'unverified' as const : reviewed.state,
             ...sharedInstallationEvidence(shared), migration_needed: needsMigration(configDir) };
         return {
-            identity, evidence, differentBinding, requiresReview,
+            identity, evidence, differentBinding, requiresReview, registration: plannedSharedBinding(prefix, configDir),
             revision: revision({ configDir, identity, record, unreadable, launcherVerified, binding: selected.binding, boundVersion: selected.boundVersion,
-                locations: observedLocations(selected), differentBinding, shared }),
+                locations: observedLocations(selected), differentBinding, otherBindings: shared.bindings, unavailable: shared.unavailable,
+                detached: shared.detached, indexIncomplete: shared.incomplete }),
         };
     };
 }

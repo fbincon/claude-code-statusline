@@ -9,8 +9,10 @@ import { resolveMetrics } from '@fbincon/statusline-core/runtime/live/snapshot';
 import { activePoint } from '@fbincon/statusline-core/runtime/tasks/view';
 import { decodeUtf8Sig } from '@fbincon/statusline-platform/utf8';
 import { OwnedFileError, UnsafeArtifactPath } from '@fbincon/statusline-platform/file-access';
+import { FileLockBusyError } from '@fbincon/statusline-platform/files';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { loadRuntime } from '../../config/runtime-preferences.js';
+import { withRuntimeObservation } from '../../config/plugin-callbacks.js';
 import type { RuntimeContext } from '../context.js';
 import { runtimeIO, type RuntimeIO } from '../io.js';
 import { LiveStore } from './store.js';
@@ -39,10 +41,13 @@ export class RuntimeProtocol {
         if (request.operation === 'observe') {
             exact(payload, ['observations'], 'payload');
             const rows = validateBatch(payload.observations);
-            const counts = enabled ? this.store.observe(rows, {
-                timing: modes.native_timing, completeTiming: version! >= 2n, advanced: modes.live_metrics,
-            }, onAccepted) : { accepted: 0, ignored: rows.length };
-            return { backend_version: VERSION, enabled, native_timing: modes.native_timing, live_metrics: modes.live_metrics, ...counts };
+            const result = (active: boolean) => ({
+                backend_version: VERSION, enabled: active, native_timing: modes.native_timing, live_metrics: modes.live_metrics,
+                ...(active ? this.store.observe(rows, {
+                    timing: modes.native_timing, completeTiming: version! >= 2n, advanced: modes.live_metrics,
+                }, onAccepted) : { accepted: 0, ignored: rows.length }),
+            });
+            return enabled ? withRuntimeObservation(this.context.configDir, () => result(true), () => result(false)) : result(false);
         }
         if (request.operation === 'read') {
             exact(payload, ['session_id', 'prompt_id'], 'payload');
@@ -114,7 +119,7 @@ export class RuntimeProtocol {
                 if (error.code === 'configuration_conflict' && error.key.startsWith('migration.')) code = 'source_unavailable';
                 message = renderMessage(localizedError(error));
             }
-            else if (error instanceof OwnedFileError || error instanceof UnsafeArtifactPath ||
+            else if (error instanceof OwnedFileError || error instanceof UnsafeArtifactPath || error instanceof FileLockBusyError ||
                 error instanceof Error && typeof (error as NodeJS.ErrnoException).code === 'string') {
                 code = 'source_unavailable';
                 message = 'Runtime state cannot be read or published';

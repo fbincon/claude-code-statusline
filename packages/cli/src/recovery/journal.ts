@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import { join, basename, dirname, relative, isAbsolute, resolve } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { atomicWrite, durableUnlink, privateDirectory, syncDirectory, FileChangedError } from '@fbincon/statusline-platform/files';
-import { OwnedFileError, readImmutablePrivateFile, readOwnedFile } from '@fbincon/statusline-platform/file-access';
+import { OwnedFileError, readImmutablePrivateFile } from '@fbincon/statusline-platform/file-access';
 import { processToken, processAlive } from '@fbincon/statusline-platform/processes';
 import { decodeRecord } from '@fbincon/statusline-core/json';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
@@ -12,6 +12,7 @@ import { resolvedPath } from '@fbincon/statusline-platform/commands';
 import { safeTarget } from '../integration/paths.js';
 import { MANAGED_MODS } from '../integration/model.js';
 import { assertLayoutWritable, layoutOf, layoutPath, layoutRecord, type Layout } from '../config/layout.js';
+import { readPluginRefreshIntents } from '../config/plugin-callbacks.js';
 export const ROOT = FILE_RULES.transactions.path;
 export const hash = (raw: Buffer | null): string | null => raw === null ? null : createHash('sha256').update(raw).digest('hex');
 const layouts = ['legacy', 'current'] as const;
@@ -119,20 +120,7 @@ export function pending(directory: string): string[] {
 const refreshing = new Set<string>();
 export function refreshIntents(directory: string): string[] {
     const path = layoutPath(directory, FILE_RULES.binding.path);
-    safeTarget(directory, path);
-    const raw = readArtifact(path, () => readOwnedFile(path, FILE_RULES.binding.maxBytes));
-    if (raw === null)
-        return [];
-    const binding = decodeRecord(decodeUtf8(raw));
-    if (!record(binding))
-        throw new RecoveryRequired('Invalid installation binding');
-    if (!Object.hasOwn(binding, 'refresh_disabled'))
-        return [];
-    if (binding.owner !== 'claude-code-statusline' || binding.schema_version !== 1 ||
-        !Array.isArray(binding.refresh_disabled) || binding.refresh_disabled.some((name: unknown) => !MANAGED_MODS.some(spec => spec.name === name)) ||
-        new Set(binding.refresh_disabled).size !== binding.refresh_disabled.length)
-        throw new RecoveryRequired('Invalid plugin refresh intent');
-    return binding.refresh_disabled;
+    return readArtifact(path, () => readPluginRefreshIntents(directory, message => new RecoveryRequired(message)));
 }
 export function permitRefresh<T>(directory: string, action: () => T): T {
     const already = refreshing.has(directory);

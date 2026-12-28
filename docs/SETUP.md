@@ -25,7 +25,7 @@ Use `claude-statusline --language zh-CN setup` for an invocation language overri
 
 In an interactive terminal, run `npx @fbincon/claude-code-statusline` or run an already installed `claude-statusline` without a subcommand. The entry checks the public package identity, Node/npm, effective registry and global prefix. It shows the exact version and location and requires `yes` before installing. npm's initial npx download has its own confirmation.
 
-When the selected prefix has no product package, the review verifies the exact registry archive in temporary staging and compares its inventory with the running package. Confirmation installs that verified archive. A build mismatch stops the installation before the selected prefix is changed.
+When the selected prefix has no product package, the review checks the exact registry archive against the running package's inventory. If npm's archive reader is unavailable, the review uses an isolated installation. Confirmation rechecks the archive and requires a verified temporary installation before writing to the selected prefix. A build mismatch stops the installation.
 
 A verified persistent package can be reused, including a read-only system installation. The review compares the running entry, PATH, npm's default prefix and the saved Claude binding. If the installed and running builds have the same version but different identities, select the persistent installation with `--prefix PATH` and confirm its reuse. A different version or a pending package operation stops the flow. Choose a prefix outside npm's cache. [Installation identity and package review](PACKAGE_MANAGEMENT.md#check-and-review)
 

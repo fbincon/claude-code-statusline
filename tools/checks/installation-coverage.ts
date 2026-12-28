@@ -18,7 +18,9 @@ const cases = {
         'migration-fresh-install', 'migration-refusal', 'migration-recovery', 'migration-legacy-compatibility',
         'migration-external-runtime', 'migration-runtime-move', 'migration-session-refusal', 'migration-usage-replay',
     ],
-    'packages/cli/test/package-identity.test.ts': ['install-identity-conflict', 'install-identity-prefix', 'install-shared-prefix'],
+    'packages/cli/test/package-identity.test.ts': [
+        'install-identity-conflict', 'install-identity-prefix', 'install-prefix-guard', 'install-shared-prefix',
+    ],
     'packages/cli/test/package-layout.test.ts': [
         'package-layout-retained', 'package-layout-pending', 'package-layout-downgrade', 'package-layout-restore',
     ],
@@ -35,7 +37,9 @@ const cases = {
     ],
     'packages/cli/test/source-job-directory.test.ts': ['source-history-refusal'],
     'packages/cli/test/source-observation-storage.test.ts': ['legacy-observation', 'case-distinct-observations'],
-    'tools/migration/ts-04/test/install-review.test.ts': ['install-preview-resources', 'install-plugin-opt-out', 'install-plugin-evidence'],
+    'tools/migration/ts-04/test/install-review.test.ts': [
+        'install-preview-resources', 'install-plugin-opt-out', 'install-plugin-evidence', 'install-disabled-refresh-callbacks',
+    ],
     'tools/migration/ts-04/test/install.test.ts': ['future-preferences'],
     'tools/migration/ts-04/test/mod-install.test.ts': [
         'tests.integration.test_runtime_installer.RuntimeInstallerTests.test_install_migrates_old_preferences_only_in_a_backed_up_transaction',
@@ -228,7 +232,7 @@ const writers: Readonly<Record<string, Writer>> = {
     'management/review-jobs.ts#packageReviewJob': { role: 'temporary-launch', effects: ['atomicWrite', 'removeTree'] },
     'management/review-jobs.ts#writeReviewRecord': { role: 'temporary-launch', effects: ['atomicWrite'] },
     'management/service.ts#manage': { role: ['package-state', 'temporary-launch', 'probe'], effects: ['atomicWrite', 'chmodSync', 'mkdtempSync', 'probeStorageDirectories', 'removeTree', 'renameSync'] },
-    'management/shared-bindings.ts#noteSharedBinding': { role: 'prefix-bindings', effects: ['atomicWrite'] },
+    'management/shared-bindings.ts#registerSharedBindingUnderPrefixLock': { role: 'prefix-bindings', effects: ['atomicWrite'] },
     'management/store.ts#finishOperation': { role: 'package-reservation', effects: ['durableUnlink'] },
     'management/store.ts#recordInstallation': { role: 'package-state', effects: ['atomicWrite'] },
     'management/store.ts#saveOperation': { role: 'package-state', effects: ['atomicWrite'] },

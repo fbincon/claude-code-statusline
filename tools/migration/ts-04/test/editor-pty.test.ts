@@ -152,3 +152,40 @@ test('setup persists uppercase and lowercase language shortcuts exactly once eac
         assert.deepEqual(f.bytes(),before); assert.deepEqual(p.attributes(),p.before);
     } finally { await p.close(); }
 });
+
+test('a terminal migration defaults to cancel and confirms only the displayed revision', posix, async context => {
+    const f = await fixture(context), before = f.bytes();
+    const legacy = join(f.root, roleRelative('ui-language', 'legacy'));
+    const current = join(f.root, roleRelative('ui-language', 'current'));
+    const preference = (language: string) => Buffer.from(JSON.stringify({ schema_version: 1, ui_language: language }) + '\r\n');
+    let expected = preference('ja');
+    fs.writeFileSync(legacy, expected, { mode: 0o600 });
+    const entries = fs.readdirSync(f.root).sort();
+    for (const action of ['cancel', 'concurrent edit', 'confirm']) {
+        const terminal = openPty(f.root, 120, 36, {}, 'en', {
+            executable: f.launch.executable, cwd: f.root,
+            args: [...f.launch.args, '--language', 'en', 'migrate', '--config-dir', f.root, '--apply'],
+        });
+        try {
+            await terminal.wait(output => output.includes(t('migration.confirm', 'en')));
+            assert.deepEqual(fs.readdirSync(f.root).sort(), entries);
+            assert.deepEqual(fs.readFileSync(legacy), expected);
+            if (action === 'concurrent edit') {
+                expected = preference('zh-CN');
+                fs.writeFileSync(legacy, expected);
+            }
+            terminal.send(action === 'cancel' ? '\r' : 'yes\r');
+            await terminal.exited();
+            const output = terminal.captured().toString('utf8');
+            assert.equal(terminal.child.exitCode, action === 'concurrent edit' ? 2 : 0, output);
+            assert.deepEqual(terminal.attributes(), terminal.before);
+            assert.deepEqual(f.bytes(), before);
+            assert.deepEqual(fs.readFileSync(legacy), expected);
+            if (action === 'confirm') assert.deepEqual(fs.readFileSync(current), expected);
+            else {
+                assert(output.includes(t(action === 'cancel' ? 'migration.cancelled' : 'migration.changed', 'en')), output);
+                assert.deepEqual(fs.readdirSync(f.root).sort(), entries);
+            }
+        } finally { await terminal.close(); }
+    }
+});
