@@ -18,7 +18,7 @@ import { sourceHashes } from '../migration/ts-03/common.js';
 import { sha256 } from '../build/files.js';
 import { nativeCapacityData } from '../generation/native-capacity.js';
 import { openPty } from '../migration/ts-04/test/pty.js';
-import { Capture, cellColors, cellColumn, showsInputCaret, type Cell } from '../migration/ts-04/capture.js';
+import { Capture, cellColors, cellColumn, checkedItemClick, selectedInFrame, showsInputCaret, type Cell } from '../migration/ts-04/capture.js';
 import { EDITOR_SHORTCUTS_FILENAME, type Draft } from '@fbincon/statusline-core/contracts/ui';
 import { CONFIG_FILENAME, ICON_DISPLAY_SCHEMA, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
@@ -310,19 +310,6 @@ function showsText(screen: Capture, text: string, bold: boolean): boolean {
     });
 }
 
-function selectedInFrame(screen: Capture, label: string): boolean {
-    const width = displayWidth(label);
-    return screen.buffer.some(row => {
-        const start = cellColumn(row, label);
-        if (start < 0) return false;
-        const inverse = (cell: Cell) => cell.reverse || cell.bg === 'ffffff' && cell.fg === '000000';
-        const end = start + width;
-        const emptyFieldCaret = row[end]?.data === ':' && row[end + 2]?.data === ' ' && inverse(row[end + 2]!);
-        return row.slice(0, start).slice(-6).some(cell => cell.data === '›') ||
-            row.slice(start, end).filter(cell => cell.data.trim()).every(inverse) || emptyFieldCaret;
-    });
-}
-
 let currentCase: string | undefined, runError: string | undefined;
 async function runCase(name: string, fixtureName: string, action: string, external = false, language: Language = 'en') {
     if (values['only-case'] && name !== values['only-case']) return;
@@ -589,11 +576,9 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         }
     };
     const focusBody = async () => {
-        for (let y = 0; y < screen.buffer.length; y++) {
-            const row = screen.buffer[y]!, x = row.findIndex((cell, i) => cell.data === '[' && row[i + 1]?.data === 'x' && row[i + 2]?.data === ']');
-            if (x >= 0) { await key(`\x1b[<0;${x + 2};${y + 1}M\x1b[<0;${x + 2};${y + 1}m`, 'focus Client'); return; }
-        }
-        assert.fail('No observed Client item to focus');
+        const click = checkedItemClick(screen.buffer);
+        assert.ok(click, 'No observed Client item to focus');
+        await key(click, 'focus Client');
     };
     let status = 'fail', error: string | null = null, bodyColumns: number | undefined;
     const evidenceErrors: Record<string, string> = {};

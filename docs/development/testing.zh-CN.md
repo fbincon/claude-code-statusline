@@ -47,7 +47,9 @@
 node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/source-observation-storage.test.js
 ```
 
-[修复测试](../../packages/cli/test/preference-repair.test.ts)覆盖审阅修订、并发编辑、进程退出与恢复。除状态和原因外，还要比较原始字节、权限及文件是否存在。拒绝检查应纳入锁文件、探针和备份目录。安装套件会使用候选包复测主要拒绝与修复流程。
+[修复测试](../../packages/cli/test/preference-repair.test.ts)覆盖审阅修订、并发编辑、进程退出与恢复。除状态和原因外，还要比较原始字节、权限及文件是否存在。拒绝检查应纳入锁文件、探针和备份目录。安装套件会使用候选包复测主要拒绝与修复流程，并检查实际安装的 npm 启动脚本是否受保护。
+
+[已安装宿主探测](../../tools/migration/ts-04/host-smoke.ts)根据终端当前显示的单元格定位控件。在隔离的 Claude 会话中，打开并取消来源权限审阅，保存完整显示方案，再读取一条合成任务。来源登记表和任务文件的字节与权限必须保持不变。该探测无需付费模型调用。
 
 <a id="candidate-build-and-isolated-installation"></a>
 

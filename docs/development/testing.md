@@ -47,7 +47,9 @@ After building, run the [export](../../packages/cli/test/export-target.test.ts) 
 node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/source-observation-storage.test.js
 ```
 
-The [repair tests](../../packages/cli/test/preference-repair.test.ts) exercise the review token, concurrent edits, process exit and recovery. Compare raw bytes, permissions and file presence as well as status and reason. Include lock files, probes and backup directories in refusal checks. The installed suite repeats the main refusal and repair paths using the candidate.
+The [repair tests](../../packages/cli/test/preference-repair.test.ts) exercise the review token, concurrent edits, process exit and recovery. Compare raw bytes, permissions and file presence as well as status and reason. Include lock files, probes and backup directories in refusal checks. The installed suite repeats the main refusal and repair paths and checks protection of the actual npm launcher.
+
+The [installed host probe](../../tools/migration/ts-04/host-smoke.ts) locates controls in the visible terminal cells. It opens and cancels a source permission review, saves a complete display scheme and reads a synthetic task for the isolated Claude session. The source registry and task bytes and modes must survive unchanged. The probe uses no paid model calls.
 
 <a id="candidate-build-and-isolated-installation"></a>
 
