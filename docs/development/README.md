@@ -16,6 +16,7 @@ Development and builds use the Node version in [`.node-version`](../../.node-ver
 | Understand the implementation | [Architecture](architecture.md) · [Shared contracts](contracts.md) · [Rendering and Unicode](rendering.md) |
 | Select validation and CI evidence | [Testing and acceptance](testing.md) · [Impact checks](impact-checks.md) · [CI maintenance/promotion](ci-maintenance.md) · [Measured CI costs](ci-efficiency.md) |
 | Work on host integrations | [Native editor](native.md) · [Capacity/recovery](native-capacity.md) · [Task timing](timer.md) · [Live metrics](live.md) |
+| Plan installation and runtime management | [Priorities and dependencies](roadmap.md#installation-management) · [File rules, migration and acceptance](development-plan.md#installation-management) |
 | Configure setup and display | [Setup and appearance](setup-appearance.md) · [Profiles, projects and tasks](profiles-projects-tasks.md) · [Configuration experience](configuration-experience.md) |
 | Render, preview and diagnose | [Adaptive rows](adaptive-row-scenarios.md) · [Appearance/preview diagnosis](appearance-preview-diagnosis.md) · [Real-input diagnostics](real-input-diagnostics.md) |
 | Extend sources, tasks and workflows | [Extensions](extensions.md#responsibilities-and-contracts) · [Source/command/package management](source-command-package-management.md) · [Task and version review](task-version-review.md) · [Bundled skill workflows](skill-workflows.md) |
