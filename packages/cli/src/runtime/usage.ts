@@ -1,20 +1,21 @@
-import { dirname, join, resolve, extname } from 'node:path';
-import { object, own, int, string, truth, dictionary, type Data } from '@fbincon/statusline-core/runtime/values';
+import { join } from 'node:path';
+import { object, own, int, dictionary, type Data } from '@fbincon/statusline-core/runtime/values';
 import * as usage from '@fbincon/statusline-core/runtime/usage';
 import { applyTurnMetadata, TurnAccumulator, type TurnEvents } from '@fbincon/statusline-core/runtime/transcript';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { scalarCompare } from '@fbincon/statusline-core/json';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import type { RuntimeContext } from './context.js';
-import { runtimeIO, transcriptAtCursor, visitTranscript, type FileInfo, type RuntimeIO } from './io.js';
+import { runtimeIO, transcriptAtCursor, visitTranscript, type Entry, type FileInfo, type RuntimeIO } from './io.js';
 import { TaskService, type TaskServiceOptions } from './tasks/service.js';
 import { readDataJson, dumpDataJson } from './json-data.js';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { orderedDataRecord, recordEntries } from '@fbincon/statusline-core/ordered-record';
 import { UsageIndex } from './usage-index.js';
 import { FRAME_SCAN_BYTES } from '@fbincon/statusline-core/runtime/render-refresh';
-import { queueReplay, readReplay, replayPath, type Defer } from './usage-replay.js';
+import { dismissReplayWaiter, queueReplay, readReplay, replayPath, type Defer } from './usage-replay.js';
 import { safeTarget } from '../integration/paths.js';
+import { agentRoots, usageInput, usageDisplayPath, usageLedgerPath, UsageDisplayWatch } from './usage-display.js';
 export const humanizeTokens = usage.usageTokenText;
 export type UsageResult = [
     string,
@@ -35,9 +36,11 @@ interface FileScanOptions {
     session?: string;
     lifecycleOnly?: boolean;
     refreshObservations?: boolean;
+    watch?: UsageDisplayWatch;
 }
 interface UsageOptions extends TaskServiceOptions {
     defer?: Defer;
+    display?: boolean;
 }
 interface FileUpdate {
     changed: boolean;
@@ -69,7 +72,7 @@ export class UsageCollector {
     constructor(public readonly context: RuntimeContext, public readonly io: RuntimeIO = runtimeIO(), private readonly options: UsageOptions = {}) {
         this.tasks = new TaskService(context, io, options);
     }
-    path(): string { return join(this.context.cacheRoot, 'statusline_usage_v2/state.json'); }
+    path(): string { return usageLedgerPath(this.context); }
     load(): {
         state: Data & {
             sessions: Record<string, usage.UsageEntry>;
@@ -185,9 +188,10 @@ export class UsageCollector {
         return this.collectFile(entry, path, options).changed;
     }
     private collectFile(entry: usage.UsageEntry, path: string,
-        { session, lifecycleOnly = false, refreshObservations = false }: FileScanOptions = {}): FileUpdate {
+        { session, lifecycleOnly = false, refreshObservations = false, watch }: FileScanOptions = {}): FileUpdate {
+        const unread = () => { watch?.invalidate(); return UNREAD; };
         const stat = this.fileStat(path);
-        if (!stat) return UNREAD;
+        if (!stat || stat.regular === false) return unread();
         const cursor = cursorFor(own(entry.files, path), stat);
         const plan = session ? this.turnPlan(entry, path, stat, session) : null;
         const account = !lifecycleOnly && cursor.changed, shared = account && plan?.start === cursor.start;
@@ -198,16 +202,17 @@ export class UsageCollector {
         // prefix, even if the host appends between the two passes.
         const observed = !refreshObservations ? null : account && cursor.start === 0n
             ? scan : this.scan(entry, path, 0n, stat.size, 'observe', trackCost);
-        if (refreshObservations && (!observed || account && !scan)) return UNREAD;
+        if (refreshObservations && (!observed || account && !scan)) return unread();
         if (account || plan || refreshObservations) {
             const current = this.fileStat(path);
             if (!current || !sameFile(stat, current) || current.size < stat.size ||
                 current.size === stat.size && current.mtimeNs !== stat.mtimeNs)
-                return UNREAD;
+                return unread();
         }
         let changed = false;
         let lifecycle = !plan && session !== undefined && object(entry.turn_file);
-        if (plan && this.recordTurns(entry, path, stat, plan, turns)) {
+        const recorded = plan && this.recordTurns(entry, path, stat, plan, turns);
+        if (recorded) {
             lifecycle = turns?.cursor === stat.size;
             changed = true;
         }
@@ -217,16 +222,20 @@ export class UsageCollector {
             changed = true;
         }
         if (observed?.count && observed !== scan) this.applyScan(entry, observed, null, trackCost, true);
+        if (plan && !recorded || account && !scan) watch?.invalidate();
+        else watch?.file(path, stat);
         return { changed, lifecycle };
     }
-    subagentFiles(root: string): string[] {
+    subagentFiles(root: string, watch?: UsageDisplayWatch, listed?: Entry[]): string[] {
         const paths: string[] = [];
-        const walk = (directory: string) => {
+        const walk = (directory: string, observed?: Entry[]) => {
             let entries;
             try {
-                entries = this.io.entries(directory);
+                if (!observed) watch?.directory(directory);
+                entries = observed ?? this.io.entries(directory);
             }
             catch {
+                watch?.invalidate();
                 return;
             }
             for (const entry of entries) {
@@ -236,13 +245,13 @@ export class UsageCollector {
                     paths.push(entry.path);
             }
         };
-        walk(root);
+        walk(root, listed);
         return paths.sort(scalarCompare);
     }
     private withTranscript<T>(data: unknown, accounting: boolean, action: (session: string, path: string) => T): T | null {
-        if (!object(data) || !truth(data.session_id) || typeof data.transcript_path !== 'string' || !data.transcript_path)
-            return null;
-        const session = string(data.session_id), path = resolve(data.transcript_path);
+        const input = usageInput(data);
+        if (!input) return null;
+        const { session, path } = input;
         // Lock acquisition failures are soft; failures inside a collector are observable
         // to the renderer's existing boundary and are never mistaken for valid totals.
         let entered = false;
@@ -251,7 +260,11 @@ export class UsageCollector {
             return this.io.lock(this.path() + '.lock', () => {
                 entered = true;
                 this.remaining = this.options.defer ? FRAME_SCAN_BYTES : null;
-                try { return action(session, path); }
+                try {
+                    const result = action(session, path);
+                    if (this.options.defer) dismissReplayWaiter(this.context, this.io, { session, path, accounting });
+                    return result;
+                }
                 catch (error) {
                     if (!(error instanceof ReplayRequired) || !this.options.defer) throw error;
                     queueReplay(this.context, { session, path, accounting }, this.options.defer);
@@ -271,13 +284,19 @@ export class UsageCollector {
     collectLifecycle(data: unknown): Data | null {
         return this.withTranscript(data, false, (session, path) => this.lifecycleLocked(session, path));
     }
+    dismissWaiter(data: unknown, accounting: boolean): void {
+        const input = this.options.defer && usageInput(data);
+        if (input) dismissReplayWaiter(this.context, this.io, { ...input, accounting });
+    }
     private lifecycleLocked(session: string, path: string): Data | null {
         const { state, dropped } = this.load();
         const entry = state.sessions[session] ?? { files: dictionary(), ids: dictionary(), base: { ...usage.BASE } };
-        const { changed, lifecycle } = this.collectFile(entry, path, { session, lifecycleOnly: true });
-        if (changed || dropped && own(state.sessions, session))
-            this.save(state, session, entry, false);
-        return lifecycle && transcriptAtCursor(this.io, entry.turn_file) ? entry : null;
+        const watch = this.options.display ? new UsageDisplayWatch(this.io) : undefined;
+        const { changed, lifecycle } = this.collectFile(entry, path, { session, lifecycleOnly: true, watch });
+        const saved = !(changed || dropped && own(state.sessions, session)) || this.save(state, session, entry, false);
+        const evidence = lifecycle && transcriptAtCursor(this.io, entry.turn_file) ? entry : null;
+        if (saved) watch?.publish(this.context, session, path, false, { lifecycle: evidence, usage: null });
+        return evidence;
     }
     /** A single worker resumes from the last durable transaction. It cannot
      * dispatch another worker, or replay a superseded or modified request. */
@@ -286,59 +305,76 @@ export class UsageCollector {
         return this.io.lock(this.path() + '.lock', () => {
             const job = readReplay(this.context, digest);
             if (!job) return false;
-            this.io.remove(replayPath(this.context));
-            if (job.accounting) this.locked(job.session, job.path);
-            else this.lifecycleLocked(job.session, job.path);
-            return true;
+            try {
+                if (job.accounting) this.locked(job.session, job.path);
+                else this.lifecycleLocked(job.session, job.path);
+                return true;
+            } finally { this.io.remove(replayPath(this.context)); }
         });
     }
     private activeSession = '';
     private publishIndex(entry: usage.UsageEntry): void { if (this.index) entry.usage_index = this.index.publish(); }
     private pruneIndex(): void { this.index?.prune(); }
-    private save(state: ReturnType<UsageCollector['load']>['state'], session: string, entry: usage.UsageEntry, accounting: boolean): void {
+    private save(state: ReturnType<UsageCollector['load']>['state'], session: string, entry: usage.UsageEntry, accounting: boolean): boolean {
         delete state.sessions[session];
         state.sessions[session] = entry;
-        while (Object.keys(state.sessions).length > usage.MAX_SESSIONS)
-            delete state.sessions[Object.keys(state.sessions)[0]!];
+        const evicted: string[] = [];
+        while (Object.keys(state.sessions).length > usage.MAX_SESSIONS) {
+            const old = Object.keys(state.sessions)[0]!;
+            delete state.sessions[old];
+            evicted.push(old);
+        }
+        try { this.io.write(this.path(), Buffer.from(dumpDataJson(state))); }
+        catch { return false; /* This invocation can still display its result. */ }
+        for (const old of evicted) {
+            try {
+                const snapshot = usageDisplayPath(this.context, old);
+                safeTarget(this.context.cacheRoot, snapshot);
+                this.io.remove(snapshot);
+            } catch { /* An inaccessible view remains bounded by its freshness window. */ }
+        }
         try {
-            this.io.write(this.path(), Buffer.from(dumpDataJson(state)));
             if (accounting) {
                 this.pruneIndex();
                 UsageIndex.pruneSessions(join(this.context.cacheRoot, 'statusline_usage_v2'), this.context.cacheRoot, Object.keys(state.sessions), this.io);
             }
         }
-        catch { /* Retain this result even if the cache cannot be saved. */ }
+        catch { /* Cleanup can be retried independently of the committed result. */ }
+        return true;
     }
     private locked(session: string, path: string, onLifecycle?: (entry: Data) => void): UsageResult | null {
         this.index = null;
         this.activeSession = session;
         const { state, dropped } = this.load();
         const entry = state.sessions[session] ??= { files: dictionary(), ids: dictionary(), base: { ...usage.BASE } };
+        const watch = this.options.display ? new UsageDisplayWatch(this.io) : undefined;
         let changed = dropped;
         const refreshObservations = !equalSettings(entry.usage_scan_version, usage.USAGE_SCAN_VERSION);
         if (!object(entry.token_observed)) {
             entry.token_observed = usage.tokenObservations(entry, true);
             changed = true;
         }
-        const main = this.collectFile(entry, path, { session, refreshObservations });
+        const main = this.collectFile(entry, path, { session, refreshObservations, watch });
         changed ||= main.changed;
-        let root = join(path.slice(0, path.length - extname(path).length), 'subagents');
-        const directory = (target: string) => {
+        const [primary, alternative] = agentRoots(path, session);
+        const directory = (target: string): Entry[] | null => {
+            const present = watch?.directory(target);
             try {
-                this.io.entries(target);
-                return true;
+                return this.io.entries(target);
             }
-            catch {
-                return false;
+            catch (error) {
+                const reason = (error as NodeJS.ErrnoException).code;
+                if (reason !== 'ENOENT' && reason !== 'ENOTDIR' || present && reason === 'ENOENT') watch?.invalidate();
+                return null;
             }
         };
-        if (!directory(root)) {
-            const alternative = join(dirname(path), session, 'subagents');
-            if (directory(alternative))
-                root = alternative;
-        }
-        for (const sub of this.subagentFiles(root)) {
-            const agent = this.collectFile(entry, sub, { refreshObservations });
+        let root = primary, entries = directory(primary);
+        if (entries === null) {
+            root = alternative;
+            entries = directory(alternative);
+        } else if (alternative !== primary) watch?.directory(alternative);
+        for (const sub of entries ? this.subagentFiles(root, watch, entries) : []) {
+            const agent = this.collectFile(entry, sub, { refreshObservations, watch });
             changed ||= agent.changed;
         }
         if (refreshObservations) {
@@ -353,12 +389,13 @@ export class UsageCollector {
         const visible = usage.visibleTotals(entry);
         if (usage.acceptPending(entry, visible))
             changed = true;
-        if (changed)
-            this.save(state, session, entry, true);
-        if (onLifecycle && main.lifecycle && transcriptAtCursor(this.io, entry.turn_file))
-            onLifecycle(entry);
+        const saved = !changed || this.save(state, session, entry, true);
+        const evidence = (watch || onLifecycle) && main.lifecycle && transcriptAtCursor(this.io, entry.turn_file) ? entry : null;
+        if (evidence) onLifecycle?.(evidence);
         const displayed = usage.displayTotals(entry, visible);
-        if (entry.usage_incomplete === true) return null;
-        return [humanizeTokens(displayed.hit), humanizeTokens(displayed.miss), humanizeTokens(displayed.out), entry.last_pt ?? null, { ...entry, _raw_token_counts: displayed }];
+        const result: UsageResult | null = entry.usage_incomplete === true ? null : [humanizeTokens(displayed.hit),
+            humanizeTokens(displayed.miss), humanizeTokens(displayed.out), entry.last_pt ?? null, { ...entry, _raw_token_counts: displayed }];
+        if (saved) watch?.publish(this.context, session, path, true, { lifecycle: evidence, usage: result });
+        return result;
     }
 }

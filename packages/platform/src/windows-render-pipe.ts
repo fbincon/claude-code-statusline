@@ -98,7 +98,7 @@ export function requestRender(key: string, input: Buffer, timeout: number): Rend
  * kernel event, so there is no periodic polling, TCP listener or discovery file.
  * https://learn.microsoft.com/windows/win32/ipc/named-pipe-security-and-access-rights */
 export async function serveRenders(key: string, idle: number, render: (input: Buffer) => Promise<Buffer | null>,
-    delivered?: () => void): Promise<void> {
+    delivered?: () => void, afterDisconnect?: () => void): Promise<void> {
     if (!supported(key) || !(idle > 0 && idle <= 10000)) return;
     const create = kernel('void *CreateNamedPipeW(const char16_t *name, uint32_t access, uint32_t mode, uint32_t instances, uint32_t outSize, uint32_t inSize, uint32_t timeout, void *security)');
     const disconnect = kernel('bool DisconnectNamedPipe(void *pipe)');
@@ -123,7 +123,7 @@ export async function serveRenders(key: string, idle: number, render: (input: Bu
                     delivered?.();
                 }
             } catch { /* A cancelled caller cannot keep the worker alive or affect the next frame. */ }
-            finally { disconnect(pipe); await yieldTurn(); }
+            finally { disconnect(pipe); afterDisconnect?.(); await yieldTurn(); }
         }
     } finally { close(pipe); }
 }

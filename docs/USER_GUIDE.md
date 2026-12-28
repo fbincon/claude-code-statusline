@@ -807,7 +807,7 @@ To preserve manual edits, restore from the latest backup or repair the JSON befo
 
 ### Git information is missing or shows `Git!`
 
-On Windows with a one- or two-second refresh, `Git …` and `Diff —` can appear while a short-lived worker checks the repository. A later callback fills in the values. After a branch switch or file edit, allow a few seconds for the Git fields to catch up. The timers can advance during this check. [Main-line refresh](development/rendering.md#windows-main-refresh)
+On Windows, Linux and macOS with a refresh interval of one to five seconds, `Git …` and `Diff —` can appear while a short-lived worker checks the repository. A later callback fills in the values. After a branch switch or file edit, allow a few seconds for the Git fields to catch up. The timers can advance during this check. [Main-line refresh](development/rendering.md#windows-main-refresh)
 
 Check whether Git is on PATH with `command -v git` on Linux or macOS, or `Get-Command git` in PowerShell. Outside a repository the worktree status items are omitted. `Git!` indicates a failed worktree status observation, which can include a collection policy refusal. Run `claude-statusline doctor` from the project directory to inspect the filter policy. [Git collection policy](DIAGNOSTICS.md#git-collection-policy)
 

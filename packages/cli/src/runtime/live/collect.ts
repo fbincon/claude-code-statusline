@@ -5,6 +5,7 @@ import type { LiveStore } from './store.js';
 interface FrameReads {
     preferences(): ReturnType<typeof loadRuntime> | null;
     state(session: string): ReturnType<LiveStore['load']>;
+    history(session: string): ReturnType<LiveStore['history']>;
 }
 
 export function collectMetrics(store: LiveStore, session: unknown, prompt: unknown = null, nowMs = store.context.nowMs(),
@@ -18,7 +19,7 @@ export function collectMetrics(store: LiveStore, session: unknown, prompt: unkno
         if (enabled)
             beforeRead?.();
         return resolveMetrics(enabled ? (frame ? frame.state(session) : store.load(session)) : null,
-            enabled ? store.history(session) : null, prompt, nowMs, enabled, true);
+            enabled ? (frame ? frame.history(session) : store.history(session)) : null, prompt, nowMs, enabled, true);
     }
     catch {
         return unavailable('source_unavailable');

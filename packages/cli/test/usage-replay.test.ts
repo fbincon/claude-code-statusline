@@ -85,6 +85,194 @@ test('lifecycle replay expires abandoned and altered requests, and never collect
     assert(!entries.some(name => name.includes('subagents')));
 });
 
+test('long resumes take turns across sessions without giving the queue a transcript path', t => {
+    const f = setup(t), callbacks: Array<() => void> = [];
+    const io = renderRuntimeIO();
+    const scanner = new UsageCollector(f.context, io, { defer: start => callbacks.push(start) });
+    const input = (session: string, count: number) => {
+        const path = join(f.root, session + ' version 1.jsonl');
+        writeLines(path, [promptLine('p', 1)]);
+        fs.appendFileSync(path, padding);
+        writeLines(path, [assistant(session, count)], true);
+        return { session_id: session, transcript_path: path };
+    };
+    const first = input('session-one', 2), second = input('session-two', 5), third = input('session-three', 11);
+    const pending = replayPath(f.context);
+    const claim = () => scanner.replay(sha256(fs.readFileSync(pending)));
+    assert.equal(scanner.collect(first), null);
+    // Contention with the scanner does not launch another process.
+    const release = lock(scanner.path() + '.lock');
+    try { assert.equal(scanner.collectLifecycle(second), null); }
+    finally { release(); }
+    assert.equal(scanner.collectLifecycle(second), null);
+    assert.equal(scanner.collect(third), null);
+    const queue = fs.readFileSync(join(f.context.cacheRoot, 'statusline_usage_v2', 'pending-render-queue.json'), 'utf8');
+    assert(!queue.includes(first.session_id) && !queue.includes(second.session_id) && !queue.includes(third.session_id));
+    assert.equal(callbacks.length, 1);
+    assert(claim());
+    assert.equal(scanner.collect(first)?.[1], '2');
+
+    // The first or third session can poll sooner without jumping the queue.
+    fs.appendFileSync(first.transcript_path, padding);
+    writeLines(first.transcript_path, [assistant('append', 3)], true);
+    assert.equal(scanner.collect(first), null);
+    assert.equal(scanner.collect(third), null);
+    assert.equal(fs.existsSync(pending), false);
+    assert.equal(callbacks.length, 1);
+    assert.equal(scanner.collectLifecycle(second), null);
+    assert.equal(callbacks.length, 2);
+    assert(claim());
+    assert.equal(scanner.load().state.sessions[second.session_id]?.last_prompt_id, 'p');
+    assert.deepEqual(Object.keys(scanner.load().state.sessions[second.session_id]!.files), []);
+    assert.equal(scanner.collect(third), null);
+    assert.equal(callbacks.length, 3);
+    assert(claim());
+    assert.equal(scanner.collect(third)?.[1], '11');
+    assert.equal(scanner.collect(first), null);
+    assert.equal(callbacks.length, 4);
+    assert(claim());
+    assert.equal(scanner.collect(first)?.[1], '5');
+});
+
+for (const changed of ['always short', 'shorter on retry', 'has a valid view'] as const) {
+    test('synchronous evidence avoids or releases a replay slot (' + changed + ')', async t => {
+        const f = setup(t), callbacks: Array<() => void> = [], io = renderRuntimeIO();
+        const scanner = new UsageCollector(f.context, io, { defer: start => callbacks.push(start) });
+        const input = (session: string, long: boolean) => {
+            const transcript_path = join(f.root, session + '.jsonl');
+            fs.writeFileSync(transcript_path, long ? padding : '');
+            writeLines(transcript_path, [assistant(session, 2)], true);
+            return { session_id: session, transcript_path };
+        };
+        const first = input('first', true), short = input('short', changed !== 'always short'), next = input('next', true);
+        const pending = replayPath(f.context), claim = () => scanner.replay(sha256(fs.readFileSync(pending)));
+        assert.equal(scanner.collect(first), null);
+        const release = lock(scanner.path() + '.lock');
+        try { assert.equal(scanner.collect(short), null); }
+        finally { release(); }
+        assert.equal(fs.existsSync(join(f.context.cacheRoot, 'statusline_usage_v2', 'pending-render-queue.json')), false);
+        if (changed !== 'always short') assert.equal(scanner.collect(short), null);
+        assert.equal(scanner.collect(next), null);
+        assert.equal(callbacks.length, 1);
+        assert(claim());
+
+        if (changed !== 'always short') writeLines(short.transcript_path, [assistant('short', 2)]);
+        if (changed === 'has a valid view') {
+            assert.equal(new UsageCollector(f.context, io, { display: true }).collect(short)?.[1], '2');
+            const env = await renderEnvironment(config(['tokens']), short, { runtime: f.context },
+                false, start => callbacks.push(start));
+            assert.equal(env.usage(short)?.miss, '2');
+        } else assert.equal(scanner.collect(short)?.[1], '2');
+        assert.equal(scanner.collect(next), null);
+        assert.equal(callbacks.length, 2);
+        assert(claim());
+        assert.equal(scanner.collect(next)?.[1], '2');
+    });
+}
+
+test('different configuration roots sharing one usage directory respect the existing launch ticket', t => {
+    const f = setup(t), callbacks: Array<() => void> = [], io = renderRuntimeIO();
+    const secondScope = { ...f.context, configDir: join(f.root, 'other configuration') };
+    fs.mkdirSync(secondScope.configDir);
+    const first = new UsageCollector(f.context, io, { defer: start => callbacks.push(start) });
+    const second = new UsageCollector(secondScope, io, { defer: start => callbacks.push(start) });
+    const a = { session_id: 'a', transcript_path: join(f.root, 'a.jsonl') };
+    const b = { session_id: 'b', transcript_path: join(f.root, 'b.jsonl') };
+    for (const input of [a, b]) {
+        fs.writeFileSync(input.transcript_path, padding);
+        writeLines(input.transcript_path, [assistant(input.session_id, 5)], true);
+    }
+    assert.equal(first.collect(a), null);
+    const pending = replayPath(f.context), ticket = fs.readFileSync(pending);
+    assert.equal(second.collect(b), null);
+    assert.equal(callbacks.length, 1);
+    assert.deepEqual(fs.readFileSync(pending), ticket);
+    assert.equal(second.replay(sha256(ticket)), false);
+    assert(first.replay(sha256(ticket)));
+    assert.equal(first.collect(a)?.[1], '5');
+    assert.equal(second.collect(b), null);
+    assert.equal(callbacks.length, 2);
+    assert(second.replay(sha256(fs.readFileSync(pending))));
+    assert.equal(second.collect(b)?.[1], '5');
+});
+
+test('a lifecycle-only sample does not dismiss another frame waiting for full accounting', t => {
+    const f = setup(t), jobs: Array<() => void> = [];
+    const scanner = new UsageCollector(f.context, renderRuntimeIO(), { defer: start => jobs.push(start) });
+    const input = (session: string) => {
+        const transcript_path = join(f.root, session + '.jsonl');
+        fs.writeFileSync(transcript_path, padding);
+        return { session_id: session, transcript_path };
+    };
+    const first = input('one'), second = input('two'), third = input('three');
+    const pending = replayPath(f.context), claim = () => scanner.replay(sha256(fs.readFileSync(pending)));
+    assert.equal(scanner.collect(first), null);
+    assert.equal(scanner.collect(second), null);
+    assert(claim());
+    writeLines(second.transcript_path, [promptLine('p', 1), assistant('after-truncate', 9)]);
+    assert.equal(scanner.collectLifecycle(second)?.last_prompt_id, 'p');
+    assert.equal(scanner.collect(third), null);
+    assert.equal(jobs.length, 1);
+    assert.equal(scanner.collect(second)?.[1], '9');
+    assert.equal(scanner.collect(third), null);
+    assert.equal(jobs.length, 2);
+    assert(claim());
+});
+
+test('an idle session does not keep its turn after the queue deadline', t => {
+    const f = setup(t), jobs: Array<() => void> = [];
+    const scanner = new UsageCollector(f.context, renderRuntimeIO(), { defer: start => jobs.push(start) });
+    const path = join(f.root, 'long.jsonl'), one = { session_id: 's', transcript_path: path }, other = { session_id: 'other', transcript_path: path };
+    fs.writeFileSync(path, padding);
+    assert.equal(scanner.collect(one), null);
+    assert.equal(scanner.collect(other), null);
+    assert.equal(jobs.length, 1);
+    f.clock(20_000_000_000n);
+    assert.equal(scanner.collect(one), null);
+    assert.equal(jobs.length, 2);
+    assert(scanner.replay(sha256(fs.readFileSync(replayPath(f.context)))));
+    assert(Object.hasOwn(scanner.load().state.sessions, 's'));
+    assert(!Object.hasOwn(scanner.load().state.sessions, 'other'));
+});
+
+test('a warm display view retires a fully expired queue once', async t => {
+    const f = setup(t), jobs: Array<() => void> = [];
+    const scanner = new UsageCollector(f.context, renderRuntimeIO(), { display: true, defer: start => jobs.push(start) });
+    const path = join(f.root, 'long.jsonl'), data = { session_id: 's', transcript_path: path };
+    fs.writeFileSync(path, padding);
+    writeLines(path, [assistant('a', 21)], true);
+    assert.equal(scanner.collect(data), null);
+    assert.equal(scanner.collect({ ...data, session_id: 'other' }), null);
+    assert(scanner.replay(sha256(fs.readFileSync(replayPath(f.context)))));
+    const queue = join(f.context.cacheRoot, 'statusline_usage_v2', 'pending-render-queue.json');
+    assert(fs.statSync(queue).size > 0);
+    f.clock(20_000_000_000n);
+    const env = await renderEnvironment(config(['tokens']), data, { runtime: f.context }, false, start => jobs.push(start));
+    assert.equal(env.usage(data)?.miss, '21');
+    assert.equal(fs.statSync(queue).size, 0);
+    assert.equal(jobs.length, 1);
+});
+
+test('an expired launcher leaves the next waiting session first in line', t => {
+    const f = setup(t), jobs: Array<() => void> = [];
+    const scanner = new UsageCollector(f.context, renderRuntimeIO(), { defer: start => jobs.push(start) });
+    const path = join(f.root, 'long.jsonl'), first = { session_id: 's', transcript_path: path }, second = { session_id: 'other', transcript_path: path };
+    fs.writeFileSync(path, padding);
+    assert.equal(scanner.collect(first), null);
+    assert.equal(scanner.collect(second), null);
+    const pending = replayPath(f.context), expired = fs.readFileSync(pending);
+    f.clock(5_000_000_000n);
+    assert.equal(scanner.replay(sha256(expired)), false);
+    assert.equal(scanner.collect(first), null);
+    assert.equal(jobs.length, 1);
+    assert.deepEqual(fs.readFileSync(pending), expired);
+    assert.equal(scanner.collect(second), null);
+    assert.equal(jobs.length, 2);
+    assert(scanner.replay(sha256(fs.readFileSync(pending))));
+    assert(Object.hasOwn(scanner.load().state.sessions, 'other'));
+    assert(!Object.hasOwn(scanner.load().state.sessions, 's'));
+});
+
 test('a real worker uses the same usage lock and commits large agent tails exactly once', t => {
     const f = setup(t), path = join(f.root, 'main.jsonl'), sub = join(f.root, 'main', 'subagents', 'agent-1.jsonl');
     const env = { ...process.env, CLAUDE_CONFIG_DIR: f.root, CLAUDE_STATUSLINE_RUNTIME_DIR: join(f.root, 'cache') };

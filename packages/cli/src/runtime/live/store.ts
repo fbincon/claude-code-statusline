@@ -24,18 +24,26 @@ export class LiveStore {
     constructor(public readonly context: RuntimeContext, public readonly io: RuntimeIO = runtimeIO()) { this.tasks = new TaskStore(context, io); }
     directory(): string { return join(this.context.runtimeRoot, 'live'); }
     path(session: string): string { return join(this.directory(), sha256(session) + '.json'); }
-    private publish(target: string, state: LiveState): void {
-        this.io.write(target, Buffer.from(pythonJson(state, { ensureAscii: false, compact: true })));
+    private publish(target: string, state: LiveState, previous?: Buffer): boolean {
+        const bytes = Buffer.from(pythonJson(state, { ensureAscii: false, compact: true }));
+        if (previous?.equals(bytes)) return false;
+        this.io.write(target, bytes);
+        return true;
     }
-    load(session: string): LiveState | null {
+    private evidence(session: string): { state: LiveState; bytes: Buffer } | null {
         try {
             const path = this.path(session);
-            return this.io.isLink(path) ? null : validateState(readStored(this.io, path, true), session);
+            if (this.io.isLink(path)) return null;
+            const bytes = this.io.read(path);
+            if (!bytes) return null;
+            const state = validateState(readJson(decodeJsonBytes(bytes)), session);
+            return state ? { state, bytes } : null;
         }
         catch {
             return null;
         }
     }
+    load(session: string): LiveState | null { return this.evidence(session)?.state ?? null; }
     history(session: string): History | null {
         try {
             const raw = readStored(this.io, this.tasks.path(session), true);
@@ -69,7 +77,7 @@ export class LiveStore {
         accepted: number;
         ignored: number;
     } {
-        let accepted = 0, ignored = 0;
+        let accepted = 0, ignored = 0, published = false;
         const grouped = new Map<string, Observation[]>();
         for (const item of observations) {
             if (!grouped.has(item.session_id))
@@ -79,7 +87,7 @@ export class LiveStore {
         for (const [session, rows] of grouped) {
             const target = this.path(session);
             this.io.lock(target.slice(0, -5) + '.lock', () => {
-                const state = this.load(session) ?? empty(session);
+                const previous = this.evidence(session), state = previous?.state ?? empty(session);
                 for (const item of rows) {
                     if (applyObservation(state, item, !advanced && !TIMING_KINDS.has(item.kind)))
                         accepted++;
@@ -94,10 +102,10 @@ export class LiveStore {
                     });
                 else
                     reconcileBindings(state, this.history(session));
-                this.publish(target, state);
+                if (this.publish(target, state, previous?.bytes)) published = true;
             });
         }
-        this.prune();
+        if (published) this.prune();
         return { accepted, ignored };
     }
     prune(): void {

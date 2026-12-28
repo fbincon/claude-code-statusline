@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import * as layout from '@fbincon/statusline-core/rendering/layout';
 import * as styles from '@fbincon/statusline-core/rendering/styles';
 import { rowSpans } from '@fbincon/statusline-core/rendering/spans';
@@ -151,6 +152,29 @@ function hotpath(command: string, payload: string, t: import('node:test').TestCo
     writeFileSync(join(root, CONFIG_FILENAME), JSON.stringify(config(['model'])));
     return traced(root, [command], payload).modules;
 }
+test('the exact render entries read stdin and produce their output without loading the general parser', t => {
+    const root = mkdtempSync(join(tmpdir(), 'render-entry-'));
+    t.after(() => removeTree(root));
+    const entry = fileURLToPath(new URL('../src/entry.js', import.meta.url));
+    const parser = new URL('../src/main.js', import.meta.url).href;
+    const loader = 'export function load(url,context,next){if(url===' + JSON.stringify(parser) +
+        ')throw Error("Loaded general command parser");return next(url,context)}';
+    const preload = 'import {register} from "node:module";register(' +
+        JSON.stringify('data:text/javascript,' + encodeURIComponent(loader)) + ',import.meta.url)';
+    writeFileSync(join(root, CONFIG_FILENAME), JSON.stringify(config(['model'])));
+    for (const command of ['render', 'render-subagents']) {
+        const result = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(preload), entry, command], {
+            encoding: 'utf8', timeout: 15000, windowsHide: true,
+            input: JSON.stringify({ model: { id: 'Exact' }, tasks: [] }),
+            env: { ...process.env, CLAUDE_CONFIG_DIR: root, CLAUDECODE: '' },
+        });
+        assert.ifError(result.error);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(result.stderr, '');
+        if (command === 'render') assert.match(result.stdout, /Exact/);
+        else assert.equal(result.stdout, '');
+    }
+});
 test('tests.rendering.test_graphemes.GraphemeTests.test_model_only_render_does_not_initialize_unselected_collectors', t => {
     const modules = hotpath('render', '{"model":{"id":"ASCII"}}', t);
     assert.deepEqual(modules.filter(url => /koffi|cli\/dist\/src\/(?:runtime|config|integration)\/|i18n\/(?:generated-locales|messages)|i18n\/statusline\/(?!en\.)/u.test(url)), []);

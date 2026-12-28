@@ -13,7 +13,16 @@ import { safeTarget } from '../integration/paths.js';
 import { authRevision } from './context.js';
 
 export const LEASE_MS = 15000;
-export interface Lease { id: string; session: string; epoch: string; seq: number; expires: number; closed: boolean; keys: string[]; contexts?: SourceContext[] }
+export interface CheckedSourceContext extends SourceContext {
+    /** Resolving a project also verifies HEAD or its absence. Branch is checked separately. */
+    checked: 'none' | 'project' | 'branch';
+}
+export interface Lease {
+    id: string; session: string; epoch: string; seq: number; expires: number; closed: boolean; keys: string[];
+    /** Older writers supply complete contexts. A partial sample must never be read as one. */
+    contexts?: SourceContext[];
+    checked_contexts?: CheckedSourceContext[];
+}
 export interface Schedule { key: string; source_id: string; job_id: string | null; processed: string | null; next: number; failures: number; paused: string | null; last_attempt: string | null; last_success: string | null }
 export interface AutomaticState { version: 1; leases: Lease[]; schedules: Schedule[] }
 const pauseReasons = new Set(['auth', 'authentication', 'forbidden', 'permission', 'account', 'identity', 'scope', 'ambiguous', 'missing_program', 'invalid_output', 'output_limit', 'input', 'type', 'invalid']);
@@ -50,12 +59,24 @@ export function reconcileAutomaticOutcome(schedule: Schedule, job: SourceJob, in
 }
 const path = (directory: string) => join(directory, 'statusline_runtime', 'sources', 'automatic.json');
 const hash = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
+function contextShape(value: unknown): value is SourceContext {
+    return object(value) && ['project', 'session', 'agent', 'branch', 'head'].every(key => value[key] === null || typeof value[key] === 'string');
+}
+function checkedContextShape(value: unknown): value is CheckedSourceContext {
+    if (!object(value) || !contextShape(value)) return false;
+    if (value.checked === 'none') return value.project === null && value.branch === null && value.head === null;
+    return value.project !== null && (value.checked === 'branch' || value.checked === 'project' && value.branch === null);
+}
+function contextList(value: unknown, valid: (item: unknown) => boolean): boolean {
+    return value === undefined || Array.isArray(value) && value.length <= 257 && value.every(valid);
+}
 export function readAutomatic(directory: string): AutomaticState {
     const bytes = readSourceFile(path(directory));
     if (!bytes) return { version: 1, leases: [], schedules: [] };
     const value: unknown = JSON.parse(decodeUtf8(bytes));
     if (!object(value) || value.version !== 1 || !Array.isArray(value.leases) || !Array.isArray(value.schedules) || value.leases.length > 64 || value.schedules.length > 512 ||
-        !value.leases.every(l => object(l) && hash(l.id) && typeof l.session === 'string' && typeof l.epoch === 'string' && Number.isSafeInteger(l.seq) && typeof l.expires === 'number' && Number.isFinite(l.expires) && typeof l.closed === 'boolean' && Array.isArray(l.keys) && l.keys.length <= 32768 && l.keys.every(hash) && (l.contexts === undefined || Array.isArray(l.contexts) && l.contexts.length <= 257 && l.contexts.every(c => object(c) && ['project','session','agent','branch','head'].every(k => c[k] === null || typeof c[k] === 'string')))) ||
+        !value.leases.every(l => object(l) && hash(l.id) && typeof l.session === 'string' && typeof l.epoch === 'string' && Number.isSafeInteger(l.seq) && typeof l.expires === 'number' && Number.isFinite(l.expires) && typeof l.closed === 'boolean' && Array.isArray(l.keys) && l.keys.length <= 32768 && l.keys.every(hash) &&
+            contextList(l.contexts, contextShape) && contextList(l.checked_contexts, checkedContextShape)) ||
         !value.schedules.every(s => object(s) && hash(s.key) && typeof s.source_id === 'string' && (s.job_id === null || typeof s.job_id === 'string') && (s.processed === null || typeof s.processed === 'string') && typeof s.next === 'number' && Number.isFinite(s.next) && Number.isSafeInteger(s.failures) && (s.paused === null || typeof s.paused === 'string') && [s.last_attempt, s.last_success].every(v => v === null || typeof v === 'string' && Number.isFinite(Date.parse(v))))) throw new Error('Invalid automatic refresh state');
     return value as unknown as AutomaticState;
 }
@@ -73,15 +94,22 @@ export function sourceRegistry(directory: string): SourceRegistry {
 export function automaticRequested(directory: string): boolean {
     return sourceRegistry(directory).automatic.some(p => p.enabled);
 }
-export function refreshIdentity(source: SourceDefinition, context: SourceContext): string {
-    return revision({ source: source.id, revision: source.revision, scope: source.scope, settings: source.settings, context: observationContext(source, context), auth: source.kind === 'github' ? authRevision() : null });
+export function refreshIdentity(source: SourceDefinition, context: SourceContext, verifiedAuth?: string): string {
+    return revision({ source: source.id, revision: source.revision, scope: source.scope, settings: source.settings, context: observationContext(source, context), auth: source.kind === 'github' ? verifiedAuth ?? authRevision() : null });
 }
 export function activeLease(state: AutomaticState, identity: string, now: number): boolean {
     return state.leases.some(l => !l.closed && l.expires > now && l.keys.includes(identity));
 }
-export function automaticJobActive(directory: string, job: SourceJob, now: number): boolean {
+export function activeAutomaticState(directory: string, job: SourceJob, now: number): AutomaticState | null {
     const registry = sourceRegistry(directory), source = registry.sources.find(s => s.id === job.source_id), policy = registry.automatic.find(p => p.source_id === job.source_id);
-    return Boolean(source?.enabled && policy?.enabled && policy.review_revision === source.revision && (source.kind !== 'github' || policy.auth_revision === authRevision()) && refreshIdentity(source, job.context) === job.identity && activeLease(readAutomatic(directory), job.identity, now));
+    if (!source?.enabled || !policy?.enabled || policy.review_revision !== source.revision ||
+        (source.kind === 'github' && policy.auth_revision !== authRevision()) || refreshIdentity(source, job.context) !== job.identity)
+        return null;
+    const state = readAutomatic(directory);
+    return activeLease(state, job.identity, now) ? state : null;
+}
+export function automaticJobActive(directory: string, job: SourceJob, now: number): boolean {
+    return activeAutomaticState(directory, job, now) !== null;
 }
 export function manualJobActive(job: SourceJob, now: number): boolean {
     return job.consumers.some(consumer => Date.parse(consumer.expires_at) > now);

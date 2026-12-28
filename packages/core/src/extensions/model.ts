@@ -247,6 +247,11 @@ export function incompatibleSourceView(source: SourceDefinition): SourceView {
     return { source_id: source.id, name: source.name, state: 'unsupported', reason: 'binding',
         observed_at: null, freshness: 'unknown', value: null, unit: null };
 }
+/** An explicit command response can withdraw applicability. Transient
+ * failures and local JSON files keep the usual last-success policy. */
+export function withdrawsCommandValue(source: SourceDefinition, entry: SourceObservation): boolean {
+    return source.kind === 'command' && entry.state === 'unsupported' && entry.value === null;
+}
 export function sourceView(source: SourceDefinition | undefined, context: SourceContext, current: SourceObservation | null, good: SourceObservation | null, now: number, historicalAt?: number): SourceView {
     const result: SourceView = { source_id: source?.id ?? null, name: source?.name ?? '', state: 'unbound', reason: 'unbound', observed_at: null, freshness: 'unknown', value: null, unit: null };
     if (!source)
@@ -280,6 +285,7 @@ export function sourceView(source: SourceDefinition | undefined, context: Source
         return { ...result, state: 'missing', reason: 'not_refreshed' };
     if (['scope','identity','account'].includes(current.reason))
         return { ...result, state: 'mismatch', reason: current.reason };
+    if (withdrawsCommandValue(source, current)) good = null;
     const latest = current.value !== null && ['valid', 'partial'].includes(current.state) ? current : valid(good) ? good! : { ...current, value: null, unit: null, fields: undefined };
     const time = latest.observed_at === null ? null : Date.parse(latest.observed_at), age = time === null ? null : now - time;
     return { ...result, state: current.state, reason: current.reason, value: latest.value, unit: latest.unit, observed_at: latest.observed_at,

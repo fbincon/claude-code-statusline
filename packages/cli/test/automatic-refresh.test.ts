@@ -8,6 +8,8 @@ import { SourceService } from '../src/sources/service.js';
 import { AutomaticRefresh } from '../src/sources/automatic.js';
 import { activeLease, readAutomatic, automaticJobActive, LEASE_MS, type Schedule } from '../src/sources/automatic-state.js';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
+import { CommandTimeout } from '@fbincon/statusline-platform/command';
+import { GitInvocation } from '@fbincon/statusline-platform/git';
 import { ConfigurationService } from '../src/config/service.js';
 import { createStorage } from '../src/config/storage.js';
 import { contextFor } from '../src/sources/context.js';
@@ -30,7 +32,7 @@ import { renderEnvironment } from '../src/rendering/environment.js';
 import { sourceSummary } from '@fbincon/statusline-core/editor/source-summary';
 import { textInput } from '@fbincon/statusline-core/editor/text-input';
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, onLaunch?: (job: SourceJob, directory: string) => void) {
     const root = mkdtempSync(join(tmpdir(), 'automatic refresh ')), directory = join(root, 'config');
     t.after(() => { removeTree(root); assert.equal(existsSync(root), false); });
     const git = (args: string[]) => execFileSync('git', ['-C', root, ...args], { stdio: 'pipe' });
@@ -38,7 +40,10 @@ function fixture(t: TestContext) {
     let now = Date.parse('2026-10-24T00:00:00Z');
     const launched: SourceJob[] = [];
     const configuration = new ConfigurationService({ configDir: directory, hostVersion: () => [2, 1, 294], launch: { executable: process.execPath, args: [] } }, createStorage());
-    const service = new SourceService(configuration, () => now, job => launched.push(job)), scheduler = new AutomaticRefresh(service);
+    const service = new SourceService(configuration, () => now, job => {
+        launched.push(job);
+        onLaunch?.(job, directory);
+    }), scheduler = new AutomaticRefresh(service);
     const spec = { name: 'GitHub', kind: 'github', scope: { project: root, session: null, agent: null }, ttl_seconds: 5, settings: { host: 'github.com', repository: 'owner/repo', branch: 'main', account: 'owner', pr: 12 } };
     const change = (action: string, fields: object = {}) => service.mutate({ action, id: 'github', expected_revision: service.read().revision, ...fields });
     change('add', { source: spec });
@@ -410,6 +415,187 @@ test('command scheduling uses separate approval, a 300s default, serial fair con
     f.change('edit',{source:{name:'Edited',kind:'command',scope:{project:null,session:null,agent:null},ttl_seconds:2,settings:{executable:process.execPath,args:['-e',''],cwd:f.root,input:{},output:'text'}}});
     assert.equal(f.service.read().automatic.length,0);assert.equal(f.service.source('github').enabled,false);
 });
+
+test('a first missing record waits one reviewed interval and keeps backoff independent per session', async t => {
+    const registration: (string | null | undefined)[] = [];
+    const f = fixture(t, (job, directory) => {
+        const schedule = readAutomatic(directory).schedules.find(row => row.key === job.identity);
+        registration.push(schedule?.job_id);
+    });
+    const scope = { project: null, session: null, agent: null };
+    const settings = { executable: process.execPath, args: ['-e', 'process.stdout.write(require("node:fs").readFileSync("response.json"))'],
+        cwd: f.root, input: { id: 'session' }, output: 'json', timeout_ms: 10000 };
+    const spec = { name: 'Session value', kind: 'command', scope, ttl_seconds: 120, settings };
+    const review = () => {
+        const review_revision = f.service.review('github').review_revision;
+        f.change('enable', { review_revision });
+        f.change('auto-on', { review_revision, interval_seconds: 60 });
+    };
+    const refresh = async (session: string, value: number | null, scoped = true) => {
+        const state = value === null ? 'missing' : 'valid';
+        writeFileSync(join(f.root, 'response.json'), JSON.stringify({ version: 1, source_id: 'github', scope,
+            observed_at: new Date(f.now()).toISOString(), state, value, unit: null }));
+        assert.equal(f.tick(session).scheduled, 1);
+        const job = f.launched.at(-1)!;
+        assert.equal(job.context.session, scoped ? session : null);
+        assert.equal(job.trigger, 'automatic');
+        assert.equal(registration.at(-1), job.id, 'the worker can settle as soon as it is launched');
+        await f.service.work(job.id);
+        const done = f.service.job(job.id);
+        assert.equal(done.state, 'completed');
+        assert.equal(done.reason, state);
+        assert.equal(done.result?.exit_code, 0);
+        if (f.launched.length === 1) beforeNextLock(f, () => f.advance(250));
+        assert.equal(f.tick(session).scheduled, 0);
+        const policy = readAutomatic(f.directory).schedules.find(item => item.key === job.identity)!;
+        assert.equal(policy.processed, job.id);
+        return policy;
+    };
+    f.change('edit', { source: spec });
+    review();
+    const first = await refresh('one', null);
+    assert.equal(first.failures, 0);
+    assert.equal(first.last_success, null);
+    assert.equal(first.next, f.now() + 60000);
+    const second = await refresh('two', 0);
+    assert.notEqual(first.key, second.key);
+    assert(second.last_success);
+    f.advance(59999);
+    assert.equal(f.tick('one').scheduled, 0);
+    f.advance(1);
+    const repeated = await refresh('one', null);
+    assert.equal(repeated.failures, 1);
+    assert.equal(repeated.next, f.now() + 120000);
+    const afterSuccess = await refresh('two', null);
+    assert.equal(afterSuccess.failures, 1);
+    assert.equal(afterSuccess.last_success, second.last_success);
+    f.change('edit', { source: { ...spec, settings: { ...settings, input: {} } } });
+    review();
+    assert.equal((await refresh('one', null, false)).failures, 1, 'other commands retain the first backoff');
+});
+
+test('session-only and inapplicable automatic sources never probe checkout directories', t => {
+    const f = fixture(t);
+    const spec = {
+        name: 'Session value', kind: 'command', scope: { project: null, session: null, agent: null }, ttl_seconds: 300,
+        settings: { executable: process.execPath, args: [], cwd: f.root, input: { session: 'session' }, output: 'text' },
+    };
+    f.change('edit', { source: spec });
+    const other = (action: string, fields: object) => f.service.mutate({ action, id: 'other-scope', expected_revision: f.service.read().revision, ...fields });
+    other('add', { source: { ...spec, scope: { ...spec.scope, session: 'another-session' },
+        settings: { ...spec.settings, input: { branch: 'branch' } } } });
+    other('enable', { review_revision: f.service.review('other-scope').review_revision });
+    other('auto-on', { review_revision: f.service.review('other-scope').review_revision });
+    const probe = t.mock.method(GitInvocation.prototype, 'command', () => assert.fail('No applicable source needs the checkout'));
+    const tick = (seq: number) => f.scheduler.lifecycle({
+        session_id: 'one', epoch: 'epoch', seq, project: f.root, host_version: '2.1.294', event: 'tick',
+        agents: [{ id: 'other-agent', project: join(f.root, 'elsewhere') }],
+    });
+    assert.equal(tick(0).scheduled, 0);
+    f.enable();
+    assert.equal(tick(1).scheduled, 1);
+    assert.equal(tick(2).scheduled, 0);
+    assert.equal(probe.mock.callCount(), 0);
+    assert.deepEqual(f.launched[0]!.context, { project: null, session: 'one', agent: null, branch: null, head: null });
+});
+
+test('project-only automatic use checks a shared checkout once and avoids branch probes for other projects', t => {
+    const f = fixture(t);
+    const away = mkdtempSync(join(tmpdir(), 'other project '));
+    t.after(() => { removeTree(away); assert.equal(existsSync(away), false); });
+    f.change('edit', { source: { ...f.spec, scope: { ...f.spec.scope, project: away } } });
+    f.enable();
+    const command = (action: string, fields: object) => f.service.mutate({ action, id: 'project-value', expected_revision: f.service.read().revision, ...fields });
+    command('add', { source: { name: 'Project value', kind: 'command', scope: { project: null, session: null, agent: null }, ttl_seconds: 300,
+        settings: { executable: process.execPath, args: [], cwd: f.root, input: { directory: 'project' }, output: 'text' } } });
+    command('enable', { review_revision: f.service.review('project-value').review_revision });
+    command('auto-on', { review_revision: f.service.review('project-value').review_revision });
+    const expected = f.context();
+    const probe = t.mock.method(GitInvocation.prototype, 'command');
+    const tick = (seq: number) => f.scheduler.lifecycle({
+        session_id: 'one', epoch: 'epoch', seq, project: f.root, host_version: '2.1.294', event: 'tick',
+        agents: [{ id: 'alias', project: f.root + '/.' }],
+    });
+    assert.equal(tick(0).scheduled, 1);
+    assert.deepEqual(probe.mock.calls.map(call => call.arguments[0]), [['rev-parse', '--show-toplevel', '--verify', 'HEAD^{commit}']]);
+    assert.equal(f.launched[0]!.source_id, 'project-value');
+    assert.deepEqual(f.launched[0]!.context, { project: expected.project, session: null, agent: null, branch: null, head: null });
+    const lease = readAutomatic(f.directory).leases[0]!;
+    assert.deepEqual(lease.contexts, [], 'legacy readers cannot treat an unchecked branch as detached');
+    assert.equal(lease.checked_contexts?.[0]?.checked, 'project');
+    probe.mock.mockImplementation(() => { throw new CommandTimeout('checkout timed out'); });
+    assert.equal(tick(1).scheduled, 0);
+    assert.equal(f.service.job(f.launched[0]!.id).reason, 'lease_expired');
+    assert.equal(probe.mock.callCount(), 2);
+});
+
+test('an older lease with no checkout sample cannot dispatch a newly approved branch-dependent command', t => {
+    const f = fixture(t);
+    f.change('edit', { source: { name: 'Branch value', kind: 'command', scope: { project: null, session: null, agent: null }, ttl_seconds: 300,
+        settings: { executable: process.execPath, args: [], cwd: f.root, input: { branch: 'branch', session: 'session' }, output: 'text' } } });
+    assert.equal(f.tick('old').scheduled, 0);
+    f.enable();
+    assert.equal(f.tick('new').scheduled, 1);
+    assert.equal(f.launched[0]!.context.session, 'new');
+    assert.equal(f.launched[0]!.context.branch, 'main');
+    const initial = readAutomatic(f.directory).leases;
+    assert.deepEqual(initial.find(lease => lease.session === 'old')!.keys, []);
+    assert.equal(initial.find(lease => lease.session === 'new')!.contexts?.[0]?.branch, 'main', 'complete contexts remain visible to older readers');
+    f.tick('old');
+    assert.equal(readAutomatic(f.directory).leases.find(lease => lease.session === 'old')!.keys.length, 1);
+});
+
+test('temporary checkout refusals retain a verified command observation and retry without pausing', async t => {
+    const f = fixture(t), path = join(f.root, 'amount.txt');
+    writeFileSync(path, '42');
+    f.change('edit', { source: { name: 'Project amount', kind: 'command', scope: { project: f.root, session: null, agent: null },
+        ttl_seconds: 300, settings: { executable: process.execPath, args: ['-e', 'process.stdout.write(require("node:fs").readFileSync(process.argv[1]))', path],
+            cwd: f.root, input: { project: 'project' }, output: 'text', timeout_ms: 10000 } } });
+    f.enable();
+    const context = f.context(), binding = f.change('bind').binding!;
+    const run = () => {
+        const tick = f.tick();
+        assert.equal(tick.scheduled, 1);
+        return f.launched.at(-1)!;
+    };
+    const later = () => f.advance(schedule(f).next - f.now() + 1);
+    await f.service.work(run().id);
+    f.tick();
+    assert.equal(f.service.view(binding, context).value, '42');
+    writeFileSync(path, '99');
+
+    for (const stage of ['before-execution', 'before-publication'] as const) {
+        later();
+        const job = run(), unavailable = () => {
+            const probe = t.mock.method(GitInvocation.prototype, 'command', () => { throw new CommandTimeout('fixture timed out'); });
+            return () => probe.mock.restore();
+        };
+        let restore: (() => void) | undefined;
+        if (stage === 'before-execution') restore = unavailable();
+        else beforeNextLock(f, () => { restore = unavailable(); });
+        try { await f.service.work(job.id); }
+        finally { restore?.(); }
+        assert(restore, stage);
+        const failed = f.service.job(job.id), view = f.service.view(binding, context);
+        assert.equal(failed.state, 'failed');
+        assert.equal(failed.reason, 'timeout');
+        assert.equal(view.reason, 'timeout');
+        assert.equal(view.value, '42', stage);
+        f.tick();
+        const policy = f.service.diagnose('github', context).automatic;
+        assert.equal(policy.state, 'backoff');
+        assert.equal(policy.reason, 'retry');
+    }
+
+    later();
+    const recovered = run();
+    await f.service.work(recovered.id);
+    assert.equal(f.service.job(recovered.id).state, 'completed');
+    const view = f.service.view(binding, context);
+    assert.equal(view.reason, 'valid');
+    assert.equal(view.value, '99');
+});
+
 test('local agent contexts expire with their session and identical command inputs coalesce', t=>{
     const f=fixture(t);
     f.change('edit',{source:{name:'Agent command',kind:'command',scope:{project:null,session:'one',agent:'agent-one'},ttl_seconds:300,settings:{executable:process.execPath,args:['-p','42'],cwd:f.root,input:{agent:'agent'},output:'text'}}});f.enable();
@@ -601,4 +787,140 @@ test('a superseded late worker cannot replace newer successful automatic feedbac
     assert.equal(f.service.job(old.id).state, 'completed'); assert.equal(f.service.job(old.id).result?.summary, '42');
     assert.equal(f.service.diagnose('github', f.context()).view.value, 84); assert.equal(winner.processed, newer.id);
     assert.deepEqual(schedule(f), winner); f.advance(1); f.tick(); assert.deepEqual(schedule(f), winner);
+});
+
+test('invalid text and malformed consumers in history do not block dispatch, joining or settlement', async t => {
+    const f = fixture(t), { mkdirSync } = await import('node:fs');
+    f.enable();
+    const context = f.context(), folder = join(f.service.root, 'jobs');
+    mkdirSync(folder, { recursive: true });
+    const bad = Buffer.from([0xff, 0xfe, 0x7b]), invalid = join(folder, 'invalid.json');
+    writeFileSync(invalid, bad);
+    const row = { id: 'broken', version: 4, source_id: 'github', source_revision: 'prior', owner: 'prior',
+        trigger: 'automatic', consumers: [null], identity: 'a'.repeat(64), context, state: 'completed', reason: 'valid',
+        started_at: new Date(f.now() - 10000).toISOString(), deadline_at: new Date(f.now() - 5000).toISOString() };
+    const broken = join(folder, 'broken.json'), bytes = JSON.stringify(row);
+    writeFileSync(broken, bytes);
+    assert.throws(() => f.service.job('invalid'), /utf-8/u);
+    assert.throws(() => f.service.job('broken'), /invalid/iu);
+    assert.equal(f.tick().scheduled, 1);
+    const job = f.launched[0]!;
+    assert.equal(f.service.start('github', context, 'manual').id, job.id);
+    const worker = new SourceService(f.configuration, f.now, undefined, async (source, current) => ({
+        ...emptyObservation(source, current, 'valid', 'valid'), observed_at: new Date(f.now()).toISOString(), value: 42,
+    }));
+    await worker.work(job.id);
+    assert.equal(f.service.job(job.id).reason, 'valid');
+    assert.equal(f.service.diagnose('github', context).view.value, 42);
+    assert.deepEqual(f.service.jobs().map(row => row.id), [job.id]);
+    assert.deepEqual(readFileSync(invalid), bad);
+    assert.equal(readFileSync(broken, 'utf8'), bytes);
+});
+
+test('an unreadable job directory cannot establish an empty set for automatic or manual work', t => {
+    const f = fixture(t);
+    f.enable();
+    const folder = join(f.service.root, 'jobs');
+    writeFileSync(folder, 'unavailable');
+    assert.equal(f.tick().scheduled, 0);
+    assert.throws(() => f.service.start('github', f.context(), 'manual'), /busy/u);
+    assert.equal(f.launched.length, 0);
+    assert.equal(readFileSync(folder, 'utf8'), 'unavailable');
+    assert.equal(readAutomatic(f.directory).leases[0]?.keys.length, 1);
+});
+
+test('a partial history scan renews lease evidence but cannot start work or consume schedule feedback', async t => {
+    const f = fixture(t), { mkdirSync } = await import('node:fs');
+    f.enable();
+    const folder = join(f.service.root, 'jobs');
+    mkdirSync(folder, { recursive: true });
+    const context = f.context();
+    for (let i = 0; i < 40; i++) {
+        const id = 'prior-' + i;
+        const job: SourceJob = { id, version: 4, source_id: 'github', source_revision: 'prior', owner: 'prior',
+            trigger: 'automatic', consumers: [], identity: 'a'.repeat(64), context, state: 'completed', reason: 'valid',
+            started_at: new Date(f.now() - 10000).toISOString(), deadline_at: new Date(f.now() - 5000).toISOString() };
+        writeFileSync(join(folder, id + '.json'), JSON.stringify(job));
+    }
+    const original = f.service.withAutomaticJobs.bind(f.service);
+    f.service.withAutomaticJobs = update => original(update, 0);
+    assert.equal(f.tick().scheduled, 0);
+    const state = readAutomatic(f.directory);
+    assert.equal(state.leases[0]?.keys.length, 1);
+    assert.equal(state.schedules.length, 0);
+    assert.equal(f.launched.length, 0);
+    f.service.withAutomaticJobs = original;
+    f.advance(5000);
+    assert.equal(f.tick().scheduled, 1);
+    assert.equal(f.launched.length, 1);
+    assert.equal(f.service.jobs().length, 41);
+});
+
+test('automatic checkout sampling shares the tick budget and rotates across distinct directories', async t => {
+    const f = fixture(t), { mkdirSync, realpathSync } = await import('node:fs');
+    const main = realpathSync.native(f.root);
+    const projects = ['agent-a', 'agent-b', 'agent-c'].map(name => {
+        const path = join(f.root, name);
+        mkdirSync(path);
+        return realpathSync.native(path);
+    });
+    const [a, b, c] = projects as [string, string, string];
+    f.change('edit', { source: { name: 'Project amount', kind: 'command',
+        scope: { project: null, session: null, agent: null }, ttl_seconds: 300,
+        settings: { executable: process.execPath, args: [], cwd: f.root, input: { project: 'project', session: 'session' }, output: 'text' } } });
+    f.enable();
+
+    let clock = 0;
+    const originalNow = Object.getOwnPropertyDescriptor(performance, 'now');
+    const nativeCommand = GitInvocation.prototype.command;
+    const attempts: [cwd: string, budget: number][] = [];
+    const run: import('@fbincon/statusline-platform/command').CommandRunner = ({ args }, { timeoutMs }) => {
+        const cwd = args[1]!;
+        assert.deepEqual(args.slice(-4), ['rev-parse', '--show-toplevel', '--verify', 'HEAD^{commit}']);
+        attempts.push([cwd, timeoutMs]);
+        const cost = cwd === main ? 1400 : 620;
+        clock += Math.min(timeoutMs, cost);
+        if (cost > timeoutMs) throw new CommandTimeout('fixture timed out');
+        return { code: 0, stdout: Buffer.from(cwd + '\n' + 'a'.repeat(40) + '\n'), stderr: Buffer.alloc(0) };
+    };
+    t.mock.method(GitInvocation.prototype, 'command', function (this: GitInvocation, ...args: Parameters<GitInvocation['command']>) {
+        Object.defineProperty(this, 'run', { value: run });
+        return nativeCommand.call(this, ...args);
+    });
+    Object.defineProperty(performance, 'now', { value: () => clock, configurable: true });
+    try {
+        const agents = [
+            { id: 'main-alias', project: main + '/.' },
+            { id: 'a', project: a }, { id: 'a-alias', project: a + '/.' },
+            { id: 'b', project: b }, { id: 'c', project: c },
+        ];
+        const expected = [
+            { attempts: [[main, 1000]], project: null, agents: [] },
+            { attempts: [[a, 1000], [b, 380]], project: a, agents: ['a', 'a-alias'] },
+            { attempts: [[b, 1000], [c, 380]], project: b, agents: ['b'] },
+            { attempts: [[c, 1000], [main, 380]], project: c, agents: ['c'] },
+            { attempts: [[main, 1000]], project: null, agents: [] },
+        ];
+        for (const [seq, plan] of expected.entries()) {
+            clock = 0;
+            attempts.length = 0;
+            const start = f.launched.length;
+            const activity = f.scheduler.lifecycle({ session_id: 'session', epoch: 'epoch', seq, project: main,
+                host_version: '2.1.294', event: 'tick', agents: seq % 2 ? [...agents].reverse() : agents });
+            assert.deepEqual(attempts, plan.attempts, 'the leading distinct checkout gets the full budget');
+            assert.equal(clock, 1000, 'subsequent probes share the remaining time');
+            const lease = readAutomatic(f.directory).leases[0]!;
+            assert.deepEqual(lease.contexts, [], 'unknown branch evidence is not a complete context');
+            assert.deepEqual(lease.checked_contexts!.filter(context => context.checked === 'project').map(context => context.agent).sort(), plan.agents);
+            assert(lease.checked_contexts!.filter(context => context.checked === 'none').every(context => context.project === null && context.head === null));
+            assert.equal(lease.keys.length, plan.project ? 1 : 0, 'unavailable projects have no lease key');
+            assert.equal(activity.scheduled, plan.project ? 1 : 0);
+            assert.deepEqual(f.launched.slice(start).map(job => job.context.project), plan.project ? [plan.project] : []);
+            if (plan.project) f.finish('completed', 'valid');
+            f.advance(5000);
+        }
+    } finally {
+        if (originalNow) Object.defineProperty(performance, 'now', originalNow);
+        else Reflect.deleteProperty(performance, 'now');
+    }
 });

@@ -6,6 +6,25 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { verifyGitSource } from '../candidate.js';
+import { buildInputs, npmEntry } from '../files.js';
+
+test('each exported build overrides every spelling of the inherited npm cache', t => {
+    const root = fs.mkdtempSync(join(tmpdir(), 'build caches 中文 '));
+    t.after(() => { removeTree(root); assert(!fs.existsSync(root)); });
+    const other = join(root, 'shared');
+    const inherited = { ...process.env, NPM_CONFIG_CACHE: other, Npm_Config_Cache: other, npm_config_cache: other };
+    for (const round of [1, 2]) {
+        const cache = join(root, 'empty-' + round);
+        const { env, install } = buildInputs(cache, inherited);
+        assert.deepEqual(Object.keys(env).filter(name => /^npm_config_cache$/iu.test(name)), ['npm_config_cache']);
+        assert.deepEqual(install, [npmEntry(), 'ci', '--cache', cache, '--ignore-scripts', '--no-audit', '--no-fund']);
+        const actual = execFileSync(process.execPath, [npmEntry(), 'config', 'get', 'cache'],
+            { env, cwd: root, windowsHide: true, encoding: 'utf8', timeout: 20_000 });
+        assert.equal(actual.trim(), cache);
+        assert(!fs.existsSync(other));
+    }
+    assert.equal(inherited.NPM_CONFIG_CACHE, other);
+});
 
 test('Git source verification uses actual independent blob IDs for binary and Unicode bytes', t => {
     const root = fs.mkdtempSync(join(tmpdir(), 'source-git-blobs-'));

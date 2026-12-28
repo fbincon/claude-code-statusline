@@ -2,7 +2,17 @@ import { build } from 'esbuild';
 import { basename, join, resolve } from 'node:path';
 import { writeFileSync } from 'node:fs';
 
-type Command = 'rendering' | 'runtime' | 'windows-main';
+type Collector = 'git-display-worker' | 'usage-replay-worker';
+type Command = 'rendering' | 'runtime' | 'source-lifecycle' | 'windows-main' | Collector;
+
+const entryPaths: Record<Command, string> = {
+    rendering: 'rendering/command.js',
+    runtime: 'runtime/command.js',
+    'source-lifecycle': 'sources/lifecycle.js',
+    'windows-main': 'rendering/windows-main.js',
+    'git-display-worker': 'runtime/git-display-worker.js',
+    'usage-replay-worker': 'runtime/usage-replay-worker.js',
+};
 
 type Workspace = 'core' | 'cli' | 'platform';
 const separateByCommand: Record<Command, Partial<Record<Workspace, readonly string[]>>> = {
@@ -10,6 +20,8 @@ const separateByCommand: Record<Command, Partial<Record<Workspace, readonly stri
     rendering: { platform: ['native'] },
     // Do not parse the complete renderer when a warm instance is ready.
     'windows-main': { cli: ['rendering/command'], platform: ['native'] },
+    'git-display-worker': { platform: ['native'] },
+    'usage-replay-worker': { platform: ['native'] },
     runtime: {
         // The protocol and lazy handlers must recognize the same ConfigError.
         core: ['config/validation', 'i18n/messages'],
@@ -18,13 +30,18 @@ const separateByCommand: Record<Command, Partial<Record<Workspace, readonly stri
         // Native type declarations, handles and file locks are process-wide.
         platform: ['clocks', 'darwin-process', 'files', 'native'],
     },
+    'source-lifecycle': {
+        core: ['config/validation', 'i18n/messages'],
+        // The source supervisor resolves executable siblings from its installed URL.
+        platform: ['clocks', 'darwin-process', 'files', 'native', 'source-process'],
+    },
 };
 
 /** Reduce per-callback module resolution in installed packages. Only emitted
  * application modules belong here. Node, Koffi and lossless-json stay external,
  * and the computed import for the selected language stays lazy. */
 async function bundleCommand(root: string, target: string, command: Command): Promise<void> {
-    const entry = 'packages/cli/dist/src/' + (command === 'windows-main' ? 'rendering/windows-main.js' : command + '/command.js');
+    const entry = 'packages/cli/dist/src/' + entryPaths[command];
     // The package comparison checks release identity and theme values in
     // their canonical modules. Never copy those values into executable code.
     const separate = new Map<string, string>();
@@ -53,7 +70,7 @@ async function bundleCommand(root: string, target: string, command: Command): Pr
     for (const input of Object.keys(result.metafile.inputs)) {
         if (!/^packages\/(?:cli|core|platform)\/dist\/src\/.*\.js$/u.test(input) ||
             separate.has(resolve(root, input)) || input.includes('/i18n/generated-locales.js') || input.includes('/i18n/statusline/') ||
-            command === 'runtime' && /\/(?:i18n\/|(?:config|contracts)\/(?:catalog|catalog-data|generated-catalog)\.js$)/u.test(input))
+            (command === 'runtime' || command.endsWith('-worker')) && /\/(?:i18n\/|(?:config|contracts)\/(?:catalog|catalog-data|generated-catalog)\.js$)/u.test(input))
             throw new Error('Unexpected ' + command + ' bundle dependency: ' + input);
     }
     for (const file of result.outputFiles)
@@ -66,6 +83,16 @@ export function bundleRenderCommand(root: string, target: string): Promise<void>
 
 export function bundleRuntimeCommand(root: string, target: string): Promise<void> {
     return bundleCommand(root, target, 'runtime');
+}
+
+/** Keep the lazy entry beside its original modules so its worker URL stays relative to the installation. */
+export function bundleSourceLifecycle(root: string, target: string): Promise<void> {
+    return bundleCommand(root, target, 'source-lifecycle');
+}
+
+export async function bundleCollectors(root: string, target: string): Promise<void> {
+    await bundleCommand(root, target, 'git-display-worker');
+    await bundleCommand(root, target, 'usage-replay-worker');
 }
 
 export function bundleWindowsClient(root: string, target: string): Promise<void> {

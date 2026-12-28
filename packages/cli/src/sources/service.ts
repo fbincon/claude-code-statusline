@@ -1,4 +1,5 @@
 import { validSourceExecution } from '@fbincon/statusline-core/editor/source-validation';
+import { sourceContextFields } from '@fbincon/statusline-core/editor/source-compatibility';
 import { SourceBindings } from './bindings.js';
 import { safeLink } from '@fbincon/statusline-core/terminal/links';
 import { spawn } from 'node:child_process';
@@ -15,11 +16,12 @@ import { projectPaths } from '@fbincon/statusline-platform/project-paths';
 import type { ConfigurationService } from '../config/service.js';
 import { jsonBytes, artifact } from '../config/storage.js';
 import { commit } from '../recovery/files.js';
-import { contextFor, authRevision } from './context.js';
-import { automaticJobActive, manualJobActive, settlementTime, automaticStatus, refreshIdentity, reconcileAutomaticOutcome, readAutomatic, writeAutomatic } from './automatic-state.js';
+import { sourceCheckout, SourceCheckouts, authRevision, type CheckoutError } from './context.js';
+import { activeAutomaticState, automaticJobActive, manualJobActive, settlementTime, automaticStatus, refreshIdentity, reconcileAutomaticOutcome, readAutomatic, writeAutomatic } from './automatic-state.js';
 import { readLocal, SourceObservations } from './observations.js';
 import { refreshCommand, refreshGithub } from './providers.js';
 import { pruneSourceState, readSourceState, writeSourceState } from './storage.js';
+import { jobView, SourceJobDirectory } from './job-directory.js';
 export class SourceService {
     readonly root: string;
     private readonly observations: SourceObservations;
@@ -45,7 +47,7 @@ export class SourceService {
             const project = projectPaths.canonical(resolve(expandUser(result.scope.project)));
             if (!project)
                 return sourceField('project', () => sourceError('scope'));
-            result.scope.project = contextFor(project).project;
+            result.scope.project = sourceCheckout(project).project;
         }
         if (s.path)
             s.path = resolve(expandUser(s.path));
@@ -163,7 +165,7 @@ export class SourceService {
         const value = readSourceState(this.jobPath(sourceId(id)));
         if (!object(value) || ![1, 2, 3, 4].includes(value.version as number) || !['running', 'completed', 'failed', 'cancelled'].includes(value.state as string))
             sourceError('not_found');
-        sourceId(value.id);
+        if (sourceId(value.id) !== id) sourceError('invalid');
         sourceId(value.source_id);
         sourceId(value.source_revision);
         sourceId(value.owner);
@@ -175,27 +177,34 @@ export class SourceService {
         sourceText(job.reason,128,true);
         if(job.result!==undefined&&job.result!==null&&!validSourceExecution(job.result))sourceError('invalid');
         if (!['manual', 'automatic'].includes(job.trigger) || !/^[a-f0-9]{64}$/.test(job.identity)) sourceError('invalid');
-        if (!Array.isArray(job.consumers) || job.consumers.length > 128 || new Set(job.consumers.map(c=>c.owner)).size !== job.consumers.length) sourceError('invalid');
+        if (!Array.isArray(job.consumers) || job.consumers.length > 128) sourceError('invalid');
+        const owners = new Set<string>();
         for(const consumer of job.consumers) {
             if(!object(consumer)||Object.keys(consumer).sort().join(',')!=='expires_at,owner')sourceError('invalid');
-            sourceId(consumer.owner);
+            const owner = sourceId(consumer.owner);
+            if (owners.has(owner)) sourceError('invalid');
+            owners.add(owner);
             if(!stamp(consumer.expires_at)||Date.parse(consumer.expires_at)>Date.parse(job.deadline_at))sourceError('invalid');
         }
         return job;
     }
     job(id: unknown): SourceJob {
-        const job = this.persistedJob(id);
-        if (job.state === 'running' && Date.parse(job.deadline_at) + 2000 < this.now())
-            return { ...job, state: 'failed', reason: 'timeout' };
-        return job;
+        return jobView(this.persistedJob(id), this.now());
+    }
+    /** Only mutation paths holding the configuration lock may maintain the
+     * terminal index. Diagnosis and full history reads remain read-only. */
+    private jobDirectory(deadline?: number): SourceJobDirectory {
+        return new SourceJobDirectory(this.configuration.context.configDir, id => this.persistedJob(id), this.now, deadline);
+    }
+    /** A background scan can propose immutable hints but never dispatch work.
+     * Its caller takes the configuration lock only for the final publication. */
+    prepareJobIndex(deadline: number, publish: (write: () => void) => void): void {
+        new SourceJobDirectory(this.configuration.context.configDir, id => this.persistedJob(id), this.now, deadline, publish);
     }
     jobs(): SourceJob[] {
-        return this.listJobs(false);
-    }
-    private listJobs(persisted: boolean): SourceJob[] {
         try {
             return readdirSync(join(this.root, 'jobs')).filter(name => /^[A-Za-z0-9_-]+\.json$/u.test(name)).flatMap(name => { try {
-                return [persisted ? this.persistedJob(name.slice(0, -5)) : this.job(name.slice(0, -5))];
+                return [this.job(name.slice(0, -5))];
             }
             catch {
                 return [];
@@ -206,8 +215,8 @@ export class SourceService {
         }
     }
     private cancelSource(id: string, automaticOnly = false): void {
-        for (const job of this.listJobs(true))
-            if (job.source_id === id && job.state === 'running' && (!automaticOnly || !manualJobActive(job,settlementTime(job,this.now()))))
+        for (const job of this.jobDirectory().running)
+            if (job.source_id === id && (!automaticOnly || !manualJobActive(job,settlementTime(job,this.now()))))
                 this.write(this.jobPath(job.id), { ...job, state: 'cancelled', reason: 'cancelled' });
     }
     private interestedInResult(job: SourceJob): boolean {
@@ -216,7 +225,7 @@ export class SourceService {
     }
     private superseded(job: SourceJob): boolean {
         // The public expiry view can permit another job while this worker waits for its final lock.
-        return this.jobs().some(other => other.id !== job.id && other.identity === job.identity && Date.parse(other.started_at) > Date.parse(job.started_at));
+        return this.jobDirectory().superseded(job);
     }
     release(id: unknown, owner: unknown): SourceJob {
         const consumer=sourceId(owner);
@@ -242,7 +251,7 @@ export class SourceService {
             return job;
         });
     }
-    start(id: unknown, contextValue: unknown, owner: unknown, trigger: 'manual' | 'automatic' = 'manual'): SourceJob {
+    start(id: unknown, contextValue: unknown, owner: unknown, trigger: 'manual' | 'automatic' = 'manual', expectedIdentity?: string): SourceJob {
         let createdNew = false;
         const actual = sourceContext(contextValue), ownerId = sourceId(owner);
         const job = this.configuration.io.lock(this.configuration.context.configDir, () => {
@@ -252,7 +261,11 @@ export class SourceService {
             if (!matchesScope(source.scope, actual))
                 sourceError('scope');
             const context = observationContext(source, actual), identity = refreshIdentity(source, context);
-            const existing = this.jobs().find(job => job.source_id === source.id && job.state === 'running' && (source.kind !== 'github' || job.identity === identity || ![3,4].includes((readSourceState(this.jobPath(job.id)) as {version?:number})?.version ?? 0)));
+            if (expectedIdentity !== undefined && expectedIdentity !== identity)
+                sourceError('conflict');
+            const history = this.jobDirectory();
+            if (!history.complete) sourceError('busy');
+            const existing = history.active.find(job => job.source_id === source.id && (source.kind !== 'github' || job.identity === identity || ![3,4].includes((readSourceState(this.jobPath(job.id)) as {version?:number})?.version ?? 0)));
             if (existing) {
                 if (existing.identity !== identity || source.kind === 'command' && trigger === 'manual' && !automaticJobActive(this.configuration.context.configDir,existing,this.now())) sourceError('busy');
                 const stored=readSourceState(this.jobPath(existing.id));
@@ -267,8 +280,21 @@ export class SourceService {
             const created: SourceJob = { version: 4, result: null, trigger, identity, id: randomUUID(), source_id: source.id, source_revision: source.revision, owner: ownerId, consumers: [], context,
                 started_at: new Date(this.now()).toISOString(), deadline_at: new Date(this.now() + (source.kind === 'github' ? 30000 : source.settings.timeout_ms ?? 5000)).toISOString(), state: 'running', reason: 'running' };
             if(trigger==='manual')created.consumers.push({owner:ownerId,expires_at:created.deadline_at});
-            if (trigger === 'automatic' && !automaticJobActive(this.configuration.context.configDir, created, this.now())) sourceError('disabled');
+            const directory = this.configuration.context.configDir;
+            const automatic = trigger === 'automatic' ? activeAutomaticState(directory, created, this.now()) : undefined;
+            if (automatic === null) sourceError('disabled');
             this.write(this.jobPath(created.id), created);
+            // Bind the attempt under the same lock before a fast worker can
+            // finish and another session can consume its first observation.
+            if (automatic) {
+                const schedule = automatic.schedules.find(row => row.key === identity);
+                if (schedule) {
+                    schedule.job_id = created.id;
+                    schedule.last_attempt = created.started_at;
+                    try { writeAutomatic(directory, automatic); }
+                    catch { /* The job is durable. An unrecorded attempt retains the conservative retry policy. */ }
+                }
+            }
             createdNew = true;
             return created;
         });
@@ -319,11 +345,19 @@ export class SourceService {
         const checks=(observed?.checks??[]).filter(c=>c&&typeof c.name==='string'&&typeof c.state==='string'&&typeof c.bucket==='string').map(c=>({...c,name:executionSummary(c.name),state:executionSummary(c.state),bucket:executionSummary(c.bucket),url:c.url&&/^https?:/u.test(c.url)?safeLink(c.url):null}));
         return {...diagnosis,jobs:diagnosis.jobs.filter(j=>j.source_revision===source.revision).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)).slice(0,16),last_success:eligible?good?.observed_at??null:null,checks:checks.slice(offset,offset+16),checks_observed_at:observed?.observed_at??null,checks_context:observed?.context??null,offset,total:checks.length};
     }
-    cancelInactiveAutomatic(): void {
-        this.configuration.io.lock(this.configuration.context.configDir, () => {
-            for (const job of this.listJobs(true)) if (job.state === 'running' && !this.interestedInResult(job))
+    withAutomaticJobs<T>(update: (jobs: SourceJobDirectory) => T, deadline?: number): T {
+        return this.configuration.io.lock(this.configuration.context.configDir, () => {
+            const jobs = this.jobDirectory(deadline);
+            const result = update(jobs);
+            // Only the leases have changed under this lock. Review the
+            // durable running jobs, including any provisional timeouts.
+            for (const job of jobs.running) if (!this.interestedInResult(job))
                 this.write(this.jobPath(job.id), { ...job, state: 'cancelled', reason: job.trigger==='automatic'?'lease_expired':'no_consumers' });
+            return result;
         });
+    }
+    cancelInactiveAutomatic(): void {
+        this.withAutomaticJobs(() => {});
     }
     private recordSchedulingResult(source: SourceDefinition, job: SourceJob, observation: SourceObservation): void {
         const manualSuccess = job.trigger === 'manual' && ['valid','partial'].includes(observation.state) && observation.value !== null;
@@ -354,7 +388,22 @@ export class SourceService {
         }
         const abort = new AbortController();
         let stopped: 'cancelled' | 'timeout' | null = null;
-        const checkoutMatches = (source: SourceDefinition) => sameContext(observationContext(source, contextFor(job.context.project, job.context.session, job.context.agent)), job.context);
+        const verifyCheckout = (source: SourceDefinition): 'matched' | 'changed' | CheckoutError => {
+            const fields = sourceContextFields(source), { project, session, agent } = job.context;
+            const context: SourceContext = { project: null, session, agent, head: null, branch: null };
+            if (fields.project && project !== null) {
+                const checkouts = new SourceCheckouts(1000), checkout = checkouts.checkout(project);
+                if ('reason' in checkout) return checkout.reason;
+                context.project = checkout.value.project;
+                context.head = checkout.value.head;
+                if (fields.branch) {
+                    const branch = checkouts.branch(checkout.value);
+                    if ('reason' in branch) return branch.reason;
+                    context.branch = branch.value;
+                }
+            }
+            return sameContext(observationContext(source, context), job.context) ? 'matched' : 'changed';
+        };
         const stop = (reason: 'cancelled' | 'timeout') => {
             if (abort.signal.aborted) return;
             stopped = reason;
@@ -379,13 +428,11 @@ export class SourceService {
             if (current.state !== 'running' || !source.enabled || source.revision !== job.source_revision || refreshIdentity(source,job.context)!==job.identity || !this.interestedInResult(current)) return;
             let observation: SourceObservation;
             let sampled: ReturnType<SourceObservations['stored']> | undefined;
-            let contextChanged = false;
+            let checkout: ReturnType<typeof verifyCheckout> = 'matched';
             if (this.now() >= Date.parse(job.deadline_at))
                 observation = emptyObservation(source, job.context, 'timeout');
-            else if (!checkoutMatches(source)) {
-                contextChanged = true;
-                observation = emptyObservation(source, job.context, 'identity');
-            }
+            else if ((checkout = verifyCheckout(source)) !== 'matched')
+                observation = emptyObservation(source, job.context, checkout === 'changed' ? 'identity' : checkout);
             else if (this.now() >= Date.parse(job.deadline_at)) // Synchronous project discovery also consumes the remaining budget.
                 observation = emptyObservation(source, job.context, 'timeout');
             else if (source.kind === 'json') {
@@ -404,12 +451,19 @@ export class SourceService {
                 }
                 if (refreshIdentity(latest,job.context)!==job.identity)
                     observation = emptyObservation(source, job.context, 'identity');
-                else if (contextChanged || !checkoutMatches(latest)) {
-                    if (source.kind === 'github') {
-                        this.write(this.jobPath(id), { ...state, state: 'cancelled', reason: 'context_changed' });
-                        return;
+                else {
+                    const checked = checkout === 'matched' ? verifyCheckout(latest) : checkout;
+                    if (checked === 'changed') {
+                        if (source.kind === 'github') {
+                            this.write(this.jobPath(id), { ...state, state: 'cancelled', reason: 'context_changed' });
+                            return;
+                        }
+                        observation = emptyObservation(source, job.context, 'identity');
+                    } else if (checked !== 'matched') {
+                        // A temporary refusal cannot publish a new value or
+                        // discredit a previously verified result for this key.
+                        observation = emptyObservation(source, job.context, checked);
                     }
-                    observation = emptyObservation(source, job.context, 'identity');
                 }
                 const superseded = this.superseded(state);
                 if (!superseded)
@@ -441,7 +495,12 @@ export class SourceService {
                 rmdirSync(claim);
             }
             catch { /* A crashed job is not resumed. */ }
-            pruneSourceState(join(this.root, 'jobs'), () => this.now());
+            // Keep retirement of old names out of a concurrent scheduler's
+            // inventory and selected-result verification.
+            try {
+                this.configuration.io.lock(this.configuration.context.configDir,
+                    () => pruneSourceState(join(this.root, 'jobs'), () => this.now()));
+            } catch { /* The next worker can retry bounded history cleanup. */ }
         }
     }
 }

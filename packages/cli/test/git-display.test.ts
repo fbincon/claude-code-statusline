@@ -4,10 +4,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { lock } from '@fbincon/statusline-platform/files';
+import { gitHeadMarker } from '@fbincon/statusline-platform/git-project';
 import { displayGit, refreshGit } from '../src/runtime/git-display.js';
+import { collectGitDisplay } from '../src/runtime/git-display-worker.js';
+import { GitCollector } from '../src/runtime/git.js';
 import { gitDisplayLocation, type GitQuery } from '../src/runtime/git-display-snapshot.js';
 import { runtimeContext } from '../src/runtime/context.js';
-import { frequentWindowsLine } from '../src/rendering/main.js';
+import { periodicRefreshSeconds } from '../src/rendering/main.js';
 import { renderEnvironment } from '../src/rendering/environment.js';
 import { setup, assert, fs, join, plain } from './runtime-support.js';
 import { config, rendered } from './render-support.js';
@@ -17,13 +20,16 @@ const status = { kind: 'ok', branch: 'topic', oid: 'a'.repeat(40), upstream: nul
 const diff = { value: { added: 5, removed: 3, files: 1 }, reason: null };
 const queryFor = (cwd: string): GitQuery => ({ cwd, status: true, diff: true, base: null });
 
-test('defer Git only for frequent Windows host callbacks with an explicit timer', () => {
+test('defer collection for short explicit timers on the three supported host platforms', () => {
     const line = { type: 'command', refreshInterval: 1 };
-    for (const platform of ['darwin', 'linux'] as const) assert.equal(frequentWindowsLine(line, platform), false);
-    for (const refreshInterval of [1, 2]) assert(frequentWindowsLine({ ...line, refreshInterval }, 'win32'));
-    for (const refreshInterval of [undefined, null, '1', 0, -1, 1.5, 3, 3601])
-        assert.equal(frequentWindowsLine({ ...line, refreshInterval }, 'win32'), false);
-    assert.equal(frequentWindowsLine({ ...line, type: 'other' }, 'win32'), false);
+    for (const platform of ['win32', 'darwin', 'linux'] as const) {
+        for (const refreshInterval of [1, 2, 3, 4, 5])
+            assert.equal(periodicRefreshSeconds({ ...line, refreshInterval }, platform), refreshInterval);
+        for (const refreshInterval of [undefined, null, '1', 0, -1, 1.5, 6, 3601])
+            assert.equal(periodicRefreshSeconds({ ...line, refreshInterval }, platform), null);
+        assert.equal(periodicRefreshSeconds({ ...line, type: 'other' }, platform), null);
+    }
+    assert.equal(periodicRefreshSeconds(line, 'freebsd'), null);
 });
 
 test('a cold host frame keeps other fields and distinguishes pending Git from an error or a clean tree', async t => {
@@ -93,6 +99,138 @@ test('concurrent frames reserve one start, reuse recent values and expire unclai
     assert.equal(deferred.length, 0);
     f.clock(11000000000n);
     assert.equal(frame(), null, 'A clock rollback must not reuse future evidence');
+});
+
+test('slower timers can refresh at the next tick without duplicating work or extending display expiry', async t => {
+    const f = setup(t), query = queryFor(f.root), jobs: Array<() => void> = [], starts: string[] = [];
+    const frame = (interval?: number) => displayGit(f.context, query, action => jobs.push(action),
+        (_dir, _query, id) => { starts.push(id); }, interval);
+    const flush = () => jobs.splice(0).forEach(action => action());
+    const sample = { checked: 1500, status, diff };
+    f.clock(1_000_000_000n);
+    assert.equal(frame(3), null);
+    flush();
+    f.clock(1_500_000_000n);
+    assert(refreshGit(f.context, query, starts[0]!, () => sample));
+    f.clock(3_499_000_000n);
+    assert.deepEqual(plain(frame(5)), sample);
+    assert.equal(jobs.length, 0, 'events during the prefetch cooldown must not start another worker');
+    f.clock(4_000_000_000n);
+    for (const interval of [1, 2, undefined, 3.5, 6]) assert.deepEqual(plain(frame(interval)), sample);
+    assert.equal(jobs.length, 0);
+    // Also exercise the option passed down from the renderer.
+    const env = await renderEnvironment(config(['git', 'branch-diff']), { cwd: f.root, session_id: 's' },
+        { runtime: f.context, interval: 3 }, false, action => jobs.push(action));
+    assert.equal(env.git(f.root, 's')?.kind, 'ok');
+    assert.equal(jobs.length, 1);
+    jobs.length = 0;
+    for (const interval of [3, 4, 5]) assert.deepEqual(plain(frame(interval)), sample);
+    assert.equal(jobs.length, 3);
+    flush();
+    assert.equal(starts.length, 2, 'all callers share the same reservation');
+    f.clock(6_990_000_000n);
+    assert.deepEqual(plain(frame(5)), sample);
+    assert.equal(jobs.length, 0);
+    f.clock(9_500_000_000n);
+    assert.equal(frame(5), null);
+    assert.equal(jobs.length, 1, 'eligibility never extends the original sample lifetime');
+});
+
+test('replacing HEAD can request a single early check but cannot supply branch data or bypass the lock', t => {
+    const f = setup(t), query = queryFor(f.root), jobs: Array<() => void> = [], starts: string[] = [];
+    const marker = join(f.root, '.git'), head = join(marker, 'HEAD');
+    fs.mkdirSync(marker);
+    fs.writeFileSync(head, 'ref: refs/heads/topic\n');
+    const headMarker = gitHeadMarker(query.cwd);
+    assert.equal(gitHeadMarker(query.cwd, { GIT_DIR: marker }), undefined);
+    if (!headMarker) {
+        const info = fs.statSync(head, { bigint: true });
+        assert(!info.dev || !info.ino || Object.keys(process.env).some(key => /^GIT_(?:DIR|WORK_TREE|COMMON_DIR)$/iu.test(key)));
+        return;
+    }
+    const frame = () => displayGit(f.context, query, action => jobs.push(action), (_dir, _query, id) => { starts.push(id); }, 1);
+    const flush = () => jobs.splice(0).forEach(action => action());
+    assert.equal(frame(), null);
+    flush();
+    assert(refreshGit(f.context, query, starts[0]!, () => ({ checked: 1000, status, diff, headMarker })));
+    fs.writeFileSync(join(marker, 'HEAD.new'), 'ref: refs/heads/other\n');
+    fs.renameSync(join(marker, 'HEAD.new'), head);
+    f.clock(1_499_000_000n);
+    assert.equal(frame()?.status?.branch, 'topic');
+    assert.equal(jobs.length, 0);
+    f.clock(1_500_000_000n);
+    assert.equal(frame()?.status?.branch, 'topic');
+    assert.equal(jobs.length, 1);
+    const held = lock(gitDisplayLocation(f.context, query).lock);
+    try { flush(); assert.equal(starts.length, 1); } finally { held(); }
+    frame();
+    frame();
+    flush();
+    assert.equal(starts.length, 2);
+    assert.equal(frame()?.status?.branch, 'topic');
+    assert.equal(jobs.length, 0);
+    const latest = gitHeadMarker(query.cwd);
+    assert.ok(latest && latest !== headMarker);
+    assert(refreshGit(f.context, query, starts[1]!, () => ({
+        checked: 1500, status: { ...status, branch: 'verified' }, diff, headMarker: latest,
+    })));
+    f.clock(2_500_000_000n);
+    assert.equal(frame()?.status?.branch, 'verified');
+    assert.equal(jobs.length, 0, 'the unchanged marker does not request another probe');
+});
+
+test('a mixed checkout never publishes transient file counts and a second change releases its reservation', t => {
+    const f = setup(t), ctx = runtimeContext(f.root), query = queryFor(f.root);
+    let call = 0, unstable = false, id = '';
+    const frame = () => displayGit(ctx, query, action => action(), (_directory, _query, ticket) => { id = ticket; });
+    const collect = () => collectGitDisplay([f.root, JSON.stringify(query), id]);
+    t.mock.method(GitCollector.prototype, 'uncached', () => {
+        call++;
+        return { ...status, unstaged: call === 2 ? 0 : 2 };
+    });
+    t.mock.method(GitCollector.prototype, 'branchDiff', (...args: Parameters<GitCollector['branchDiff']>) => {
+        if (unstable || call === 1) args[3]?.headChanged?.();
+        return diff;
+    });
+    assert.equal(frame(), null);
+    collect();
+    assert.equal(call, 2);
+    const good = frame();
+    assert.equal(plain(good?.status)?.unstaged, 0);
+    unstable = true;
+    const checked = good!.checked;
+    // Avoid sleeping while keeping both the reservation and collection on
+    // the same clock. The worker uses a real clock when validating the ticket.
+    const realNow = Date.now();
+    t.mock.method(Date, 'now', () => realNow + 3100);
+    frame();
+    const abandoned = id;
+    collect();
+    assert.equal(call, 4, 'only one additional attempt per reservation');
+    const kept = frame();
+    assert.equal(kept?.checked, checked);
+    assert.equal(plain(kept?.status)?.unstaged, 0);
+    assert.notEqual(id, abandoned, 'a later callback can immediately reserve another attempt');
+});
+
+test('a branch-only snapshot supplies a name without publishing full status', async t => {
+    const f = setup(t), input = { model: { id: 'Test' }, cwd: f.root, session_id: 's' };
+    const full: GitQuery = { cwd: f.root, status: true, diff: false, base: null };
+    const branch: GitQuery = { ...full, branchOnly: true };
+    let ticket = '';
+    displayGit(f.context, branch, action => action(), (_cfg, _q, id) => { ticket = id; });
+    assert.ok(ticket);
+    assert(refreshGit(f.context, branch, ticket, () => ({ checked: f.context.nowMs(), status: { kind: 'branch', branch: 'feature' }, diff: null })));
+
+    const narrow = config(['git-branch']);
+    const narrowEnv = await renderEnvironment(narrow, input, { runtime: f.context, snapshotsOnly: true });
+    assert.match(rendered(input, narrow, narrowEnv), /Git feature/u);
+    const all = config(['git', 'git-changes']);
+    const allEnv = await renderEnvironment(all, input, { runtime: f.context, snapshotsOnly: true });
+    const text = rendered(input, all, allEnv);
+    assert.match(text, /Git …/u);
+    assert.doesNotMatch(text, /feature|clean/u);
+    assert.notEqual(gitDisplayLocation(f.context, full).key, gitDisplayLocation(f.context, branch).key);
 });
 
 test('display cache never trusts a mismatched, linked, oversized or malformed observation', t => {

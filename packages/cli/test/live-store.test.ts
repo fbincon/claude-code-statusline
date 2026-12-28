@@ -34,6 +34,21 @@ test('tests.runtime.live.test_store.LiveStoreTests.test_freshness_and_resume_inv
     f.apply(o('invalidate', 1, 1010), o('heartbeat', 2, 1020));
     assert.equal(fresh(f.store.load('s'), 1030), false);
 });
+test('duplicate observations leave live bytes and publication time unchanged', t => {
+    const f = setup(t), row = o(), path = f.store.path('s');
+    assert.deepEqual(f.apply(row), { accepted: 1, ignored: 0 });
+    const bytes = fs.readFileSync(path), identity = fs.statSync(path, { bigint: true });
+    const write = t.mock.method(f.store.io, 'write'), entries = t.mock.method(f.store.io, 'entries');
+    assert.deepEqual(f.apply(row), { accepted: 0, ignored: 1 });
+    assert.deepEqual(fs.readFileSync(path), bytes);
+    assert.equal(fs.statSync(path, { bigint: true }).mtimeNs, identity.mtimeNs);
+    assert.equal(write.mock.callCount(), 0);
+    assert.equal(entries.mock.callCount(), 0);
+    assert.deepEqual(f.apply(o('heartbeat', 1, 1100)), { accepted: 1, ignored: 0 });
+    assert.equal(write.mock.callCount(), 1);
+    assert.equal(entries.mock.callCount(), 1);
+    assert.equal(Number(f.store.load('s')?.heartbeat_at_ms), 1100);
+});
 test('tests.runtime.live.test_store.LiveStoreTests.test_multiple_process_writers_do_not_lose_agents_or_other_sessions', async (t) => {
     const f = setup(t);
     f.preferences(true, false);

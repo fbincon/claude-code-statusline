@@ -271,7 +271,7 @@ Unicode 图标模式下，`status` 和 `status-elapsed` 用 `⏸` 表示暂停�
 
 干净且与 upstream 同步的仓库只显示分支名。detached HEAD 显示为 `HEAD@` 加 7 位 commit ID。
 
-组合项 `git` 与 `git-branch`、`git-changes`、`git-ahead-behind` 共用工作树观测。`branch-diff` 单独查询已提交分支差异。排查策略拒绝时查看 `doctor` 的过滤器说明。[Git 采集策略](DIAGNOSTICS.zh-CN.md#git-采集策略)
+同时显示 `git`、`git-branch`、`git-changes`、`git-ahead-behind` 时，它们共用工作树观测。`branch-diff` 单独查询已提交分支差异。这五项中若只启用 `git-branch`，有提交的本地分支通常只需查询分支名。处于分离头指针状态、分支尚无提交或 Git 版本不支持组合查询时，仍采集完整状态。排查策略拒绝时查看 `doctor` 的过滤器说明。[Git 采集策略](DIAGNOSTICS.zh-CN.md#git-采集策略)
 
 <a id="分支基准与已结束代理"></a>
 
@@ -352,9 +352,9 @@ Unicode 图标模式下，`status` 和 `status-elapsed` 用 `⏸` 表示暂停�
 
 `task-active-timer` 默认未选中，需要 Claude Code 2.1.289+ 和显式启用的原生计时。新安装默认关闭原生计时，重装保留已有偏好，高级实时指标独立设置。启用步骤见[使用指南](USER_GUIDE.zh-CN.md#任务总耗时与执行耗时)。
 
-任务或等待观测不完整、等待边界未知、状态过期或时钟不可信时隐藏执行耗时。[Windows 高频刷新](development/rendering.zh-CN.md#windows-main-refresh)时，如果会话记录已确认停止、原生执行时钟尚待结算，该项可短暂显示省略号（英文为 `Active …`）以保留位置，不显示估算时长。详见[计时契约](development/timer.zh-CN.md)与[官方会话和 API 字段](https://code.claude.com/docs/en/statusline)。
+任务或等待观测不完整、等待边界未知、状态过期或时钟不可信时隐藏执行耗时。[主栏定时刷新](development/rendering.zh-CN.md#windows-main-refresh)时，如果会话记录已确认停止、原生执行时钟尚待结算，该项可短暂显示省略号（英文为 `Active …`）以保留位置，不显示估算时长。详见[计时契约](development/timer.zh-CN.md)与[官方会话和 API 字段](https://code.claude.com/docs/en/statusline)。
 
-在 Windows 的一秒刷新模式下，回调时间的微小波动可能使读数先跳一秒再重复显示。若某帧刚跨过整秒边界，渲染器可以显示中间那一秒。若回调确实中断较久，下次刷新仍会直接显示实际耗时。这项调整只影响运行中的画面。
+一秒刷新时，回调时间的微小波动可能使读数先跳一秒再重复显示。如果在 Windows 上使用 x64 Node 并复用渲染进程，某帧刚跨过整秒边界时可以显示中间那一秒。若回调确实中断较久，下次刷新仍会直接显示实际耗时。这项调整只影响运行中的画面。
 
 后台代理报告可能具有不同宿主 prompt ID，明确所属关系使其继续属于原人类任务。本地 `/statusline-config show` 等快捷命令不启动新计时任务；隐藏 `tokens` 后仍可保留任务计时。
 

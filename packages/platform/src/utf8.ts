@@ -1,8 +1,11 @@
+/** A complete read with invalid text is distinct from a failed file read. */
+export class InvalidUtf8Error extends Error {}
+
 /** Fatal UTF-8 decoding with Python-compatible public error descriptions. */
 export function decodeUtf8(raw: Uint8Array): string {
     function invalid(start: number, end: number, reason: string): never {
         const bytes = end - start === 1 ? `byte 0x${raw[start]!.toString(16).padStart(2, '0')} in position ${start}` : `bytes in position ${start}-${end - 1}`;
-        throw new Error(`'utf-8' codec can't decode ${bytes}: ${reason}`);
+        throw new InvalidUtf8Error(`'utf-8' codec can't decode ${bytes}: ${reason}`);
     }
     for (let i = 0; i < raw.length;) {
         const first = raw[i]!;

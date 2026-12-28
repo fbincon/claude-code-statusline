@@ -7,12 +7,15 @@ import { int, object } from '@fbincon/statusline-core/runtime/values';
 import { atomicWrite, durableUnlink, isLinkOrReparse, withLock, privateDirectory } from '@fbincon/statusline-platform/files';
 import { readCompleteLines } from '@fbincon/statusline-platform/line-cursor';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
+import { readBoundedRegularFile } from '@fbincon/statusline-platform/regular-file';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
 import { decodeUtf8, decodeJsonBytes } from '@fbincon/statusline-platform/utf8';
 import { readDataJson } from './json-data.js';
 export interface FileInfo {
     size: bigint;
     mtimeNs: bigint;
+    ctimeNs?: bigint;
+    regular?: boolean;
     dev: bigint;
     ino: bigint;
 }
@@ -26,6 +29,7 @@ export interface Entry {
 export interface RuntimeIO {
     read(path: string): Buffer | null;
     readPrivateSnapshot?(path: string): Buffer | null;
+    readRegistry?(path: string): Buffer | null;
     write(path: string, raw: Buffer): void;
     remove(path: string): void;
     privateDirectory(path: string): void;
@@ -49,7 +53,10 @@ export function runtimeIO(): RuntimeIO {
             }
         },
         write(path, raw) { atomicWrite(path, raw); }, remove: durableUnlink, privateDirectory, lock: withLock,
-        stat(path, follow = true) { const stat = follow ? fs.statSync(path, { bigint: true }) : fs.lstatSync(path, { bigint: true }); return { size: stat.size, mtimeNs: stat.mtimeNs, dev: stat.dev, ino: stat.ino }; },
+        stat(path, follow = true) {
+            const stat = follow ? fs.statSync(path, { bigint: true }) : fs.lstatSync(path, { bigint: true });
+            return { size: stat.size, mtimeNs: stat.mtimeNs, ctimeNs: stat.ctimeNs, dev: stat.dev, ino: stat.ino, regular: stat.isFile() };
+        },
         entries(path) { return fs.readdirSync(path, { withFileTypes: true }).map(entry => ({ name: entry.name, path: join(path, entry.name), file: entry.isFile(), directory: entry.isDirectory(), link: entry.isSymbolicLink() })); },
         isLink: isLinkOrReparse, resolve: resolvedPath, lines: readCompleteLines,
     };
@@ -59,6 +66,7 @@ export function renderRuntimeIO(): RuntimeIO {
     return {
         ...runtimeIO(),
         readPrivateSnapshot: readRuntimeSnapshot,
+        readRegistry: path => readBoundedRegularFile(path, 32 * 1024 * 1024),
         lock: (path, action) => withLock(path, action, true),
         write(path, raw) { atomicWrite(path, raw, undefined, false); },
     };

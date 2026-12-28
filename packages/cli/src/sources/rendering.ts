@@ -1,16 +1,14 @@
-import { resolve } from 'node:path';
 import type { SourceContext, SourceDefinition, SourceView } from '@fbincon/statusline-core/contracts/ui';
 import { compatibleSourceType, sourceContextFields } from '@fbincon/statusline-core/editor/source-compatibility';
 import { incompatibleSourceView, matchesScope, observationContext, sourceView } from '@fbincon/statusline-core/extensions/model';
 import type { RenderEnvironment } from '@fbincon/statusline-core/rendering/context';
 import { liveDirectory } from '@fbincon/statusline-core/rendering/items';
-import { CommandTimeout, monotonicMilliseconds } from '@fbincon/statusline-platform/command';
-import { projectPaths } from '@fbincon/statusline-platform/project-paths';
-import { checkoutBranch, sourceCheckout } from './context.js';
+import { SourceCheckouts, type CheckoutError } from './context.js';
 import { SourceObservations } from './observations.js';
+import { RenderSourceCache } from './render-project-cache.js';
 
-type CheckoutError = 'timeout' | 'read_error';
-const checkoutError = (error: unknown): CheckoutError => error instanceof CommandTimeout ? 'timeout' : 'read_error';
+export type { RenderSourceCache };
+export function createRenderSourceCache(): RenderSourceCache { return new RenderSourceCache(); }
 
 function unavailable(source: SourceDefinition, reason: CheckoutError): SourceView {
     return { source_id: source.id, name: source.name, state: 'error', reason, observed_at: null,
@@ -19,24 +17,14 @@ function unavailable(source: SourceDefinition, reason: CheckoutError): SourceVie
 
 /** A batch reads each applicable observation once. Nothing is shared across batches. */
 export function renderSources(configDir: string, payload: Record<string, unknown>,
-    checkoutBudgetMs?: number): NonNullable<RenderEnvironment['source']> {
+    checkoutBudgetMs?: number, cache?: RenderSourceCache): NonNullable<RenderEnvironment['source']> {
     const observations = new SourceObservations(configDir);
     const session = typeof payload.session_id === 'string' ? payload.session_id : null;
     const sessionDir = liveDirectory(payload);
-    const directories = new Map<string, string | null>();
-    const checkouts = new Map<string, ReturnType<typeof sourceCheckout> | CheckoutError>();
-    const branches = new Map<string, { branch: string | null } | CheckoutError>();
+    const checkouts = new SourceCheckouts(checkoutBudgetMs);
     const views = new Map<string, SourceView>();
     const available = new Map<string, boolean>();
     let indexes: { bindings: Map<string, string>; sources: Map<string, SourceDefinition> } | null | undefined;
-    let checkoutDeadline: number | undefined;
-    const remainingBudget = () => {
-        if (checkoutBudgetMs === undefined) return undefined;
-        const now = monotonicMilliseconds();
-        checkoutDeadline ??= now + checkoutBudgetMs;
-        return checkoutDeadline - now;
-    };
-
     return (node, input, agent) => {
         const context: SourceContext = { project: null, session, agent: agent ?? null, branch: null, head: null };
         const reference = node.source?.binding;
@@ -66,39 +54,19 @@ export function renderSources(configDir: string, payload: Record<string, unknown
         }
         if (fields.project) {
             const cwd = liveDirectory(input) ?? sessionDir;
-            if (!cwd && checkoutBudgetMs !== undefined)
-                return unavailable(source, 'read_error');
-            if (cwd) {
-                let path = directories.get(cwd);
-                if (path === undefined) {
-                    path = projectPaths.canonical(resolve(cwd));
-                    directories.set(cwd, path);
-                }
-                if (!path && checkoutBudgetMs !== undefined)
-                    return unavailable(source, 'read_error');
-                if (path) {
-                    let checkout = checkouts.get(path);
-                    if (!checkout) {
-                        try { checkout = sourceCheckout(path, remainingBudget()); }
-                        catch (error) { checkout = checkoutError(error); }
-                        checkouts.set(path, checkout);
-                    }
-                    if (typeof checkout === 'string')
-                        return unavailable(source, checkout);
-                    context.project = checkout.project;
-                    if (fields.head) context.head = checkout.head;
-                    if (fields.branch && matchesScope(source.scope, context)) {
-                        let branch = branches.get(path);
-                        if (branch === undefined) {
-                            try { branch = { branch: checkoutBranch(checkout, checkoutBudgetMs !== undefined) }; }
-                            catch (error) { branch = checkoutError(error); }
-                            branches.set(path, branch);
-                        }
-                        if (typeof branch === 'string')
-                            return unavailable(source, branch);
-                        context.branch = branch.branch;
-                    }
-                }
+            const read = () => checkouts.checkout(cwd);
+            const reusable = cache && checkoutBudgetMs !== undefined && source.kind === 'command' &&
+                source.scope.project === null && source.scope.session === null && source.scope.agent === null &&
+                fields.session && !fields.agent && !fields.branch && !fields.head;
+            const path = reusable ? checkouts.directory(cwd) : null;
+            const checkout = cache && path ? cache.project(path, JSON.stringify([configDir, source.id, source.revision]), read) : read();
+            if ('reason' in checkout) return unavailable(source, checkout.reason);
+            context.project = checkout.value.project;
+            if (fields.head) context.head = checkout.value.head;
+            if (fields.branch && matchesScope(source.scope, context)) {
+                const branch = checkouts.branch(checkout.value);
+                if ('reason' in branch) return unavailable(source, branch.reason);
+                context.branch = branch.value;
             }
         }
         if (!matchesScope(source.scope, context)) return sourceView(source, context, null, null, Date.now());

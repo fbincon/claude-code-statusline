@@ -1,13 +1,22 @@
 import { GitInvocation } from '@fbincon/statusline-platform/git';
-import { CommandTimeout } from '@fbincon/statusline-platform/command';
+import { outsideGitWorktree } from '@fbincon/statusline-platform/git-project';
+import { CommandTimeout, monotonicMilliseconds } from '@fbincon/statusline-platform/command';
 import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { SourceContext } from '@fbincon/statusline-core/contracts/ui';
 import { projectPaths } from '@fbincon/statusline-platform/project-paths';
-type Checkout = Pick<SourceContext, 'project' | 'head'> & { invocation?: GitInvocation };
+export type Checkout = Pick<SourceContext, 'project' | 'head'> & { invocation?: GitInvocation };
 const BRANCH_PREFIX = 'refs/heads/';
+export type CheckoutError = 'timeout' | 'read_error';
+export type CheckoutProbe = { value: Checkout } | { reason: CheckoutError };
+type Probe<T> = { value: T } | { reason: CheckoutError };
+
+function probe<T>(read: () => T): Probe<T> {
+    try { return { value: read() }; }
+    catch (error) { return { reason: error instanceof CommandTimeout ? 'timeout' : 'read_error' }; }
+}
 
 function outputText(bytes: Buffer): string {
     return bytes.toString('utf8').replace(/\r?\n$/u, '');
@@ -29,8 +38,8 @@ function unbornHead(invocation: GitInvocation): boolean {
     return refs.code === 0 && !refs.stdout.length && !refs.stderr.length;
 }
 
-/** A bounded probe can fall back to the working directory when Git confirms
- * there is no repository or that its symbolic HEAD has no branch ref yet. */
+/** A bounded probe can use an ordinary non-repository directory or a
+ * worktree whose symbolic HEAD has no branch ref yet. */
 export function sourceCheckout(project: string | null, timeoutMs?: number): Checkout {
     if (!project) return { project, head: null };
     try {
@@ -60,6 +69,9 @@ export function sourceCheckout(project: string | null, timeoutMs?: number): Chec
         if (timeoutMs !== undefined)
             throw new Error('Git checkout could not be verified');
     } catch (error) {
+        const failure = error as NodeJS.ErrnoException;
+        if (failure.code === 'ENOENT' && failure.path === 'git' && outsideGitWorktree(project))
+            return { project, head: null };
         if (timeoutMs !== undefined) throw error;
     }
     return { project, head: null };
@@ -80,6 +92,55 @@ export function checkoutBranch(checkout: Checkout, strict = false): string | nul
     } catch (error) {
         if (strict) throw error;
         return null;
+    }
+}
+
+/** Share live checkout probes for one frame or heartbeat. Failed lookups
+ * stay local to this batch. A failed branch query preserves project evidence. */
+export class SourceCheckouts {
+    private readonly directories = new Map<string, string | null>();
+    private readonly checkouts = new Map<string, Probe<Checkout>>();
+    private readonly branches = new WeakMap<Checkout, Probe<string | null>>();
+    private deadline?: number;
+
+    constructor(private readonly budgetMs?: number, private readonly checkoutMs = budgetMs) {}
+
+    private get strict(): boolean { return this.budgetMs !== undefined || this.checkoutMs !== undefined; }
+
+    private remaining(): number | undefined {
+        if (this.budgetMs === undefined) return this.checkoutMs;
+        const now = monotonicMilliseconds();
+        this.deadline ??= now + this.budgetMs;
+        return Math.min(this.checkoutMs ?? this.budgetMs, this.deadline - now);
+    }
+
+    directory(cwd: string | null): string | null {
+        let path = cwd ? this.directories.get(cwd) : null;
+        if (cwd && path === undefined) {
+            path = projectPaths.canonical(resolve(cwd));
+            this.directories.set(cwd, path);
+        }
+        return path ?? null;
+    }
+
+    checkout(cwd: string | null): CheckoutProbe {
+        const path = this.directory(cwd);
+        if (!path) return this.strict ? { reason: 'read_error' } : { value: { project: null, head: null } };
+        let found = this.checkouts.get(path);
+        if (!found) {
+            found = probe(() => sourceCheckout(path, this.remaining()));
+            this.checkouts.set(path, found);
+        }
+        return found;
+    }
+
+    branch(checkout: Checkout): Probe<string | null> {
+        let found = this.branches.get(checkout);
+        if (!found) {
+            found = probe(() => checkoutBranch(checkout, this.strict));
+            this.branches.set(checkout, found);
+        }
+        return found;
     }
 }
 

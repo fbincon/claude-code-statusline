@@ -19,8 +19,8 @@ import { PACKAGE_COMPATIBILITY, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOC
 import { AGENT_ROW_MINIMUM, LEGACY_ROW_RANGES } from '@fbincon/statusline-core/integration/agent-row-capabilities';
 import { MAX_REQUESTS, MAX_TASKS, MAX_TOOLS, MAX_TURNS } from '@fbincon/statusline-core/runtime/live/model';
 import { TIMER_JITTER_MS } from '@fbincon/statusline-core/rendering/timer-cadence';
-import { ACTIVE_END_GRACE_MS, FAST_REFRESH_SECONDS, FRAME_SCAN_BYTES, GIT_DISPLAY_MAX_AGE_MS, GIT_REFRESH_MS,
-    RENDER_IDLE_MS, RENDER_REPLY_MS, SOURCE_CHECKOUT_MS, WORKER_START_MS } from '@fbincon/statusline-core/runtime/render-refresh';
+import { ACTIVE_END_GRACE_MS, FAST_REFRESH_SECONDS, FRAME_SCAN_BYTES, GIT_DISPLAY_MAX_AGE_MS, GIT_REFRESH_MS, GIT_PREFETCH_SECONDS, GIT_PREFETCH_MS,
+    PERIODIC_HOSTS, RENDER_IDLE_MS, RENDER_REPLY_MS, RENDER_WATCHDOG_MS, SOURCE_CHECKOUT_MS, WORKER_START_MS } from '@fbincon/statusline-core/runtime/render-refresh';
 import { DEVELOPMENT_CONTENT_PATHS, DOCUMENT_CONTENT_PATHS } from './impact-documentation.js';
 import { developmentFacts, sourceReader, type SourceReader } from './docs-source-facts.js';
 import { checkInterfaceVersions, checkNpmScripts, documentationProse, NUMBER, numericClaims } from './docs-markdown.js';
@@ -420,14 +420,24 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                 assert(body.includes('history/deliveries/' + relative), 'Missing delivery record link');
             switch (base) {
                 case 'docs/development/rendering':
+                    for (const host of PERIODIC_HOSTS) {
+                        const name = { win32: 'Windows', linux: 'Linux', darwin: 'macOS' }[host];
+                        const description = body.split('\n').find(line => line.includes('runtime/render-refresh.ts)'));
+                        assert(description?.includes(name), 'Missing periodic render host: ' + name);
+                    }
                     numeric((zh ? '命令刷新间隔为 ' : 'refresh interval of ') + NUMBER + '–' + NUMBER + (zh ? ' 秒' : ' seconds'),
                         [1, FAST_REFRESH_SECONDS], 'Fast main-line cadence differs from the renderer');
                     numeric((zh ? '连续 ' : 'The worker exits after ') + NUMBER + (zh ? ' 秒没有完成一次通信' : ' seconds without a completed exchange'),
                         [RENDER_IDLE_MS / 1000], 'Render worker idle period differs');
                     numeric((zh ? '通信等待上限为 ' : 'The client allows ') + NUMBER + (zh ? ' 毫秒' : ' ms for the exchange'),
                         [RENDER_REPLY_MS], 'Render client reply deadline differs');
+                    numeric((zh ? '看门狗在 ' : 'The watchdog requests termination after ') + NUMBER + (zh ? ' 秒' : ' seconds'),
+                        [RENDER_WATCHDOG_MS / 1000], 'Render watchdog deadline differs');
                     numeric((zh ? 'Git 刷新最早在 ' : 'Git refresh becomes eligible after ') + NUMBER + (zh ? ' 秒' : ' seconds'),
                         [GIT_REFRESH_MS / 1000], 'Git refresh cadence differs from the renderer');
+                    numeric((zh ? '刷新间隔为 ' : 'For timers of ') + NUMBER + '–' + NUMBER +
+                        (zh ? ' 秒时，Git 可在样本满 ' : ' seconds, Git can refresh after ') + NUMBER + (zh ? ' 秒时' : ' seconds'),
+                        [GIT_PREFETCH_SECONDS, FAST_REFRESH_SECONDS, GIT_PREFETCH_MS / 1000], 'Git prefetch timing differs from the renderer');
                     numeric((zh ? '样本在 ' : 'Samples expire after ') + NUMBER + (zh ? ' 秒' : ' seconds'),
                         [GIT_DISPLAY_MAX_AGE_MS / 1000], 'Git display sample expiry differs from the renderer');
                     numeric((zh ? '预估最多读取 ' : 'A frame estimates up to ') + NUMBER + ' MiB',

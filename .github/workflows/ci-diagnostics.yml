@@ -6,7 +6,7 @@ on:
       validation:
         description: Select a diagnostic suite
         type: choice
-        options: [full, windows-probe, macos-probe, windows-source-probe, language-comparison, tiered-probe, artifact-transfer-probe, plugin-recovery, agent-rows]
+        options: [full, windows-probe, macos-probe, windows-source-probe, language-comparison, tiered-probe, artifact-transfer-probe, plugin-recovery, agent-rows, render-performance]
         default: full
       language_input:
         description: Package for the manual language comparison
@@ -61,7 +61,7 @@ jobs:
 
   candidate:
     name: Reproducible public package
-    if: github.ref_type == 'branch' && contains(fromJSON('["full","tiered-probe","windows-probe","plugin-recovery","agent-rows"]'), inputs.validation)
+    if: github.ref_type == 'branch' && contains(fromJSON('["full","tiered-probe","windows-probe","plugin-recovery","agent-rows","render-performance"]'), inputs.validation)
     permissions:
       contents: read
       actions: read
@@ -88,6 +88,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+          persist-credentials: ${{ inputs.validation != 'render-performance' }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24.21.0'
@@ -187,6 +188,111 @@ jobs:
           name: ci-worker-input
           path: ${{ runner.temp }}/worker-input
           compression-level: 0
+
+  render-baseline:
+    name: Build the fixed render performance baseline
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.validation == 'render-performance'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      commit: ${{ steps.identity.outputs.commit }}
+      artifact_id: ${{ steps.baseline.outputs.artifact-id }}
+      artifact_digest: ${{ steps.baseline.outputs.artifact-digest }}
+    env:
+      BASELINE_COMMIT: 09ceaca6cb2c530f6f6e58e90ef3b4f68ae0000d
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.BASELINE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.21.0'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - id: identity
+        name: Build the verified public-format baseline
+        run: |
+          test "$(git rev-parse HEAD)" = "$BASELINE_COMMIT"
+          npm run release:build -- --commit "$BASELINE_COMMIT" --output "$RUNNER_TEMP/refresh-baseline"
+          echo "commit=$BASELINE_COMMIT" >> "$GITHUB_OUTPUT"
+      - id: baseline
+        uses: ./.github/actions/transfer-artifact
+        with:
+          operation: upload
+          name: render-performance-baseline
+          path: ${{ runner.temp }}/refresh-baseline/
+          compression-level: 0
+
+  render-performance:
+    name: Render performance / ${{ matrix.os }}
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.validation == 'render-performance'
+    needs: [candidate, render-baseline]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: x64
+          - os: windows-2025
+            arch: x64
+          - os: macos-15
+            arch: arm64
+    env:
+      BASELINE_COMMIT: ${{ needs.render-baseline.outputs.commit }}
+      CANDIDATE_COMMIT: ${{ needs.candidate.outputs.commit }}
+      TARGET_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.21.0'
+          architecture: ${{ matrix.arch }}
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - uses: ./.github/actions/transfer-artifact
+        with:
+          operation: download
+          run-id: ${{ github.run_id }}
+          name: ts06-candidate
+          artifact-ids: ${{ needs.candidate.outputs.candidate_id }}
+          expected-digest: ${{ needs.candidate.outputs.candidate_digest }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/refresh-candidate
+      - uses: ./.github/actions/transfer-artifact
+        with:
+          operation: download
+          run-id: ${{ github.run_id }}
+          name: render-performance-baseline
+          artifact-ids: ${{ needs.render-baseline.outputs.artifact_id }}
+          expected-digest: ${{ needs.render-baseline.outputs.artifact_digest }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/refresh-baseline
+      - name: Compare installed callbacks and Git freshness on the same runner
+        run: >-
+          node dist/typescript/tools/benchmarks/render-refresh.js
+          --baseline "$RUNNER_TEMP/refresh-baseline" --baseline-commit "$BASELINE_COMMIT"
+          --candidate "$RUNNER_TEMP/refresh-candidate" --candidate-commit "$CANDIDATE_COMMIT"
+          --arch "$TARGET_ARCH" --report "$RUNNER_TEMP/render-performance/report.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: diagnostic-render-performance-${{ matrix.os }}
+          path: ${{ runner.temp }}/render-performance/report.json
+          if-no-files-found: error
+          retention-days: 30
 
   agent-rows:
     name: Agent rows / ${{ matrix.os }} / ${{ matrix.host }}
@@ -772,6 +878,7 @@ jobs:
           - { os: windows-2025, node: '24.0.0' }
           - { os: windows-11-arm, node: '24.0.0' }
           - { os: windows-11-arm, node: '22.23.4' }
+          - { os: windows-11-arm, node: '22.x' }
           - { os: windows-11-arm, node: '24.21.0' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -800,6 +907,19 @@ jobs:
           writeFileSync(join(process.env.RUNNER_TEMP, 'source-probe', 'shell-setup.json'), JSON.stringify(result, null, 2) + '\n');
           console.log(JSON.stringify(result));
           if (result.status !== 'pass') process.exit(1);
+          JS
+      - name: Check source timeout and renderer process exit separately
+        run: |
+          node --input-type=module <<'JS'
+          import { join } from 'node:path';
+          import { runScopedTestFiles } from './dist/typescript/tools/checks/impact-runner.js';
+          await runScopedTestFiles([
+            'packages/platform/dist/test/windows-source-target.test.js',
+            'packages/cli/dist/test/source-process-timeouts.test.js',
+            'packages/cli/dist/test/windows-main.test.js',
+            'packages/platform/dist/test/windows-render-collector.test.js',
+            'packages/platform/dist/test/windows-render-pipe.test.js',
+          ], join(process.env.RUNNER_TEMP, 'source-probe', 'process-exit'));
           JS
       - name: Run unchanged source assertions with resource-sensitive Git tests serialized
         run: |

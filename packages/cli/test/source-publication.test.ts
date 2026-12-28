@@ -8,12 +8,47 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
+import { definition, emptyObservation, parseObservation, sourceView } from '@fbincon/statusline-core/extensions/model';
 import { newInstance } from '@fbincon/statusline-core/editor/instances';
 import { atomicWrite } from '@fbincon/statusline-platform/files';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { ConfigurationService } from '../src/config/service.js';
 import { SourceService } from '../src/sources/service.js';
+import { SourceObservations } from '../src/sources/observations.js';
 import { agentConfig } from './render-support.js';
+
+test('an explicit unsupported command result withdraws its previous amount, including on a later failure', t => {
+    const root = mkdtempSync(join(tmpdir(), 'source withdrawal '));
+    t.after(() => removeTree(root));
+    const scope = { project: null, session: null, agent: null };
+    const source = definition({
+        id: 'cost', name: 'Cost', kind: 'command', scope, ttl_seconds: 120, enabled: true, revision: 'first',
+        settings: { executable: process.execPath, args: [], cwd: root, input: { session: 'session', project: 'project' } },
+    });
+    const cache = new SourceObservations(root);
+    const context = { project: root, session: 's', branch: null, head: null, agent: null };
+    const other = { ...context, project: join(root, 'other') };
+    const output = (state: string, value: number | null, target = context) =>
+        parseObservation({ version: 1, source_id: source.id, scope, observed_at: new Date().toISOString(),
+            state, value, unit: 'USD' }, source, target, true);
+    const first = output('valid', 7);
+    cache.publish(source, context, first);
+    cache.publish(source, other, output('valid', 12, other));
+    const timeout = emptyObservation(source, context, 'timeout');
+    cache.publish(source, context, timeout);
+    assert.equal(cache.viewSource(source, context).value, 7);
+    const withdrawn = output('unsupported', null);
+    // Older writers could leave an earlier success in the same snapshot.
+    assert.equal(sourceView(source, context, withdrawn, first, Date.now()).value, null);
+    assert.equal(cache.publish(source, context, withdrawn).good, null);
+    assert.equal(cache.viewSource(source, context).state, 'unsupported');
+    assert.equal(cache.viewSource(source, context).value, null);
+    cache.publish(source, context, timeout);
+    assert.equal(cache.viewSource(source, context).value, null);
+    assert.equal(cache.viewSource(source, other).value, 12);
+    cache.publish(source, context, output('valid', 0));
+    assert.equal(cache.viewSource(source, context).value, 0);
+});
 
 // Pause at the same point in both versions, after the real bounded reader has
 // sampled the source and closed its descriptor.

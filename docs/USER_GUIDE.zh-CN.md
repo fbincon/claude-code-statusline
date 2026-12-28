@@ -786,7 +786,7 @@ claude-statusline doctor
 
 ### Git 信息缺失或显示 `Git!`
 
-Windows 上设置每一秒或两秒刷新时，短时后台进程检查仓库期间可能先显示 `Git …` 和 `Diff —`，后续刷新再补齐读数。切换分支或修改文件后，Git 字段可能需要几秒才能反映变化。计时器在此期间可以继续走动。[主栏刷新机制](development/rendering.zh-CN.md#windows-main-refresh)
+Windows、Linux 和 macOS 上设置每 1 至 5 秒刷新时，短时后台进程检查仓库期间可能先显示 `Git …` 和 `Diff —`，后续刷新再补齐读数。切换分支或修改文件后，Git 字段可能需要几秒才能反映变化。计时器在此期间可以继续走动。[主栏刷新机制](development/rendering.zh-CN.md#windows-main-refresh)
 
 Linux 或 macOS 上用 `command -v git` 检查 PATH，PowerShell 中用 `Get-Command git`。非 Git 目录会省略工作树状态项。`Git!` 表示未取得工作树状态，也可能是采集策略拒绝。从项目目录运行 `claude-statusline doctor` 查看过滤器策略。[Git 采集策略](DIAGNOSTICS.zh-CN.md#git-采集策略)
 

@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
-import { GIT_DISPLAY_MAX_AGE_MS, GIT_REFRESH_MS, WORKER_START_MS, recent } from '@fbincon/statusline-core/runtime/render-refresh';
+import { GIT_DISPLAY_MAX_AGE_MS, gitRefreshDelay, WORKER_START_MS, recent } from '@fbincon/statusline-core/runtime/render-refresh';
 import { atomicWrite, withLock } from '@fbincon/statusline-platform/files';
+import { gitHeadMarker } from '@fbincon/statusline-platform/git-project';
+import { GIT_CACHE_TTL_NS } from '@fbincon/statusline-core/runtime/git';
 import { startNodeWorker } from '@fbincon/statusline-platform/node-worker';
 import { safeTarget } from '../integration/paths.js';
 import type { RuntimeContext } from './context.js';
@@ -16,8 +18,14 @@ function write(location: Location, snapshot: Snapshot): void {
     atomicWrite(location.path, bytes, undefined, false);
 }
 
-function due(snapshot: Snapshot | null, now: number): boolean {
-    return !recent(snapshot?.sample?.checked, now, GIT_REFRESH_MS) && !recent(snapshot?.pending?.at, now, WORKER_START_MS);
+function due(snapshot: Snapshot | null, now: number, cwd: string, interval?: number): boolean {
+    if (recent(snapshot?.pending?.at, now, WORKER_START_MS)) return false;
+    const sample = snapshot?.sample;
+    if (!sample || !recent(sample.checked, now, gitRefreshDelay(interval))) return true;
+    // Bound bursts with the same minimum lifetime as synchronous status.
+    if (!sample.headMarker || recent(sample.checked, now, Number(GIT_CACHE_TTL_NS / 1_000_000n))) return false;
+    const current = gitHeadMarker(cwd);
+    return current !== undefined && current !== sample.headMarker;
 }
 
 function launch(configDir: string, query: GitQuery, id: string) {
@@ -27,16 +35,19 @@ function launch(configDir: string, query: GitQuery, id: string) {
 
 /** The renderer never waits for an outstanding Git process. Recheck under
  * the admission lock, reserve one launch, release, then start the worker. */
-export function displayGit(context: RuntimeContext, query: GitQuery, defer: (action: () => void) => void, start = launch): GitSample | null {
+export function displayGit(context: RuntimeContext, query: GitQuery, defer?: (action: () => void) => void, start = launch,
+    interval?: number): GitSample | null {
     const location = gitDisplayLocation(context, query);
     try {
         const snapshot = readGitDisplay(location, query), now = context.nowMs();
-        if (due(snapshot, now)) defer(() => {
+        // A busy listener may itself be waiting on a slow worktree. The
+        // snapshot fallback must not repeat the HEAD probe or start work.
+        if (defer && due(snapshot, now, query.cwd, interval)) defer(() => {
             try {
                 safeTarget(location.root, location.lock);
                 const reserved = withLock(location.lock, () => {
                     const current = readGitDisplay(location, query), at = context.nowMs();
-                    if (!due(current, at)) return null;
+                    if (!due(current, at, query.cwd, interval)) return null;
                     const pending = { id: randomUUID(), at };
                     write(location, { sample: current?.sample ?? null, pending });
                     return pending;
@@ -50,13 +61,19 @@ export function displayGit(context: RuntimeContext, query: GitQuery, defer: (act
 
 /** Only a worker that still owns its reservation can collect and publish.
  * The OS releases the lock on termination, even after a host cancellation. */
-export function refreshGit(context: RuntimeContext, query: GitQuery, id: string, collect: () => GitSample): boolean {
+export function refreshGit(context: RuntimeContext, query: GitQuery, id: string, collect: () => GitSample | null): boolean {
     const location = gitDisplayLocation(context, query);
     safeTarget(location.root, location.lock);
     return withLock(location.lock, () => {
-        const pending = readGitDisplay(location, query)?.pending;
+        const current = readGitDisplay(location, query), pending = current?.pending;
         if (pending?.id !== id || !recent(pending.at, context.nowMs(), WORKER_START_MS)) return false;
         const sample = collect();
+        if (sample === null) {
+            // A moving checkout did not yield one coherent result. Give up
+            // this ticket without advancing the previous sample's expiry.
+            write(location, { sample: current?.sample ?? null, pending: null });
+            return false;
+        }
         if (!validSample(sample, query) || sample.checked < pending.at) return false;
         write(location, { sample, pending: null });
         return true;

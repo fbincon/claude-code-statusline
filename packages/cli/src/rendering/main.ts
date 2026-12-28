@@ -9,24 +9,29 @@ import { configuredRows, liveDirectory } from '@fbincon/statusline-core/renderin
 import { DEFAULT_TERMINAL_COLUMNS, MIN_CONTENT_WIDTH, STATUSLINE_WIDTH_MARGIN } from '@fbincon/statusline-core/rendering/layout';
 import { coercedInteger } from '@fbincon/statusline-core/rendering/formatters';
 import { effortIdentity, sessionEffortEnabled } from '@fbincon/statusline-core/rendering/subagent-effort';
-import { int, object } from '@fbincon/statusline-core/runtime/values';
-import { FAST_REFRESH_SECONDS } from '@fbincon/statusline-core/runtime/render-refresh';
+import { object } from '@fbincon/statusline-core/runtime/values';
+import { FAST_REFRESH_SECONDS, PERIODIC_HOSTS } from '@fbincon/statusline-core/runtime/render-refresh';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { readDiagnosticFile } from '@fbincon/statusline-platform/diagnostic-files';
+import { allowsPeriodicRender } from '@fbincon/statusline-platform/render-settings';
 import { renderEnvironment, type EnvironmentOptions } from './environment.js';
-import { resolveRenderDisplay } from './configuration.js';
+import { CACHEABLE_CONFIGURATION_BYTES, resolveRenderDisplay, type RenderConfigurationCache } from './configuration.js';
 import { configDirectory } from './config-directory.js';
 export { configDirectory };
-function parseRenderDisplay(read: () => Buffer | null) {
+function parseRenderDisplay(read: () => Buffer | null, cache?: RenderConfigurationCache) {
     try {
         const raw = read();
-        return raw ? validateDisplay(decode(decodeUtf8(raw))) : defaultDisplay();
+        if (!raw) return defaultDisplay();
+        if (cache?.display?.bytes.equals(raw)) return cache.display.value;
+        const value = validateDisplay(decode(decodeUtf8(raw)));
+        if (cache) cache.display = raw.length <= CACHEABLE_CONFIGURATION_BYTES ? { bytes: raw, value } : undefined;
+        return value;
     } catch {
         return defaultDisplay();
     }
 }
-export function readDisplay(directory: string) {
-    return parseRenderDisplay(() => readFileSync(join(directory, CONFIG_FILENAME)));
+export function readDisplay(directory: string, cache?: RenderConfigurationCache) {
+    return parseRenderDisplay(() => readFileSync(join(directory, CONFIG_FILENAME)), cache);
 }
 export function renderInput(read: () => string | Uint8Array): unknown {
     const raw = read();
@@ -58,10 +63,29 @@ function hostPadding(line: Record<string, unknown>): number {
     catch { return 0; }
 }
 /** An event-only line might not get a follow-up callback. Never defer its only sample. */
-export function frequentWindowsLine(line: Record<string, unknown>, platform = process.platform): boolean {
-    if (platform !== 'win32' || line.type !== 'command') return false;
-    try { return safeInteger(line.refreshInterval, 1, 3600) <= FAST_REFRESH_SECONDS; }
-    catch { return false; }
+export function periodicRefreshSeconds(line: Record<string, unknown>, platform = process.platform): number | null {
+    if (!PERIODIC_HOSTS.some(host => host === platform) || line.type !== 'command') return null;
+    try { return safeInteger(line.refreshInterval, 1, FAST_REFRESH_SECONDS); }
+    catch { return null; }
+}
+function renderInterval(line: Record<string, unknown>, data: Record<string, unknown>): number | null {
+    let interval = periodicRefreshSeconds(line);
+    if (!interval || typeof line.command !== 'string' || !line.command.trim()) return null;
+    const launch = object(data.workspace) && typeof data.workspace.project_dir === 'string'
+        ? data.workspace.project_dir : liveDirectory(data);
+    const allowed = allowsPeriodicRender(launch, raw => {
+        const settings = readJson(decodeUtf8(raw), { duplicate() { throw new Error('Ambiguous project settings'); } });
+        if (!object(settings)) return false;
+        if (!Object.hasOwn(settings, 'statusLine')) return true;
+        const override = settings.statusLine;
+        if (!object(override) || override.type !== 'command' || override.command !== line.command) return false;
+        // Claude Code merges the statusLine fields. Omitting an interval
+        // on the very same command retains the user timer. A longer or
+        // invalid override must not leave a lone callback showing pending.
+        if (Object.hasOwn(override, 'refreshInterval')) interval = periodicRefreshSeconds(override);
+        return interval !== null;
+    });
+    return allowed ? interval : null;
 }
 // Claude Code uses two terminal cells on each side, plus twice the configured padding.
 function visibleHostWidth(columns: number, padding: number): number {
@@ -71,11 +95,15 @@ export interface RenderConfigurationFiles {
     display: Buffer | null;
     profiles: Buffer | null;
 }
-export function displayForRender(configDir: string, data: unknown, files?: RenderConfigurationFiles) {
+export function displayForRender(configDir: string, data: unknown, files?: RenderConfigurationFiles, cache?: RenderConfigurationCache) {
     return resolveRenderDisplay(configDir, { read: path => files ? files.profiles : readDiagnosticFile(path, true) },
-        files ? parseRenderDisplay(() => files.display) : readDisplay(configDir), liveDirectory(data));
+        files ? parseRenderDisplay(() => files.display) : readDisplay(configDir, cache), liveDirectory(data), cache);
 }
-export async function render(read: () => string | Uint8Array, options: EnvironmentOptions = {}, subagents = false,
+interface RenderOptions extends EnvironmentOptions {
+    configurationCache?: RenderConfigurationCache;
+    afterReply?: (action: () => void) => void;
+}
+export async function render(read: () => string | Uint8Array, options: RenderOptions = {}, subagents = false,
     columns = process.env.COLUMNS, onPeriodicFrame?: () => void): Promise<string> {
     let data: unknown;
     try {
@@ -85,27 +113,30 @@ export async function render(read: () => string | Uint8Array, options: Environme
         return '';
     }
     const observedAt = options.runtime?.nowMs() ?? Date.now();
-    const configDir = configDirectory(options.configDir), config = displayForRender(configDir, data);
+    const configDir = configDirectory(options.configDir), config = displayForRender(configDir, data, undefined, options.configurationCache);
     // An omitted override preserves the host's default agent rows.
     if (subagents && !config.subagents.enabled) return '';
-    if (!options.snapshotsOnly && !subagents && object(data) && effortIdentity(data.session_id) && sessionEffortEnabled(config)) {
+    const insideClaude = !subagents && process.env.CLAUDECODE === '1' && object(data) && typeof data.version === 'string';
+    const line = insideClaude ? readHostLine(configDir) : {};
+    const interval = insideClaude && object(data) && effortIdentity(data.session_id) ? renderInterval(line, data) : null;
+    // A busy worker may belong to a formerly periodic session. A new
+    // project override can make this the only call for the current state.
+    const snapshotsOnly = interval !== null && options.snapshotsOnly;
+    if (!snapshotsOnly && !subagents && object(data) && effortIdentity(data.session_id) && sessionEffortEnabled(config)) {
         const [{ runtimeContext }, { publishSessionEffort }] = await Promise.all([
             import('../runtime/context.js'), import('../runtime/session-effort.js'),
         ]);
         publishSessionEffort(options.runtime ?? runtimeContext(configDir), data, observedAt);
     }
-    const insideClaude = !subagents && process.env.CLAUDECODE === '1' && object(data) && typeof data.version === 'string';
     const reportedColumns = terminalColumns(columns);
     const powerline = insideClaude && config.separator_style === 'powerline' && reportedColumns !== undefined;
     const autoIcons = insideClaude && !powerline && config.instances.some(node =>
         node.enabled && node.options.icon === null && isAutoIconMode(node.options.formatting.icons ?? config.formatting.icons));
-    const line = insideClaude && (process.platform === 'win32' || powerline || autoIcons)
-        ? readHostLine(configDir) : {};
     const afterRender: (() => void)[] = [];
-    const defer = insideClaude && object(data) && effortIdentity(data.session_id) && frequentWindowsLine(line)
+    const defer = interval
         ? (action: () => void) => { afterRender.push(action); } : undefined;
-    const cadence = defer && int(line.refreshInterval) === 1n ? options.cadence : undefined;
-    const env = await renderEnvironment(config, data, { ...options, configDir, cadence }, subagents, defer);
+    const cadence = interval === 1 ? options.cadence : undefined;
+    const env = await renderEnvironment(config, data, { ...options, configDir, cadence, snapshotsOnly, interval: interval ?? undefined }, subagents, defer);
     if (subagents) {
         const { renderPayload } = await import('@fbincon/statusline-core/rendering/subagents');
         return renderPayload(data, config, env).map(item => pythonJson(item, { ensureAscii: false, compact: true }) + '\n').join('');
@@ -120,7 +151,10 @@ export async function render(read: () => string | Uint8Array, options: Environme
         env.mainIconColumns = visibleHostWidth(width + STATUSLINE_WIDTH_MARGIN, hostPadding(line));
     }
     const rows = configuredRows(data, config, width, env);
-    for (const action of afterRender) action();
+    for (const action of afterRender) {
+        if (options.afterReply) options.afterReply(action);
+        else action();
+    }
     if (defer && rows.length) onPeriodicFrame?.();
     return rows.length ? rows.join('\n') + '\n' : '';
 }
