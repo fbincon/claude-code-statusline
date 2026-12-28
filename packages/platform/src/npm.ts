@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import { dirname, join, resolve, isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { PACKAGE_NAME } from '@fbincon/statusline-core/release';
 import { PackageError, exactVersion, type PackageIdentity } from '@fbincon/statusline-core/management/package';
 import { bundledModProtocols, compatibility, LEGACY_370_SHA256, type PackageCompatibility } from '@fbincon/statusline-core/management/compatibility';
@@ -149,6 +150,25 @@ export function npmEntry(environment: NodeJS.ProcessEnv = process.env): string {
         }
     throw new PackageError('npm_missing');
 }
+function reportedPrefix(value: string): string {
+    if (!isAbsolute(value) || /[\0\r\n]/u.test(value))
+        throw new PackageError('prefix');
+    return resolvedPath(value);
+}
+/** Local npm configuration only. Editor status has a synchronous, bounded
+ * inspection contract; version queries still run in their independent worker. */
+export function npmDefaultPrefix(environment: NodeJS.ProcessEnv = process.env): string | null {
+    try {
+        const result = spawnSync(process.execPath, [npmEntry(environment), 'prefix', '--global'], {
+            env: { ...environment, npm_config_update_notifier: 'false', npm_config_logs_max: '0' },
+            encoding: 'utf8', timeout: 3000, maxBuffer: 65536, stdio: ['ignore', 'pipe', 'ignore'],
+            shell: false, windowsHide: true,
+        });
+        return result.status === 0 ? reportedPrefix(result.stdout.trim()) : null;
+    } catch {
+        return null;
+    }
+}
 export function writablePrefix(prefix: string): void {
     let parent = prefix;
     while (!fs.existsSync(parent) && parent !== dirname(parent))
@@ -166,11 +186,12 @@ export class Npm {
     readonly entry: string;
     onProcess?: (pid: number | null) => void;
     constructor(readonly environment: NodeJS.ProcessEnv = process.env, readonly runner: (options: SourceProcessOptions) => Promise<SourceProcessResult> = runSourceProcess, entry?: string, readonly signal?: AbortSignal) { this.entry = entry ?? npmEntry(environment); }
-    async run(args: readonly string[], cwd = process.cwd(), timeoutMs = 30000): Promise<string> {
+    async run(args: readonly string[], cwd = process.cwd(), timeoutMs = 30000, observeProcess = true): Promise<string> {
         const finish = phaseTimer('npm.' + (['prefix', 'root', '--version', 'config', 'view', 'pack', 'install'].includes(args[0]!) ? args[0] : 'command'));
         try {
-        const result = await this.runner({ executable: process.execPath, args: [this.entry, ...args], cwd, input: '', timeoutMs, signal: this.signal, onProcess: this.onProcess,
-            environment: { ...this.environment, npm_config_update_notifier: 'false', npm_config_audit: 'false', npm_config_fund: 'false' } });
+        const result = await this.runner({ executable: process.execPath, args: [this.entry, ...args], cwd, input: '', timeoutMs, signal: this.signal, onProcess: observeProcess ? this.onProcess : undefined,
+            environment: { ...this.environment, npm_config_update_notifier: 'false', npm_config_audit: 'false', npm_config_fund: 'false',
+                ...(observeProcess ? {} : { npm_config_logs_max: '0' }) } });
         if (result.reason !== 'completed') {
             // npm's --json failure object has a stable code. Never forward its
             // free-form detail, which can contain private registry information.
@@ -187,10 +208,7 @@ export class Npm {
         } finally { finish(); }
     }
     async layout(explicit?: string): Promise<NpmLayout> {
-        const reported = explicit ?? await this.run(['prefix', '--global']);
-        if (explicit === undefined && !isAbsolute(reported))
-            throw new PackageError('prefix');
-        const prefix = resolvedPath(reported);
+        const prefix = explicit === undefined ? await this.defaultPrefix() : resolvedPath(explicit);
         if (!isAbsolute(prefix) || /[\0\r\n]/u.test(prefix))
             throw new PackageError('prefix');
         // npm invocations share configuration/cache initialization. Serialize
@@ -222,6 +240,11 @@ export class Npm {
         if (!isAbsolute(cache) || within(prefix, cache))
             throw new PackageError('prefix');
         return { prefix, root: join(moduleRoot, PACKAGE_NAME), bin: join(prefix, process.platform === 'win32' ? 'claude-statusline.cmd' : 'bin/claude-statusline'), registry, npmVersion, cache: resolvedPath(cache) };
+    }
+    async defaultPrefix(): Promise<string> {
+        // Prefix discovery is read-only and independent of an already
+        // retained package operation or its executor observation.
+        return reportedPrefix(await this.run(['prefix', '--global'], process.cwd(), 10000, false));
     }
     async verify(identity: PackageIdentity, bin?: string): Promise<void> {
         if (bin && !sameLaunchEntry(bin, { executable: process.execPath, args: [identity.entry] }))

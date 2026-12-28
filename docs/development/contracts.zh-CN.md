@@ -138,60 +138,68 @@ core 定义每类文件的归属、生命周期、格式、写入方式和单文
 
 `transaction` 使用配置事务。`atomic` 暂存文件后原子发布。`snapshot` 保存备份数据。`lock` 协调访问，`read-only` 为读取器提供输入。
 
-| 角色 | 根 | 相对路径 | 写入方式 | 职责 |
-| --- | --- | --- | --- | --- |
-| `settings` | `config` | `settings.json` | `transaction` | 由 Claude 管理，状态栏合并本产品拥有的接入和宿主字段。 |
-| `display` | `config` | `claude-statusline.json` | `transaction` | 用户默认显示配置。 |
-| `profiles` | `config` | `claude-statusline-profiles.json` | `transaction` | 方案库和项目绑定。 |
-| `sources` | `config` | `claude-statusline-sources.json` | `transaction` | 来源定义、权限和绑定。 |
-| `external-editor` | `config` | `claude-statusline-features.json` | `transaction` | 外部编辑器偏好。 |
-| `native-editor` | `config` | `claude-statusline-native.json` | `transaction` | 原生编辑器偏好。 |
-| `collection` | `config` | `claude-statusline-runtime.json` | `transaction` | 任务计时和实时采集偏好。 |
-| `ui-language` | `config` | `statusline-ui.json` | `transaction` | 界面语言偏好。 |
-| `shortcuts` | `config` | `statusline-shortcuts.json` | `transaction` | 共享及各编辑器的快捷键偏好。 |
-| `config-skill` | `config` | `skills/statusline-config` | `transaction` | 随包配置技能和归属标记。 |
-| `editor-skill` | `config` | `skills/statusline-configure` | `transaction` | 随包编辑器入口和归属标记。 |
-| `native-mod` | `config` | `statusline-native` | `transaction` | 本产品拥有的原生编辑器市场源。 |
-| `runtime-mod` | `config` | `statusline-runtime` | `transaction` | 本产品拥有的 Runtime 市场源。 |
-| `agent-rows-mod` | `config` | `statusline-agent-rows` | `transaction` | 本产品拥有的 AgentRow 市场源。 |
-| `native-cache` | `config` | `plugins/cache/claude-statusline-local/statusline-native` | `read-only` | Claude 管理的原生编辑器已安装缓存。 |
-| `runtime-cache` | `config` | `plugins/cache/claude-statusline-runtime-local/statusline-runtime` | `read-only` | Claude 管理的已安装 Runtime 缓存。 |
-| `agent-rows-cache` | `config` | `plugins/cache/claude-statusline-agent-rows-local/statusline-agent-rows` | `read-only` | Claude 管理的已安装 AgentRow 缓存。 |
-| `plugin-registry` | `config` | `plugins/installed_plugins.json` | `read-only` | 宿主维护的插件登记文件，禁止导出覆盖。 |
-| `marketplace-registry` | `config` | `plugins/known_marketplaces.json` | `read-only` | 宿主维护的市场登记文件，禁止导出覆盖。 |
-| `binding` | `config` | `statusline_runtime/installation.json` | `transaction` | 安装身份、后端绑定和保留的刷新意图。 |
-| `agent-route` | `config` | `statusline_runtime/agent-row-route.json` | `transaction` | 选定的 AgentRow 接入方式和路由偏好。 |
-| `agent-evidence` | `config` | `statusline_runtime/agent-row-evidence.json` | `atomic` | 该接入方式的近期会话证据。 |
-| `config-lock` | `config` | `statusline_runtime/install.lock` | `lock` | 协调配置写入。 |
-| `admin-lock` | `config` | `statusline_runtime/admin.lock` | `lock` | 协调安装、修复和恢复。 |
-| `editor-bridge` | `config` | `statusline_runtime/slash_tui` | `atomic` | 外部编辑器的私有交接与结果。 |
-| `source-state` | `config` | `statusline_runtime/sources` | `atomic` | 来源协调与自动刷新状态。 |
-| `source-observations` | `config` | `statusline_runtime/sources/observations` | `atomic` | 按来源身份与上下文保存的有界观测。 |
-| `source-jobs` | `config` | `statusline_runtime/sources/jobs` | `atomic` | 来源执行与作业状态。 |
-| `transactions` | `config` | `statusline_runtime/transactions` | `atomic` | 文件和官方接入操作的恢复日志。 |
-| `backups` | `config` | `backups/statusline` | `snapshot` | 不可变的原始快照和备份元数据。 |
-| `package-state` | `config` | `statusline_runtime/package-management` | `atomic` | 包历史、执行状态和恢复资料。 |
-| `turns` | `runtime` | `turns` | `atomic` | 会话回合计时。 |
-| `submissions` | `runtime` | `submission-index` | `atomic` | 已索引的提示提交证据。 |
-| `active-subagents` | `runtime` | `active-subagents` | `atomic` | 子代理生命周期状态。 |
-| `session-effort` | `runtime` | `session-effort` | `atomic` | 近期会话强度观测。 |
-| `live` | `runtime` | `live` | `atomic` | 实时会话观测。 |
-| `agent-durations` | `runtime` | `agent-durations` | `atomic` | 已记录的子代理时长。 |
-| `usage` | `cache` | `statusline_usage_v2` | `atomic` | 用量账本、去重分页和派生视图。 |
-| `legacy-usage` | `cache` | `statusline_state.json` | `read-only` | 用量账本的兼容输入。 |
-| `git-cache` | `cache` | `git_cache` | `atomic` | Git 观测缓存。 |
-| `prefix-lock` | `prefix` | `.claude-statusline-install.lock` | `lock` | 协调选定 npm prefix 下的写入。 |
-| `package-reservation` | `prefix` | `.claude-statusline-operation.json` | `atomic` | 标识未完成的包操作。 |
-| `editor-reservation` | `prefix` | `.claude-statusline-editor-operation.json` | `atomic` | 标识由编辑器发起的包执行。 |
-| `npm-manifest` | `package` | `package.json` | `read-only` | npm 管理的包身份和元数据。 |
+| 角色 | 根 | 旧布局路径 | 当前布局路径 | 写入方式 | 职责 |
+| --- | --- | --- | --- | --- | --- |
+| `layout` | `config` | `claude-statusline/layout.json` | `claude-statusline/layout.json` | `atomic` | 生效布局及最近迁移时记录的文件修订。 |
+| `migration` | `config` | `claude-statusline/recovery/migration.json` | `claude-statusline/recovery/migration.json` | `atomic` | 用于接续或还原中断迁移的私有日志。 |
+| `runtime-locks` | `config` | `claude-statusline/run/locks` | `claude-statusline/run/locks` | `lock` | 协调产品根目录下运行记录的写入。 |
+| `settings` | `config` | `settings.json` | `settings.json` | `transaction` | 由 Claude 管理，状态栏合并本产品拥有的接入和宿主字段。 |
+| `display` | `config` | `claude-statusline.json` | `claude-statusline/config/display.json` | `transaction` | 用户默认显示配置。 |
+| `profiles` | `config` | `claude-statusline-profiles.json` | `claude-statusline/config/profiles.json` | `transaction` | 方案库和项目绑定。 |
+| `sources` | `config` | `claude-statusline-sources.json` | `claude-statusline/config/sources.json` | `transaction` | 来源定义、权限和绑定。 |
+| `external-editor` | `config` | `claude-statusline-features.json` | `claude-statusline/config/external-editor.json` | `transaction` | 外部编辑器偏好。 |
+| `native-editor` | `config` | `claude-statusline-native.json` | `claude-statusline/config/native-editor.json` | `transaction` | 原生编辑器偏好。 |
+| `collection` | `config` | `claude-statusline-runtime.json` | `claude-statusline/config/collection.json` | `transaction` | 任务计时和实时采集偏好。 |
+| `ui-language` | `config` | `statusline-ui.json` | `claude-statusline/config/ui-language.json` | `transaction` | 界面语言偏好。 |
+| `shortcuts` | `config` | `statusline-shortcuts.json` | `claude-statusline/config/shortcuts.json` | `transaction` | 共享及各编辑器的快捷键偏好。 |
+| `config-skill` | `config` | `skills/statusline-config` | `skills/statusline-config` | `transaction` | 随包配置技能和归属标记。 |
+| `editor-skill` | `config` | `skills/statusline-configure` | `skills/statusline-configure` | `transaction` | 随包编辑器入口和归属标记。 |
+| `native-mod` | `config` | `statusline-native` | `claude-statusline/marketplaces/statusline-native` | `transaction` | 本产品拥有的原生编辑器市场源。 |
+| `runtime-mod` | `config` | `statusline-runtime` | `claude-statusline/marketplaces/statusline-runtime` | `transaction` | 本产品拥有的 Runtime 市场源。 |
+| `agent-rows-mod` | `config` | `statusline-agent-rows` | `claude-statusline/marketplaces/statusline-agent-rows` | `transaction` | 本产品拥有的 AgentRow 市场源。 |
+| `native-cache` | `config` | `plugins/cache/claude-statusline-local/statusline-native` | `plugins/cache/claude-statusline-local/statusline-native` | `read-only` | Claude 管理的原生编辑器已安装缓存。 |
+| `runtime-cache` | `config` | `plugins/cache/claude-statusline-runtime-local/statusline-runtime` | `plugins/cache/claude-statusline-runtime-local/statusline-runtime` | `read-only` | Claude 管理的已安装 Runtime 缓存。 |
+| `agent-rows-cache` | `config` | `plugins/cache/claude-statusline-agent-rows-local/statusline-agent-rows` | `plugins/cache/claude-statusline-agent-rows-local/statusline-agent-rows` | `read-only` | Claude 管理的已安装 AgentRow 缓存。 |
+| `plugin-registry` | `config` | `plugins/installed_plugins.json` | `plugins/installed_plugins.json` | `read-only` | 宿主维护的插件登记文件，禁止导出覆盖。 |
+| `marketplace-registry` | `config` | `plugins/known_marketplaces.json` | `plugins/known_marketplaces.json` | `read-only` | 宿主维护的市场登记文件，禁止导出覆盖。 |
+| `binding` | `config` | `statusline_runtime/installation.json` | `claude-statusline/state/integration/binding.json` | `transaction` | 安装身份、后端绑定和保留的刷新意图。 |
+| `plugin-preferences` | `config` | `statusline_runtime/plugin-preferences.json` | `claude-statusline/state/integration/plugin-preferences.json` | `transaction` | 持久保存用户在宿主中明确作出的插件选择。 |
+| `plugin-evidence` | `config` | `statusline_runtime/plugin-evidence.json` | `claude-statusline/state/integration/plugin-evidence.json` | `atomic` | Native 和 Runtime 插件近期加载与使用的证据。 |
+| `agent-route` | `config` | `statusline_runtime/agent-row-route.json` | `claude-statusline/state/integration/agent-row-route.json` | `transaction` | 选定的 AgentRow 接入方式和路由偏好。 |
+| `agent-evidence` | `config` | `statusline_runtime/agent-row-evidence.json` | `claude-statusline/state/integration/agent-row-evidence.json` | `atomic` | 该接入方式的近期会话证据。 |
+| `config-lock` | `config` | `statusline_runtime/install.lock` | `claude-statusline/run/locks/install.lock` | `lock` | 协调配置写入。 |
+| `admin-lock` | `config` | `statusline_runtime/admin.lock` | `claude-statusline/run/locks/admin.lock` | `lock` | 协调安装、修复和恢复。 |
+| `editor-bridge` | `config` | `statusline_runtime/slash_tui` | `claude-statusline/run/external-editor` | `atomic` | 外部编辑器的私有交接与结果。 |
+| `source-state` | `config` | `statusline_runtime/sources` | `claude-statusline/state/sources` | `atomic` | 来源协调与自动刷新状态。 |
+| `source-observations` | `config` | `statusline_runtime/sources/observations` | `claude-statusline/state/sources/observations` | `atomic` | 按来源身份与上下文保存的有界观测。 |
+| `source-jobs` | `config` | `statusline_runtime/sources/jobs` | `claude-statusline/state/sources/jobs` | `atomic` | 来源执行与作业状态。 |
+| `transactions` | `config` | `statusline_runtime/transactions` | `claude-statusline/recovery/transactions` | `atomic` | 文件和官方接入操作的恢复日志。 |
+| `backups` | `config` | `backups/statusline` | `claude-statusline/recovery/backups` | `snapshot` | 不可变的原始快照和备份元数据。 |
+| `package-state` | `config` | `statusline_runtime/package-management` | `claude-statusline/recovery/packages` | `atomic` | 包历史、执行状态和恢复资料。 |
+| `turns` | `runtime` | `statusline_runtime/turns` | `claude-statusline/state/sessions/turns` | `atomic` | 会话回合计时。 |
+| `submissions` | `runtime` | `statusline_runtime/submission-index` | `claude-statusline/state/sessions/submission-index` | `atomic` | 已索引的提示提交证据。 |
+| `active-subagents` | `runtime` | `statusline_runtime/active-subagents` | `claude-statusline/state/sessions/active-subagents` | `atomic` | 子代理生命周期状态。 |
+| `session-effort` | `runtime` | `statusline_runtime/session-effort` | `claude-statusline/state/sessions/session-effort` | `atomic` | 近期会话强度观测。 |
+| `live` | `runtime` | `statusline_runtime/live` | `claude-statusline/state/live-observations` | `atomic` | 实时会话观测。 |
+| `agent-durations` | `runtime` | `statusline_runtime/agent-durations` | `claude-statusline/state/sessions/agent-durations` | `atomic` | 已记录的子代理时长。 |
+| `usage` | `cache` | `statusline_usage_v2` | `claude-statusline/state/usage` | `atomic` | 用量账本、去重分页和派生视图。 |
+| `legacy-usage` | `cache` | `statusline_state.json` | `claude-statusline/state/usage/legacy-state.json` | `read-only` | 用量账本的兼容输入。 |
+| `git-cache` | `cache` | `git_cache` | `claude-statusline/cache/git` | `atomic` | Git 观测缓存。 |
+| `prefix-lock` | `prefix` | `.claude-statusline-install.lock` | `.claude-statusline-install.lock` | `lock` | 协调选定 npm prefix 下的写入。 |
+| `prefix-bindings` | `prefix` | `.claude-statusline-bindings` | `.claude-statusline-bindings` | `atomic` | 已知与此 npm 安装绑定的 Claude 配置根。 |
+| `package-reservation` | `prefix` | `.claude-statusline-operation.json` | `.claude-statusline-operation.json` | `atomic` | 标识未完成的包操作。 |
+| `editor-reservation` | `prefix` | `.claude-statusline-editor-operation.json` | `.claude-statusline-editor-operation.json` | `atomic` | 标识由编辑器发起的包执行。 |
+| `npm-manifest` | `package` | `package.json` | `package.json` | `read-only` | npm 管理的包身份和元数据。 |
 
 ### 根目录与命名
 
-`config` 由 `--config-dir`、`CLAUDE_CONFIG_DIR` 或默认的 `~/.claude` 选定。管理命令拒绝显式空路径和纯空白路径，环境变量为空白时按未设置处理。`runtime` 默认指向 `config` 下的 `statusline_runtime`，`cache` 默认指向 `config`。`CLAUDE_STATUSLINE_RUNTIME_DIR` 可将两者指向同一个外置目录，`config` 根下的角色仍使用表中位置。`prefix` 和 `package` 分别表示选定的 npm prefix 和已安装的产品包根目录。[运行目录选择](../../packages/cli/src/runtime/context.ts) · [CLI 配置文件](../reference/cli.zh-CN.md#配置文件)
+`config` 由 `--config-dir`、`CLAUDE_CONFIG_DIR` 或默认的 `~/.claude` 选定。管理命令拒绝显式空路径和纯空白路径，环境变量为空白时按未设置处理。表中的 `config`、`runtime` 和 `cache` 默认路径均相对于所选 Claude 目录。`CLAUDE_STATUSLINE_RUNTIME_DIR` 指定独立目录时，`runtime` 和 `cache` 角色继续在该目录使用原有名称，用量账本仍为 `state.json`。`config` 根下的角色仍使用表中位置。`prefix` 和 `package` 路径分别相对于选定的 npm prefix 和已安装的产品包根目录。[运行目录选择](../../packages/cli/src/runtime/context.ts) · [CLI 配置文件](../reference/cli.zh-CN.md#配置文件)
 
 Claude 会话与转录文件是单独读取的输入，包括 `CLAUDE_STATUSLINE_SESSIONS_DIR` 选定的会话目录和宿主输入指定的转录文件。会话目录覆盖项不会授予其内容的归属权。[会话注册表](../../packages/cli/src/runtime/registry.ts)
 
-`statusline_runtime`、`slash_tui` 和 `git_cache` 等现有路径保留原有拼写，待显式迁移时再调整。新内部名称在格式允许时使用小写英文与连字符。公开命令、技能名称、地区语言代码、不透明 ID 及 `SKILL.md`、`package.json` 等文件名各自遵循原有规则。来源观测文件名由来源 ID 的原始拼写和上下文生成。当前文件缺失时，读取器可在核对身份、修订和上下文后使用旧条目。兼容读取保留旧字节，不执行提供方。[观测存储](../../packages/cli/src/sources/observations.ts)
+已有安装在显式迁移前继续使用旧布局。全新安装使用 `claude-statusline/` 下的当前布局。Claude 设置、技能目录、插件登记和已安装插件缓存沿用宿主位置。当前默认布局中的用量账本为产品根下的 `state/usage/ledger.json`，与去重分页保存在同一目录。内部名称在格式允许时使用小写英文与连字符。公开命令、技能名称、地区语言代码、不透明 ID 及 `SKILL.md`、`package.json` 等宿主约定沿用各自的拼写。
+
+来源观测文件名由来源 ID 的原始拼写和上下文生成。当前文件缺失时，读取器可在核对身份、修订和上下文后使用旧条目。兼容读取保留旧字节，不执行提供方。[观测存储](../../packages/cli/src/sources/observations.ts)
 
 ### 格式与权限
 
@@ -206,6 +214,16 @@ Claude 会话与转录文件是单独读取的输入，包括 `CLAUDE_STATUSLINE
 在 POSIX 上，暂存私有配置、快照或导出文件时，先核对空文件的实际权限再写入内容。处于 `prepared` 阶段的事务尚未发布任何改动。恢复流程在核验后清除该日志，保留用户可能已自行修复的偏好。
 
 通过独立的偏好修复预览，审阅目标、替换内容或权限变更以及备份计划。应用时在配置锁内复核已审阅的目标、字节和权限。无法读取的未来 schema 会阻止替换。修复通过文件事务发布，中断后可按事务恢复字节和权限。使用普通恢复入口审阅未完成的事务。[偏好修复](../reference/cli.zh-CN.md#repair-preferences) · [安装与恢复](#候选安装与恢复)
+
+<a id="layout-migration"></a>
+
+### 布局迁移
+
+迁移预演盘点两种布局，将审阅结果绑定到选定的配置目录及盘点时的修订。应用需要匹配的修订及明确确认。发布和回退核验已审阅的字节、权限和文件是否存在。迁移通过安装锁协调已有写入者。从旧布局迁来的安装继续用旧路径的配置锁和管理锁协调写入。私有日志用于接续或回退中断的操作。市场源迁移通过宿主官方操作重新注册。历史恢复资料保留原位置和原有读取器。[迁移设计与验收](development-plan.zh-CN.md#install-03)
+
+迁移后旧路径发生变动时，读取仍采用已选布局。冲突涉及的写入需要审阅。切回旧布局时先审阅当前值，再写入旧包可以打开的位置。
+
+显式迁移外置运行目录时，在目标卷上逐个暂存并核验已审阅的文件。迁移后由用户通过 `CLAUDE_STATUSLINE_RUNTIME_DIR` 选用新目录。当前后端以只读方式访问原目录，原文件留作恢复资料。新目录的写入者沿用原有锁，在对应的旧副本发生变动时停止写入。
 
 ## 功能域契约
 
@@ -409,14 +427,17 @@ Client 编辑器首次打开时读取目录和配置，保留完整草稿及数�
 
 ### 安装与恢复
 
+安装检查和包审阅依据实际发现的 npm prefix、Node 与 CLI 路径、版本、文件清单和登记的来源。共享检查区分已核验一致、尚未核验和记录冲突。版本相同的构建在替换前比对已有的来源证据，暂存后再核对实际的产物清单。审阅列出其他已知绑定同一 prefix 的 Claude 配置根，接入写入限于选定目录。[包审阅](../PACKAGE_MANAGEMENT.zh-CN.md#检查与审核)
+
+接入预演列出受影响的字段和文件，包括受管技能改动、备份范围、插件操作和重启要求。提交前重新核对审阅时的依据。宿主操作失败时报告已经完成的阶段。有证据时，插件诊断分别说明产品偏好、用户在宿主内主动禁用、兼容性暂挂、注册、会话加载和实际使用。
+
+Native 和 Runtime 的证据绑定到已核验的资源构建和后端启动方式。与该接入匹配的会话回调分别记录加载和首次使用。过期回调或来自未核验安装的回调保留原有证据。
+
 后端提供 `install`、`uninstall`、`doctor` 诊断及显式
 `recover [--config-dir PATH] [--dry-run]`。文件阶段使用版本 1 journal 和绑定哈希的
 原始快照；中断待恢复状态阻止新的配置写入，渲染／runtime 观察仍可使用。恢复先核验
-全部目标，再还原字节／缺失状态／模式，或保留已确认提交的阶段。官方写入结果通过
-实际库存、缓存哈希及 argv 绑定核对，不盲目重放记录的写入参数。持久刷新意图在
-卸载／重装间隙保留用户明确禁用。这些日志独立于显示／UI／runtime 协议 schema。
-参见[TS-04 历史候选恢复证据](typescript-migration/ts-04/recovery.zh-CN.md)；当前恢复行为由本节及
-[CLI 参考](../reference/cli.zh-CN.md#包管理与恢复)规定。
+全部目标，再还原字节／缺失状态／模式，或保留已确认提交的阶段。推进日志前，恢复流程读取实际登记清单、缓存哈希及 argv 绑定，确认宿主操作结果。绑定中的刷新意图用于处理替换中断。独立的插件偏好记录在解除接入及重装之间保留用户在宿主内作出的明确选择。这些日志独立于显示、UI 和 runtime 协议 schema。
+原有行为见 [TS-04 历史候选恢复证据](typescript-migration/ts-04/recovery.zh-CN.md)。当前恢复入口见 [CLI 参考](../reference/cli.zh-CN.md#包管理与恢复)。
 
 <a id="功能契约演进"></a>
 

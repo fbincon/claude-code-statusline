@@ -74,6 +74,7 @@ test('native execution tracks retained progress, backs off on identity mismatch 
     f.behavior.process = (request, next) => {
         if (request.operation === 'package_status') return { value: reply({ ...status, execution }) };
         if (request.operation !== 'package_execute_status') return next();
+        expect(request.payload).toEqual({ id: execution.id });
         switch (reads().length) {
             case 1: return { value: reply({ ...execution, stage: 'complete', control: { ...control, executable: '/wrong' } }) };
             case 2: return { value: reply({ ...execution, stage: 'integrating' }) };
@@ -259,3 +260,67 @@ for (const [columns, rows] of [[32, 12], [72, 26]] as const) for (const language
         await ui.unmount();
     });
 }
+
+test('native review distinguishes a same-version build and shows the selected integration and shared root', { timeoutMs: 20000 }, async ($, on) => {
+    const f = setup(on);
+    const prefix = '/verified-user-prefix', other = '/another-claude-directory';
+    const file = '/reviewed-config/skills/statusline-config/SKILL.md';
+    const installation = {
+        state: 'conflict' as const, node: '/node', bound_node: '/bound-node', inventory_sha256: '1'.repeat(64),
+        registry: null, integrity: null, locations: [{ source: 'npm-default' as const, state: 'empty' as const, prefix: '/empty', entry: null }],
+        shared_bindings: [{ config_dir: other, node: '/node', entry: '/entry', backend_version: status.current! }],
+        shared_bindings_verified: true, migration_needed: true,
+    };
+    let job: PackageReviewJob | null = null;
+    f.behavior.process = (request, next) => {
+        if (request.operation === 'package_status') return { value: reply({ ...status, prefix, installation }) };
+        if (request.operation === 'package_review_start') {
+            const submitted = request.payload.request;
+            expect(submitted.installation_details).toBe(true);
+            expect(submitted.prefix).toBe(prefix);
+            job = {
+                version: 1, id: 'review-00000000-0000-4000-8000-000000000013', owner: request.payload.owner, request: submitted,
+                state: 'complete', started_at: status.captured_at, finished_at: status.captured_at, error: null,
+                review: {
+                    action: 'update', current: status.current, target: status.current, prefix, entry: '/entry', config_dir: '/reviewed-config',
+                    channel: 'latest', registry: 'https://registry.npmjs.org/', integrity: 'sha512-' + 'A'.repeat(86) + '==',
+                    node_engine: '>=22', host: status.host, artifact_verified: true, compatible: true, reasons: [],
+                    configuration_conflicts: [], backup_id: null, files: [], installation, unchanged: false, replace_build: true,
+                    target_build: { state: 'conflict', inventory_sha256: '2'.repeat(64) },
+                    changes: { files: [file], settings_fields: [], backups: ['/recovery/snapshot'], plugins: [], collection: [],
+                        restart_required: true, host_verified: false },
+                },
+            };
+            return { value: reply(job) };
+        }
+        if (request.operation === 'package_review_cancel') return { value: reply({ ...job!, state: 'cancelled' }) };
+        return next();
+    };
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount({ ...PANE, viewport: { columns: 132, rows: 35 }, props: { ...PANE.props, bodyColumns: 120 } });
+    const screen = async () => (await visibleText(ui)).replace(/\s+/gu, ' ');
+    const select = async (label: string) => {
+        const marker = '› Enter · ' + label;
+        for (let step = 0; step < 80 && !(await screen()).includes(marker); step++) await keys(ui, 'down');
+        expect(await screen()).toContain(marker);
+    };
+    await keys(ui, '4');
+    await selectSetting(ui, 'package-management');
+    await keys(ui, 'return');
+    await select(t('package.ui.update', 'en'));
+    await keys(ui, 'return');
+    expect(await screen()).toContain(t('package.ui.replace_build', 'en'));
+    await keys(ui, 'end');
+    expect(await screen()).toContain(file);
+    expect(await screen()).toContain(other);
+    await keys(ui, 'home');
+    await select(t('package.ui.confirm_replace_build', 'en'));
+    await keys(ui, 'return');
+    expect(await screen()).toContain('› Enter · ' + t('ui.hints.cancel', 'en'));
+    await ui.resize({ columns: 32, rows: 12 });
+    expect(await screen()).toContain('› Enter · ' + t('ui.hints.cancel', 'en'));
+    await keys(ui, 'return');
+    expect(f.calls.some(call => call.operation === 'package_execute_start' || call.operation === 'apply')).toBe(false);
+    await ui.unmount();
+});

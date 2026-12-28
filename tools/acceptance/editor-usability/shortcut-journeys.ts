@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
-import { EDITOR_SHORTCUTS_FILENAME, type ShortcutDocument } from '@fbincon/statusline-core/contracts/ui';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
+import type { ShortcutDocument } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { back, clear, end, enter, snapshot, type EditorJourney } from './terminal.js';
 
@@ -12,7 +11,7 @@ const tab = '\t', reverseTab = '\x1b[Z', left = '\x1b[D', right = '\x1b[C', remo
 const shiftSave = '\x1b[115;6u', controlSave = '\x13';
 const tr = (j: ShortcutEditor, key: string, params: Record<string, unknown> = {}) => t(key, j.language, params);
 const action = (j: ShortcutEditor, id: string) => tr(j, 'shortcuts.action.' + id);
-const file = (j: EditorJourney) => join(j.config, EDITOR_SHORTCUTS_FILENAME);
+const file = (j: EditorJourney) => rolePath(j.config, 'shortcuts');
 const expectFile = (j: EditorJourney, value: ShortcutDocument) =>
     assert.deepEqual(JSON.parse(readFileSync(file(j), 'utf8')), value);
 
@@ -68,7 +67,7 @@ function isActiveRow(screen: string, label: string, key?: string): boolean {
 export async function shortcutModifierJourney(j: EditorJourney): Promise<void> {
     assert(!j.external);
     const title = tr(j, 'native.ui.client.draw.configure_status_line');
-    const display = join(j.config, CONFIG_FILENAME), before = snapshot(display)!;
+    const display = rolePath(j.config, 'display'), before = snapshot(display)!;
     const original = JSON.parse(before.bytes.toString('utf8'));
     assert.equal(original.instances[0].enabled, true);
     const writes = j.requestCount('set_editor_shortcuts');
@@ -133,7 +132,7 @@ export async function shortcutModifierJourney(j: EditorJourney): Promise<void> {
 
 export async function scopedShortcutJourney(j: EditorJourney, terminal: TerminalPeer): Promise<void> {
     assert(!j.external);
-    const before = snapshot(join(j.config, CONFIG_FILENAME));
+    const before = snapshot(rolePath(j.config, 'display'));
     const shared = { schema_version: 1, bindings: { save: 'Z' } } as const;
     const scoped = { schema_version: 2, bindings: { save: 'Z', terminal: { save: 'F5', 'preview-scenario': 'Delete' } } } as const;
     const applies = j.requestCount('apply');
@@ -170,11 +169,11 @@ export async function scopedShortcutJourney(j: EditorJourney, terminal: Terminal
         await peer.until(screen => screen.split('\n').some(row => row.includes(tr(peer, 'preview.subject.draft')) &&
             row.includes(tr(peer, 'preview.scenario.warning'))), 'Delete reached the preview action after Shift+F5');
         assert.equal(j.requestCount('apply'), applies);
-        assert.deepEqual(snapshot(join(j.config, CONFIG_FILENAME)), before);
+        assert.deepEqual(snapshot(rolePath(j.config, 'display')), before);
         await peer.key(f5, 'save and exit using the remapped F5');
     });
     assert.equal(j.requestCount('apply'), applies + 1);
-    assert.deepEqual(snapshot(join(j.config, CONFIG_FILENAME)), before);
+    assert.deepEqual(snapshot(rolePath(j.config, 'display')), before);
     assert(isActiveRow(j.read(), action(j, 'save'), 'Z'), 'Client changed before reloading');
 
     const reads = j.requestCount('read_editor_shortcuts');
@@ -210,12 +209,12 @@ export async function scopedShortcutJourney(j: EditorJourney, terminal: Terminal
         await peer.key('\x1b', 'close the clean external editor');
     });
     assert.equal(j.requestCount('apply'), applies + 1);
-    assert.deepEqual(snapshot(join(j.config, CONFIG_FILENAME)), before);
+    assert.deepEqual(snapshot(rolePath(j.config, 'display')), before);
 }
 
 export async function narrowShortcutConflictJourney(j: EditorJourney): Promise<void> {
     assert(j.external);
-    const before = snapshot(file(j)), display = snapshot(join(j.config, CONFIG_FILENAME));
+    const before = snapshot(file(j)), display = snapshot(rolePath(j.config, 'display'));
     const writes = j.requestCount('set_editor_shortcuts'), applies = j.requestCount('apply');
     await openShortcuts(j);
     await filter(j, 'save');
@@ -250,5 +249,5 @@ export async function narrowShortcutConflictJourney(j: EditorJourney): Promise<v
     assert.equal(j.requestCount('set_editor_shortcuts'), writes);
     assert.equal(j.requestCount('apply'), applies);
     assert.deepEqual(snapshot(file(j)), before);
-    assert.deepEqual(snapshot(join(j.config, CONFIG_FILENAME)), display);
+    assert.deepEqual(snapshot(rolePath(j.config, 'display')), display);
 }

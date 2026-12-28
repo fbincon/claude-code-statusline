@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { atomicWrite } from '@fbincon/statusline-platform/files';
-import { EDITOR_SHORTCUTS_FILENAME, type TaskDetails } from '@fbincon/statusline-core/contracts/ui';
+import type { TaskDetails } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { empty } from '@fbincon/statusline-core/runtime/live/state';
@@ -33,16 +34,16 @@ export async function taskDetailsJourney(j: EditorJourney, selectedReportRow: (l
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, j.language, params);
     const session = 'audit-task-records', missing = 'missing-audit-task';
     const turns = taskFixture(j.config, session);
-    const liveFolder = join(j.config, 'statusline_runtime', 'live');
+    const liveFolder = rolePath(j.config, 'live');
     mkdirSync(liveFolder, { recursive: true });
     const live = join(liveFolder, sha256(session) + '.json'), healthyLive = JSON.stringify(empty(session));
     writeFileSync(live, '{', { flag: 'wx', mode: 0o600 });
     writeFileSync(turns.path, '{');
-    const files = () => [join(j.config, 'claude-statusline.json'), turns.path, live].map(snapshot);
-    const preferences = () => ['settings.json', 'statusline-ui.json', EDITOR_SHORTCUTS_FILENAME]
-        .map(name => snapshot(join(j.config, name)));
+    const files = () => [rolePath(j.config, 'display'), turns.path, live].map(snapshot);
+    const preferences = () => (['settings', 'ui-language', 'shortcuts'] as const)
+        .map(role => snapshot(rolePath(j.config, role)));
     const originalPreferences = preferences();
-    const originalDisplay = snapshot(join(j.config, 'claude-statusline.json'));
+    const originalDisplay = snapshot(rolePath(j.config, 'display'));
     const sessionField = () => j.until(screen => screen.includes(tr('task.viewer.session_required')) &&
         (j.external || screen.includes('⏎')), 'task identity field is ready');
     const taskCalls = () => j.requests().filter(event => event.operation === 'task_details');
@@ -279,7 +280,7 @@ export async function taskDetailsJourney(j: EditorJourney, selectedReportRow: (l
     await press('q', 'close task details');
     if (j.external) await j.until(() => j.selected(tr('settings.task-details')), 'closing the report returns to its Settings entry');
     assert.equal(j.requestCount('apply'), writes);
-    assert.deepEqual(snapshot(join(j.config, 'claude-statusline.json')), originalDisplay);
+    assert.deepEqual(snapshot(rolePath(j.config, 'display')), originalDisplay);
     assert.deepEqual(preferences(), originalPreferences);
     j.evidence('task-reads', { stages, display_writes: 0 });
     j.evidence('task-auto-refresh', { observed, paused_automatic_requests: 0, paused_manual_requests: 1,

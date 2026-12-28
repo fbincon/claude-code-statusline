@@ -4,6 +4,7 @@ import type {
 import { text, type LocalizedText } from '../i18n/messages.js';
 import { BackendError, fileActionFailure } from './backend.js';
 import type { Editor } from './draft.js';
+import { semantic } from './history.js';
 import { detailOffset } from './item-detail.js';
 import { closeSourceDraft } from './source-manager.js';
 import { chooseProfileSaveTarget } from './profile-manager.js';
@@ -48,6 +49,7 @@ export interface PackageManager extends PagePosition {
     execution: PackageExecution | null;
     cleanup: PackageCleanupReview | null;
     prefix: string;
+    inferredPrefix: string | null;
     target: string;
     channel: PackageChannel;
     historyOffset: number;
@@ -80,7 +82,7 @@ export function packageManager(): PackageManager {
     return {
         owner: 'viewer-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2),
         status: null, job: null, reviewAttempt: null, execution: null, cleanup: null,
-        prefix: '', target: '', channel: null, historyOffset: 0, cleanupOffset: 0,
+        prefix: '', inferredPrefix: null, target: '', channel: null, historyOffset: 0, cleanupOffset: 0,
         mode: 'status', selected: 'target', part: 0, rowIndex: 0, scroll: 0, detailScroll: 0, parents: [], rows: [], capacity: 1,
         detailLength: 0, detailCapacity: 1,
         input: null, editing: null, export_path: 'statusline-before-update.json', message: null, effect: 'load',
@@ -98,6 +100,39 @@ function request<O extends Operation>(view: PackageManager, backend: PackageBack
     return view.execution && backend.control
         ? backend.control(view.execution.control, operation, payload)
         : backend.request(operation, payload);
+}
+
+type PackageDetailRequest = { installation_details?: true };
+
+/** A retained manager may speak only the original protocol after a downgrade. */
+async function readPackageDetails<T>(query: (details: PackageDetailRequest) => T | Promise<T>, active: () => boolean,
+    unsupported?: () => void): Promise<T> {
+    try {
+        return await query({ installation_details: true });
+    } catch (error) {
+        if (!(error instanceof BackendError && error.code === 'invalid_request') || !active()) throw error;
+        unsupported?.();
+        return query({});
+    }
+}
+
+const originalExecutionReaders = new WeakMap<PackageManager, string>();
+
+/** Keep the execution's control binding through protocol negotiation. */
+export function readPackageExecution(view: PackageManager, execution: PackageExecution,
+    query: (payload: { id: string } & PackageDetailRequest) => PackageExecution | Promise<PackageExecution>,
+    active: () => boolean): PackageExecution | Promise<PackageExecution> {
+    const payload = { id: execution.id };
+    const detailed = view.status?.installation || view.job?.request.installation_details || execution.integration_progress;
+    if (!detailed || originalExecutionReaders.get(view) === execution.id) return query(payload);
+    return readPackageDetails(details => query({ ...payload, ...details }), active, () => {
+        originalExecutionReaders.set(view, execution.id);
+    });
+}
+
+export function samePackageExecution(previous: PackageExecution, next: PackageExecution): boolean {
+    return next.id === previous.id && next.prefix === previous.prefix && next.action === previous.action &&
+        semantic(next.control) === semantic(previous.control);
 }
 
 function focus(view: PackageManager, selected: string) {
@@ -141,17 +176,26 @@ export function packageCanRecover(view: PackageManager): boolean {
     return packageCanReview(view) && view.status?.pending?.running === false;
 }
 
-export function packageUpdateIsCurrent(view: PackageManager): boolean {
+export function packageReviewIsCurrent(view: PackageManager): boolean {
     const job = view.job, review = job?.review;
-    return !view.reviewInvalidated && job?.state === 'complete' && job.request.action === 'update' &&
-        review?.action === 'update' && review.compatible && !!review.target && review.current === review.target;
+    return !view.reviewInvalidated && job?.state === 'complete' && !!review?.compatible &&
+        (job.request.action === 'check' || job.request.action === 'update') && job.request.action === review.action &&
+        !!review.target && review.current === review.target && !review.replace_build &&
+        (review.unchanged ?? (job.request.installation_details !== true && review.target_build === undefined));
+}
+
+export function packageUpdateIsCurrent(view: PackageManager): boolean {
+    return view.job?.request.action === 'update' && packageReviewIsCurrent(view);
 }
 
 export function packageCanExecute(view: PackageManager): boolean {
     const job = view.job, review = job?.review;
-    return !view.reviewInvalidated && (!view.execution || view.execution.running === false) &&
-        job?.state === 'complete' && !!review?.compatible && job.request.action !== 'check' && !packageUpdateIsCurrent(view) &&
-        (review.artifact_verified || job.request.action === 'restore-config');
+    if (view.reviewInvalidated || view.execution && view.execution.running !== false ||
+        job?.state !== 'complete' || !review?.compatible || job.request.action === 'check' || packageUpdateIsCurrent(view) ||
+        !review.artifact_verified && job.request.action !== 'restore-config') return false;
+    if (review.replace_build)
+        return job.request.installation_details === true && !!review.target_build?.inventory_sha256 && review.artifact_verified;
+    return !(job.request.installation_details === true && job.request.action === 'update' && review.current === review.target);
 }
 
 export function packageProgress(view: PackageManager): PackageExecution | PackageReviewJob | null {
@@ -238,25 +282,31 @@ async function cancelReview(view: PackageManager, backend: PackageBackend, curre
     return true;
 }
 
+function invalidateReview(view: PackageManager) {
+    if (view.job) view.job = { ...view.job, state: 'failed', review: null, error: 'conflict' };
+    view.reviewInvalidated = true;
+    view.draftPrepared = false;
+    view.message = text('package.ui.changed');
+}
+
 async function loadStatus(view: PackageManager, backend: PackageBackend, current: () => boolean, editor?: Editor) {
-    if (view.job && (view.prefix || view.reviewInvalidated) && view.job.request.prefix !== view.prefix &&
+    const selectedPrefix = view.prefix && view.prefix !== view.inferredPrefix ? view.prefix : null;
+    if (view.job && (selectedPrefix || view.reviewInvalidated) && view.job.request.prefix !== selectedPrefix &&
         !await cancelReview(view, backend, current)) return;
-    const payload = { prefix: view.prefix || null, offset: view.historyOffset };
-    let status = await request(view, backend, 'package_status', payload);
+    const read = (offset: number) => readPackageDetails(
+        details => request(view, backend, 'package_status', { prefix: selectedPrefix, offset, ...details }), current);
+    let status = await read(view.historyOffset);
     if (!current()) return;
     const offset = lastPageOffset(status.total);
     if (status.offset > offset) {
-        status = await request(view, backend, 'package_status', { ...payload, offset });
+        status = await read(offset);
         if (!current()) return;
     }
-    if (view.job && status.revision !== view.job.request.expected_revision) {
-        view.job = { ...view.job, state: 'failed', review: null, error: 'conflict' };
-        view.reviewInvalidated = true;
-        view.message = text('package.ui.changed');
-    }
+    if (view.job && status.revision !== view.job.request.expected_revision) invalidateReview(view);
     view.status = status;
     view.historyOffset = status.offset;
-    view.prefix = status.prefix ?? view.prefix;
+    view.prefix = status.prefix ?? selectedPrefix ?? '';
+    view.inferredPrefix = selectedPrefix === null ? status.prefix : null;
     if (status.execution && status.execution.id !== view.execution?.id) showExecution(view, status.execution, editor);
     else if (status.execution) view.execution = status.execution;
 }
@@ -283,6 +333,7 @@ async function startReview(view: PackageManager, backend: PackageBackend, curren
         target: view.action === 'restore-config' ? null : target,
         channel: !target && (view.action === 'check' || view.action === 'update') ? view.channel : null,
         backup_id: view.action === 'restore-config' ? view.backup : null, expected_integrity: integrity,
+        ...(status.installation ? { installation_details: true } : {}),
     };
     if (previous && !await cancelReview(view, backend, current)) return;
     if (!current()) return;
@@ -296,6 +347,8 @@ async function startReview(view: PackageManager, backend: PackageBackend, curren
         if (!current()) return;
     }
     const job = await request(view, backend, 'package_review_start', { request: reviewRequest, owner: view.owner });
+    if (reviewRequest.installation_details && (job.owner !== view.owner || semantic(job.request) !== semantic(reviewRequest)))
+        throw new BackendError('identity', text('package.reason_identity'));
     if (!current()) {
         await request(view, backend, 'package_review_cancel', { id: job.id, owner: view.owner });
         return;
@@ -330,7 +383,10 @@ async function executeReview(view: PackageManager, backend: PackageBackend, curr
         return;
     }
     editor.packageLocked = true;
-    const execution = await request(view, backend, 'package_execute_start', { id: view.job.id, owner: view.owner });
+    const execution = await request(view, backend, 'package_execute_start', {
+        id: view.job.id, owner: view.owner,
+        ...(view.job.review?.replace_build ? { confirm_replace_build: true } : {}),
+    });
     view.execution = execution;
     if (current()) {
         showExecution(view, execution, editor);
@@ -497,7 +553,9 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
                 const progress = packageProgress(view);
                 if (!progress) break;
                 if ('control' in progress) {
-                    const execution = await request(view, backend, 'package_execute_status', { id: progress.id });
+                    const execution = await readPackageExecution(view, progress,
+                        payload => request(view, backend, 'package_execute_status', payload), current);
+                    if (!samePackageExecution(progress, execution)) throw new BackendError('identity', text('package.reason_identity'));
                     if (current()) view.execution = execution;
                 } else {
                     const job = await request(view, backend, 'package_review_status', { id: progress.id, owner: view.owner });
@@ -507,8 +565,10 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
             }
         }
     } catch (error) {
-        if (effect === 'execute' && editor && !view.execution && error instanceof BackendError &&
-            ['arguments', 'conflict', 'integrity', 'identity', 'busy', 'development', 'permission', 'configuration', 'journal'].includes(error.code))
+        const refusal = effect === 'execute' && !view.execution && error instanceof BackendError ? error.code : null;
+        const stale = refusal === 'conflict' || refusal === 'configuration_conflict';
+        if (editor && (stale || refusal && ['arguments', 'integrity', 'identity', 'busy', 'development', 'permission',
+            'permissions', 'configuration', 'journal'].includes(refusal)))
             editor.packageLocked = false;
         if (current()) {
             if (effect === 'start' && view.reviewAttempt?.state === 'starting')
@@ -517,7 +577,10 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
                 leavePage(view);
                 view.cleanup = null;
             }
-            view.message = effect === 'export-draft' ? fileActionFailure(error)
+            if (stale) {
+                if (view.mode === 'execute-confirm') leavePage(view);
+                invalidateReview(view);
+            } else view.message = effect === 'export-draft' ? fileActionFailure(error)
                 : error instanceof BackendError && error.localization ? error.localization : text('package.reason_io_error');
             view.detailScroll = 0;
         }
@@ -548,10 +611,12 @@ function editField(view: PackageManager, event: TextKey, key: string, commandKey
         view.input = null;
         view.editing = null;
         view.message = null;
-        if (view[field] === input.value) return null;
+        const selectedInferredPrefix = field === 'prefix' && input.value !== '' && input.value === view.inferredPrefix;
+        if (view[field] === input.value && !selectedInferredPrefix) return null;
         view[field] = input.value;
         if (view.job) view.reviewInvalidated = true;
         if (field === 'prefix') {
+            view.inferredPrefix = null;
             view.status = null;
             view.cleanup = null;
             view.historyOffset = view.cleanupOffset = 0;

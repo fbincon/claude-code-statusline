@@ -10,6 +10,7 @@ import { AGENT_ROW_ROUTE_FILE } from '@fbincon/statusline-cli/integration/agent-
 import { deactivateAgentRowRoute, readAgentRowRoute } from '@fbincon/statusline-cli/integration/agent-row-state';
 import { commandFor } from '@fbincon/statusline-platform/commands';
 import { BINDING_FILE } from '@fbincon/statusline-cli/integration/ownership';
+import { EVIDENCE_OPTION } from '@fbincon/statusline-cli/integration/plugin-evidence';
 
 function target(f: ReturnType<typeof fresh>, withAgentRows = false): string {
     const root=join(f.temporary,'older target');
@@ -17,7 +18,10 @@ function target(f: ReturnType<typeof fresh>, withAgentRows = false): string {
     for (const spec of withAgentRows ? [NATIVE, RUNTIME, AGENT_ROWS] : [NATIVE, RUNTIME]) {
         const resources=join(root,'node_modules/@fbincon/statusline-cli/resources',spec.name);
         const files=new Map(bundledFiles(spec).files);files.delete('resource-manifest.json');
-        const manifest=JSON.parse(files.get('.claude-plugin/plugin.json')!.toString());manifest.version=version;files.set('.claude-plugin/plugin.json',jsonBytes(manifest));
+        const manifest=JSON.parse(files.get('.claude-plugin/plugin.json')!.toString());
+        manifest.version=version;
+        if (!withAgentRows && manifest.userConfig) delete manifest.userConfig[EVIDENCE_OPTION];
+        files.set('.claude-plugin/plugin.json',jsonBytes(manifest));
         if (spec === AGENT_ROWS) files.set('lib/test-fixture.ts', Buffer.from('export const changed = true;\n'));
         const record=inventory(files,{...spec,protocol:withAgentRows?spec.protocol:spec===NATIVE?21:3},version);files.set('resource-manifest.json',jsonBytes(record));
         for(const [name,bytes] of files){const path=join(resources,name);fs.mkdirSync(join(path,'..'),{recursive:true});fs.writeFileSync(path,bytes);}
@@ -66,6 +70,30 @@ test('version rollback refreshes both Mod caches through verified reinstall, inc
     }
 });
 
+test('a legacy plugin handoff preserves owned binding options when the target lacks session evidence support', t => {
+    const f = fresh(t);
+    assert.equal(f.install({ native: true }).failed, false);
+    assert.equal(typeof f.host.inputs[EVIDENCE_OPTION], 'string');
+    const foreign = { options: { userOption: 'keep' } }, options = { ...f.host.inputs };
+    f.host.set('pluginConfigs', { [NATIVE.plugin]: { options }, foreign });
+    const run = f.host.run.bind(f.host);
+    f.host.run = (args, values, json) => {
+        const result = run(args, values, json);
+        if (args[0] === 'install')
+            f.host.set('pluginConfigs', { ...f.host.settings().pluginConfigs, [NATIVE.plugin]: { options: { ...f.host.inputs } } });
+        return result;
+    };
+    const before = snapshot(f.root), expected = configurationHashes(configurationBytes(f.root)), root = target(f);
+    prepareModDowngrade(f.context, root, '3.7.0', expected, true);
+    assert.deepEqual(snapshot(f.root), before);
+    const hashes = prepareModDowngrade(f.context, root, '3.7.0', expected, false);
+    const { [EVIDENCE_OPTION]: _retired, ...legacyOptions } = options;
+    assert.deepEqual(f.host.settings().pluginConfigs, {
+        [NATIVE.plugin]: { options: { ...legacyOptions, backendVersion: '3.7.0' } }, foreign,
+    });
+    assert.deepEqual(hashes, configurationHashes(configurationBytes(f.root)));
+});
+
 test('retiring AgentRow verifies its cache, restores the supported legacy command and preserves explicit disablement', t => {
     for (const state of ['mod', 'manually-disabled', 'disabled-intent', 'foreign-callback']) {
         const f = fresh(t, [2, 1, 332]);
@@ -96,6 +124,38 @@ test('retiring AgentRow verifies its cache, restores the supported legacy comman
         } else assert.equal(route, null);
         assert.deepEqual(prepareModDowngrade(f.context, root, '3.7.0', hashes, false), hashes);
     }
+});
+
+test('[package-layout-offline-retirement] downgrade preview reads Claude registries without launching it and verifies the live inventory before removal', t => {
+    const f = fresh(t, [2, 1, 332]);
+    assert.equal(f.install({ native: false, nativeTiming: false }).failed, false);
+    const list = f.agentRows.listing.bind(f.agentRows), [markets, plugins] = list();
+    f.put('plugins/known_marketplaces.json', Object.fromEntries(markets.map(market => [
+        String(market.name), { source: { source: market.source, path: market.path } },
+    ])));
+    f.put('plugins/installed_plugins.json', { version: 2, plugins: { [AGENT_ROWS.plugin]: plugins } });
+    const settings = join(f.root, 'settings.json'), mode = fs.statSync(settings).mode;
+    const before = snapshot(f.root), root = target(f), expected = configurationHashes(configurationBytes(f.root));
+    let officialListings = 0;
+    f.agentRows.listing = () => {
+        officialListings++;
+        const [sources, rows] = list();
+        return [sources, rows.map(row => ({ ...row, enabled: false }))];
+    };
+    let reviewedRevision: string | undefined;
+    assert.deepEqual(prepareModDowngrade(f.context, root, '3.7.0', expected, true, plan => {
+        reviewedRevision = plan.revision;
+        assert.equal(plan.changes.host_verified, false);
+        assert(plan.changes.files.some(path => path.endsWith('.claude-statusline-owner.json')));
+    }), expected);
+    assert(reviewedRevision);
+    assert.equal(officialListings, 0);
+    assert.deepEqual(snapshot(f.root), before);
+    assert.throws(() => prepareModDowngrade(f.context, root, '3.7.0', expected, false, undefined, reviewedRevision),
+        { code: 'conflict' });
+    assert.equal(officialListings, 1);
+    assert.deepEqual(snapshot(f.root), before);
+    assert.equal(fs.statSync(settings).mode, mode);
 });
 
 test('an edited AgentRow cache blocks retirement before the route or user configuration changes', t => {

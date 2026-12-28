@@ -38,7 +38,11 @@ Leaving source management keeps the editor's draft binding references available 
 
 ## Safe package handoff
 
+A locally verified installation may use a non-default prefix. Inspection compares it with PATH, the running entry and the saved Claude binding. An equal version label can still require approved build replacement. The installed inventory and registered origin inform the comparison, and staging supplies the target inventory. [Package review](../PACKAGE_MANAGEMENT.md#check-and-review)
+
 A compatible verified review is required. Draft save must complete or reconcile; export stays dirty, discard is explicit and cancellation retains edits. Saving changes requires fresh review. Execution checks installation/configuration/target identity again before mutation. The executor and controls live outside the package being replaced; persistent IDs, stages and process identity distinguish package, integration and configuration outcomes. Interactive persistent TUI processes also copy their runtime before native modules load, allowing Windows npm replacement.
+
+When a prefix is shared, the review reports other verified Claude bindings and refresh requirements. The process refreshes only the selected integration. Retained transactions and executors remain readable in their original locations across a layout move. Package targets that require legacy paths must pass the layout check before replacement. [Layout downgrade](../PACKAGE_MANAGEMENT.md#downgrade-layout)
 
 Accepted handoff makes the old editor read-only. Closing detaches without cancelling. Retained controls remain usable through downgrade/upgrade and unfinished execution can be rediscovered. Package recovery and configuration restoration remain independent. History is prefix-filtered before pagination; cleanup protects running/unknown processes, pending transactions, current/previous rollback inputs, attached controls and required snapshots.
 

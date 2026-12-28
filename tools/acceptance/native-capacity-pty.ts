@@ -9,6 +9,7 @@ import { executableDigest } from './mod-types.js';
 import { parseArgs } from 'node:util';
 import assert from 'node:assert/strict';
 import { release } from 'node:os';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { claudeLaunch, which } from '@fbincon/statusline-platform/commands';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { installCandidate, officialEnvironment, reserveInstallFixture } from './install.js';
@@ -20,7 +21,7 @@ import { nativeCapacityData } from '../generation/native-capacity.js';
 import { openPty } from '../migration/ts-04/test/pty.js';
 import { Capture, cellColors, cellColumn, checkedItemClick, selectedInFrame, showsInputCaret, type Cell } from '../migration/ts-04/capture.js';
 import { EDITOR_SHORTCUTS_FILENAME, type Draft } from '@fbincon/statusline-core/contracts/ui';
-import { CONFIG_FILENAME, ICON_DISPLAY_SCHEMA, storageDisplay } from '@fbincon/statusline-core/config/display';
+import { ICON_DISPLAY_SCHEMA, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
 import { diagnosisJourney, prepareDiagnosisJourney } from './editor-usability/diagnosis.js';
@@ -366,15 +367,15 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         projects: Object.fromEntries(trustedProjects.map(path => [path, { hasTrustDialogAccepted: true }])) });
     if (presets || iconPresets) draft.display.statusline_language = language;
     if (iconPresets) {
-        const installedDisplay = JSON.parse(fs.readFileSync(join(config, CONFIG_FILENAME), 'utf8'));
+        const installedDisplay = JSON.parse(fs.readFileSync(rolePath(config, 'display'), 'utf8'));
         assert.equal(installedDisplay.schema_version, ICON_DISPLAY_SCHEMA);
         assert.equal(installedDisplay.formatting.icons, 'featured');
         draft.display.formatting.icons = installedDisplay.formatting.icons;
         draft.display.instances = draft.display.instances.filter(node => node.id === 'model-with-effort');
     }
-    record(join(config, CONFIG_FILENAME), storageDisplay(draft.display));
-    record(join(config, 'statusline-ui.json'), { schema_version: 1, ui_language: language });
-    const shortcutPath = join(config, EDITOR_SHORTCUTS_FILENAME);
+    record(rolePath(config, 'display'), storageDisplay(draft.display));
+    record(rolePath(config, 'ui-language'), { schema_version: 1, ui_language: language });
+    const shortcutPath = rolePath(config, 'shortcuts');
     let legacyShortcuts: { bytes: Buffer; mode: number } | undefined;
     if (action === 'editor-shortcuts') {
         record(shortcutPath, {
@@ -389,11 +390,11 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     }
     if (data.profiles?.library) {
         const { revision: _, ...library } = data.profiles.library;
-        record(join(config, 'claude-statusline-profiles.json'), {
+        record(rolePath(config, 'profiles'), {
             ...library, profiles: library.profiles.map((profile: { display: Draft['display'] }) => ({ ...profile, display: storageDisplay(profile.display) })),
         });
     }
-    if (data.sources?.library) { const { revision: _, ...library } = data.sources.library; record(join(config, 'claude-statusline-sources.json'), library); }
+    if (data.sources?.library) { const { revision: _, ...library } = data.sources.library; record(rolePath(config, 'sources'), library); }
     if (readback) prepareSaveReadback(config, project, readback, cli);
     if (profileTargets) prepareProfileTargets(config, cli);
     if (presets) preparePresetTarget(config, project, language, cli);
@@ -410,13 +411,13 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         fs.writeFileSync(refresh,`import{install,installContext}from ${JSON.stringify(pathToFileURL(join(installed.modules,'statusline-cli/dist/src/integration/install.js')).href)};import{PluginHost}from ${JSON.stringify(pathToFileURL(join(installed.modules,'statusline-platform/dist/src/plugin-host.js')).href)};const directory=process.argv[2];const context=installContext(directory,{executable:process.execPath,args:[${JSON.stringify(shim)}]},${JSON.stringify(version)},undefined,()=>new PluginHost(directory,${JSON.stringify(host)}));const result=install(context,{native:true,external:true,nativeTiming:true,liveMetrics:false});if(result.failed)throw new Error(JSON.stringify(result.messages));`);
         command(installed.node,[refresh,config],{...env,CLAUDE_CONFIG_DIR:config});
     }
-    const displayPath = join(config, 'claude-statusline.json');
+    const displayPath = rolePath(config, 'display');
     const before = fs.readFileSync(displayPath), beforeMode = fs.statSync(displayPath).mode;
-    const pickerPreferencePaths = [displayPath, ...['settings.json', 'statusline-ui.json', EDITOR_SHORTCUTS_FILENAME].map(file => join(config, file))];
+    const pickerPreferencePaths = (['display', 'settings', 'ui-language', 'shortcuts'] as const).map(role => rolePath(config, role));
     const pickerPreferences = () => pickerPreferencePaths.map(snapshot);
     const beforePicker = pickerSave || pickerDiscard ? pickerPreferences() : null;
-    const preferences = itemDetails ? ['settings.json', 'statusline-ui.json'].map(file => {
-        const path = join(config, file);
+    const preferences = itemDetails ? (['settings', 'ui-language'] as const).map(role => {
+        const path = rolePath(config, role);
         return { path, bytes: fs.readFileSync(path), mode: fs.statSync(path).mode };
     }) : [];
     fs.writeFileSync(join(config, 'backend.jsonl'), '');
@@ -1015,7 +1016,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             }
             await until(text=>text.includes('Configure Status Line *'),'unsaved draft retained');
         } else if(action==='live-command'){
-            const jobs=()=>{const folder=join(config,'statusline_runtime/sources/jobs');return fs.existsSync(folder)?fs.readdirSync(folder).filter(name=>name.endsWith('.json')).map(name=>JSON.parse(fs.readFileSync(join(folder,name),'utf8'))).filter(job=>job.source_id==='pty-command'):[];};
+            const jobs=()=>{const folder=rolePath(config, 'source-jobs');return fs.existsSync(folder)?fs.readdirSync(folder).filter(name=>name.endsWith('.json')).map(name=>JSON.parse(fs.readFileSync(join(folder,name),'utf8'))).filter(job=>job.source_id==='pty-command'):[];};
             await until(()=>jobs().some(job=>job.state==='completed'),'actual runtime lease dispatched the controlled command',25000);
             const observed=jobs();assert.equal(observed.length,1);assert.equal(observed[0].result.summary,'live-session-command');assert.equal(observed[0].result.exit_code,0);assert.equal(typeof observed[0].context.session,'string');
             await key('\x19','show controlled source');
@@ -1073,7 +1074,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         } else if (action === 'shortcut-conflict') {
             await narrowShortcutConflictJourney(journey);
         } else if (action === 'editor-shortcuts') {
-            const preference = shortcutPath, languageBytes = fs.readFileSync(join(config, 'statusline-ui.json'));
+            const preference = shortcutPath, languageBytes = fs.readFileSync(rolePath(config, 'ui-language'));
             const settingsPath = join(config, 'settings.json');
             const settingsBytes = fs.readFileSync(settingsPath), settingsMode = fs.statSync(settingsPath).mode;
             const firstItem = 'model-with-effort', firstLabel = t('items.main.model-with-effort.label', language);
@@ -1113,7 +1114,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await key('\t\r', 'save shortcut changes');
             await until(text => text.includes('Keyboard shortcuts saved'), 'native shortcut save confirmed');
             assert.deepEqual(JSON.parse(fs.readFileSync(preference, 'utf8')).bindings, { close: 'M', save: 'Z', search: 'Y', ...searchRemaps });
-            const backupRoot = join(config, 'backups/statusline');
+            const backupRoot = rolePath(config, 'backups');
             const shortcutBackup = fs.readdirSync(backupRoot).find(name => name.includes('editor-shortcuts'));
             assert.ok(shortcutBackup);
             assert.deepEqual(fs.readFileSync(join(backupRoot, shortcutBackup, EDITOR_SHORTCUTS_FILENAME + '.before')), legacy);
@@ -1378,7 +1379,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             assert.equal(fs.statSync(settingsPath).mode, savedSettingsMode);
             assert.deepEqual(fs.readFileSync(displayPath), committedDisplay);
             assert.equal(fs.statSync(displayPath).mode, committedDisplayMode);
-            assert.deepEqual(fs.readFileSync(join(config, 'statusline-ui.json')), languageBytes);
+            assert.deepEqual(fs.readFileSync(rolePath(config, 'ui-language')), languageBytes);
 
             const labelPresets = ['inherit', 'legacy', 'short', 'off'];
             const formatted = JSON.parse(committedDisplay.toString('utf8')) as Draft['display'];
@@ -1465,7 +1466,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         } else if (action === 'save') {
             for (let i = 0; i < 14; i++) await key('d', 'copy ' + (i + 1));
             await key('s', 'save 24 instances'); await until(text => completed('apply') && /saved/iu.test(text), 'save outcome visible');
-            assert.equal(JSON.parse(fs.readFileSync(join(config, 'claude-statusline.json'), 'utf8')).instances.length, 24);
+            assert.equal(JSON.parse(fs.readFileSync(rolePath(config, 'display'), 'utf8')).instances.length, 24);
             assert.equal(records().filter(row => row.operation === 'apply' && row.phase === 'request').length, 1); capture('after');
         } else if (action === 'explain') {
             await key('\x05', 'item format'); await key('\x1b[H', 'explanation setting'); await key('\r', 'open explanation');

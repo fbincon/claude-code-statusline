@@ -11,6 +11,7 @@
 - [CLI 总览](#cli-总览)
 - [语言设置](#语言设置)
 - [安装与诊断](#安装与诊断)
+  - [迁移安装布局](#migrate-layout)
   - [修复偏好文件](#repair-preferences)
 - [配置命令详解](#配置命令详解)
 - [编辑器快捷键命令](#shortcut-commands)
@@ -46,6 +47,7 @@ Windows PowerShell 使用 `claude-statusline.cmd`，命令参数和输出格式�
 | 命令 | 参考 | 用途 |
 | --- | --- | --- |
 | `setup / install / uninstall / configure` | [安装与诊断](#安装与诊断) | 安装、接入与编辑器入口 |
+| `migrate` | [迁移安装布局](#migrate-layout) | 预演并应用布局切换，或恢复中断的布局迁移 |
 | `update / rollback / recover` | [包管理与恢复](#包管理与恢复) | 包审阅、替换及恢复 |
 | `config show / list-items / set-items / enable / disable / order / subagents / set / apply / preset / reset` | [配置命令详解](#配置命令详解) | 用户默认显示及宿主设置 |
 | `config instance / group / layout / alignment / item` | [配置命令详解](#配置命令详解) | 实例、布局组合及逐项选项 |
@@ -70,7 +72,7 @@ Windows PowerShell 使用 `claude-statusline.cmd`，命令参数和输出格式�
 | --- | --- |
 | `config`, `source` | 紧跟命令，位于动作之前 |
 | `configure` | 紧跟命令，位于目标选项之前 |
-| `setup`, `install`, `uninstall`, `doctor`, `update`, `rollback`, `recover`, `diagnose`, `task show/view` | 位于该命令的选项中 |
+| `setup`, `install`, `uninstall`, `migrate`, `doctor`, `update`, `rollback`, `recover`, `diagnose`, `task show/view` | 位于该命令的选项中 |
 
 ```text
 claude-statusline config --config-dir "/path/to/claude config" show
@@ -114,12 +116,13 @@ claude-statusline configure --config-dir "/path/to/claude config" --user
 
 ```text
 claude-statusline setup [--config-dir PATH] [--dry-run]
-claude-statusline install [--config-dir PATH] [--dry-run] [--force]
+claude-statusline install [--config-dir PATH] [--dry-run] [--expected-revision REV] [--force]
   [--subagent-renderer auto|mod|legacy]
   [--native-editor | --no-native-editor]
   [--experimental-slash-tui | --no-experimental-slash-tui]
   [--native-timing | --no-native-timing] [--live-metrics | --no-live-metrics]
-claude-statusline uninstall [--config-dir PATH] [--dry-run]
+  [--enable-host-plugin native|runtime|agent-rows] ...
+claude-statusline uninstall [--config-dir PATH] [--dry-run] [--expected-revision REV]
 claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID | --project PATH]
 ```
 
@@ -128,9 +131,10 @@ claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID |
 | 命令 | 行为 |
 | --- | --- |
 | `install` | 合并归属本工具的 Claude 接入，实际修改前备份 |
-| `install --dry-run` | 预览修改，不安装资源、不写入文件 |
+| `install --dry-run` | 列出设置字段、实际变更文件、备份、计划执行的插件操作、采集选择和重启要求，保留文件原样，等到执行时再调用宿主操作 |
 | `install --subagent-renderer auto\|mod\|legacy` | 保存本机安装的渲染器偏好。`auto` 优先选择可用的 AgentRow Mod，也可选择已验证的命令回调。`mod` 和 `legacy` 要求使用指定接入。 |
 | `install --force` | 允许替换冲突的主栏命令或同名 skill。采用旧回调接入时也允许替换第三方子代理命令。插件身份发生冲突时需先解决归属。 |
+| `install --enable-host-plugin NAME` | 明确清除指定受管插件的 Claude 禁用选择 |
 | `uninstall [--dry-run]` | 移除或预览移除本工具接入，保留显示文件、偏好、状态和备份 |
 | `doctor` | 检查安装、偏好文件权限及实际生效的状态目录，并报告临时写入探针 |
 | `configure` | 在当前终端打开 Node 终端编辑器，要求配置有效、接入归属正确、输入输出为 TTY、尺寸至少 64×18 |
@@ -145,6 +149,18 @@ claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID |
 每组参数互斥。显式参数优先于已保存值，已保存值优先于默认值；编辑器默认启用，原生计时和高级实时指标默认关闭。`--no-live-metrics` 保留同时关闭计时和高级采集的旧语义，同一命令中的显式计时参数可单独决定计时部分。不兼容或未知宿主暂挂请求的接入并保留偏好，宿主中主动禁用的插件保持禁用。接入变化后重启 Claude Code。详见[安装](../USER_GUIDE.zh-CN.md#安装与接入)、[备份](../USER_GUIDE.zh-CN.md#备份与回滚)和[卸载](../USER_GUIDE.zh-CN.md#卸载)。
 
 安装器会先检查已保存的外部编辑器、原生编辑器和采集偏好，再应用参数或修改接入。文件损坏或权限不符时，需单独预览修复。较新的 schema 须用能够读取该版本的程序处理。使用 `--dry-run`、显式开关或 `--force` 也会执行这些检查。参见[修复偏好文件](#repair-preferences)。
+
+应用安装或解除接入的预演时，沿用同样的选项，并用打印的 `--expected-revision REV` 替换 `--dry-run`。命令会在锁内复核目标后再提交。审核失效时以退出码 2 结束。文件已写入但宿主操作失败时，结果会报告已完成的阶段，供后续恢复。参见[安装前预演](../USER_GUIDE.zh-CN.md#安装前预览)。
+
+持久安装的预演会显示包版本、Node 和 CLI 路径、文件清单摘要以及已核实的登记来源。如果已存在同版本的构建冲突，`install` 会要求明确提供审核修订值。已有资源归属检查仍单独适用。
+
+<a id="plugin-enablement"></a>
+
+### 插件启用设置
+
+安装器会分别记录在 Claude 中主动禁用插件的选择、产品偏好和兼容性暂挂状态。普通重装、升级或解除接入都会保留禁用选择。注册状态、源与缓存匹配情况、实际会话证据需要分别核对。
+
+执行 `install --enable-host-plugin native`、`install --enable-host-plugin runtime` 或 `install --enable-host-plugin agent-rows`，可清除对应的禁用选择。需要选择多个插件时，重复使用该选项并指定不同名称。安装器仍然根据产品偏好和宿主支持情况决定是否请求启用插件。已获许可的数据源自动刷新也可能需要 Runtime 插件。仍在 Claude 注册表中的插件也可在宿主中明确启用。
 
 ### 首次设置与完整方案
 
@@ -175,9 +191,9 @@ Claude Code 2.1.258+ 且 hooks 启用时本地执行；旧版、未知版本或 
 
 ```text
 claude-statusline update [--version EXACT | --channel latest|beta] [--check | --dry-run]
-  [--prefix PATH] [--config-dir PATH] [--yes] [--json]
+  [--prefix PATH] [--config-dir PATH] [--replace-build] [--yes] [--json]
 claude-statusline rollback [--version EXACT] [--check | --dry-run]
-  [--prefix PATH] [--config-dir PATH] [--yes] [--json]
+  [--prefix PATH] [--config-dir PATH] [--replace-build] [--yes] [--json]
 claude-statusline recover [--config-dir PATH] [--dry-run]
 claude-statusline recover --package [--version EXACT] [--prefix PATH] [--config-dir PATH]
   [--dry-run] [--yes] [--json]
@@ -190,13 +206,15 @@ claude-statusline recover --repair-preference KIND [--config-dir PATH] --expecte
 | 形式 | 用途及限制 |
 | --- | --- |
 | `update` | 默认沿用记录的渠道或 `latest`；指定精确版本不能降级。`--check` 仅审阅元数据，`--dry-run` 还暂存并验证软件包。 |
-| `rollback` | 省略版本时选择该 prefix 和配置目录的上一成功产物。明确指定的版本必须更旧。`--check` 只审阅元数据，不下载包。`--dry-run` 还会暂存并验证包。 |
+| `rollback` | 省略版本时选择该前缀和配置目录的上一成功产物。可审阅更旧的版本，或同版本已记录的上一构建。`--check` 只审阅元数据，`--dry-run` 会暂存并验证软件包。 |
 | `recover` | 恢复未完成的文件／插件事务，不接受包、版本或 JSON 选项；先预演再应用。 |
 | `recover --package` | 审阅并继续保留的包事务，检查实际安装产物及执行器存活状态。 |
 | `recover --restore-config` | 单独还原所选包备份的显示／Profile 配置；`BACKUP_ID` 使用实际返回的 `pkg-` 加 UUID 标识符。拒绝 `--version`，来源执行许可保持当前值。 |
 | `recover --repair-preference` | 预览并修复一份偏好。应用修复时须提供预览给出的修订值及 `--yes`。参见[修复偏好文件](#repair-preferences)。 |
 
-包管理的 `--json` 要求同时使用 `--check` 或 `--dry-run`。非交互包替换要求精确 `--version`、明确 `--prefix` 和 `--yes`；配置还原则使用备份 ID，并要求 `--prefix` 与 `--yes`。交互写入展示审阅并要求确认，除非已传入 `--yes`。`--prefix` 选择持久 npm 安装，与 `--config-dir` 独立。
+包管理的 `--json` 要求同时使用 `--check` 或 `--dry-run`。非交互包替换要求精确 `--version`、明确的 `--prefix` 和 `--yes`。审阅报告 `replace_build: true` 时，还须加上 `--replace-build`，明确确认替换不同或存在身份冲突的构建。配置还原须提供 `--prefix`、`--yes` 和备份 ID。交互写入展示审阅并要求确认，除非已传入 `--yes`。`--prefix` 独立于 `--config-dir`，用于选择持久 npm 安装。
+
+包审阅用 `installation` 展示安装证据，用 `target_build` 展示目标构建证据，计划更新接入时用 `changes` 展示暂存审核结果。只有确认构建一致后才会返回 `unchanged: true`。同版本目标在仅检查元数据时仍可能为 `unverified`。参见[构建比对与共享前缀](../PACKAGE_MANAGEMENT.zh-CN.md#检查与审核)。
 
 <!-- docs-example: cli-recover -->
 ```text
@@ -205,19 +223,47 @@ claude-statusline recover --dry-run
 
 这一普通恢复预演报告保留的事务或“无未完成事务”，不应用恢复。包检查可能访问 registry／网络及普通 npm 缓存；预演不修改目标安装／配置。[完整审阅与恢复流程](../PACKAGE_MANAGEMENT.zh-CN.md)。
 
+<a id="migrate-layout"></a>
+
+### 迁移安装布局
+
+```text
+claude-statusline migrate [--config-dir PATH] [--to current|legacy] [--runtime-dir TARGET]
+  [--dry-run | --apply | --expected-revision REV --yes] [--json]
+claude-statusline migrate (--resume | --rollback) [--config-dir PATH]
+  [--dry-run | --apply | --expected-revision REV --yes] [--json]
+```
+
+默认只预演迁移到 `current`，即 `claude-statusline/` 下的布局。`--to legacy` 使用当前数据准备旧路径。`--apply` 在终端展示审阅后请求确认。脚本应用某次预演时，沿用本次操作选项，并显式传入 `--config-dir PATH --expected-revision REV --yes`，即使使用默认目录也要明确提供路径。
+
+<!-- docs-example: cli-migrate-layout -->
+```text
+claude-statusline migrate --dry-run --json
+```
+
+`--json` 为预演或明确确认修订值的执行输出机器可读结果。审阅成功时返回 `schema_version: 1`、`from`、`to`、`entries`、`conflicts` 和 `expected_revision`。预演受阻或选定内容已变化时，程序返回 `error` 与 `conflicts`，退出码为 2。迁移中断后还可能返回 `recovery` 命令和阶段。
+
+用 `--resume` 继续中断的迁移，或用 `--rollback` 还原迁移前经核验的状态。请重新预演所选操作。迁移涉及插件时，使用实际绑定到该 Claude 目录的安装来核实现有接入。
+
+命令默认保留现有外置运行目录。将 `CLAUDE_STATUSLINE_RUNTIME_DIR` 指向当前外置根，并传入 `--runtime-dir TARGET` 来审阅搬迁。目标父目录须已存在，目标须为空或尚未创建，并与源目录和 Claude 配置目录相互独立。
+
+搬迁成功后，将后续启动的环境变量指向目标目录。源目录保留原始数据和共享锁。即使搬迁到另一个卷，也请保持源目录挂载并可读写，以便使用锁。源目录无法核验时，程序会暂停运行数据写入。参见[迁移操作步骤](../USER_GUIDE.zh-CN.md#migrate-installation-layout)。
+
 <a id="repair-preferences"></a>
 
 ### 修复偏好文件
 
 根据诊断给出的文件路径选择 `KIND`。
 
-| `KIND` | 所选配置目录中的文件 | 可修复问题 |
-| --- | --- | --- |
-| `external-editor` | `claude-statusline-features.json` | 内容损坏或权限不符 |
-| `native-editor` | `claude-statusline-native.json` | 内容损坏或权限不符 |
-| `collection` | `claude-statusline-runtime.json` | 内容损坏或权限不符 |
-| `ui-language` | `statusline-ui.json` | 受支持的偏好文件权限不符 |
-| `shortcuts` | `statusline-shortcuts.json` | 受支持的偏好文件权限不符 |
+| `KIND` | 可修复问题 |
+| --- | --- |
+| `external-editor` | 内容损坏或权限不符 |
+| `native-editor` | 内容损坏或权限不符 |
+| `collection` | 内容损坏或权限不符 |
+| `ui-language` | 受支持的偏好文件权限不符 |
+| `shortcuts` | 受支持的偏好文件权限不符 |
+
+请使用当前布局的文件路径。参见[配置文件](#配置文件)。
 
 以下命令预览原生编辑器偏好的修复。使用自定义配置目录时，请加上 `--config-dir PATH`。
 
@@ -1079,31 +1125,31 @@ claude-statusline config enable project-name hostname context-used
 
 ## 配置文件
 
-下列文件均位于选定的 Claude 配置目录。JSON 格式彼此独立，可移植导出不等于复制整个目录。
+下列路径相对于选定的 Claude 配置目录。全新安装使用当前布局，既有安装在显式迁移前使用生效布局。可移植导出保存所选配置值。参见[迁移安装布局](#migrate-layout)。
 
-| 文件 | 职责及修改入口 |
-| --- | --- |
-| `claude-statusline.json` | 用户默认显示，由普通显示命令写入 |
-| `claude-statusline-profiles.json` | 当前格式的 Profile 库及项目绑定；`config profile/project` |
-| `claude-statusline-sources.json` | 当前格式的本机来源定义、许可及绑定；`source` |
-| `statusline-ui.json` | 当前偏好 schema 的界面语言；`config language` |
-| `statusline-shortcuts.json` | 共享快捷键改绑和各编辑器独立覆盖。 |
-| `claude-statusline-features.json / claude-statusline-native.json` | 当前偏好 schema 的编辑器偏好；显式安装参数 |
-| `claude-statusline-runtime.json` | 当前偏好 schema 的采集偏好；显式安装参数 |
-| `statusline_runtime/agent-row-route.json` 和 `statusline_runtime/agent-row-evidence.json` | 私有的本机安装偏好、选定的接入方式及最近会话的验证记录。使用 `install` 修改偏好，使用 `doctor` 查看状态。 |
-| `settings.json` | Claude 设置及合并的接入／宿主选项；安装、卸载及有归属的宿主写入 |
+| 职责 | 当前布局 | 旧布局 |
+| --- | --- | --- |
+| 用户默认显示 | `claude-statusline/config/display.json` | `claude-statusline.json` |
+| Profile 库及项目绑定 | `claude-statusline/config/profiles.json` | `claude-statusline-profiles.json` |
+| 来源定义、许可及绑定 | `claude-statusline/config/sources.json` | `claude-statusline-sources.json` |
+| 界面语言 | `claude-statusline/config/ui-language.json` | `statusline-ui.json` |
+| 编辑器快捷键改绑 | `claude-statusline/config/shortcuts.json` | `statusline-shortcuts.json` |
+| 外部编辑器偏好 | `claude-statusline/config/external-editor.json` | `claude-statusline-features.json` |
+| 会话内编辑器偏好 | `claude-statusline/config/native-editor.json` | `claude-statusline-native.json` |
+| 采集偏好 | `claude-statusline/config/collection.json` | `claude-statusline-runtime.json` |
+| 安装绑定 | `claude-statusline/state/integration/binding.json` | `statusline_runtime/installation.json` |
+| Claude 插件禁用选择 | `claude-statusline/state/integration/plugin-preferences.json` | `statusline_runtime/plugin-preferences.json` |
+| 子代理渲染器偏好和接入方式 | `claude-statusline/state/integration/agent-row-route.json` | `statusline_runtime/agent-row-route.json` |
+| 子代理渲染器会话证据 | `claude-statusline/state/integration/agent-row-evidence.json` | `statusline_runtime/agent-row-evidence.json` |
+| Claude 管理的设置 | `settings.json` | `settings.json` |
 
 当前版本数字与包读取范围见[协议与 schema 版本](#协议与-schema-版本)。
 
-Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突与恢复)，本机来源记录及观测缓存见[扩展指南](../EXTENSIONS.zh-CN.md)。普通重置／卸载保留 Profile 库及来源注册。
+普通重置和卸载保留 Profile 库及来源注册。插件源、运行目录、锁及备份位置见文件职责表。参见[文件职责](../development/contracts.zh-CN.md#file-responsibilities)、[方案指南](../PROFILES.zh-CN.md#文件冲突与恢复)和[扩展指南](../EXTENSIONS.zh-CN.md)。
 
 ### 显示配置
 
-显示项与样式保存在：
-
-```text
-<CLAUDE_CONFIG_DIR>/claude-statusline.json
-```
+普通显示命令写入当前布局的用户默认显示文件。参见[配置路径](#配置文件)。
 
 下例使用 `featured` 图标，包含一个主栏模型实例和一个子代理名称实例。使用 `config export PATH` 获取自己的完整配置。内置显示默认启用十个主栏指标和五个子代理指标。
 
@@ -1287,7 +1333,7 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 
 ### 共享界面偏好
 
-`<CLAUDE_CONFIG_DIR>/statusline-ui.json` 使用独立 schema，示例如下：
+两种布局的界面语言偏好均使用独立 schema。
 
 ```json
 {"schema_version": 1, "ui_language": "zh-CN"}
@@ -1299,7 +1345,7 @@ Profile 存储限制及恢复见[方案指南](../PROFILES.zh-CN.md#文件冲突
 
 ### 编辑器快捷键偏好
 
-`<CLAUDE_CONFIG_DIR>/statusline-shortcuts.json` 保存同一配置目录下两种编辑器的快捷键改绑。Schema 1 保存共享的动作与按键映射。
+快捷键偏好保存同一配置目录下两种编辑器的改绑。Schema 1 保存共享的动作与按键映射。
 
 <!-- docs-example: editor-shortcuts-shared -->
 ```json
@@ -1323,12 +1369,7 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 
 ### 编辑器启用偏好
 
-两个独立文件均使用相同的偏好 schema：
-
-```text
-<CLAUDE_CONFIG_DIR>/claude-statusline-features.json
-<CLAUDE_CONFIG_DIR>/claude-statusline-native.json
-```
+外部和会话内编辑器的两个独立偏好文件使用相同的 schema。
 
 ```json
 {"schema_version": 1, "experimental_slash_tui": false}
@@ -1344,7 +1385,7 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 
 ### 实时采集偏好
 
-`<CLAUDE_CONFIG_DIR>/claude-statusline-runtime.json` 使用独立 schema，示例如下：
+实时采集偏好使用独立 schema。
 
 ```json
 {"schema_version": 2, "native_timing": false, "live_metrics": false}
@@ -1356,7 +1397,7 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 
 ### Claude Code 宿主配置
 
-以下设置保存在用户级 `settings.json` 的 `statusLine` 对象中，而不是 `claude-statusline.json`：
+以下字段位于用户级 `settings.json` 中由 Claude 管理的 `statusLine` 对象。
 
 - `command`
 - `padding`
@@ -1396,6 +1437,8 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 | 包执行记录 | 1 | 与显示、UI 和运行时 wire schema 独立。 | [版本管理](../PACKAGE_MANAGEMENT.zh-CN.md) |
 | 包兼容记录 | 1 | 声明读取范围及要求的编辑器／运行时协议。 | `packages/core/src/management/compatibility.ts`；[包操作诊断](../PACKAGE_MANAGEMENT.zh-CN.md#包操作诊断) |
 
+调用 `package_status`、`package_execute_status` 或在 `package_review_start` 的请求对象中带上 `installation_details: true`，可读取补充的安装和审阅证据。执行已审核的构建替换时，`package_execute_start` 须包含 `confirm_replace_build: true`。沿用原请求结构的客户端会收到原有响应字段。参见[操作清单](../development/contracts.zh-CN.md#操作清单)。
+
 ### 读取范围与包兼容记录
 
 `statuslineCompatibility` 记录 schema 1 声明以下配置读取范围：
@@ -1412,6 +1455,8 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 
 该记录还声明 `editor_protocol` 36、`runtime_protocol` 3、`minimum_host` 2.1.205、支持的 Node 主版本及目标。包含 AgentRow Mod 的包声明 `agent_rows_protocol` 1。早期包记录省略该可选字段，仍使用各自原有的插件要求。协议值与上表当前版本一致。权威声明位于 `packages/core/src/management/compatibility.ts`。[包操作诊断](../PACKAGE_MANAGEMENT.zh-CN.md#包操作诊断)
 
+`installation_layout` 2 表示软件包支持两种安装布局。省略该可选字段的包需要旧路径。替换软件包前会检查所选配置目录和已核实的共享绑定。参见[为旧版准备安装布局](../PACKAGE_MANAGEMENT.zh-CN.md#downgrade-layout)。
+
 包替换会依据目标软件包的协议校验已保存的快捷键偏好。Schema 2 要求协议 35 或更新版本。改绑了 `pause-progress` 的旧 schema 1 文件要求协议 34 或更新版本。审阅后若快捷键文件有变化，需要重新审阅。
 
 ### 未版本化与宿主所有的接口
@@ -1423,7 +1468,7 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 | Hook payload | 由 Claude Code 拥有；hook 处理器防御性读取已观测字段，不写入版本化 hook 契约。 |
 | `settings.json` 宿主配置 | Claude 拥有的 schema；本包只编辑自有字段并合并无关设置。 |
 | CLI 人类可读输出与退出码 | 软件包行为，不是版本化 wire 协议；各命令的 JSON 结构随命令文档记录。 |
-| 私有运行时缓存（usage、Git） | 实现细节；不是兼容契约，可在不迁移的情况下变化。 |
+| 私有运行时状态和缓存 | 布局迁移保留用量账本和去重分页。派生用量视图和 Git 样本可以重建。 |
 
 ### 规范来源
 
@@ -1452,7 +1497,7 @@ claude-statusline.cmd config show
 
 还支持以下运行状态位置覆盖：
 
-- `CLAUDE_STATUSLINE_RUNTIME_DIR`：覆盖 token、Git 缓存和逐轮状态使用的运行目录。
+- `CLAUDE_STATUSLINE_RUNTIME_DIR` 为用量、Git 样本及逐轮状态选择独立运行目录。布局迁移默认保留该目录，使用 `--runtime-dir TARGET` 可以另行审阅搬迁。
 - `CLAUDE_STATUSLINE_SESSIONS_DIR`：覆盖 Claude Code 会话注册信息目录。
 - 设置 `CLAUDE_STATUSLINE_RENDER_WORKER=0` 可为当前进程及子进程关闭 [Windows 渲染进程复用](../development/rendering.zh-CN.md#windows-main-refresh)。刷新间隔和独立的 Git、会话记录采集进程保持不变。
 

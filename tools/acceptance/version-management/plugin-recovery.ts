@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
+import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
+import { layoutOf } from '@fbincon/statusline-cli/config/layout';
 import { claudeLaunch } from '@fbincon/statusline-platform/commands';
 import { globalPackageRoot, productIdentity } from '@fbincon/statusline-platform/npm';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
@@ -212,6 +214,7 @@ export async function pluginRecovery(installed: ReturnType<typeof installCandida
         await bindings(identity.version, env);
         await command('upgraded doctor', ['doctor']);
         await manage('upgraded update check', entryPath(), ['update', '--check']);
+        assert.equal(layoutOf(config), 'legacy', 'The recovered installation must keep using its original layout');
         assert.deepEqual(preferences(), before);
         assert.deepEqual(read(settings).env, sentinel);
 
@@ -219,6 +222,9 @@ export async function pluginRecovery(installed: ReturnType<typeof installCandida
         fs.mkdirSync(clean);
         const freshEnv = { ...env, CLAUDE_CONFIG_DIR: clean };
         await call('fresh install', installed.node, [installed.entry, ...installArgs, '--config-dir', clean], freshEnv);
+        const expectedLayout = packages.at(-1)!.manifest.statuslineCompatibility?.installation_layout === 2 ? 'current' : 'legacy';
+        assert.equal(layoutOf(clean), expectedLayout);
+        assert(fs.statSync(join(clean, roleRelative('binding', expectedLayout))).isFile(), 'The fresh binding uses the wrong layout');
         await call('fresh doctor', installed.node, [installed.entry, 'doctor', '--config-dir', clean], freshEnv);
         for (const row of await list(freshEnv, true)) {
             assert.equal(row.version, identity.version);

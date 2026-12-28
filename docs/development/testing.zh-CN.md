@@ -39,7 +39,9 @@
 
 ### 安装文件检查
 
-[文件职责规则](contracts.zh-CN.md#file-responsibilities)维护存储清单。新增职责时，同步更新两版契约表格和受影响的读取、写入、监控与恢复检查。[维护测试](../../tools/checks/test/installation-coverage.test.ts)检查 CLI 的配置、接入、运行、来源、包管理与恢复模块中的直接写入操作，以及拒绝和兼容场景的登记。文档内容测试分别核对两版指南与源码。登记后的用例仍须通过行为测试。
+[文件职责规则](contracts.zh-CN.md#file-responsibilities)维护存储清单。新增职责时，同步更新两版契约表格和受影响的读取、写入、监控与恢复检查。文档内容测试将两版指南的旧布局与当前布局路径同 core 核对。
+
+[维护测试](../../tools/checks/test/installation-coverage.test.ts)检查 CLI 持久化模块，以及 platform 布局、迁移和编辑器交接模块中的直接文件操作，包括删除自有目录树。每个已登记的拒绝、兼容和迁移场景都须有实际参与执行的测试。在测试标题开头用方括号标出用例 ID，并将其文件登记到[安装覆盖清单](../../tools/checks/installation-coverage.ts)。维护检查发现漏登记的用例，产品行为由测试实际执行后核验。
 
 构建后，在两类存储上分别运行[导出](../../packages/cli/test/export-target.test.ts)和[观测](../../packages/cli/test/source-observation-storage.test.ts)测试。将 `STATUSLINE_TEST_STORAGE_ROOT` 指向隔离的可写测试目录。将 `STATUSLINE_TEST_STORAGE_CASE` 设为 `sensitive` 或 `insensitive`，要求文件查找分别区分或不区分大小写。两项测试都会核实各自目录的真实行为。省略这两个变量时使用临时目录并报告实际结果。
 
@@ -48,6 +50,10 @@ node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/
 ```
 
 [修复测试](../../packages/cli/test/preference-repair.test.ts)覆盖审阅修订、并发编辑、进程退出与恢复。除状态和原因外，还要比较原始字节、权限及文件是否存在。拒绝检查应纳入锁文件、探针和备份目录。安装套件会使用候选包复测主要拒绝与修复流程，并检查实际安装的 npm 启动脚本是否受保护。
+
+[布局测试](../../packages/cli/test/migration-layout.test.ts)覆盖新旧副本冲突、中断恢复、重复迁移和切回旧布局。该文件启动 CLI 子进程并在检查点中断它们，因此在源码套件中串行运行。核对预演与拒绝操作是否保留选定配置和外置运行目录。比较原始字节、权限和文件缺失状态，并在接续或回退后确认生效布局和日志状态。重放同一份转录后，核对保留的用量账本与去重分页是否一致。[日志测试](../../packages/cli/test/layout-recovery.test.ts)核验新旧事务，并根据实际观察到的状态确认宿主操作结果。
+
+[包身份测试](../../packages/cli/test/package-identity.test.ts)覆盖在非默认 prefix 下运行的安装、版本相同但清单不同的构建，以及多个 Claude 目录共用同一 prefix。[接入审阅测试](../../tools/migration/ts-04/test/install-review.test.ts)验证仅修复一个受管技能的预演、用户主动禁用插件的处理，以及加载和首次使用各自的证据。通过实际宿主会话验证，用户主动禁用的插件在原地重装、解除接入后重装以及重启后仍保持禁用。核对接入改动只发生在选定的 Claude 目录。分别记录模拟宿主、已安装 PTY 和实际宿主的结果。[安装验收](development-plan.zh-CN.md#install-07)
 
 [已安装宿主探测](../../tools/migration/ts-04/host-smoke.ts)根据终端当前显示的单元格定位控件。在隔离的 Claude 会话中，打开并取消来源权限审阅，保存完整显示方案，再读取一条合成任务。来源登记表和任务文件的字节与权限必须保持不变。该探测无需付费模型调用。
 

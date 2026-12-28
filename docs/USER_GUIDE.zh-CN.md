@@ -52,6 +52,7 @@
   - [当前边界](#当前边界)
 - **维护**
   - [升级](#升级)
+  - [迁移安装布局](#migrate-installation-layout)
   - [卸载](#卸载)
   - [备份与回滚](#备份与回滚)
 - **附录**
@@ -152,13 +153,19 @@ Windows 使用 `claude-statusline.cmd`，或明确的 Node/JavaScript 入口。�
 
 安装器将本工具拥有的状态栏命令、计时及子代理 hooks、配置 skills 和兼容的编辑器接入合并到用户配置中，保留无关设置与 hooks。实际修改前创建备份，并通过原子写入保存；重复安装是幂等的。
 
+全新安装将产品文件集中存放到所选 Claude 目录中的 `claude-statusline/`。Claude 继续管理自己的设置、技能目录、插件注册表和缓存。既有安装在显式迁移前继续使用当前布局。参见[配置路径](reference/cli.zh-CN.md#配置文件)。
+
 所选目录没有显示文件、Profile 库、安装绑定、本工具的技能归属标记或可核验的卸载备份，且 Claude 的主栏和子代理行均未设置状态栏命令时，直接安装会保存**精选**图标风格。清除全部接入痕迹后，该目录可能会被视为首次安装。重装和升级会保留已有图标设置，包括没有显示文件的老安装所用的传统风格。已有安装可以在**设置 → 格式 → 图标**中试用其他风格，也可以运行 `claude-statusline config set icons featured`。[组件图标](APPEARANCE.zh-CN.md#component-icons)
 
 没有保存偏好时，两个编辑器入口默认启用。显式参数优先于已保存偏好，已保存偏好优先于默认值；不兼容的接入暂挂，但保留偏好。原生计时和高级实时采集分别管理偏好；新安装默认关闭两种采集；用 `install --native-timing` 显式启用计时，或用 `install --live-metrics` 启用完整采集。现有有效的 padding、刷新间隔和 Vim 指示器选项保留；首次安装默认每秒刷新。
 
 ### 安装前预览
 
-`claude-statusline install --dry-run` 会报告是否需要修改，以及是否会初始化精选图标配置。此操作保留现有配置、资源和备份。
+`claude-statusline install --dry-run` 列出将改动的文件、受影响的 Claude 设置、备份范围、计划执行的插件操作以及重启要求。例如只有一个自有技能需要刷新时，即使 `settings.json` 无需修改，预演也会列出技能文件。预演还会展示生效的计时、实时采集和数据源自动刷新选项，标出仍待宿主核验的操作，保留文件原样。
+
+应用已审阅的变更时，以相同选项再次执行 `install`，将 `--dry-run` 替换为预演给出的 `--expected-revision REV`。目标变化后须重新预演。参见[安装与卸载参数](reference/cli.zh-CN.md#安装与诊断)。
+
+如果所选 Claude 目录绑定的是同版本的另一份构建，请在重新接入前核对登记的安装和当前文件清单，安装器会要求提供这次审核的修订值。另有资源归属冲突时，仍须按对应情况明确使用 `--force`。
 
 预览如报告偏好文件损坏、schema 较新或权限不符，请先处理所提示的文件。显式安装参数及 `--force` 都会保留该文件。参见[修复接入偏好](#repair-installation-preferences)。
 
@@ -227,7 +234,7 @@ claude-statusline --language en config --help
 
 `/statusline-config` 和 `/statusline-configure` 的菜单说明采用安装技能时已保存的界面语言。切换语言后，在同一配置目录运行 `claude-statusline install` 并重启 Claude Code，即可刷新这两条说明。保留原语言的说明也不影响命令使用。会话内编辑器和任务查看器在注册命令时读取界面语言。
 
-偏好文件为 `<CLAUDE_CONFIG_DIR>/statusline-ui.json`，使用当前偏好 schema。缺失或无效偏好回退英文，读取不修复文件。显式 set/reset 会备份并修复损坏文件，但拒绝覆盖未来 schema。重装、升级、普通卸载、显示 reset、预设及可移植导入／导出均保留此独立偏好。
+界面语言在当前布局中使用独立的偏好文件。缺失或无效偏好回退英文。显式 set/reset 会备份并修复程序支持的损坏文件。重装、升级、普通卸载、显示 reset、预设及可移植导入／导出均保留此独立偏好。参见[界面语言文件](reference/cli.zh-CN.md#共享界面偏好)。
 
 界面语言不改变实际状态栏样例／输出。模型名称、路径、分支、命令、ID、配置值和自定义标签保留原值。模型问答向导每次读取界面偏好，并使用 CLI 提供的翻译说明；机器可读目录保留英文基准元数据及稳定 ID。
 
@@ -393,7 +400,7 @@ Client 跟随 Claude 已应用主题，预览底色是独立界面偏好。详�
 | 仅终端编辑器 | `claude-statusline install --no-native-editor --experimental-slash-tui` |
 | 基础接入，不安装两个 TUI 入口 | `claude-statusline install --no-native-editor --no-experimental-slash-tui` |
 
-Windows 使用 `claude-statusline.cmd`，或用 Node 调用安装后 JavaScript 入口的绝对路径。两组参数相互独立，`--experimental-slash-tui` 的历史名称继续保留。显式参数优先于已保存偏好，已保存偏好优先于默认值；用户在宿主中主动禁用的插件不会自动启用。
+Windows 使用 `claude-statusline.cmd`，也可用 Node 调用安装后 JavaScript 入口的绝对路径。两组参数相互独立。显式参数优先于已保存的产品偏好，已保存偏好优先于默认值。在 Claude 中主动禁用的原生插件在重装后继续保持禁用。要更改该决定，请使用单独的宿主插件选项。参见[插件启用设置](reference/cli.zh-CN.md#plugin-enablement)。
 
 | Claude Code 版本 | 外部 `/statusline-configure` | 会话内 `/statusline-configure-native` |
 | --- | --- | --- |
@@ -548,7 +555,7 @@ Ctrl+E 后选择“配置与示例说明”，查看草稿设置如何影响固�
 
 ### 配置文件
 
-使用 CLI 或编辑器修改当前配置。显示设置和会话内 Client 偏好分别存放在 `claude-statusline.json` 和 `claude-statusline-native.json` 等文件。路径、格式及完整文件清单见[配置参考](reference/cli.zh-CN.md#配置文件)。恢复旧文件前查看[版本兼容步骤](#版本兼容)。
+使用 CLI 或编辑器修改当前配置。显示、方案、来源许可和编辑器偏好在各布局中都有独立文件。例如，原生编辑器偏好保存在 `claude-statusline/config/native-editor.json`，旧布局使用 `claude-statusline-native.json`。查找文件前先核对当前布局，恢复旧备份前核对版本兼容性。参见[配置文件](reference/cli.zh-CN.md#配置文件)和[版本兼容步骤](#版本兼容)。
 
 ### 自定义配置目录与环境变量
 
@@ -637,6 +644,8 @@ claude-statusline doctor
 
 Doctor 检查 Node、PATH、命令和资源归属、Hooks、宿主兼容性、启动条件及配置。技能检查对比已安装正文与内置模板。宿主检查校验 padding、刷新间隔和 Vim 指示器选项。
 
+检查受管插件时，请分别查看产品偏好、Claude 内的禁用选择、兼容性、注册及资源核验。注册和缓存说明磁盘上的安装情况，会话加载和使用则需要实际 Claude 会话的证据。
+
 Doctor 会报告私有偏好文件的权限问题，并检查实际生效的运行和缓存目录，包括外置位置。探测写入能力时，在已有目录中创建并删除私有临时文件。缺失的目录只报告，原有设置和偏好文件保持原样。请在实际 Claude 会话中打开编辑器，检查 GUI 焦点和交互。
 
 `[OK]` 表示通过，`[WARN]` 仍可能返回 0，存在 `[ERROR]` 时返回 1。接入过时先运行 `install`，再运行 `doctor` 并重启 Claude Code。归属冲突先检查具体目标，再决定是否使用 `--force`。偏好问题请按[独立修复流程](#repair-installation-preferences)处理。
@@ -689,16 +698,15 @@ claude-statusline install
 
 如果 `doctor` 报告会话证据的权限不安全或内容无效，请关闭使用该配置的 Claude Code 会话，检查诊断给出的确切路径。如果证据是可信配置目录中由当前用户拥有的普通文件，请将其移到私有目录。如果证据是链接、重解析点或属于其他用户，请先核查路径和归属。
 
-Linux 和 macOS 上，请将 `config_dir` 设为 `doctor` 指出的配置目录。移动前确认目录及其父目录可信，并用 `ls` 确认目标是当前用户拥有的普通文件。
+Linux 和 macOS 上，请将 `evidence_file` 设为 `doctor` 指出的确切绝对路径。移动前确认目录及其父目录可信，并用 `ls` 确认目标是当前用户拥有的普通文件。
 
 ```bash
-config_dir="$HOME/.claude"
-evidence_file="$config_dir/statusline_runtime/agent-row-evidence.json"
-ls -ld "$config_dir" "$config_dir/statusline_runtime" "$evidence_file"
+evidence_file="$HOME/.claude/claude-statusline/state/integration/agent-row-evidence.json"
+ls -ld "${evidence_file%/*}" "$evidence_file"
 ```
 
 ```bash
-evidence_backup=$(mktemp -d "$config_dir/statusline_runtime/agent-row-evidence.XXXXXXXX") &&
+evidence_backup=$(mktemp -d "${TMPDIR:-/tmp}/statusline-agent-row.XXXXXXXX") &&
   mv "$evidence_file" "$evidence_backup/agent-row-evidence.json"
 ```
 
@@ -749,7 +757,7 @@ claude-statusline configure
 
 Windows 使用系统默认终端承载 `CREATE_NEW_CONSOLE`。若关窗、子进程异常退出或未生成可信结果，原对话会立即收到错误；直接排查时在 PowerShell 中运行 `claude-statusline.cmd configure`。编辑器使用 Node raw TTY／VT 输入输出。检查已安装入口是否运行在真实控制台，以及 `doctor` 报告的资源、绑定和运行目录写入能力；当前不会输出已退役的 curses 诊断行。
 
-Claude Code hook 为编辑器启动、编辑和清理共预留 31 分钟。手动通过 npm 升级后如果仍使用原来的 hook 超时时间，请重新运行 `claude-statusline install` 并重启 Claude Code。检查 `<CLAUDE_CONFIG_DIR>/statusline_runtime/slash_tui/` 时，不要手工跟随或删除不明符号链接；工具只自动清理超过 24 小时、符合自身命名前缀且不含符号链接的残留。
+Claude Code hook 为编辑器启动、编辑和清理共预留 31 分钟。手动通过 npm 升级后如果仍使用原来的 hook 超时时间，请重新运行 `claude-statusline install` 并重启 Claude Code。当前布局的交接目录为 `claude-statusline/run/external-editor/`，旧布局使用 `statusline_runtime/slash_tui/`。工具只自动清理超过 24 小时、符合自身命名前缀且不含符号链接的残留。遇到不熟悉的链接时请先核实归属。
 
 若启用了 `disableAllHooks`，本地启动器不会运行。本地拦截不可用时，回退 skill 会说明未能启动编辑器，建议在终端运行 `claude-statusline configure`（Windows 使用 `claude-statusline.cmd configure`）或使用 `/statusline-config`。它禁止通过 Bash／PowerShell 或其他模型工具启动终端界面；该例外可能产生一个极短模型回合。检查 hooks 设置后新开会话再试。
 
@@ -883,13 +891,36 @@ claude-statusline doctor
 claude-statusline config show
 ```
 
-随后重启 Claude Code。安装器同步命令路径、skill 模板、hooks、插件和兼容设置，保留显示配置、独立偏好、缓存与任务状态。历史外部入口关闭操作可能删除偏好文件；缺失偏好时，如需继续关闭该入口，应明确传入 `--no-experimental-slash-tui`。
+随后重启 Claude Code。安装器会同步所选 Claude 目录的命令路径、技能模板、hooks、插件和兼容设置，并保留显示配置、已保存的偏好、状态和当前布局。历史外部入口关闭操作可能删除偏好文件。缺失偏好时，如需继续关闭该入口，请明确传入 `--no-experimental-slash-tui`。
+
+<a id="migrate-installation-layout"></a>
+
+### 迁移安装布局
+
+准备将旧安装集中到 `claude-statusline/` 时，请运行独立迁移命令。先关闭使用所选目录的 Claude 会话和编辑器，再等待数据源作业和用量回放结束。
+
+```text
+claude-statusline migrate --dry-run
+claude-statusline migrate --apply
+```
+
+如使用自定义配置目录，两条命令都传入相同的 `--config-dir PATH`。预演只读取并列出路径、冲突和计划执行的插件操作。第二条命令会重新展示审阅并请求确认。脚本可用 `--config-dir PATH --expected-revision REV --yes` 应用指定预演。参见[迁移参数与 JSON 输出](reference/cli.zh-CN.md#migrate-layout)。
+
+目标归属不明、新旧副本分歧、仍有写入者活动或另有事务等待恢复时，迁移可能停止。请解决报告中的问题后重新预演。历史备份可按其原路径读取。
+
+迁移中断时，先用 `migrate --resume --dry-run` 预演继续操作，或用 `migrate --rollback --dry-run` 预演还原迁移前状态。针对同一目录审阅后再确认执行。迁移结束后，如果旧程序写入了保留路径，读取仍使用当前布局，受影响的写入会在冲突解决前停止。核对报告时请保留两份文件。
+
+逐项核对并使两份副本的内容与权限一致后，针对当前生效布局运行 `migrate --to current --dry-run` 或 `migrate --to legacy --dry-run`。确认预演中的 `reconcile` 条目后，工具会记下两份副本的一致状态，保持生效布局和文件内容不变。
+
+已设置的 `CLAUDE_STATUSLINE_RUNTIME_DIR` 默认保留在原位置。通过 `--runtime-dir TARGET` 搬迁时，请选择独立的空目录或尚未占用的路径，其父目录须已存在。搬迁成功后，让新启动的 Claude 和状态栏进程到目标目录读写运行数据。
+
+原目录保留原数据以及与旧写入程序共用的锁。跨卷搬迁后，旧卷须保持挂载并可写，以便使用这些锁。无法核验原目录时，程序会暂停运行数据写入。针对所选目录运行 `doctor`，再重启 Claude Code 以加载已经核验的插件注册。
 
 ### 版本兼容
 
 当前显示 schema 使用实例 ID 记录顺序和行边界。读取兼容的旧格式时在内存转换，实际保存或安装执行迁移前会备份原字节。使用匹配的编辑器资源和后端，切换版本前核对目标包支持的格式与条目。[配置格式](reference/cli.zh-CN.md#配置文件) · [协议与 schema 版本](reference/cli.zh-CN.md#协议与-schema-版本) · [组合迁移与恢复](COMPOSITION.zh-CN.md#迁移导入导出与恢复)
 
-降级前使用新版准备兼容的显示及 Profile 文件，并关闭旧版无法管理的接入。若想在去掉新图标风格的同时保留布局，可把全局及逐项风格切回旧版支持的值，并保存每份受影响的显示配置。也可以恢复兼容备份。更换软件包前先审核目标版本，再运行该版本的 `install` 和 `doctor`，并重启 Claude Code。[版本管理](PACKAGE_MANAGEMENT.zh-CN.md#单独恢复配置)
+降级前使用新版准备兼容的显示及 Profile 文件，并关闭旧版无法管理的接入。如果目标只支持旧路径，请在更换软件包前用新版 CLI 审阅并执行 `migrate --to legacy`。如需保留显示布局，可把全局及逐项图标风格切回旧版支持的值，并保存每份受影响的显示配置。也可以恢复兼容备份。先审核目标版本，更换后运行该版本的 `install` 和 `doctor`，再重启 Claude Code。参见[为旧版准备安装布局](PACKAGE_MANAGEMENT.zh-CN.md#downgrade-layout)。
 
 Claude 宿主版本跨过功能门槛时，各接入独立按偏好暂挂或恢复；明确关闭及宿主中主动禁用的插件保持关闭。历史变化见[变更记录](../CHANGELOG.zh-CN.md)。
 
@@ -921,17 +952,19 @@ claude-statusline uninstall
 npm uninstall --global @fbincon/claude-code-statusline
 ```
 
-Windows 使用 `claude-statusline.cmd`，或用 Node 调用安装后 JavaScript 入口的绝对路径。卸载只移除归属本工具的命令、hooks、skills、插件和资源，第三方设置保留。显示文件、编辑器及实时偏好、缓存、任务状态和备份保留供重装复用。如需重装后继续关闭某项接入，先明确保存对应 `install --no-...` 偏好。
+Windows 使用 `claude-statusline.cmd`，也可用 Node 调用安装后 JavaScript 入口的绝对路径。卸载移除本工具拥有的接入，保留第三方设置。显示文件、编辑器与采集偏好、已记录的 Claude 插件禁用选择、缓存、任务状态和备份会保留供重装复用。
 
 ## 备份与回滚
 
-安装、卸载、偏好修复及其他实际配置更改会在以下目录下保存备份。
+安装、解除接入、偏好修复及其他配置写入会报告备份位置。当前布局使用 `<CLAUDE_CONFIG_DIR>/claude-statusline/recovery/backups/`，旧布局使用 `<CLAUDE_CONFIG_DIR>/backups/statusline/`。迁移后仍可使用历史备份的原路径。
 
 ```text
-<CLAUDE_CONFIG_DIR>/backups/statusline/cli-<action>-<timestamp>/
+cli-<action>-<timestamp>/
 ```
 
-`metadata.json` 记录操作、时间、原绝对路径及原文件是否存在。`.before` 保存修改前字节，`.absent` 表示目标原本不存在。手工回滚前退出受影响的 Claude 会话及编辑器，再将 `.before` 恢复到记录的目标，对 `absent` 目标恢复为不存在。事务失败会尝试回滚，备份继续保留。
+`metadata.json` 记录操作、时间、原绝对路径及原文件是否存在。`.before` 保存修改前的字节，`.absent` 标明原文件不存在。
+
+手动恢复文件前请退出受影响的 Claude 会话和编辑器，并核对记录的目标是否仍属于当前布局。若路径已停用，请审阅向当前布局的还原操作，或先准备兼容布局。普通备份只恢复到已核验的目标。布局迁移中断时，请按迁移日志使用恢复命令。参见[布局恢复](#migrate-installation-layout)和[还原包备份](PACKAGE_MANAGEMENT.zh-CN.md#单独恢复配置)。
 
 ## 相关文档
 

@@ -16,7 +16,8 @@ import { UsageIndex } from './usage-index.js';
 import { FRAME_SCAN_BYTES } from '@fbincon/statusline-core/runtime/render-refresh';
 import { dismissReplayWaiter, queueReplay, readReplay, replayPath, type Defer } from './usage-replay.js';
 import { agentRoots, usageInput, usageDisplayPath, usageLedgerPath, UsageDisplayWatch } from './usage-display.js';
-import { guardRuntimeArtifact, readRuntimeArtifact } from './artifact.js';
+import { assertRuntimeWritable, guardRuntimeArtifact, guardRuntimeLock, LEGACY_USAGE_LEDGER,
+    readRuntimeArtifact, runtimeLockPath, runtimePath, USAGE_LEDGER_LOCK } from './artifact.js';
 export const humanizeTokens = usage.usageTokenText;
 export type UsageResult = [
     string,
@@ -87,7 +88,8 @@ export class UsageCollector {
         try {
             current = read(this.path(), FILE_RULES.usage.maxBytes);
             const legacy = FILE_RULES['legacy-usage'];
-            bytes = current ?? read(join(root, legacy.path), legacy.maxBytes);
+            if (current === null && forMutation) assertRuntimeWritable(this.context, 'legacy-usage');
+            bytes = current ?? read(runtimePath(this.context, 'legacy-usage'), legacy.maxBytes);
         } catch (error) {
             if (forMutation) throw error;
             return { state: { sessions: dictionary() }, dropped: false };
@@ -178,8 +180,11 @@ export class UsageCollector {
         if (scan.observed && entry.token_observed) Object.assign(entry.token_observed, scan.observed);
         if (scan.ids) {
             if (!this.index) {
-                this.index = new UsageIndex(join(this.context.cacheRoot, FILE_RULES.usage.path, sha256(session ?? this.activeSession)),
-                    this.context.cacheRoot, this.io, entry.usage_index, undefined, this.context.configDir);
+                const bucket = sha256(session ?? this.activeSession);
+                assertRuntimeWritable(this.context, 'usage', bucket);
+                this.index = new UsageIndex(runtimePath(this.context, 'usage', bucket),
+                    this.context.cacheRoot, this.io, entry.usage_index, undefined, this.context.configDir,
+                    name => assertRuntimeWritable(this.context, 'usage', bucket, name));
                 if (entry.usage_index == null) {
                     // Seed exact retained identities without changing their totals.
                     this.index.merge(entry.ids, { ids: dictionary(), base: { ...usage.BASE }, files: dictionary() });
@@ -269,10 +274,11 @@ export class UsageCollector {
         // to the renderer's existing boundary and are never mistaken for valid totals.
         let entered = false;
         try {
-            const target = this.path(), lock = target + '.lock';
+            const target = this.path(), lock = runtimeLockPath(this.context, 'usage', USAGE_LEDGER_LOCK);
             guardRuntimeArtifact(this.context.cacheRoot, target, { sharedRoot: this.context.configDir });
-            guardRuntimeArtifact(this.context.cacheRoot, lock, { sharedRoot: this.context.configDir });
+            guardRuntimeLock(this.context, 'usage', lock);
             return this.io.lock(lock, () => {
+                assertRuntimeWritable(this.context, 'usage', LEGACY_USAGE_LEDGER);
                 entered = true;
                 this.remaining = this.options.defer ? FRAME_SCAN_BYTES : null;
                 try {
@@ -316,10 +322,11 @@ export class UsageCollector {
     /** A single worker resumes from the last durable transaction. It cannot
      * dispatch another worker, or replay a superseded or modified request. */
     replay(digest: string): boolean {
-        const target = this.path(), lock = target + '.lock';
+        const target = this.path(), lock = runtimeLockPath(this.context, 'usage', USAGE_LEDGER_LOCK);
         guardRuntimeArtifact(this.context.cacheRoot, target, { sharedRoot: this.context.configDir });
-        guardRuntimeArtifact(this.context.cacheRoot, lock, { sharedRoot: this.context.configDir });
+        guardRuntimeLock(this.context, 'usage', lock);
         return this.io.lock(lock, () => {
+            assertRuntimeWritable(this.context, 'usage', LEGACY_USAGE_LEDGER);
             const job = readReplay(this.context, digest);
             if (!job) return false;
             try {
@@ -358,8 +365,9 @@ export class UsageCollector {
         try {
             if (accounting) {
                 this.pruneIndex();
-                UsageIndex.pruneSessions(join(this.context.cacheRoot, FILE_RULES.usage.path), this.context.cacheRoot,
-                    Object.keys(state.sessions), this.io, this.context.configDir);
+                UsageIndex.pruneSessions(runtimePath(this.context, 'usage'), this.context.cacheRoot,
+                    Object.keys(state.sessions), this.io, this.context.configDir,
+                    (bucket, page) => assertRuntimeWritable(this.context, 'usage', ...(page ? [bucket, page] : [bucket])));
             }
         }
         catch { /* Cleanup can be retried independently of the committed result. */ }

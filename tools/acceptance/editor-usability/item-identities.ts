@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { defaultDisplay, defaultItem } from '@fbincon/statusline-core/config/display';
-import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, type DisplayDraft, type Draft, type InstanceDraft } from '@fbincon/statusline-core/contracts/ui';
+import { EDITOR_SHORTCUTS_SCHEMA_VERSION, type DisplayDraft, type Draft, type InstanceDraft } from '@fbincon/statusline-core/contracts/ui';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { back, captureWhen, clear, down, end, enter, home, open, snapshot, up, type EditorJourney } from './terminal.js';
 
@@ -24,7 +25,7 @@ export function prepareItemIdentities(draft: Draft, project: string, config: str
         id: 'agent-caption', type_id: 'text', enabled: true, text: agentMarker, options: defaultItem(),
     }];
     draft.display = display;
-    if (language === 'en') writeFileSync(join(config, EDITOR_SHORTCUTS_FILENAME), JSON.stringify({
+    if (language === 'en') writeFileSync(rolePath(config, 'shortcuts'), JSON.stringify({
         schema_version: EDITOR_SHORTCUTS_SCHEMA_VERSION, bindings: { 'preview-row': 'J' },
     }) + '\n', { mode: 0o600 });
     for (const [index, id] of ids.entries()) {
@@ -49,7 +50,7 @@ function previewText(j: EditorJourney, screen: string, heading: string): string 
 
 export async function itemIdentitiesJourney(j: EditorJourney): Promise<void> {
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, j.language, params);
-    const displayPath = join(j.config, 'claude-statusline.json');
+    const displayPath = rolePath(j.config, 'display');
     const settingsPath = join(j.config, 'settings.json');
     const initial = snapshot(displayPath)!, settings = snapshot(settingsPath);
     const originals = ids.map(id => snapshot(join(j.project, filename(id))));

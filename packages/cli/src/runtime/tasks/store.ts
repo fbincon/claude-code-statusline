@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { basename } from 'node:path';
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { readJson } from '@fbincon/statusline-core/json-read';
@@ -8,15 +8,15 @@ import { storeFromState, findTurn, mirrorState, type TaskStore as State, type Tu
 import type { RuntimeContext } from '../context.js';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { runtimeIO, type RuntimeIO } from '../io.js';
-import { guardRuntimeArtifact, readRuntimeArtifact, runtimeSessionPath } from '../artifact.js';
+import { assertRuntimeWritable, guardRuntimeArtifact, guardRuntimeLock, readRuntimeArtifact, runtimePath, runtimeSessionLock, runtimeSessionPath } from '../artifact.js';
 
 const MAX_SESSIONS = 100;
 
 export class TaskStore {
     constructor(public readonly context: RuntimeContext, public readonly io: RuntimeIO = runtimeIO(),
         private readonly options: { pruneOnCreate?: boolean } = {}) { }
-    directory(): string { return join(this.context.runtimeRoot, FILE_RULES.turns.path); }
-    path(sessionId: string): string { return runtimeSessionPath(this.context.runtimeRoot, 'turns', sessionId); }
+    directory(): string { return runtimePath(this.context, 'turns'); }
+    path(sessionId: string): string { return runtimeSessionPath(this.context, 'turns', sessionId); }
     raw(sessionId: string): Data | null {
         try { return this.read(sessionId); }
         catch { return null; }
@@ -51,6 +51,7 @@ export class TaskStore {
     }
     write(sessionId: string, state: Data): void {
         const target = this.path(sessionId);
+        assertRuntimeWritable(this.context, 'turns', basename(target));
         guardRuntimeArtifact(this.context.runtimeRoot, target, { sharedRoot: this.context.configDir });
         this.io.privateDirectory(this.directory());
         const bytes = Buffer.from(pythonJson(state, { compact: true, sortKeys: true, allowNan: true }));
@@ -59,12 +60,13 @@ export class TaskStore {
     }
     mutate(sessionId: unknown, transition: (store: State) => unknown, stillCurrent?: () => boolean): Data | null {
         const session = string(sessionId), target = this.path(session);
-        const lock = target.slice(0, -5) + '.lock';
+        const name = basename(target), lock = runtimeSessionLock(this.context, 'turns', name);
         guardRuntimeArtifact(this.context.runtimeRoot, target, { sharedRoot: this.context.configDir });
-        guardRuntimeArtifact(this.context.runtimeRoot, lock, { sharedRoot: this.context.configDir });
+        guardRuntimeLock(this.context, 'turns', lock);
         this.io.privateDirectory(this.directory());
         let created = false;
         const result = this.io.lock(lock, () => {
+            assertRuntimeWritable(this.context, 'turns', name);
             // Best-effort render mutations defer recovery to the normal writers.
             // A rejected private snapshot cannot serve as an empty ledger.
             const raw = this.read(session, !this.io.readPrivateSnapshot);
@@ -98,14 +100,16 @@ export class TaskStore {
                 try {
                     guardRuntimeArtifact(root, entry.path, { sharedRoot });
                     if (!retain) {
+                        assertRuntimeWritable(this.context, 'turns', entry.name);
                         this.io.remove(entry.path);
                         continue;
                     }
                     // A concurrent writer can replace a ledger after the scan.
                     // Leave changed or locked files for a later sweep.
-                    const lock = entry.path.slice(0, -5) + '.lock';
-                    guardRuntimeArtifact(root, lock, { sharedRoot });
+                    const lock = runtimeSessionLock(this.context, 'turns', entry.name);
+                    guardRuntimeLock(this.context, 'turns', lock);
                     this.io.lock(lock, () => {
+                        assertRuntimeWritable(this.context, 'turns', entry.name);
                         const previous = entry.info, now = this.io.stat(entry.path, false);
                         if (now.dev === previous.dev && now.ino === previous.ino && now.mtimeNs === previous.mtimeNs)
                             this.io.remove(entry.path);

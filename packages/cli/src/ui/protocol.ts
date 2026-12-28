@@ -36,6 +36,8 @@ import { errorDescription } from '@fbincon/statusline-platform/errors';
 import { ProfileService } from '../config/profiles.js';
 import { taskAdapter } from '../tasks/service.js';
 import { agentRowCapabilities } from '@fbincon/statusline-core/integration/agent-row-capabilities';
+import { evidenceRequest, recordPluginEvidence } from '../integration/plugin-evidence.js';
+import { NATIVE } from '../integration/model.js';
 export const BACKEND_VERSION = VERSION;
 export const OPERATIONS = contracts.OPERATIONS;
 export type Preview = (draft: Draft, width: number, trace?: RenderTrace, scenario?: PreviewScenario) => contracts.PreviewResult;
@@ -62,6 +64,23 @@ export function configurationOptions(): contracts.ConfigurationOptions {
 export function configurationDescription(version: readonly number[] | null) {
     return { presets: contracts.PRESETS, editor_fields: contracts.EDITOR_FIELDS, catalog: [...ITEMS], options: configurationOptions(), capabilities: capabilities(version), backend_version: BACKEND_VERSION, operations: [...OPERATIONS], formatting_options: contracts.FORMAT_CHOICES };
 }
+
+function packageReviewForClient(job: contracts.PackageReviewJob): contracts.PackageReviewJob {
+    if (job.request.installation_details === true || !job.review) return job;
+    const { installation, target_build, unchanged, replace_build, changes, ...review } = job.review;
+    // A client that only knows versions cannot safely confirm a same-version replacement.
+    if (replace_build || unchanged === false && review.target !== null && review.target === review.current) {
+        review.compatible = false;
+        review.reasons = [...review.reasons, 'identity'];
+    }
+    review.reasons = [...new Set(review.reasons.map(reason => reason === 'replace_build' ? 'identity' : reason))];
+    return { ...job, review };
+}
+
+function basicPackageExecution({ integration_progress, ...execution }: contracts.PackageExecution): contracts.PackageExecution {
+    return execution;
+}
+
 export class ConfigurationProtocol {
     constructor(public readonly service: ConfigurationService, public readonly preview?: Preview, public readonly nextId: () => string = () => randomUUID().replaceAll('-', ''), public readonly diagnose?: Diagnose,
         private readonly readTask = taskAdapter(service.context.configDir)) { }
@@ -70,7 +89,11 @@ export class ConfigurationProtocol {
             ...(effective.configuration ? { configuration: effective.configuration } : {}) };
     }
     dispatch(request: unknown): unknown {
-        requestObject(request, ['protocol_version', 'operation', 'payload'], 'request');
+        // A separately signaled Mod callback can carry evidence. Ordinary
+        // describe, read and preference requests have no additional effects.
+        const pluginEvidence = object(request) && (request.operation === 'read' || request.operation === 'read_ui_preferences')
+            ? evidenceRequest(request.plugin_evidence) : null;
+        requestObject(request, ['protocol_version', 'operation', 'payload', ...(pluginEvidence ? ['plugin_evidence'] : [])], 'request');
         if (!isSchema(request.protocol_version, contracts.PROTOCOL_VERSION))
             throw new ConfigError('errors.protocol.unsupported_protocol', { version: contracts.PROTOCOL_VERSION }, 'unsupported_protocol');
         const operation = request.operation;
@@ -80,21 +103,41 @@ export class ConfigurationProtocol {
         if (operation.startsWith('package_')) {
             const context={configDir:this.service.context.configDir,origin:this.service.context.launch.args[0]??this.service.context.launch.executable,hostVersion:this.service.context.hostVersion};
             try {
-                if(operation==='package_execute_start'){requestObject(payload,['id','owner'],'payload');return startExecution(context,payload.id,payload.owner);}
-                if(operation==='package_execute_status'||operation==='package_execute_detach'){
-                    requestObject(payload,operation==='package_execute_detach'?['id','owner']:['id'],'payload');if(typeof payload.id!=='string'||operation==='package_execute_detach'&&typeof payload.owner!=='string')throw new PackageError('arguments');return operation==='package_execute_detach'?detachExecution(context.configDir,payload.id,payload.owner as string):executionStatus(context.configDir,payload.id);
+                if (operation === 'package_execute_start') {
+                    const confirmBuild = object(payload) && Object.hasOwn(payload, 'confirm_replace_build');
+                    requestObject(payload, ['id', 'owner', ...(confirmBuild ? ['confirm_replace_build'] : [])], 'payload');
+                    if (confirmBuild && payload.confirm_replace_build !== true) throw new PackageError('arguments');
+                    return basicPackageExecution(startExecution(context, payload.id, payload.owner, confirmBuild));
+                }
+                if (operation === 'package_execute_status' || operation === 'package_execute_detach') {
+                    const detach = operation === 'package_execute_detach';
+                    const detailed = !detach && object(payload) && Object.hasOwn(payload, 'installation_details');
+                    requestObject(payload, ['id', ...(detach ? ['owner'] : []), ...(detailed ? ['installation_details'] : [])], 'payload');
+                    if (typeof payload.id !== 'string' || detach && typeof payload.owner !== 'string' ||
+                        detailed && payload.installation_details !== true) throw new PackageError('arguments');
+                    const execution = detach ? detachExecution(context.configDir, payload.id, payload.owner as string)
+                        : executionStatus(context.configDir, payload.id);
+                    return detailed ? execution : basicPackageExecution(execution);
                 }
                 if(operation==='package_cleanup_review'||operation==='package_cleanup_apply'){
                     requestObject(payload,operation==='package_cleanup_review'?['prefix','offset']:['prefix','revision','ids'],'payload');if(typeof payload.prefix!=='string'||!payload.prefix)throw new PackageError('arguments');return operation==='package_cleanup_review'?reviewHistory(context,payload.prefix,Number(payload.offset)):cleanupHistory(context,payload.prefix,payload.revision,payload.ids);
                 }
-                if(operation==='package_status') {
-                    requestObject(payload,['prefix','offset'],'payload');
-                    const offset=safeInteger(payload.offset);
-                    if(!(payload.prefix===null||typeof payload.prefix==='string'&&payload.prefix.length>0&&payload.prefix.length<=8192&&!/[\p{Cc}\p{Cs}]/u.test(payload.prefix))||offset===null||offset<0)throw new PackageError('arguments');
-                    return inspectPackage(context,payload.prefix as string|null,offset!);
+                if (operation === 'package_status') {
+                    const detailed = object(payload) && Object.hasOwn(payload, 'installation_details');
+                    requestObject(payload, ['prefix', 'offset', ...(detailed ? ['installation_details'] : [])], 'payload');
+                    const offset = safeInteger(payload.offset);
+                    if (!(payload.prefix === null || typeof payload.prefix === 'string' && payload.prefix.length > 0 &&
+                        payload.prefix.length <= 8192 && !/[\p{Cc}\p{Cs}]/u.test(payload.prefix)) || offset === null || offset < 0 ||
+                        detailed && payload.installation_details !== true) throw new PackageError('arguments');
+                    const status = inspectPackage(context, payload.prefix as string | null, offset, detailed || payload.prefix === null);
+                    if (detailed) return status;
+                    const { installation, ...original } = status;
+                    return original.execution ? { ...original, execution: basicPackageExecution(original.execution) } : original;
                 }
                 requestObject(payload,operation==='package_review_start'?['request','owner']:['id','owner'],'payload');
-                return operation==='package_review_start'?startPackageReview(context,payload.request,payload.owner):packageReviewJob(context,payload.id,payload.owner,operation==='package_review_cancel');
+                const job = operation === 'package_review_start' ? startPackageReview(context, payload.request, payload.owner)
+                    : packageReviewJob(context, payload.id, payload.owner, operation === 'package_review_cancel');
+                return packageReviewForClient(job);
             }catch(error){if(error instanceof ConfigError)throw error;const reason=packageReason(error);throw new ConfigError('package.reason_'+reason,{},reason);}
         }
         if (operation.startsWith('source')) {
@@ -154,7 +197,11 @@ export class ConfigurationProtocol {
         }
         if (operation === 'read_ui_preferences' || operation === 'set_ui_language') {
             requestObject(payload, operation === 'read_ui_preferences' ? [] : ['ui_language'], 'payload');
-            return operation === 'read_ui_preferences' ? readPreferences(this.service.context.configDir, this.service.io) : setLanguage(this.service.context.configDir, payload.ui_language, this.service.io);
+            const { context, io } = this.service;
+            if (operation === 'set_ui_language') return setLanguage(context.configDir, payload.ui_language, io);
+            const preferences = readPreferences(context.configDir, io);
+            if (pluginEvidence) recordPluginEvidence({ ...context, io }, NATIVE, pluginEvidence, false);
+            return preferences;
         }
         if (operation === 'read_editor_shortcuts' || operation === 'set_editor_shortcuts') {
             const { context, io } = this.service;
@@ -188,7 +235,12 @@ export class ConfigurationProtocol {
             return configurationDescription(this.service.context.hostVersion());
         if (operation === 'read') {
             const scoped = object(payload) && Object.hasOwn(payload, 'target');
-            return this.readResult(scoped ? new ProfileService(this.service).readTarget(payload.target) : this.service.read());
+            const result = this.readResult(scoped ? new ProfileService(this.service).readTarget(payload.target) : this.service.read());
+            if (pluginEvidence && result.installed === true) {
+                const { context, io } = this.service;
+                recordPluginEvidence({ ...context, io }, NATIVE, pluginEvidence, true);
+            }
+            return result;
         }
         if (operation === 'apply') {
             const scoped = object(payload) && Object.hasOwn(payload, 'target');

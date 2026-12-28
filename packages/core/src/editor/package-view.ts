@@ -1,7 +1,9 @@
 import { t, renderMessage, type Language } from '../i18n/messages.js';
+import type { PackageInstallationEvidence, PackagePluginAction, PackagePluginReview, PackageReviewView } from '../contracts/ui.js';
 import { clipEditorLine, hintLine, prependLine, sectionDivider, wrapEditorLine, type EditorLine } from './hints.js';
 import {
-    PACKAGE_CHANNELS, PACKAGE_RECORDS_PER_PAGE, packageCanExecute, packageCanRecover, packageCanReview, packageRowCanFocus, packageUpdateIsCurrent,
+    PACKAGE_CHANNELS, PACKAGE_RECORDS_PER_PAGE, packageCanExecute, packageCanRecover, packageCanReview, packageReviewIsCurrent,
+    packageRowCanFocus, packageUpdateIsCurrent,
     type PackageCommand, type PackageManager, type PackagePage,
 } from './package-manager.js';
 import { shortcutHint } from './shortcut-map.js';
@@ -29,6 +31,7 @@ const titleKeys: Record<PackagePage, string> = {
 
 export function packageTitle(view: PackageManager, language: Language): string {
     const action = view.job?.review?.action;
+    if (view.mode === 'execute-confirm' && view.job?.review?.replace_build) return t('package.ui.confirm_replace_build', language);
     if (view.mode === 'execute-confirm' && action && action !== 'check') return t('package.ui.confirm_title.' + action, language);
     const request = view.job?.request ?? view.reviewAttempt?.request;
     if (view.mode === 'review' && request)
@@ -83,6 +86,82 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
             : hint(prefix + state, { key: refreshKey(shortcuts) });
     const progressLabel = (label: string, state: EditorLine) => prependLine(tr(label) + ' · ', state);
     const unknown = t('task.unknown', language);
+    const observedAt = (time: number | null) => time === null ? tr('plugin_not_observed') : new Date(time).toISOString();
+    const list = (label: string, values: readonly string[]) => {
+        if (!values.length) return;
+        heading(label);
+        for (const [index, value] of values.entries()) add(label + ':' + index, value);
+    };
+    const counted = (label: string, values: readonly string[]) => {
+        add(label, tr(label, { count: values.length }));
+        for (const [index, value] of values.entries()) add(label + ':' + index, value);
+    };
+    const actionNames = (actions: readonly PackagePluginAction[]) =>
+        actions.map(action => t('install.review.action.' + action, language)).join(' · ');
+    const collectionLabel = (entry: string) => {
+        const match = /^(native_timing|live_metrics|automatic_refresh)=(true|false)$/u.exec(entry);
+        return match ? tr('collection_' + match[1], { value: t(match[2] === 'true' ? 'values.on' : 'values.off', language) }) : entry;
+    };
+    const plugins = (items: readonly PackagePluginReview[], planning: boolean) => {
+        if (items.length) heading('review_plugins');
+        for (const plugin of items) {
+            const key = 'plugin:' + plugin.plugin;
+            add(key, tr('plugin_preference', { plugin: plugin.plugin, value: t(plugin.requested ? 'values.on' : 'values.off', language) }));
+            if (plugin.hostDisabled) add(key + ':disabled', tr('plugin_host_disabled'));
+            add(key + ':registration', tr('plugin_registration', {
+                compatibility: tr('plugin_' + plugin.compatibility), registration: tr('plugin_' + plugin.registration),
+            }));
+            add(key + ':resources', tr('plugin_resources', {
+                source: tr('plugin_' + plugin.source), cache: tr('plugin_' + plugin.cache),
+            }));
+            add(key + ':activity', tr('plugin_activity', { loaded: observedAt(plugin.loadedAt), used: observedAt(plugin.usedAt) }));
+            if (planning && plugin.actions.length) add(key + ':actions', tr('plugin_actions', { value: actionNames(plugin.actions) }));
+        }
+    };
+    const installation = (evidence: PackageInstallationEvidence) => {
+        add('identity', tr('identity', { value: tr('identity_' + evidence.state) }));
+        add('node-path', tr('node_path', { value: evidence.node }));
+        if (evidence.bound_node) add('bound-node', tr('bound_node', { value: evidence.bound_node }));
+        add('installed-inventory', tr('installed_inventory', { value: evidence.inventory_sha256 ?? unknown }));
+        add('installed-origin', tr('installed_origin', { value: evidence.registry ?? unknown }));
+        if (evidence.integrity) add('installed-integrity', tr('installed_integrity', { value: evidence.integrity }));
+        for (const location of evidence.locations) add('location:' + location.source, tr('location', {
+            source: tr('location_' + location.source), state: tr('location_' + location.state),
+            path: [location.prefix, location.entry].filter(Boolean).join(' · ') || unknown,
+        }));
+        for (const binding of evidence.shared_bindings)
+            add('shared-binding:' + binding.config_dir, tr('shared_binding', { directory: binding.config_dir }));
+        if (!evidence.shared_bindings_verified || evidence.shared_bindings_incomplete)
+            add('shared-unverified', tr('shared_bindings_unverified'));
+        for (const directory of evidence.shared_bindings_unavailable ?? [])
+            add('shared-unavailable:' + directory, tr('shared_binding_unavailable', { directory }));
+        for (const directory of evidence.shared_bindings_detached ?? [])
+            add('shared-detached:' + directory, tr('shared_binding_detached', { directory }));
+        if (evidence.migration_needed) add('migration', tr('migration_hint'));
+    };
+    const replacementNotice = (result: PackageReviewView) =>
+        tr(result.current === result.target && result.target_build?.state === 'conflict' ? 'replace_build' : 'replace_recorded_build');
+    const reviewDetails = (result: PackageReviewView) => {
+        if (result.target_build) {
+            const state = result.target_build.state;
+            add('target-build', tr('target_build', {
+                state: tr(state === 'verified' && result.current !== result.target ? 'target_build_verified' : 'identity_' + state),
+            }));
+            if (result.target_build.inventory_sha256)
+                add('target-inventory', tr('target_inventory', { value: result.target_build.inventory_sha256 }));
+        }
+        if (result.installation) installation(result.installation);
+        const changes = result.changes;
+        if (!changes) return;
+        if (changes.restart_required) add('restart', tr('review_restart'));
+        if (!changes.host_verified) add('host-unverified', tr('review_host_unverified'));
+        counted('review_files', changes.files);
+        counted('review_settings', changes.settings_fields);
+        counted('review_backups', changes.backups);
+        list('review_collection', changes.collection.map(collectionLabel));
+        if (changes.plugin_reviews?.length) plugins(changes.plugin_reviews, true);
+        else list('review_plugins', changes.plugins);
+    };
     const status = view.status;
     switch (view.mode) {
         case 'status':
@@ -123,6 +202,10 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
                 add('config', tr('config', { value: status.config_dir }));
                 add('runtime', 'Node ' + status.node_version + ' · Claude ' + (status.host ?? unknown));
                 for (const reason of status.reasons) add('reason:' + reason, t('package.reason_' + reason, language, {}, reason));
+                if (status.installation) {
+                    installation(status.installation);
+                    plugins(status.installation.plugins ?? [], false);
+                }
             }
             break;
         }
@@ -186,18 +269,23 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
                 if (action === 'restore-config') {
                     add('review-target', tr('restore_source_version', { value: result.target ?? unknown }));
                 } else add('review-target', tr('review_versions', { current: result.current ?? unknown, target: result.target ?? unknown }));
-                if (packageCanExecute(view)) add('execute', commandLine(tr('confirm_title.' + action)), { kind: 'effect', effect: 'execute' });
-                if (action === 'check' && result.compatible && result.target) {
-                    add('check-next', tr(result.target === result.current ? 'check_current' : 'check_upgrade_next'));
+                if (result.replace_build) add('replace-build', replacementNotice(result));
+                if (packageCanExecute(view)) add('execute', commandLine(tr(result.replace_build ? 'confirm_replace_build' : 'confirm_title.' + action)),
+                    { kind: 'effect', effect: 'execute' });
+                if (action === 'check' && result.compatible && result.target && !result.replace_build) {
+                    const next = packageReviewIsCurrent(view) ? 'check_current'
+                        : result.target === result.current ? 'check_build_unverified' : 'check_upgrade_next';
+                    add('check-next', tr(next));
                 }
             }
             if (result) {
                 add('review-config', tr('config', { value: result.config_dir }));
                 for (const file of result.configuration_conflicts) add('conflict:' + file, file);
-                for (const file of result.files) add('restore:' + file, file);
+                if (!result.changes) for (const file of result.files) add('restore:' + file, file);
                 if (result.registry) add('registry', result.registry);
                 if (result.integrity) add('integrity', result.integrity);
                 if (result.node_engine) add('engine', 'Node ' + result.node_engine);
+                reviewDetails(result);
             }
             if (job) add('job', tr('review_job', { id: job.id }));
             break;
@@ -215,6 +303,19 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
             add('execution-control', tr('control', { executable: run.control.executable, entry: run.control.args[0] ?? '' }));
             add('execution-control-help', tr('control_help', { directory: run.control.config_dir }));
             if (run.error) add('execution-error', t('package.reason_' + run.error, language, {}, run.error));
+            if (run.integration_progress) {
+                const progress = run.integration_progress;
+                counted('completed_files', progress.files);
+                counted('completed_backups', progress.backups);
+                if (progress.plugins.length) heading('completed_plugins');
+                for (const plugin of progress.plugins) {
+                    add('completed:' + plugin.plugin, t('install.review.plugin_phase', language, {
+                        plugin: plugin.plugin, state: t('install.review.state.' + plugin.state, language),
+                    }));
+                    if (plugin.completed.length) add('completed-actions:' + plugin.plugin,
+                        tr('plugin_completed', { value: actionNames(plugin.completed) }));
+                }
+            }
             add('reload-required', tr('editor_locked'));
             if (run.state === 'complete') add('reopen', tr('reopen'));
             break;
@@ -239,15 +340,19 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
                 fact('restore-scope', tr('restore_file_count', { count: result.files.length }));
                 for (const file of result.files) add('restore:' + file, file);
             } else if (result) {
+                if (result.replace_build) fact('replace-build', replacementNotice(result));
                 fact('review-target', tr('review_versions', { current: result.current ?? unknown, target: result.target ?? unknown }));
                 fact('review-prefix', tr('prefix', { value: result.prefix }));
                 fact('review-scope', tr(result.action === 'recover-package' ? 'confirm_recover_scope' : 'confirm_package_scope'));
                 add('review-config', tr('config', { value: result.config_dir }));
                 if (result.action === 'recover-package' && result.backup_id) add('transaction', tr('transaction_record', { value: result.backup_id }));
+                reviewDetails(result);
             }
             add('notice', tr('execute_notice'));
             add('confirm-cancel', commandLine(t('ui.hints.cancel', language)), { kind: 'back' });
-            if (result && packageCanExecute(view)) add('execute-confirm', commandLine(tr('confirm_action.' + result.action)), { kind: 'effect', effect: 'execute' });
+            if (result && packageCanExecute(view)) add('execute-confirm',
+                commandLine(tr(result.replace_build ? 'confirm_replace_build' : 'confirm_action.' + result.action)),
+                { kind: 'effect', effect: 'execute' });
             break;
         }
         case 'cleanup': {

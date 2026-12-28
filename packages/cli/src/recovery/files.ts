@@ -1,16 +1,17 @@
 import * as fs from 'node:fs';
 import { join, dirname } from 'node:path';
-import { CONFIGURATION_LIMIT, PRIVATE_FILE_MODE, transactionFile } from '@fbincon/statusline-core/config/file-rules';
+import { CONFIGURATION_LIMIT, PRIVATE_FILE_MODE, legacyName, transactionFile } from '@fbincon/statusline-core/config/file-rules';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { inspectOwnedFile, restoreFileMode } from '@fbincon/statusline-platform/file-access';
 import type { Storage } from '../config/storage.js';
+import { assertLayoutWritable, layoutName } from '../config/layout.js';
 import type { Change } from '../integration/transaction.js';
 import { safeTarget } from '../integration/paths.js';
-import { assertClear, allowedArtifact, hash, base, persist, complete, checkpoint, relativePath, readRegular, active, RecoveryRequired, type FileJournal } from './journal.js';
+import { assertClear, allowedArtifact, hash, base, persist, complete, checkpoint, relativePath, readRegular, assertInactive, RecoveryRequired, type FileJournal } from './journal.js';
 function mode(path: string): number | null {
-    if (process.platform === 'win32' || !fs.existsSync(path))
-        return null;
-    return fs.statSync(path).mode & 0o777;
+    if (process.platform === 'win32') return null;
+    const stat = fs.lstatSync(path, { throwIfNoEntry: false });
+    return stat ? stat.mode & 0o777 : null;
 }
 function checkReview(change: Change, io: Storage): void {
     if (!change.reviewed) return;
@@ -22,8 +23,7 @@ function checkReview(change: Change, io: Storage): void {
         throw new ConfigError('install.preferences.changed', {}, 'configuration_conflict');
 }
 function verify(journal: FileJournal, io: Storage): (Buffer | null)[] {
-    if (active(journal))
-        throw new RecoveryRequired('Transaction owner is still running');
+    assertInactive(journal, 'Transaction');
     return journal.entries.map(entry => {
         const path = join(journal.configDir, entry.path);
         safeTarget(journal.configDir, path);
@@ -67,6 +67,7 @@ export function recoverFiles(journal: FileJournal, io: Storage, dryRun = false):
     checkpoint('rolling-back', journal);
     for (let i = journal.entries.length - 1; i >= 0; i--) {
         const entry = journal.entries[i]!, path = join(journal.configDir, entry.path), bytes = originals[i]!;
+        safeTarget(journal.configDir, path);
         const actual = hash(io.read(path));
         if (![entry.before, entry.after].includes(actual))
             throw new RecoveryRequired('Recovery target changed during restoration: ' + path);
@@ -99,22 +100,30 @@ export function commit(directory: string, action: string, changes: Change[], io:
     assertClear(directory);
     if (!changes.length)
         return null;
-    for (const change of changes) {
-        safeTarget(directory, change.path);
-        const name = relativePath(directory, change.path);
-        if (!allowedArtifact(name))
+    const targets = new Set<string>();
+    const planned = changes.map(change => {
+        const physical = relativePath(directory, change.path);
+        if (!allowedArtifact(physical))
             throw new Error('Unsupported transactional artifact: ' + change.path);
-        const maximum = transactionFile(name)?.maxBytes ?? CONFIGURATION_LIMIT;
+        const name = legacyName(physical);
+        if (physical !== layoutName(directory, name))
+            throw new RecoveryRequired('The active layout changed before transaction publication: ' + change.path);
+        if (targets.has(name))
+            throw new Error('Duplicate transactional artifact: ' + change.path);
+        targets.add(name);
+        assertLayoutWritable(directory, name);
+        const maximum = transactionFile(physical)?.maxBytes ?? CONFIGURATION_LIMIT;
         if ((change.desired?.length ?? 0) > maximum)
             throw new Error('Configuration exceeds its size limit: ' + change.path);
         if (change.reviewed) checkReview(change, io);
         else if (hash(io.read(change.path)) !== hash(change.raw))
             throw new RecoveryRequired('Configuration changed before transaction publication');
-    }
-    const backup = backupAbsent || changes.some(change => change.raw !== null) ? io.backup(directory, action, changes) : null;
+        return { ...change, name };
+    });
+    const backup = backupAbsent || planned.some(change => change.raw !== null) ? io.backup(directory, action, planned) : null;
     const journal: FileJournal = {
         ...base(directory, action, 'files'), kind: 'files', backup: backup === null ? null : relativePath(directory, backup),
-        phase: 'prepared', progress: 0, entries: changes.map(change => ({
+        phase: 'prepared', progress: 0, entries: planned.map(change => ({
             path: relativePath(directory, change.path),
             snapshot: change.raw === null ? null : relativePath(directory, join(backup!, change.name + '.before')),
             before: hash(change.raw), after: hash(change.desired),
@@ -126,9 +135,13 @@ export function commit(directory: string, action: string, changes: Change[], io:
     checkpoint('prepared', journal);
     let startedWriting = false;
     try {
-        for (let i = 0; i < changes.length; i++) {
-            const change = changes[i]!;
+        for (let i = 0; i < planned.length; i++) {
+            const change = planned[i]!;
             checkpoint('before-write:' + i, journal);
+            const path = relativePath(directory, change.path);
+            if (path !== layoutName(directory, change.name))
+                throw new RecoveryRequired('The active layout changed during transaction publication: ' + change.path);
+            assertLayoutWritable(directory, change.name);
             if (i === 0) {
                 journal.phase = 'applying';
                 persist(journal);
@@ -142,6 +155,7 @@ export function commit(directory: string, action: string, changes: Change[], io:
                 // preserve a concurrent edit, including an independent chmod.
                 startedWriting = i > 0;
                 safeTarget(directory, change.path);
+                assertLayoutWritable(directory, change.name);
                 checkReview(change, io);
                 startedWriting = true;
             } : undefined;

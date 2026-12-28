@@ -399,12 +399,9 @@ run commands.
 
 Source IDs distinguish uppercase and lowercase letters. `Build` and `build` retain separate observations even on storage that treats those names as equivalent. An older observation can be reused when its source ID, saved revision and context match. Reading an older result leaves its file intact. If its identity cannot be verified, use an authorized refresh to obtain a value.
 
-Portable exports retain source hints, but remove machine binding IDs. Imports
-always require a new explicit local binding, including when a same-named source
-already exists. Source definitions are stored in `claude-statusline-sources.json`
-under the selected Claude configuration directory; private observation/job files
-are under `statusline_runtime/sources`. Normal configuration recovery also covers
-the source registry. Do not place credentials in source definitions.
+Portable exports retain source hints and remove machine binding IDs. Imports require an explicit local binding, including when a source with the same name exists.
+
+In the current layout, the selected Claude directory contains `claude-statusline/config/sources.json` and private observation and job records under `claude-statusline/state/sources/`. Legacy installations read `claude-statusline-sources.json` and `statusline_runtime/sources/` until migration. Configuration recovery covers the source registry. Keep credentials outside source definitions. [Layout migration](USER_GUIDE.md#migrate-installation-layout)
 
 <a id="links"></a>
 

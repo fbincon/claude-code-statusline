@@ -6,7 +6,7 @@ Current timing provenance, exact replay deduplication and cache compatibility ar
 
 The bundled `statusline-runtime` Mod supports verified Claude Code 2.1.289+ hosts. Native task timing and advanced live metrics both require explicit opt-in. These preferences are independent of the editor and of the visible item selection.
 
-`claude-statusline-runtime.json` uses schema 2: `native_timing` and `live_metrics` both default to false. A schema-1 explicit false keeps both disabled; explicit true keeps both enabled. Reinstall retains saved choices. `install --native-timing` / `--no-native-timing` controls timing; `--live-metrics` enables complete observations and `--no-live-metrics` preserves the old all-off behavior. An explicit timing switch in the same command controls timing separately. Unsupported/unknown hosts suspend the Mod without changing preferences.
+The active installation layout selects the collector preference file. Both `native_timing` and `live_metrics` default to false. An explicit false in the old single-switch format keeps both disabled, while true enables both. Reinstall retains saved choices. `install --native-timing` and `--no-native-timing` control timing. `--live-metrics` enables full collection, and `--no-live-metrics` keeps the legacy all-off behavior. An explicit timing switch in the same command controls timing separately. Unsupported or unknown hosts suspend the requested integration while preserving preferences. [Collector preference formats](../reference/cli.md#live-collection-preference)
 
 ## Runtime transport
 
@@ -56,9 +56,9 @@ active time remains unavailable when its clock evidence is abnormal.
 
 ## Ownership and persistence
 
-Each session has a hashed filename under `statusline_runtime/live`, or `live` under
-`CLAUDE_STATUSLINE_RUNTIME_DIR`. A fixed per-session lock spans read/merge/atomic
-publication; files are private on POSIX. Stores retain up to 100 sessions, 32 epochs,
+Each session has a hashed filename below `claude-statusline/state/live-observations` in the current layout or `statusline_runtime/live` in the legacy layout. An explicit `CLAUDE_STATUSLINE_RUNTIME_DIR` uses `live` under that directory. The per-session lock covers read, merge and atomic publication. A migrated installation continues to coordinate with the original lock identity. Files are private on POSIX. [File responsibilities](contracts.md#file-responsibilities)
+
+Stores retain up to 100 sessions, 32 epochs,
 32 prompts, 256 agents, 256 turns, 1,024 tools, 1,000 tasks and 2,048 requests (the
 `MAX_TURNS`, `MAX_TOOLS`, `MAX_TASKS` and `MAX_REQUESTS` bounds). Each epoch retains a
 4096-sequence deduplication window

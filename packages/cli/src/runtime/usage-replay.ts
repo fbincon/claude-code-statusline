@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { object } from '@fbincon/statusline-core/runtime/values';
@@ -11,11 +10,13 @@ import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import type { RuntimeContext } from './context.js';
 import type { RuntimeIO } from './io.js';
-import { guardRuntimeArtifact } from './artifact.js';
+import { assertRuntimeWritable, guardRuntimeArtifact, guardRuntimeLock, LEGACY_USAGE_LEDGER, runtimeLockPath, runtimePath } from './artifact.js';
 
 export type Defer = (start: () => void) => void;
 const PENDING_BYTES = 64 * 1024;
 const QUEUE_BYTES = 16 * 1024, QUEUE_LIMIT = 24, QUEUE_WAIT_MS = 12_000;
+export const REPLAY_FILE = 'pending-render.json';
+export const REPLAY_QUEUE_FILE = 'pending-render-queue.json';
 
 export interface Replay {
     session: string;
@@ -29,7 +30,7 @@ const sameJob = (left: Replay, right: Replay) => left.session === right.session 
 const covers = (left: Replay, right: Replay) => sameJob(left, right) && (left.accounting || !right.accounting);
 
 export function replayPath(context: RuntimeContext) {
-    const path = join(context.cacheRoot, FILE_RULES.usage.path, 'pending-render.json');
+    const path = runtimePath(context, 'usage', REPLAY_FILE);
     guardRuntimeArtifact(context.cacheRoot, path, { sharedRoot: context.configDir });
     return path;
 }
@@ -40,9 +41,9 @@ function pendingReplay(context: RuntimeContext, expected?: string): PendingRepla
     try {
         const bytes = readPrivateState(replayPath(context), PENDING_BYTES);
         if (expected !== undefined && expected !== sha256(bytes)) return null;
-        const raw: unknown = JSON.parse(decodeUtf8(bytes));
-        return object(raw) && raw.version === 1 && (expected === undefined || raw.scope === context.configDir) &&
-            isPending(raw) && recent(raw.at, context.nowMs(), WORKER_START_MS) ? raw : null;
+        const request = decodeReplay(bytes);
+        return (expected === undefined || request.scope === context.configDir) &&
+            recent(request.at, context.nowMs(), WORKER_START_MS) ? request : null;
     } catch { return null; }
 }
 
@@ -57,8 +58,14 @@ function isPending(row: unknown): row is PendingReplay {
         (row.scope === undefined || typeof row.scope === 'string');
 }
 
+function decodeReplay(bytes: Buffer): PendingReplay {
+    const value: unknown = JSON.parse(decodeUtf8(bytes));
+    if (!object(value) || value.version !== 1 || !isPending(value)) throw new Error('Invalid transcript replay request');
+    return value;
+}
+
 function queuedPath(context: RuntimeContext): string {
-    return join(context.cacheRoot, FILE_RULES.usage.path, 'pending-render-queue.json');
+    return runtimePath(context, 'usage', REPLAY_QUEUE_FILE);
 }
 
 function isWaiter(row: unknown): row is Waiter {
@@ -67,28 +74,63 @@ function isWaiter(row: unknown): row is Waiter {
         typeof row.accounting === 'boolean';
 }
 
+function decodeQueue(bytes: Buffer): Waiter[] {
+    if (!bytes.length) return [];
+    const data: unknown = JSON.parse(decodeUtf8(bytes));
+    if (!object(data) || data.version !== 1 || !Array.isArray(data.requests) ||
+        data.requests.length > QUEUE_LIMIT || !data.requests.every(isWaiter))
+        throw new Error('Invalid transcript refresh queue');
+    return data.requests;
+}
+
+/** Check reservations while holding the usage and queue writer locks. An
+ * unexpired claim can still launch an earlier binary. Future timestamps
+ * and unreadable state give no proof that the request has retired. */
+export function assertReplayDrained(root: string, directory: string, sharedRoot: string, now = Date.now()): void {
+    const read = (name: string, maximum: number): Buffer | null => {
+        const path = join(directory, name);
+        guardRuntimeArtifact(root, path, { sharedRoot });
+        try { return readPrivateState(path, maximum); }
+        catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+            throw error;
+        }
+    };
+    const pending = read(REPLAY_FILE, PENDING_BYTES);
+    if (pending) {
+        let at: number;
+        try { at = decodeReplay(pending).at; }
+        catch { throw new Error('Cannot verify the pending transcript replay: ' + directory); }
+        if (now - at < WORKER_START_MS)
+            throw new Error('Wait for the pending transcript replay before moving runtime files: ' + directory);
+    }
+    const queue = read(REPLAY_QUEUE_FILE, QUEUE_BYTES);
+    if (!queue) return;
+    let requests: Waiter[];
+    try { requests = decodeQueue(queue); }
+    catch { throw new Error('Cannot verify the transcript replay queue: ' + directory); }
+    if (requests.some(row => now - row.at < QUEUE_WAIT_MS))
+        throw new Error('Wait for queued transcript replays before moving runtime files: ' + directory);
+}
+
 function readQueue(context: RuntimeContext, path: string): QueueRead {
     try {
         guardRuntimeArtifact(context.cacheRoot, path, { sharedRoot: context.configDir });
         const bytes = readPrivateState(path, QUEUE_BYTES);
-        if (bytes.length) {
-            const data: unknown = JSON.parse(decodeUtf8(bytes));
-            if (object(data) && data.version === 1 &&
-                Array.isArray(data.requests) && data.requests.length <= QUEUE_LIMIT && data.requests.every(isWaiter)) {
-                const now = context.nowMs(), requests = data.requests.filter(row => recent(row.at, now, QUEUE_WAIT_MS));
-                return { requests, expired: requests.length !== data.requests.length };
-            }
-        }
+        const recorded = decodeQueue(bytes);
+        const now = context.nowMs(), requests = recorded.filter(row => recent(row.at, now, QUEUE_WAIT_MS));
+        return { requests, expired: requests.length !== recorded.length };
     } catch { /* A missing, invalid or expired queue may be replaced on admission. */ }
     return { requests: [], expired: false };
 }
 
 function updateQueue<T>(context: RuntimeContext, update: (queue: Waiter[], save: () => void, expired: boolean) => T): T | null {
     try {
-        const path = queuedPath(context), lock = path + '.lock';
+        const path = queuedPath(context), lock = runtimeLockPath(context, 'usage', REPLAY_QUEUE_FILE + '.lock');
         guardRuntimeArtifact(context.cacheRoot, path, { sharedRoot: context.configDir });
-        guardRuntimeArtifact(context.cacheRoot, lock, { sharedRoot: context.configDir });
+        guardRuntimeLock(context, 'usage', lock);
         return withLock(lock, () => {
+            assertRuntimeWritable(context, 'usage', LEGACY_USAGE_LEDGER);
             const { requests: queue, expired } = readQueue(context, path);
             return update(queue, () => {
                 const body = queue.length ? Buffer.from(JSON.stringify({ version: 1, requests: queue })) : Buffer.alloc(0);

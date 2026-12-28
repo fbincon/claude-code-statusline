@@ -1,18 +1,19 @@
 import * as fs from 'node:fs';
-import { basename, dirname, join } from 'node:path';
-import { atomicWrite, createPrivateFile, durableUnlink, withLock, privateDirectory, syncDirectory } from '@fbincon/statusline-platform/files';
+import { basename, dirname, join, sep } from 'node:path';
+import { atomicWrite, createPrivateFile, durableUnlink, FileChangedError, readWithExistingLock, withLock, privateDirectory, syncDirectory } from '@fbincon/statusline-platform/files';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { errorDescription } from '@fbincon/statusline-platform/errors';
 import { readBoundedRegularFile } from '@fbincon/statusline-platform/regular-file';
 import { readOwnedFile } from '@fbincon/statusline-platform/file-access';
-import { CONFIGURATION_LIMIT, FILE_RULES, PRIVATE_DIRECTORY_MODE, transactionFile } from '@fbincon/statusline-core/config/file-rules';
+import { CONFIGURATION_LIMIT, FILE_RULES, PRIVATE_DIRECTORY_MODE, PRODUCT_ROOT, transactionFile } from '@fbincon/statusline-core/config/file-rules';
 import { safeTarget } from '../integration/paths.js';
 export { decodeUtf8 };
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { ConfigError, fail, object } from '@fbincon/statusline-core/config/validation';
-import { CONFIG_FILENAME, defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
+import { defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import type { DisplayDraft } from '@fbincon/statusline-core/contracts/ui';
+import { assertLayoutWritable, rolePath, withLayout } from './layout.js';
 export interface Artifact {
     name: string;
     path: string;
@@ -28,7 +29,20 @@ export interface Storage {
 export function jsonBytes(value: unknown): Buffer { return Buffer.from(pythonJson(value, { ensureAscii: false, indent: 2 }) + '\n'); }
 export const errorDetail = errorDescription;
 export { privateDirectory } from '@fbincon/statusline-platform/files';
-export const configurationLockPath = (directory: string): string => join(directory, FILE_RULES['config-lock'].path);
+export const configurationLockPath = (directory: string): string => rolePath(directory, 'config-lock');
+
+/** Avoid creating storage on a read. Retry if a fresh installation chose a
+ * different lock while the optimistic read was running. */
+export function readWithConfigurationLock<T>(directory: string, action: (locked: boolean) => T): T {
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const path = configurationLockPath(directory);
+        safeTarget(directory, path);
+        const result = readWithExistingLock(path, action);
+        if (configurationLockPath(directory) === path) return result;
+    }
+    throw new FileChangedError();
+}
+
 export function timestamp(now: Date): string {
     const pad = (n: number, size = 2) => String(n).padStart(size, '0');
     const zone = -now.getTimezoneOffset();
@@ -37,8 +51,10 @@ export function timestamp(now: Date): string {
 export function createStorage(now: () => Date = () => new Date()): Storage {
     return {
         read(path) {
-            const name = basename(path);
-            const rule = transactionFile(name) ?? transactionFile(basename(dirname(path)) + '/' + name);
+            const parts = path.split(sep), root = parts.lastIndexOf(PRODUCT_ROOT), name = parts.at(-1)!;
+            const current = root >= 0 ? transactionFile(parts.slice(root).join('/')) : undefined;
+            const rule = current ?? transactionFile(name) ?? transactionFile(parts.slice(-2).join('/'));
+            if (current) safeTarget(dirname(parts.slice(0, root + 1).join(sep)), path);
             return rule?.owner === 'product'
                 ? readOwnedFile(path, rule.maxBytes)
                 : readBoundedRegularFile(path, rule?.maxBytes ?? CONFIGURATION_LIMIT);
@@ -46,14 +62,19 @@ export function createStorage(now: () => Date = () => new Date()): Storage {
         write(path, raw, beforeReplace) { atomicWrite(path, raw, undefined, true, beforeReplace); },
         remove: durableUnlink,
         lock(directory, action) {
+            const layout = assertLayoutWritable(directory);
             const path = configurationLockPath(directory);
             safeTarget(directory, path);
             privateDirectory(dirname(path));
-            return withLock(path, action);
+            return withLock(path, () => {
+                if (assertLayoutWritable(directory) !== layout || configurationLockPath(directory) !== path)
+                    throw new ConfigError('errors.service.status_line_configuration_changed_while_the_editor', {}, 'configuration_conflict');
+                return withLayout(directory, layout, action);
+            });
         },
         backup(directory, action, artifacts) {
             try {
-                const root = join(directory, FILE_RULES.backups.path);
+                const root = rolePath(directory, 'backups');
                 safeTarget(directory, root);
                 privateDirectory(root);
                 const stamp = timestamp(now()).slice(0, 19).replaceAll('-', '').replaceAll(':', '').replace('T', '-');
@@ -102,7 +123,7 @@ export function readDisplay(directory: string, io: Storage, tolerateInvalid = fa
     DisplayDraft,
     Buffer | null
 ] {
-    const path = join(directory, CONFIG_FILENAME);
+    const path = rolePath(directory, 'display');
     let raw: Buffer | null;
     try {
         raw = io.read(path);
@@ -153,4 +174,4 @@ export function readSettings(directory: string, io: Storage): [
         fail('errors.storage.must_contain_a_json_object', { settings_path });
     return [data, raw];
 }
-export function artifact(path: string, raw: Buffer | null): Artifact { return { name: basename(path), path, raw }; }
+export function artifact(path: string, raw: Buffer | null, name = basename(path)): Artifact { return { name, path, raw }; }

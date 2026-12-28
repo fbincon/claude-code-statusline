@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
-import { join } from 'node:path';
 
 export const editorJourneys = ['save', 'restore', 'cancel'] as const;
 type Journey = typeof editorJourneys[number];
@@ -11,7 +10,7 @@ interface Step {
 }
 
 /** Drive identical key sequences and check on-disk state on POSIX PTYs and Windows consoles. */
-export function installedEditorJourney(config: string, choice: Journey, draftSample: string) {
+export function installedEditorJourney(choice: Journey, draftSample: string, pathFor: (name: string) => string) {
     const openShortcuts = '\t\t\t\x1b[F\r'; // Settings, last row, open Keyboard shortcuts.
     const journeys: Record<Journey, Step[]> = {
         save: [
@@ -37,9 +36,9 @@ export function installedEditorJourney(config: string, choice: Journey, draftSam
             { visible: 'Discard changes and close', keys: '\x1b[B\r' },
         ],
     };
-    const steps = journeys[choice], preference = join(config, 'statusline-shortcuts.json');
+    const steps = journeys[choice], preference = pathFor('statusline-shortcuts.json');
     const protectedFiles = ['claude-statusline.json', 'settings.json'].map(name => {
-        const path = join(config, name);
+        const path = pathFor(name);
         return { path, bytes: fs.readFileSync(path), mode: fs.statSync(path).mode };
     });
     let index = 0, offset = 0;

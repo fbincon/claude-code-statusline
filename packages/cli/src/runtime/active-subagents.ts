@@ -1,4 +1,4 @@
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname } from 'node:path';
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { applySubagentActivity, deliveredSubagents, emptySubagentState, observedSubagentActivity,
     readSubagentState, subagentActivity, type SubagentActivity, type TerminalAgentNotification } from '@fbincon/statusline-core/runtime/active-subagents';
@@ -12,13 +12,13 @@ import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import type { RuntimeContext } from './context.js';
 import { runtimeIO } from './io.js';
-import { guardRuntimeArtifact } from './artifact.js';
+import { assertRuntimeWritable, guardRuntimeArtifact, guardRuntimeLock, runtimeLockPath, runtimePath } from './artifact.js';
 import { TaskStore } from './tasks/store.js';
 
 const MAX_SESSIONS = 100;
 
 export function activeSubagentsPath(context: RuntimeContext, sessionId: string): string {
-    return join(context.runtimeRoot, FILE_RULES['active-subagents'].path, sha256(context.configDir), sha256(sessionId) + '.json');
+    return runtimePath(context, 'active-subagents', sha256(context.configDir), sha256(sessionId) + '.json');
 }
 export function activeSubagentsFromState(raw: unknown, sessionId: unknown, observedThroughMs: number): boolean | null {
     const id = lifecycleId(sessionId);
@@ -64,6 +64,7 @@ function prune(context: RuntimeContext, directory: string, own: string): void {
             .sort((a, b) => a.time > b.time ? -1 : a.time < b.time ? 1 : 0);
         for (const row of ranked.slice(MAX_SESSIONS - 1)) {
             guardRuntimeArtifact(root, row.path, { sharedRoot });
+            assertRuntimeWritable(context, 'active-subagents', basename(directory), row.name);
             io.remove(row.path);
         }
     } catch { /* Keep inaccessible state and preserve the new snapshot. */ }
@@ -71,11 +72,14 @@ function prune(context: RuntimeContext, directory: string, own: string): void {
 
 function publish(context: RuntimeContext, event: SubagentActivity, clock: Sample): void {
     const target = activeSubagentsPath(context, event.session), directory = dirname(target);
-    const root = context.runtimeRoot, sharedRoot = context.configDir, lock = join(directory, 'publish.lock');
+    const namespace = basename(directory), name = basename(target);
+    const root = context.runtimeRoot, sharedRoot = context.configDir;
+    const lock = runtimeLockPath(context, 'active-subagents', namespace, 'publish.lock');
     guardRuntimeArtifact(root, target, { sharedRoot });
-    guardRuntimeArtifact(root, lock, { sharedRoot });
+    guardRuntimeLock(context, 'active-subagents', lock);
     privateDirectory(directory);
     withLock(lock, () => {
+        assertRuntimeWritable(context, 'active-subagents', namespace, name);
         const previous = snapshot(context, target, event.session);
         const boot = clock.boot_id;
         const state = previous && (!previous.boot_id || !boot || previous.boot_id === boot)
@@ -89,7 +93,7 @@ function publish(context: RuntimeContext, event: SubagentActivity, clock: Sample
         if (bytes.length > FILE_RULES['active-subagents'].maxBytes) return;
         guardRuntimeArtifact(root, target, { sharedRoot });
         atomicWrite(target, bytes);
-        if (!previous) prune(context, directory, basename(target));
+        if (!previous) prune(context, directory, name);
     });
 }
 export function observeSubagents(context: RuntimeContext, input: unknown): void {

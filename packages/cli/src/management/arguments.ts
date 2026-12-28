@@ -15,6 +15,7 @@ export interface ManagementOptions {
     yes: boolean;
     package: boolean;
     restoreConfig?: string;
+    replaceBuild?: boolean;
 }
 export function managementRequest(argv: readonly string[]): boolean {
     const args = [...argv];
@@ -43,8 +44,8 @@ export function managementOptions(argv: readonly string[]): ManagementOptions {
         if (seen.has(name))
             throw new ArgumentError('duplicate ' + name);
         seen.add(name);
-        if (['--check', '--json', '--dry-run', '--yes', '--package'].includes(name) && arg === name) {
-            const key = name === '--dry-run' ? 'dryRun' : name.slice(2);
+        if (['--check', '--json', '--dry-run', '--yes', '--package', '--replace-build'].includes(name) && arg === name) {
+            const key = name === '--dry-run' ? 'dryRun' : name === '--replace-build' ? 'replaceBuild' : name.slice(2);
             (result as any)[key] = true;
             continue;
         }
@@ -52,7 +53,7 @@ export function managementOptions(argv: readonly string[]): ManagementOptions {
             throw new ArgumentError('unrecognized arguments: ' + arg);
         const directory = configDirectoryArgument(args, i);
         const value = directory?.value ?? (arg.includes('=') ? arg.slice(name.length + 1) : args[++i]);
-        if (!value || !directory && optionToken(value) || /[\0\r\n]/u.test(value))
+        if (!value?.trim() || !directory && optionToken(value) || /[\0\r\n]/u.test(value))
             throw new ArgumentError(name + ' requires a value');
         if (directory)
             i += directory.count - 1;
@@ -71,5 +72,7 @@ export function managementOptions(argv: readonly string[]): ManagementOptions {
         throw new ArgumentError('incompatible package options');
     if (result.json && !result.check && !result.dryRun)
         throw new ArgumentError('--json requires --check or --dry-run');
+    if (result.replaceBuild && (command === 'recover' || !result.prefix))
+        throw new ArgumentError('--replace-build requires --prefix with update or rollback');
     return result;
 }

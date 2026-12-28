@@ -1,7 +1,7 @@
 import { ArgumentError, configDirectoryArgument, optionToken } from '../config/arguments.js';
 import { INSTALLATION_PREFERENCE_KINDS } from '@fbincon/statusline-core/config/backend-preferences';
 import { t } from '@fbincon/statusline-core/i18n/messages';
-import type { InstallOptions } from './model.js';
+import { HOST_PLUGINS, type HostPlugin, type InstallOptions } from './model.js';
 export const FLAGS = {
     'experimental-slash-tui': 'external', 'native-editor': 'native', 'live-metrics': 'liveMetrics', 'native-timing': 'nativeTiming',
 } as const;
@@ -22,6 +22,7 @@ function repairUsage(): never {
 }
 export function parseAdministration(command: string, args: readonly string[]): AdministrationOptions {
     const result: AdministrationOptions = {}, seen = new Set<string>();
+    const enablePlugins: HostPlugin[] = [];
     let kind: PreferenceRole | undefined, expectedRevision: string | undefined, confirm = false;
     function once(name: string): void {
         if (seen.has(name)) throw new ArgumentError('duplicate ' + name, 'cli.not_allowed', { argument: name });
@@ -67,6 +68,24 @@ export function parseAdministration(command: string, args: readonly string[]): A
             result.force = true;
             continue;
         }
+        const flag = arg.split('=', 1)[0]!;
+        if ((command === 'install' || command === 'uninstall') && flag === '--expected-revision') {
+            once(flag);
+            const value = arg === flag ? args[++i] : arg.slice(flag.length + 1);
+            if (!value || !/^[a-f0-9]{64}$/u.test(value))
+                throw new ArgumentError(t('install.review.revision_argument'), 'install.review.revision_argument', {});
+            result.expectedRevision = value;
+            continue;
+        }
+        if (command === 'install' && flag === '--enable-host-plugin') {
+            const value = arg === flag ? args[++i] : arg.slice(flag.length + 1);
+            const plugin = Object.keys(HOST_PLUGINS).find(name => name === value) as HostPlugin | undefined;
+            if (!plugin)
+                throw new ArgumentError(t('install.review.enable_plugin_argument'), 'install.review.enable_plugin_argument', {});
+            once(flag + '=' + plugin);
+            enablePlugins.push(plugin);
+            continue;
+        }
         const renderer = '--subagent-renderer';
         if (command === 'install' && (arg === renderer || arg.startsWith(renderer + '='))) {
             if (seen.has(renderer))
@@ -95,5 +114,6 @@ export function parseAdministration(command: string, args: readonly string[]): A
         if (!kind || confirm !== Boolean(expectedRevision) || confirm === Boolean(result.dryRun)) repairUsage();
         result.repair = { kind, expectedRevision };
     }
+    if (enablePlugins.length) result.enablePlugins = enablePlugins;
     return result;
 }

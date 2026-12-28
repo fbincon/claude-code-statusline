@@ -190,7 +190,7 @@ test('an integrated replacement reviews private preference permissions before st
     assert.equal(await manage(f.args('update', ['--check', '--json']), f.options), 0, f.state().output);
     assert.deepEqual(JSON.parse(f.state().output).reasons, []);
     f.clear();
-    assert.equal(await manage(f.args('update', ['--version', f.current.version]), f.options), 0, f.state().output);
+    assert.equal(await manage(f.args('update', ['--version', f.current.version]), f.options), 2, f.state().output);
     f.clear();
     assert.equal(await manage(f.args('update', ['--dry-run', '--json']), f.options), 2, f.state().output);
     const review = JSON.parse(f.state().output);

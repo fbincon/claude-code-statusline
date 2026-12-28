@@ -1,6 +1,6 @@
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { accessSync, constants } from 'node:fs';
-import { DEFAULT_RUNTIME_DIRECTORY, FILE_ROLES, fileRule } from '@fbincon/statusline-core/config/file-rules';
+import { DEFAULT_RUNTIME_DIRECTORY, FILE_ROLES, PRODUCT_ROOT, fileRule, roleRelative, type Layout } from '@fbincon/statusline-core/config/file-rules';
 import { resolvedPath } from './commands.js';
 import { guardArtifactPath, inspectOwnedDirectory, probeDirectory } from './file-access.js';
 import { packageLaunchers } from './npm.js';
@@ -11,6 +11,10 @@ export interface StorageRoots {
     cache: string;
     prefix?: string;
     package?: string;
+    layout?: Layout;
+    runtimeOverride?: true;
+    legacyLocks?: boolean;
+    retainedRuntime?: readonly string[];
 }
 
 /** Map only product storage. In particular, the Claude sessions override and
@@ -18,7 +22,11 @@ export interface StorageRoots {
 export function storageLocations(roots: StorageRoots) {
     return FILE_ROLES.flatMap(role => {
         const rule = fileRule(role), root = roots[rule.root];
-        return root === undefined ? [] : [{ role, rule, path: resolve(root, rule.path) }];
+        if (root === undefined) return [];
+        const transitionLock = roots.legacyLocks && (role === 'config-lock' || role === 'admin-lock');
+        const mapped = roots.layout === 'current' && (rule.root === 'config' ? !transitionLock :
+            (rule.root === 'runtime' || rule.root === 'cache') && !roots.runtimeOverride && root === roots.config);
+        return [{ role, rule, path: resolve(root, mapped ? roleRelative(role, 'current') : rule.path) }];
     });
 }
 
@@ -28,7 +36,13 @@ export function storageDirectories(roots: StorageRoots) {
     const directories = new Map<string, { root: string; probe: boolean }>();
     if (roots.runtime !== roots.config) directories.set(roots.runtime, { root: roots.runtime, probe: true });
     if (roots.cache !== roots.config) directories.set(roots.cache, { root: roots.cache, probe: true });
-    directories.set(join(roots.config, DEFAULT_RUNTIME_DIRECTORY), { root: roots.config, probe: true });
+    const product = roots.layout === 'current' ? PRODUCT_ROOT : DEFAULT_RUNTIME_DIRECTORY;
+    directories.set(join(roots.config, product), { root: roots.config, probe: true });
+    if (roots.layout === 'current') {
+        directories.set(dirname(join(roots.config, roleRelative('display', 'current'))), { root: roots.config, probe: true });
+        if (roots.legacyLocks)
+            directories.set(join(roots.config, DEFAULT_RUNTIME_DIRECTORY), { root: roots.config, probe: true });
+    }
     for (const { rule, path } of storageLocations(roots)) {
         if (!rule.tree || rule.format === 'bundle') continue;
         const root = roots[rule.root];
@@ -81,9 +95,20 @@ export function exportProtection(roots: StorageRoots, retained?: { prefix: strin
         directory(root);
         for (const path of packageLaunchers(root)) locations.set(path, false);
     }
-    for (const { path, rule } of storageLocations(roots)) {
+    const legacyDefaults: StorageRoots = { config: roots.config, runtime: join(roots.config, DEFAULT_RUNTIME_DIRECTORY), cache: roots.config };
+    const currentDefaults: StorageRoots = { config: roots.config, runtime: roots.config, cache: roots.config, layout: 'current' };
+    for (const { path, rule } of [...storageLocations(roots), ...storageLocations(legacyDefaults), ...storageLocations(currentDefaults)])
         locations.set(path, rule.tree);
-        if (rule.root === 'cache') locations.set(resolve(roots.config, rule.path), rule.tree);
+    // Reserve future locations and keep both layouts protected after migration.
+    // Add known descendants first so diagnostics can name the exact reserved path.
+    directory(join(roots.config, PRODUCT_ROOT));
+    if (!within(roots.cache, roots.config) && !within(resolvedPath(roots.cache), resolvedPath(roots.config)))
+        directory(roots.cache);
+    for (const root of roots.retainedRuntime ?? []) {
+        if (!within(root, roots.config) && !within(resolvedPath(root), resolvedPath(roots.config))) directory(root);
+        for (const { path, rule } of storageLocations({ config: roots.config, runtime: root, cache: root })) {
+            if (rule.root === 'runtime' || rule.root === 'cache') locations.set(path, rule.tree);
+        }
     }
     if (retained?.prefix && retained.prefix !== roots.prefix) {
         for (const role of FILE_ROLES) {
@@ -96,12 +121,12 @@ export function exportProtection(roots: StorageRoots, retained?: { prefix: strin
     return Array.from(locations, ([path, tree]) => ({ path, tree }));
 }
 
-export function watchedFiles(configDir: string, group: 'settings' | 'sources'): Map<string, string[]> {
+export function watchedFiles(configDir: string, group: 'settings' | 'sources', layout: Layout = 'legacy'): Map<string, string[]> {
     const directories = new Map<string, string[]>();
     for (const role of FILE_ROLES) {
         const rule = fileRule(role);
-        if (rule.watch !== group) continue;
-        const path = resolve(configDir, rule.path), directory = dirname(path);
+        if (role !== 'layout' && rule.watch !== group) continue;
+        const path = resolve(configDir, roleRelative(role, layout)), directory = dirname(path);
         const entries = directories.get(directory) ?? [];
         entries.push(relative(directory, path));
         directories.set(directory, entries);

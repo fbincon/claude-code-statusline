@@ -8,7 +8,7 @@ import { revision } from '@fbincon/statusline-platform/hash';
 import { decodeRecord } from '@fbincon/statusline-core/json';
 import { readOwnedFile } from '@fbincon/statusline-platform/file-access';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
-import { readSourceRegistry as sourceRegistry } from './storage.js';
+import { assertSourceStateWritable, readSourceRegistry as sourceRegistry, sourceRoot } from './storage.js';
 import { privateDirectory, atomicWrite } from '@fbincon/statusline-platform/files';
 import { safeTarget } from '../integration/paths.js';
 import { authRevision } from './context.js';
@@ -58,7 +58,7 @@ export function reconcileAutomaticOutcome(schedule: Schedule, job: SourceJob, in
     }
     return false;
 }
-const path = (directory: string) => join(directory, FILE_RULES['source-state'].path, 'automatic.json');
+const path = (directory: string) => join(sourceRoot(directory), 'automatic.json');
 const hash = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
 function contextShape(value: unknown): value is SourceContext {
     return object(value) && ['project', 'session', 'agent', 'branch', 'head'].every(key => value[key] === null || typeof value[key] === 'string');
@@ -72,7 +72,11 @@ function contextList(value: unknown, valid: (item: unknown) => boolean): boolean
     return value === undefined || Array.isArray(value) && value.length <= 257 && value.every(valid);
 }
 export function readAutomatic(directory: string): AutomaticState {
-    const target = path(directory);
+    return readAutomaticAt(directory, path(directory));
+}
+
+/** Migration checks both layouts without changing the selected layout. */
+export function readAutomaticAt(directory: string, target: string): AutomaticState {
     safeTarget(directory, target);
     const bytes = readOwnedFile(target, FILE_RULES['source-state'].maxBytes);
     if (bytes === null) return { version: 1, leases: [], schedules: [] };
@@ -85,7 +89,8 @@ export function readAutomatic(directory: string): AutomaticState {
 }
 export function writeAutomatic(directory: string, state: AutomaticState): void {
     const target = path(directory);
-    safeTarget(directory, target); privateDirectory(join(directory, FILE_RULES['source-state'].path)); safeTarget(directory, target);
+    assertSourceStateWritable(directory, target);
+    safeTarget(directory, target); privateDirectory(sourceRoot(directory)); safeTarget(directory, target);
     const bytes = Buffer.from(JSON.stringify(state) + '\n');
     if (bytes.length > MAX_SOURCE_BYTES) throw new Error('Automatic refresh state exceeds its size limit');
     atomicWrite(target, bytes);

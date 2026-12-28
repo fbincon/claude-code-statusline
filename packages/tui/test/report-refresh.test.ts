@@ -4,6 +4,7 @@ import { PassThrough } from 'node:stream';
 import { setImmediate } from 'node:timers/promises';
 import type { ReadStream, WriteStream } from 'node:tty';
 import type { PackageControl, PackageExecution, PackageReviewJob, TaskDetails } from '@fbincon/statusline-core/contracts/ui';
+import { BackendError } from '@fbincon/statusline-core/editor/backend';
 import { packageKey, packageManager } from '@fbincon/statusline-core/editor/package-manager';
 import { packageNotice, packageView } from '@fbincon/statusline-core/editor/package-view';
 import { receiveTask, taskViewer } from '@fbincon/statusline-core/editor/task-viewer';
@@ -389,6 +390,35 @@ test('pausing package progress discards a pending status read and keeps the same
         assert.equal(view.execution.stage, 'verify');
         assert.equal(statuses.length, 0);
     } finally { refresh.close(); }
+});
+
+test('a retained controller negotiates the original request once and still verifies its identity', async () => {
+    const view = packageManager(), initial = execution(), job = review(view.owner);
+    view.mode = 'execution';
+    view.execution = initial;
+    view.job = { ...job, request: { ...job.request, installation_details: true } };
+    const detailed = { id: initial.id, installation_details: true }, original = { id: initial.id };
+    const calls: unknown[] = [];
+    let next = { ...initial, stage: 'integrating' };
+    const backend = reader((operation, payload, _signal, control) => {
+        assert.equal(operation, 'package_execute_status');
+        assert.equal(control, initial.control);
+        calls.push(payload);
+        if (calls.length === 1) {
+            assert.deepEqual(payload, detailed);
+            throw new BackendError('invalid_request', 'The retained controller accepts the original request');
+        }
+        assert.deepEqual(payload, original);
+        return next;
+    });
+    assert.equal(await update(packageRefresh(view, backend)), true);
+    assert.deepEqual(calls, [detailed, original]);
+    assert.equal(view.execution, next);
+    next = { ...next, control: { ...initial.control, args: ['/different/entry'] } };
+    assert.equal(await update(packageRefresh(view, backend), 'manual'), true);
+    assert.equal(packageRefreshError(view)?.key, 'package.reason_identity');
+    assert.equal(view.execution?.control, initial.control);
+    assert.deepEqual(calls, [detailed, original, original]);
 });
 
 test('the externally observed review retains its cancellation notice until the final state arrives', async () => {

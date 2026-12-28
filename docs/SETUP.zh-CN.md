@@ -25,11 +25,15 @@ claude-statusline setup
 
 在交互终端运行 `npx @fbincon/claude-code-statusline`，或无子命令运行已安装的 `claude-statusline`。入口检查公开包身份、Node/npm、实际 registry 和全局 prefix，展示精确版本及位置，输入 `yes` 后才安装。最初 npx 下载有 npm 自己的确认步骤。
 
-同版本持久安装会复用，包括只读的系统安装。遇到其他版本、PATH／集成 prefix 冲突或未完成的包操作时停止。使用 `--prefix PATH` 明确位置，目标必须位于 npm 缓存之外。不会提权或登录账户；源码检出和工程候选包继续使用明确命令。
+所选前缀还没有产品包时，审核会在临时目录验证 registry 提供的精确版本压缩包，并将其清单与当前运行包比对。用户确认后安装已验证的压缩包。构建不匹配时会在修改所选前缀前停止。
 
-验证后，由全局 Node/JS 入口运行既有 setup。流程退出后删除临时 npx 缓存，不会移除持久入口及 Claude 绑定。包安装、显示保存和 Claude 集成仍是独立阶段；取消 setup 会保留已完成的包安装。npm 失败或结果不确定会保留操作记录，不能盲目重试。
+核验通过后，可以复用持久安装，包括只读的系统安装。审核会比对当前入口、PATH、npm 默认前缀及保存的 Claude 绑定。如果已装包和当前入口版本相同但构建身份不同，请用 `--prefix PATH` 明确选择持久安装并确认复用。遇到其他版本或未完成的包操作时停止。请使用 npm 缓存之外的前缀。参见[安装身份与包审核](PACKAGE_MANAGEMENT.zh-CN.md#检查与审核)。
 
-无参数非 TTY 入口直接退出 2，不改变安装或配置。明确使用 `--dry-run` 可检查 npm 位置并打印审核内容，不改变目标。`--config-dir PATH` 为后续 setup 选择相同的隔离配置目录。
+核验之后，由持久 Node/JS 入口运行 setup。包安装、显示保存和 Claude 接入分别提交。取消 setup 时，已完成的包安装及其恢复记录会保留。npm 执行失败或结果不明时，请先检查保存的操作记录再重试。参见[包事务恢复](PACKAGE_MANAGEMENT.zh-CN.md#包事务恢复)。
+
+直接运行 `install` 或 `setup` 时，请使用审核报告列出的持久入口。通过临时 npx 调用这两条命令时，持久安装的版本和文件清单核验一致后可接手执行。需要安装软件包或选择另一份构建时，请使用首次入口流程。
+
+无参数的非 TTY 入口以退出码 2 结束。首次入口显式使用 `--dry-run` 时执行审核，可能会使用 npm 缓存或临时暂存目录。所选前缀和 Claude 目录只做检查。后续 setup 请使用同样的 `--config-dir PATH`。
 
 ## 检查与编辑目标
 
@@ -51,6 +55,8 @@ claude-statusline.cmd setup --config-dir 'C:\Users\Example\Claude Config'
 
 编辑目标固定为**用户默认**。向导显示已有方案和绑定的数量，以及当前项目绑定的名称；不替换绑定。之后可用 `configure --profile NAME`、`configure --project PATH` 或编辑器中的方案管理修改这些目标。
 
+全新安装时，向导将产品配置保存到所选目录下的 `claude-statusline/`。既有安装继续使用当前布局。向导提示迁移时，请使用提示中的独立命令预演。参见[布局迁移](USER_GUIDE.zh-CN.md#migrate-installation-layout)。
+
 向导接入需要检测到至少 2.1.205 的 Claude。这是基础接入门槛，不表示该宿主支持所有可选字段或编辑器；既有能力检查仍会暂停不支持的功能。缺少／未知／过旧的 Claude 或第三方接入冲突时，仍可能允许**仅保存显示**。显示、设置或方案文件损坏，以及存在待恢复事务时，会阻止保存。请检查报告的文件，或先运行 `claude-statusline recover --dry-run` 再明确执行恢复；向导不重置损坏文件、不强制接管资源。
 
 只读权限检查不能保证之后的磁盘写入一定成功。提交前还会再次检查修订与资源归属。
@@ -68,7 +74,7 @@ claude-statusline.cmd setup --config-dir 'C:\Users\Example\Claude Config'
 claude-statusline install --force --dry-run --config-dir '/path with spaces/claude'
 ```
 
-核对列出的更改后，如果决定替换，可从同一条安装命令中移除 `--dry-run` 再执行。
+核对涉及的文件、设置字段和插件操作。应用本次审核时，用报告中的修订值，将同一条命令里的 `--dry-run` 替换为 `--expected-revision REV`。如果内容已变，请重新预演。
 
 显示保存与接入是两个独立的持久化提交，各自保留备份。安装前也可以仅保存显示，该操作不应用 Claude 宿主偏好。接入复用现有安装器与插件恢复日志。选择方案不会启用原生计时或实时指标；已保存的关闭选项继续有效。
 

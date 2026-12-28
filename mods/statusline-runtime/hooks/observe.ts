@@ -12,7 +12,29 @@ import { binding, nonBlankPath } from '../lib/launch.ts';
 type FlushEvent = { epoch: string; run: () => void };
 type State = { endedSession: string | null; sourceSequence: number; sourceBusy: boolean; sourceEnded: boolean; queue: Queue; ready: boolean;
   binding: Promise<void> | null; flushing: { epoch: string; done: Promise<void> } | null; nextFlush: FlushEvent | null; retryAt: number;
-  executable: string; args: readonly string[]; directory: string; hostVersion: string; turns: Record<string, string>; agentTypes: string[]; sourceAgents: Record<string,string> };
+  executable: string; args: readonly string[]; directory: string; hostVersion: string; turns: Record<string, string>; agentTypes: string[]; sourceAgents: Record<string,string>;
+  evidence: { loaded: boolean; used: boolean; loadAttempts: number; useAttempts: number } };
+
+const emptyEvidence = () => ({ loaded: false, used: false, loadAttempts: 0, useAttempts: 0 });
+
+function reportEvidence(options: PluginOptions, state: State, actualUse: boolean) {
+  const id = options.installationEvidenceId, status = state.evidence;
+  if (typeof id !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u.test(id) ||
+      !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/u.test(state.hostVersion) || status.used || !actualUse && status.loaded) return;
+  const attempts = actualUse ? 'useAttempts' : 'loadAttempts';
+  if (status[attempts] >= 3) return;
+  status[attempts]++;
+  return { id, host_version: state.hostVersion };
+}
+
+function acknowledgeEvidence(output: string, expected: string, state: State): void {
+  try {
+    const parsed = JSON.parse(output);
+    if (parsed?.protocol_version !== PROTOCOL_VERSION || expected && parsed.result?.backend_version !== expected) return;
+    if (parsed.result?.plugin_evidence?.loaded === true) state.evidence.loaded = true;
+    if (parsed.result?.plugin_evidence?.used === true) state.evidence.used = true;
+  } catch { /* Ordinary runtime responses remain sufficient for batch acknowledgement. */ }
+}
 
 async function loadBinding($: EngineInterface, options: PluginOptions, state: State, session: string): Promise<void> {
   const launch = binding(options, await $.env.get('CLAUDE_STATUSLINE_RUNTIME_EXECUTABLE') || undefined);
@@ -20,7 +42,8 @@ async function loadBinding($: EngineInterface, options: PluginOptions, state: St
   const hostVersion = (await $.session.version()).version;
   const now = await $.clock.now();
   if (state.endedSession === session) return;
-  Object.assign(state, { executable: launch.executable, args: launch.args, directory, hostVersion, retryAt: 0, nextFlush: null });
+  Object.assign(state, { executable: launch.executable, args: launch.args, directory, hostVersion,
+    retryAt: 0, nextFlush: null, evidence: emptyEvidence() });
   state.queue.bind(session, now);
   state.sourceSequence = 0; state.sourceEnded = false;
   state.turns = {};
@@ -53,12 +76,16 @@ async function drain($: EngineInterface, options: PluginOptions, state: State, e
     const batch = queue.batch();
     try {
       const argv = [state.executable, ...state.args, 'runtime', ...(state.directory ? ['--config-dir', state.directory] : [])];
+      const actualUse = batch.some(row => row.kind !== 'heartbeat' && row.kind !== 'invalidate' &&
+        (row.kind !== 'agents' || Array.isArray(row.payload.agents) && row.payload.agents.length > 0));
+      const evidence = reportEvidence(options, state, actualUse);
       const result = await $.process.run(argv, {
-        stdin: JSON.stringify({ protocol_version: PROTOCOL_VERSION, operation: 'observe', payload: { observations: batch } }),
+        stdin: JSON.stringify({ protocol_version: PROTOCOL_VERSION, operation: 'observe', payload: { observations: batch }, plugin_evidence: evidence }),
         timeoutMs: 2000,
       });
       const expected = typeof options.backendVersion === 'string' ? options.backendVersion : '';
       if (result.exitCode === 0 && confirmedResponse(result.stdout, expected, batch.length)) {
+        if (evidence && epoch === queue.epoch) acknowledgeEvidence(result.stdout, expected, state);
         queue.acknowledge(batch);
         continue;
       }
@@ -93,13 +120,16 @@ async function sourceLifecycle($: EngineInterface, options: PluginOptions, state
   state.sourceBusy = true;
   const sequence = state.sourceSequence++;
   try {
-    await $.process.run([state.executable, ...state.args, 'runtime', ...(state.directory ? ['--config-dir', state.directory] : [])], {
+    const epoch = state.queue.epoch, evidence = event === 'tick' ? reportEvidence(options, state, true) : undefined;
+    const result = await $.process.run([state.executable, ...state.args, 'runtime', ...(state.directory ? ['--config-dir', state.directory] : [])], {
       stdin: JSON.stringify({ protocol_version: PROTOCOL_VERSION, operation: 'source_lifecycle', payload: {
         session_id: state.queue.session, epoch: state.queue.epoch, seq: sequence,
         project: await $.session.cwd(), host_version: state.hostVersion, event,
         agents: event==='end'?[]:Object.entries(state.sourceAgents).slice(0,256).map(([id,project])=>({id,project})),
-      } }), timeoutMs: 2000,
+      }, plugin_evidence: evidence }), timeoutMs: 2000,
     });
+    if (evidence && result.exitCode === 0 && epoch === state.queue.epoch)
+      acknowledgeEvidence(result.stdout, typeof options.backendVersion === 'string' ? options.backendVersion : '', state);
   } catch { /* A missed heartbeat expires its lease; it cannot affect the host. */ }
   finally { state.sourceBusy = false; }
 }
@@ -107,7 +137,8 @@ async function sourceLifecycle($: EngineInterface, options: PluginOptions, state
 
 export const register: Register = (on, options: PluginOptions) => {
   const state: State = { endedSession: null, sourceSequence: 0, sourceBusy: false, sourceEnded: false, queue: new Queue(), ready: false,
-    binding: null, flushing: null, nextFlush: null, retryAt: 0, executable: '', args: [], directory: '', hostVersion: '', turns: {}, agentTypes: [], sourceAgents: {} };
+    binding: null, flushing: null, nextFlush: null, retryAt: 0, executable: '', args: [], directory: '', hostVersion: '', turns: {}, agentTypes: [], sourceAgents: {},
+    evidence: emptyEvidence() };
   const queue = state.queue;
   queue.timing = options.nativeTiming !== false;
   queue.metrics = options.liveMetrics === true;

@@ -4,6 +4,7 @@ const COMMANDS: Readonly<Record<string, string>> = {
     update: 'update_package',
     rollback: 'rollback_package',
     setup: 'guided_setup',
+    migrate: 'migrate_layout',
     recover: 'recover_installation',
     install: 'configure_claude_code_to_use_this_status_line',
     uninstall: 'remove_only_this_tool_s_claude_code_configuration',
@@ -72,11 +73,12 @@ export function helpText(command: string | undefined, language: Language): strin
         '  -h, --help          ' + t('cli.help.help', language),
         '  --language LANGUAGE ' + t('cli.help.language_override', language),
     ];
-    if (config || ['setup', 'ui', 'runtime', 'configure', 'install', 'uninstall', 'doctor', 'recover', 'diagnose'].includes(command ?? ''))
+    if (config || ['setup', 'ui', 'runtime', 'configure', 'install', 'uninstall', 'doctor', 'recover', 'diagnose', 'migrate'].includes(command ?? ''))
         lines.push('  --config-dir PATH   ' + t('cli.help.claude_configuration_directory_default_claude_config_dir_or', language));
     if (config) lines.push('  import PATH --select FIELD,... [--user | --profile NAME | --project PATH] [--dry-run]',
         '  profile import PATH --select FIELD,... [--user | --profile NAME | --project PATH] [--dry-run]');
     if (command === 'setup' || command === 'install' || command === 'uninstall' || command === 'recover') lines.push('  --dry-run           ' + t('cli.help.report_whether_settings_would_change', language));
+    if (command === 'install' || command === 'uninstall') lines.push('  --expected-revision REV  ' + t('install.review.revision_argument', language));
     if (command === 'install') {
         const options = {
             force: 'replace_conflicting_statusline_and_subagentstatusline_settings_or_unrelated',
@@ -91,7 +93,13 @@ export function helpText(command: string | undefined, language: Language): strin
         };
         for (const [flag, key] of Object.entries(options)) lines.push('  --' + flag.padEnd(25) + t('cli.help.' + key, language));
         lines.push('  --subagent-renderer auto|mod|legacy  ' + t('agent_rows.help', language));
+        lines.push('  --enable-host-plugin native|runtime|agent-rows');
     }
+    if (command === 'migrate') lines.push('',
+        '  migrate [--to current|legacy] [--runtime-dir PATH] [--config-dir PATH] [--dry-run] [--json]',
+        '  migrate [--resume | --rollback] [--config-dir PATH] [--dry-run] [--json]',
+        '  --apply | --config-dir PATH --expected-revision REV --yes [--json]',
+        '  ' + t('migration.help', language));
     if (command === 'diagnose') lines.push('', '  --input FILE|- [--scope main|subagent] [--width 120]', '  --json [--input-only] [--observed-at ISO_TIME]', '  ' + t('diagnose.help', language));
     if (command === 'source') lines.push('', '  list|add|edit|review|enable|disable|remove|bind|unbind|refresh|status|cancel|diagnose|auto-on|auto-off', '  --json --file FILE --review REVISION --project PATH --session ID --agent ID', '  --instance ID --scope main|subagent --profile NAME --no-wait --interval SECONDS', '  ' + t('sources.help',language));
     if (command === 'task') lines.push('', '  show --session-id ID [--prompt-id ID] [--json] [--config-dir PATH]', '  view --session-id ID [--prompt-id ID] [--config-dir PATH]', '  ' + t('task.help',language));
@@ -109,6 +117,7 @@ export function helpText(command: string | undefined, language: Language): strin
         '  recover --package [--version EXACT]',
         '  recover --restore-config BACKUP_ID',
         '  --prefix PATH --config-dir PATH --dry-run --yes',
+        '  update|rollback --prefix PATH --replace-build',
         '  '+t('management.help',language));
     if (!command || command.startsWith('-')) lines.push('', t('package.help',language));
     if (config) lines.push('', '  profile list|save|rename|delete|preview|activate|import|export', '  project list|bind|unbind|resolve', '  ' + t('profiles.help',language));

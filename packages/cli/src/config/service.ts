@@ -6,17 +6,16 @@ import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { revision } from '@fbincon/statusline-platform/hash';
-import { readWithExistingLock } from '@fbincon/statusline-platform/files';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { hostFromSettings, installationIdentity, settingsWithHost } from './host.js';
-import { artifact, configurationLockPath, createStorage, errorDetail, jsonBytes, readDisplay, readSettings, type Storage } from './storage.js';
+import { artifact, createStorage, errorDetail, jsonBytes, readDisplay, readSettings, readWithConfigurationLock, type Storage } from './storage.js';
 import { commit } from '../recovery/files.js';
 import { assertClear } from '../recovery/journal.js';
 import { readProfiles } from '../rendering/configuration.js';
 import { configuredAgentRows, reconcileAgentRowSettings } from './agent-rows.js';
 import { agentRowCapabilities, inspectAgentRowRoute } from '../integration/agent-row-route.js';
 import { latestAgentRowEvidence } from '../integration/agent-row-evidence.js';
-import { safeTarget } from '../integration/paths.js';
+import { rolePath } from './layout.js';
 export interface ConfigurationContext {
     configDir: string;
     launch: LaunchSpec;
@@ -89,10 +88,12 @@ export class ConfigurationService {
         else if (route.mode === 'builtin' && ['restricted', 'mod-disabled', 'mod-failed', 'unavailable'].includes(route.reason)) state = route.reason;
         const rowInstalled = route.modBound || state === 'owned' ||
             (state === 'standby' && capabilities.legacy && legacy === 'owned');
+        const configPath = rolePath(configDir, 'display');
         return {
-            scope: 'user', config_path: join(configDir, CONFIG_FILENAME), installed, display, host,
+            scope: 'user', config_path: configPath, installed, display, host,
             subagent_statusline: { enabled: display.subagents.enabled, installed: rowInstalled, state },
-            revision: revision({ revision_version: 1, display, host, installation }), installation,
+            revision: revision({ revision_version: 1, display, host, installation,
+                ...(configPath === join(configDir, CONFIG_FILENAME) ? {} : { config_path: configPath }) }), installation,
         };
     }
     read(): EffectiveConfig {
@@ -105,9 +106,7 @@ export class ConfigurationService {
     /** Take a coherent portable snapshot without creating a configuration lock. */
     readDraftForExport(): Draft {
         const { configDir, launch } = this.context;
-        const lockPath = configurationLockPath(configDir);
-        safeTarget(configDir, lockPath);
-        return readWithExistingLock(lockPath, () => {
+        return readWithConfigurationLock(configDir, () => {
             const [display] = readDisplay(configDir, this.io);
             const [settings] = readSettings(configDir, this.io);
             return { display, host: hostFromSettings(settings, launch).host };
@@ -122,8 +121,8 @@ export class ConfigurationService {
             if (this.snapshot(display, settings).revision !== expectedRevision)
                 throw new ConfigError('errors.service.status_line_configuration_changed_while_the_editor', {}, 'configuration_conflict');
             beforeCommit();
-            const desired = jsonBytes(storageDisplay(parsed)), path = join(configDir, CONFIG_FILENAME);
-            const backup = raw?.equals(desired) ? null : commit(configDir, 'setup-display', [{ ...artifact(path, raw), desired }], this.io);
+            const desired = jsonBytes(storageDisplay(parsed)), path = rolePath(configDir, 'display');
+            const backup = raw?.equals(desired) ? null : commit(configDir, 'setup-display', [{ ...artifact(path, raw, CONFIG_FILENAME), desired }], this.io);
             return { changed: backup !== null, effective: this.snapshot(parsed, settings), backup_dir: backup };
         });
     }
@@ -145,13 +144,14 @@ export class ConfigurationService {
             const settingsChanged = newSettings !== UNCHANGED && !equalSettings(newSettings, settings);
             if (!displayChanged && !settingsChanged)
                 return { changed: false, effective: this.snapshot(display, settings), backup_dir: null };
-            const displayPath = join(configDir, CONFIG_FILENAME), settingsPath = join(configDir, 'settings.json');
-            const artifacts = [...(displayChanged ? [artifact(displayPath, displayRaw)] : []), ...(settingsChanged ? [artifact(settingsPath, settingsRaw)] : [])];
+            const displayPath = rolePath(configDir, 'display'), settingsPath = join(configDir, 'settings.json');
+            const artifacts = [...(displayChanged ? [artifact(displayPath, displayRaw, CONFIG_FILENAME)] : []), ...(settingsChanged ? [artifact(settingsPath, settingsRaw)] : [])];
             let backup: string | null;
             try {
                 backup = commit(configDir, action, artifacts.map(item => ({ ...item, desired: item.path === settingsPath ? Buffer.from(pythonJson(newSettings, { ensureAscii: false, indent: 2, allowNan: true }) + '\n') : displayBytes })), this.io);
             }
             catch (exc) {
+                if (exc instanceof ConfigError && exc.code === 'configuration_conflict') throw exc;
                 throw new ConfigError('errors.service.configuration_update_failed', { exc: errorDetail(exc), suffix: '' }, 'io_error');
             }
             return {

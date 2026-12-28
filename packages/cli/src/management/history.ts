@@ -1,7 +1,7 @@
 /** Explicit cleanup of owned completed records; reviews never repair history. */
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import * as fs from 'node:fs';
-import { join, relative, isAbsolute, sep } from 'node:path';
+import { dirname, join, relative, isAbsolute, sep } from 'node:path';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
 import type { PackageCleanupReview } from '@fbincon/statusline-core/contracts/ui';
 import { PackageError } from '@fbincon/statusline-core/management/package';
@@ -13,25 +13,25 @@ import { pending } from '../recovery/journal.js';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { safeTarget } from '../integration/paths.js';
 import { createStorage } from '../config/storage.js';
-import { MANAGEMENT_ROOT, readOperation, pendingPath } from './store.js';
+import { assertLayoutWritable } from '../config/layout.js';
+import { packageHistoryEntries, readOperation, pendingPath, operationPath } from './store.js';
 import { readExecution, executionStatus, executionFolder } from './execution.js';
 import type { InspectionContext } from './inspection.js';
-function names(directory:string,folder:string):string[]{safeTarget(directory,folder);const result=fs.existsSync(folder)?fs.readdirSync(folder).sort():[];if(result.length>4096)throw new PackageError('journal');return result;}
 export function reviewHistory(context:InspectionContext,prefix:string,offset=0,all=false):PackageCleanupReview {
     if(!Number.isSafeInteger(offset)||offset<0)throw new PackageError('arguments');
-    const directory=context.configDir,root=join(directory,MANAGEMENT_ROOT),inputs:unknown[]=[prefix,resolvedPath(context.origin)],rows:PackageCleanupReview['rows']=[];
+    const directory=context.configDir,inputs:unknown[]=[prefix,resolvedPath(context.origin)],rows:PackageCleanupReview['rows']=[];
     let uncertain=false;const referenced=new Set<string>(),previous=new Set<string>();
     try {
         if(pending(directory).length)uncertain=true;
-        for(const name of names(directory,join(root,'installations'))){
-            if(!/^[a-f0-9]{64}\.json$/u.test(name))throw new PackageError('journal');
-            const path=join(root,'installations',name);safeTarget(directory,path);const value=JSON.parse(readPrivateState(path,1024*1024).toString('utf8'));inputs.push(value);
+        for(const {path} of packageHistoryEntries(directory,'installations')){
+            const value=JSON.parse(readPrivateState(path,1024*1024).toString('utf8'));inputs.push([path,value]);
             if(value.schema_version!==1||typeof value.transaction!=='string'||!value.current?.version)throw new PackageError('journal');
             referenced.add(value.transaction);if(value.previous)previous.add(JSON.stringify([value.previous.prefix,value.previous.version,value.previous.inventory_sha256]));
         }
         // Queued workers can reference an existing snapshot before they create
         // their own package transaction. Protect that input under the same lock.
-        for(const id of names(directory,join(root,'executions'))){
+        const executions = packageHistoryEntries(directory,'executions');
+        for(const {name:id} of executions){
             const record=readExecution(directory,id),status=executionStatus(directory,id);
             if(status.state!=='complete'||status.running!==false){
                 if(record.request.backup_id)referenced.add(record.request.backup_id);
@@ -40,9 +40,9 @@ export function reviewHistory(context:InspectionContext,prefix:string,offset=0,a
         }
         let selectedPending:string|null=null;
         if(fs.existsSync(pendingPath(prefix))){const path=pendingPath(prefix);safeTarget(prefix,path);const marker=JSON.parse(readPrivateState(path,65536).toString('utf8'));inputs.push(marker);if(marker.configDir!==directory||marker.prefix!==prefix)throw new PackageError('journal');selectedPending=marker.id;}
-        for(const id of names(directory,join(root,'transactions'))){
-            const path=join(root,'transactions',id,'operation.json');safeTarget(directory,path);
-            const raw=JSON.parse(readPrivateState(path,1024*1024).toString('utf8')),operation=readOperation(directory,raw.prefix,id);inputs.push(operation);
+        for(const {name:id,path:folder} of packageHistoryEntries(directory,'transactions')){
+            const path=join(folder,'operation.json');safeTarget(directory,path);
+            const raw=JSON.parse(readPrivateState(path,1024*1024).toString('utf8')),operation=readOperation(directory,raw.prefix,id);inputs.push([path,operation]);
             if(operation.prefix!==prefix)continue;
             const reasons:string[]=[];
             if(operation.stage!=='complete')reasons.push('pending');
@@ -52,8 +52,8 @@ export function reviewHistory(context:InspectionContext,prefix:string,offset=0,a
             if(operation.after&&previous.has(JSON.stringify([operation.after.prefix,operation.after.version,operation.after.inventory_sha256])))reasons.push('previous');
             rows.push({id,version:operation.version,removable:!reasons.length,reasons});
         }
-        for(const id of names(directory,join(root,'executions'))){
-            const record=readExecution(directory,id),status=executionStatus(directory,id);inputs.push([record,status.running]);
+        for(const {name:id,path} of executions){
+            const record=readExecution(directory,id),status=executionStatus(directory,id);inputs.push([path,record,status.running]);
             if(status.prefix!==prefix)continue;
             const reasons:string[]=[];
             if(status.running!==false)reasons.push('running');if(status.state!=='complete')reasons.push('pending');const active=relative(join(executionFolder(directory,id),'runner'),resolvedPath(context.origin));if(!record.detached||!isAbsolute(active)&&active!=='..'&&!active.startsWith('..'+sep))reasons.push('attached');
@@ -73,11 +73,15 @@ export function cleanupHistory(context:InspectionContext,prefix:string,expected:
     if(typeof expected!=='string'||!Array.isArray(ids)||!ids.length||ids.length>16||ids.some(id=>typeof id!=='string'||!/^(?:pkg|execution)-[0-9a-f-]{36}$/u.test(id)))throw new PackageError('arguments');
     const release=lock(join(prefix,FILE_RULES['prefix-lock'].path),true);
     try{return createStorage().lock(context.configDir,()=>{
+        assertLayoutWritable(context.configDir);
         const review=reviewHistory(context,prefix,0,true);
         if(review.revision!==expected||review.uncertain||ids.some(id=>!review.rows.some(row=>row.id===id&&row.removable)))throw new PackageError('conflict');
-        const paths=ids.map(id=>id.startsWith('execution-')?executionFolder(context.configDir,id):join(context.configDir,MANAGEMENT_ROOT,'transactions',id));
+        const paths=ids.map(id=>id.startsWith('execution-')?executionFolder(context.configDir,id):dirname(operationPath(readOperation(context.configDir,prefix,id))));
         paths.forEach((path,i)=>ownedTree(context.configDir,path,ids[i].startsWith('execution-')));
-        for(const path of paths)removeTree(path);
+        for(const path of paths){
+            removeTree(path);
+            if(fs.lstatSync(path,{throwIfNoEntry:false}))throw new PackageError('journal');
+        }
         return reviewHistory(context,prefix);
     });}finally{release();}
 }

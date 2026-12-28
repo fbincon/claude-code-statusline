@@ -1,5 +1,5 @@
 import { lstatSync, readdirSync, unlinkSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import type { SourceRegistry } from '@fbincon/statusline-core/contracts/ui';
 import { fileRule } from '@fbincon/statusline-core/config/file-rules';
 import { MAX_SOURCE_BYTES, SOURCE_FILENAME, emptyRegistry, registry, sourceError } from '@fbincon/statusline-core/extensions/model';
@@ -9,9 +9,22 @@ import { atomicWrite, isLinkOrReparse, ownedByCurrentUser, privateDirectory } fr
 import { readOwnedFile } from '@fbincon/statusline-platform/file-access';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { safeTarget } from '../integration/paths.js';
+import { assertLayoutWritable, layoutPath, rolePath } from '../config/layout.js';
+
+export const TERMINAL_JOBS_INDEX = 'terminal-jobs.json';
 
 export function sourceRoot(configDir: string): string {
-    return join(configDir, fileRule('source-state').path);
+    return rolePath(configDir, 'source-state');
+}
+
+/** Long-lived workers may have selected this path before a layout switch. */
+export function assertSourceStateWritable(configDir: string, path: string): void {
+    const child = relative(sourceRoot(configDir), path);
+    if (!child || isAbsolute(child) || child === '..' || child.startsWith('..' + sep))
+        sourceError('conflict');
+    // The index binds file fingerprints to its physical store. Each layout rebuilds it.
+    const name = child === TERMINAL_JOBS_INDEX ? undefined : fileRule('source-state').path + '/' + child.split(sep).join('/');
+    assertLayoutWritable(configDir, name);
 }
 
 export function readSourceJson(bytes: Buffer): unknown {
@@ -19,7 +32,9 @@ export function readSourceJson(bytes: Buffer): unknown {
 }
 
 export function readSourceRegistry(configDir: string): SourceRegistry {
-    const bytes = readOwnedFile(join(configDir, SOURCE_FILENAME), fileRule('sources').maxBytes);
+    const path = layoutPath(configDir, SOURCE_FILENAME);
+    safeTarget(configDir, path);
+    const bytes = readOwnedFile(path, fileRule('sources').maxBytes);
     return bytes === null ? emptyRegistry() : registry(readSourceJson(bytes));
 }
 
@@ -29,6 +44,7 @@ export function readSourceState(path: string): unknown {
 }
 
 export function writeSourceState(configDir: string, path: string, value: unknown, retrySharing = true): void {
+    assertSourceStateWritable(configDir, path);
     safeTarget(configDir, path);
     privateDirectory(sourceRoot(configDir));
     privateDirectory(dirname(path));
@@ -39,8 +55,10 @@ export function writeSourceState(configDir: string, path: string, value: unknown
     atomicWrite(path, bytes, undefined, retrySharing);
 }
 
-export function pruneSourceState(root: string, now: () => number, matches = (name: string) => /^[A-Za-z0-9_-]+\.json$/u.test(name)): void {
+export function pruneSourceState(configDir: string, root: string, now: () => number,
+    matches = (name: string) => /^[A-Za-z0-9_-]+\.json$/u.test(name)): void {
     try {
+        safeTarget(configDir, root);
         const names = readdirSync(root).filter(matches);
         if (names.length <= 512)
             return;
@@ -51,9 +69,12 @@ export function pruneSourceState(root: string, now: () => number, matches = (nam
                 ? [{ path, modifiedAt: stat.mtimeMs }] : [];
         }).sort((a, b) => b.modifiedAt - a.modifiedAt);
         const olderThan = now() - 60_000;
-        for (const entry of paths.slice(512))
-            if (entry.modifiedAt < olderThan)
+        for (const entry of paths.slice(512)) {
+            if (entry.modifiedAt < olderThan) {
+                assertSourceStateWritable(configDir, entry.path);
                 unlinkSync(entry.path);
+            }
+        }
     }
     catch { /* Best-effort cleanup. */ }
 }

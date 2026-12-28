@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { basename } from 'node:path';
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { decodeJsonBytes } from '@fbincon/statusline-platform/utf8';
 import { readJson } from '@fbincon/statusline-core/json-read';
@@ -10,13 +10,13 @@ import { object, own, numeric, dictionary, type Data } from '@fbincon/statusline
 import { float } from '@fbincon/statusline-core/runtime/transcript';
 import type { RuntimeContext } from '../context.js';
 import { runtimeIO, type RuntimeIO } from '../io.js';
-import { guardRuntimeArtifact, readRuntimeArtifact, runtimeSessionPath } from '../artifact.js';
+import { assertRuntimeWritable, guardRuntimeArtifact, guardRuntimeLock, readRuntimeArtifact, runtimePath, runtimeSessionLock, runtimeSessionPath } from '../artifact.js';
 import { LiveStore } from './store.js';
 export class AgentDurations {
     readonly live: LiveStore;
     constructor(public readonly context: RuntimeContext, public readonly io: RuntimeIO = runtimeIO()) { this.live = new LiveStore(context, io); }
-    directory(): string { return join(this.context.runtimeRoot, FILE_RULES['agent-durations'].path); }
-    path(session: string): string { return runtimeSessionPath(this.context.runtimeRoot, 'agent-durations', session); }
+    directory(): string { return runtimePath(this.context, 'agent-durations'); }
+    path(session: string): string { return runtimeSessionPath(this.context, 'agent-durations', session); }
     load(session: string): Record<string, Data> {
         try { return this.read(session); }
         catch { return dictionary(); }
@@ -40,11 +40,12 @@ export class AgentDurations {
             return;
         const at = number(nowMs, 'agent observation time');
         const target = this.path(session);
-        const lock = target.slice(0, -5) + '.lock';
+        const name = basename(target), lock = runtimeSessionLock(this.context, 'agent-durations', name);
         const root = this.context.runtimeRoot, sharedRoot = this.context.configDir;
         guardRuntimeArtifact(root, target, { sharedRoot });
-        guardRuntimeArtifact(root, lock, { sharedRoot });
+        guardRuntimeLock(this.context, 'agent-durations', lock);
         this.io.lock(lock, () => {
+            assertRuntimeWritable(this.context, 'agent-durations', name);
             const agents = this.read(session), record = own(agents, agent);
             if (data.hook_event_name === 'SubagentStart') {
                 const history = this.live.tasks.load(session);
@@ -79,10 +80,13 @@ export class AgentDurations {
             .map(entry => ({ ...entry, stamp: this.io.stat(entry.path, false).mtimeNs }))
             .sort((a, b) => a.stamp > b.stamp ? -1 : a.stamp < b.stamp ? 1 : 0);
         for (const entry of entries.slice(MAX_SESSIONS)) {
-            const entryLock = entry.path.slice(0, -5) + '.lock';
+            const entryLock = runtimeSessionLock(this.context, 'agent-durations', entry.name);
             guardRuntimeArtifact(root, entry.path, { sharedRoot });
-            guardRuntimeArtifact(root, entryLock, { sharedRoot });
-            this.io.lock(entryLock, () => this.io.remove(entry.path));
+            guardRuntimeLock(this.context, 'agent-durations', entryLock);
+            this.io.lock(entryLock, () => {
+                assertRuntimeWritable(this.context, 'agent-durations', entry.name);
+                this.io.remove(entry.path);
+            });
         }
     }
     endedAt(session: string): Record<string, AgentEndEvidence> {

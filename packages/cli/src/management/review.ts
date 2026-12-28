@@ -26,9 +26,7 @@ export async function reviewPackage(request: PackageReviewRequest, context: Insp
                 action: request.action, current: current.current, target: value.source_version, prefix: request.prefix, entry: current.entry, config_dir: context.configDir,
                 channel: current.channel, registry: null, integrity: null, node_engine: null, host: current.host, artifact_verified: false, compatible: true,
                 reasons: [], configuration_conflicts: [], backup_id: value.backup_id, files: value.files.map(file => file.path),
-            } : { action: request.action, current: value.current, target: value.target, prefix: value.prefix, entry: value.entry, config_dir: value.config_dir,
-                channel: value.channel, registry: value.registry, integrity: value.integrity, node_engine: value.node_engine, host: value.host,
-                artifact_verified: value.artifact_verified, compatible: value.compatible, reasons: [...value.reasons], configuration_conflicts: [...value.configuration_conflicts], backup_id: value.backup_id, files: [] };
+            } : packageReviewView(request, value);
         }, failure: reason => { failure = reason; },
     });
     if (failure || !result)
@@ -41,4 +39,22 @@ export async function reviewPackage(request: PackageReviewRequest, context: Insp
     if (code !== 0 && review.compatible)
         throw new PackageError('io_error');
     return review;
+}
+
+function packageReviewView(request: PackageReviewRequest,
+    value: import('@fbincon/statusline-core/management/package').PackageReview): PackageReviewView {
+    const details = request.installation_details === true;
+    const unsafeLegacy = !details && (value.replace_build || request.action === 'update' && value.current === value.target && value.unchanged !== true);
+    return {
+        action: request.action, current: value.current, target: value.target, prefix: value.prefix, entry: value.entry, config_dir: value.config_dir,
+        channel: value.channel, registry: value.registry, integrity: value.integrity, node_engine: value.node_engine, host: value.host,
+        artifact_verified: value.artifact_verified, compatible: value.compatible && !unsafeLegacy,
+        reasons: [...value.reasons, ...(unsafeLegacy ? ['replace_build'] : [])], configuration_conflicts: [...value.configuration_conflicts],
+        backup_id: value.backup_id, files: [],
+        ...(details && value.installation ? { installation: value.installation } : {}),
+        ...(details && value.target_build ? { target_build: value.target_build } : {}),
+        ...(details && value.changes ? { changes: value.changes } : {}),
+        ...(details && value.unchanged !== undefined ? { unchanged: value.unchanged } : {}),
+        ...(details && value.replace_build !== undefined ? { replace_build: value.replace_build } : {}),
+    };
 }

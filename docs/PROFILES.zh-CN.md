@@ -79,7 +79,9 @@ claude-statusline config project unbind "/work/project"
 
 ## 文件、冲突与恢复
 
-Claude 用户配置目录中的 `claude-statusline-profiles.json` 保存方案集合和绑定，由保存或绑定操作创建。`claude-statusline.json` 保存用户默认。每个保存目标分别记录标签选项、全局图标风格、逐项风格和固定字形。标签覆盖及图标风格决定各方案所需的显示格式，也会检查禁用实例的图标风格。集合限制为 128 个方案、512 个绑定和 32 MiB。[协议与 schema 版本](reference/cli.zh-CN.md#协议与-schema-版本)
+保存命名方案或绑定项目时，程序按需创建方案集合文件。当前生效的布局决定方案集合以及独立的用户默认文件的位置。参见[配置文件](reference/cli.zh-CN.md#配置文件)。
+
+每个保存目标分别记录标签选项、全局图标风格、逐项风格和固定字形。标签覆盖及图标风格决定各方案所需的显示格式，也会检查禁用实例的图标风格。集合限制为 128 个方案、512 个绑定和 32 MiB。参见[协议与 schema 版本](reference/cli.zh-CN.md#协议与-schema-版本)。
 
 单方案导出格式为 `claude-code-statusline-profile`，采用当前单方案版本，包含名称和显示设置，不包含项目路径或内部方案 ID；导出会移除本机来源绑定（`source.binding`），仅保留 hint；传输大小上限为 1 MiB。它与现有还包含工具宿主设置的 `claude-code-statusline` portable 配置包不同，请使用对应导入命令。
 

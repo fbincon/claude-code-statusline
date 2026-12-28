@@ -177,7 +177,7 @@ function existingLockIdentity(path: string): FileIdentity | null {
   return stat ? fileIdentity(path, stat) : null;
 }
 
-function sharedLockIfPresent(path: string): (() => void) | null {
+export function sharedLockIfPresent(path: string): (() => void) | null {
   for (const delay of [0, 5, 15]) {
     if (delay) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delay);
     const identity = existingLockIdentity(path);
@@ -239,15 +239,30 @@ export function createPrivateFile(path: string): number {
   }
 }
 
+export interface MigrationWrite {
+  mode: number | null;
+  created(path: string): void;
+}
+
 export function atomicWrite(path: string, content: string | Buffer, stage: (name: string) => void = () => {},
-  retrySharing = true, beforeReplace?: () => void): boolean | null {
+  retrySharing = true, beforeReplace?: () => void, migration?: MigrationWrite): boolean | null {
   const publish = retrySharing ? retryWindows : (operation: () => void) => operation();
   ensureDirectory(dirname(path), false);
   safeFileTarget(path, 'Unsafe publication target');
   const temporary = join(dirname(path), `.${basename(path)}.statusline-${randomUUID()}.tmp`);
   let fd: number | undefined = createPrivateFile(temporary);
   try {
+    migration?.created(temporary);
     fs.writeFileSync(fd, content); stage('written');
+    // A reviewed migration must publish content and the original permissions
+    // together, including after an interruption immediately following rename.
+    const preserveMode = migration?.mode;
+    if (preserveMode != null && process.platform !== 'win32') {
+      if (!Number.isInteger(preserveMode) || preserveMode < 0 || preserveMode > 0o777)
+        throw new Error('Invalid migration permissions');
+      fs.fchmodSync(fd, preserveMode);
+      if ((fs.fstatSync(fd).mode & 0o7777) !== preserveMode) throw new Error('Cannot preserve migration permissions');
+    }
     fs.fsyncSync(fd); stage('synced'); fs.closeSync(fd); fd = undefined;
     stage('before-replace');
     publish(() => {

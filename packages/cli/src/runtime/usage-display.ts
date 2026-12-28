@@ -1,5 +1,4 @@
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
-import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { int, numeric, object, string, truth, type Data } from '@fbincon/statusline-core/runtime/values';
 import { USAGE_SCAN_VERSION, TURN_SCAN_VERSION, usageTokenText } from '@fbincon/statusline-core/runtime/usage';
 import { recent } from '@fbincon/statusline-core/runtime/render-refresh';
@@ -10,7 +9,7 @@ import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { dumpDataJson, readDataJson } from './json-data.js';
 import type { RuntimeContext } from './context.js';
 import { transcriptAtCursor, type RuntimeIO, type FileInfo } from './io.js';
-import { guardRuntimeArtifact } from './artifact.js';
+import { guardRuntimeArtifact, runtimePath, usageLedgerName } from './artifact.js';
 
 const MAX_BYTES = 64 * 1024, MAX_WATCHES = 32, MAX_AGE_MS = 30_000;
 const stamp = (file: FileInfo) => [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs ?? file.mtimeNs, file.regular].map(String).join(':');
@@ -31,11 +30,11 @@ export function agentRoots(path: string, session: string): [string, string] {
 }
 
 export function usageDisplayPath(context: RuntimeContext, session: string): string {
-    return join(context.cacheRoot, FILE_RULES.usage.path, 'render-' + sha256(session) + '.json');
+    return runtimePath(context, 'usage', 'render-' + sha256(session) + '.json');
 }
 
 export function usageLedgerPath(context: RuntimeContext): string {
-    return join(context.cacheRoot, FILE_RULES.usage.path, 'state.json');
+    return runtimePath(context, 'usage', usageLedgerName(context));
 }
 
 function scope(context: RuntimeContext): string {

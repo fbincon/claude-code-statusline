@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
+import type { ModSpec } from '@fbincon/statusline-cli/integration/model';
+import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import type { installedEditorJourney } from './installed-editor-journey.js';
+import type { officialRestart } from './official-restart.js';
 const [modules, operation, config, receipt, choice, journeyModule] = process.argv.slice(2);
 const load = (name: string, path: string) => import(pathToFileURL(join(modules!, 'statusline-' + name, 'dist/src', path + '.js')).href);
 if (operation === 'appearance-scenarios') {
@@ -107,8 +110,9 @@ else if (operation === 'draft-reuse') {
     }
     const profiles=new ProfileService(service),library=profiles.mutate({action:'save',name:'Installed conflict profile',display:service.read().display,bind_path:config,expected_revision:profiles.read().revision});
     const profile=library.profiles.find((row:any)=>row.name==='Installed conflict profile');assert(profile);
+    const { layoutPath } = await load('cli', 'config/layout');
     const files=()=>['settings.json','claude-statusline.json','claude-statusline-profiles.json'].map(name=>{
-        const path=join(config!,name);return {name,bytes:fs.readFileSync(path,'hex'),mode:fs.statSync(path).mode&0o777};
+        const path=layoutPath(config!,name);return {name,bytes:fs.readFileSync(path,'hex'),mode:fs.statSync(path).mode&0o777};
     });
     for(const target of [{kind:'profile',id:profile.id},{kind:'project',path:config}]) {
         const state=new State(backend.request('describe'),backend.request('read',{target})),e=state.editor,session=new Session(state,backend);
@@ -148,12 +152,16 @@ else if (operation === 'official' || operation === 'prepare-host') {
     const { PluginHost } = await load('platform', 'plugin-host');
     const { pending } = await load('cli', 'recovery/journal');
     const { spawnSync } = await import('node:child_process');
-    const request = JSON.parse(fs.readFileSync(choice!, 'utf8')), host = new PluginHost(config, request.host);
+    const request: { host: LaunchSpec; version: readonly number[]; launch?: LaunchSpec; restartModule?: string } =
+        JSON.parse(fs.readFileSync(choice!, 'utf8'));
+    const host: import('@fbincon/statusline-platform/plugin-host').PluginHost = new PluginHost(config, request.host);
     const entry = join(modules!, 'statusline-cli/dist/src/entry.js'), launch = request.launch ?? { executable: process.execPath, args: [entry] };
     fs.mkdirSync(config!, { recursive: true, mode: 0o700 });
     fs.writeFileSync(join(config!, 'settings.json'), '{"env":{"KEEP":"yes"}}\n', { mode: 0o600 });
     const context = installContext(config, launch, request.version, undefined, () => host);
-    const first = install(context, { native: true, external: true, nativeTiming: request.version[2] >= 289, liveMetrics: false });
+    const firstInstall = () => install(context, { native: true, external: true, nativeTiming: request.version[2]! >= 289, liveMetrics: false });
+    const first = operation === 'prepare-host' ? firstInstall()
+        : (await load('cli', 'config/layout')).withLayout(config, 'legacy', firstInstall);
     if (first.failed) {
         const observed: Record<string, unknown> = {};
         try { observed.inventory = host.listing(); } catch (error) { observed.inventory_error = String(error); }
@@ -176,13 +184,78 @@ else if (operation === 'official' || operation === 'prepare-host') {
         const diagnostics = doctor(context);
         if (diagnostics.some((row: any) => row.level === 'ERROR'))
             throw new Error(JSON.stringify(diagnostics));
-        const specs = [NATIVE, RUNTIME, AGENT_ROWS].filter(spec => spec && request.version[2] >= spec.minimum[2]);
-        for (const spec of specs) {
-            const options = host.run(['configure', spec.plugin, '--json'], undefined, true) as any;
-            if (options.inputs.backendExecutable !== process.execPath || options.inputs.backendArgs !== JSON.stringify([entry]))
-                throw new Error('Installed official binding differs');
-            if (spec === AGENT_ROWS && !options.inputs.installationId)
-                throw new Error('AgentRow Mod lacks an installation identity');
+        const root = config!;
+        const specs: ModSpec[] = [NATIVE, RUNTIME, AGENT_ROWS].filter(spec => spec && request.version[2]! >= spec.minimum[2]);
+        const { layoutOf, layoutPath }: typeof import('@fbincon/statusline-cli/config/layout') = await load('cli', 'config/layout');
+        const { cacheOwned, owner, registered }: typeof import('@fbincon/statusline-cli/integration/mod-ownership') = await load('cli', 'integration/mod-ownership');
+        const { readPluginPreferences }: typeof import('@fbincon/statusline-cli/integration/plugin-preferences') =
+            await load('cli', 'integration/plugin-preferences');
+        const { resolvedPath, normalizedPath }: typeof import('@fbincon/statusline-platform/commands') =
+            await load('platform', 'commands');
+        const { main }: typeof import('@fbincon/statusline-cli/main') = await load('cli', 'main');
+        const sameFile = (path: string) => ({ bytes: fs.readFileSync(path), mode: fs.statSync(path).mode & 0o777 });
+        const unrelatedPath = join(root, 'statusline', 'user-note.txt');
+        fs.mkdirSync(join(root, 'statusline'), { mode: 0o700 });
+        fs.writeFileSync(unrelatedPath, 'unrelated fixture data\n', { mode: 0o600 });
+        const unrelated = sameFile(unrelatedPath);
+        const verified: string[] = [];
+        const checkpoint = (step: string) => {
+            verified.push(step);
+            fs.writeFileSync(receipt!, JSON.stringify({ host_version: request.version, verified, model_calls: 0 }));
+        };
+        const pluginInventory = (enabled: boolean, allowDetachedRows = false) => {
+            const [markets, plugins] = host.listing();
+            return specs.map(spec => {
+                const marker = owner(root, spec, context.io);
+                const [market, installed] = registered(root, spec, markets, plugins, marker);
+                if (!installed && allowDetachedRows && spec === AGENT_ROWS) {
+                    assert.equal(enabled, false);
+                    return { name: spec.name, registered: false };
+                }
+                assert(market && installed && marker, 'Missing official registration for ' + spec.name);
+                assert.equal(installed.enabled, enabled, 'Unexpected official enabled state for ' + spec.name);
+                const registeredPath = markets.find(row => row.name === spec.marketplace)?.path;
+                assert(typeof registeredPath === 'string', 'Missing official marketplace path');
+                const expectedPath = layoutOf(root) === 'legacy' ? join(root, spec.name)
+                    : join(root, 'claude-statusline', 'marketplaces', spec.name);
+                assert.equal(normalizedPath(resolvedPath(registeredPath)), normalizedPath(resolvedPath(expectedPath)));
+                cacheOwned(root, spec, installed, marker, context.io, true);
+                const { inputs } = host.run(['configure', spec.plugin, '--json'], undefined, true) as { inputs: Record<string, string> };
+                assert.equal(inputs.backendExecutable, launch.executable);
+                assert.deepEqual(JSON.parse(inputs.backendArgs!), launch.args);
+                if (spec === AGENT_ROWS) assert(inputs.installationId, 'AgentRow Mod lacks an installation identity');
+                return { name: spec.name, registered: true, cache_verified: true, enabled, inputs };
+            });
+        };
+        async function migrateLayout(to: 'current' | 'legacy') {
+            async function invoke(extra: string[]) {
+                let stdout = '', stderr = '';
+                const status = await main(['--language', 'en', 'migrate', '--config-dir', root,
+                    ...(to === 'legacy' ? ['--to', 'legacy'] : []), ...extra], {
+                    launch, hostVersion: () => request.version, installation: { host: () => host },
+                    stdout: text => { stdout += text; }, stderr: text => { stderr += text; },
+                });
+                assert.equal(status, 0, stdout + stderr);
+                return stdout;
+            }
+            const display = layoutPath(root, 'claude-statusline.json');
+            const settingsPath = join(root, 'settings.json'), previousSettings = sameFile(settingsPath);
+            const originalDisplay = sameFile(display);
+            const productRoot = join(root, 'claude-statusline'), productRootPresent = fs.existsSync(productRoot);
+            const { expected_revision: revision } = JSON.parse(await invoke(['--dry-run', '--json']));
+            assert.match(revision, /^[a-f0-9]{64}$/u);
+            assert.deepEqual(sameFile(display), originalDisplay);
+            assert.deepEqual(sameFile(settingsPath), previousSettings);
+            assert.equal(fs.existsSync(productRoot), productRootPresent);
+            assert.notEqual(layoutOf(root), to);
+            await invoke(['--expected-revision', revision, '--yes']);
+            assert.equal(layoutOf(root), to);
+            const expectedDisplay = to === 'legacy' ? join(root, 'claude-statusline.json')
+                : join(productRoot, 'config', 'display.json');
+            assert.equal(layoutPath(root, 'claude-statusline.json'), expectedDisplay);
+            assert.deepEqual(sameFile(expectedDisplay), originalDisplay);
+            assert.deepEqual(sameFile(unrelatedPath), unrelated);
+            assert.equal(JSON.parse(fs.readFileSync(settingsPath, 'utf8')).env.KEEP, 'yes');
         }
         const ui = (operation: string, payload: unknown = {}) => {
             const result = spawnSync(process.execPath, [entry, 'ui', '--config-dir', config!], { env: process.env, input: JSON.stringify({ protocol_version: PROTOCOL_VERSION, operation, payload }), encoding: 'utf8', timeout: 15000 });
@@ -201,16 +274,67 @@ else if (operation === 'official' || operation === 'prepare-host') {
         if (!explanation.sample || explanation.actual_availability !== 'not_observed' || !Array.isArray(explanation.instances))
             throw new Error('Installed explanation contract mismatch');
         ui('apply', { draft: current.draft, expected_revision: current.revision });
-        host.run(['disable', NATIVE.plugin, '--scope', 'user', '--json']);
+        assert.equal(layoutOf(root), 'legacy');
+        const legacy = pluginInventory(true);
+        checkpoint('legacy-installed');
+        await migrateLayout('current');
+        const migrated = pluginInventory(true);
+        assert.deepEqual(migrated, legacy, 'Migration changed an enabled plugin binding');
+        const migratedDisplay = ui('read');
+        assert.equal(migratedDisplay.draft.display.use_colors, false);
+        checkpoint('current-layout-verified');
+        const restartModule = request.restartModule && specs.includes(AGENT_ROWS)
+            ? await import(request.restartModule) as { officialRestart: typeof officialRestart } : null;
+        const restart = restartModule?.officialRestart;
+        const enabledSession = restart ? await restart(request.host, root, 'migrated session') : null;
+        if (enabledSession) checkpoint('migrated-session-started');
+
+        for (const spec of specs) host.run(['disable', spec.plugin, '--scope', 'user', '--json']);
         const disabled = install(context);
-        if (disabled.failed || disabled.nativeState !== 'plugin-disabled')
-            throw new Error('Explicit disablement was not preserved');
+        assert.equal(disabled.failed, false, JSON.stringify(disabled));
+        assert.equal(disabled.nativeState, 'plugin-disabled');
+        pluginInventory(false, true);
+        const intended = specs.map(spec => spec.name).sort();
+        const disabledChoices = () => [...readPluginPreferences(context).disabled].sort();
+        assert.deepEqual(disabledChoices(), intended);
+        checkpoint('host-opt-outs-verified');
         const removed = uninstall(context);
-        if (removed.failed || pending(config).length)
-            throw new Error('Official installed removal left unfinished work');
-        if (JSON.parse(fs.readFileSync(join(config!, 'settings.json'), 'utf8')).env.KEEP !== 'yes')
-            throw new Error('Unrelated settings changed');
-        fs.writeFileSync(receipt!, JSON.stringify({ host_version: request.version, installed_mods: specs.map((spec: any) => spec.name), idempotent: true, bindings: true, native_protocol_save: true, user_disabled_preserved: true, removed_owned_only: true, pending: 0, model_calls: 0 }));
+        assert.equal(removed.failed, false, JSON.stringify(removed));
+        assert.deepEqual(pending(root), []);
+        const [detachedMarkets, detachedPlugins] = host.listing();
+        for (const spec of specs) {
+            assert(!detachedMarkets.some(row => row.name === spec.marketplace), 'Owned marketplace survived disconnect');
+            assert(!detachedPlugins.some(row => row.id === spec.plugin), 'Owned plugin survived disconnect');
+        }
+        assert.deepEqual(disabledChoices(), intended);
+        checkpoint('integration-disconnected');
+        const reattached = install(context);
+        assert.equal(reattached.failed, false, JSON.stringify(reattached));
+        assert.deepEqual(disabledChoices(), intended);
+        const disabledSession = restart ? await restart(request.host, root, 'reattached session') : null;
+        if (disabledSession?.reported_plugins)
+            for (const spec of specs)
+                assert(!disabledSession.reported_plugins.some(name => name === spec.name || name === spec.plugin),
+                    'Disabled plugin appeared in restarted session: ' + spec.name);
+        const reattachedPlugins = pluginInventory(false, true);
+        checkpoint('reattached-opt-outs-verified');
+        await migrateLayout('legacy');
+        const downgradedPlugins = pluginInventory(false, true);
+        assert.deepEqual(disabledChoices(), intended);
+        assert.deepEqual(pending(root), []);
+        checkpoint('legacy-layout-restored');
+        const cleaned = uninstall(context);
+        assert.equal(cleaned.failed, false, JSON.stringify(cleaned));
+        assert.deepEqual(pending(root), []);
+        assert.equal(JSON.parse(fs.readFileSync(join(root, 'settings.json'), 'utf8')).env.KEEP, 'yes');
+        const summarize = (plugins: ReturnType<typeof pluginInventory>) => plugins.map(({ inputs, ...plugin }) => plugin);
+        fs.writeFileSync(receipt!, JSON.stringify({
+            host_version: request.version, installed_mods: specs.map(spec => spec.name),
+            idempotent: true, bindings: true, native_protocol_save: true, user_disabled_preserved: true,
+            removed_owned_only: true, pending: 0, model_calls: 0,
+            layout_transition: { verified, migrated: summarize(migrated), reattached: summarize(reattachedPlugins), opt_outs: intended,
+                downgraded: summarize(downgradedPlugins), enabled_session: enabledSession, disabled_session: disabledSession },
+        }));
     }
 }
 else if (operation === 'setup-console') {
@@ -256,8 +380,9 @@ else if (operation === 'windows-editor' || operation === 'windows-setup') {
     };
     const { t } = await load('core', 'i18n/messages');
     const draftSample = t('preview.subject.draft', 'en');
+    const { layoutPath } = await load('cli', 'config/layout');
     const journey: ReturnType<typeof installedEditorJourney> | null = journeyModule
-        ? (await import(pathToFileURL(journeyModule).href)).installedEditorJourney(config, choice, draftSample) : null;
+        ? (await import(pathToFileURL(journeyModule).href)).installedEditorJourney(choice, draftSample, (name: string) => layoutPath(config!, name)) : null;
     const discardEditor = operation === 'windows-editor' && !journey;
     const setupPreview = operation === 'windows-setup' && choice === 'preview-cancel';
     const setupSection = (section: string) => t('setup.quick', 'en') + ' · ' + t('quick.' + section, 'en');

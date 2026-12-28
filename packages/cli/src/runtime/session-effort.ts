@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { deepGet } from '@fbincon/statusline-core/rendering/formatters';
 import { effortIdentity, SESSION_EFFORT_TTL_MS, type SessionEffortObservation, type SessionEffortReader } from '@fbincon/statusline-core/rendering/subagent-effort';
@@ -8,7 +7,7 @@ import { sha256 } from '@fbincon/statusline-platform/hash';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import type { RuntimeContext } from './context.js';
-import { guardRuntimeArtifact } from './artifact.js';
+import { assertRuntimeWritable, guardRuntimeArtifact, guardRuntimeLock, runtimeLockPath, runtimePath } from './artifact.js';
 
 const MAX_SESSIONS = 100;
 const EFFORT_RULE = FILE_RULES['session-effort'];
@@ -16,10 +15,10 @@ type CachedObservation = SessionEffortObservation & { namespace: string };
 type Snapshot = CachedObservation[] | null;
 
 function paths(context: RuntimeContext) {
-    const directory = join(context.runtimeRoot, EFFORT_RULE.path);
-    const data = join(directory, 'observations.json');
+    const directory = runtimePath(context, 'session-effort');
+    const data = runtimePath(context, 'session-effort', 'observations.json');
     guardRuntimeArtifact(context.runtimeRoot, data, { sharedRoot: context.configDir });
-    return { directory, data, lock: join(directory, 'observations.lock') };
+    return { directory, data };
 }
 
 function validTime(time: unknown): time is number {
@@ -81,10 +80,12 @@ export function publishSessionEffort(context: RuntimeContext, input: unknown, ob
     const namespace = sha256(context.configDir);
     try {
         const target = paths(context);
-        guardRuntimeArtifact(context.runtimeRoot, target.lock, { sharedRoot: context.configDir });
+        const lockPath = runtimeLockPath(context, 'session-effort', 'observations.lock');
+        guardRuntimeLock(context, 'session-effort', lockPath);
         privateDirectory(target.directory);
-        const release = lock(target.lock, true);
+        const release = lock(lockPath, true);
         try {
+            assertRuntimeWritable(context, 'session-effort', 'observations.json');
             const now = context.nowMs();
             if (now < observedAt || now - observedAt > SESSION_EFFORT_TTL_MS) return;
             const records = (readSnapshot(target.data) ?? []).filter(row => row.observed_at_ms <= now);

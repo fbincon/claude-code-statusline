@@ -9,6 +9,8 @@ import { createHash } from 'node:crypto';
 import { npmEntry, readTar } from '../build/files.js';
 import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { LEGACY_DISPLAY_SCHEMA } from '@fbincon/statusline-core/config/display';
+import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
+import { layoutOf } from '@fbincon/statusline-cli/config/layout';
 import { compareVersions } from '@fbincon/statusline-core/management/compatibility';
 import { HISTORICAL_RELEASES, type HistoricalRelease } from './historical-releases.js';
 import { prepareHistorical } from './historical-inputs.js';
@@ -285,6 +287,8 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
             assert.equal(JSON.parse(checked.stdout).target, targetVersion);
         }
         const changed = await invoke(command(input.entry, 'update', targetVersion));
+        assert.equal(layoutOf(configDir), 'legacy', 'An ordinary package update must leave the existing layout active');
+        assert(!fs.existsSync(join(configDir, roleRelative('display', 'current'))), 'A package update unexpectedly migrated the display');
         assert.equal(await version(), 'claude-statusline ' + targetVersion);
         assert.equal(state().backend_version, targetVersion);
         assert.equal(state().launch.args[0], entry);

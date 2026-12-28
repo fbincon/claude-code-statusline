@@ -5,6 +5,7 @@ import { dirname, join, resolve, delimiter } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { quoteArgument, splitCommand } from '@fbincon/statusline-platform/commands';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { installCandidate } from './install.js';
@@ -200,11 +201,11 @@ async function matrix(options: Options) {
             configure(candidate, work, environment(work, candidate, hosts.get('2.1.322')!));
             const starting = { ...SCENARIOS[0]!, id: 'migration-legacy' };
             await stage(starting, work);
-            const display = fs.readFileSync(join(work.config, 'claude-statusline.json'));
+            const display = fs.readFileSync(rolePath(work.config, 'display'));
             await stage({ ...starting, id: 'migration-upgrade', version: '2.1.332' }, work, { handoff: true });
             await stage({ ...starting, id: 'migration-reopen', version: '2.1.332' }, work, { reopen: true });
             await stage({ ...starting, id: 'migration-downgrade' }, work);
-            assert.deepEqual(fs.readFileSync(join(work.config, 'claude-statusline.json')), display, 'Migration changed the display configuration');
+            assert.deepEqual(fs.readFileSync(rolePath(work.config, 'display')), display, 'Migration changed the display configuration');
         }
         if (!options.selected) {
             const bodies = (rows: typeof results[number]['rows']) => rows

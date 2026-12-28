@@ -5,6 +5,7 @@ import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { strip } from '@fbincon/statusline-core/rendering/layout';
 import { displayWidth } from '@fbincon/statusline-core/unicode/index';
+import { layoutOf, layoutPath } from '@fbincon/statusline-cli/config/layout';
 import { before, after } from 'node:test';
 import { admitInstalledCommand } from '../../../acceptance/installed-admission.js';
 import { installedCase as test } from '../../../acceptance/installed-case.js';
@@ -23,7 +24,7 @@ import { repoRoot, sourceHashes } from '../../ts-03/common.js';
 import { mainPowerlineBaseline } from '../../ts-03/appearance-compatibility.js';
 import { openPty } from './pty.js';
 import { editorJourneys, installedEditorJourney } from './installed-editor-journey.js';
-import { installedPreferenceRepair, installedWriteProtection } from './installed-file-protection.js';
+import { installedPreferenceRepair, installedSkillRepair, installedWriteProtection } from './installed-file-protection.js';
 import { installedTaskEvidence, taskRefreshPty } from './task-refresh-pty.js';
 import { startWindows } from '@fbincon/statusline-platform/terminal/launchers';
 import * as bridge from '@fbincon/statusline-platform/terminal/bridge';
@@ -124,7 +125,7 @@ test('installed terminal policy is shared by setup, configure and the Windows sl
     report.terminal_console_observations=consoleObservations;
     if (process.platform === 'win32') {
         const config = setup('terminal-colors');
-        const settingsPath = join(config,'settings.json'), displayPath = join(config,'claude-statusline.json');
+        const settingsPath = join(config,'settings.json'), displayPath = layoutPath(config, CONFIG_FILENAME);
         const displayBytes = () => fs.existsSync(displayPath) ? fs.readFileSync(displayPath) : null;
         const originalSettings = fs.readFileSync(settingsPath), originalDisplay = displayBytes();
         const assertCancelled = (label: string, entry: string, saved: {
@@ -207,7 +208,7 @@ test('installed selective imports preserve unselected sections, targets and sour
     imported.display.instances = [{ ...imported.display.instances[0], id: 'foreign-text', type_id: 'text', text: 'IMPORT' }];
     imported.display.subagents.row_limit = 2; imported.host.padding = 7;
     fs.writeFileSync(file, JSON.stringify({ format: 'claude-code-statusline', version: 1, draft: imported }));
-    const displayPath = join(config, 'claude-statusline.json');
+    const displayPath = layoutPath(config, CONFIG_FILENAME);
     const bytes = () => fs.existsSync(displayPath) ? fs.readFileSync(displayPath) : null;
     const before = bytes();
     run(['config', 'import', file, '--select', 'theme', '--dry-run'], config);
@@ -264,7 +265,8 @@ test('installed gradients preserve foreground, background, warning, group, Unico
     assert.deepEqual(ui(config,'read').draft.display.instances.find((n:any)=>n.id==='context-used').options.background_gradient,['#112233','#445566']);
     run(['config','set','theme','ocean'],config);
     run(['config','instance','main','set','context-used','foreground-gradient','glacier'],config);
-    const saved=ui(config,'read'),savedBytes=fs.readFileSync(join(config,'claude-statusline.json'));
+    const displayPath = layoutPath(config, CONFIG_FILENAME);
+    const saved=ui(config,'read'),savedBytes=fs.readFileSync(displayPath);
     assert.equal(saved.draft.display.schema_version,SCHEMA_VERSION);assert.equal(saved.draft.display.theme,'ocean');
     const scenarios=['warning','critical','missing','source-stale','source-failed','many-agents'];
     for(const scenario of scenarios){const sample=ui(config,'preview',{draft:saved.draft,width:80,scenario});assert.equal(sample.scenario,scenario);assert.equal(sample.sample,true);}
@@ -273,7 +275,7 @@ test('installed gradients preserve foreground, background, warning, group, Unico
     const diagnosed=ui(config,'diagnose_file',{draft:saved.draft,path:inputFile,scope:'main',width:80});
     assert.equal(diagnosed.sample,false);assert.equal(diagnosed.include_local,false);assert.equal(diagnosed.source,inputFile);assert.equal(diagnosed.observed_at,null);
     assert(diagnosed.instances.some((n:any)=>n.rows.some((row:any)=>row.style_reasons?.some((r:any)=>r.code==='threshold_critical'))));
-    assert.deepEqual(fs.readFileSync(join(config,'claude-statusline.json')),savedBytes);
+    assert.deepEqual(fs.readFileSync(displayPath),savedBytes);
     report.appearance_preview_diagnosis={theme:'ocean',gradient:'glacier',scenarios:scenarios.length,readonly_file:true,input_only:true,unsaved_draft:true};
     verifyInstalledScopeLabel();
     report.gradient_cases=6;checks.gradients=true;
@@ -281,7 +283,7 @@ test('installed gradients preserve foreground, background, warning, group, Unico
 
 function verifyInstalledScopeLabel(): void {
     const config = setup('scope-label-style');
-    const path = join(config, CONFIG_FILENAME), label = 'Primary session';
+    const path = layoutPath(config, CONFIG_FILENAME), label = 'Primary session';
     const persisted = () => JSON.parse(fs.readFileSync(path, 'utf8'));
     const save = (name: string, value: string) => run(['config', 'set', name, value], config);
     run(['config', 'set-items', 'model-with-effort'], config);
@@ -331,10 +333,11 @@ test('installed explicit-row alignment survives editing, hiding, transfers and n
     run(['config','instance','main','disable','b'], config);
     const hidden = run(['render'], config, '{}').trimEnd().split('\n');
     assert.equal(hidden.length, 2); assert(!hidden[0]!.includes('BBB')); assert(hidden[1]!.includes('D'));
-    const before = fs.readFileSync(join(config, 'claude-statusline.json'));
+    const displayPath = layoutPath(config, CONFIG_FILENAME);
+    const before = fs.readFileSync(displayPath);
     const refused = invoke(['config','instance','main','remove','b'], config);
     assert.equal(refused.status, 2); assert.match(refused.stderr + refused.stdout, /table/u);
-    assert.deepEqual(fs.readFileSync(join(config, 'claude-statusline.json')), before);
+    assert.deepEqual(fs.readFileSync(displayPath), before);
     const file = join(installed.temporary, 'alignment-export.json'); run(['config','export',file], config);
     run(['config','alignment','remove','table'], config);
     run(['config','import',file,'--select','main'], config);
@@ -631,7 +634,16 @@ process.on('exit', code => record('exit:' + code));
     checks.shell = true;
 });
 test('installed native-editor protocol supports describe, preview, revision-bound save and portable export', () => {
+    const freshTarget = join(installed.temporary, 'fresh installation preview');
+    const freshPreview = run(['--language', 'en', 'install', '--dry-run', '--no-native-editor', '--no-native-timing'], freshTarget);
+    assert(freshPreview.includes(join(freshTarget, 'claude-statusline', 'config', 'display.json')), freshPreview);
+    assert.equal(fs.existsSync(freshTarget), false);
+
     const config = setup('native-protocol');
+    assert.equal(layoutOf(config), 'current');
+    assert.ok(fs.statSync(join(config, 'claude-statusline')).isDirectory());
+    assert.equal(fs.existsSync(join(config, CONFIG_FILENAME)), false);
+    assert.equal(fs.existsSync(join(config, 'statusline_runtime')), false);
     const pathEnv = { PATH: dirname(installed.bin) + delimiter + installed.env.PATH };
     const settingsPath = join(config, 'settings.json'), settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
     settings.statusLine.command = 'claude-statusline render';
@@ -685,7 +697,7 @@ test('installed native-editor protocol supports describe, preview, revision-boun
 });
 
 function verifyInstalledIconPresets(config: string): void {
-    const path = join(config, CONFIG_FILENAME), readDisplay = () => JSON.parse(fs.readFileSync(path, 'utf8'));
+    const path = layoutPath(config, CONFIG_FILENAME), readDisplay = () => JSON.parse(fs.readFileSync(path, 'utf8'));
     const data = JSON.stringify({ model: { id: 'claude-icons' }, effort: { level: 'high' },
         context_window: { used_percentage: 27, remaining_percentage: 73 } });
     const render = (columns: number) => strip(run(['render'], config, data, { COLUMNS: String(columns) })).trim();
@@ -829,7 +841,7 @@ test('installed setup checks, previews, cancels, saves and integrates in a real 
                 assert.deepEqual(pty.attributes(),pty.before);
             } finally { pty.close(); }
         }
-        const displayPath=join(config,'claude-statusline.json');
+        const displayPath=layoutPath(config, CONFIG_FILENAME);
         assert.equal(fs.existsSync(displayPath),choice!=='cancel');
         assert.equal(fs.existsSync(join(config,'settings.json')),choice==='integrate');
         if(choice!=='cancel') {
@@ -844,7 +856,7 @@ test('installed setup checks, previews, cancels, saves and integrates in a real 
 test('installed external editor saves and cancels in a real native terminal', { timeout: 45000 }, async () => {
     const config = setup('external-editor');
     const settingsPath = join(config, 'settings.json'), settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-    const displayPath = join(config, 'claude-statusline.json');
+    const displayPath = layoutPath(config, CONFIG_FILENAME);
     settings.statusLine.command = 'claude-statusline render';
     fs.writeFileSync(settingsPath, JSON.stringify(settings));
     fs.writeFileSync(displayPath, JSON.stringify(storageDisplay(defaultDisplay())), { mode: 0o600 });
@@ -882,7 +894,7 @@ test('installed external editor saves and cancels in a real native terminal', { 
         else {
             const p = openPty(config, 100, 30, pathEnv, 'en', { executable: installed.node, args: [installed.entry, '--language', 'en', 'configure', '--config-dir', config] });
             try {
-                const journey = installedEditorJourney(config, choice, t('preview.subject.draft', 'en'));
+                const journey = installedEditorJourney(choice, t('preview.subject.draft', 'en'), name => layoutPath(config, name));
                 while (!journey.complete) {
                     let keys: string | null = null;
                     await p.wait(value => { keys = journey.next(value); return keys !== null; });
@@ -919,20 +931,21 @@ test('installed external editor saves and cancels in a real native terminal', { 
 test('installed recovery restores interrupted editor publication without Python', () => {
     const config = setup('recover-config');
     run(['config', '--config-dir', config, 'set', 'colors', 'on'], config);
-    const before = ['settings.json', 'claude-statusline.json'].map(name => fs.readFileSync(join(config, name)));
+    const files = [join(config, 'settings.json'), layoutPath(config, CONFIG_FILENAME)];
+    const before = files.map(path => fs.readFileSync(path));
     admitInstalledCommand(15000);
     const result = spawnSync(installed.node, [driver, installed.modules, 'crash', config], { cwd: installed.directory, env: installed.env, timeout: 15000 });
     assert.equal(result.error, undefined);
     assert.notEqual(result.status, 0);
-    const directory = join(config, 'statusline_runtime/transactions');
+    const directory = layoutPath(config, 'statusline_runtime/transactions');
     assert.equal(fs.readdirSync(directory).filter(name => name.endsWith('.json')).length, 1);
     run(['recover', '--config-dir', config, '--dry-run'], config);
     run(['recover', '--config-dir', config], config);
-    for (const [index, name] of ['settings.json', 'claude-statusline.json'].entries())
-        assert.deepEqual(fs.readFileSync(join(config, name)), before[index]);
+    for (const [index, path] of files.entries()) assert.deepEqual(fs.readFileSync(path), before[index]);
     assert.deepEqual(fs.readdirSync(directory), []);
     assert.match(run(['recover', '--config-dir', config], config), /No unfinished/u);
     report.installed_preference_repair = installedPreferenceRepair(installed, config);
+    report.installed_skill_repair = installedSkillRepair(installed, setup('skill repair'));
     checks.recovery = true;
 });
 test('installed candidate upgrades owned Python entry bytes while preserving opt-outs and the old environment', () => {

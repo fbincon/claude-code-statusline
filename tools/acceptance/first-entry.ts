@@ -10,6 +10,8 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PACKAGE_NAME } from '@fbincon/statusline-core/release';
+import { PRODUCT_ROOT } from '@fbincon/statusline-core/config/file-rules';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { library } from '@fbincon/statusline-platform/native';
 import { copyPackage } from '@fbincon/statusline-platform/package-copy';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
@@ -119,7 +121,7 @@ export async function firstEntryChild(input: Input): Promise<{
                 assert(!entry.includes('_npx'));
                 const result = spawnSync(input.node, [entry, 'install', '--config-dir', configDir, '--no-native-editor', '--no-experimental-slash-tui', '--no-native-timing', '--no-live-metrics'], { env, encoding: 'utf8', timeout: 30000 });
                 assert.equal(result.status, 0, result.stdout + result.stderr);
-                const binding = JSON.parse(fs.readFileSync(join(configDir, 'statusline_runtime/installation.json'), 'utf8'));
+                const binding = JSON.parse(fs.readFileSync(rolePath(configDir, 'binding'), 'utf8'));
                 assert.equal(binding.launch.args[0], entry);
                 const rendered = spawnSync(input.node, [entry, 'render'], { env: { ...env, CLAUDE_CONFIG_DIR: configDir }, input: JSON.stringify({ model: { display_name: 'Durable entry' } }), encoding: 'utf8', timeout: 10000 });
                 assert.equal(rendered.status, 0);
@@ -197,6 +199,8 @@ async function npxFirstEntry(installed: ReturnType<typeof installCandidate>, dir
         try {
             await pty.wait(text => text.includes(reviewPrompt), 60_000);
             assert(pty.captured().toString().includes(PACKAGE_NAME + '@' + version));
+            assert(!fs.existsSync(config), 'Package review created the Claude configuration directory');
+            assert.deepEqual(fs.readdirSync(globalModules), [], 'Package review populated the selected npm prefix');
             pty.send('yes\r');
             await pty.wait(text => text.includes(setupScreen), 120_000);
             pty.send('\x1b');
@@ -213,7 +217,19 @@ async function npxFirstEntry(installed: ReturnType<typeof installCandidate>, dir
         }
         return 'npx-first-entry.log';
     });
-    assert(!fs.existsSync(join(config, 'settings.json')) && !fs.existsSync(join(config, 'claude-statusline.json')));
+    assert.deepEqual(fs.readdirSync(config), [PRODUCT_ROOT]);
+    assert(!fs.existsSync(rolePath(config, 'display')) && !fs.existsSync(rolePath(config, 'binding')));
+    assert(!fs.existsSync(join(config, 'settings.json')) && !fs.existsSync(join(config, 'skills')));
+    const packageState = rolePath(config, 'package-state');
+    const entries = fs.readdirSync(join(packageState, 'installations'));
+    assert.equal(entries.length, 1);
+    const record = JSON.parse(fs.readFileSync(join(packageState, 'installations', entries[0]!), 'utf8'));
+    const transaction = join(packageState, 'transactions', record.transaction);
+    const operation = JSON.parse(fs.readFileSync(join(transaction, 'operation.json'), 'utf8'));
+    const staged = fs.readFileSync(join(transaction, 'target.tgz'));
+    assert.equal(operation.stage, 'complete');
+    assert.equal(operation.archive, 'target.tgz');
+    assert.equal(record.current.integrity, 'sha512-' + createHash('sha512').update(staged).digest('base64'));
     const globalPackage = join(globalModules, PACKAGE_NAME);
     assert.deepEqual(fs.readFileSync(join(globalPackage, 'candidate.json')), fs.readFileSync(join(installed.root, 'candidate.json')));
     assert(fs.existsSync(join(cache, '_npx')));
@@ -323,6 +339,9 @@ export async function windowsNpxConsole(directory: string, output: string, prelo
     };
     try {
         await wait(text => text.includes(reviewPrompt), 60_000);
+        assert(!fs.existsSync(env.CLAUDE_CONFIG_DIR!), 'Package review created the Claude configuration directory');
+        assert.deepEqual(fs.readdirSync(join(env.npm_config_prefix!, 'node_modules')), [],
+            'Package review populated the selected npm prefix');
         send('yes\r');
         await wait(text => text.includes(setupScreen), 120_000);
         send('\x1b');

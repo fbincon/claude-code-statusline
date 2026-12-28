@@ -1,5 +1,4 @@
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
-import { join } from 'node:path';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { revision } from '@fbincon/statusline-platform/hash';
@@ -7,6 +6,7 @@ import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { decode } from '@fbincon/statusline-core/json';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { jsonBytes } from '../config/storage.js';
+import { layoutPath } from '../config/layout.js';
 import { AGENT_ROW_ROUTE_FILE } from './agent-row-paths.js';
 import { OWNER } from './model.js';
 import { safeTarget, type Change } from './transaction.js';
@@ -42,7 +42,7 @@ export interface AgentRowRoute {
 }
 
 export function optionalPrivateBytes(directory: string, name: string, limit: number): Buffer | null {
-    const path = join(directory, name);
+    const path = layoutPath(directory, name);
     safeTarget(directory, path);
     try { return readPrivateState(path, limit); }
     catch (error) {
@@ -94,7 +94,7 @@ export function routeSnapshot(directory: string): { state: AgentRowRoute | null;
 
 export function routeChange(directory: string, before: ReturnType<typeof routeSnapshot>, desired: AgentRowRoute | null): Change | null {
     if (revision(before.state) === revision(desired)) return null;
-    return { name: AGENT_ROW_ROUTE_FILE, path: join(directory, AGENT_ROW_ROUTE_FILE),
+    return { name: AGENT_ROW_ROUTE_FILE, path: layoutPath(directory, AGENT_ROW_ROUTE_FILE),
         raw: before.raw, desired: desired ? jsonBytes(desired) : null };
 }
 

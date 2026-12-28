@@ -5,11 +5,14 @@ import { join, dirname, delimiter, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { VERSION, PACKAGE_NAME } from '@fbincon/statusline-core/release';
-import { Npm, productIdentity, type NpmLayout } from '@fbincon/statusline-platform/npm';
+import { PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
+import { Npm, globalPackageRoot, productIdentity, type NpmLayout } from '@fbincon/statusline-platform/npm';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { PackageError } from '@fbincon/statusline-core/management/package';
 import { firstEntry, type FirstEntryOptions } from '../src/management/first-entry.js';
-import { pendingPath, MANAGEMENT_ROOT } from '../src/management/store.js';
+import { pendingPath, readInstallation, MANAGEMENT_ROOT } from '../src/management/store.js';
+import { layoutPath } from '../src/config/layout.js';
+import { manage } from '../src/management/service.js';
 import { main } from '../src/main.js';
 function product(root: string, version = VERSION): void {
     fs.mkdirSync(root, { recursive: true });
@@ -31,12 +34,26 @@ function fixture(t: TestContext) {
     const layout: NpmLayout = { prefix, root: join(prefix, process.platform === 'win32' ? 'node_modules' : 'lib/node_modules', PACKAGE_NAME), bin: join(prefix, 'bin/claude-statusline'), registry: 'https://registry.npmjs.org/', npmVersion: '11.19.0', cache: join(root, 'cache') };
     let calls = 0, handed = false, output = '';
     const npm = new Npm({}, undefined, 'test-npm');
+    const bytes = Buffer.from('first-entry reviewed archive');
+    const integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64');
     npm.layout = async () => layout;
     npm.verify = async (identity) => { assert(productIdentity(identity.root)); };
-    npm.install = async (version) => { calls++; product(layout.root, version); };
+    npm.metadata = async () => ({ version: VERSION, registry: layout.registry, integrity, nodeEngine: '>=22', compatibility: PACKAGE_COMPATIBILITY, legacy: false });
+    npm.nodeCompatible = async () => true;
+    npm.download = async (_target, directory) => {
+        fs.mkdirSync(directory, { recursive: true });
+        const path = join(directory, 'statusline-fixture.tgz');
+        fs.writeFileSync(path, bytes, { mode: 0o600 });
+        return path;
+    };
+    npm.installArchive = async (_archive, where) => {
+        if (where === prefix) calls++;
+        product(globalPackageRoot(where));
+    };
+    npm.validateStaged = async (where) => ({ ...productIdentity(globalPackageRoot(where), where)!, registry: layout.registry, integrity });
     const options: FirstEntryOptions = { configDir, language: 'en', stdout: s => output += s, stderr: s => output += s, tty: true, origin, npm, confirm: async () => true,
         handoff: async (identity) => { handed = true; assert.equal(identity.root, fs.realpathSync.native(layout.root)); assert(!identity.entry.includes('_npx')); return 0; } };
-    return { root, prefix, origin, configDir, layout, npm, options, args: ['--prefix', prefix], state: () => ({ calls, handed, output }) };
+    return { root, prefix, origin, configDir, layout, npm, options, bytes, integrity, args: ['--prefix', prefix], state: () => ({ calls, handed, output }) };
 }
 test('first entry reviews exact installation, verifies a durable entry and survives npx cache removal', async (t) => {
     const f = fixture(t);
@@ -50,7 +67,7 @@ test('first entry reviews exact installation, verifies a durable entry and survi
     removeTree(join(f.root, 'cache'));
     assert(!fs.existsSync(join(f.root, 'cache')));
     assert.equal(productIdentity(f.layout.root)?.version, VERSION);
-    assert(fs.existsSync(join(f.configDir, MANAGEMENT_ROOT, 'installations')));
+    assert(fs.existsSync(layoutPath(f.configDir, MANAGEMENT_ROOT, 'installations')));
     assert(!fs.existsSync(join(f.configDir, 'settings.json')));
     assert(!fs.existsSync(join(f.configDir, 'claude-statusline.json')));
 });
@@ -124,7 +141,11 @@ test('review-to-install conflicts and development entry points cannot mutate the
 test('uncertain npm outcomes are journaled and cannot be retried blindly', async (t) => {
     const f = fixture(t);
     let attempts = 0;
-    f.npm.install = async () => { attempts++; product(f.layout.root); throw new PackageError('timeout'); };
+    const install = f.npm.installArchive;
+    f.npm.installArchive = async (archive, where) => {
+        await install(archive, where);
+        if (where === f.prefix) { attempts++; throw new PackageError('timeout'); }
+    };
     assert.equal(await firstEntry(f.args, f.options), 2);
     assert(fs.existsSync(pendingPath(f.prefix)));
     assert.match(f.state().output, /Last stage: installing/);
@@ -132,7 +153,37 @@ test('uncertain npm outcomes are journaled and cannot be retried blindly', async
     assert.equal(await firstEntry(f.args, f.options), 2);
     assert.equal(attempts, 1);
     const pending = JSON.parse(fs.readFileSync(pendingPath(f.prefix), 'utf8'));
-    const record = JSON.parse(fs.readFileSync(join(f.configDir, MANAGEMENT_ROOT, 'transactions', pending.id, 'operation.json'), 'utf8'));
+    const folder = layoutPath(f.configDir, MANAGEMENT_ROOT, 'transactions', pending.id);
+    const record = JSON.parse(fs.readFileSync(join(folder, 'operation.json'), 'utf8'));
     assert.equal(record.stage, 'uncertain');
     assert.equal(record.version, VERSION);
+    assert.equal(record.target.integrity, f.integrity);
+    assert.equal(record.archive, 'target.tgz');
+    assert.deepEqual(fs.readFileSync(join(folder, 'target.tgz')), f.bytes);
+    f.npm.metadata = async () => assert.fail('Recovery must use the reviewed registry target');
+    const code = await manage(['recover', '--package', '--prefix', f.prefix, '--config-dir', f.configDir, '--version', VERSION, '--yes'], {
+        npm: f.npm, environment: {}, origin: f.origin, tty: false, stdout: f.options.stdout, stderr: f.options.stderr,
+    });
+    assert.equal(code, 0, f.state().output);
+    assert.equal(attempts, 1);
+    assert.equal(fs.existsSync(pendingPath(f.prefix)), false);
+    assert.equal(readInstallation(f.configDir, f.prefix)?.current.integrity, f.integrity);
+});
+
+test('a different registry build at the same version stops first entry before installing or claiming configuration', async t => {
+    const f = fixture(t), install = f.npm.installArchive;
+    f.npm.installArchive = async (archive, where) => {
+        await install(archive, where);
+        assert.notEqual(where, f.prefix);
+        const path = join(globalPackageRoot(where), 'candidate.json');
+        fs.appendFileSync(path, '\n');
+    };
+    let confirmed = false;
+    const code = await firstEntry(f.args, { ...f.options, confirm: async () => { confirmed = true; return true; } });
+    assert.equal(code, 2);
+    assert.equal(confirmed, false);
+    assert.equal(f.state().calls, 0);
+    assert.equal(f.state().handed, false);
+    assert.equal(fs.existsSync(f.prefix), false);
+    assert.equal(fs.existsSync(f.configDir), false);
 });

@@ -115,9 +115,11 @@ claude-statusline doctor
 
 在受信任终端中重启 Claude Code，再选择任一命令。`--experimental-slash-tui` / `--no-experimental-slash-tui` 只控制外部入口；`--native-editor` / `--no-native-editor` 只控制 Client。正式版新安装默认都启用；明确关闭优先，历史 Python 预览版默认都关闭，TS 预览依据 [TS-06 修订](typescript-migration/ts-06/README.zh-CN.md)保留稳定默认值。外部需 2.1.258+，Client 需 2.1.287+，低版本或未知版本分别暂挂，显式启用也不因版本不兼容使基础安装失败。升级后重装恢复。外部关闭保存 schema v1 的 false，不再删除文件；旧版无记录按正式默认处理。若旧原生迁移曾移除已启用的外部 skill/hook，重装会恢复本工具所属资源。Mod 不再注册外部命令名，也不再声明 `primaryCommand`。
 
-原生资源暂存于 `CLAUDE_CONFIG_DIR/statusline-native`，核验哈希、版本及协议清单后，经官方本地 marketplace 命令安装。绑定绝对后端路径、配置目录和版本；后端与 Mod 应来自同一版本和协议的安装包。外来原生命令或资源阻止该入口安装，外部冲突在启用外部入口时检查；外来外部命令不会阻止仅安装 Client。被修改的 owned 缓存不被接管。
+当前布局的原生插件市场源位于所选 Claude 目录中的 `claude-statusline/marketplaces/statusline-native`，旧布局使用 `statusline-native`。安装器核验资源清单，经本地市场命令安装，并绑定绝对后端路径、配置目录及后端版本。复用缓存须核实归属、清单和协议。第三方原生资源会阻止该入口安装，外部资源冲突则在启用外部入口时检查。参见[文件职责](contracts.zh-CN.md#file-responsibilities)。
 
-禁用原生只移除核实所属的原生插件、marketplace 和资源，外部入口保留自身偏好及资源。卸载保留显示配置、偏好、备份和运行数据。失败报告实际状态；doctor 分别检查资源、绑定及启用情况，当前 session 加载仍须核实。外部禁用的插件保持禁用，仅自动恢复工具记录的暂挂。safe/bare、管理策略及 disableAllHooks 可阻止加载。降级 Python 包前先用新版禁用原生，再安装旧包。
+布局迁移保留市场和插件 ID，通过宿主市场命令更新已注册的源位置，再核验注册结果、缓存、后端绑定和启用状态。在 Claude 中主动禁用的选择会跨重装及解除接入保留。参见[迁移与恢复](../USER_GUIDE.zh-CN.md#migrate-installation-layout)。
+
+禁用原生只移除核实所属的原生插件、市场和资源。外部入口保留自身偏好及资源。卸载保留显示配置、偏好、备份及运行数据。失败报告实际状态。Doctor 分别检查资源、绑定及启用情况，并将这些检查与会话加载区分。只有工具记录的暂挂才会自动恢复。safe/bare、管理策略及 `disableAllHooks` 可阻止加载。更换为旧包前，请核对目标支持的布局和接入。参见[降级步骤](../PACKAGE_MANAGEMENT.zh-CN.md#downgrade-layout)。
 
 低版本或无法识别的宿主对已核验所属的原生插件，在安装锁内仅关闭其 enabledPlugins 项并记录工具暂挂，备份设置及 owner 后原子写入，失败回滚。该路径不调用较新 Mod API；主动禁用不转成工具暂挂。参见[用户安装组合](../USER_GUIDE.zh-CN.md#编辑器安装组合与兼容性)。
 

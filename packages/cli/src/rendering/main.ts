@@ -1,7 +1,7 @@
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
-import { readOwnedFile } from '@fbincon/statusline-platform/file-access';
+import { guardArtifactPath, readOwnedFile } from '@fbincon/statusline-platform/file-access';
 import { join } from 'node:path';
-import { CONFIG_FILENAME, defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
+import { defaultDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { decode, safeInteger } from '@fbincon/statusline-core/json';
 import { isAutoIconMode } from '@fbincon/statusline-core/icons';
 import { readJson } from '@fbincon/statusline-core/json-read';
@@ -18,7 +18,12 @@ import { allowsPeriodicRender } from '@fbincon/statusline-platform/render-settin
 import { renderEnvironment, type EnvironmentOptions } from './environment.js';
 import { CACHEABLE_CONFIGURATION_BYTES, resolveRenderDisplay, type RenderConfigurationCache } from './configuration.js';
 import { configDirectory } from './config-directory.js';
+import { layoutOf, renderFilePath, withLayout, type Layout } from '@fbincon/statusline-platform/layout-selection';
 export { configDirectory };
+function readRenderFile(directory: string, path: string, maxBytes: number): Buffer | null {
+    guardArtifactPath(directory, path);
+    return readOwnedFile(path, maxBytes);
+}
 function parseRenderDisplay(read: () => Buffer | null, cache?: RenderConfigurationCache) {
     try {
         const raw = read();
@@ -32,7 +37,7 @@ function parseRenderDisplay(read: () => Buffer | null, cache?: RenderConfigurati
     }
 }
 export function readDisplay(directory: string, cache?: RenderConfigurationCache) {
-    return parseRenderDisplay(() => readOwnedFile(join(directory, CONFIG_FILENAME), FILE_RULES.display.maxBytes), cache);
+    return parseRenderDisplay(() => readRenderFile(directory, renderFilePath(directory, 'display'), FILE_RULES.display.maxBytes), cache);
 }
 export function renderInput(read: () => string | Uint8Array): unknown {
     const raw = read();
@@ -97,8 +102,12 @@ export interface RenderConfigurationFiles {
     profiles: Buffer | null;
 }
 export function displayForRender(configDir: string, data: unknown, files?: RenderConfigurationFiles, cache?: RenderConfigurationCache) {
-    return resolveRenderDisplay(configDir, { read: path => files ? files.profiles : readOwnedFile(path, FILE_RULES.profiles.maxBytes) },
-        files ? parseRenderDisplay(() => files.display) : readDisplay(configDir, cache), liveDirectory(data), cache);
+    // One layout supplies both files even if migration publishes its selection mid-frame.
+    try {
+        return withLayout(configDir, layoutOf(configDir), () =>
+            resolveRenderDisplay(configDir, { read: path => files ? files.profiles : readRenderFile(configDir, path, FILE_RULES.profiles.maxBytes) },
+                files ? parseRenderDisplay(() => files.display) : readDisplay(configDir, cache), liveDirectory(data), cache));
+    } catch { return defaultDisplay(); }
 }
 interface RenderOptions extends EnvironmentOptions {
     configurationCache?: RenderConfigurationCache;
@@ -109,14 +118,20 @@ interface RenderOptions extends EnvironmentOptions {
 export async function render(read: () => string | Uint8Array, options: RenderOptions = {}, subagents = false,
     columns = process.env.COLUMNS, onPeriodicFrame?: () => void): Promise<string> {
     let data: unknown;
-    let configDir: string;
+    let configDir: string, layout: Layout;
     try {
         data = renderInput(read);
         configDir = configDirectory(options.configDir);
+        layout = layoutOf(configDir);
     }
     catch {
         return '';
     }
+    return withLayout(configDir, layout, () => renderFrame(data, configDir, options, subagents, columns, onPeriodicFrame));
+}
+
+async function renderFrame(data: unknown, configDir: string, options: RenderOptions, subagents: boolean,
+    columns?: string, onPeriodicFrame?: () => void): Promise<string> {
     const observedAt = options.runtime?.nowMs() ?? Date.now();
     const config = displayForRender(configDir, data, undefined, options.configurationCache);
     // An omitted override preserves the host's default agent rows.

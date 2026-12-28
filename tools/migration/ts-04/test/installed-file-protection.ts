@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { FEATURE_FILENAME, NATIVE_FILENAME, RUNTIME_FILENAME } from '@fbincon/statusline-core/config/backend-preferences';
+import { layoutPath } from '@fbincon/statusline-cli/config/layout';
 import { invokeInstalled, runInstalled, type InstalledCommandFixture } from '../../../acceptance/installed-commands.js';
 
 function snapshot(directory: string, excluded: readonly string[] = []) {
@@ -25,11 +26,12 @@ function requireStatus(result: ReturnType<typeof invokeInstalled>, status: numbe
 
 export function installedWriteProtection(fixture: InstalledCommandFixture & { bin: string }, config: string, profile: string) {
     const home = join(fixture.temporary, 'write protection home');
-    const backup = join(config, 'backups', 'statusline', 'protected-export-fixture');
+    const backups = [join(config, 'backups/statusline'), layoutPath(config, 'backups/statusline')];
+    const fixtureBackups = [...new Set(backups)].map(path => join(path, 'protected-export-fixture'));
     const runtime = join(fixture.temporary, 'external runtime 中文');
-    for (const directory of [home, backup, runtime]) fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-    const existing = join(backup, 'settings.json.before');
-    fs.writeFileSync(existing, '{"env":{"KEEP":"original snapshot"}}\n', { mode: 0o600 });
+    for (const directory of [home, ...fixtureBackups, runtime]) fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    for (const backup of fixtureBackups)
+        fs.writeFileSync(join(backup, 'settings.json.before'), '{"env":{"KEEP":"original snapshot"}}\n', { mode: 0o600 });
     const initial = [config, home, runtime].map(directory => snapshot(directory));
     const cwdEntries = fs.readdirSync(fixture.directory).sort();
     const environment: NodeJS.ProcessEnv = { HOME: home, USERPROFILE: home };
@@ -49,13 +51,16 @@ export function installedWriteProtection(fixture: InstalledCommandFixture & { bi
     assert.deepEqual(fs.readdirSync(fixture.directory).sort(), cwdEntries);
     const homeAfterFallback = snapshot(home);
 
-    for (const action of [['export'], ['profile', 'export', profile]]) {
-        const rejected = requireStatus(command(['config', '--config-dir', config, ...action, existing, '--overwrite']), 2);
-        assert.match(rejected.stderr, /live configuration or an owned resource/u);
+    for (const backup of fixtureBackups) {
+        const existing = join(backup, 'settings.json.before');
+        for (const action of [['export'], ['profile', 'export', profile]]) {
+            const rejected = requireStatus(command(['config', '--config-dir', config, ...action, existing, '--overwrite']), 2);
+            assert.match(rejected.stderr, /live configuration or an owned resource/u);
+        }
+        const shortcut = requireStatus(command(['config', '--config-dir', config, 'shortcuts', 'export', existing, '--overwrite', '--json']), 2);
+        assert.equal(shortcut.stderr, '');
+        assert.match(JSON.parse(shortcut.stdout).error.localization.key, /^(?:shortcuts\.cli-protected-path|errors\.transfer\.export_protected_target)$/u);
     }
-    const shortcut = requireStatus(command(['config', '--config-dir', config, 'shortcuts', 'export', existing, '--overwrite', '--json']), 2);
-    assert.equal(shortcut.stderr, '');
-    assert.match(JSON.parse(shortcut.stdout).error.localization.key, /^(?:shortcuts\.cli-protected-path|errors\.transfer\.export_protected_target)$/u);
 
     const externalTarget = join(runtime, 'would-be-export.json');
     const external = requireStatus(command(['config', 'export', externalTarget, '--overwrite'],
@@ -76,6 +81,7 @@ export function installedWriteProtection(fixture: InstalledCommandFixture & { bi
         explicit_blank_refusals: 2,
         blank_environment_selected_default: true,
         protected_backup_exports_refused: 3,
+        current_backup_exports_refused: fixtureBackups.length > 1 ? 3 : 0,
         external_runtime_export_refused: true,
         npm_launcher_export_refused: true,
         preserved_bytes_and_modes: true,
@@ -84,9 +90,9 @@ export function installedWriteProtection(fixture: InstalledCommandFixture & { bi
 
 function confirmNativeRepair(fixture: InstalledCommandFixture, config: string, expectedPreview: RegExp): Buffer {
     const repair = ['--language', 'en', 'recover', '--config-dir', config, '--repair-preference', 'native-editor'];
-    const path = join(config, NATIVE_FILENAME);
+    const path = layoutPath(config, NATIVE_FILENAME);
     const before = snapshot(config);
-    const backupRoot = join(config, 'backups', 'statusline');
+    const backupRoot = layoutPath(config, 'backups/statusline');
     const knownBackups = new Set(fs.readdirSync(backupRoot));
     const preview = runInstalled(fixture, [...repair, '--dry-run'], config);
     assert.ok(preview.includes(path), preview);
@@ -101,7 +107,7 @@ function confirmNativeRepair(fixture: InstalledCommandFixture, config: string, e
     const backups = fs.readdirSync(backupRoot).filter(name => !knownBackups.has(name));
     assert.equal(backups.length, 1);
     const backup = join(backupRoot, backups[0]!);
-    const saved = join(backup, basename(path) + '.before');
+    const saved = join(backup, NATIVE_FILENAME + '.before');
     assert.ok(applied.includes(path) && applied.includes(backup), applied);
     assert.deepEqual(fs.readFileSync(saved), before.get(path)?.bytes);
     if (process.platform !== 'win32') {
@@ -114,7 +120,7 @@ function confirmNativeRepair(fixture: InstalledCommandFixture, config: string, e
 }
 
 export function installedPreferenceRepair(fixture: InstalledCommandFixture, config: string) {
-    const native = join(config, NATIVE_FILENAME);
+    const native = layoutPath(config, NATIVE_FILENAME);
     const command = (args: string[]) => invokeInstalled(fixture, ['--language', 'en', ...args, '--config-dir', config], config);
     const reinstall = ['install', '--force', '--no-native-editor'];
     const future = '{ "schema_version": 999, "native_editor": true, "future_field": "keep 中文" }\n';
@@ -140,12 +146,12 @@ export function installedPreferenceRepair(fixture: InstalledCommandFixture, conf
 
     let permissions = null;
     if (process.platform !== 'win32') {
-        const feature = join(config, FEATURE_FILENAME);
+        const feature = layoutPath(config, FEATURE_FILENAME);
         fs.writeFileSync(feature, '{"schema_version":1,"experimental_slash_tui":false}\n', { mode: 0o600 });
         // Give mode-only repair an input whose byte representation differs from canonical JSON.
         const nativeBytes = Buffer.from('{ "schema_version":1, "native_editor":false }\r\n');
         fs.writeFileSync(native, nativeBytes);
-        const preferences = [feature, native, join(config, RUNTIME_FILENAME)];
+        const preferences = [feature, native, layoutPath(config, RUNTIME_FILENAME)];
         for (const path of preferences) fs.chmodSync(path, 0o644);
         const unchanged = snapshot(config);
         const modeDiagnosis = requireStatus(command(['doctor']), 1);
@@ -166,4 +172,43 @@ export function installedPreferenceRepair(fixture: InstalledCommandFixture, conf
         backup_verified: true,
         permissions,
     };
+}
+
+export function installedSkillRepair(fixture: InstalledCommandFixture, config: string) {
+    const args = ['--language', 'en', 'install', '--config-dir', config];
+    const skill = 'skills/statusline-config/SKILL.md', path = join(config, skill);
+    const original = fs.readFileSync(path);
+    const backupRoot = layoutPath(config, 'backups/statusline');
+    const knownBackups = new Set(fs.readdirSync(backupRoot));
+    const preview = () => {
+        const before = snapshot(config);
+        const output = runInstalled(fixture, [...args, '--dry-run'], config);
+        assert(output.includes(path), 'Preview did not identify the changed skill: ' + output);
+        const revision = /^Reviewed revision · ([a-f0-9]{64})\r?$/mu.exec(output)?.[1];
+        assert(revision, 'Preview did not provide a review revision: ' + output);
+        assert.deepEqual(snapshot(config), before);
+        return revision;
+    };
+
+    fs.appendFileSync(path, '\nOld owned skill text.\n');
+    const stale = preview();
+    fs.appendFileSync(path, '\nChanged after review.\n');
+    const current = snapshot(config);
+    requireStatus(invokeInstalled(fixture, [...args, '--expected-revision', stale], config), 2);
+    assert.deepEqual(snapshot(config), current);
+
+    const revision = preview();
+    assert.notEqual(revision, stale);
+    runInstalled(fixture, [...args, '--expected-revision', revision], config);
+    const added = fs.readdirSync(backupRoot).filter(name => !knownBackups.has(name));
+    assert.equal(added.length, 1);
+    const backup = join(backupRoot, added[0]!);
+    const metadata = JSON.parse(fs.readFileSync(join(backup, 'metadata.json'), 'utf8'));
+    assert.deepEqual(metadata.artifacts, [{ path, state: 'before' }]);
+    assert.deepEqual(fs.readFileSync(join(backup, skill + '.before')), current.get(path)?.bytes);
+    assert.deepEqual(fs.readFileSync(path), original);
+    assert.equal(fs.statSync(path).mode & 0o777, current.get(path)?.mode);
+    current.delete(path);
+    assert.deepEqual(snapshot(config, [path, backup]), current);
+    return { skill_previewed: true, stale_revision_refused: true, exact_before_image: true, only_reviewed_file_changed: true };
 }

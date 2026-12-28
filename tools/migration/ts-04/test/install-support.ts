@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { install, uninstall, installContext } from '@fbincon/statusline-cli/integration/install';
 import { AGENT_ROWS, MANAGED_MODS, NATIVE, RUNTIME, type Host, type ModSpec, type InstallOptions } from '@fbincon/statusline-cli/integration/model';
 import { doctor } from '@fbincon/statusline-cli/integration/doctor';
+import { withLayout } from '@fbincon/statusline-cli/config/layout';
 import { createStorage, jsonBytes } from '@fbincon/statusline-cli/config/storage';
 import { repoRoot } from '../../ts-03/common.js';
 export { assert, fs, join, dirname, NATIVE, RUNTIME, install, uninstall, doctor, jsonBytes };
@@ -44,12 +45,14 @@ export class FakeHost implements Host {
             throw new Error('Managed policy denied ' + args[0]);
         if (args[0] === 'marketplace') {
             if (args[1] === 'add')
-                this.markets = [{ name: this.spec.marketplace, source: 'directory', path: join(this.root, this.spec.name) }];
+                this.markets = [{ name: this.spec.marketplace, source: 'directory', path: args[2] }];
             else if (args[1] === 'remove')
                 this.markets = [];
         }
         else if (args[0] === 'install' || args[0] === 'update') {
-            const source = join(this.root, this.spec.name, 'plugins', this.spec.name), version = JSON.parse(fs.readFileSync(join(source, '.claude-plugin/plugin.json'), 'utf8')).version, target = join(this.root, 'plugins/cache', this.spec.marketplace, this.spec.name, version);
+            const market = this.markets.find(row => row.name === this.spec.marketplace)?.path;
+            assert(typeof market === 'string', 'The fixture host requires a registered marketplace source');
+            const source = join(market, 'plugins', this.spec.name), version = JSON.parse(fs.readFileSync(join(source, '.claude-plugin/plugin.json'), 'utf8')).version, target = join(this.root, 'plugins/cache', this.spec.marketplace, this.spec.name, version);
             fs.cpSync(source, target, { recursive: true });
             this.plugins = [{ id: this.spec.plugin, scope: 'user', version, installPath: target, enabled: true }];
             if (args[0] === 'install') {
@@ -81,7 +84,10 @@ export function fresh(t: TestContext, version: readonly number[] | null = [2, 1,
     const put = (name: string, value: unknown) => { const path = join(root, name); fs.mkdirSync(dirname(path), { recursive: true, mode: 0o700 }); fs.writeFileSync(path, Buffer.isBuffer(value) ? value : jsonBytes(value), { mode: 0o600 }); return path; };
     const read = (name: string) => fs.readFileSync(join(root, name));
     const json = (name: string) => JSON.parse(read(name).toString('utf8'));
-    return { temporary, root, launch, io, context, hosts, host: hosts.get(NATIVE.name)!, runtime: hosts.get(RUNTIME.name)!, agentRows: hosts.get(AGENT_ROWS.name)!, put, read, json, install: (options: InstallOptions = {}) => install(context, options), uninstall: (options: InstallOptions = {}) => uninstall(context, options) };
+    // These source-level fixtures exercise the historical layout and before-images.
+    return { temporary, root, launch, io, context, hosts, host: hosts.get(NATIVE.name)!, runtime: hosts.get(RUNTIME.name)!, agentRows: hosts.get(AGENT_ROWS.name)!, put, read, json,
+        install: (options: InstallOptions = {}) => withLayout(root, 'legacy', () => install(context, options)),
+        uninstall: (options: InstallOptions = {}) => withLayout(root, 'legacy', () => uninstall(context, options)) };
 }
 export function snapshot(root: string): Record<string, string> {
     const values: Record<string, string> = {};

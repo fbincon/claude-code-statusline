@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import { classifyInstallationPreference, type InstallationPreferenceDocument,
     type InstallationPreferenceKind, type InstallationPreferenceValues } from '@fbincon/statusline-core/config/backend-preferences';
 import { fileRule } from '@fbincon/statusline-core/config/file-rules';
@@ -9,6 +8,7 @@ import { FileChangedError } from '@fbincon/statusline-platform/files';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { safeTarget } from '../integration/paths.js';
 import type { Storage } from './storage.js';
+import { rolePath } from './layout.js';
 
 export { INSTALLATION_PREFERENCE_KINDS, type InstallationPreferenceKind } from '@fbincon/statusline-core/config/backend-preferences';
 
@@ -30,8 +30,8 @@ function decode<K extends InstallationPreferenceKind>(kind: K, path: string, raw
         const detail = errorDescription(error);
         const invalidText = {
             'external-editor': new ConfigError('errors.features.invalid_json_in', { label: path, exc: detail }),
-            'native-editor': new ConfigError('errors.native.invalid', { FILENAME: fileRule('native-editor').path, exc: detail }),
-            collection: new ConfigError('errors.runtime.invalid', { FILENAME: fileRule('collection').path, error: detail }),
+            'native-editor': new ConfigError('errors.native.invalid', { FILENAME: path, exc: detail }),
+            collection: new ConfigError('errors.runtime.invalid', { FILENAME: path, error: detail }),
         };
         return { state: 'damaged', error: invalidText[kind] };
     }
@@ -40,7 +40,7 @@ function decode<K extends InstallationPreferenceKind>(kind: K, path: string, raw
 
 /** Read the effective choice without updating its persistence or permissions. */
 export function readInstallationPreferenceValue<K extends InstallationPreferenceKind>(directory: string, kind: K, io?: PreferenceReader): InstallationPreferenceValues[K] | null {
-    const { path: filename, maxBytes } = fileRule(kind), path = join(directory, filename);
+    const { maxBytes } = fileRule(kind), path = rolePath(directory, kind);
     let raw: Buffer | null;
     try {
         safeTarget(directory, path);
@@ -55,7 +55,10 @@ export function readInstallationPreferenceValue<K extends InstallationPreference
 
 /** A write review binds the bytes to the observed target and POSIX mode. */
 export function preferenceSnapshot(directory: string, kind: InstallationPreferenceKind | 'ui-language' | 'shortcuts', io?: PreferenceReader) {
-    const { path: filename, maxBytes } = fileRule(kind), path = join(directory, filename);
+    return preferenceSnapshotAt(directory, rolePath(directory, kind), fileRule(kind).maxBytes, io);
+}
+
+function preferenceSnapshotAt(directory: string, path: string, maxBytes: number, io?: PreferenceReader) {
     safeTarget(directory, path);
     if (!io) {
         const snapshot = readOwnedFileSnapshot(path, maxBytes);
@@ -74,10 +77,10 @@ export function preferenceSnapshot(directory: string, kind: InstallationPreferen
 }
 
 export function inspectInstallationPreference<K extends InstallationPreferenceKind>(directory: string, kind: K, io?: PreferenceReader): InstallationPreference<K> {
-    const filename = fileRule(kind).path, path = join(directory, filename);
+    const { path: filename, maxBytes } = fileRule(kind), path = rolePath(directory, kind);
     const target = { kind, filename, path };
     try {
-        const snapshot = preferenceSnapshot(directory, kind, io);
+        const snapshot = preferenceSnapshotAt(directory, path, maxBytes, io);
         if (!snapshot) return { ...target, state: 'missing', raw: null, identity: null, mode: null };
         const { bytes: raw, mode, identity } = snapshot;
         return { ...target, raw, mode, identity, ...decode(kind, path, raw) };

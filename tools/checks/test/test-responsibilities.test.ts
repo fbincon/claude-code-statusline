@@ -6,5 +6,6 @@ test('responsibilities preserve sensitive serial suites and include unknown test
     for (const file of ['packages/platform/dist/test/source-process.test.js', 'packages/tui/dist/test/state.test.js', 'dist/typescript/tools/build/test/verify.test.js', 'packages/cli/dist/test/git.test.js', 'packages/cli/dist/test/git-policy.test.js']) assert.equal(testResponsibility(file).serial, true);
     assert.deepEqual(testResponsibility('unknown.test.js'), { responsibility: 'unclassified-full', serial: true });
     assert.deepEqual(testResponsibility('dist/typescript/tools/acceptance/test/version-command-input.test.js'), { responsibility: 'platform', serial: true });
+    assert.deepEqual(testResponsibility('packages/cli/dist/test/migration-layout.test.js'), { responsibility: 'application', serial: true });
     assert.equal(testResponsibility('packages\\platform\\dist\\test\\storage.test.js').serial, true);
 });

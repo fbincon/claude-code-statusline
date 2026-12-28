@@ -7,21 +7,40 @@ import type { SourceReader } from './docs-source-facts.js';
 
 /** Scenario IDs in executable test registrations. TS-04 retains its original IDs. */
 const cases = {
-    'explicit-empty-config': 'packages/cli/test/config-directory.test.ts',
-    'protected-export': 'packages/cli/test/export-target.test.ts',
-    'local-package-export': 'packages/cli/test/export-target.test.ts',
-    'future-preferences': 'tools/migration/ts-04/test/install.test.ts',
-    'preference-repair-conflict': 'packages/cli/test/preference-repair.test.ts',
-    'unpublished-repair': 'packages/cli/test/preference-repair.test.ts',
-    'legacy-observation': 'packages/cli/test/source-observation-storage.test.ts',
-    'case-distinct-observations': 'packages/cli/test/source-observation-storage.test.ts',
-    'source-history-refusal': 'packages/cli/test/source-job-directory.test.ts',
-    'runtime-link-refusal': 'packages/cli/test/runtime-file-targets.test.ts',
-    'runtime-size-and-legacy': 'packages/cli/test/runtime-file-targets.test.ts',
-    'package-runtime-refusal': 'packages/cli/test/package-management.test.ts',
-    'package-probe-refusal': 'packages/cli/test/package-management.test.ts',
-    'tests.integration.test_runtime_installer.RuntimeInstallerTests.test_install_migrates_old_preferences_only_in_a_backed_up_transaction':
-        'tools/migration/ts-04/test/mod-install.test.ts',
+    'packages/cli/test/config-directory.test.ts': ['explicit-empty-config'],
+    'packages/cli/test/config-layout.test.ts': ['active-layout-config', 'both-layouts-export'],
+    'packages/cli/test/export-target.test.ts': ['protected-export', 'local-package-export'],
+    'packages/cli/test/layout-recovery.test.ts': [
+        'layout-recovery-history', 'layout-recovery-current', 'layout-recovery-target', 'layout-recovery-official',
+    ],
+    'packages/cli/test/migration-integration-paths.test.ts': ['migration-source-claim', 'migration-editor-lease'],
+    'packages/cli/test/migration-layout.test.ts': [
+        'migration-fresh-install', 'migration-refusal', 'migration-recovery', 'migration-legacy-compatibility',
+        'migration-external-runtime', 'migration-runtime-move', 'migration-session-refusal', 'migration-usage-replay',
+    ],
+    'packages/cli/test/package-identity.test.ts': ['install-identity-conflict', 'install-identity-prefix', 'install-shared-prefix'],
+    'packages/cli/test/package-layout.test.ts': [
+        'package-layout-retained', 'package-layout-pending', 'package-layout-downgrade', 'package-layout-restore',
+    ],
+    'packages/cli/test/package-management.test.ts': ['package-runtime-refusal', 'package-probe-refusal'],
+    'packages/cli/test/plugin-migration.test.ts': [
+        'plugin-layout-relocation', 'plugin-relocation-recovery', 'plugin-relocation-preserves-cache',
+        'plugin-relocation-refusal', 'plugin-relocation-ambiguous',
+        'plugin-relocation-installation-evidence', 'plugin-relocation-recovery-review', 'plugin-relocation-recovery-conflict',
+    ],
+    'packages/cli/test/preference-repair.test.ts': ['preference-repair-conflict', 'unpublished-repair'],
+    'packages/cli/test/runtime-file-targets.test.ts': ['runtime-link-refusal', 'runtime-size-and-legacy'],
+    'packages/cli/test/runtime-layout-migration.test.ts': [
+        'runtime-layout-paths', 'runtime-migration-locks', 'runtime-migration-usage-conflict', 'runtime-migration-replay',
+    ],
+    'packages/cli/test/source-job-directory.test.ts': ['source-history-refusal'],
+    'packages/cli/test/source-observation-storage.test.ts': ['legacy-observation', 'case-distinct-observations'],
+    'tools/migration/ts-04/test/install-review.test.ts': ['install-preview-resources', 'install-plugin-opt-out', 'install-plugin-evidence'],
+    'tools/migration/ts-04/test/install.test.ts': ['future-preferences'],
+    'tools/migration/ts-04/test/mod-install.test.ts': [
+        'tests.integration.test_runtime_installer.RuntimeInstallerTests.test_install_migrates_old_preferences_only_in_a_backed_up_transaction',
+    ],
+    'tools/migration/ts-04/test/mod-transition.test.ts': ['package-layout-offline-retirement'],
 } as const;
 
 function parse(path: string, source: string): ts.SourceFile {
@@ -55,77 +74,115 @@ function property(node: ts.PropertyName): string | undefined {
     return undefined;
 }
 
-export function checkInstallationCases(read: SourceReader): void {
-    const byFile = new Map<string, string[]>();
-    for (const [id, path] of Object.entries(cases)) {
-        const ids = byFile.get(path) ?? [];
-        ids.push(id);
-        byFile.set(path, ids);
+function activeTestTitles(file: ts.SourceFile): string[] {
+    const { names, namespaces } = imports(file, ['node:test']);
+    return file.statements.flatMap(statement => {
+        if (!ts.isExpressionStatement(statement) || !ts.isCallExpression(statement.expression)) return [];
+        const call = statement.expression;
+        const callee = call.expression;
+        if (!ts.isIdentifier(callee) || !namespaces.has(callee.text) && !['test', 'it'].includes(names.get(callee.text) ?? '')) return [];
+        const [title] = call.arguments, callback = call.arguments.at(-1);
+        if (!title || !ts.isStringLiteralLike(title) || !callback ||
+            !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) ||
+            ts.isBlock(callback.body) && !callback.body.statements.length) return [];
+        const options = call.arguments.length === 3 ? call.arguments[1] : undefined;
+        if (options && (!ts.isObjectLiteralExpression(options) || options.properties.some(option =>
+            !ts.isPropertyAssignment(option) || ['skip', 'todo', 'only'].includes(property(option.name) ?? '') &&
+            option.initializer.kind !== ts.SyntaxKind.FalseKeyword))) return [];
+        return [title.text];
+    });
+}
+
+export function checkInstallationCases(read: SourceReader, paths: readonly string[]): void {
+    const titles = new Map<string, string[]>();
+    function readTests(path: string): string[] {
+        const cached = titles.get(path);
+        if (cached) return cached;
+        const tests = activeTestTitles(parse(path, read(path)));
+        titles.set(path, tests);
+        return tests;
     }
-    for (const [path, ids] of byFile) {
-        const file = parse(path, read(path));
-        const { names, namespaces } = imports(file, ['node:test']);
-        const tests = file.statements.flatMap(statement => {
-            if (!ts.isExpressionStatement(statement) || !ts.isCallExpression(statement.expression)) return [];
-            const call = statement.expression;
-            const callee = call.expression;
-            if (!ts.isIdentifier(callee) || !namespaces.has(callee.text) && !['test', 'it'].includes(names.get(callee.text) ?? '')) return [];
-            const [title] = call.arguments, callback = call.arguments.at(-1);
-            if (!title || !ts.isStringLiteralLike(title) || !callback ||
-                !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) ||
-                ts.isBlock(callback.body) && !callback.body.statements.length) return [];
-            const options = call.arguments.length === 3 ? call.arguments[1] : undefined;
-            if (options && (!ts.isObjectLiteralExpression(options) || options.properties.some(option =>
-                !ts.isPropertyAssignment(option) || ['skip', 'todo', 'only'].includes(property(option.name) ?? '') &&
-                option.initializer.kind !== ts.SyntaxKind.FalseKeyword))) return [];
-            return [title.text];
-        });
+    const registered = new Map<string, string>();
+    for (const [path, ids] of Object.entries(cases)) {
+        const tests = readTests(path);
         for (const id of ids) {
+            assert(!registered.has(id), `Duplicate installation scenario [${id}]`);
+            registered.set(id, path);
             const matches = id.startsWith('tests.') ? tests.filter(title => title === id)
                 : tests.filter(title => title.startsWith('[' + id + '] ') && title.length > id.length + 3);
             assert.equal(matches.length, 1, `${path} requires one active installation scenario [${id}]`);
         }
     }
+    for (const path of paths) for (const title of readTests(path)) {
+        const id = /^\[([a-z][a-z0-9-]*)\] /u.exec(title)?.[1];
+        if (id) assert.equal(registered.get(id), path, `Unregistered installation scenario [${id}] in ${path}`);
+    }
 }
 
 const CLI_SOURCE = 'packages/cli/src';
+const PLATFORM_SOURCE = 'packages/platform/src';
 // Transaction callers share the runtime allowlist. Check direct file effects
 // and known storage adapters in the CLI's installation and persistence modules.
-const MANAGED_AREAS = ['config', 'integration', 'recovery', 'sources', 'runtime', 'management'];
+const MANAGED_AREAS = ['config', 'integration', 'recovery', 'sources', 'runtime', 'management', 'migration'];
+function walkSources(root: string, relative: string, suffix: string): string[] {
+    return readdirSync(join(root, relative), { withFileTypes: true }).flatMap(entry => {
+        const path = relative + '/' + entry.name;
+        if (entry.isDirectory()) return walkSources(root, path, suffix);
+        return entry.isFile() && entry.name.endsWith(suffix) ? [path] : [];
+    });
+}
 export function installationSources(root: string): string[] {
-    function walk(relative: string): string[] {
-        return readdirSync(join(root, relative), { withFileTypes: true }).flatMap(entry => {
-            const path = relative + '/' + entry.name;
-            if (entry.isDirectory()) return walk(path);
-            return entry.isFile() && entry.name.endsWith('.ts') ? [path] : [];
-        });
-    }
-    return MANAGED_AREAS.flatMap(area => walk(CLI_SOURCE + '/' + area)).sort();
+    return [...MANAGED_AREAS.flatMap(area => walkSources(root, CLI_SOURCE + '/' + area, '.ts')),
+        ...['layout.ts', 'migration.ts', 'terminal/bridge.ts'].map(path => PLATFORM_SOURCE + '/' + path)].sort();
+}
+export function installationCaseSources(root: string): string[] {
+    return ['packages/cli/test', 'tools/migration/ts-04/test']
+        .flatMap(area => walkSources(root, area, '.test.ts')).sort();
 }
 
-type WriterRole = FileRole | 'transaction-files' | 'runtime-files' | 'external-export' | 'temporary-launch' | 'probe';
+type WriterRole = FileRole | 'transaction-files' | 'migration-files' | 'runtime-files' | 'external-export' | 'temporary-launch' | 'probe';
 type Writer = { role: WriterRole | readonly WriterRole[]; effects: readonly string[] };
 const writers: Readonly<Record<string, Writer>> = {
+    'platform/layout.ts#claimLayoutRoot': { role: 'layout', effects: ['atomicWrite', 'mkdirSync', 'rmdirSync'] },
+    'platform/migration.ts#migrationParents': { role: ['backups', 'migration-files'], effects: ['mkdirSync'] },
+    'platform/migration.ts#publishMigrationFile': { role: 'migration-files', effects: ['atomicWrite', 'durableUnlink'] },
+    'platform/migration.ts#saveImmutable': { role: 'backups', effects: ['createPrivateFile', 'writeFileSync'] },
+    'platform/terminal/bridge.ts#cleanup': { role: 'editor-bridge', effects: ['durableUnlink', 'rmdirSync'] },
+    'platform/terminal/bridge.ts#prepare': { role: 'editor-bridge', effects: ['atomicWrite', 'chmodSync', 'mkdtempSync'] },
+    'platform/terminal/bridge.ts#requestGuard': { role: 'editor-bridge', effects: ['writeFileSync'] },
+    'platform/terminal/bridge.ts#writeResult': { role: 'editor-bridge', effects: ['atomicWrite'] },
+    'config/layout.ts#ensureLayout': { role: 'layout', effects: ['claimLayoutRoot'] },
     'config/storage.ts#createStorage.write': { role: 'transaction-files', effects: ['atomicWrite'] },
     'config/storage.ts#createStorage.backup': { role: 'backups', effects: ['mkdirSync'] },
     'config/storage.ts#createStorage.backup.snapshot': { role: 'backups', effects: ['createPrivateFile', 'writeFileSync'] },
     'config/transfer.ts#exportBytes': { role: 'external-export', effects: ['writeExport'] },
     'integration/agent-row-evidence.ts#saveEvidence': { role: 'agent-evidence', effects: ['atomicWrite'] },
     'integration/doctor.ts#storageDiagnostics': { role: 'probe', effects: ['probeDirectory'] },
-    'integration/editor-bootstrap.ts#independentEditor': { role: 'temporary-launch', effects: ['chmodSync', 'mkdtempSync'] },
+    'integration/editor-bootstrap.ts#independentEditor': { role: 'temporary-launch', effects: ['chmodSync', 'mkdtempSync', 'removeTree'] },
     'integration/install.ts#changeFiles.run': { role: 'transaction-files', effects: ['rmdirSync'] },
     'integration/launcher.ts#launchEditor': { role: 'editor-bridge', effects: ['durableUnlink'] },
     'integration/mod-ownership.ts#prune': { role: 'transaction-files', effects: ['rmdirSync'] },
+    'integration/plugin-evidence.ts#writePluginEvidence': { role: 'plugin-evidence', effects: ['atomicWrite', 'durableUnlink'] },
     'recovery/files.ts#commit': { role: 'transaction-files', effects: ['storage.remove', 'storage.write'] },
     'recovery/files.ts#recoverFiles': { role: 'transaction-files', effects: ['restoreFileMode', 'rmdirSync', 'storage.remove', 'storage.write'] },
     'recovery/journal.ts#complete': { role: 'transactions', effects: ['durableUnlink'] },
     'recovery/journal.ts#persist': { role: 'transactions', effects: ['atomicWrite'] },
 
+    'migration/journal.ts#checkpoint': { role: 'migration', effects: ['atomicWrite'] },
+    'migration/journal.ts#completeMigration': { role: 'migration', effects: ['durableUnlink'] },
+    'migration/journal.ts#discardStagingFile': { role: 'migration-files', effects: ['durableUnlink'] },
+    'migration/journal.ts#prepareMigration': { role: ['backups', 'migration'], effects: ['atomicWrite', 'saveImmutable'] },
+    'migration/journal.ts#select': { role: 'layout', effects: ['atomicWrite'] },
+    'migration/service.ts#applyMigration': { role: 'layout', effects: ['claimLayoutRoot'] },
+    'migration/service.ts#publish': { role: 'migration-files', effects: ['publishMigrationFile'] },
+    'migration/service.ts#startExternal': { role: 'migration-files', effects: ['mkdirSync'] },
+    'migration/service.ts#trimEmptyParents': { role: ['migration-files', 'native-mod', 'runtime-mod', 'agent-rows-mod'], effects: ['rmdirSync'] },
+
     'sources/automatic-state.ts#writeAutomatic': { role: 'source-state', effects: ['atomicWrite'] },
     'sources/bindings.ts#SourceBindings.reserve': { role: 'source-state', effects: ['atomicWrite'] },
+    'sources/job-claim.ts#claimSourceJob': { role: 'source-jobs', effects: ['atomicWrite', 'durableUnlink', 'mkdirSync', 'rmdirSync'] },
     'sources/job-directory.ts#SourceJobDirectory.constructor.write': { role: 'source-state', effects: ['atomicWrite'] },
     'sources/observations.ts#SourceObservations.publish': { role: 'source-observations', effects: ['writeSourceState'] },
-    'sources/service.ts#SourceService.work': { role: 'source-jobs', effects: ['mkdirSync', 'rmdirSync'] },
     'sources/service.ts#SourceService.write': { role: 'source-jobs', effects: ['writeSourceState'] },
     'sources/storage.ts#pruneSourceState': { role: 'source-state', effects: ['unlinkSync'] },
     'sources/storage.ts#writeSourceState': { role: 'source-state', effects: ['atomicWrite'] },
@@ -148,24 +205,30 @@ const writers: Readonly<Record<string, Writer>> = {
     'runtime/tasks/submissions.ts#SubmissionIndex.time': { role: 'submissions', effects: ['storage.write'] },
     'runtime/usage-display.ts#UsageDisplayWatch.publish': { role: 'usage', effects: ['storage.write'] },
     'runtime/usage-index.ts#UsageIndex.prune': { role: 'usage', effects: ['storage.remove'] },
+    'runtime/usage-index.ts#UsageIndex.pruneSessions': { role: 'usage', effects: ['removeTree'] },
     'runtime/usage-index.ts#UsageIndex.writeBytes': { role: 'usage', effects: ['storage.write'] },
     'runtime/usage-replay.ts#queueReplay': { role: 'usage', effects: ['atomicWrite'] },
     'runtime/usage-replay.ts#updateQueue': { role: 'usage', effects: ['atomicWrite'] },
     'runtime/usage.ts#UsageCollector.replay': { role: 'usage', effects: ['storage.remove'] },
     'runtime/usage.ts#UsageCollector.save': { role: 'usage', effects: ['storage.remove', 'storage.write'] },
 
-    'management/bootstrap.ts#bootstrap': { role: 'temporary-launch', effects: ['chmodSync', 'mkdtempSync'] },
+    'management/bootstrap.ts#bootstrap': { role: 'temporary-launch', effects: ['chmodSync', 'mkdtempSync', 'removeTree'] },
     'management/configuration.ts#saveSnapshot': { role: 'package-state', effects: ['atomicWrite'] },
     'management/execution.ts#detachExecution': { role: 'package-state', effects: ['atomicWrite'] },
     'management/execution.ts#executionWorker': { role: ['package-state', 'editor-reservation'], effects: ['durableUnlink', 'mkdirSync', 'rmdirSync'] },
     'management/execution.ts#startExecution': { role: 'editor-reservation', effects: ['atomicWrite'] },
     'management/execution.ts#writeExecution': { role: 'package-state', effects: ['atomicWrite'] },
-    'management/integration-runner.ts#<module>': { role: 'temporary-launch', effects: ['writeFileSync'] },
-    'management/integration.ts#refreshIntegration': { role: 'temporary-launch', effects: ['unlinkSync', 'writeFileSync'] },
+    'management/first-entry.ts#firstEntry': { role: ['package-state', 'temporary-launch'], effects: ['atomicWrite', 'chmodSync', 'mkdtempSync', 'removeTree'] },
+    'management/integration-runner.ts#receiptFile': { role: 'temporary-launch', effects: ['writeFileSync'] },
+    'management/history.ts#cleanupHistory': { role: 'package-state', effects: ['removeTree'] },
+    'management/integration.ts#refreshIntegration': { role: 'temporary-launch', effects: ['removeTree'] },
+    'management/integration.ts#refreshIntegration.run': { role: 'temporary-launch', effects: ['removeTree', 'writeFileSync'] },
     'management/mod-transition-runner.ts#<module>': { role: 'temporary-launch', effects: ['writeFileSync'] },
-    'management/review-jobs.ts#packageReviewJob': { role: 'temporary-launch', effects: ['atomicWrite'] },
+    'management/review-jobs.ts#startPackageReview': { role: 'temporary-launch', effects: ['removeTree'] },
+    'management/review-jobs.ts#packageReviewJob': { role: 'temporary-launch', effects: ['atomicWrite', 'removeTree'] },
     'management/review-jobs.ts#writeReviewRecord': { role: 'temporary-launch', effects: ['atomicWrite'] },
-    'management/service.ts#manage': { role: ['package-state', 'temporary-launch', 'probe'], effects: ['atomicWrite', 'chmodSync', 'mkdtempSync', 'probeStorageDirectories', 'renameSync'] },
+    'management/service.ts#manage': { role: ['package-state', 'temporary-launch', 'probe'], effects: ['atomicWrite', 'chmodSync', 'mkdtempSync', 'probeStorageDirectories', 'removeTree', 'renameSync'] },
+    'management/shared-bindings.ts#noteSharedBinding': { role: 'prefix-bindings', effects: ['atomicWrite'] },
     'management/store.ts#finishOperation': { role: 'package-reservation', effects: ['durableUnlink'] },
     'management/store.ts#recordInstallation': { role: 'package-state', effects: ['atomicWrite'] },
     'management/store.ts#saveOperation': { role: 'package-state', effects: ['atomicWrite'] },
@@ -210,15 +273,19 @@ function callName(expression: ts.Expression, bindings: ReturnType<typeof imports
     return undefined;
 }
 
+function relativeImport(importer: string, target: string): string {
+    const name = posix.relative(posix.dirname(importer), target);
+    return name.startsWith('.') ? name : './' + name;
+}
+
 export function installationWriterErrors(paths: readonly string[], read: SourceReader): string[] {
     const errors: string[] = [];
     for (const path of paths) {
         const file = parse(path, read(path));
         const filesystem = imports(file, ['node:fs', 'fs', 'node:fs/promises', 'fs/promises']);
-        const platform = imports(file, ['@fbincon/statusline-platform/files', '@fbincon/statusline-platform/export-target',
-            '@fbincon/statusline-platform/file-access', '@fbincon/statusline-platform/file-locations']);
-        const relative = posix.relative(posix.dirname(path), CLI_SOURCE + '/sources/storage.js');
-        const sourceStorage = imports(file, [relative.startsWith('.') ? relative : './' + relative, '@fbincon/statusline-cli/sources/storage']);
+        const platform = imports(file, ['files', 'export-target', 'file-access', 'file-locations', 'remove-tree', 'layout', 'migration']
+            .flatMap(name => ['@fbincon/statusline-platform/' + name, relativeImport(path, PLATFORM_SOURCE + '/' + name + '.js')]));
+        const sourceStorage = imports(file, [relativeImport(path, CLI_SOURCE + '/sources/storage.js'), '@fbincon/statusline-cli/sources/storage']);
         const visit = (node: ts.Node) => {
             if (ts.isCallExpression(node)) {
                 const expression = node.expression;
@@ -227,8 +294,8 @@ export function installationWriterErrors(paths: readonly string[], read: SourceR
                 let effect: string | undefined;
                 if (fsName && (FILE_OPERATIONS.has(fsName.replace(/Sync$/u, '')) || fsName === 'createWriteStream' ||
                     (fsName === 'open' || fsName === 'openSync') && !readFlags(node.arguments[1]))) effect = fsName;
-                else if (platformName && ['atomicWrite', 'createPrivateFile', 'durableUnlink', 'probeDirectory',
-                    'probeStorageDirectories', 'restoreFileMode', 'writeExport'].includes(platformName))
+                else if (platformName && ['atomicWrite', 'claimLayoutRoot', 'createPrivateFile', 'durableUnlink', 'probeDirectory',
+                    'probeStorageDirectories', 'publishMigrationFile', 'removeTree', 'restoreFileMode', 'saveImmutable', 'writeExport'].includes(platformName))
                     effect = platformName;
                 else if (callName(expression, sourceStorage) === 'writeSourceState') effect = 'writeSourceState';
                 else if (ts.isPropertyAccessExpression(expression) && ['write', 'remove'].includes(expression.name.text) &&
@@ -236,7 +303,9 @@ export function installationWriterErrors(paths: readonly string[], read: SourceR
                         ts.isPropertyAccessExpression(expression.expression) && expression.expression.name.text === 'io'))
                     effect = 'storage.' + expression.name.text;
                 if (effect) {
-                    const location = path.slice(CLI_SOURCE.length + 1) + '#' + namesAround(node);
+                    const module = path.startsWith(CLI_SOURCE + '/') ? posix.relative(CLI_SOURCE, path)
+                        : 'platform/' + posix.relative(PLATFORM_SOURCE, path);
+                    const location = module + '#' + namesAround(node);
                     const writer = writers[location];
                     if (!writer?.effects.includes(effect)) errors.push(`Unclassified installation writer ${location} (${effect})`);
                     else for (const role of typeof writer.role === 'string' ? [writer.role] : writer.role) {

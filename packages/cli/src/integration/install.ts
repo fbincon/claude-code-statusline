@@ -5,14 +5,17 @@ import { revision } from '@fbincon/statusline-platform/hash';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { CONFIG_FILENAME, SCHEMA_VERSION, isSchema, storageDisplay } from '@fbincon/statusline-core/config/display';
-import { fail, object } from '@fbincon/statusline-core/config/validation';
+import { ConfigError, fail, object } from '@fbincon/statusline-core/config/validation';
 import { text } from '@fbincon/statusline-core/i18n/messages';
 import { atLeast } from '../config/service.js';
 import { configuredAgentRows } from '../config/agent-rows.js';
 import { createStorage, decodeUtf8, jsonBytes, readSettings, readDisplay, type Storage } from '../config/storage.js';
 import { readPreferences } from '../config/preferences.js';
+import { ensureLayout, layoutPath, withInstallationLayout } from '../config/layout.js';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
-import { OWNER, OWNER_FILE, SKILL, EXTERNAL, NATIVE, RUNTIME, AGENT_ROWS, VERSION, type InstallContext, type InstallOptions, type ChangeResult, type Host, type ModResult, type ModSpec } from './model.js';
+import type { DisplayDraft } from '@fbincon/statusline-core/contracts/ui';
+import { OWNER, OWNER_FILE, SKILL, EXTERNAL, NATIVE, RUNTIME, AGENT_ROWS, HOST_PLUGINS, MANAGED_MODS, VERSION,
+    type InstallContext, type InstallOptions, type InstallReview, type ChangeResult, type Host, type ModResult, type ModSpec } from './model.js';
 import { BINDING_FILE, previousBinding, bindingRecord, hasOwnedUninstallBackup, skillOwned } from './ownership.js';
 import { bundledFiles, renderSkill } from './resources.js';
 import { setLegacyRows, settingsPlan } from './plan.js';
@@ -25,6 +28,10 @@ import { ownedLegacyLaunch, reviewedLegacyLaunch } from './agent-row-ownership.j
 import { owner } from './mod-ownership.js';
 import { pending, refreshIntents, RecoveryRequired } from '../recovery/journal.js';
 import { planInstallationPreferences, type InstallPreferencePlan } from './install-preferences.js';
+import { readPluginPreferences, mergePluginChoices, settingsPluginChoice } from './plugin-preferences.js';
+import { assertInstallReview, buildInstallReview } from './install-review.js';
+import { agentRowPluginRequest } from './plugin-review.js';
+import { noteSharedBinding } from '../management/shared-bindings.js';
 export const FIRST_INSTALL_ICONS = 'featured' as const;
 export function installContext(configDir: string, launch: LaunchSpec, version: readonly number[] | null, io: Storage = createStorage(), host: (spec: ModSpec) => Host = () => new PluginHost(configDir)): InstallContext {
     return { configDir, launch, version, io, host };
@@ -36,12 +43,21 @@ interface PreparedFiles {
     legacyOwner: LaunchSpec | null;
     previousLegacy: unknown;
     plannedLegacy: unknown;
+    settings: Record<string, unknown>;
+    updatedSettings: Record<string, unknown>;
+    disabled: ReadonlySet<string>;
+    pluginChoice: Change | null;
 }
 interface FileResult extends PreparedFiles { result: ChangeResult }
 
 class AgentRowResourcesUnavailable extends Error {}
 
-function agentRowPlan(context: InstallContext, settings: Record<string, unknown>, rows: boolean, options: InstallOptions, modUnavailable?: 'disabled' | 'failed'): AgentRowInstallPlan {
+function explicitlyEnable(options: InstallOptions, spec: ModSpec): boolean {
+    return options.enablePlugins?.some(name => HOST_PLUGINS[name].name === spec.name) ?? false;
+}
+
+function agentRowPlan(context: InstallContext, settings: Record<string, unknown>, rows: boolean, options: InstallOptions,
+    modUnavailable?: 'disabled' | 'failed', reviewedDisabled?: boolean): AgentRowInstallPlan {
     const available = atLeast(context.version, AGENT_ROWS.minimum);
     // Read an ownership marker only to distinguish our previous capability suspension from a user's opt-out.
     const disabled = object(settings.enabledPlugins) && settings.enabledPlugins[AGENT_ROWS.plugin] === false;
@@ -51,16 +67,22 @@ function agentRowPlan(context: InstallContext, settings: Record<string, unknown>
         catch { /* A foreign or unverifiable marker cannot authorize enabling a disabled plugin. */ }
     }
     const pendingDisabled = refreshIntents(context.configDir).includes(AGENT_ROWS.name);
-    const request = { preference: options.subagentRenderer, force: options.force,
-        modUnavailable: modUnavailable ?? (pendingDisabled ? 'disabled' as const : undefined), modSuspended };
+    const saved = reviewedDisabled ?? readPluginPreferences(context).disabled.has(AGENT_ROWS.name);
+    const enable = explicitlyEnable(options, AGENT_ROWS);
+    const selected = enable ? { ...settings, enabledPlugins: {
+        ...(object(settings.enabledPlugins) ? settings.enabledPlugins : {}), [AGENT_ROWS.plugin]: true,
+    } } : settings;
+    const preference = options.subagentRenderer ?? (enable ? readAgentRowRoute(context.configDir)?.preference ?? 'auto' : undefined);
+    const request = { preference, force: options.force,
+        modUnavailable: modUnavailable ?? (pendingDisabled || saved && !enable ? 'disabled' as const : undefined), modSuspended };
     try {
-        return planAgentRowInstall(context, settings, rows, { ...request, resourceRevision() {
+        return planAgentRowInstall(context, selected, rows, { ...request, resourceRevision() {
             try { return revision(bundledFiles(AGENT_ROWS).inventory); }
             catch (error) { throw new AgentRowResourcesUnavailable(String(error)); }
         } });
     } catch (error) {
         if (!(error instanceof AgentRowResourcesUnavailable)) throw error;
-        return planAgentRowInstall(context, settings, rows, { ...request, modUnavailable: 'failed' });
+        return planAgentRowInstall(context, selected, rows, { ...request, modUnavailable: 'failed' });
     }
 }
 
@@ -68,16 +90,41 @@ function routeNotice(plan: AgentRowInstallPlan) {
     return text('agent_rows.install.route', { mode: plan.mode, reason: text('agent_rows.reason.' + plan.reason) });
 }
 
-function prepare(context: InstallContext, options: InstallOptions, uninstall: boolean, preserveRowOptOut: boolean,
-    reviewedLegacyRevision?: string | null): PreparedFiles {
+function prepare(context: InstallContext, options: InstallOptions, uninstall: boolean,
+    reviewedLegacyRevision?: string | null, displayCandidate?: DisplayDraft): PreparedFiles {
     const preferences = uninstall ? null : planInstallationPreferences(context, options);
     const { configDir, launch, version, io } = context, previous = previousBinding(configDir, io);
     safeTarget(configDir, join(configDir, 'settings.json'));
-    const [settings, settingsRaw] = readSettings(configDir, io), [display, displayRaw] = readDisplay(configDir, io, uninstall);
+    const [settings, settingsRaw] = readSettings(configDir, io), [storedDisplay, displayRaw] = readDisplay(configDir, io, uninstall);
+    const display = displayCandidate ?? storedDisplay;
+    const saved = readPluginPreferences(context), disabled = new Set(saved.disabled), refreshing = refreshIntents(configDir);
+    const observations = new Map<string, boolean>();
+    for (const spec of MANAGED_MODS) {
+        if (explicitlyEnable(options, spec)) {
+            if (refreshing.includes(spec.name))
+                throw new ConfigError('install.review.enable_plugin_pending', { plugin: spec.plugin }, 'configuration_conflict');
+            observations.set(spec.name, false);
+            continue;
+        }
+        if (refreshing.includes(spec.name)) {
+            observations.set(spec.name, true);
+            continue;
+        }
+        const choice = settingsPluginChoice(settings, spec);
+        if (choice !== undefined) try {
+            const marker = owner(configDir, spec, io, true);
+            if (marker && !marker.suspended) observations.set(spec.name, choice);
+        } catch { /* An unverified marker cannot change a recorded choice. */ }
+    }
+    for (const [name, optedOut] of observations) {
+        if (optedOut) disabled.add(name);
+        else disabled.delete(name);
+    }
+    const pluginChoice = mergePluginChoices(context, observations, saved);
     const active = preferences?.external === true && atLeast(version, [2, 1, 258]);
     const changes: Change[] = [];
     function add(name: string, desired: Buffer | null, knownRaw?: Buffer | null): void {
-        const path = join(configDir, name);
+        const path = layoutPath(configDir, name);
         safeTarget(configDir, path);
         const raw = knownRaw === undefined ? io.read(path) : knownRaw;
         const equal = raw === null ? desired === null : desired !== null && raw.equals(desired);
@@ -96,8 +143,10 @@ function prepare(context: InstallContext, options: InstallOptions, uninstall: bo
         }
     }
     const [library, profilesRaw] = uninstall ? [null, null] as const : readProfiles(configDir, io);
-    const routing = uninstall ? null : agentRowPlan(context, settings, configuredAgentRows(display, library), options);
-    if (routing?.unsupported && !options.finishDisabledRefresh)
+    const routing = uninstall ? null : agentRowPlan(context, settings, configuredAgentRows(display, library), options,
+        undefined, disabled.has(AGENT_ROWS.name));
+    const preserveHostChoice = routing?.reason === 'mod-disabled' && options.subagentRenderer === undefined;
+    if (routing?.unsupported && !options.finishDisabledRefresh && !preserveHostChoice)
         fail('agent_rows.install.unavailable', { preference: routing.preference, reason: text('agent_rows.reason.' + routing.reason) });
     let legacyOwner = routing ? routing.legacyOwner : ownedLegacyLaunch(context, settings.subagentStatusLine, readAgentRowRoute(configDir));
     if (reviewedLegacyRevision !== undefined && reviewedLegacyRevision !== revision(settings.subagentStatusLine ?? null))
@@ -145,37 +194,39 @@ function prepare(context: InstallContext, options: InstallOptions, uninstall: bo
     }
     else if (previous)
         add(BINDING_FILE, null);
-    const routeChange = uninstall ? deactivateAgentRowRoute(configDir, preserveRowOptOut) : routing?.change;
+    const routeChange = uninstall || routing?.unsupported && preserveHostChoice
+        ? deactivateAgentRowRoute(configDir, disabled.has(AGENT_ROWS.name) || preserveHostChoice) : routing?.change;
     if (routeChange) changes.push(routeChange);
-    return { changes, preferences, routing, legacyOwner, previousLegacy: settings.subagentStatusLine, plannedLegacy: updated.subagentStatusLine };
-}
-function changeFiles(context: InstallContext, options: InstallOptions, uninstall: boolean, preserveRowOptOut = false,
-    reviewedLegacyRevision?: string | null): FileResult {
-    const action = uninstall ? 'uninstall' : 'install', { configDir, io } = context;
-    function run(): FileResult {
-        if (!options.dryRun) options.beforeCommit?.();
-        const prepared = prepare(context, options, uninstall, preserveRowOptOut, reviewedLegacyRevision), { changes } = prepared;
-        const backupDir = options.dryRun ? null : commit(configDir, action, changes, io);
-        if (!options.dryRun)
-            for (const name of [SKILL, EXTERNAL]) {
-                try {
-                    fs.rmdirSync(join(configDir, 'skills', name));
-                }
-                catch { /* Owned files only; preserve unknown files. */ }
-            }
-        return { ...prepared, result: { action, changed: !!changes.length, settingsPath: join(configDir, 'settings.json'), backupDir, changedPaths: changes.map(change => change.path), messages: [], failed: false } };
-    }
-    return options.dryRun ? run() : io.lock(configDir, run);
+    if (pluginChoice) changes.push(pluginChoice);
+    return { changes, preferences, routing, legacyOwner, previousLegacy: settings.subagentStatusLine,
+        plannedLegacy: updated.subagentStatusLine, settings, updatedSettings: updated, disabled, pluginChoice };
 }
 
-function integrateAgentRows(context: InstallContext, plan: AgentRowInstallPlan): ModResult | null {
-    if (!context.version || plan.mode === 'preserve' || plan.reason === 'mod-disabled' || plan.reason === 'mod-failed') return null;
-    const { configDir } = context;
-    const marked = fs.existsSync(join(configDir, AGENT_ROWS.name, OWNER_FILE));
-    if (!plan.wantMod && !marked && !refreshIntents(configDir).includes(AGENT_ROWS.name)) return null;
-    // An older host may lack the plugin-management commands. Suspend our existing plugin on disk.
-    const suspend = marked && (!atLeast(context.version, AGENT_ROWS.minimum) || plan.reason === 'restricted');
-    return integrate(context, AGENT_ROWS, plan.wantMod || suspend);
+function reviewFiles(context: InstallContext, options: InstallOptions, uninstall: boolean, display?: DisplayDraft) {
+    const prepared = prepare(context, options, uninstall, undefined, display);
+    return { prepared, review: buildInstallReview(context, options, prepared) };
+}
+function changeFiles(context: InstallContext, options: InstallOptions, uninstall: boolean,
+    review: InstallReview, verify: boolean, reviewedLegacyRevision?: string | null): FileResult {
+    const action = uninstall ? 'uninstall' : 'install', { configDir, io } = context;
+    function run(): FileResult {
+        if (verify && !options.dryRun) options.beforeCommit?.();
+        const prepared = prepare(context, options, uninstall, reviewedLegacyRevision), { changes } = prepared;
+        if (verify) assertInstallReview(buildInstallReview(context, options, prepared), review.revision);
+        const backupDir = commit(configDir, action, changes, io);
+        for (const name of [SKILL, EXTERNAL]) {
+            try { fs.rmdirSync(join(configDir, 'skills', name)); }
+            catch { /* Owned files only; preserve unknown files. */ }
+        }
+        return { ...prepared, result: { action, changed: !!changes.length, settingsPath: join(configDir, 'settings.json'), backupDir,
+            changedPaths: changes.map(change => change.path), review, messages: [], failed: false, pluginStages: [] } };
+    }
+    return io.lock(configDir, run);
+}
+
+function integrateAgentRows(context: InstallContext, plan: AgentRowInstallPlan, options: InstallOptions): ModResult | null {
+    const request = agentRowPluginRequest(context, plan);
+    return request.skip ? null : integrate(context, AGENT_ROWS, request.active, false, undefined, explicitlyEnable(options, AGENT_ROWS));
 }
 
 function settleAgentRowRefresh(context: InstallContext, dryRun: boolean, beforeCommit?: () => void): boolean {
@@ -250,69 +301,127 @@ function recoverAgentRowRoute(context: InstallContext, options: InstallOptions, 
     });
 }
 
-function installImpl(context: InstallContext, options: InstallOptions): ChangeResult {
-    const { configDir, version } = context;
+function installImpl(context: InstallContext, options: InstallOptions, reviewed: InstallReview): ChangeResult {
+    const { configDir, version, io } = context;
     let restored = false;
-    if (!options.dryRun && refreshIntents(configDir).includes(AGENT_ROWS.name)) {
-        planInstallationPreferences(context, options);
-        restored = settleAgentRowRefresh(context, false, () => {
+    if (refreshIntents(configDir).includes(AGENT_ROWS.name)) {
+        io.lock(configDir, () => {
             options.beforeCommit?.();
+            assertInstallReview(reviewFiles(context, options, false).review, reviewed.revision);
+        });
+        restored = settleAgentRowRefresh(context, false, () => {
             planInstallationPreferences(context, options);
         });
     }
-    const prepared = changeFiles(context, restored ? { ...options, beforeCommit: undefined } : options, false);
+    const next = restored ? reviewFiles(context, options, false).review : reviewed;
+    const prepared = changeFiles(context, restored ? { ...options, beforeCommit: undefined } : options, false, next, true);
     const { result, routing } = prepared, { native: requested, external, runtime } = prepared.preferences!;
     const compatible = atLeast(version, NATIVE.minimum);
     const externalMessage = text(!external ? 'install.external_disabled' : atLeast(version, [2, 1, 258]) ? 'install.external_enabled' : 'install.external_suspended', { fallback: text('install.external_fallback') });
     const initialDisplay = prepared.changes.some(change => change.name === CONFIG_FILENAME && change.raw === null)
-        ? [text(options.dryRun ? 'install.initial_icons_planned' : 'install.initial_icons_saved')] : [];
+        ? [text('install.initial_icons_saved')] : [];
     if (restored) result.changed = true;
-    if (options.dryRun)
-        return { ...result, nativeState: requested ? compatible ? 'requested' : 'suspended' : 'disabled', messages: [...initialDisplay, externalMessage, routeNotice(routing!), 'Plugin operations are not executed by dry-run.'] };
-    const native = integrate(context, NATIVE, requested), live = integrate(context, RUNTIME, runtime);
-    const agent = integrateAgentRows(context, routing!);
+    const native = integrate(context, NATIVE, requested, false, undefined, explicitlyEnable(options, NATIVE));
+    const live = pending(configDir).length ? null : integrate(context, RUNTIME, runtime, false, undefined, explicitlyEnable(options, RUNTIME));
+    const agent = pending(configDir).length ? null : integrateAgentRows(context, routing!, options);
     const selected = agent ? recoverAgentRowRoute(context, options, prepared, agent) : routing!;
     const agentFailed = selected.reason === 'mod-failed' || agent?.state === 'blocked' || Boolean(routing!.wantMod && selected.preference === 'mod' && !agent?.active);
     const routeMessage = agentFailed && selected.preference === 'mod'
         ? text('agent_rows.install.unavailable', { preference: selected.preference, reason: text('agent_rows.reason.mod-failed') }) : routeNotice(selected);
-    return { ...result, changed: result.changed || native.changed || live.changed || Boolean(agent?.changed), nativeState: native.state,
-        messages: [...initialDisplay, externalMessage, ...native.messages, ...live.messages, ...(agent?.messages ?? []), routeMessage],
-        failed: native.state === 'blocked' || live.state === 'blocked' || agentFailed || options.native === true && !native.active && !(native.state === 'suspended' && !compatible) || (options.liveMetrics === true || options.nativeTiming === true) && !live.active && live.state !== 'suspended' };
+    return { ...result, review: reviewed, changed: result.changed || native.changed || Boolean(live?.changed) || Boolean(agent?.changed), nativeState: native.state,
+        messages: [...initialDisplay, externalMessage, ...native.messages, ...(live?.messages ?? []), ...(agent?.messages ?? []), routeMessage],
+        pluginStages: [pluginStage(NATIVE, native), pluginStage(RUNTIME, live), pluginStage(AGENT_ROWS, agent)],
+        failed: native.state === 'blocked' || live?.state === 'blocked' || agentFailed ||
+            options.native === true && !native.active && native.state !== 'plugin-disabled' && !(native.state === 'suspended' && !compatible) ||
+            (options.liveMetrics === true || options.nativeTiming === true) && !!live && !live.active &&
+                live.state !== 'suspended' && live.state !== 'plugin-disabled' };
 }
-function uninstallImpl(context: InstallContext, options: InstallOptions): ChangeResult {
+function pluginStage(spec: ModSpec, result: ModResult | null): ChangeResult['pluginStages'][number] {
+    return { plugin: spec.plugin, state: result?.state ?? 'skipped', changed: result?.changed ?? false,
+        completed: result?.completed ?? [] };
+}
+
+function uninstallImpl(context: InstallContext, options: InstallOptions, reviewed: InstallReview): ChangeResult {
     const { configDir, io } = context;
-    function review() {
-        const [settings] = readSettings(configDir, io);
-        const plugins = settings.enabledPlugins;
-        const disabled = object(plugins) && Object.hasOwn(plugins, AGENT_ROWS.plugin) && plugins[AGENT_ROWS.plugin] !== true;
-        const marker = disabled ? owner(configDir, AGENT_ROWS, io, true) : null;
-        const preserveOptOut = Boolean(marker && !marker.suspended) || refreshIntents(configDir).includes(AGENT_ROWS.name);
-        return { preserveOptOut, ...changeFiles(context, { ...options, dryRun: true }, true, preserveOptOut) };
-    }
-    const { preserveOptOut, result: planned, legacyOwner, previousLegacy } = options.dryRun ? review() : io.lock(configDir, review);
-    if (options.dryRun)
-        return planned;
+    const { prepared, choicesBackup } = io.lock(configDir, () => {
+        options.beforeCommit?.();
+        const plan = reviewFiles(context, options, true);
+        assertInstallReview(plan.review, reviewed.revision);
+        const choice = plan.prepared.pluginChoice;
+        const backup = choice ? commit(configDir, 'host-plugin-preferences', [choice], io) : null;
+        return { prepared: plan.prepared, choicesBackup: backup };
+    });
     const mods: ModResult[] = [];
-    for (const spec of [AGENT_ROWS, RUNTIME, NATIVE]) {
+    const order = [AGENT_ROWS, RUNTIME, NATIVE];
+    for (const spec of order) {
         const mod = integrate(context, spec, false, true);
         mods.push(mod);
         if (mod.state === 'blocked')
-            return { ...planned, changed: mods.some(item => item.changed), changedPaths: [], messages: mods.flatMap(item => item.messages), failed: true };
+            return {
+                action: 'uninstall', settingsPath: join(configDir, 'settings.json'), backupDir: choicesBackup,
+                review: reviewed, changed: choicesBackup !== null || mods.some(item => item.changed),
+                changedPaths: prepared.pluginChoice ? [prepared.pluginChoice.path] : [],
+                messages: mods.flatMap(item => item.messages), failed: true,
+                pluginStages: order.map((item, index) => pluginStage(item, mods[index] ?? null)),
+            };
     }
     // The official uninstaller can rewrite settings. Recheck the callback under
     // the file lock without granting ownership to a value that was foreign at review.
-    const reviewedLegacyRevision = legacyOwner ? revision(previousLegacy) : null;
-    const { result } = changeFiles(context, options, true, preserveOptOut, reviewedLegacyRevision);
-    return { ...result, changed: result.changed || mods.some(item => item.changed), nativeState: mods.at(-1)!.state, messages: mods.reverse().flatMap(item => item.messages) };
+    const reviewedLegacyRevision = prepared.legacyOwner ? revision(prepared.previousLegacy) : null;
+    const { result } = changeFiles(context, options, true, reviewed, false, reviewedLegacyRevision);
+    const pluginStages = order.map((item, index) => pluginStage(item, mods[index]!));
+    return { ...result, changed: result.changed || choicesBackup !== null || mods.some(item => item.changed),
+        backupDir: result.backupDir ?? choicesBackup,
+        changedPaths: [...new Set([...result.changedPaths, ...(prepared.pluginChoice ? [prepared.pluginChoice.path] : [])])],
+        nativeState: mods.at(-1)!.state, messages: mods.reverse().flatMap(item => item.messages), pluginStages };
 }
+
+function preview(context: InstallContext, review: InstallReview, prepared: PreparedFiles): ChangeResult {
+    const { preferences, routing, changes } = prepared, { configDir, version } = context;
+    const messages = [];
+    if (preferences) {
+        if (changes.some(change => change.name === CONFIG_FILENAME && change.raw === null))
+            messages.push(text('install.initial_icons_planned'));
+        messages.push(text(!preferences.external ? 'install.external_disabled' :
+            atLeast(version, [2, 1, 258]) ? 'install.external_enabled' : 'install.external_suspended',
+        { fallback: text('install.external_fallback') }), routeNotice(routing!));
+    }
+    return {
+        action: preferences ? 'install' : 'uninstall', settingsPath: join(configDir, 'settings.json'), backupDir: null,
+        review, changedPaths: review.files.map(file => file.path), changed: review.files.length > 0,
+        nativeState: preferences?.native ? atLeast(version, NATIVE.minimum) ? 'requested' : 'suspended' : 'disabled',
+        messages, failed: false, pluginStages: [],
+    };
+}
+
+/** The wizard commits the proposed display separately. This preview shows the integration it would then request. */
+export function reviewSetupIntegration(context: InstallContext, display: DisplayDraft): ChangeResult {
+    return withInstallationLayout(context.configDir, () => administration(context, true, () => {
+        const { review, prepared } = reviewFiles(context, { initializeDisplay: false }, false, display);
+        return preview(context, review, prepared);
+    }));
+}
+
 export function install(context: InstallContext, options: InstallOptions = {}): ChangeResult {
-    // Validation precedes even the administration lock file on invalid input.
-    if (options.subagentRenderer === undefined && refreshIntents(context.configDir).includes(AGENT_ROWS.name))
-        options = { ...options, finishDisabledRefresh: true };
-    if (!options.dryRun) installImpl(context, { ...options, dryRun: true });
-    return administration(context, options.dryRun ?? false, tracked => installImpl(tracked, options));
+    return withInstallationLayout(context.configDir, () => {
+        if (options.subagentRenderer === undefined && refreshIntents(context.configDir).includes(AGENT_ROWS.name))
+            options = { ...options, finishDisabledRefresh: true };
+        const { review, prepared } = administration(context, true, () => reviewFiles(context, options, false));
+        assertInstallReview(review, options.expectedRevision);
+        if (options.dryRun) return preview(context, review, prepared);
+        if (review.packageReviewRequired && !options.expectedRevision)
+            throw new ConfigError('package.reason_install_build_review', {}, 'configuration_conflict');
+        // An invalid review must fail before claiming a root or creating a lock.
+        ensureLayout(context.configDir);
+        const result = administration(context, false, tracked => installImpl(tracked, options, review));
+        if (!noteSharedBinding(context.configDir, context.launch))
+            result.messages.push(text('install.review.index_unverified'));
+        return result;
+    });
 }
 export function uninstall(context: InstallContext, options: InstallOptions = {}): ChangeResult {
-    if (!options.dryRun) uninstallImpl(context, { ...options, dryRun: true });
-    return administration(context, options.dryRun ?? false, tracked => uninstallImpl(tracked, options));
+    const { review, prepared } = administration(context, true, () => reviewFiles(context, options, true));
+    assertInstallReview(review, options.expectedRevision);
+    if (options.dryRun) return preview(context, review, prepared);
+    return administration(context, false, tracked => uninstallImpl(tracked, options, review));
 }

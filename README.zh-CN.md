@@ -144,7 +144,9 @@ claude-statusline update
 claude-statusline doctor
 ```
 
-[版本管理](docs/PACKAGE_MANAGEMENT.zh-CN.md)说明精确版本、prefix、回退及独立的配置恢复。卸载软件包前先移除 Claude 接入：
+升级沿用现有安装布局。要将旧安装迁入 `claude-statusline/` 目录，先执行 `claude-statusline migrate --dry-run`。参见[布局迁移](docs/USER_GUIDE.zh-CN.md#migrate-installation-layout)和[版本管理](docs/PACKAGE_MANAGEMENT.zh-CN.md)。
+
+卸载软件包前先移除 Claude 接入。
 
 ```text
 claude-statusline uninstall --dry-run

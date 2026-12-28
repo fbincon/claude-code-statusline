@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { CONFIG_FILENAME, storageDisplay } from '@fbincon/statusline-core/config/display';
-import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
+import { storageDisplay } from '@fbincon/statusline-core/config/display';
 import type { ApplyResult, DisplayDraft, Draft, ReadResult, ProfileCollection, TransferResult } from '@fbincon/statusline-core/contracts/ui';
 import { GRADIENT_PRESETS } from '@fbincon/statusline-core/editor/gradients';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
@@ -30,8 +30,8 @@ export function preparePresetTarget(config: string, project: string, language: L
 }
 
 function files(j: EditorJourney) {
-    const at = (file: string) => snapshot(join(j.config, file));
-    return { display: at(CONFIG_FILENAME), profiles: at(PROFILES_FILENAME), settings: at('settings.json'), ui: at('statusline-ui.json') };
+    const at = (role: 'display' | 'profiles' | 'settings' | 'ui-language') => snapshot(rolePath(j.config, role));
+    return { display: at('display'), profiles: at('profiles'), settings: at('settings'), ui: at('ui-language') };
 }
 
 function library(file: ReturnType<typeof snapshot>): ProfileCollection {

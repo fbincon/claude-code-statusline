@@ -438,6 +438,69 @@ test('external terminal draws the software review identity while the start reque
     }
 });
 
+test('external version review keeps the same-version replacement tied to the reviewed identity', async () => {
+    const state = fixture('zh-CN'), editor = state.editor, view = editor.packages = packageManager();
+    const configDir = '/selected-config', prefix = '/custom-npm-prefix';
+    const version = '3.18.0', revision = 'a'.repeat(64);
+    const local: PackageStatus = {
+        version: 1, backend_version: version, captured_at: report.captured_at, revision, prefix, entry: '/verified-entry',
+        config_dir: configDir, current: version, previous: '3.17.0', channel: 'latest', node_version: '24.21.0', host: '2.1.358',
+        compatible: true, reasons: [], pending: null, history: [], offset: 0, total: 0,
+        installation: {
+            state: 'conflict', inventory_sha256: 'a'.repeat(64), node: '/node', bound_node: '/node', integrity: null, registry: null,
+            locations: [{ source: 'npm-default', state: 'empty', prefix: '/empty-default', entry: null }],
+            shared_bindings: [{ config_dir: '/other-config', node: '/node', entry: '/verified-entry', backend_version: version }],
+            shared_bindings_verified: true, migration_needed: false,
+        },
+    };
+    view.status = local;
+    view.prefix = prefix;
+    view.inferredPrefix = prefix;
+    view.mode = 'review';
+    view.selected = 'review-state';
+    view.effect = null;
+    const file = configDir + '/skills/statusline-config/SKILL.md';
+    view.job = {
+        ...reviewing, id: 'review-00000000-0000-4000-8000-000000000014', owner: view.owner, state: 'complete',
+        request: { ...reviewing.request, prefix, target: version, action: 'update', expected_revision: revision, installation_details: true },
+        review: {
+            action: 'update', current: version, target: version, prefix, entry: local.entry, config_dir: configDir, channel: 'latest',
+            registry: 'https://registry.npmjs.org/', integrity: null, node_engine: null, host: local.host, artifact_verified: true,
+            compatible: true, reasons: [], configuration_conflicts: [], backup_id: null, files: [], installation: local.installation,
+            target_build: { state: 'conflict', inventory_sha256: 'b'.repeat(64) }, unchanged: false, replace_build: true,
+            changes: { files: [file], settings_fields: [], backups: ['/selected-config/recovery/snapshot'],
+                restart_required: true, host_verified: false, plugins: [], collection: [] },
+        },
+    };
+    const requests: string[] = [];
+    const session = new Session(state, {
+        request(operation: string, payload: unknown) {
+            requests.push(operation);
+            assert.equal(operation, 'package_status');
+            assert.deepEqual(payload, { prefix: null, offset: 0, installation_details: true });
+            return { ...local, revision: 'b'.repeat(64) };
+        },
+    } as Backend);
+    const draw = () => plain(state, 120, 30).join('\n');
+    assert(draw().includes(t('package.ui.replace_build', 'zh-CN')));
+    assert(draw().includes(file));
+    assert(draw().includes('/other-config'));
+    view.selected = 'execute';
+    draw();
+    await session.key({ key: 'return' }, 64, 18);
+    assert.equal(view.mode, 'execute-confirm');
+    assert.equal(view.selected, 'confirm-cancel');
+    assert.deepEqual(requests, []);
+    await session.key({ key: 'return' }, 64, 18);
+    assert.equal(view.mode, 'review');
+    await session.key({ key: 'l' }, 64, 18);
+    assert.equal(view.reviewInvalidated, true);
+    assert.equal(view.job?.state, 'failed');
+    draw();
+    assert(!view.rows.some(row => row.key === 'execute'));
+    assert.deepEqual(requests, ['package_status']);
+});
+
 test('standalone paging uses the current terminal size for every key in a decoded chunk', async () => {
     const view = taskViewer('session');
     receiveTask(view, report);

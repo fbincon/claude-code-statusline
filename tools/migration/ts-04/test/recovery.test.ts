@@ -8,6 +8,7 @@ import { digest } from '@fbincon/statusline-cli/integration/resources';
 import { owner, registered, cacheOwned } from '@fbincon/statusline-cli/integration/mod-ownership';
 import { recover } from '@fbincon/statusline-cli/recovery/service';
 import { ConfigurationService } from '@fbincon/statusline-cli/config/service';
+import { layoutPath } from '@fbincon/statusline-cli/config/layout';
 import { setLanguage } from '@fbincon/statusline-cli/config/preferences';
 import { UnconfirmedOperation } from '@fbincon/statusline-platform/plugin-host';
 import { main } from '@fbincon/statusline-cli/main';
@@ -235,7 +236,7 @@ test('an explicitly selected configuration-directory link resolves before owners
     const f = fresh(t); f.put('settings.json', { env: { KEEP: 'yes' } });
     const alias = join(f.temporary, 'selected-config'); fs.symlinkSync(f.root, alias, process.platform === 'win32' ? 'junction' : 'dir');
     assert.equal(await main(['install', '--config-dir', alias, '--no-native-editor', '--no-native-timing'], { launch: f.launch, hostVersion: () => null, stdout: () => {} }), 0);
-    assert.equal(f.json('settings.json').env.KEEP, 'yes'); assert.ok(f.read('statusline_runtime/installation.json'));
+    assert.equal(f.json('settings.json').env.KEEP, 'yes'); assert.ok(fs.readFileSync(layoutPath(f.root, 'statusline_runtime/installation.json')));
 });
 function crash(root: string, point: string, action = 'files') {
     const result = spawnSync(process.execPath, [helper, root, point, action], { env: { ...process.env, PATH: '' }, timeout: 15000, windowsHide: true });

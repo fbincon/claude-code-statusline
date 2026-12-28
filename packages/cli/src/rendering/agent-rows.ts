@@ -8,6 +8,7 @@ import { deepGet } from '@fbincon/statusline-core/rendering/formatters';
 import { trim } from '@fbincon/statusline-core/runtime/transcript';
 import { object } from '@fbincon/statusline-core/runtime/values';
 import { AGENT_ROW_PROTOCOL_BYTES, noProjectBindings } from '../integration/agent-row-inputs.js';
+import { layoutOf, withLayout } from '@fbincon/statusline-platform/layout-selection';
 import { renderEnvironment } from './environment.js';
 import { configDirectory, displayForRender, type RenderConfigurationFiles } from './main.js';
 
@@ -49,10 +50,14 @@ export async function renderAgentRowFrame(data: unknown, configDir: string,
             if (nested || mode === 'mod' && upstream) presentation.set(task.id, { nested, upstream: mode === 'mod' ? upstream : undefined });
         }
         const payload = { session_id: data.session_id, cwd: data.cwd, tasks: data.tasks };
-        const directory = configDirectory(configDir), display = displayForRender(directory, payload, files);
-        if (!display.subagents.enabled) return { rows: [] };
+        const directory = configDirectory(configDir);
         const now = Date.now();
-        const environment = await renderEnvironment(display, payload, { configDir: directory }, true);
+        const { display, environment } = await withLayout(directory, layoutOf(directory), async () => {
+            const display = displayForRender(directory, payload, files);
+            const environment = display.subagents.enabled ? await renderEnvironment(display, payload, { configDir: directory }, true) : null;
+            return { display, environment };
+        });
+        if (!environment) return { rows: [] };
         const project = deepGet(data, ['workspace', 'project_dir']);
         const replyRows = (rows: readonly { id: string; content: string }[]): Row[] =>
             rows.map(({ id, content }) => presentation.get(id)?.upstream ? { id } : { id, body: content });

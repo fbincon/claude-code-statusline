@@ -17,6 +17,8 @@ The installer and setup wizard detect first use in the selected configuration di
 
 On first use, `install` can save `featured` in the user default as part of its installation transaction. The wizard shows it in the candidate that the user reviews, including when starting from a complete scheme. Preset expansion outside first use follows the regular scheme rules. Existing display values and project bindings are preserved by reinstall or managed update. An apparent new directory with all past installation evidence removed is treated like a fresh directory.
 
+Layout selection is separate from the choice of initial icon style. Setup previews the product directory for a fresh installation, then claims it when first saving a preference or the display. It carries the reviewed layout through the integration step. Direct `install` also selects the layout during review and claims the new directory before writing. Standalone configuration commands in an empty, uninstalled Claude directory still use legacy paths. A directory with existing statusline data keeps its layout pending an explicit migration. [Layout selection and recovery](contracts.md#layout-migration)
+
 Setup fingerprints the observed configuration for the revision check. Its sample can show a new style before any file changes. The final save uses the same disk representation as the other configuration writes, then checks that the installer still has the reviewed bytes. Cancelling before save and installation dry runs preserve the display file. See [display storage](contracts.md#display-storage-and-downgrade).
 
 ## Interfaces and compatibility

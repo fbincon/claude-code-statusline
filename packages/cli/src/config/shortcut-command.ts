@@ -1,6 +1,7 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
-import { EDITOR_SHORTCUTS_FILENAME, type EditorShortcutsResult } from '@fbincon/statusline-core/contracts/ui';
+import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
+import type { EditorShortcutsResult } from '@fbincon/statusline-core/contracts/ui';
 import {
     canAssignKey, canonicalShortcutBindings, isBindingMap, isShortcutAction, isShortcutDocument, keyToken, listedShortcut,
     sameShortcutBindings, setShortcutBinding, shortcutConflict, shortcutContexts, shortcutKeys, shortcutLayerLabel,
@@ -103,7 +104,13 @@ function shortcutImportPath(value: string, directory: string): string {
         // A new target on a case-insensitive volume has no canonical filename yet.
         const insensitive = process.platform === 'win32' || process.platform === 'darwin';
         const name = insensitive ? relative(base.toLowerCase(), target.toLowerCase()) : relative(base, target);
-        return !isAbsolute(name) && (name === EDITOR_SHORTCUTS_FILENAME || name === 'backups' || name.startsWith('backups' + sep));
+        const protectedFiles = [roleRelative('shortcuts', 'legacy'), roleRelative('shortcuts', 'current')];
+        const protectedTrees = ['backups', roleRelative('backups', 'current')];
+        return !isAbsolute(name) && (protectedFiles.some(file => name === file.split('/').join(sep)) ||
+            protectedTrees.some(tree => {
+                const root = tree.split('/').join(sep);
+                return name === root || name.startsWith(root + sep);
+            }));
     };
     // Check the path and its resolved target, including paths through a linked parent.
     if (protectedPath(resolve(directory), path) || protectedPath(resolvedPath(directory), resolvedPath(path)))

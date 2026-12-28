@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { EDITOR_SHORTCUTS_FILENAME, type Draft } from '@fbincon/statusline-core/contracts/ui';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
+import type { Draft } from '@fbincon/statusline-core/contracts/ui';
 import { isDraft } from '@fbincon/statusline-core/editor/backend';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import type { Capture } from '../../migration/ts-04/capture.js';
@@ -173,7 +173,7 @@ async function measure(pty: Pty, screen: Capture, scenario: Scenario, initial: S
 }
 
 export async function navigationLatencyJourney(journey: EditorJourney, pty: Pty, screen: Capture, draft: Draft): Promise<void> {
-    const files = ['claude-statusline.json', 'settings.json', 'statusline-ui.json', EDITOR_SHORTCUTS_FILENAME].map(file => join(journey.config, file));
+    const files = (['display', 'settings', 'ui-language', 'shortcuts'] as const).map(role => rolePath(journey.config, role));
     const before = files.map(snapshot);
     const enabled = draft.display.instances.map(node => node.enabled);
     const sample = t('preview.subject.draft', journey.language);

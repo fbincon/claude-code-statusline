@@ -8,7 +8,7 @@ import { shortcutSchema } from '@fbincon/statusline-core/editor/shortcut-map';
 import { PACKAGE_COMPATIBILITY, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL } from '@fbincon/statusline-core/management/compatibility';
 import { LANGUAGES, LANGUAGE_NAMES } from '@fbincon/statusline-core/i18n/registry';
 import { EDITOR_SHORTCUTS_MAX_BYTES } from '@fbincon/statusline-cli/config/shortcut-document';
-import { fileRule } from '@fbincon/statusline-core/config/file-rules';
+import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
 import { developmentFacts, sourceReader, type SourceReader } from '../docs-source-facts.js';
 
 const pages = contentDocuments(process.cwd());
@@ -24,11 +24,15 @@ test('both contracts guides reject an omitted or stale file responsibility', () 
     for (const suffix of ['', '.zh-CN']) {
         const path = `docs/development/contracts${suffix}.md`;
         const original = pages.get(path)!;
-        const row = original.match(/^\|\s*`native-editor`\s*\|[^\r\n]*\r?\n/mu)?.[0];
-        assert(row, path + ' lacks the Native preference row');
-        for (const [replacement, message] of [
-            ['', 'Missing file responsibilities: native-editor'],
-            [row.replace(fileRule('native-editor').path, 'untracked.json'), 'native-editor path differs from the core file rule'],
+        const preference = original.match(/^\|\s*`native-editor`\s*\|[^\r\n]*\r?\n/mu)?.[0];
+        const migration = original.match(/^\|\s*`migration`\s*\|[^\r\n]*\r?\n/mu)?.[0];
+        assert(preference && migration, path + ' lacks a file responsibility row');
+        for (const [row, replacement, message] of [
+            [migration, '', 'Missing file responsibilities: migration'],
+            [preference, preference.replace(roleRelative('native-editor', 'legacy'), 'untracked.json'),
+                'native-editor legacy path differs from the core file rule'],
+            [preference, preference.replace(roleRelative('native-editor', 'current'), 'untracked.json'),
+                'native-editor current path differs from the core file rule'],
         ] as const) {
             const changed = new Map(pages);
             changed.set(path, original.replace(row, replacement));
@@ -55,6 +59,8 @@ test('documentation checks reject changed counts, missing IDs/languages/presets 
             [`docs/USER_GUIDE${suffix}.md`, '2.1.326+', '2.1.325+'],
             [`docs/USER_GUIDE${suffix}.md`, '2.1.258', '2.1.999'],
             [`docs/USER_GUIDE${suffix}.md`, '2.1.287', '2.1.999'],
+            [`docs/USER_GUIDE${suffix}.md`, roleRelative('native-editor', 'current'), 'untracked/current.json'],
+            [`docs/USER_GUIDE${suffix}.md`, roleRelative('native-editor', 'legacy'), 'untracked/legacy.json'],
             [`docs/USER_GUIDE${suffix}.md`, '2.1.289', '2.1.999'],
             [`docs/reference/cli${suffix}.md`, suffix ? '| AgentRow Mod 协议 | 1 |' : '| AgentRow Mod protocol | 1 |', '| AgentRow | 99 |'],
             [`docs/reference/cli${suffix}.md`, '`agent_rows_protocol` 1', '`agent_rows_protocol` 11'],
@@ -496,4 +502,42 @@ test('missing, ambiguous, unparsable and inconsistent production definitions fai
         assert.throws(() => contentErrors(pages, process.cwd(), read), patches[0][1]);
     }
     assert.throws(() => developmentFacts(process.cwd(), () => { throw new Error('Unavailable source'); }), /Unavailable source/u);
+});
+
+test('each CLI reference rejects stale layout paths, capability and preview syntax', () => {
+    for (const suffix of ['', '.zh-CN']) {
+        const path = `docs/reference/cli${suffix}.md`;
+        const original = pages.get(path)!;
+        const cases = [
+            [roleRelative('display', 'current'), 'ignored/display.json', 'Configuration file paths differ'],
+            ['`installation_layout` ' + PACKAGE_COMPATIBILITY.installation_layout, '`installation_layout` 99', 'Installation layout capability differs'],
+            ['claude-statusline migrate --dry-run --json', 'claude-statusline migrate --apply', 'Layout migration example must use the read-only JSON preview'],
+        ] as const;
+        for (const [before, after, error] of cases) {
+            assert(original.includes(before), before);
+            const changed = new Map(pages);
+            changed.set(path, original.replace(before, after));
+            assert(contentErrors(changed).some(message => message.startsWith(path + ':') && message.includes(error)), path + ' must reject ' + after);
+        }
+    }
+});
+
+test('technical guides reject stale layout paths for runtime, plugins and preferences', () => {
+    const changed = new Map(pages);
+    const expected = [];
+    for (const [base, role] of [['live', 'live'], ['timer', 'turns'], ['native', 'native-mod'],
+        ['README', 'display'], ['i18n', 'ui-language']] as const) {
+        const before = roleRelative(role, 'current');
+        for (const suffix of ['', '.zh-CN']) {
+            const path = `docs/development/${base}${suffix}.md`;
+            const original = pages.get(path)!;
+            assert(original.includes(before), path);
+            changed.set(path, original.replace(before, 'stale/' + role));
+            expected.push([path, role] as const);
+        }
+    }
+    const errors = contentErrors(changed);
+    for (const [path, role] of expected) {
+        assert(errors.some(error => error.startsWith(path + ':') && error.includes('Storage path differs from the current file rule for ' + role)), path);
+    }
 });

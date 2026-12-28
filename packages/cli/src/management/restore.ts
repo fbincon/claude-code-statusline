@@ -19,9 +19,11 @@ import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import type { ManagementOptions } from './arguments.js';
 import { confirmPackage } from './first-entry.js';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
+import { assertLayoutWritable, layoutOf, layoutPath } from '../config/layout.js';
 export interface ConfigurationRestoreReview { schema_version: number; action: 'restore-config'; backup_id: string; source_version: string; prefix: string; files: {path: string; current: string|null; backup: string|null}[]; preserved: string[] }
 export async function restoreConfiguration(flags: ManagementOptions, configDir: string, prefix: string, language: Language, stdout: (value: string) => void, confirm?: () => Promise<boolean>, signal?: AbortSignal, onReview?: (review: ConfigurationRestoreReview) => void): Promise<number> {
-    const operation = readOperation(configDir, prefix, flags.restoreConfig), current = configurationBytes(configDir), hashes = configurationHashes(current);
+    const operation = readOperation(configDir, prefix, flags.restoreConfig), layout = layoutOf(configDir);
+    const current = configurationBytes(configDir), hashes = configurationHashes(current);
     if (!operation.snapshot || !operation.before)
         throw new PackageError('backup');
     const backup = readSnapshot(configDir, dirname(operationPath(operation)), operation.snapshot);
@@ -35,7 +37,8 @@ export async function restoreConfiguration(flags: ManagementOptions, configDir: 
     const display = backup[names[0]!] ? validateDisplay(readJson(decodeUtf8(backup[names[0]!]!))) : defaultDisplay();
     const profiles = backup[names[1]!] ? validateProfiles(readJson(decodeUtf8(backup[names[1]!]!))) : emptyProfiles();
     const io = createStorage(), binding = previousBinding(configDir, io);
-    const changes = names.filter(name => current[name] === null ? proposed[name] !== null : proposed[name] === null || !current[name]!.equals(proposed[name]!)).map(name => ({ ...artifact(join(configDir, name), current[name] ?? null), desired: proposed[name] ?? null }));
+    const changes = names.filter(name => current[name] === null ? proposed[name] !== null : proposed[name] === null || !current[name]!.equals(proposed[name]!))
+        .map(name => ({ ...artifact(layoutPath(configDir, name), current[name] ?? null, name), desired: proposed[name] ?? null }));
     if (binding) {
         const service = new ConfigurationService({ configDir, launch: binding, hostVersion: detectClaudeVersion }, io), [settings, raw] = readSettings(configDir, io);
         const updated = reconcileAgentRowSettings(service, settings, display, profiles);
@@ -55,6 +58,8 @@ export async function restoreConfiguration(flags: ManagementOptions, configDir: 
         throw new PackageError('interrupted');
     const backupDir = io.lock(configDir, () => {
         assertClear(configDir);
+        if (layoutOf(configDir) !== layout) throw new PackageError('conflict');
+        assertLayoutWritable(configDir);
         assertConfiguration(configDir, hashes);
         // Verify the immutable source once more while holding the revision lock.
         readSnapshot(configDir, dirname(operationPath(operation)), operation.snapshot!);

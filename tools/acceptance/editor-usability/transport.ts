@@ -25,12 +25,11 @@ function consume(path: string): boolean {
 }
 
 /** A second process completes its real transaction before allowing the editor's read. */
-function beforeProjectRead(config: string, bin: string, target: { kind: string; path?: string } | undefined,
+function beforeProjectRead(config: string, bin: string, path: string, target: { kind: string; path?: string } | undefined,
     record: (event: EditorRequest) => void): boolean {
     const marker = join(config, beforeProjectReadFile);
     if (target?.kind !== 'project' || !existsSync(marker)) return false;
     const { root, expectedProfile, rebindTo, failRead } = JSON.parse(readFileSync(marker, 'utf8'));
-    const path = join(config, 'claude-statusline-profiles.json');
     if (target.path !== root || !existsSync(path)) return false;
     const library = () => JSON.parse(readFileSync(path, 'utf8')) as ProfileCollection;
     const current = (collection: ProfileCollection) => {
@@ -67,6 +66,10 @@ if (entry && configDir && (command === 'ui' || command === 'configure' || worker
     const bin = process.env.STATUSLINE_EDITOR_PROBE_BIN!;
     const src = worker ? dirname(dirname(invoked)) : dirname(entry);
     const { ConfigurationProtocol } = await import(pathToFileURL(join(src, 'ui/protocol.js')).href);
+    const layoutModule = join(src, 'config/layout.js');
+    const profiles = existsSync(layoutModule)
+        ? (await import(pathToFileURL(layoutModule).href)).rolePath(configDir, 'profiles')
+        : join(configDir, 'claude-statusline-profiles.json');
     const handle = ConfigurationProtocol.prototype.handle;
     const auditPresets = process.env.STATUSLINE_EDITOR_PROBE_PRESETS === '1';
     const auditPreviews = auditPresets || process.env.STATUSLINE_EDITOR_PROBE_PREVIEWS === '1';
@@ -75,7 +78,7 @@ if (entry && configDir && (command === 'ui' || command === 'configure' || worker
         const detailed = ['apply', 'read', 'profiles_apply', 'sources_apply', 'source_review', 'source_draft', 'source_context', 'task_details'].includes(operation);
         const preset = auditPresets && operation === 'preset', preview = auditPreviews && operation === 'preview';
         record({ operation, phase: 'request', ...((detailed || preset) && { payload }) });
-        if (operation === 'read' && beforeProjectRead(configDir, bin, payload?.target, record)) {
+        if (operation === 'read' && beforeProjectRead(configDir, bin, profiles, payload?.target, record)) {
             record({ operation, phase: 'project-read-dropped' });
             return { status: 2, response: null };
         }

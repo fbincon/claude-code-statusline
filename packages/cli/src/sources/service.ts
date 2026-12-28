@@ -5,7 +5,7 @@ import { safeLink } from '@fbincon/statusline-core/terminal/links';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join, resolve, isAbsolute } from 'node:path';
-import { readdirSync, mkdirSync, rmdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { SOURCE_REGISTRY_VERSION, type SourceDefinition, type SourceContext, type SourceReference, type SourceJob, type SourceObservation, type SourcesResult, type SourceMutationResult, type SourceView, type AutomaticStatus } from '@fbincon/statusline-core/contracts/ui';
 import { SOURCE_FILENAME, MAX_SOURCE_BYTES, registry, definition, executionSummary, sourceError, sourceField, sourceId, sourceText, sourceContext, matchesScope, sameContext, observationContext, sourceView, emptyObservation, stamp } from '@fbincon/statusline-core/extensions/model';
 import { object, ConfigError, integer } from '@fbincon/statusline-core/config/validation';
@@ -14,6 +14,8 @@ import { expandUser, which } from '@fbincon/statusline-platform/commands';
 import { projectPaths } from '@fbincon/statusline-platform/project-paths';
 import type { ConfigurationService } from '../config/service.js';
 import { jsonBytes, artifact } from '../config/storage.js';
+import { assertLayoutWritable, layoutPath, rolePath } from '../config/layout.js';
+import { safeTarget } from '../integration/paths.js';
 import { commit } from '../recovery/files.js';
 import { sourceCheckout, SourceCheckouts, authRevision, type CheckoutError } from './context.js';
 import { activeAutomaticState, automaticJobActive, manualJobActive, settlementTime, automaticStatus, refreshIdentity, reconcileAutomaticOutcome, readAutomatic, writeAutomatic } from './automatic-state.js';
@@ -21,13 +23,15 @@ import { readLocal, SourceObservations } from './observations.js';
 import { refreshCommand, refreshGithub } from './providers.js';
 import { pruneSourceState, readSourceState, writeSourceState } from './storage.js';
 import { jobView, SourceJobDirectory } from './job-directory.js';
+import { claimSourceJob } from './job-claim.js';
+import { assertNoInactiveSourceWork } from './migration.js';
 export class SourceService {
-    readonly root: string;
     private readonly observations: SourceObservations;
     constructor(readonly configuration: ConfigurationService, readonly now: () => number = Date.now, readonly launchWorker?: (job: SourceJob) => void, readonly githubRefresh = refreshGithub) {
         this.observations = new SourceObservations(configuration.context.configDir, () => this.now());
-        this.root = this.observations.root;
     }
+    get root(): string { return this.observations.root; }
+    private get jobsRoot(): string { return rolePath(this.configuration.context.configDir, 'source-jobs'); }
     read(): SourcesResult {
         const value = this.observations.readRegistry();
         return { ...value, revision: revision(value) };
@@ -67,11 +71,13 @@ export class SourceService {
     mutate(value: unknown): SourceMutationResult {
         if (!object(value) || typeof value.action !== 'string')
             sourceError('invalid');
-        return this.configuration.io.lock(this.configuration.context.configDir, () => {
+        const directory = this.configuration.context.configDir;
+        return this.configuration.io.lock(directory, () => {
+            assertLayoutWritable(directory, SOURCE_FILENAME);
             const current = this.read();
             if (value.expected_revision !== current.revision)
                 sourceError('conflict');
-            const path = join(this.configuration.context.configDir, SOURCE_FILENAME), raw = this.configuration.io.read(path);
+            const path = layoutPath(directory, SOURCE_FILENAME), raw = this.configuration.io.read(path);
             const state = registry({ version: current.version, sources: current.sources, bindings: current.bindings, automatic: current.automatic });
             let binding: SourceReference | undefined;
             const id = sourceField('id', () => sourceId(value.id)), selected = state.sources.find(s => s.id === id);
@@ -151,17 +157,19 @@ export class SourceService {
             const validated = registry(state), bytes = jsonBytes(validated);
             if (bytes.length > MAX_SOURCE_BYTES)
                 sourceError('output_limit');
-            const backup = commit(this.configuration.context.configDir, 'source-' + value.action, [{ ...artifact(path, raw), desired: bytes }], this.configuration.io);
+            const backup = commit(directory, 'source-' + value.action, [{ ...artifact(path, raw, SOURCE_FILENAME), desired: bytes }], this.configuration.io);
             return { ...validated, revision: revision(validated), ...(binding ? { binding } : {}), backup_dir: backup };
         });
     }
     private write(path: string, value: unknown): void {
         writeSourceState(this.configuration.context.configDir, path, value);
     }
-    private jobPath(id: string) { return join(this.root, 'jobs', sourceId(id) + '.json'); }
+    private jobPath(id: string) { return join(this.jobsRoot, sourceId(id) + '.json'); }
     /** Mutations must distinguish durable terminal state from the public expiry view. */
     private persistedJob(id: unknown): SourceJob {
-        const value = readSourceState(this.jobPath(sourceId(id)));
+        const path = this.jobPath(sourceId(id));
+        safeTarget(this.configuration.context.configDir, path);
+        const value = readSourceState(path);
         if (!object(value) || ![1, 2, 3, 4].includes(value.version as number) || !['running', 'completed', 'failed', 'cancelled'].includes(value.state as string))
             sourceError('not_found');
         if (sourceId(value.id) !== id) sourceError('invalid');
@@ -202,7 +210,7 @@ export class SourceService {
     }
     jobs(): SourceJob[] {
         try {
-            return readdirSync(join(this.root, 'jobs')).filter(name => /^[A-Za-z0-9_-]+\.json$/u.test(name)).flatMap(name => { try {
+            return readdirSync(this.jobsRoot).filter(name => /^[A-Za-z0-9_-]+\.json$/u.test(name)).flatMap(name => { try {
                 return [this.job(name.slice(0, -5))];
             }
             catch {
@@ -253,7 +261,9 @@ export class SourceService {
     start(id: unknown, contextValue: unknown, owner: unknown, trigger: 'manual' | 'automatic' = 'manual', expectedIdentity?: string): SourceJob {
         let createdNew = false;
         const actual = sourceContext(contextValue), ownerId = sourceId(owner);
-        const job = this.configuration.io.lock(this.configuration.context.configDir, () => {
+        const directory = this.configuration.context.configDir;
+        const job = this.configuration.io.lock(directory, () => {
+            assertLayoutWritable(directory, SOURCE_FILENAME);
             const source = this.source(id);
             if (!source.enabled)
                 sourceError('disabled');
@@ -276,10 +286,10 @@ export class SourceService {
                 }
                 return existing;
             }
+            if (source.kind !== 'json') assertNoInactiveSourceWork(directory, this.now());
             const created: SourceJob = { version: 4, result: null, trigger, identity, id: randomUUID(), source_id: source.id, source_revision: source.revision, owner: ownerId, consumers: [], context,
                 started_at: new Date(this.now()).toISOString(), deadline_at: new Date(this.now() + (source.kind === 'github' ? 30000 : source.settings.timeout_ms ?? 5000)).toISOString(), state: 'running', reason: 'running' };
             if(trigger==='manual')created.consumers.push({owner:ownerId,expires_at:created.deadline_at});
-            const directory = this.configuration.context.configDir;
             const automatic = trigger === 'automatic' ? activeAutomaticState(directory, created, this.now()) : undefined;
             if (automatic === null) sourceError('disabled');
             this.write(this.jobPath(created.id), created);
@@ -345,7 +355,9 @@ export class SourceService {
         return {...diagnosis,jobs:diagnosis.jobs.filter(j=>j.source_revision===source.revision).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)).slice(0,16),last_success:eligible?good?.observed_at??null:null,checks:checks.slice(offset,offset+16),checks_observed_at:observed?.observed_at??null,checks_context:observed?.context??null,offset,total:checks.length};
     }
     withAutomaticJobs<T>(update: (jobs: SourceJobDirectory) => T, deadline?: number): T {
-        return this.configuration.io.lock(this.configuration.context.configDir, () => {
+        const directory = this.configuration.context.configDir;
+        return this.configuration.io.lock(directory, () => {
+            assertLayoutWritable(directory, SOURCE_FILENAME);
             const jobs = this.jobDirectory(deadline);
             const result = update(jobs);
             // Only the leases have changed under this lock. Review the
@@ -373,18 +385,16 @@ export class SourceService {
         writeAutomatic(this.configuration.context.configDir, state);
     }
     async work(id: string): Promise<void> {
-        const job = this.job(id);
-        if (job.state !== 'running')
-            return;
-        const claim = this.jobPath(id) + '.claim';
-        try {
-            mkdirSync(claim, { mode: 0o700 });
-        }
-        catch (error) {
-            if ((error as NodeJS.ErrnoException).code === 'EEXIST')
-                return;
-            throw error;
-        }
+        const directory = this.configuration.context.configDir;
+        const started = this.configuration.io.lock(directory, () => {
+            assertLayoutWritable(directory, SOURCE_FILENAME);
+            const job = this.job(id);
+            if (job.state !== 'running') return null;
+            const release = claimSourceJob(directory, this.jobPath(id), id);
+            return release ? { job, release } : null;
+        });
+        if (!started) return;
+        const { job, release } = started;
         const abort = new AbortController();
         let stopped: 'cancelled' | 'timeout' | null = null;
         const verifyCheckout = (source: SourceDefinition): 'matched' | 'changed' | CheckoutError => {
@@ -410,6 +420,7 @@ export class SourceService {
         };
         const check = (expired = false) => {
             try {
+                assertLayoutWritable(directory, SOURCE_FILENAME);
                 const source = this.source(job.source_id), current = this.persistedJob(id);
                 if (current.state !== 'running' || source.revision !== job.source_revision || !source.enabled || refreshIdentity(source,job.context)!==job.identity || !this.interestedInResult(current))
                     stop('cancelled');
@@ -423,6 +434,7 @@ export class SourceService {
         const watcher = setInterval(check, 100);
         const deadline = setTimeout(() => check(true), Math.max(1, Date.parse(job.deadline_at) - this.now()));
         try {
+            assertLayoutWritable(directory, SOURCE_FILENAME);
             const source = this.source(job.source_id), current = this.persistedJob(id);
             if (current.state !== 'running' || !source.enabled || source.revision !== job.source_revision || refreshIdentity(source,job.context)!==job.identity || !this.interestedInResult(current)) return;
             let observation: SourceObservation;
@@ -437,11 +449,17 @@ export class SourceService {
             else if (source.kind === 'json') {
                 sampled = this.observations.stored(source, job.context);
                 observation = readLocal(source, job.context);
-            } else
-                observation = source.kind === 'command' ? await refreshCommand(source, job.context, abort.signal) : await this.githubRefresh(source, job.context, abort.signal);
+            } else {
+                assertNoInactiveSourceWork(directory, this.now());
+                if (this.now() >= Date.parse(job.deadline_at))
+                    observation = emptyObservation(source, job.context, 'timeout');
+                else
+                    observation = source.kind === 'command' ? await refreshCommand(source, job.context, abort.signal) : await this.githubRefresh(source, job.context, abort.signal);
+            }
             if (observation.reason === 'cancelled' && stopped === 'timeout')
                 observation = { ...observation, state: 'error', reason: 'timeout', ...(observation.execution ? { execution: { ...observation.execution, reason: 'timeout' } } : {}) };
-            this.configuration.io.lock(this.configuration.context.configDir, () => {
+            this.configuration.io.lock(directory, () => {
+                assertLayoutWritable(directory, SOURCE_FILENAME);
                 const latest = this.source(job.source_id), state = this.persistedJob(id);
                 if (state.state !== 'running' || !latest.enabled || latest.revision !== job.source_revision) return;
                 if (stopped === 'cancelled' || !this.interestedInResult(state)) {
@@ -479,7 +497,7 @@ export class SourceService {
         }
         catch (error) {
             try {
-                this.configuration.io.lock(this.configuration.context.configDir, () => {
+                this.configuration.io.lock(directory, () => {
                     const state = this.persistedJob(id);
                     if (state.state === 'running')
                         this.write(this.jobPath(id), { ...state, state: 'failed', reason: error instanceof ConfigError ? error.code : 'refresh_failed' });
@@ -490,15 +508,13 @@ export class SourceService {
         finally {
             clearInterval(watcher);
             clearTimeout(deadline);
-            try {
-                rmdirSync(claim);
-            }
-            catch { /* A crashed job is not resumed. */ }
             // Keep retirement of old names out of a concurrent scheduler's
             // inventory and selected-result verification.
             try {
-                this.configuration.io.lock(this.configuration.context.configDir,
-                    () => pruneSourceState(join(this.root, 'jobs'), () => this.now()));
+                this.configuration.io.lock(directory, () => {
+                    release();
+                    pruneSourceState(directory, this.jobsRoot, () => this.now());
+                });
             } catch { /* The next worker can retry bounded history cleanup. */ }
         }
     }

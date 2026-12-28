@@ -2,6 +2,7 @@ import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import type { Sample } from '@fbincon/statusline-core/timing/sample';
 import type { LocalizedText } from '@fbincon/statusline-core/i18n/messages';
 import type { ObserveOperation } from '@fbincon/statusline-tui/session';
+import type { RuntimeDirectories } from '../runtime/context.js';
 
 const editorReads = ['profiles_read', 'preview', 'explain', 'diagnose_file', 'preset'] as const satisfies readonly ObserveOperation[];
 export const isBackgroundEditorRead = (value: unknown): value is typeof editorReads[number] =>
@@ -24,8 +25,17 @@ export interface ObservationMessage {
     configDir: string;
     launch: LaunchSpec;
     hostVersion?: readonly number[] | null;
-    taskRuntime?: { root: string; now: number; sample: Sample };
+    taskRuntime?: Pick<RuntimeDirectories, 'runtimeRoot' | 'cacheRoot' | 'sessionsDir' | 'layout' | 'runtimeOverride'> & {
+        now: number;
+        sample: Sample;
+    };
 }
-export interface VerifyControlMessage { operation: 'verify_retained_control'; configDir: string; id: string; entry: string }
+export interface VerifyControlMessage {
+    operation: 'verify_retained_control';
+    configDir: string;
+    id: string;
+    entry: string;
+    executable: string;
+}
 export type ObservationReply = { result: unknown } | { hostProbe: LaunchSpec | null }
     | { error: { code: string; message: string; localization: LocalizedText | null } };

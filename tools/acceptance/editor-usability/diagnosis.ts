@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { defaultItem } from '@fbincon/statusline-core/config/display';
 import type { Draft } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
@@ -27,7 +28,7 @@ export function prepareDiagnosisJourney(draft: Draft, project: string): void {
 
 export async function diagnosisJourney(j: EditorJourney): Promise<void> {
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, j.language, params);
-    const display = join(j.config, 'claude-statusline.json');
+    const display = rolePath(j.config, 'display');
     const saved = snapshot(display), inputs = [input, ...agentFiles];
     const files = inputs.map(name => snapshot(join(j.project, name)));
     const writes = j.requestCount('apply');

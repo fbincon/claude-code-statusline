@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
@@ -8,6 +7,7 @@ import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { mirrorState, newRecord, type TaskStore } from '@fbincon/statusline-core/runtime/tasks/model';
 import { applyPrompt, finishRecord, reopenForContinuation } from '@fbincon/statusline-core/runtime/tasks/transitions';
 import { atomicWrite } from '@fbincon/statusline-platform/files';
+import { layoutPath } from '@fbincon/statusline-cli/config/layout';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { openPty } from './pty.js';
@@ -62,14 +62,14 @@ export async function taskRefreshPty(config: string, launch: LaunchSpec, cwd: st
     const initial = now();
     const turn = newRecord(first, { wall_ns: initial - 2_000_000_000n, boot_ns: null, boot_id: null });
     const store: TaskStore = { schema: 4, session_id: session, current_prompt_id: first, turns: [turn], updated_wall_ns: initial };
-    const path = join(config, 'statusline_runtime', 'turns', sha256(session) + '.json');
+    const path = layoutPath(config, 'statusline_runtime/turns', sha256(session) + '.json');
     const publish = () => {
         const bytes = Buffer.from(pythonJson(mirrorState(session, store)));
         atomicWrite(path, bytes);
         return { bytes, mode: statSync(path).mode };
     };
     const configFiles = () => ['settings.json', 'claude-statusline.json', 'statusline-ui.json', EDITOR_SHORTCUTS_FILENAME]
-        .map(name => snapshot(join(config, name)));
+        .map(name => snapshot(layoutPath(config, name)));
     const original = configFiles();
     const start = (argv: string[]) => openPty(config, 64, 18, env, 'en', {
         executable: launch.executable, args: [...launch.args, '--language', 'en', ...argv, '--config-dir', config], cwd,

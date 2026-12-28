@@ -4,21 +4,25 @@ import * as fs from 'node:fs';
 import type { BindingReview } from '@fbincon/statusline-core/contracts/ui';
 import { sourceId, sourceError } from '@fbincon/statusline-core/extensions/model';
 import { object, integer, isSchema } from '@fbincon/statusline-core/config/validation';
-import { validateDisplay } from '@fbincon/statusline-core/config/display';
-import { validateProfiles } from '@fbincon/statusline-core/config/profiles';
+import { legacyName } from '@fbincon/statusline-core/config/file-rules';
+import { CONFIG_FILENAME, validateDisplay } from '@fbincon/statusline-core/config/display';
+import { PROFILES_FILENAME, validateProfiles } from '@fbincon/statusline-core/config/profiles';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { atomicWrite, privateDirectory } from '@fbincon/statusline-platform/files';
 import { revision } from '@fbincon/statusline-platform/hash';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { safeTarget } from '../integration/paths.js';
 import { configurationBytes, readSnapshot } from '../management/configuration.js';
-import { MANAGEMENT_ROOT, readOperation } from '../management/store.js';
+import { operationPath, packageHistoryEntries, readOperation } from '../management/store.js';
 import { pending, readJournal, readRegular, hash } from '../recovery/journal.js';
 import { commit } from '../recovery/files.js';
 import { artifact, jsonBytes } from '../config/storage.js';
+import { assertLayoutWritable, layoutPath } from '../config/layout.js';
 import { SOURCE_FILENAME } from '@fbincon/statusline-core/extensions/model';
 import type { SourceService } from './service.js';
+import { assertSourceStateWritable } from './storage.js';
 interface Pins { version: 1; owners: Record<string, string[]>; closed?: string[] }
+const bindingDocuments: readonly string[] = [CONFIG_FILENAME, PROFILES_FILENAME];
 export class SourceBindings {
     constructor(readonly service: SourceService) {}
     private get path() { return join(this.service.root,'drafts.json'); }
@@ -43,6 +47,7 @@ export class SourceBindings {
     }
     /** Caller already owns the configuration lock, including the bind publication. */
     reserve(owner:string, ids:string[], close=false): {revision:string} {
+        assertSourceStateWritable(this.service.configuration.context.configDir, this.path);
         const pins=this.pins();
         if(close){delete pins.owners[owner];pins.closed=[...(pins.closed??[]).filter(id=>id!==owner),owner].slice(-512);}
         else {if(pins.closed?.includes(owner))sourceError('conflict');const previous=Object.hasOwn(pins.owners,owner)?pins.owners[owner]!:[];const combined=[...new Set([...previous,...ids])].sort();if(combined.length)pins.owners[owner]=combined;else delete pins.owners[owner];}
@@ -63,30 +68,37 @@ export class SourceBindings {
         const document=(bytes:Buffer|null,name:string,label:string)=>{
             inputs.push([label,hash(bytes)]);if(!bytes)return;
             const value=readJson(decodeUtf8(bytes));
-            scan(name==='claude-statusline.json'?validateDisplay(value):validateProfiles(value),label);
+            scan(name===CONFIG_FILENAME?validateDisplay(value):validateProfiles(value),label);
         };
         try {
             const bytes=configurationBytes(directory);
-            for(const name of ['claude-statusline.json','claude-statusline-profiles.json'])document(bytes[name]??null,name,name);
+            for(const name of bindingDocuments)document(bytes[name]??null,name,name);
             const pins=this.pins();inputs.push(pins);
             for(const [owner,ids]of Object.entries(pins.owners))for(const id of ids){const labels=refs.get(id)??[];labels.push('draft:'+owner);refs.set(id,labels);}
             for(const path of pending(directory)) {
                 const journal=readJournal(directory,path);inputs.push(journal);
-                if(journal.kind==='files')for(const entry of journal.entries)if(entry.snapshot&&['claude-statusline.json','claude-statusline-profiles.json'].includes(entry.path)) {
-                    const bytes=readRegular(join(directory,entry.snapshot));if(hash(bytes)!==entry.before)throw new Error('Changed snapshot');
-                    document(bytes,entry.path,'recovery:'+journal.id);
+                if (journal.kind === 'files') for (const entry of journal.entries) {
+                    const name = legacyName(entry.path);
+                    if (!entry.snapshot || !bindingDocuments.includes(name)) continue;
+                    const bytes = readRegular(join(directory, entry.snapshot));
+                    if (hash(bytes) !== entry.before) throw new Error('Changed snapshot');
+                    document(bytes, name, 'recovery:' + journal.id);
                 }
             }
-            const folder=join(directory,MANAGEMENT_ROOT,'transactions');safeTarget(directory,folder);
-            const entries=fs.existsSync(folder)?fs.readdirSync(folder).sort():[];
-            if(entries.length>4096)throw new Error('Too many retained transactions');
+            const entries = packageHistoryEntries(directory, 'transactions');
+            if (entries.length > 4096) throw new Error('Too many retained transactions');
             inputs.push(entries);
-            for(const id of entries) {
-                if(!/^pkg-[0-9a-f-]{36}$/u.test(id))throw new Error('Unknown transaction');
-                const path=join(folder,id,'operation.json');safeTarget(directory,path);
-                const raw=JSON.parse(decodeUtf8(readRegular(path,1024*1024)));
-                const operation=readOperation(directory,raw.prefix,id);inputs.push(operation);
-                if(operation.snapshot){const snapshot=readSnapshot(directory,join(folder,id),operation.snapshot);for(const name of ['claude-statusline.json','claude-statusline-profiles.json'])document(snapshot[name]??null,name,'package:'+id);}
+            for (const { name: id, path: folder } of entries) {
+                if (!/^pkg-[0-9a-f-]{36}$/u.test(id)) throw new Error('Unknown transaction');
+                const path = join(folder, 'operation.json');
+                safeTarget(directory, path);
+                const raw = JSON.parse(decodeUtf8(readRegular(path, 1024 * 1024)));
+                const operation = readOperation(directory, raw.prefix, id);
+                inputs.push(operation);
+                if (operation.snapshot) {
+                    const snapshot = readSnapshot(directory, dirname(operationPath(operation)), operation.snapshot);
+                    for (const name of bindingDocuments) document(snapshot[name] ?? null, name, 'package:' + id);
+                }
             }
         } catch {uncertain=true;}
         const rows=registry.bindings.map(binding=>({id:binding.id,source_id:binding.source_id,references:(refs.get(binding.id)??[]).slice(0,16),duplicate:registry.bindings.some(b=>b.id!==binding.id&&b.source_id===binding.source_id),removable:!uncertain&&!refs.has(binding.id)}));
@@ -95,13 +107,15 @@ export class SourceBindings {
     cleanup(expected:unknown, selected:unknown):BindingReview {
         if(typeof expected!=='string'||!Array.isArray(selected)||!selected.length||selected.length>16)sourceError('invalid');
         const ids=selected.map(sourceId);
-        return this.service.configuration.io.lock(this.service.configuration.context.configDir,()=>{
+        const directory = this.service.configuration.context.configDir;
+        return this.service.configuration.io.lock(directory,()=>{
+            assertLayoutWritable(directory, SOURCE_FILENAME);
             const registry=this.service.read(), first=this.review(0,true), all=first.rows;
             if(first.revision!==expected||first.uncertain)sourceError('conflict');
             if(ids.some(id=>!all.some(row=>row.id===id&&row.removable)))sourceError('referenced');
-            const path=join(this.service.configuration.context.configDir,SOURCE_FILENAME),raw=this.service.configuration.io.read(path);
+            const path=layoutPath(directory,SOURCE_FILENAME),raw=this.service.configuration.io.read(path);
             const {revision:_,...value}=registry;value.bindings=value.bindings.filter(b=>!ids.includes(b.id));
-            commit(this.service.configuration.context.configDir,'source-bindings-cleanup',[{...artifact(path,raw),desired:jsonBytes(value)}],this.service.configuration.io);
+            commit(directory,'source-bindings-cleanup',[{...artifact(path,raw,SOURCE_FILENAME),desired:jsonBytes(value)}],this.service.configuration.io);
             return this.review();
         });
     }

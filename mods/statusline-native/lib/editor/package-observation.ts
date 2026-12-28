@@ -3,7 +3,9 @@ import type { Operation, PackageControl, ResultFor } from '../generated-contract
 import { text, type LocalizedText } from '../i18n/index.ts';
 import { BackendError } from '../backend.ts';
 import { semantic } from './history.ts';
-import { packageProgress, packageProgressInterval, receivePackageReview, type PackageManager } from './package-manager.ts';
+import {
+    packageProgress, packageProgressInterval, readPackageExecution, receivePackageReview, samePackageExecution, type PackageManager,
+} from './package-manager.ts';
 
 type PackageRead = Extract<Operation, 'package_review_status' | 'package_execute_status'>;
 interface PackageReader {
@@ -35,14 +37,16 @@ export function packageObservationTarget(view: PackageManager) {
             if ((!manual && (paused || interval === null)) || !active() || !current()) return () => false;
             let accept: () => boolean;
             if ('control' in progress) {
-                const next = await backend.request('package_execute_status', { id: progress.id }, progress.control);
-                if (next.id !== progress.id || next.prefix !== progress.prefix || next.action !== progress.action ||
-                    semantic(next.control) !== semantic(progress.control)) throw identityError();
+                const next = await readPackageExecution(view, progress,
+                    payload => backend.request('package_execute_status', payload, progress.control),
+                    () => current() && active());
+                if (!samePackageExecution(progress, next)) throw identityError();
                 accept = () => {
                     view.execution = next;
                     return progress.state !== next.state || progress.stage !== next.stage || progress.running !== next.running ||
                         progress.transaction_id !== next.transaction_id || progress.error !== next.error ||
-                        semantic(progress.results) !== semantic(next.results);
+                        semantic(progress.results) !== semantic(next.results) ||
+                        semantic(progress.integration_progress) !== semantic(next.integration_progress);
                 };
             } else {
                 if (progress.owner !== owner) throw identityError();

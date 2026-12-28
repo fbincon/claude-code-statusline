@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { strip } from '@fbincon/statusline-core/rendering/layout';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 
@@ -96,9 +97,8 @@ function hostProcesses(path: string): Map<number, HostProcess> {
 }
 
 function routeEvidence(directory: string, id: string) {
-    const runtime = join(directory, 'statusline_runtime');
-    const route = readJson(join(runtime, 'agent-row-route.json'));
-    const evidence = readJson(join(runtime, 'agent-row-evidence.json'));
+    const route = readJson(rolePath(directory, 'agent-route'));
+    const evidence = readJson(rolePath(directory, 'agent-evidence'));
     const session = evidence.sessions.find((entry: { session: string }) => entry.session === sha256(id));
     return { mode: route.mode as string, host: route.hostVersion as string,
         installation_matches: route.installationId === evidence.installationId,
