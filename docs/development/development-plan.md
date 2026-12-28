@@ -26,7 +26,7 @@ The review used source [`e9a7453c`](https://github.com/fbincon/claude-code-statu
 
 ### INSTALL-01 · Protect existing data before moving it
 
-This stage keeps the current layout. It starts with directory selection and export protection, then addresses preferences and observation storage. Compatibility reads preserve original bytes. Configuration writes reuse the [existing transaction](../../packages/cli/src/recovery/files.ts). The table describes the baseline before the fixes.
+This stage keeps the current layout. It starts with directory selection and export protection, then addresses preferences and observation storage. Compatibility reads preserve original bytes. Configuration writes reuse the [existing transaction](../../packages/cli/src/recovery/files.ts). The table describes the baseline before the fixes. The [delivery record](history/deliveries/installation-file-protection.md) covers INSTALL-01, INSTALL-02 and their INSTALL-07 checks.
 
 | Reproduced case | First change and responsible code | Required evidence |
 | --- | --- | --- |

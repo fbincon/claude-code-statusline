@@ -10,7 +10,7 @@ This roadmap owns product direction, priorities and work-package status. The [de
 
 ## Current development status
 
-The [installation and runtime management](#installation-management) work is validating write protection and file rules. Each package adds its own regression checks.
+[Installation file protection and preference repair](history/deliveries/installation-file-protection.md) are complete. [INSTALL-03](development-plan.md#install-03) covers the next step, directory migration and rollback.
 
 M1–M12 and the eighteen previously selected follow-up packages are delivered. [SHOWCASE-01](showcase.md#delivery) demonstrates those workflows using the published v3.16.0 package. See the [release notes](../releases/README.md) for subsequent versions and fixes.
 
@@ -25,17 +25,17 @@ The [work packages by version](history/README.md#delivery-by-version) index reco
 
 ## Installation and runtime management
 
-The implementation preserves the current layout. INSTALL-03 owns directory migration. Preparation for INSTALL-04 and INSTALL-05 can proceed in parallel after INSTALL-02 passes acceptance. See the [development plan](development-plan.md#installation-management) for the steps and acceptance criteria.
+The implementation preserves the current layout. Preparation for INSTALL-04 and INSTALL-05 can now proceed alongside INSTALL-03. See the [development plan](development-plan.md#installation-management) for the steps and acceptance criteria.
 
 | Work package | Priority | Status | Dependencies |
 | --- | --- | --- | --- |
-| [INSTALL-01 Protect write targets and stored data](development-plan.md#install-01) | P0 | `VALIDATING` | The original failures were reproduced at `521a3849`. |
-| [INSTALL-02 File ownership, permissions, formats and naming](development-plan.md#install-02) | P1 | `VALIDATING` | Build on the safeguards from INSTALL-01. |
+| [INSTALL-01 Protect write targets and stored data](development-plan.md#install-01) | P0 | `DONE` | [Reproduced and verified against the baseline](history/deliveries/installation-file-protection.md). |
+| [INSTALL-02 File ownership, permissions, formats and naming](development-plan.md#install-02) | P1 | `DONE` | The [file rules](contracts.md#file-responsibilities) extend the INSTALL-01 safeguards. |
 | [INSTALL-03 Directory layout, name migration and rollback](development-plan.md#install-03) | P1 | `NOT_STARTED` | Apply the protections from INSTALL-01 and the file rules from INSTALL-02. |
 | [INSTALL-04 Installation identity, plugin state, previews and upgrades](development-plan.md#install-04) | P1 | `NOT_STARTED` | Prepare after INSTALL-02. Include the INSTALL-03 migration in acceptance. |
 | [INSTALL-05 Backup, recovery, capacity and cleanup](development-plan.md#install-05) | P1 | `NOT_STARTED` | Prepare after INSTALL-02. Acceptance covers the INSTALL-03 migration and the package identity and recovery rules from INSTALL-04. |
 | [INSTALL-06 CLI, editor, data source and diagnostic behavior](development-plan.md#install-06) | P2 | `NOT_STARTED` | Build on the results of INSTALL-01 through INSTALL-05. |
-| [INSTALL-07 Automated checks, cross-platform testing and maintenance](development-plan.md#install-07) | Ongoing | `IN_PROGRESS` | Add regression tests as each package proceeds. Complete the maintenance coverage with the results of INSTALL-01 through INSTALL-06. |
+| [INSTALL-07 Automated checks, cross-platform testing and maintenance](development-plan.md#install-07) | Ongoing | `IN_PROGRESS` | [Checks for INSTALL-01 and INSTALL-02](testing.md#installation-file-checks) are in place. Extend them with INSTALL-03 through INSTALL-06. |
 
 <a id="candidates"></a>
 

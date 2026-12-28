@@ -26,7 +26,7 @@
 
 ### INSTALL-01 · 迁移前保护已有数据
 
-本阶段沿用现有布局，先统一目录选择和导出保护，再处理偏好文件和观测缓存。兼容读取保留原始字节，正式写入复用[配置事务](../../packages/cli/src/recovery/files.ts)。以下场景描述修复前的基线。
+本阶段沿用现有布局，先统一目录选择和导出保护，再处理偏好文件和观测缓存。兼容读取保留原始字节，正式写入复用[配置事务](../../packages/cli/src/recovery/files.ts)。以下场景描述修复前的基线。INSTALL-01、INSTALL-02 及配套 INSTALL-07 检查的结果见[交付记录](history/deliveries/installation-file-protection.zh-CN.md)。
 
 | 已复现场景 | 首步改动与责任代码 | 验收证据 |
 | --- | --- | --- |
