@@ -51,6 +51,8 @@ The [file rules](contracts.md#file-responsibilities) cover the selected configur
 
 ### INSTALL-03 · Move paths and names in one migration
 
+The [delivery record](history/deliveries/installation-layout-and-identity.md) covers INSTALL-03, INSTALL-04 and their INSTALL-07 checks.
+
 Let `C` be the selected Claude configuration directory. A fresh default installation claims `C/claude-statusline/` after checking ownership. This is the only product-specific top-level entry. Existing installations keep using their original paths until the user explicitly approves a [migration](../reference/cli.md#migrate-layout). Setup, installation and upgrade show the command without starting a migration. User-created `C/statusline/`, unrelated files, npm packages and locks, Claude’s `settings.json`, `skills/`, plugin registries and caches keep their locations.
 
 | Legacy location under `C` | Current path under the product root | What must survive |

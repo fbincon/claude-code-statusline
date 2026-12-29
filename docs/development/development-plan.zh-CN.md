@@ -51,6 +51,8 @@
 
 ### INSTALL-03 · 一次完成目录和命名迁移
 
+[交付记录](history/deliveries/installation-layout-and-identity.zh-CN.md)涵盖 INSTALL-03、INSTALL-04 及其配套的 INSTALL-07 检查。
+
 以下用 `C` 表示所选 Claude 配置目录。全新默认安装先核验归属，再占用唯一的产品专属顶层目录 `C/claude-statusline/`。已有安装继续沿用原路径，用户明确审阅并确认[迁移](../reference/cli.zh-CN.md#migrate-layout)后才切换。设置向导、安装和升级仅提示迁移命令。用户自建的 `C/statusline/`、无关文件、npm 安装目录与前缀锁、Claude 的 `settings.json`、`skills/`、插件注册表和缓存留在原位。
 
 | `C` 下的旧位置 | 产品根下的当前位置 | 须保留的内容 |
