@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
-import type { ModSpec } from '@fbincon/statusline-cli/integration/model';
+import type { ChangeResult, ModSpec } from '@fbincon/statusline-cli/integration/model';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import type { installedEditorJourney } from './installed-editor-journey.js';
 import type { officialRestart } from './official-restart.js';
@@ -191,6 +191,33 @@ else if (operation === 'official' || operation === 'prepare-host') {
         fs.writeFileSync(receipt!, JSON.stringify({ installed: true }));
     }
     else {
+        const root = config!;
+        const specs: ModSpec[] = [NATIVE, RUNTIME, AGENT_ROWS].filter(spec => spec && request.version[2]! >= spec.minimum[2]);
+        const { layoutOf, layoutPath, rolePath }: typeof import('@fbincon/statusline-cli/config/layout') = await load('cli', 'config/layout');
+        const sameFile = (path: string) => ({ bytes: fs.readFileSync(path), mode: fs.statSync(path).mode & 0o777 });
+        const registry = rolePath(root, 'plugin-registry');
+        // Older hosts may keep a different on-disk format. The live official
+        // inventory below still verifies their installations. This assertion
+        // uses the v2 registry written by the real host, without rewriting it.
+        if (fs.existsSync(registry) && JSON.parse(fs.readFileSync(registry, 'utf8')).version === 2) {
+            progress('installed-plugin-preview');
+            const evidence = rolePath(root, 'plugin-evidence');
+            const read = () => [registry, rolePath(root, 'marketplace-registry'), evidence, join(root, 'settings.json')]
+                .map(path => fs.existsSync(path) ? sameFile(path) : null);
+            const before = read();
+            const preview: ChangeResult = install(context, { dryRun: true });
+            assert.deepEqual(read(), before, 'Repeat install preview changed the official registry, settings or evidence');
+            assert.equal(preview.failed, false, JSON.stringify(preview.messages));
+            for (const spec of specs) {
+                const reviewed = preview.review.plugins.find(row => row.plugin === spec.plugin);
+                assert(reviewed, 'Missing install preview for ' + spec.plugin);
+                assert.equal(reviewed.registration, 'present', spec.plugin);
+                assert.equal(reviewed.source, 'current', spec.plugin);
+                assert.equal(reviewed.cache, 'current', spec.plugin);
+                assert(!reviewed.actions.some(action => ['install', 'update', 'uninstall', 'refresh-marketplace'].includes(action)), spec.plugin);
+            }
+            assert(!preview.review.files.some(file => file.path === evidence), 'Repeat install preview planned to replace plugin evidence');
+        }
         progress('repeat-install');
         const repeat = install(context);
         if (repeat.failed || repeat.changed)
@@ -199,16 +226,12 @@ else if (operation === 'official' || operation === 'prepare-host') {
         const diagnostics = doctor(context);
         if (diagnostics.some((row: any) => row.level === 'ERROR'))
             throw new Error(JSON.stringify(diagnostics));
-        const root = config!;
-        const specs: ModSpec[] = [NATIVE, RUNTIME, AGENT_ROWS].filter(spec => spec && request.version[2]! >= spec.minimum[2]);
-        const { layoutOf, layoutPath }: typeof import('@fbincon/statusline-cli/config/layout') = await load('cli', 'config/layout');
         const { cacheOwned, owner, registered }: typeof import('@fbincon/statusline-cli/integration/mod-ownership') = await load('cli', 'integration/mod-ownership');
         const { readPluginPreferences }: typeof import('@fbincon/statusline-cli/integration/plugin-preferences') =
             await load('cli', 'integration/plugin-preferences');
         const { resolvedPath, normalizedPath }: typeof import('@fbincon/statusline-platform/commands') =
             await load('platform', 'commands');
         const { main }: typeof import('@fbincon/statusline-cli/main') = await load('cli', 'main');
-        const sameFile = (path: string) => ({ bytes: fs.readFileSync(path), mode: fs.statSync(path).mode & 0o777 });
         const unrelatedPath = join(root, 'statusline', 'user-note.txt');
         fs.mkdirSync(join(root, 'statusline'), { mode: 0o700 });
         fs.writeFileSync(unrelatedPath, 'unrelated fixture data\n', { mode: 0o600 });

@@ -45,11 +45,14 @@ function diskRegistration(context: InstallContext, spec: ModSpec, marker: Marker
     const market = markets?.[spec.marketplace], rows = object(installed?.plugins) ? installed.plugins[spec.plugin] : undefined;
     if (market !== undefined && (!object(market) || !object(market.source)))
         throw new Error('Invalid marketplace registration');
-    if (rows !== undefined && (!Array.isArray(rows) || !rows.every(object)))
+    // Registry v2 keys the rows by plugin ID. Only the host's listing
+    // requires every row to carry that ID inline.
+    if (rows !== undefined && (!Array.isArray(rows) || rows.some(row =>
+        !object(row) || Object.hasOwn(row, 'id') && row.id !== spec.plugin)))
         throw new Error('Invalid plugin registration');
     const [registeredMarket, row] = registered(context.configDir, spec,
         object(market) && object(market.source) ? [{ name: spec.marketplace, source: market.source.source, path: market.source.path }] : [],
-        Array.isArray(rows) ? rows : [], marker);
+        Array.isArray(rows) ? rows.map(row => ({ ...row, id: spec.plugin })) : [], marker);
     // Some hosts or injected backends may not expose an on-disk registry.
     return { registeredMarket, row,
         marketKnown: markets !== null || !marker, pluginKnown: installed !== null || !marker };

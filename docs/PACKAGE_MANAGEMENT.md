@@ -10,6 +10,8 @@ Open **Settings → Version and installation** in either editor. The overview sh
 
 The details report which other recorded Claude roots still use the same package. Plugin rows distinguish a requested feature, a deliberate Claude opt-out, compatibility suspension, registration, source and cache matches, and evidence of loading or use in a session.
 
+Installation previews read Claude’s local plugin registrations. When the registration and cache match, the preview may still list configuration and verification steps. Loading in the current session requires separate evidence.
+
 Horizontal dividers mark **Version options**, **Check and change versions**, and **Installation and recovery**. The arrow keys move between available controls, skipping the group titles.
 
 Press Enter on **Target version** to enter an exact version. With the target blank, checks and upgrades use the selected channel and rollback uses the previous successful version. Press Enter on **Channel** to choose **Use installation channel**, **latest** or **beta**. The choice applies to automatic checks and upgrades in the current view. Exact versions take priority.
