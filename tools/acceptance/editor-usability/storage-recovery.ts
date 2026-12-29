@@ -6,6 +6,19 @@ import { sha256 } from '../../build/files.js';
 import type { StorageRecoveryFixture } from './storage-recovery-fixture.js';
 import { back, captureWhen, down, enter, home, snapshot, type EditorJourney } from './terminal.js';
 
+// A single-item verification can complete without replacing the visible page.
+function currentPage(j: EditorJourney, after = 0): StorageInventory | undefined {
+    return j.requests().slice(after).findLast(event => event.operation === 'storage_inventory' &&
+        !event.payload?.id && event.phase === 'complete' && event.status === 0)?.result;
+}
+
+async function visibleInventory(j: EditorJourney, after = 0) {
+    await j.until(screen => {
+        const page = currentPage(j, after);
+        return !!page?.rows.some(row => screen.includes(row.name.slice(0, 18)));
+    }, 'a refreshed inventory page is visible');
+}
+
 function focused(j: EditorJourney, label: string): boolean {
     return j.selected(label) || j.read().split('\n').some(line => line.includes('›') && line.includes(label));
 }
@@ -26,11 +39,9 @@ async function openEntry(j: EditorJourney, fixture: StorageRecoveryFixture, entr
         return line.includes('›') && start >= 0 &&
             (entry.kind === 'cache' || !/[\p{L}\p{N}_-]/u.test(line.charAt(start + label.length)));
     });
-    const currentPage = () => j.requests().findLast(event => event.operation === 'storage_inventory' &&
-        event.phase === 'complete' && event.status === 0)?.result as StorageInventory | undefined;
-    const { offset } = fixture.locate(entry.path, currentPage()?.prefix);
+    const { offset } = fixture.locate(entry.path, currentPage(j)?.prefix);
     for (let step = 0; step < 8; step++) {
-        const current = currentPage();
+        const current = currentPage(j);
         assert(current, 'The editor has not read the inventory');
         if (current.offset === offset) {
             await seek(j, label, 64, hasFocus);
@@ -40,7 +51,7 @@ async function openEntry(j: EditorJourney, fixture: StorageRecoveryFixture, entr
         const direction = t('storage.ui.' + (current.offset < offset ? 'next_page' : 'previous_page'), j.language);
         await seek(j, direction);
         await j.key(enter, direction);
-        await j.until(() => currentPage()?.offset !== current.offset, direction + ' displayed a new inventory page');
+        await j.until(() => currentPage(j)?.offset !== current.offset, direction + ' displayed a new inventory page');
     }
     throw new Error('Could not find the reviewed inventory record ' + label);
 }
@@ -79,7 +90,10 @@ export async function storageRecoveryJourney(j: EditorJourney, fixture: StorageR
         assert(submitted?.payload);
         assert.equal(submitted.payload.id, entry.id);
         assert.equal(submitted.payload.revision, revision, 'The editor commits only the revision the user reviewed');
-        return lastWrite(operation)!;
+        const reply = lastWrite(operation)!;
+        const completed = j.requests().findLastIndex(event => event.operation === operation && event.phase === 'complete');
+        await visibleInventory(j, completed + 1);
+        return reply;
     };
     const cancelAction = async (operation: string, action: string) => {
         const before = fixture.state(), requests = j.requestCount(operation);
@@ -98,8 +112,7 @@ export async function storageRecoveryJourney(j: EditorJourney, fixture: StorageR
     await j.key(enter, 'open Version and installation');
     await seek(j, storageEntry);
     await j.key(enter, 'open Backups and storage');
-    await j.until(() => j.requests().some(event => event.operation === 'storage_inventory' && event.phase === 'complete' && event.status === 0),
-        'the installed backend read the inventory');
+    await visibleInventory(j);
 
     const reviewRestore = tr('storage.ui.review_restore'), keepAndRestore = tr('storage.ui.confirm_keep_draft');
     await openAction(fixture.backup, reviewRestore, keepAndRestore);
@@ -169,6 +182,8 @@ export async function storageRecoveryJourney(j: EditorJourney, fixture: StorageR
     await j.key(back, 'return to the draft after the installation change');
     await captureWhen(j, 'draft-comparison', tr('history.title'), tr('history.comparison.1'));
     await j.key(back, 'keep the draft and close the comparison');
+    await j.until(screen => !screen.includes(tr('history.title')) && screen.includes(title + ' *'),
+        'the editor accepts input again with the original draft');
     await captureWhen(j, 'draft-retained', title + ' *');
     assert.equal(j.requestCount('apply'), 0, 'Managing stored data cannot implicitly save the display draft');
 

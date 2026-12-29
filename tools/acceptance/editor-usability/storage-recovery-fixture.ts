@@ -99,7 +99,14 @@ export function storageRecoveryFixture(config: string, command: InstalledCommand
         assert.equal(review.id, backup.id);
         assert.deepEqual(review.files.map(({ role, path, state, action }) => ({ role, path, state, action })), [
             { role: 'display', path: displayPath, state: 'before', action: 'replace' },
+            { role: 'settings', path: rolePath(config, 'settings'), state: 'before', action: 'unchanged' },
         ]);
+        // The installed renderer is part of restore verification, even when
+        // the selected backup changes only display preferences.
+        const settings = review.files[1]!;
+        assert.deepEqual(settings.fields, []);
+        assert.equal(settings.current, sha256(snapshot(settings.path)!.bytes));
+        assert.equal(settings.proposed, settings.current);
         return review;
     };
     const state = () => ({ display: snapshot(displayPath), cache: snapshot(cachePath), independent: independentFiles(),

@@ -100,7 +100,7 @@ if (entry && configDir && (command === 'ui' || command === 'configure' || worker
             sample = { main: lines(previewResult.main), subagents: lines(previewResult.subagents) };
         }
         record({ operation, phase: 'complete', status: returned.status, ...((detailed || preset || diagnosis) && { result }),
-            ...((preview || preset) && { payload }), ...(sample && { sample }),
+            ...((preview || preset || storage && operation === 'storage_inventory') && { payload }), ...(sample && { sample }),
             ...(diagnosis && { payload: { scope: payload?.scope, width: payload?.width } }),
             ...(storage && returned.response?.error && { error_code: returned.response.error.code }) });
         if (operation === 'apply' && returned.status === 0 && consume(join(configDir, dropApplyReplyFile))) {

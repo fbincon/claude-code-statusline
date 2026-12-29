@@ -171,6 +171,10 @@ export async function runCase(fixture: Case, handler: Handler): Promise<unknown>
     const parts = name.split(/[\\/]/u);
     if (isAbsolute(name) || parts.includes('..') || !['config', 'runtime', 'sessions'].includes(parts[0]!) || typeof raw !== 'string') throw new Error('Unsafe fixture path');
     const path = join(root, ...parts); fs.mkdirSync(dirname(path), { recursive: true }); fs.writeFileSync(path, raw);
+    // The frozen case specifies bytes but no mode. Backups now record the
+    // original mode, so keep that input independent of the caller's umask.
+    if (fixture.id === 'transaction-save-conflict-backup' && name === 'config/settings.json' && process.platform !== 'win32')
+      fs.chmodSync(path, 0o600);
   }
   const before = snapshot(root);
   const value = await handler(fixture);
