@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, type Draft, type SourceJob, type SourceRegistry, type SourcesResult } from '@fbincon/statusline-core/contracts/ui';
-import { SOURCE_FILENAME } from '@fbincon/statusline-core/extensions/model';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
+import { EDITOR_SHORTCUTS_SCHEMA_VERSION, type Draft, type SourceJob, type SourceRegistry, type SourcesResult } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { selectSetting } from './navigation.js';
 import { prepareSourceJourney } from './sources.js';
@@ -22,7 +22,7 @@ export function prepareSourceFeedback(draft: Draft, project: string, existing: b
     standby.enabled = false;
     standby.options.label = 'Audit standby';
     draft.display.instances.push(standby);
-    writeFileSync(join(config, EDITOR_SHORTCUTS_FILENAME), JSON.stringify({
+    writeFileSync(rolePath(config, 'shortcuts'), JSON.stringify({
         schema_version: EDITOR_SHORTCUTS_SCHEMA_VERSION, bindings: { save: 'Z' },
     }), { mode: 0o600 });
     const otherProject = join(project, 'other-project');
@@ -55,7 +55,7 @@ export function prepareSourceFeedback(draft: Draft, project: string, existing: b
 }
 
 function sourceRegistry(j: EditorJourney): SourceRegistry {
-    return JSON.parse(readFileSync(join(j.config, SOURCE_FILENAME), 'utf8')) as SourceRegistry;
+    return JSON.parse(readFileSync(rolePath(j.config, 'sources'), 'utf8')) as SourceRegistry;
 }
 
 function panelContains(j: EditorJourney, screen: string, value: string): boolean {
@@ -104,7 +104,7 @@ async function returnToSourceList(j: EditorJourney, label: string): Promise<void
 }
 
 function draftPins(j: EditorJourney): { owners: Record<string, string[]>; closed?: string[] } {
-    return JSON.parse(readFileSync(join(j.config, 'statusline_runtime', 'sources', 'drafts.json'), 'utf8'));
+    return JSON.parse(readFileSync(rolePath(j.config, 'source-state', 'drafts.json'), 'utf8'));
 }
 
 function activeOwner(j: EditorJourney, binding: string): string {
@@ -131,7 +131,7 @@ function fileReceipt(path: string) {
 
 async function leaveSaveShortcutUnpublished(j: EditorJourney): Promise<void> {
     const tr = (key: string) => t('shortcuts.' + key, j.language);
-    const file = join(j.config, EDITOR_SHORTCUTS_FILENAME), before = snapshot(file);
+    const file = rolePath(j.config, 'shortcuts'), before = snapshot(file);
     const writes = j.requestCount('set_editor_shortcuts');
     await j.key(j.external ? '\t\t\t' : '4', 'open settings to stage an alternate save shortcut');
     await selectSetting(j, t('settings.keyboard-shortcuts', j.language));
@@ -153,10 +153,10 @@ async function leaveSaveShortcutUnpublished(j: EditorJourney): Promise<void> {
 
 export async function sourceFeedbackJourney(j: EditorJourney, existing: boolean): Promise<void> {
     const tr = (id: string, params: Record<string, unknown> = {}) => t('sources.' + id, j.language, params);
-    const displayFile = join(j.config, 'claude-statusline.json'), sourcesFile = join(j.config, SOURCE_FILENAME);
-    const settingsFile = join(j.config, 'settings.json'), shortcutFile = join(j.config, EDITOR_SHORTCUTS_FILENAME);
+    const displayFile = rolePath(j.config, 'display'), sourcesFile = rolePath(j.config, 'sources');
+    const settingsFile = join(j.config, 'settings.json'), shortcutFile = rolePath(j.config, 'shortcuts');
     const displayBefore = snapshot(displayFile)!, settingsBefore = snapshot(settingsFile), shortcutsBefore = snapshot(shortcutFile);
-    const profilesFile = join(j.config, 'claude-statusline-profiles.json'), profilesBefore = snapshot(profilesFile);
+    const profilesFile = rolePath(j.config, 'profiles'), profilesBefore = snapshot(profilesFile);
     const display = () => JSON.parse(readFileSync(displayFile, 'utf8')) as Draft['display'];
     const reference = () => display().instances.find(item => item.id === instance)!.source!;
     const save = existing ? { key: 'z', hint: 'Z' } : j.external ? { key: '\x13', hint: 'Ctrl+S' } : { key: 's', hint: 'S' };
@@ -290,7 +290,7 @@ export async function sourceFeedbackJourney(j: EditorJourney, existing: boolean)
 }
 
 function sourceJobs(j: EditorJourney, id: string): SourceJob[] {
-    const dir = join(j.config, 'statusline_runtime', 'sources', 'jobs');
+    const dir = rolePath(j.config, 'source-jobs');
     return existsSync(dir) ? readdirSync(dir).filter(name => name.endsWith('.json'))
         .map(name => JSON.parse(readFileSync(join(dir, name), 'utf8')) as SourceJob).filter(job => job.source_id === id) : [];
 }
@@ -305,7 +305,7 @@ async function checkSourceFormConflict(j: EditorJourney): Promise<void> {
     const spec = (file: string, unit: string) => writeFileSync(definition, JSON.stringify({ kind: 'json', name,
         scope: { project: null, session: null, agent: null }, ttl_seconds: 300,
         settings: { path: file, pointer: '/value', observed_at_pointer: '/observed_at', unit } }), { mode: 0o600 });
-    const registryFile = join(j.config, SOURCE_FILENAME), displayFile = join(j.config, 'claude-statusline.json');
+    const registryFile = rolePath(j.config, 'sources'), displayFile = rolePath(j.config, 'display');
     const settingsFile = join(j.config, 'settings.json');
     const receipts = () => ({ registry: fileReceipt(registryFile), display: fileReceipt(displayFile), settings: fileReceipt(settingsFile) });
     const operations = (operation: string) => j.requestCount(operation);
@@ -426,8 +426,8 @@ async function checkRetainedObservation(j: EditorJourney): Promise<void> {
 
 async function checkAutomaticAndScope(j: EditorJourney): Promise<void> {
     const tr = (key: string, params: Record<string, unknown> = {}) => t('sources.' + key, j.language, params);
-    const registryFile = join(j.config, SOURCE_FILENAME);
-    const displayFile = join(j.config, 'claude-statusline.json'), savedDisplay = snapshot(displayFile);
+    const registryFile = rolePath(j.config, 'sources');
+    const displayFile = rolePath(j.config, 'display'), savedDisplay = snapshot(displayFile);
     const beforeScope = snapshot(registryFile), initialWrites = j.requestCount('sources_apply');
     const contextRead = () => j.requests().findLast(event => event.operation === 'source_context' && event.phase === 'complete' && event.status === 0)?.result;
     await j.until(() => typeof contextRead()?.project === 'string', 'the backend provided the active project and session context');

@@ -4,6 +4,7 @@ import { commit } from '@fbincon/statusline-cli/recovery/files';
 import { observeTransactions } from '@fbincon/statusline-cli/recovery/journal';
 import { recover } from '@fbincon/statusline-cli/recovery/service';
 import { createStorage, jsonBytes } from '@fbincon/statusline-cli/config/storage';
+import { withLayout } from '@fbincon/statusline-cli/config/layout';
 import { install, installContext } from '@fbincon/statusline-cli/integration/install';
 import { NATIVE } from '@fbincon/statusline-cli/integration/model';
 import { FakeHost } from './install-support.js';
@@ -27,7 +28,7 @@ observeTransactions((point, journal) => {
 if (action === 'recover')
     recover(context);
 else if (action === 'mod-stage' || action === 'official' || action.startsWith('refresh'))
-    install(context, { native: true, nativeTiming: false, liveMetrics: false });
+    withLayout(root!, 'legacy', () => install(context, { native: true, nativeTiming: false, liveMetrics: false }));
 else
     io.lock(root!, () => {
         const changes = ['settings.json', 'claude-statusline-features.json'].map((name, index) => ({ name, path: join(root!, name), raw: io.read(join(root!, name)), desired: jsonBytes(index ? { schema_version: 1, experimental_slash_tui: false } : { changed: true }) }));

@@ -6,7 +6,9 @@
 
 ## 在两个编辑器中审核
 
-在任一编辑器打开 **设置 → 版本与安装**。首页读取本机状态，显示已装版本、安装渠道和未完成事务。打开**安装详情**可查看安装前缀、可执行入口、配置目录、前次成功版本和兼容性诊断。有多个可能的安装位置时，请在安装详情中编辑前缀。留空可重新识别安装位置。
+在任一编辑器打开 **设置 → 版本与安装**。首页显示已装版本、安装渠道和未完成事务。**安装详情**会列出所选前缀、配置目录、Node 和 CLI 入口、文件清单摘要与已记录来源，以及 PATH、npm 默认前缀和 Claude 绑定等证据。有多个可能的安装位置时，请在此填写前缀。留空可重新识别安装位置。
+
+详情会显示哪些已登记的 Claude 目录仍共用同一个包。插件条目分别展示产品是否请求启用、用户是否在 Claude 主动禁用、兼容性暂挂、注册状态、源与缓存匹配情况，以及会话加载或使用证据。
 
 页面用横线分隔**版本选项**、**检查与变更**和**安装与恢复**。方向键在可用操作之间移动，跳过分组标题。
 
@@ -16,7 +18,7 @@
 
 等待、失败或取消时，审核页保留本次请求的动作、版本或渠道和安装目录。完成后也显示实际审核结果。在**恢复与历史**中，先核对未完成的事务和已知的目标版本，再继续操作。
 
-升级审核已完成且兼容性检查通过时，如果安装版本与目标相同，页面会说明已是目标版本，可直接返回编辑。需要更换版本时，选择操作行打开确认页。在审核页和清理页中，Enter 提示随当前选中行变化。光标停在说明行时，可按方向键移到操作行。
+审核确认已装构建与目标一致后，可直接返回编辑。如果版本相同但构建不同，或登记的安装身份存在冲突，请核对证据，再选择**替换此构建**。确认页默认选中取消。在审核页和清理页中，Enter 提示随当前选中行变化。光标停在说明行时，可按方向键移到操作行。
 
 升级和回退时核对动作、目标版本与安装前缀，还原时核对备份、配置目录与已审核文件。历史清理会注明选中的记录和即将删除的保留材料。确认页默认选中取消。方向键选择动作，长详情可用 Page Up/Down 翻阅。
 
@@ -24,7 +26,9 @@
 
 首页的**当前审核**和**执行进度**可重新打开对应报告。两个编辑器都会跟踪当前可见的审核或执行进度。暂停或继续默认用 U，立即重读默认用 R，以当页提示为准。页面提示 L 时可重读本机安装状态，C 在执行前取消本视图审核。字母键以当前快捷键设置为准。详见[跟踪任务与作业进度](EDITORS.zh-CN.md#follow-task-and-job-progress)。
 
-审核绑定所选安装身份、已保存配置修订、精确目标版本及完整性，变化后需重新审核。退出首页时取消本视图的临时审核或分离执行查看。审核依据已保存配置，保留未保存显示草稿及来源授权。执行和历史清理各自需要显式审核，均以当前用户的权限运行。
+审核绑定安装身份、已保存配置、来源刷新策略、精确目标及完整性。审核会列出受影响的设置和文件、备份范围、插件操作及重启要求。例如仅刷新自有技能时，即使 `settings.json` 无需编辑，报告也会列出技能文件。确认后才能执行的宿主操作会单独标明。审核输入变化后须重新审核。
+
+退出首页时取消本视图的临时审核或分离执行查看。审核依据已保存配置，保留未保存显示草稿及来源授权。执行和历史清理各自需要显式审核，均以当前用户的权限运行。
 
 普通 npm 清单支持 `0600`、`0644`、`0664`，恢复日志和快照仍要求私有权限，修复 [#173](https://github.com/fbincon/claude-code-statusline/issues/173) 的误报。
 
@@ -40,11 +44,31 @@ claude-statusline rollback
 
 检查使用 npm 配置的 scoped registry，未指定时使用默认 registry。稳定版默认选择 `latest`，有记录的渠道沿用原渠道；未记录安装渠道的预发布安装须指定 `--version 精确版本` 或 `--channel latest|beta`。渠道先解析为精确版本，再进行审核。`update --version` 拒绝降级；降级使用 `rollback`。回退未指定版本时，选择该 prefix 与配置目录记录的上一成功产物，并核对已记录的完整性或清单身份。
 
-审核列出当前／目标版本、registry、prefix、绝对 Node/JS 入口、Node／宿主兼容性、配置格式及产物完整性。`--check` 只报告元数据兼容性，不下载压缩包，其 JSON 明确显示 `artifact_verified: false`。`--dry-run` 还会下载包并在临时 staging prefix 中验证；若安装已是最新，也可能不下载而直接返回 `unchanged: true` 与 `artifact_verified: false`。两者都不写目标安装或配置；临时文件及正常 npm 缓存活动与目标目录分开。
+审核比对所选软件包与已登记的安装身份，报告已验证一致、证据未经核实或身份冲突。`--check` 读取 registry 元数据，报告 `artifact_verified: false`。即使版本号相同，目标构建也可能待核验。`--dry-run` 会按需暂存并验证产物。已记录的完整性和清单证据足以验证同一构建时，可直接返回 `unchanged: true`，节省一次下载。编辑器明确要求按 registry 摘要验证时，仍会核对归档。两种命令都保留目标安装和配置，暂存和 npm 可使用临时文件及普通缓存。
 
-存在多套安装时指定 `--prefix 路径`，并使用拥有集成的同一 `--config-dir 路径`。目标须位于 npm 缓存之外。权限不足时选择或修复可写 prefix，产品不会运行 sudo 或弹出提权提示。没有 Claude 集成的安装只更换包；已有集成则要求可识别的兼容宿主，并刷新其自有资源。
+存在多套安装时指定 `--prefix PATH`，并用 `--config-dir PATH` 选中拥有接入的 Claude 目录。npm 默认前缀没有产品包时，可以选择已核验的非默认安装。请选择 npm 缓存之外、当前账户可写的前缀。没有 Claude 接入的安装只更换包，已有接入则要求可识别的兼容宿主，并刷新其自有资源。
+
+如果两个 Claude 目录绑定到同一前缀，更换包会影响共用的可执行入口。审核会列出其他已核实的绑定，指出需要刷新接入的目录。变更接入只写所选的 Claude 目录。准备好刷新其他目录时，分别运行 `install` 并重启对应的 Claude 会话。绑定记录缺失或无法核实时，共用情况仍待确认。
+
+前缀可写时，`install` 会在持有软件包锁的情况下先登记所选目录，再接入 Claude。若软件包变更正在执行或等待恢复，请先完成该操作，再接入其他目录。只读的系统安装可能允许接入但无法登记。遇到这种情况，更换软件包前请自行核对其他 Claude 目录。
 
 已接入 Claude 的安装变更版本时，如遇[偏好权限问题](reference/cli.zh-CN.md#repair-preferences)，请先修复再重新审核。确认变更后，命令会在已有的运行和缓存目录创建并移除临时文件，验证可写后才会替换软件包。探测失败时停止替换。预演或取消操作时跳过这些探测。
+
+<a id="downgrade-layout"></a>
+
+### 降级前准备旧路径
+
+包审核报告 `installation_layout` 时，目标包需要旧路径，且至少一个受影响的 Claude 目录使用当前布局。保留当前 CLI，先关闭受影响的 Claude 会话和编辑器，再准备旧布局。
+
+```text
+claude-statusline migrate --to legacy --config-dir "/chosen/claude" --dry-run
+claude-statusline migrate --to legacy --config-dir "/chosen/claude" --apply
+claude-statusline rollback --config-dir "/chosen/claude" --dry-run
+```
+
+如果有多套 npm 安装，请在包审核中指定匹配的前缀。其他受影响的目录如果也共用此套软件包，必须分别准备旧布局后再审核降级。迁移会按审核将当前保存值写入旧路径，并重新绑定归属本工具的插件源。再次更换包前，先解决路径冲突或中断的迁移。目标包的配置格式与宿主兼容检查仍然适用。参见[迁移与恢复](USER_GUIDE.zh-CN.md#migrate-installation-layout)。
+
+如果你在 Claude 中禁用了 Runtime，请用 `rollback --dry-run` 核验目标包的实际插件文件。目标包缺少[禁用保护](reference/cli.zh-CN.md#协议与-schema-版本)时，若已核验的缓存与目标一致，可以沿用已禁用的注册。若必须重装插件或无法确认禁用状态，审阅会报告 `runtime_disabled_refresh`，在替换软件包前停止。请保留当前软件包或选择兼容构建。更换同版本的其他构建时也会进行这项检查。
 
 ### 回退前检查快捷键
 
@@ -52,7 +76,7 @@ claude-statusline rollback
 
 如果仍需使用旧版，请先用 [`config shortcuts export`](reference/cli.zh-CN.md#shortcut-commands) 另存一份。用 `config shortcuts reset ACTION --scope SCOPE --dry-run` 预览清除不兼容改绑的结果，只移除已审阅的设置，再重新检查目标包。快捷键变化会让原审核失效。包备份与 `recover --restore-config` 均不包含快捷键。日后换回兼容的编辑器时，可先预览导入这份独立副本，再决定是否替换现用按键。
 
-若编辑器提示已跳过旧改绑，导出和局部重置暂不可用。请先单独复制原始 `statusline-shortcuts.json`，在编辑器核对可用键，选择**保存快捷键**写入核对后的映射，再重新检查目标包。原始副本保留旧条目，可能无法通过严格的导入校验。
+若编辑器提示已跳过旧改绑，导出和局部重置暂不可用。请先单独复制当前布局的快捷键文件，在编辑器核对可用键，选择**保存快捷键**写入核对后的映射，再重新检查目标包。原始副本保留旧条目，可能无法通过严格的导入校验。参见[快捷键文件路径](reference/cli.zh-CN.md#配置文件)。
 
 若包替换中断，原安装已缺失、残缺，或精确目标已安装，`recover --package` 可完成已验证目标的恢复并原样保留快捷键文件。若目标无法读取该文件，审核结果的 `configuration_conflicts` 仍会列出 `statusline-shortcuts.json`。恢复到兼容的编辑器之前，旧版可能使用预设键。
 
@@ -79,7 +103,7 @@ claude-statusline update --version 3.8.0 --prefix /chosen/prefix --config-dir /c
 claude-statusline rollback --version 3.7.0 --prefix /chosen/prefix --config-dir /chosen/claude --yes
 ```
 
-非交互包变更必须同时指定精确 `--version`、明确 `--prefix` 和 `--yes`。`--config-dir` 可选，但隔离安装建议明确填写。使用带引号的本机路径；Windows 可运行 `claude-statusline.cmd`。普通交互变更展示审核并要求输入 `yes`，除非已经显式提供 `--yes`。两个编辑器提供相同的审核后执行规则。
+非交互包变更必须同时指定精确 `--version`、明确的 `--prefix` 和 `--yes`。预演要求明确确认构建替换时，还须添加 `--replace-build`。回退到同版本的上一构建时，会核对记录中的清单摘要。无法核验上一构建时停止。隔离安装请指定 `--config-dir`。本机路径按需要加引号，Windows 可运行 `claude-statusline.cmd`。
 
 自动转换从真实已发布 v3.7.0 产物起验收。该历史兼容记录固定 SHA-256 `b1afec4a234368ab0ef2e23f728b8204122c86e17213af32738b6f3d84363e95`，registry 元数据不能替换成另一份旧包。新包提供版本化 `statuslineCompatibility` 声明；当前版本与读取范围见 [CLI 参考](reference/cli.zh-CN.md#协议与-schema-版本)。声明缺失／未知、运行时／宿主不支持或配置不可读时，阻止替换。
 
@@ -94,7 +118,7 @@ claude-statusline recover --package --prefix /chosen/prefix --config-dir /chosen
 claude-statusline recover --package --version 3.8.0 --prefix /chosen/prefix --config-dir /chosen/claude --yes
 ```
 
-每次操作在 `<CLAUDE_CONFIG_DIR>/statusline_runtime/package-management/transactions/pkg-ID/` 记录 prefix、原／目标身份、已验证压缩包、配置原始快照及阶段。prefix 锁阻止不同配置目录对同一安装并发变更；prefix 标记指向未完成记录。格式独立于旧文件／插件日志，旧版本配置恢复不会误读新记录。
+每次操作都会记录前缀、原安装与目标身份、已验证的压缩包、配置原始快照及阶段。当前布局将这些记录写入 `<CLAUDE_CONFIG_DIR>/claude-statusline/recovery/packages/transactions/pkg-ID/`，旧布局使用 `<CLAUDE_CONFIG_DIR>/statusline_runtime/package-management/transactions/pkg-ID/`。前缀锁协调来自不同配置目录的操作，前缀标记指向未完成记录，历史记录保留在原路径。
 
 执行器在 npm 替换前复制到包目录之外。保留的 `recovery-runner/bin/claude-statusline.js` 属于事务恢复材料，不是另一套受管理安装，Claude 也不会绑定到它。已安装版本缺少恢复命令或入口损坏时，以 Node 运行此入口；完成恢复及所需配置还原前，请保留它所属的事务目录。
 
@@ -106,7 +130,7 @@ claude-statusline recover --package --version 3.8.0 --prefix /chosen/prefix --co
 
 对已有接入的安装执行版本替换时，审阅会检查三份安装偏好的权限和实际运行、缓存目录。即使文件内容不变，审阅后替换了文件或修改了权限也需要重新审阅。仅检查版本元数据的 `--check` 不会修复或重写这些文件。
 
-包替换与集成是不同持久阶段。npm 成功不等于升级完成。集成失败、中断或 npm 执行期间发生配置修改，均保留未完成记录；重新审核实际状态后再恢复，不宣称 npm 与配置整体原子。完成的转换保留方案、项目绑定、执行授权及独立关闭选项。集成验证成功后重启 Claude，加载匹配资源。
+包替换和接入分别记录。执行结果会列出已应用的文件变更和已完成的插件操作。集成失败、中断或 npm 执行期间发生配置修改时，程序会保留未完成记录。请重新审核实际状态再恢复。完成的转换保留方案、项目绑定、执行授权和已保存的禁用选择。接入验证成功后重启 Claude，加载匹配资源。
 
 ### 在 Claude Code 2.1.330 上恢复 3.16.4 升级
 

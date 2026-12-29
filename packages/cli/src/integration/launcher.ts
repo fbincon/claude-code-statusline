@@ -1,9 +1,12 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { prepare, readResult, started, cleanup, LAUNCH_TIMEOUT, STARTUP_TIMEOUT_MS } from '@fbincon/statusline-platform/terminal/bridge';
+import { prepare, readResult, resultPath, started, cleanup, LAUNCH_TIMEOUT, STARTUP_TIMEOUT_MS } from '@fbincon/statusline-platform/terminal/bridge';
 import { chooseLauncher, bridgeEnvironment, workingDirectory, launcherArguments, start, startWindows, type Launcher, type Running } from '@fbincon/statusline-platform/terminal/launchers';
 import { processMatches } from '@fbincon/statusline-platform/processes';
 import { durableUnlink } from '@fbincon/statusline-platform/files';
+import { fileRule } from '@fbincon/statusline-core/config/file-rules';
+import { assertLayoutWritable, layoutOf } from '../config/layout.js';
+import { createStorage } from '../config/storage.js';
 import { UNAVAILABLE_MESSAGE, type EditorRequest, type EditorResult } from './editor.js';
 export interface LauncherEnvironment {
     env?: NodeJS.ProcessEnv;
@@ -45,7 +48,10 @@ export async function launchEditor(request: EditorRequest, environment: Launcher
         token: string;
     } | null = null;
     try {
-        invocation = prepare(request.configDir, request.backend, cwd);
+        invocation = createStorage().lock(request.configDir, () => {
+            assertLayoutWritable(request.configDir, fileRule('editor-bridge').path);
+            return prepare(request.configDir, request.backend, cwd, Date.now(), layoutOf(request.configDir));
+        });
         const argv = launcherArguments(launcher, invocation.request, invocation.directory, env);
         running = (environment.run ?? (launcher.kind === 'windows-console' ? startWindows : start))(argv, cwd, bridgeEnvironment(invocation.request, invocation.directory, env));
         const began = now();
@@ -86,6 +92,7 @@ export async function launchEditor(request: EditorRequest, environment: Launcher
     finally {
         if (invocation) {
             try {
+                resultPath(request.configDir, invocation.result);
                 durableUnlink(invocation.path);
             }
             catch { /* Stop the verified editor even if revocation failed. */ }
@@ -101,7 +108,7 @@ export async function launchEditor(request: EditorRequest, environment: Launcher
         catch { /* A failed reap is already an unconfirmed launcher result. */ }
         if (invocation) {
             try {
-                cleanup(invocation.directory);
+                cleanup(invocation.directory, request.configDir);
             }
             catch { /* Leave a recoverable private invocation. */ }
         }

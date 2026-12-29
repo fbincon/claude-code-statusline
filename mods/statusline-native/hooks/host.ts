@@ -1,6 +1,6 @@
 import type { EngineInterface, PluginOptions } from 'claude-code';
 import { BackendError, parseResponse, processFailure, requestText } from '../lib/backend.ts';
-import type { Operation, PackageControl, ResultFor } from '../lib/generated-contracts.ts';
+import { PROTOCOL_VERSION, type Operation, type PackageControl, type ResultFor } from '../lib/generated-contracts.ts';
 import { text as localizedText, t, type Language } from '../lib/i18n/index.ts';
 import { binding, nonBlankPath } from '../lib/launch.ts';
 
@@ -25,6 +25,7 @@ export async function requestBackend<O extends Operation>(
   operation: O,
   payload: unknown = {},
   control?: PackageControl,
+  evidence?: { id: string; host_version: string },
 ): Promise<ResultFor<O>> {
   try {
     const launch = control ?? binding(options, await host.executableOverride() || undefined);
@@ -33,7 +34,8 @@ export async function requestBackend<O extends Operation>(
       ? [launch.executable, ...launch.args, 'ui', '--config-dir', directory]
       : [launch.executable, ...launch.args, 'ui'];
     const output = await host.run(argv, {
-      stdin: requestText(operation, payload),
+      stdin: evidence ? JSON.stringify({ protocol_version: PROTOCOL_VERSION, operation, payload, plugin_evidence: evidence })
+        : requestText(operation, payload),
       timeoutMs: 30000,
     });
     const result = parseResponse(operation, output);

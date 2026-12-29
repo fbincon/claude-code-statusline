@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
-import { CONFIG_FILENAME, ICON_DISPLAY_SCHEMA, validateDisplay, type storageDisplay } from '@fbincon/statusline-core/config/display';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
+import { ICON_DISPLAY_SCHEMA, validateDisplay, type storageDisplay } from '@fbincon/statusline-core/config/display';
 import type { ApplyResult, Draft } from '@fbincon/statusline-core/contracts/ui';
 import { iconNameKey } from '@fbincon/statusline-core/icons';
 import { t } from '@fbincon/statusline-core/i18n/messages';
@@ -15,7 +15,7 @@ export async function iconPresetsJourney(j: EditorJourney): Promise<void> {
     const choose = translate('icons.choose'), follow = translate('icons.inherit');
     const candidate = personal + ' ' + translate(iconNameKey(personal));
     const title = translate('native.ui.client.draw.configure_status_line');
-    const path = join(j.config, CONFIG_FILENAME), initial = snapshot(path);
+    const path = rolePath(j.config, 'display'), initial = snapshot(path);
     assert(initial);
     const display = JSON.parse(initial.bytes.toString('utf8')) as ReturnType<typeof storageDisplay>;
     assert.equal(display.schema_version, ICON_DISPLAY_SCHEMA);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { back, captureWhen, clear, enter, open, pageDown, snapshot, type EditorJourney } from './terminal.js';
 import { dropApplyReplyFile } from './transport.js';
@@ -30,8 +31,8 @@ export async function verifyInitialFocus(j: EditorJourney, focusBody: () => Prom
 
 export async function workflowJourney(j: EditorJourney): Promise<void> {
     const tr = (key: string, params: Record<string, unknown> = {}) => t(key, j.language, params);
-    const displayPath = join(j.config, 'claude-statusline.json');
-    const profilePath = join(j.config, 'claude-statusline-profiles.json');
+    const displayPath = rolePath(j.config, 'display');
+    const profilePath = rolePath(j.config, 'profiles');
     const displayBefore = snapshot(displayPath);
     const reportText = (screen: string) => (j.external ? screen
         : screen.split('\n').map(row => /│([^│]*)│\s*$/u.exec(row)?.[1] ?? '').join('\n')).replace(/[│\s]/gu, '');

@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BY_SCOPE, ITEMS, NODE_TYPES } from '@fbincon/statusline-core/config/catalog';
+import { roleRelative, type FileRole } from '@fbincon/statusline-core/config/file-rules';
 import { SCHEMA_VERSION, SCOPE_LABEL_STYLE_SCHEMA, defaultDisplay, isSchema, storageDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import { requestObject } from '@fbincon/statusline-core/config/draft';
 import { applyPreset, COMPLETE_SCHEMES, PRESET_PRESENTATION } from '@fbincon/statusline-core/config/presets';
-import { EDITOR_SHORTCUTS_FILENAME, EDITOR_SHORTCUTS_SCHEMA_VERSION, FORMAT_CHOICES, OPERATIONS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
+import { EDITOR_SHORTCUTS_SCHEMA_VERSION, FORMAT_CHOICES, OPERATIONS, PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { PROTOCOL_VERSION as RUNTIME_PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/runtime';
 import { EDITOR_PAGES } from '@fbincon/statusline-core/editor/draft';
 import { QUICK_GROUPS } from '@fbincon/statusline-core/editor/quick-catalog';
@@ -58,6 +59,29 @@ export function setupReplacementPreview(markdown: string): string[] {
     assert.equal(command, 'install', 'Replacement preview must use the install command');
     assert.deepEqual(parseAdministration(command, flags), { force: true, dryRun: true, directory: '/path with spaces/claude' });
     return tokens.slice(1);
+}
+
+const configurationFileRoles = [
+    'display', 'profiles', 'sources', 'ui-language', 'shortcuts', 'external-editor', 'native-editor',
+    'collection', 'binding', 'plugin-preferences', 'agent-route', 'agent-evidence', 'settings',
+] as const satisfies readonly FileRole[];
+
+function installationLayoutReference(body: string, zh: boolean): void {
+    const heading = zh ? '## 配置文件' : '## Configuration files';
+    const section = body.split(heading + '\n')[1]?.split(/^#{1,3} /mu)[0];
+    assert(section, 'Missing the configuration files section');
+
+    const rows = [...section.matchAll(/^\| [^|]+ \| `([^`]+)` \| `([^`]+)` \|$/gmu)].map(row => row.slice(1).join(' | '));
+    const paths = configurationFileRoles.map(role => [roleRelative(role, 'current'), roleRelative(role, 'legacy')].join(' | '));
+    assert.deepEqual(rows.sort(), paths.sort(), 'Configuration file paths differ from the installation layouts');
+    assert(PACKAGE_COMPATIBILITY.installation_layout, 'Current package layout capability is missing');
+    const claims = [...body.matchAll(/`installation_layout` (\d+)/gu)].map(match => Number(match[1]));
+    assert.deepEqual(claims, [PACKAGE_COMPATIBILITY.installation_layout], 'Installation layout capability differs from package compatibility');
+    assert(PACKAGE_COMPATIBILITY.runtime_disabled_refresh, 'Current disabled Runtime refresh capability is missing');
+    const refresh = [...body.matchAll(/`runtime_disabled_refresh` (\d+)/gu)].map(match => Number(match[1]));
+    assert.deepEqual(refresh, [PACKAGE_COMPATIBILITY.runtime_disabled_refresh], 'Disabled Runtime refresh capability differs from package compatibility');
+    assert.deepEqual(splitCommand(example(body, 'cli-migrate-layout', 'text')),
+        ['claude-statusline', 'migrate', '--dry-run', '--json'], 'Layout migration example must use the read-only JSON preview');
 }
 export function sourceExample(markdown: string, id: 'local' | 'github' | 'command') {
     const value = exampleJson(markdown, id + '-source');
@@ -324,6 +348,11 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             // A compatibility range such as v1–v17 is not a current-version claim.
             const schemas = [...body.matchAll(/(?:display schema|显示 schema)\s*v?(\d+)(?![\d–-])/giu)];
             const protocols = [...body.matchAll(/(?:editor protocol|编辑器协议)\s*(\d+)/giu)];
+            if (base === 'docs/USER_GUIDE') {
+                for (const layout of ['legacy', 'current'] as const)
+                    assert(body.includes('`' + roleRelative('native-editor', layout) + '`'),
+                        'Native editor preference differs from the ' + layout + ' file rule');
+            }
             if (base === 'docs/reference/cli') {
                 assert(schemas.length && protocols.length, 'Missing centralized current interface versions');
                 const rowLabel = suffix ? 'AgentRow Mod 协议' : 'AgentRow Mod protocol';
@@ -378,7 +407,7 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             assert.equal(cells[2], String(EDITOR_SHORTCUTS_SCHEMA_VERSION), 'Editor shortcut preference schema differs from core');
             const range = (suffix ? /^读取 (\d+)–(\d+) 时保留文件原样。/u : /^Reads schemas (\d+)–(\d+) without rewriting\./u).exec(cells[3]!);
             assert.deepEqual(range?.slice(1).map(Number), [sharedSchema, EDITOR_SHORTCUTS_SCHEMA_VERSION], 'Shortcut preference read range differs from core');
-            assert(body.includes('| `' + EDITOR_SHORTCUTS_FILENAME + '` |'), 'Missing the canonical editor shortcut preference filename');
+            installationLayoutReference(body.replaceAll('\r\n', '\n'), suffix === '.zh-CN');
             const prose = documentationProse(body);
             numericClaims(prose, (suffix ? '文件上限为 ' : 'accept shortcut files up to ') + NUMBER + ' KiB',
                 [EDITOR_SHORTCUTS_MAX_BYTES / 1024], 'Shortcut file size limit differs from the reader');
@@ -410,6 +439,10 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
         const zh = suffix === '.zh-CN';
         for (const base of DEVELOPMENT_CONTENT_PATHS) check(base + suffix + '.md', body => {
             const expected = (value: string, message: string) => assert(body.includes(value), message);
+            const storage = (role: FileRole) => {
+                for (const layout of ['legacy', 'current'] as const)
+                    expected('`' + roleRelative(role, layout) + '`', `Storage path differs from the ${layout} file rule for ${role}`);
+            };
             const prose = documentationProse(body);
             const numeric = (pattern: string, values: number[], message: string) => numericClaims(prose, pattern, values, message);
             assert(!/Historical record \(frozen|历史记录（冻结/u.test(body), 'Current development page retains a historical banner');
@@ -449,6 +482,7 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                         [SOURCE_CHECKOUT_MS], 'Source checkout budget differs from the renderer');
                     break;
                 case 'docs/development/timer':
+                    storage('turns');
                     numeric((zh ? '保留位置，最多 ' : 'position for up to ') + NUMBER + (zh ? ' 秒' : ' seconds'),
                         [ACTIVE_END_GRACE_MS / 1000], 'Active timer completion window differs from the renderer');
                     numeric((zh ? '允许 ' : 'allows ') + NUMBER + (zh ? ' 毫秒的间隔和整秒边界抖动' : ' ms of jitter'),
@@ -477,6 +511,7 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                     break;
                 }
                 case 'docs/development/i18n':
+                    storage('ui-language');
                     for (const code of LANGUAGES) expected('`' + code + '`', 'Missing language ' + code);
                     break;
                 case 'docs/development/node-regional-languages':
@@ -493,11 +528,13 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                         [SCOPED_HOSTED_JOB_MS / 60_000], 'Scoped job limit differs from the scheduling policy');
                     break;
                 case 'docs/development/live':
+                    storage('live');
                     for (const [unit, bound] of [[zh ? ' 个 turn' : ' turns', MAX_TURNS], [zh ? ' 个工具' : ' tools', MAX_TOOLS],
                         [zh ? ' 个任务' : ' tasks', MAX_TASKS], [zh ? ' 个请求' : ' requests', MAX_REQUESTS]] as const)
                         numeric(NUMBER + unit, [bound], 'Runtime bound differs from core: ' + unit);
                     break;
                 case 'docs/development/native':
+                    storage('native-mod');
                     expected(zh ? '## 外部 TUI' : '## External TUI', 'Missing current External TUI section');
                     expected('A/D/X', 'Missing native control order');
                     break;
@@ -511,6 +548,7 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                         [facts.fullHosts, facts.shortHosts], 'Host history split differs from the matrix');
                     break;
                 case 'docs/development/README':
+                    storage('display');
                     expected('packages/cli/resources/statusline-config/SKILL.md', 'Missing canonical skill path');
                     expected('packages/cli/resources/statusline-configure/SKILL.md', 'Missing canonical skill path');
                     break;

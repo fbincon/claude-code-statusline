@@ -16,7 +16,7 @@
 
 ## 安装与运行管理
 
-用户升级、迁移配置或重装时，应能确认**哪一套安装会改变、哪些内容会保留，以及变更失败后如何恢复**。七个已选工作包的依赖、优先级和状态见[路线图](roadmap.zh-CN.md#installation-management)。[文件职责表](contracts.zh-CN.md#file-responsibilities)和 [CLI 参考](../reference/cli.zh-CN.md#配置文件)记录现行布局。INSTALL-03 至 INSTALL-06 的路径和行为仍是设计目标。
+用户升级、迁移配置或重装时，应能确认**哪一套安装会改变、哪些内容会保留，以及变更失败后如何恢复**。七个已选工作包的依赖、优先级和状态见[路线图](roadmap.zh-CN.md#installation-management)。[文件职责表](contracts.zh-CN.md#file-responsibilities)和 [CLI 参考](../reference/cli.zh-CN.md#配置文件)记录现行布局。INSTALL-05、INSTALL-06 仍为设计目标。
 
 [保护写入](#install-01) · [定义文件规则](#install-02) · [合并目录和命名迁移](#install-03) · [核验安装](#install-04) · [恢复与清理](#install-05) · [解释操作结果](#install-06) · [维护验收覆盖](#install-07)
 
@@ -26,7 +26,7 @@
 
 ### INSTALL-01 · 迁移前保护已有数据
 
-本阶段沿用现有布局，先统一目录选择和导出保护，再处理偏好文件和观测缓存。兼容读取保留原始字节，正式写入复用[配置事务](../../packages/cli/src/recovery/files.ts)。以下场景描述修复前的基线。INSTALL-01、INSTALL-02 及配套 INSTALL-07 检查的结果见[交付记录](history/deliveries/installation-file-protection.zh-CN.md)。
+该阶段保留了原有布局，先统一目录选择和导出保护，再处理偏好文件和观测缓存。兼容读取保留原始字节，正式写入复用[配置事务](../../packages/cli/src/recovery/files.ts)。以下场景描述修复前的基线。INSTALL-01、INSTALL-02 及配套 INSTALL-07 检查的结果见[交付记录](history/deliveries/installation-file-protection.zh-CN.md)。
 
 | 已复现场景 | 首步改动与责任代码 | 验收证据 |
 | --- | --- | --- |
@@ -51,9 +51,11 @@
 
 ### INSTALL-03 · 一次完成目录和命名迁移
 
-以下用 `C` 表示所选 Claude 配置目录。拟将 `C/claude-statusline/` 作为产品根目录，核实归属后才占用。全新默认安装以仅占用一个产品专属顶层条目为目标，过渡期允许保留旧路径。用户自建的 `C/statusline/` 与无关文件留在原处。npm 安装目录与 prefix 锁、Claude 的 `settings.json`、`skills/`、插件注册表及缓存继续沿用原路径。切换现有安装时使用迁移流程，避免手工改动路径。
+[交付记录](history/deliveries/installation-layout-and-identity.zh-CN.md)涵盖 INSTALL-03、INSTALL-04 及其配套的 INSTALL-07 检查。
 
-| `C` 下的现有位置 | 产品根下的拟议路径 | 须保留的内容 |
+以下用 `C` 表示所选 Claude 配置目录。全新默认安装先核验归属，再占用唯一的产品专属顶层目录 `C/claude-statusline/`。已有安装继续沿用原路径，用户明确审阅并确认[迁移](../reference/cli.zh-CN.md#migrate-layout)后才切换。设置向导、安装和升级仅提示迁移命令。用户自建的 `C/statusline/`、无关文件、npm 安装目录与前缀锁、Claude 的 `settings.json`、`skills/`、插件注册表和缓存留在原位。
+
+| `C` 下的旧位置 | 产品根下的当前位置 | 须保留的内容 |
 | --- | --- | --- |
 | `claude-statusline.json`、`claude-statusline-profiles.json` | `config/display.json`、`config/profiles.json` | 显示配置、实例 ID、方案和项目绑定 |
 | `claude-statusline-sources.json` | `config/sources.json` | 定义、绑定和已有授权决定，不授予新权限 |
@@ -62,6 +64,7 @@
 | `statusline-ui.json`、`statusline-shortcuts.json` | `config/ui-language.json`、`config/shortcuts.json` | 界面语言和各编辑器的快捷键绑定 |
 | `statusline-native/`、`statusline-runtime/`、`statusline-agent-rows/` | `marketplaces/` 下保留三个原名 | 市场与插件 ID、后端绑定和禁用状态 |
 | `statusline_runtime/installation.json` 和同目录的 `agent-row-*.json` | `state/integration/binding.json` 和同目录的子代理行文件 | 后端绑定、接入方式和会话证据 |
+| `statusline_runtime/plugin-preferences.json` 和 `plugin-evidence.json` | `state/integration/` 下保留原名 | 宿主内主动禁用的选择和与安装构建绑定的使用证据 |
 | `statusline_runtime/` 中的会话、实时采集和来源记录 | `state/sessions/`、`state/live-observations/`、`state/sources/` | 回合、子代理时长、观测和作业 |
 | `statusline_usage_v2/`、`git_cache/` | `state/usage/`（`state.json` 更名为 `ledger.json`）、`cache/git/` | 用量账本和去重分页一并保留。重建派生视图与 Git 样本。 |
 | `statusline_runtime/slash_tui/` 和锁 | `run/external-editor/`、`run/locks/` | 进行中的交接和整个过渡期间共享的锁身份 |
@@ -69,13 +72,13 @@
 
 保留[运行目录覆盖规则](../../packages/cli/src/runtime/context.ts)。若 `CLAUDE_STATUSLINE_RUNTIME_DIR` 指向 `C` 以外的位置，单独盘点该目录，默认保留原位。经审阅跨卷迁移时，在目标卷上逐文件暂存、核验和发布，具备恢复条件前保留原件。软件包的安装记录、执行记录和事务仍分置于 `recovery/packages/` 的独立子目录。
 
-**为何需要按顺序迁移。** 带连字符的 `statusline-runtime/` 存放插件源，带下划线的 `statusline_runtime/` 存放状态。直接替换分隔符会产生重名。隔离样本只保留新名称时，当前版本找不到方案和来源，设置预演将原先关闭的两个编辑器都显示为启用。
+**为何需要按顺序迁移。** 带连字符的 `statusline-runtime/` 存放插件源，带下划线的 `statusline_runtime/` 存放状态。[文件职责规则](../../packages/core/src/config/file-rules.ts)分别映射两者，避免重名。每次渲染从一个经过核验的布局标记选择本次使用的路径。
 
 1. **先读取并预演。** 在不创建文件或目录的情况下盘点两种布局。为每个逻辑角色列明归属、修订、目标位置和处理方式。已有安装在显式迁移前继续使用旧路径。遇到内容不同的新旧副本、归属未确认的目标、内部链接或未解决的事务时停止。展示冲突，由用户审阅，避免按修改时间自动选择。
 2. **协调写入进程。** 识别共用此配置根的旧 CLI 绑定与会话，暂停写入并等交接和回放结束。无法独占或无法确认执行器已退出时停止。持有现有锁后复核已审阅的修订，保存原始字节、权限和文件缺失状态的快照，并逐项记录发布情况。核验整套文件后再持久记录生效布局。每个资源在过渡期间共用同一把锁。
 3. **重新绑定并支持恢复。** 通过宿主的官方操作重新注册已迁移的插件源，核对已安装的缓存、身份和偏好。保留旧事务日志读取器及[卸载历史证据](../../packages/cli/src/integration/ownership.ts)。中断后接续操作，或还原已核验的快照。准备降级时，审阅并将当前值写回旧版可读路径。无法保证旧版可读时拒绝降级。单独启动旧程序仍可能重新创建旧文件。如出现分歧，按已选布局读取，停止受影响的写入并要求核对冲突。
 
-**验收。** 覆盖全新和旧版安装、新旧副本一致或冲突、发布与注册中断、重复迁移、切换后重启旧写入进程、外部运行根及降级。回放同一份会话转录后，核对设置、权限、禁用选择、来源授权及累计结果。Linux 上的 Claude Code 2.1.332 和 2.1.358 已验证支持多级路径下的插件源注册。完整迁移仍需在实际宿主和支持平台上进行端到端验证。
+**验收。** 覆盖全新和旧版安装、新旧副本一致或冲突、发布与注册中断、重复迁移、切换后重启旧写入进程、外部运行根及降级。回放同一份会话转录后，核对设置、权限、禁用选择、来源授权及累计结果。通过[安装及官方宿主测试](testing.zh-CN.md#installation-file-checks)在支持的平台核验迁移和插件注册。
 
 <a id="install-04"></a>
 
@@ -86,7 +89,7 @@
 3. **预演并复核。** 列出受影响的字段、技能文件、备份范围、插件操作和重启要求。即使 `settings.json` 不变，也要列出实际[计划变更的文件](../../packages/cli/src/integration/install.ts)。标明预演无法核验的宿主操作。若两个 Claude 配置根共用安装前缀，说明其他已知接入的刷新需求，只修改所选配置根的宿主设置。审阅时纳入数据源自动刷新策略。持锁后如发现目标或修订已改变，停止提交。文件写入后若注册失败，逐项报告已完成的阶段。
 4. **保留用户意愿。** 三个插件分别记录产品偏好、宿主内主动禁用、兼容性暂挂、注册、加载和实际使用证据。把当前包内资源与插件源和缓存比对。用户主动禁用后，重装时保留该选择，直至用户明确改变。历史选项同时改变计时和实时指标时，预演展示两项结果。
 
-**验收。** 使用可正常运行的非默认前缀，并将 npm 默认前缀指向空目录。模拟版本相同、登记摘要不同的安装，检查所有入口是否都说明冲突。只修复一份改过的受管技能，对照预演、实际文件字节和备份。将两个配置根绑定到同一前缀，比较升级前后两处配置。在 Claude 中禁用三个插件，重新执行 `install`，再解除接入、重装并检查重启后的会话。Linux 样例中 `install` 保留了三项禁用意愿，但原产品偏好仍开启时，卸载后重装重新启用了 Native 和 Runtime。
+**验收。** 使用可正常运行的非默认前缀，并将 npm 默认前缀指向空目录。模拟版本相同、登记摘要不同的安装，检查所有入口是否都说明冲突。只修复一份改过的受管技能，对照预演、实际文件字节和备份。将两个配置根绑定到同一前缀，比较升级前后两处配置。在 Claude 中禁用三个插件，重新执行 `install`，再解除接入、重装并检查重启后的会话。原先的 Linux 失败样例中，`install` 保留了三项禁用意愿，但原产品偏好仍开启时，卸载后重装重新启用了 Native 和 Runtime。
 
 <a id="install-05"></a>
 
@@ -117,7 +120,7 @@
 
 ### INSTALL-07 · 持续验证各项保证
 
-每个受影响的实施步骤都配套最小失败样例。INSTALL-01 和 INSTALL-02 已接入[安装文件检查](testing.zh-CN.md#installation-file-checks)，覆盖路径与别名、偏好修复、观测兼容和职责登记。INSTALL-03 至 INSTALL-06 继续补齐迁移、回退、安装身份、清理和跨端场景，纳入已有工具及[功能验收矩阵](#acceptance-matrix)。
+每个受影响的实施步骤都配套最小失败样例。[安装文件检查](testing.zh-CN.md#installation-file-checks)覆盖路径、偏好、迁移、回退、写入入口登记和安装身份。后续清理与跨端流程继续扩展这些检查和[功能验收矩阵](#acceptance-matrix)。
 
 - **核心与平台测试**覆盖目标选择、身份、文件职责和无效输入。并发编辑、写入失败与中断后核对字节、权限、锁与恢复。覆盖区分和不区分大小写的存储、Unicode、空格与 Shell 特殊字符。
 - **安装与宿主测试**从全新安装开始，覆盖升级、迁移、取消、重启、降级与卸载。验证受支持的 Node 与操作系统组合、两个编辑器及适用的 Claude 宿主。实际观测、模拟、PTY 与物理检查分别记录。

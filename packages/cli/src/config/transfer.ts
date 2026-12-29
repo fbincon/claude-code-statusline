@@ -1,4 +1,4 @@
-import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
+import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
 import { unboundDisplay } from '@fbincon/statusline-core/extensions/portable';
 import * as fs from 'node:fs';
 import { resolve } from 'node:path';
@@ -79,7 +79,8 @@ function exportDestination(path: string, directory: string, kind: 'configuration
         action(locations);
     } catch (error) {
         if (error instanceof ProtectedExportTarget) {
-            const useShortcutMessage = kind === 'shortcuts' && [EDITOR_SHORTCUTS_FILENAME, 'backups'].some(name =>
+            const useShortcutMessage = kind === 'shortcuts' && ['backups', roleRelative('backups', 'current'),
+                roleRelative('shortcuts', 'legacy'), roleRelative('shortcuts', 'current')].some(name =>
                 error.location === resolve(directory, name));
             fail(useShortcutMessage ? 'shortcuts.cli-protected-path' : 'errors.transfer.export_protected_target', { path });
         }

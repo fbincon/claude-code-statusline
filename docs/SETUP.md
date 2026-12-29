@@ -25,11 +25,15 @@ Use `claude-statusline --language zh-CN setup` for an invocation language overri
 
 In an interactive terminal, run `npx @fbincon/claude-code-statusline` or run an already installed `claude-statusline` without a subcommand. The entry checks the public package identity, Node/npm, effective registry and global prefix. It shows the exact version and location and requires `yes` before installing. npm's initial npx download has its own confirmation.
 
-A matching persistent package is reused, including read-only system installations. A different version, conflicting PATH/integration prefix or pending package operation stops the flow. Select a location explicitly with `--prefix PATH`; the target must be outside npm's cache. No privilege elevation or account login occurs. Source checkouts and engineering candidates keep using explicit commands.
+When the selected prefix has no product package, the review checks the exact registry archive against the running package's inventory. If npm's archive reader is unavailable, the review uses an isolated installation. Confirmation rechecks the archive and requires a verified temporary installation before writing to the selected prefix. A build mismatch stops the installation.
 
-After verification, the global Node/JS entry runs the existing setup wizard. Removing the temporary npx cache after the flow exits does not remove that entry or its Claude binding. Package installation, display Save and Claude integration remain separate stages; cancelling setup retains a completed package install. A failed/uncertain npm step leaves an operation record and cannot be retried blindly.
+A verified persistent package can be reused, including a read-only system installation. The review compares the running entry, PATH, npm's default prefix and the saved Claude binding. If the installed and running builds have the same version but different identities, select the persistent installation with `--prefix PATH` and confirm its reuse. A different version or a pending package operation stops the flow. Choose a prefix outside npm's cache. [Installation identity and package review](PACKAGE_MANAGEMENT.md#check-and-review)
 
-No-argument non-TTY entry exits 2 without installation or configuration changes. Explicit `--dry-run` may inspect npm locations and print the review without changing the target. `--config-dir PATH` selects the same isolated configuration directory for the later setup.
+After verification, the persistent Node/JS entry runs setup. Package installation, display Save and Claude integration have separate commit steps. Cancelling during setup retains a completed package installation and its recovery records. If npm fails or its result is uncertain, inspect the saved operation before retrying. [Package transaction recovery](PACKAGE_MANAGEMENT.md#package-transaction-recovery)
+
+For direct `install` or `setup`, use the persistent entry listed during review. A temporary npx invocation of either command can hand off when the persistent installation matches its version and inventory. Use the first-entry flow if you still need to install the package or select a different build.
+
+No-argument non-TTY entry exits 2. The first-entry form with explicit `--dry-run` runs the review and can use the npm cache or temporary staging. The selected prefix and Claude directory are only observed. Use the same `--config-dir PATH` for later setup.
 
 ## Checks and targets
 
@@ -51,6 +55,8 @@ Replace the example path with your intended Claude configuration directory. `--c
 
 The target is always the **user default**. The wizard reports the count of saved profiles and bindings plus the current project's binding name; it does not replace those bindings. Use `configure --profile NAME`, `configure --project PATH` or the editor's scheme manager to edit those targets afterward.
 
+On a new installation, setup saves product configuration under `claude-statusline/` in the selected directory. Existing installations keep their active layout. If the wizard offers a migration hint, use that separate command to preview the move. [Layout migration](USER_GUIDE.md#migrate-installation-layout)
+
 Integration requires a detected Claude version of at least 2.1.205. This is the wizard's basic integration boundary, not a claim that every optional field or editor works on that host. Existing capability checks continue to suspend unsupported features. Missing/unknown/older Claude or a third-party integration can still permit **Save display only**. Damaged display/settings/profile files or pending transactions block saving. Inspect the reported file or run `claude-statusline recover --dry-run` before an explicit recovery; the wizard does not reset damaged files or force ownership.
 
 Permission checks are read-only and cannot guarantee that a later disk write will succeed. Revisions and ownership are checked again before committing.
@@ -68,7 +74,7 @@ If a third-party status line is active, **Save display only** keeps it in place.
 claude-statusline install --force --dry-run --config-dir '/path with spaces/claude'
 ```
 
-Review the listed changes. To apply them, run the same installation command with `--dry-run` removed.
+Review the files, affected settings and plugin actions. To apply that review, run the same command with `--expected-revision REV` in place of `--dry-run`, using the printed revision. If anything changes, preview it again.
 
 Display save and integration are separate durable commits with backups. Display-only save works before installation and does not apply Claude host preferences. Integration reuses the existing installer and plugin recovery journal. Selecting a scheme never enables native timing or live metrics; saved opt-outs survive.
 

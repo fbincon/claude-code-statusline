@@ -54,7 +54,7 @@ test('packed runtime keeps ordinary protocol calls, lazy failures and source wor
     assert.doesNotMatch(code, /\/(?:generated-locales|generated-catalog|catalog-data)\.js/u);
     assert.doesNotMatch(code, /\/(?:sources\/service|config\/service|config\/display)\.js/u);
     assert.match(code, /from "@fbincon\/statusline-core\/release"/u);
-    for (const path of ['sources/lifecycle', 'config/preferences', 'config/storage', 'errors'])
+    for (const path of ['sources/lifecycle', 'config/preferences', 'config/storage', 'errors', 'integration/plugin-evidence'])
         assert(code.includes('import("@fbincon/statusline-cli/' + path + '")'), path);
     assert(code.includes('import("@fbincon/statusline-core/i18n/messages")'));
     assert.match(code, /from "@fbincon\/statusline-core\/config\/validation"/u);
@@ -63,6 +63,7 @@ test('packed runtime keeps ordinary protocol calls, lazy failures and source wor
     assert.deepEqual(readFileSync(file + '.map'), map);
 
     writeFileSync(lazy, 'throw new Error("Ordinary runtime loaded the lazy source entry");\n');
+    writeFileSync(join(stage, 'integration/plugin-evidence.js'), 'throw new Error("Ordinary runtime loaded optional Mod evidence");\n');
     const packed = (await import(pathToFileURL(file).href) as { runtimeCommand: typeof runtimeCommand }).runtimeCommand;
     for (const version of [1, 2, 3]) {
         const unpackedDir = join(scratch, 'source ' + version), packedDir = join(scratch, 'packed ' + version);

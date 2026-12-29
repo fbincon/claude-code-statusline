@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
     PROTOCOL_VERSION, type ApplyResult, type Draft, type Operation, type ProfileCollection, type ReadResult, type ResultFor,
 } from '@fbincon/statusline-core/contracts/ui';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { storageDisplay } from '@fbincon/statusline-core/config/display';
 import { sha256 } from '../../build/files.js';
@@ -20,7 +21,7 @@ export function prepareSaveReadback(config: string, project: string, scenario: S
 }
 
 function files(config: string) {
-    return { display: snapshot(join(config, 'claude-statusline.json')), profiles: snapshot(join(config, 'claude-statusline-profiles.json')),
+    return { display: snapshot(rolePath(config, 'display')), profiles: snapshot(rolePath(config, 'profiles')),
         settings: snapshot(join(config, 'settings.json')) };
 }
 
@@ -96,7 +97,7 @@ export async function saveReadbackJourney(j: EditorJourney, scenario: SaveReadba
     const label = tr('items.main.session-cost-rate.label');
     const profile = scenario === 'rebound' ? originalProfile : null;
     const initial = files(j.config);
-    const backupRoot = join(j.config, 'backups', 'statusline');
+    const backupRoot = rolePath(j.config, 'backups');
     const backups = () => existsSync(backupRoot) ? readdirSync(backupRoot).sort() : [];
     const initialBackups = backups();
     const opening = j.requests().find(row => row.operation === 'read' && row.phase === 'complete' && row.result)?.result as ReadResult;

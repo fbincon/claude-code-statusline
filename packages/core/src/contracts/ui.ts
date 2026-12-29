@@ -994,15 +994,84 @@ export interface PackageExecution {
   state: 'running' | 'complete' | 'failed' | 'interrupted'; stage: string; started_at: string; updated_at: string;
   finished_at: string | null; error: string | null; running: boolean | null;
   results: { package: boolean | null; integration: boolean | null; configuration: boolean | null };
+  integration_progress?: PackageIntegrationProgress;
   control: PackageControl;
 }
 export interface PackageCleanupReview {
   version: 1; revision: string; prefix: string; offset: number; total: number; uncertain: boolean;
   rows: { id: string; removable: boolean; reasons: string[]; version: string | null }[];
 }
+export const PACKAGE_BUILD_STATES = ['verified', 'unverified', 'conflict'] as const;
+export const PACKAGE_LOCATION_SOURCES = ['explicit', 'npm-default', 'running', 'path', 'claude'] as const;
+export const PACKAGE_LOCATION_STATES = ['verified', 'empty', 'unverified', 'ignored'] as const;
+export const PACKAGE_PLUGIN_ACTIONS = [
+  'stage-resources', 'remove-resources', 'validate', 'register-marketplace', 'refresh-marketplace', 'remove-marketplace',
+  'install', 'uninstall', 'update', 'configure', 'enable', 'disable', 'verify',
+] as const;
+export const PACKAGE_PLUGIN_STAGE_STATES = ['installed', 'disabled', 'plugin-disabled', 'suspended', 'blocked', 'skipped'] as const;
+export type PackagePluginAction = typeof PACKAGE_PLUGIN_ACTIONS[number];
+export type PackagePluginStageState = typeof PACKAGE_PLUGIN_STAGE_STATES[number];
+export interface PackageIntegrationProgress {
+  files: string[];
+  backups: string[];
+  plugins: { plugin: string; state: PackagePluginStageState; completed: PackagePluginAction[] }[];
+}
+export interface PackagePluginReview {
+  plugin: string;
+  requested: boolean;
+  hostDisabled: boolean;
+  compatibility: 'compatible' | 'suspended' | 'unknown';
+  registration: 'present' | 'absent' | 'unverified';
+  source: 'current' | 'different' | 'absent' | 'unverified';
+  cache: 'current' | 'different' | 'absent' | 'unverified';
+  loadedAt: number | null;
+  usedAt: number | null;
+  actions: PackagePluginAction[];
+}
+export interface PackageTargetBuild {
+  state: typeof PACKAGE_BUILD_STATES[number];
+  inventory_sha256: string | null;
+}
+export interface PackageLocationEvidence {
+  source: typeof PACKAGE_LOCATION_SOURCES[number];
+  prefix: string | null;
+  entry: string | null;
+  state: typeof PACKAGE_LOCATION_STATES[number];
+}
+export interface PackageSharedBinding {
+  config_dir: string;
+  node: string;
+  entry: string;
+  backend_version: string;
+}
+export interface PackageInstallationEvidence extends PackageTargetBuild {
+  node: string;
+  bound_node: string | null;
+  registry: string | null;
+  integrity: string | null;
+  locations: PackageLocationEvidence[];
+  shared_bindings: PackageSharedBinding[];
+  shared_bindings_verified: boolean;
+  shared_bindings_unavailable?: string[];
+  shared_bindings_detached?: string[];
+  shared_bindings_incomplete?: boolean;
+  migration_needed: boolean;
+  plugins?: PackagePluginReview[];
+}
+export interface PackageIntegrationReview {
+  files: string[];
+  settings_fields: string[];
+  backups: string[];
+  plugins: string[];
+  collection: string[];
+  restart_required: boolean;
+  host_verified: boolean;
+  plugin_reviews?: PackagePluginReview[];
+}
 /** Read-only package inspection. These views do not grant installation authority. */
 export interface PackageStatus {
   execution?: PackageExecution | null;
+  installation?: PackageInstallationEvidence;
   version: 1;
   backend_version: string;
   captured_at: string;
@@ -1038,6 +1107,8 @@ export interface PackageReviewRequest {
   channel: 'latest' | 'beta' | null;
   backup_id: string | null;
   expected_integrity: string | null;
+  /** A client with this capability can review build identity and integration evidence. */
+  installation_details?: true;
 }
 export interface PackageReviewView {
   action: PackageReviewRequest['action'];
@@ -1057,6 +1128,11 @@ export interface PackageReviewView {
   configuration_conflicts: string[];
   backup_id: string | null;
   files: string[];
+  installation?: PackageInstallationEvidence;
+  target_build?: PackageTargetBuild;
+  unchanged?: boolean;
+  replace_build?: boolean;
+  changes?: PackageIntegrationReview;
 }
 export interface PackageReviewJob {
   version: 1;

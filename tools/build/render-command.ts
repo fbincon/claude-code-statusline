@@ -25,8 +25,8 @@ const separateByCommand: Record<Command, Partial<Record<Workspace, readonly stri
     runtime: {
         // The protocol and lazy handlers must recognize the same ConfigError.
         core: ['config/validation', 'i18n/messages'],
-        // Keep the installed paths for automatic source workers and UI errors.
-        cli: ['sources/lifecycle', 'config/preferences', 'config/storage', 'errors'],
+        // Optional Mod evidence and automatic workers stay separate from the observation bundle.
+        cli: ['sources/lifecycle', 'config/preferences', 'config/storage', 'errors', 'integration/plugin-evidence'],
         // Native type declarations, handles and file locks are process-wide.
         platform: ['clocks', 'darwin-process', 'files', 'native'],
     },

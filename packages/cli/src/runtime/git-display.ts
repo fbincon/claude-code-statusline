@@ -8,7 +8,7 @@ import { GIT_CACHE_TTL_NS } from '@fbincon/statusline-core/runtime/git';
 import { startNodeWorker } from '@fbincon/statusline-platform/node-worker';
 import { guardRuntimeArtifact } from './artifact.js';
 import type { RuntimeContext } from './context.js';
-import { GIT_DISPLAY_BYTES, gitDisplayLocation, readGitDisplay, validSample,
+import { assertGitCacheWritable, GIT_DISPLAY_BYTES, gitDisplayLocation, readGitDisplay, validSample,
     type GitQuery, type GitSample, type Location, type Snapshot } from './git-display-snapshot.js';
 
 function write(location: Location, snapshot: Snapshot): void {
@@ -37,15 +37,16 @@ function launch(configDir: string, query: GitQuery, id: string) {
  * the admission lock, reserve one launch, release, then start the worker. */
 export function displayGit(context: RuntimeContext, query: GitQuery, defer?: (action: () => void) => void, start = launch,
     interval?: number): GitSample | null {
-    const location = gitDisplayLocation(context, query);
     try {
+        const location = gitDisplayLocation(context, query);
         const snapshot = readGitDisplay(location, query), now = context.nowMs();
         // A busy listener may itself be waiting on a slow worktree. The
         // snapshot fallback must not repeat the HEAD probe or start work.
         if (defer && due(snapshot, now, query.cwd, interval)) defer(() => {
             try {
-                guardRuntimeArtifact(location.root, location.lock, { sharedRoot: location.sharedRoot });
+                guardRuntimeArtifact(location.lockRoot, location.lock, { sharedRoot: location.sharedRoot });
                 const reserved = withLock(location.lock, () => {
+                    assertGitCacheWritable(context);
                     const current = readGitDisplay(location, query), at = context.nowMs();
                     if (!due(current, at, query.cwd, interval)) return null;
                     const pending = { id: randomUUID(), at };
@@ -63,8 +64,9 @@ export function displayGit(context: RuntimeContext, query: GitQuery, defer?: (ac
  * The OS releases the lock on termination, even after a host cancellation. */
 export function refreshGit(context: RuntimeContext, query: GitQuery, id: string, collect: () => GitSample | null): boolean {
     const location = gitDisplayLocation(context, query);
-    guardRuntimeArtifact(location.root, location.lock, { sharedRoot: location.sharedRoot });
+    guardRuntimeArtifact(location.lockRoot, location.lock, { sharedRoot: location.sharedRoot });
     return withLock(location.lock, () => {
+        assertGitCacheWritable(context);
         const current = readGitDisplay(location, query), pending = current?.pending;
         if (pending?.id !== id || !recent(pending.at, context.nowMs(), WORKER_START_MS)) return false;
         const sample = collect();

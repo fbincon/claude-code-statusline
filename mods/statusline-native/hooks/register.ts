@@ -39,14 +39,24 @@ const PANE = 'statusline-native';
 const COMMAND = 'statusline-configure-native';
 const QUICK_READ_LIMIT = 2;
 
-function callBackend<O extends Operation>(
+async function callBackend<O extends Operation>(
   $: EngineInterface, options: PluginOptions, operation: O, payload?: unknown, control?: PackageControl,
+  reportEvidence = false,
 ) {
+  let evidence: { id: string; host_version: string } | undefined;
+  const id = options.installationEvidenceId;
+  if (reportEvidence && typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u.test(id)) {
+    try {
+      const version = (await $.session.version()).version;
+      if (/^\d{1,6}\.\d{1,6}\.\d{1,6}$/u.test(version)) evidence = { id, host_version: version };
+    }
+    catch { /* Missing evidence must not interrupt the editor. */ }
+  }
   return requestBackend({
     executableOverride: () => $.env.get('CLAUDE_STATUSLINE_NATIVE_EXECUTABLE'),
     configDirectory: () => $.env.get('CLAUDE_CONFIG_DIR'),
     run: (argv, init) => $.process.run(argv, init),
-  }, options, operation, payload, control);
+  }, options, operation, payload, control, evidence);
 }
 
 function emptyView(language: Language = 'en'): View {
@@ -433,7 +443,7 @@ async function load(
   $.ui.invalidate('ui.render');
   try {
     const description = await callBackend($, options, 'describe');
-    const current = await callBackend($, options, 'read', { target: { kind: 'project', path: await $.session.cwd() } });
+    const current = await callBackend($, options, 'read', { target: { kind: 'project', path: await $.session.cwd() } }, undefined, true);
     if (state.epoch !== opening) return;
     if (description.backend_version !== current.backend_version) {
       throw new BackendError(
@@ -1116,7 +1126,7 @@ export const register: Register = (on, options) => {
     suspendProgress(state);
     state.progressReady = false;
     await startTaskDetails(taskDetails, {
-      readPreferences: () => callBackend($, options, 'read_ui_preferences'),
+      readPreferences: () => callBackend($, options, 'read_ui_preferences', {}, undefined, true),
       listCommands: () => $.command.list(),
       registerCommand: (command) => $.command.register(command),
       log: (message) => $.ui.log(message),

@@ -10,6 +10,7 @@ import { readLimitedInput } from '@fbincon/statusline-platform/input';
 import { MAX_DIAGNOSTIC_BYTES } from '@fbincon/statusline-platform/diagnostic-files';
 import { localizedError } from '../errors.js';
 import { configDirectoryArgument } from '../config/arguments.js';
+import { layoutOf, withLayout } from '../config/layout.js';
 import type { ConfigurationService } from '../config/service.js';
 import type { RuntimeContext } from '../runtime/context.js';
 import { diagnosisAdapter, diagnosticSnapshot } from './service.js';
@@ -83,10 +84,13 @@ export async function diagnosticCommand(args: readonly string[], service: Config
         const adapter = await diagnosisAdapter(service, options);
         const width = values['--width'];
         if (typeof width === 'string' && !/^\d+$/u.test(width)) throw new ConfigError('errors.protocol.width_must_be_an_integer_from_2', {}, 'invalid_request');
-        const selected = diagnosticSnapshot(service, input);
-        const result = adapter({ draft: selected.draft, input, scope: values['--scope'] ?? 'main', width: width === undefined ? 120 : Number(width),
-            source: path === '-' ? 'stdin' : resolve(path), observed_at: values['--observed-at'] ?? null, include_local: values['--input-only'] !== true });
-        result.configuration = selected.configuration;
+        const { configDir } = service.context;
+        const result = withLayout(configDir, layoutOf(configDir), () => {
+            const selected = diagnosticSnapshot(service, input);
+            const result = adapter({ draft: selected.draft, input, scope: values['--scope'] ?? 'main', width: width === undefined ? 120 : Number(width),
+                source: path === '-' ? 'stdin' : resolve(path), observed_at: values['--observed-at'] ?? null, include_local: values['--input-only'] !== true });
+            return { ...result, configuration: selected.configuration };
+        });
         output(json ? pythonJson(result, { ensureAscii: false, indent: 2 }) + '\n' : diagnosticText(result, language));
         return 0;
     } catch (error) {

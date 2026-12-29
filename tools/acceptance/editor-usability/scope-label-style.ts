@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
-import { CONFIG_FILENAME, SCOPE_LABEL_STYLE_SCHEMA, storageDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
+import { SCOPE_LABEL_STYLE_SCHEMA, storageDisplay, validateDisplay } from '@fbincon/statusline-core/config/display';
 import type { Draft, ScopeLabelStyle } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { selectSetting } from './navigation.js';
@@ -25,7 +25,7 @@ export async function scopeLabelStyleJourney(j: EditorJourney): Promise<void> {
     const label = 'Local session';
     const inherited: ScopeLabelStyle = { text: null, foreground: null, background: null };
     const custom: ScopeLabelStyle = { text: label, foreground: 'ansi:15', background: 'ansi:4' };
-    const path = join(j.config, CONFIG_FILENAME), initial = snapshot(path);
+    const path = rolePath(j.config, 'display'), initial = snapshot(path);
     assert(initial);
     const baseline = validateDisplay(JSON.parse(initial.bytes.toString('utf8')));
     assert.equal(baseline.scope_labels, 'always');

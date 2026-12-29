@@ -12,11 +12,14 @@ import { BackendError, parseResponse, requestText } from '@fbincon/statusline-co
 import { DEFAULT_HOST } from '@fbincon/statusline-core/config/draft';
 import { CONFIG_FILENAME, defaultDisplay, defaultItem } from '@fbincon/statusline-core/config/display';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
+import { FILE_RULES, type Layout } from '@fbincon/statusline-core/config/file-rules';
 import { PACKAGE_NAME, VERSION } from '@fbincon/statusline-core/release';
 import { mirrorState, newRecord } from '@fbincon/statusline-core/runtime/tasks/model';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { commandFor, detectClaudeVersion } from '@fbincon/statusline-platform/commands';
-import { privateDirectory } from '@fbincon/statusline-platform/files';
+import { atomicWrite, privateDirectory } from '@fbincon/statusline-platform/files';
+import { claimLayoutRoot, initialLayout } from '@fbincon/statusline-platform/layout';
+import { copyPackage } from '@fbincon/statusline-platform/package-copy';
 import { processAlive, processToken } from '@fbincon/statusline-platform/processes';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { EditorObservations } from '../src/integration/editor-observations.js';
@@ -27,7 +30,8 @@ import { installContext } from '../src/integration/install.js';
 import { planAgentRowInstall } from '../src/integration/agent-row-route.js';
 import { inspectPackage } from '../src/management/inspection.js';
 import { reviewFolder, writeReviewRecord } from '../src/management/review-jobs.js';
-import { MANAGEMENT_ROOT } from '../src/management/store.js';
+import { packageHistoryPaths } from '../src/management/store.js';
+import { executionFolder, writeExecution } from '../src/management/execution.js';
 import { detailService } from '../src/tasks/service.js';
 import { allFiles, setup, pythonJson } from './runtime-support.js';
 
@@ -219,11 +223,12 @@ test('explicit profile reads use the current host even when the automatic snapsh
     assert.equal(probes, 2, 'official list loads also probe the current host');
 });
 
-test('execution observation uses only the acquired control, original arguments and job identity', async t => {
+async function verifyExecutionObservation(t: TestContext, originalLayout: Layout): Promise<void> {
     const f = setup(t), reader = new EditorObservations({ configDir: f.root, launch, hostVersion: () => null });
     t.after(() => reader.close());
+    if (originalLayout === 'current') claimLayoutRoot(f.root, 'current');
     const id = 'execution-1ece9046-169a-431f-93d9-b8440bd17f05';
-    const runner = join(f.root, MANAGEMENT_ROOT, 'executions', id, 'runner');
+    const folder = executionFolder(f.root, id), runner = join(folder, 'runner');
     const entry = join(runner, 'bin', 'claude-statusline.js'), trace = join(f.root, 'requests');
     mkdirSync(dirname(entry), { recursive: true });
     const control = { executable: process.execPath, args: [entry], config_dir: f.root };
@@ -248,12 +253,36 @@ test('execution observation uses only the acquired control, original arguments a
         files[file] = sha256('// test');
     }
     writeFileSync(join(runner, 'candidate.json'), JSON.stringify({ name: PACKAGE_NAME, version: VERSION, application_version: VERSION, files }));
+    const persist = (value: PackageExecution) => writeExecution({
+        schema_version: 1, owner: 'viewer-observation-test', configDir: f.root, origin: launch.args[0]!,
+        pid: null, token: null, value,
+        request: { action: 'update', prefix: f.root, expected_revision: 'a'.repeat(64), target: VERSION,
+            channel: null, backup_id: null, expected_integrity: null },
+        review: { action: 'update', current: VERSION, target: VERSION, prefix: f.root, entry, config_dir: f.root,
+            channel: null, registry: null, integrity: null, node_engine: null, host: null, artifact_verified: true,
+            compatible: true, reasons: [], configuration_conflicts: [], backup_id: null, files: [] },
+    });
     const payload = { id: execution.id };
     await assert.rejects(reader.read('package_execute_status', payload, signal, control), { code: 'identity' });
     const redirected = { ...control, args: [join(f.root, 'other.js')] };
     reader.remember('package_execute_start', { ...execution, control: redirected });
     await assert.rejects(reader.read('package_execute_status', payload, signal, redirected), { code: 'identity' });
     reader.remember('package_execute_start', execution);
+    await assert.rejects(reader.read('package_execute_status', payload, signal, control), { code: 'identity' });
+    persist(execution);
+    if (originalLayout === 'legacy') claimLayoutRoot(f.root, 'current');
+    else atomicWrite(join(f.root, FILE_RULES.layout.path), JSON.stringify(initialLayout('legacy')) + '\n');
+    assert.equal(executionFolder(f.root, id), folder);
+    const opposite = packageHistoryPaths(f.root, 'executions', id).find(path => path !== folder)!;
+    const copied = { ...control, args: [join(opposite, 'runner', 'bin', 'claude-statusline.js')] };
+    reader.remember('package_execute_start', { ...execution, control: copied });
+    await assert.rejects(reader.read('package_execute_status', payload, signal, copied), { code: 'identity' });
+    reader.remember('package_execute_start', execution);
+    privateDirectory(dirname(opposite));
+    copyPackage(folder, opposite);
+    await assert.rejects(reader.read('package_execute_status', payload, signal, control), { code: 'identity' });
+    removeTree(opposite);
+    assert.equal(existsSync(opposite), false);
     await assert.rejects(reader.read('package_execute_status', { id: 'other' }, signal, control), { code: 'identity' });
     await assert.rejects(reader.read('package_execute_status', payload, signal, { ...control, args: ['other'] }), { code: 'identity' });
     await assert.rejects(reader.read('sources_read', {}, signal, control), { code: 'unsupported_operation' });
@@ -283,6 +312,9 @@ test('execution observation uses only the acquired control, original arguments a
     await assert.rejects(reader.read('package_review_status', reviewPayload, signal, control), { code: 'identity' });
     const completed: PackageExecution = { ...execution, state: 'complete', stage: 'complete', running: false,
         results: { package: true, integration: true, configuration: null }, finished_at: new Date().toISOString() };
+    writeFileSync(snapshot, JSON.stringify({ ...completed, control: copied }));
+    await assert.rejects(reader.read('package_execute_status', payload, signal, control), { code: 'identity' });
+    persist(completed);
     writeFileSync(snapshot, JSON.stringify(completed));
     assert.deepEqual(await reader.read('package_execute_status', payload, signal, control), completed);
     writeFileSync(reviewSnapshot, JSON.stringify(job));
@@ -305,15 +337,22 @@ test('execution observation uses only the acquired control, original arguments a
         const stored = { ...execution, control: previous };
         writeFileSync(snapshot, JSON.stringify(stored));
         reader.remember('package_execute_start', stored);
+        await assert.rejects(reader.read('package_execute_status', payload, signal, previous), { code: 'identity' });
+        persist(stored);
         assert.deepEqual(await reader.read('package_execute_status', payload, signal, previous), stored);
         assert.deepEqual(await reader.control(previous, 'package_execute_detach', { ...payload, owner: 'test' }), stored);
         assert.equal(JSON.parse(readFileSync(trace, 'utf8')).node, process.execPath);
         assert.equal(existsSync(marker), false);
     }
+    persist(execution);
     writeFileSync(entry, 'throw new Error("mismatched retained bytes")');
     reader.remember('package_execute_start', execution);
     await assert.rejects(reader.read('package_execute_status', payload, signal, control), { code: 'identity' });
-});
+}
+
+for (const layout of ['legacy', 'current'] as const)
+    test('execution observation uses only the acquired ' + layout + ' control, original arguments and job identity',
+        t => verifyExecutionObservation(t, layout));
 
 test('unrelated reads need no host process and closing a completed-review observation reaps its version probe', { timeout: 30_000 }, async t => {
     const f = setup(t);

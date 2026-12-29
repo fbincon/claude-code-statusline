@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EDITOR_SHORTCUTS_FILENAME } from '../src/contracts/ui.js';
 import { INSTALLATION_PREFERENCE_KINDS, INSTALLATION_PREFERENCE_SCHEMAS } from '../src/config/backend-preferences.js';
-import { FILE_FORMATS, FILE_ROLES, FILE_RULES, fileRule, transactionFile } from '../src/config/file-rules.js';
+import { FILE_FORMATS, FILE_ROLES, FILE_RULES, fileRule, layoutRelative, legacyName, roleRelative, transactionFile } from '../src/config/file-rules.js';
 import { CONFIG_FORMATS, PACKAGE_COMPATIBILITY } from '../src/management/compatibility.js';
 
 test('storage roles describe unique portable paths and bounded, explicit write policies', () => {
@@ -32,6 +32,25 @@ test('storage roles describe unique portable paths and bounded, explicit write p
     assert.equal(FILE_RULES['npm-manifest'].owner, 'npm');
     assert.equal(FILE_RULES['legacy-usage'].write, 'read-only');
     assert.equal(FILE_RULES.shortcuts.path, EDITOR_SHORTCUTS_FILENAME);
+});
+
+test('each layout has distinct, reversible roles and preserves the names of nested plugin files', () => {
+    const names = new Set<string>();
+    for (const role of FILE_ROLES) {
+        const old = roleRelative(role, 'legacy'), current = roleRelative(role, 'current');
+        assert.equal(layoutRelative('current', old), current, role);
+        assert.equal(legacyName(current), old, role);
+        const folded = current.toLowerCase();
+        assert(!names.has(folded), role);
+        names.add(folded);
+        assert.equal(transactionFile(current), transactionFile(old), role);
+    }
+    assert.equal(layoutRelative('current', 'statusline_usage_v2/state.json'), 'claude-statusline/state/usage/ledger.json');
+    assert.equal(legacyName('claude-statusline/state/usage/legacy-state.json'), 'statusline_state.json');
+    assert.equal(layoutRelative('current', 'statusline-runtime/plugins/statusline-runtime/lib/file.ts'),
+        'claude-statusline/marketplaces/statusline-runtime/plugins/statusline-runtime/lib/file.ts');
+    assert.equal(layoutRelative('current', 'statusline_runtime/turns/1.json'), 'claude-statusline/state/sessions/turns/1.json');
+    assert.equal(layoutRelative('current', 'statusline/user.txt'), 'statusline/user.txt');
 });
 
 test('package review keeps the independent preference read ranges and historical snapshot membership', () => {

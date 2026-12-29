@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { CONFIG_FORMATS, PAUSE_PROGRESS_PROTOCOL, SCOPED_SHORTCUTS_PROTOCOL, type PackageCompatibility } from '@fbincon/statusline-core/management/compatibility';
 import { PackageError } from '@fbincon/statusline-core/management/package';
 import { readJson } from '@fbincon/statusline-core/json-read';
@@ -9,7 +10,7 @@ import { validateProfiles } from '@fbincon/statusline-core/config/profiles';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { registry } from '@fbincon/statusline-core/extensions/model';
 import { INSTALLATION_PREFERENCE_KINDS, parseNative, parseFeature, parseRuntime, type InstallationPreferenceKind } from '@fbincon/statusline-core/config/backend-preferences';
-import { CONFIGURATION_LIMIT, FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
+import { CONFIGURATION_LIMIT, FILE_RULES, layoutRelative } from '@fbincon/statusline-core/config/file-rules';
 import { resolveLanguage } from '@fbincon/statusline-core/i18n/registry';
 import { EDITOR_SHORTCUTS_FILENAME } from '@fbincon/statusline-core/contracts/ui';
 import { readBoundedRegularFile, RegularFileError } from '@fbincon/statusline-platform/regular-file';
@@ -21,6 +22,7 @@ import { hash, readRegular } from '../recovery/journal.js';
 import { atomicWrite } from '@fbincon/statusline-platform/files';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { EDITOR_SHORTCUTS_MAX_BYTES, parseShortcutDocument } from '../config/shortcut-document.js';
+import { layoutOf, layoutRecord } from '../config/layout.js';
 export const CONFIG_FILES = [...Object.keys(CONFIG_FORMATS), FILE_RULES.settings.path, FILE_RULES.binding.path];
 // The old snapshot reader requires the original exact key set. The current
 // installation route guards package changes but is never restored from a backup.
@@ -37,18 +39,23 @@ export interface PackagePreferenceTarget {
 
 /** Live review evidence stays outside historical snapshots and worker input. */
 export function packagePreferenceTargets(directory: string): PackagePreferenceTarget[] {
-    return INSTALLATION_PREFERENCE_KINDS.map(kind => {
-        const { path: filename, maxBytes } = FILE_RULES[kind], path = join(directory, filename);
+    const layout = layoutOf(directory), marker = layoutRecord(directory);
+    const targets = INSTALLATION_PREFERENCE_KINDS.map(kind => {
+        const { path: name, maxBytes } = FILE_RULES[kind], filename = layoutRelative(layout, name);
+        const path = join(directory, filename);
         safeTarget(directory, path);
         return { kind, filename, info: inspectOwnedFile(path, maxBytes) };
     });
+    if (layoutOf(directory) !== layout || !isDeepStrictEqual(layoutRecord(directory), marker)) throw new PackageError('conflict');
+    return targets;
 }
 
 function readConfigurationBytes(directory: string, files: readonly string[]): ConfigBytes {
     const result: ConfigBytes = {};
+    const layout = layoutOf(directory), marker = layoutRecord(directory);
     let size = 0;
     for (const name of files) {
-        const path = join(directory, name);
+        const path = join(directory, layoutRelative(layout, name));
         safeTarget(directory, path);
         if (name === AGENT_ROW_ROUTE_FILE) {
             result[name] = routeSnapshot(directory).raw;
@@ -66,6 +73,7 @@ function readConfigurationBytes(directory: string, files: readonly string[]): Co
         size += result[name]?.length ?? 0;
         if (size > 2 * CONFIGURATION_LIMIT) throw new PackageError('configuration');
     }
+    if (layoutOf(directory) !== layout || !isDeepStrictEqual(layoutRecord(directory), marker)) throw new PackageError('conflict');
     return result;
 }
 export function configurationBytes(directory: string): ConfigBytes {
@@ -75,6 +83,10 @@ export function configurationBytes(directory: string): ConfigBytes {
  * has its own fixed scope and keeps both shortcut preferences and old snapshots. */
 export function packageConfigurationBytes(directory: string): ConfigBytes {
     return readConfigurationBytes(directory, PACKAGE_REVIEW_FILES);
+}
+/** The same version can be distributed in builds with different layout support. */
+export function packageLayoutCompatible(target: PackageCompatibility, directory: string, sharedDirectories: readonly string[] = []): boolean {
+    return target.installation_layout === 2 || [directory, ...sharedDirectories].every(root => layoutOf(root) === 'legacy');
 }
 function reviewedFiles(config: ConfigBytes | ConfigHashes): readonly string[] {
     return Object.hasOwn(config, EDITOR_SHORTCUTS_FILENAME) ? PACKAGE_REVIEW_FILES : REVIEW_FILES;

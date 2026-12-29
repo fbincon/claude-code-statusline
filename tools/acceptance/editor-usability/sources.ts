@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { defaultItem } from '@fbincon/statusline-core/config/display';
 import type { Draft, SourceJob, SourceRegistry } from '@fbincon/statusline-core/contracts/ui';
-import { SOURCE_FILENAME } from '@fbincon/statusline-core/extensions/model';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { clip } from '@fbincon/statusline-core/unicode/index';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
@@ -29,17 +29,17 @@ export function prepareSourceJourney(draft: Draft, project: string, existing: bo
 }
 
 function jobs(config: string): SourceJob[] {
-    const root = join(config, 'statusline_runtime', 'sources', 'jobs');
+    const root = rolePath(config, 'source-jobs');
     return existsSync(root) ? readdirSync(root).filter(file => file.endsWith('.json'))
         .map(file => JSON.parse(readFileSync(join(root, file), 'utf8')) as SourceJob).filter(job => job.source_id === sourceId) : [];
 }
 
 export async function sourcesJourney(j: EditorJourney, existing: boolean): Promise<void> {
     const tr = (name: string, params: Record<string, unknown> = {}) => t('sources.' + name, j.language, params);
-    const registryPath = join(j.config, SOURCE_FILENAME);
+    const registryPath = rolePath(j.config, 'sources');
     const definition = () => existsSync(registryPath)
         ? (JSON.parse(readFileSync(registryPath, 'utf8')) as SourceRegistry).sources.find(source => source.id === sourceId) : undefined;
-    const displayPath = join(j.config, 'claude-statusline.json');
+    const displayPath = rolePath(j.config, 'display');
     const saved = snapshot(displayPath);
     const savedComponent = () => (JSON.parse(readFileSync(displayPath, 'utf8')) as Draft['display']).instances.find(node => node.id === componentId);
 

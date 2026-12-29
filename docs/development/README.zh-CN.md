@@ -181,7 +181,7 @@ Windows PowerShell：
 '{"model":{"id":"test-model"},"effort":{"level":"high"},"workspace":{"current_dir":"C:\\demo"}}' | claude-statusline.cmd render
 ```
 
-这些示例会读取当前配置目录中的 `claude-statusline.json`，输出取决于当前启用项。自动化检查应将 `CLAUDE_CONFIG_DIR` 指向临时目录。
+示例按生效布局读取 `claude-statusline/config/display.json` 或旧版 `claude-statusline.json`。输出取决于启用的组件。自动化检查应将 `CLAUDE_CONFIG_DIR` 指向临时目录。
 
 ### `render-subagents`
 

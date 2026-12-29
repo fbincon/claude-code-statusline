@@ -1,5 +1,4 @@
 import { join } from 'node:path';
-import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { validDiffCounts, validGitBranch, validGitResult } from '@fbincon/statusline-core/runtime/git';
 import { object, string, type Data } from '@fbincon/statusline-core/runtime/values';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
@@ -7,7 +6,7 @@ import { gitEnvironmentInputs } from '@fbincon/statusline-platform/git';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
-import { guardRuntimeArtifact } from './artifact.js';
+import { assertRuntimeWritable, guardRuntimeArtifact, runtimeLockPath, runtimeLockRoot, runtimePath } from './artifact.js';
 import type { RuntimeContext } from './context.js';
 import { readDataJson } from './json-data.js';
 
@@ -51,6 +50,27 @@ export function gitCacheRoot(context: RuntimeContext, configDir?: string): strin
     return context.cacheRoot && context.cacheRoot !== context.configDir ? context.cacheRoot : configDir ?? resolvedPath(context.configDir);
 }
 
+function gitCacheContext(context: RuntimeContext, root = gitCacheRoot(context)): RuntimeContext {
+    return root === context.cacheRoot ? context : { ...context, configDir: root, cacheRoot: root };
+}
+
+export function gitCachePath(context: RuntimeContext, ...names: string[]): string {
+    return runtimePath(gitCacheContext(context), 'git-cache', ...names);
+}
+
+export function gitSessionCachePath(context: RuntimeContext, session: unknown, branchOnly = false): string {
+    return gitCachePath(context, gitSessionCacheFile(session, branchOnly));
+}
+
+export function gitCacheLock(context: RuntimeContext, name: string) {
+    const selected = gitCacheContext(context);
+    return { root: runtimeLockRoot(selected, 'git-cache'), path: runtimeLockPath(selected, 'git-cache', name) };
+}
+
+export function assertGitCacheWritable(context: RuntimeContext): void {
+    assertRuntimeWritable(gitCacheContext(context), 'git-cache');
+}
+
 /** Keep case-sensitive worktrees and process-specific Git overrides separate.
  * No environment values, user input or session identities are written as keys. */
 export function gitDisplayLocation(context: RuntimeContext, query: GitQuery, env = process.env) {
@@ -61,9 +81,13 @@ export function gitDisplayLocation(context: RuntimeContext, query: GitQuery, env
     if (query.branchOnly) identity.push('branch');
     const key = sha256(JSON.stringify(identity));
     const root = gitCacheRoot(context, configDir);
-    const directory = join(root, FILE_RULES['git-cache'].path);
+    const selected = gitCacheContext(context, root);
+    const directory = runtimePath(selected, 'git-cache');
     // Lock files are never removed under active readers. Limit the set to 256.
-    return { root, sharedRoot: configDir, key, path: join(directory, 'display-' + key + '.json'), lock: join(directory, 'display-' + key.slice(0, 2) + '.lock') };
+    let writer: ReturnType<typeof gitCacheLock> | undefined;
+    const writerLock = () => writer ??= gitCacheLock(selected, 'display-' + key.slice(0, 2) + '.lock');
+    return { root, sharedRoot: configDir, key, path: join(directory, 'display-' + key + '.json'),
+        get lock() { return writerLock().path; }, get lockRoot() { return writerLock().root; } };
 }
 export type Location = ReturnType<typeof gitDisplayLocation>;
 

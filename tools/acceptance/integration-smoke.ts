@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { VERSION } from '@fbincon/statusline-core/release';
 import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
+import { PRODUCT_ROOT, roleRelative } from '@fbincon/statusline-core/config/file-rules';
 import { architecture } from '@fbincon/statusline-platform/architecture';
 import { installCandidate } from './install.js';
 import { sha256 } from '../build/files.js';
@@ -43,7 +44,18 @@ try {
         assert.equal(result.error, undefined); assert.equal(result.status, 0, (result.stdout ?? '') + (result.stderr ?? '')); return result.stdout;
     };
     assert.equal(invoke(['--version']).trim(), 'claude-statusline ' + VERSION); checks.push('version');
-    invoke(['install', '--config-dir', config, '--no-native-editor', '--no-native-timing', '--no-live-metrics']); checks.push('install');
+    fs.mkdirSync(join(config, 'statusline'));
+    const unrelatedPath = join(config, 'statusline', 'user-data.json');
+    const unrelatedBytes = Buffer.from('{"belongs_to":"user"}\n');
+    fs.writeFileSync(unrelatedPath, unrelatedBytes);
+    const unrelatedMode = fs.statSync(unrelatedPath).mode;
+    invoke(['install', '--config-dir', config, '--no-native-editor', '--no-native-timing', '--no-live-metrics']);
+    assert(fs.statSync(join(config, roleRelative('display', 'current'))).isFile());
+    assert(fs.statSync(join(config, roleRelative('binding', 'current'))).isFile());
+    assert.deepEqual(fs.readdirSync(config).sort(), [PRODUCT_ROOT, 'settings.json', 'skills', 'statusline'].sort());
+    assert.deepEqual(fs.readFileSync(unrelatedPath), unrelatedBytes);
+    assert.equal(fs.statSync(unrelatedPath).mode, unrelatedMode);
+    checks.push('install');
     invoke(['doctor', '--config-dir', config]); checks.push('doctor');
     assert(invoke(['render'], JSON.stringify({ model: { id: 'integration-model' }, columns: 80 })).trim().length > 0); checks.push('render');
     const ui = (operation: string, payload: unknown = {}) => {
@@ -56,6 +68,8 @@ try {
     invoke(['uninstall', '--config-dir', config]);
     const settings = JSON.parse(fs.readFileSync(join(config, 'settings.json'), 'utf8'));
     assert.equal(settings.env.KEEP, 'unchanged'); assert.equal(settings.statusLine, undefined); checks.push('uninstall-preserves-unowned-settings');
+    assert.deepEqual(fs.readFileSync(unrelatedPath), unrelatedBytes);
+    assert.equal(fs.statSync(unrelatedPath).mode, unrelatedMode);
     installed.cleanup(); installed = undefined; report.status = 'pass';
 } finally {
     try { installed?.cleanup(); }

@@ -46,5 +46,6 @@ export function hasBoundAgentRowMod(context: Context, settings: Settings, route:
         route.launchRevision !== revision(context.launch) || settings.disableAllHooks === true || settings.subagentStatusLine != null ||
         !hasAgentRowOptions(settings, context, route.installationId)) return false;
     const binding = bindingRecord(context.configDir, context.io);
-    return binding?.backend_version === VERSION && revision(binding.launch) === route.launchRevision;
+    return binding?.backend_version === VERSION && revision(binding.launch) === route.launchRevision &&
+        !(Array.isArray(binding.refresh_disabled) && binding.refresh_disabled.includes(AGENT_ROWS.name));
 }

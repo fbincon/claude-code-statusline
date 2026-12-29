@@ -14,6 +14,7 @@ import { createAcceptanceEnvelope, validateAcceptanceEnvelope } from '../checks/
 import { openPty } from '../migration/ts-04/test/pty.js';
 import { Capture, TERMINAL_THEMES, XTERM_PALETTE, cellColumn, showsInputCaret, verifyColors } from '../migration/ts-04/capture.js';
 import { renderCapture } from './render-capture.js';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { COMPLETE_SCHEMES } from '@fbincon/statusline-core/config/presets';
@@ -46,14 +47,14 @@ try {
     run(['source', 'add', 'capture-github', '--file', sourceSpec]);
     const githubReview = JSON.parse(run(['source', 'review', 'capture-github', '--json']).toString()).review_revision;
     run(['source', 'enable', 'capture-github', '--review', githubReview]);
-    const sources = fs.readFileSync(join(config, 'claude-statusline-sources.json'));
+    const sources = fs.readFileSync(rolePath(config, 'sources'));
     const settings = fs.readFileSync(join(config, 'settings.json'));
     const taskEvidence=taskFixture(config,'capture-session');
     for (const language of LANGUAGES) {
         run(['config', 'set', 'statusline-language', language]);
         run(['config', 'profile', 'save', 'Capture scheme', '--overwrite']);
-        const display = fs.readFileSync(join(config, 'claude-statusline.json'));
-        const profiles = fs.readFileSync(join(config, 'claude-statusline-profiles.json'));
+        const display = fs.readFileSync(rolePath(config, 'display'));
+        const profiles = fs.readFileSync(rolePath(config, 'profiles'));
         let pty = openPty(config, columns, rows, installed.env, language, { executable: installed.node, args: [installed.entry, '--language', language, 'configure'], cwd: installed.temporary });
         try {
             await pty.wait(text => text.includes(`\x1b[${rows};1H`));
@@ -453,14 +454,14 @@ try {
             }
 
             assert.deepEqual(fs.readFileSync(join(config, 'settings.json')), settings, 'Capture changed configuration');
-            assert.deepEqual(fs.readFileSync(join(config, 'claude-statusline-sources.json')), sources, 'Cancelled automatic review changed source policy');
-            assert.deepEqual(fs.readFileSync(join(config, 'claude-statusline.json')), display, 'Capture changed display configuration');
-            assert.deepEqual(fs.readFileSync(join(config, 'claude-statusline-profiles.json')), profiles, 'Capture changed scheme collection');
+            assert.deepEqual(fs.readFileSync(rolePath(config, 'sources')), sources, 'Cancelled automatic review changed source policy');
+            assert.deepEqual(fs.readFileSync(rolePath(config, 'display')), display, 'Capture changed display configuration');
+            assert.deepEqual(fs.readFileSync(rolePath(config, 'profiles')), profiles, 'Capture changed scheme collection');
         } finally { await pty.close(); }
     }
     if (values.extended) {
         const config = installed.env.CLAUDE_CONFIG_DIR;
-        const display = fs.readFileSync(join(config, 'claude-statusline.json'));
+        const display = fs.readFileSync(rolePath(config, 'display'));
         for (const TERM of ['vt100', 'vt220', 'xterm-mono', 'dumb']) {
             let pty = openPty(config, 80, 24, { ...installed.env, TERM, COLORTERM: 'truecolor', NO_COLOR: undefined }, 'en',
                 { executable: installed.node, args: [installed.entry, '--language', 'en', 'configure'], cwd: installed.temporary });
@@ -475,7 +476,7 @@ try {
                 await pty.exited();
                 assert.equal(pty.child.exitCode, supported ? 0 : 2);
                 assert.deepEqual(pty.attributes(), pty.before);
-                assert.deepEqual(fs.readFileSync(join(config, 'claude-statusline.json')), display);
+                assert.deepEqual(fs.readFileSync(rolePath(config, 'display')), display);
             } finally { await pty.close(); }
         }
     }

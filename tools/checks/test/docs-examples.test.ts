@@ -14,9 +14,10 @@ import { createStorage, jsonBytes } from '@fbincon/statusline-cli/config/storage
 import { SourceService } from '@fbincon/statusline-cli/sources/service';
 import { refreshGithub } from '@fbincon/statusline-cli/sources/providers';
 import { contextFor } from '@fbincon/statusline-cli/sources/context';
-import { commandFor, splitCommand } from '@fbincon/statusline-platform/commands';
+import { commandFor, resolvedPath, splitCommand } from '@fbincon/statusline-platform/commands';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { CONFIG_FILENAME, defaultDisplay, defaultItem, ICON_DISPLAY_SCHEMA, SCOPE_LABEL_STYLE_SCHEMA, storageDisplay } from '@fbincon/statusline-core/config/display';
+import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
 import { NATIVE_FILENAME } from '@fbincon/statusline-core/config/backend-preferences';
 import { ITEMS } from '@fbincon/statusline-core/config/catalog';
 import { autoIcon } from '@fbincon/statusline-core/icons';
@@ -90,7 +91,7 @@ function fixture(t: TestContext) {
     const line = (text: string) => {
         const tokens = splitCommand(text); assert(tokens?.length && /^claude-statusline(?:\.cmd)?$/u.test(tokens[0]!), text);
         const argv = tokens.slice(1).map(token => values.get(token) ?? token);
-        assert(['source', 'config', 'setup', 'recover', 'diagnose', 'task'].includes(argv[0]!), 'Only fixture-bound documentation commands are admitted');
+        assert(['source', 'config', 'setup', 'migrate', 'recover', 'diagnose', 'task'].includes(argv[0]!), 'Only fixture-bound documentation commands are admitted');
         for (const token of argv) assert(!/^(?:REVIEW_REVISION|(?:PR_|CI_)?INSTANCE_ID|TARGET_REV|SOURCE_REV|ALIGNMENT_IDS|SESSION_ID)$/u.test(token), 'Unresolved placeholder ' + token);
         return argv;
     };
@@ -615,6 +616,36 @@ for (const suffix of ['', '.zh-CN']) {
         reply = await f.call(task.filter(arg => !['--session-id', 'docs-session'].includes(arg)));
         assert.equal(reply.code, 2); assert.equal(JSON.parse(reply.out).error.code, 'invalid_request'); assert.deepEqual(snapshot(f.root), before);
         assert.equal(f.worker.jobs().length, 0);
+    });
+    test(`documented layout migration previews the destination without writing (${suffix || 'en'})`, async t => {
+        const f = fixture(t);
+        const [line, ...extra] = lines('cli-migrate-layout');
+        assert(line);
+        assert.deepEqual(extra, []);
+        const args = f.line(line);
+        assert.deepEqual(args, ['migrate', '--dry-run', '--json']);
+        const before = snapshot(f.root);
+        const reply = await f.call(args);
+        assert.equal(reply.code, 0, reply.err + reply.out);
+        assert.equal(reply.err, '');
+        const report = JSON.parse(reply.out) as {
+            schema_version: number; config_dir: string; from: string; to: string; dry_run: boolean;
+            expected_revision: string; conflicts: string[];
+            entries: Array<{ role: string; source: string; target: string; action: string }>;
+        };
+        assert.equal(report.schema_version, 1);
+        assert.equal(report.dry_run, true);
+        assert.equal(report.from, 'legacy');
+        assert.equal(report.to, 'current');
+        assert.equal(resolvedPath(report.config_dir), resolvedPath(f.configDir));
+        assert.deepEqual(report.conflicts, []);
+        assert.match(report.expected_revision, /^[a-f0-9]{64}$/u);
+        const display = report.entries.find(entry => entry.role === 'display');
+        assert(display);
+        assert.equal(display.action, 'copy');
+        assert.equal(display.source, join(report.config_dir, roleRelative('display', 'legacy')));
+        assert.equal(display.target, join(report.config_dir, roleRelative('display', 'current')));
+        assert.deepEqual(snapshot(f.root), before, 'Preview preserves paths, bytes and permissions');
     });
     test(`documented preference repair previews the exact replacement without writing (${suffix || 'en'})`, async t => {
         const f = fixture(t), path = join(f.configDir, NATIVE_FILENAME);

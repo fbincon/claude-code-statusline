@@ -1,13 +1,13 @@
 import { claudeLaunch } from '@fbincon/statusline-platform/commands';
 import { productIdentity } from '@fbincon/statusline-platform/npm';
-import { join } from 'node:path';
+import { dirname } from 'node:path';
 import { BackendError, parseResponse, processFailure, requestText } from '@fbincon/statusline-core/editor/backend';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { ConfigurationService } from '../config/service.js';
 import { ConfigurationProtocol, type Preview } from '../ui/protocol.js';
 import { detailService } from '../tasks/service.js';
 import { runtimeContext } from '../runtime/context.js';
-import { executionFolder } from '../management/execution.js';
+import { readExecution } from '../management/execution.js';
 import { safeTarget } from './paths.js';
 import { isLocalRead, needsHostSnapshot, type ObservationMessage, type ObservationReply, type VerifyControlMessage } from './observation-message.js';
 
@@ -22,10 +22,12 @@ function hostProbe(): ObservationReply {
 async function read(message: ObservationMessage | VerifyControlMessage): Promise<ObservationReply> {
     try {
         if (message?.operation === 'verify_retained_control') {
-            const folder = join(executionFolder(message.configDir, message.id), 'runner');
-            const entry = join(folder, 'bin', 'claude-statusline.js');
+            const { control } = readExecution(message.configDir, message.id).value;
+            const entry = control.args[0]!;
+            if (entry !== message.entry || control.executable !== message.executable)
+                return { result: false };
             safeTarget(message.configDir, entry);
-            return { result: entry === message.entry && !!productIdentity(folder) };
+            return { result: !!productIdentity(dirname(dirname(entry))) };
         }
         if (!message || !isLocalRead(message.operation)) throw new BackendError('unsupported_operation', 'Unsupported observation');
         const { configDir, launch, hostVersion, taskRuntime, operation, payload } = message;
@@ -36,7 +38,9 @@ async function read(message: ObservationMessage | VerifyControlMessage): Promise
             return hostVersion ?? null;
         } });
         const readTask = taskRuntime ? (input: unknown) => detailService(input, {
-            ...runtimeContext(configDir), runtimeRoot: taskRuntime.root, nowMs: () => taskRuntime.now, sample: () => taskRuntime.sample,
+            ...runtimeContext(configDir), runtimeRoot: taskRuntime.runtimeRoot, cacheRoot: taskRuntime.cacheRoot,
+            sessionsDir: taskRuntime.sessionsDir, layout: taskRuntime.layout, runtimeOverride: taskRuntime.runtimeOverride,
+            nowMs: () => taskRuntime.now, sample: () => taskRuntime.sample,
         }) : undefined;
         if ((operation === 'preview' || operation === 'explain') && !previewAdapter)
             previewAdapter = await (await import('../rendering/preview.js')).previewAdapter();

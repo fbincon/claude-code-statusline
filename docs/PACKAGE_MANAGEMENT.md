@@ -6,7 +6,9 @@ Version management is explicit through the CLI or either editor. Rendering and e
 
 ## Review from either editor
 
-Open **Settings → Version and installation** in either editor. The overview reads local status and shows the installed version, installation channel and any unfinished transaction. Open **Installation details** for the prefix, executable entry, configuration directory, prior successful version and compatibility diagnostics. If the installation is ambiguous, edit the prefix there. Leave the field blank to detect the installation again.
+Open **Settings → Version and installation** in either editor. The overview shows the installed version, installation channel and any unfinished transaction. **Installation details** shows the selected prefix and configuration directory, Node and CLI entries, file inventory digest, recorded origin, and the evidence from PATH, npm's default and the Claude binding. Set the prefix there if the installation is ambiguous. Leave it blank to detect the installation again.
+
+The details report which other recorded Claude roots still use the same package. Plugin rows distinguish a requested feature, a deliberate Claude opt-out, compatibility suspension, registration, source and cache matches, and evidence of loading or use in a session.
 
 Horizontal dividers mark **Version options**, **Check and change versions**, and **Installation and recovery**. The arrow keys move between available controls, skipping the group titles.
 
@@ -16,7 +18,7 @@ Select **Check version metadata** to contact the configured npm registry. Review
 
 The review keeps the requested action, version or channel and installation directory visible while it runs and if it fails or is cancelled. A completed review also identifies the exact result. In **Recovery and history**, check the unfinished transaction and its target version, where known, before proceeding.
 
-When a completed, compatible upgrade review finds that the installed version already matches the target, you can return to editing without replacing the package. For a version change, select the action row to open its confirmation. On review and cleanup pages, the Enter hint follows the selected row. Use the arrows to reach an action from an information row.
+A completed review lets you return to editing when it verifies that the installed and target builds match. If the build differs at the same version or the installation record conflicts, review the evidence and choose **Replace this build** to proceed. Cancel is selected first. On review and cleanup pages, the Enter hint follows the selected row. Use the arrows to reach an action from an information row.
 
 Check the action, target version and installation prefix, or the backup, configuration directory and reviewed files for a restore. History cleanup names the selected record and its retained materials. Confirmation starts on Cancel. Use the arrow keys to choose the action and Page Up/Down to read long details.
 
@@ -24,7 +26,9 @@ Use the current back key (default Q) to return one level with the originating ro
 
 **Current review** and **Execution progress** reopen their reports from the overview. Both editors automatically follow the progress of a review or execution while its status is visible. Use the displayed pause or resume key (default U) and the current read key (default R). L reloads local installation status where shown, and C cancels this view’s review before execution. These letter keys follow your shortcut settings. See [follow task and job progress](EDITORS.md#follow-task-and-job-progress).
 
-A verified review is bound to the selected installation, saved configuration revision, exact target and integrity. Changes require a fresh review. Exiting the overview cancels this view’s temporary review or detaches from execution. Reviews use saved configuration and preserve unsaved display drafts and source authorization. Execution and history cleanup each require their own explicit review and run with the current user’s privileges.
+A verified review is bound to the installation, saved configuration, source refresh policy, exact target and integrity. The review lists affected settings, files, backup scope, plugin actions and restart requirements. For example, a skill refresh appears in the file list even when `settings.json` needs no edit. Host work that needs to run after confirmation is marked separately. Changes to the reviewed inputs require a fresh review.
+
+Exiting the overview cancels this view’s temporary review or detaches from execution. Reviews use saved configuration and preserve unsaved display drafts and source authorization. Execution and history cleanup each require their own explicit review and run with the current user’s privileges.
 
 Ordinary npm manifest modes `0600`, `0644` and `0664` are supported. Recovery journals and snapshots still require private permissions. The v3.11.0 false warning is fixed by [#173](https://github.com/fbincon/claude-code-statusline/issues/173).
 
@@ -40,11 +44,31 @@ claude-statusline rollback
 
 Checks query the configured scoped npm registry, or its default registry. Stable installs default to `latest`; a recorded channel remains selected. A prerelease without a recorded channel needs `--version EXACT` or `--channel latest|beta`. Channels resolve to an exact version before review. `update --version` refuses downgrades; use `rollback`. Rollback without a version selects the previous successful artifact for this prefix and configuration directory, checking the recorded integrity or inventory identity.
 
-The review identifies the current and target package, registry, prefix, absolute Node/JS entry, Node/host compatibility, configuration formats, and artifact integrity. `--check` reports metadata compatibility without downloading the archive; its JSON explicitly reports `artifact_verified: false`. `--dry-run` also verifies a downloaded archive in a temporary staging prefix; when the installation is already current, it can instead return `unchanged: true` and `artifact_verified: false` without downloading. Neither writes the target installation or configuration. Temporary files and ordinary npm cache activity are separate from the target.
+The review compares the selected package with the recorded identity and reports a verified match, unverified evidence or a conflict. `--check` reads registry metadata and reports `artifact_verified: false`. Equal version numbers may still leave the target build unverified. `--dry-run` stages and verifies the archive when needed. A match backed by recorded integrity and inventory evidence can return `unchanged: true` without a new download. An editor review that explicitly requests verification against a registry digest still checks the archive. Both commands preserve the target installation and configuration. Staging and npm can use temporary files and the normal cache.
 
-Pass `--prefix PATH` when multiple installations exist, and use the same `--config-dir PATH` that owns the integration. The target must be outside the npm cache. Permission failures require choosing or repairing a writable prefix. The product never invokes sudo or an elevation prompt. An installation without Claude integration stays package-only. An integrated installation requires a recognized compatible host and refreshes its owned resources.
+Pass `--prefix PATH` when multiple installations exist, and use the `--config-dir PATH` that owns the integration. A verified installation at a non-default prefix can be selected when npm's default contains no product package. Choose a writable prefix outside the npm cache. An installation without Claude integration stays package-only. An integrated installation requires a recognized compatible host and refreshes its owned resources.
+
+If two Claude directories bind to the same prefix, replacing the package affects the shared executable. The review lists other verified bindings and indicates which integrations need a refresh. Only the selected Claude directory gets integration changes. Run `install` for each other directory when you are ready to refresh its resources, then restart its Claude sessions. A missing or unverified binding record leaves the shared installation state uncertain.
+
+When the prefix is writable, `install` registers the selected directory under the package lock before connecting it. If a package change is running or needs recovery, complete it before connecting another directory. A read-only system installation may be usable without a registration. In that case, check other Claude directories manually before replacing the package.
 
 For an integrated version change, repair any reported [preference permissions](reference/cli.md#repair-preferences) before reviewing the change again. After confirmation, the command creates and removes temporary files in existing runtime and cache directories to verify write access before replacing the package. A failed probe stops the replacement. Preview and cancellation skip these probes.
+
+<a id="downgrade-layout"></a>
+
+### Prepare legacy paths before downgrading
+
+If review reports `installation_layout`, the target package requires legacy paths and at least one affected Claude directory uses the current layout. Keep the current CLI installed while you prepare the legacy layout. Close the affected Claude sessions and editors.
+
+```text
+claude-statusline migrate --to legacy --config-dir "/chosen/claude" --dry-run
+claude-statusline migrate --to legacy --config-dir "/chosen/claude" --apply
+claude-statusline rollback --config-dir "/chosen/claude" --dry-run
+```
+
+Use the matching npm prefix in the package review if you have more than one installation. Repeat the layout preparation for other affected roots that share the package before clearing the downgrade review. The migration copies the current saved values to the reviewed old paths and rebinds the owned plugin sources. Resolve any path conflict or interrupted migration before another package change. The target's schema and host checks still apply. [Migration and recovery](USER_GUIDE.md#migrate-installation-layout)
+
+If you disabled Runtime in Claude, use `rollback --dry-run` to check the target's actual plugin files. A target without [disabled refresh protection](reference/cli.md#protocol-and-schema-versions) can keep an existing disabled registration when its verified cache already matches. If a refresh would require reinstallation or the disabled state cannot be confirmed, the review reports `runtime_disabled_refresh` and stops before package replacement. Keep the current package or choose a compatible build. The same check applies to a different build of the same version.
 
 ### Check shortcuts before rolling back
 
@@ -52,7 +76,7 @@ Choose either `rollback --check --json` for metadata or `rollback --dry-run` for
 
 If you still need the older version, first use [`config shortcuts export`](reference/cli.md#shortcut-commands) to save an independent copy. Preview removal of incompatible overrides or keys with `config shortcuts reset ACTION --scope SCOPE --dry-run`. Remove only the changes you reviewed, then run the package check again. A shortcut change invalidates the earlier review. The package backup and `recover --restore-config` exclude shortcuts. When returning to a compatible editor, preview the import of your separate copy before replacing live keys.
 
-If the editor reports skipped legacy bindings, export and partial reset are unavailable. Keep a separate copy of the original `statusline-shortcuts.json` before reviewing the usable keys in the editor. Choose **Save shortcuts** to keep the reviewed map, then check the package again. The original copy preserves the old entries and may fail strict import checks.
+If the editor reports skipped legacy bindings, export and partial reset are unavailable. Keep a separate copy of the shortcut file from the active layout before reviewing the usable keys in the editor. Choose **Save shortcuts** to keep the reviewed map, then check the package again. The original copy preserves the old entries and may fail strict import checks. [Shortcut file paths](reference/cli.md#configuration-files)
 
 If a replacement was interrupted and the original package is missing or incomplete, or the exact target is already installed, `recover --package` can finish that verified target while preserving the shortcut file. Its review still lists `statusline-shortcuts.json` in `configuration_conflicts` when the target cannot read the file. Expect preset keys until you return to a compatible editor.
 
@@ -79,7 +103,7 @@ claude-statusline update --version 3.8.0 --prefix /chosen/prefix --config-dir /c
 claude-statusline rollback --version 3.7.0 --prefix /chosen/prefix --config-dir /chosen/claude --yes
 ```
 
-Noninteractive package changes require all three: an exact `--version`, an explicit `--prefix`, and `--yes`. `--config-dir` is optional but recommended for isolated installations. Use quoted native paths; Windows supports `claude-statusline.cmd`. Ordinary interactive changes display a review and require `yes`, unless `--yes` was already explicit. Both editors offer the same reviewed execution rules.
+Noninteractive package changes require an exact `--version`, an explicit `--prefix` and `--yes`. Add `--replace-build` when the preview requests explicit approval for a build replacement. A rollback to the previous build at the same version uses the recorded inventory digest. The command stops if it cannot verify that build. Use quoted native paths and specify `--config-dir` for an isolated installation. Windows supports `claude-statusline.cmd`.
 
 Automatic transitions are tested from the actual published v3.7.0 archive. Its compatibility record is bound to SHA-256 `b1afec4a234368ab0ef2e23f728b8204122c86e17213af32738b6f3d84363e95`; registry metadata cannot substitute another legacy archive. New packages carry a versioned `statuslineCompatibility` declaration; current versions and read ranges are in the [CLI reference](reference/cli.md#protocol-and-schema-versions). Missing/unknown declarations, unsupported runtimes/hosts or unreadable configuration stop replacement.
 
@@ -94,7 +118,7 @@ claude-statusline recover --package --prefix /chosen/prefix --config-dir /chosen
 claude-statusline recover --package --version 3.8.0 --prefix /chosen/prefix --config-dir /chosen/claude --yes
 ```
 
-Each operation records its prefix, original/target identities, verified archive, configuration before-images and stages below `<CLAUDE_CONFIG_DIR>/statusline_runtime/package-management/transactions/pkg-ID/`. A prefix lock prevents simultaneous product operations even when they name different configuration directories. A prefix marker points to the unfinished record. These records use an independent format; older configuration recovery never interprets them as file/plugin journals.
+Each operation records its prefix, original and target identities, verified archive, configuration before-images and stages. The current layout writes those records below `<CLAUDE_CONFIG_DIR>/claude-statusline/recovery/packages/transactions/pkg-ID/`. Legacy installations use `<CLAUDE_CONFIG_DIR>/statusline_runtime/package-management/transactions/pkg-ID/`. A prefix lock coordinates operations even when they name different configuration directories. A marker points to the unfinished record, and retained history remains at its original path.
 
 The executor is copied outside the package before npm can replace it. A retained `recovery-runner/bin/claude-statusline.js` is transaction recovery material; it is not another managed installation and Claude is never bound to it. Run it with Node if the installed version lacks recovery commands or its entry is damaged. Keep its parent transaction directory until recovery and any needed configuration restoration are complete.
 
@@ -106,7 +130,7 @@ If a diagnostic names a damaged preference or a permission mismatch, use the sep
 
 When replacing a different version in a connected installation, the review checks the three installation preferences and the effective runtime and cache directories. Replacing a preference file or changing its permissions after review invalidates the approval even when the bytes match. A metadata-only `--check` leaves these files untouched.
 
-Package replacement and integration are separate durable stages. A successful npm exit is not an upgrade-complete result. Failed integration, interruption or a configuration edit during npm leaves an incomplete record; review the actual state before resuming. The flow does not promise atomicity across npm and configuration. Completed transitions preserve schemes, project bindings, execution authorization and independent disabled options. Restart Claude after the verified integration to load matching resources.
+Package replacement and integration are separate durable stages. The result reports what was applied to files and which plugin actions finished. Failed integration, interruption or a configuration edit during npm leaves an incomplete record. Review that state before resuming. Completed transitions preserve schemes, project bindings, execution authorization and saved disablement choices. Restart Claude after the verified integration to load matching resources.
 
 ### Resume a 3.16.4 update on Claude Code 2.1.330
 

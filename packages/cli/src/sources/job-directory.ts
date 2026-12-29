@@ -9,8 +9,9 @@ import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { sourceFileStamp } from '@fbincon/statusline-platform/source-files';
 import { InvalidUtf8Error } from '@fbincon/statusline-platform/utf8';
 import { monotonicMilliseconds } from '@fbincon/statusline-platform/command';
+import { rolePath } from '../config/layout.js';
 import { safeTarget } from '../integration/paths.js';
-import { sourceRoot } from './storage.js';
+import { assertSourceStateWritable, sourceRoot, TERMINAL_JOBS_INDEX } from './storage.js';
 
 const INDEX_LIMIT = 512 * 1024;
 const INDEX_ROWS = 1024;
@@ -57,7 +58,7 @@ export class SourceJobDirectory {
         deadline?: number, publish?: (write: () => void) => void) {
         this.complete = true;
         this.sliced = false;
-        const root = sourceRoot(directory), jobs = join(root, 'jobs'), path = join(root, 'terminal-jobs.json');
+        const jobs = rolePath(directory, 'source-jobs'), path = join(sourceRoot(directory), TERMINAL_JOBS_INDEX);
         this.jobs = jobs;
         let names: string[];
         try {
@@ -127,6 +128,7 @@ export class SourceJobDirectory {
                 const saved = rows.slice(0, INDEX_ROWS);
                 const bytes = Buffer.from(JSON.stringify({ version: 1, rows: saved, digest: checksum(path, saved) }) + '\n');
                 const write = () => {
+                    assertSourceStateWritable(directory, path);
                     safeTarget(directory, path);
                     if (publish && previous(directory, path).size > saved.length) return;
                     if (bytes.length <= INDEX_LIMIT) atomicWrite(path, bytes, undefined, false);

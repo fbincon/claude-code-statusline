@@ -79,7 +79,9 @@ After moving a project, unbind the old path and bind the new root. A bound schem
 
 ## Files, conflicts and recovery
 
-The `claude-statusline-profiles.json` file under the Claude user configuration directory contains the collection and bindings. A save or binding operation creates it. `claude-statusline.json` holds the user default. Each saved target keeps its own label options, global icon style, per-instance styles and fixed glyphs. Label overrides and icon styles determine the display format each Profile needs. Icon styles on disabled instances also count. Collection limits are 128 schemes, 512 bindings and 32 MiB. [Protocol and schema versions](reference/cli.md#protocol-and-schema-versions)
+Saving a named Profile or binding a project creates the Profile collection file when needed. The active layout determines its path and the path of the separate user default. [Configuration files](reference/cli.md#configuration-files)
+
+Each saved target keeps its own label options, global icon style, per-instance styles and fixed glyphs. Label overrides and icon styles determine the display format each Profile needs. Icon styles on disabled instances also count. Collection limits are 128 schemes, 512 bindings and 32 MiB. [Protocol and schema versions](reference/cli.md#protocol-and-schema-versions)
 
 A single exported scheme has format `claude-code-statusline-profile` with the current single-profile version, name and display. It contains no project roots or internal scheme ID, removes local source bindings (`source.binding`) while retaining only hints, and has a 1 MiB transfer limit. This is distinct from the existing `claude-code-statusline` portable envelope, which also carries tool host settings. Use the corresponding import command for each format.
 

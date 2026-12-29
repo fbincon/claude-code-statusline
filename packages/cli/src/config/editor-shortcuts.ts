@@ -3,12 +3,13 @@ import { EDITOR_SHORTCUTS_FILENAME, type EditorShortcutsResult } from '@fbincon/
 import { canonicalShortcutBindings, isBindingMap, isShortcutDocument, readShortcutBindings, sameShortcutBindings, shortcutConflict, shortcutSchema } from '@fbincon/statusline-core/editor/shortcut-map';
 import { ConfigError, fail } from '@fbincon/statusline-core/config/validation';
 import { text, type LocalizedText } from '@fbincon/statusline-core/i18n/messages';
-import { FileLockBusyError, readWithExistingLock } from '@fbincon/statusline-platform/files';
-import { artifact, configurationLockPath, errorDetail, jsonBytes, type Storage } from './storage.js';
+import { FileLockBusyError } from '@fbincon/statusline-platform/files';
+import { artifact, errorDetail, jsonBytes, readWithConfigurationLock, type Storage } from './storage.js';
 import { parseShortcutDocument } from './shortcut-document.js';
 import { safeTarget } from '../integration/paths.js';
 import { commit, recoverFiles } from '../recovery/files.js';
 import { assertClear, hash, pending, readJournal, type FileEntry } from '../recovery/journal.js';
+import { layoutName, rolePath } from './layout.js';
 
 type DecodedShortcuts = Pick<EditorShortcutsResult, 'schema_version' | 'bindings' | 'warning'>;
 
@@ -29,21 +30,19 @@ export function decodeEditorShortcuts(raw: Buffer | null): DecodedShortcuts {
 }
 
 export function readEditorShortcuts(directory: string, io: Storage): EditorShortcutsResult {
-    const path = join(directory, EDITOR_SHORTCUTS_FILENAME);
-    const lock = configurationLockPath(directory);
     const failed = (detail: string | LocalizedText): EditorShortcutsResult => ({
         schema_version: 1, revision: null, bindings: {}, warning: text('shortcuts.read-failed', { detail }),
     });
     try {
-        safeTarget(directory, lock);
-        safeTarget(directory, path);
-        return readWithExistingLock(lock, locked => {
+        return readWithConfigurationLock(directory, locked => {
+            const name = layoutName(directory, EDITOR_SHORTCUTS_FILENAME), path = join(directory, name);
+            safeTarget(directory, path);
             let committed: FileEntry | undefined;
             try {
                 for (const file of pending(directory)) {
                     const journal = readJournal(directory, file);
                     if (journal.kind !== 'files') continue;
-                    const entry = journal.entries.find(item => item.path === EDITOR_SHORTCUTS_FILENAME);
+                    const entry = journal.entries.find(item => item.path === name);
                     if (!entry) continue;
                     if (!locked || committed || journal.phase !== 'committed' || journal.progress !== journal.entries.length)
                         return failed(text('shortcuts.read-recovery'));
@@ -68,10 +67,10 @@ export function setEditorShortcuts(directory: string, bindings: unknown, expecte
     const canonical = canonicalShortcutBindings(bindings);
     const schema_version = shortcutSchema(canonical);
     const result = { schema_version, bindings: canonical, warning: null };
-    const path = join(directory, EDITOR_SHORTCUTS_FILENAME);
     try {
         return io.lock(directory, () => {
             assertClear(directory);
+            const path = rolePath(directory, 'shortcuts');
             safeTarget(directory, path);
             const raw = io.read(path), revision = hash(raw), current = decodeEditorShortcuts(raw);
             if (current.warning?.key === 'shortcuts.future') fail('shortcuts.future');
@@ -80,7 +79,7 @@ export function setEditorShortcuts(directory: string, bindings: unknown, expecte
             if (hasBindings && current.schema_version === schema_version && current.warning === null && sameShortcutBindings(canonical, current.bindings))
                 return { ...result, revision };
             const desired = hasBindings ? jsonBytes({ schema_version, bindings: canonical }) : null;
-            if (desired !== null || raw !== null) commit(directory, 'editor-shortcuts', [{ ...artifact(path, raw), desired }], io, raw !== null);
+            if (desired !== null || raw !== null) commit(directory, 'editor-shortcuts', [{ ...artifact(path, raw, EDITOR_SHORTCUTS_FILENAME), desired }], io, raw !== null);
             return { ...result, revision: hash(desired) };
         });
     } catch (error) {

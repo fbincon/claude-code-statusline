@@ -3,13 +3,19 @@ import { SetupState } from '@fbincon/statusline-core/editor/setup';
 import { differences } from '@fbincon/statusline-core/config/import-review';
 import { formatReviewValue } from '@fbincon/statusline-core/editor/import-review';
 import { applyPreset } from '@fbincon/statusline-core/config/presets';
+import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { randomUUID } from 'node:crypto';
 import { runSetup } from '@fbincon/statusline-tui/setup';
 import { previewAdapter } from '../rendering/preview.js';
 import { setLanguage } from '../config/preferences.js';
-import type { InstallContext } from './model.js';
+import { ensureLayout, layoutOf, withInstallationLayout } from '../config/layout.js';
+import type { ChangeResult, InstallContext } from './model.js';
 import { applySetup, inspectSetup, setupConnection } from './setup-service.js';
 import { cliCommandHint } from './command-hint.js';
+import { reviewSetupIntegration } from './install.js';
+import { installationReviewMessages } from './install-review.js';
+import { localizedError } from '../errors.js';
+import type { Draft } from '@fbincon/statusline-core/contracts/ui';
 
 export async function setup(context: InstallContext, dryRun: boolean, language: Language,
     stdout: (value: string) => void, stderr: (value: string) => void): Promise<number> {
@@ -32,16 +38,37 @@ export async function setup(context: InstallContext, dryRun: boolean, language: 
         for (const check of inspection.checks) stdout('[' + check.level + '] ' + renderMessage(check.message, language) + '\n');
         stdout(t('setup.connection.' + inspection.connection, language) + '\n');
         for (const note of inspection.notes) stdout(renderMessage(note, language) + '\n');
+        if (inspection.preview) for (const note of installationReviewMessages(inspection.preview, context.launch, true))
+            if (note.key !== 'migration.available' && note.key !== 'install.review.revision') stdout(renderMessage(note, language) + '\n');
         stdout(t('setup.steps', language) + '\n' + commands.join('\n') + '\n');
         return inspection.canIntegrate ? 0 : 1;
     }
-    const state = new SetupState(inspection, language), preview = await previewAdapter();
+    // The integration preview below follows the current candidate, including its subagent rows.
+    const state = new SetupState({ ...inspection, resources: [] }, language), preview = await previewAdapter();
+    let reviewed = new WeakMap<Draft, ChangeResult>();
     const action = await runSetup(state, {
         preset: (draft, id) => ({ ...draft, display: applyPreset(draft.display, id, () => randomUUID().replaceAll('-', '')) }),
         preview:(draft,width,scenario)=>preview(draft,width,undefined,scenario),
-        language: next => { setLanguage(context.configDir, next, context.io); },
-        review: (draft, next) => differences(inspection.draft!, draft).map(change => renderMessage(change.label, next) + ' · '
-            + formatReviewValue(change, change.before, next, inspection.draft!) + ' → ' + formatReviewValue(change, change.after, next, draft)),
+        language: next => withInstallationLayout(context.configDir, () => {
+            if (layoutOf(context.configDir) !== inspection.layout) throw new ConfigError('setup.conflict', {}, 'configuration_conflict');
+            ensureLayout(context.configDir);
+            setLanguage(context.configDir, next, context.io);
+            reviewed = new WeakMap();
+        }),
+        review: (draft, next) => {
+            const changes = differences(inspection.draft!, draft).map(change => renderMessage(change.label, next) + ' · '
+                + formatReviewValue(change, change.before, next, inspection.draft!) + ' → ' + formatReviewValue(change, change.after, next, draft));
+            if (state.choices[state.selected] !== 'integrate') return changes;
+            try {
+                const plan = reviewed.get(draft) ?? reviewSetupIntegration(context, draft.display);
+                reviewed.set(draft, plan);
+                return [...changes, ...installationReviewMessages(plan, context.launch, true)
+                    .filter(note => note.key !== 'migration.available' && note.key !== 'install.review.revision')
+                    .map(note => renderMessage(note, next))];
+            } catch (error) {
+                return [...changes, renderMessage(error instanceof ConfigError ? localizedError(error) : String(error), next)];
+            }
+        },
     });
     language = state.language;
     if (action === 'cancel' || action === 'interrupt') { stdout(t('setup.cancelled', language) + '\n'); return action === 'interrupt' ? 130 : 0; }
@@ -54,6 +81,8 @@ export async function setup(context: InstallContext, dryRun: boolean, language: 
     if (applied.installed?.backupDir) stdout(t('cli.backup', language, { path: applied.installed.backupDir }) + '\n');
     for (const row of applied.checks) stdout('[' + row.level + '] ' + renderMessage(row.message, language) + '\n');
     for (const message of applied.installed?.messages ?? []) stdout(renderMessage(message, language) + '\n');
+    if (applied.installed) for (const message of installationReviewMessages(applied.installed, context.launch, false))
+        stdout(renderMessage(message, language) + '\n');
     if (applied.error) {
         stderr(renderMessage(applied.error, language) + '\n' + t('setup.partial', language, { stage: t('setup.stage_' + applied.stage, language) }) + '\n'
             + [commands[2], hint('recover', ...directory, '--dry-run'), hint('recover', ...directory), hint('setup', ...directory)].join('\n') + '\n'); return 2;

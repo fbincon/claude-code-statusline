@@ -1,4 +1,4 @@
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import type { Draft, Scope, DiagnosticEvidence } from '@fbincon/statusline-core/contracts/ui';
 import type { RenderEnvironment, UsageObservation } from '@fbincon/statusline-core/rendering/context';
@@ -22,7 +22,8 @@ import { managesAgentRows } from '../integration/agent-row-session.js';
 import { readDataJson } from '../runtime/json-data.js';
 import { readRuntimeArtifact, runtimeSessionPath } from '../runtime/artifact.js';
 import { GIT_DISPLAY_MAX_AGE_MS, recent } from '@fbincon/statusline-core/runtime/render-refresh';
-import { gitCacheEnvironmentKey, gitCacheRoot, gitDisplayLocation, gitSessionCacheFile, readGitDisplay } from '../runtime/git-display-snapshot.js';
+import { gitCacheEnvironmentKey, gitCacheRoot, gitDisplayLocation, gitSessionCachePath, readGitDisplay } from '../runtime/git-display-snapshot.js';
+import { usageLedgerPath } from '../runtime/usage-display.js';
 import type { ExplanationFacts } from '@fbincon/statusline-core/rendering/explain';
 
 type Status = DiagnosticEvidence['status'];
@@ -60,7 +61,7 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
         } catch { return { value: null, status: 'source_unavailable' }; }
     };
     const readSession = (role: 'turns' | 'live' | 'agent-durations') =>
-        read(context.runtimeRoot, runtimeSessionPath(context.runtimeRoot, role, session ?? ''), FILE_RULES[role].maxBytes);
+        read(context.runtimeRoot, runtimeSessionPath(context, role, session ?? ''), FILE_RULES[role].maxBytes);
     const newer = (stamp: unknown) => inputTime !== null && numeric(stamp) !== null && numeric(stamp)! > inputTime;
     const report = (source: string, measurement: string, status: Status, stamp: unknown = null, current = false): DiagnosticEvidence => {
         const date = iso(stamp);
@@ -172,7 +173,7 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
         }
     }
     if (scope === 'main' && [...USAGE, 'task-timer'].some(id => selected.has(id))) {
-        const loaded = read(context.cacheRoot, join(context.cacheRoot, FILE_RULES.usage.path, 'state.json'), FILE_RULES.usage.maxBytes);
+        const loaded = read(context.cacheRoot, usageLedgerPath(context), FILE_RULES.usage.maxBytes);
         let status = loaded.status, observation: UsageObservation | null = null;
         const entry = object(loaded.value?.sessions) && session ? own(loaded.value.sessions, session) : null;
         if (loaded.value) {
@@ -202,8 +203,9 @@ export function observations(draft: Draft, scope: Scope, input: Data, context: R
     if (scope === 'main' && GIT.some(id => selected.has(id))) {
         const cwd = liveDirectory(input), branchOnly = gitBranchOnly(selected);
         const sessionCache = (branch: boolean) => {
-            const root = includeLocal && session ? gitCacheRoot(context) : context.cacheRoot, rule = FILE_RULES['git-cache'];
-            const loaded = read(root, join(root, rule.path, gitSessionCacheFile(session ?? '', branch)), rule.maxBytes);
+            const loaded = includeLocal && session
+                ? read(gitCacheRoot(context), gitSessionCachePath(context, session, branch), FILE_RULES['git-cache'].maxBytes)
+                : { value: null, status: initial };
             let status = loaded.status, stamp: number | null = null, cached: unknown;
             if (loaded.value) {
                 stamp = nsMs(loaded.value.checked_ns);

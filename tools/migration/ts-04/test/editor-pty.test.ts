@@ -2,6 +2,7 @@ import test from 'node:test';
 import { fixture, assert, fs, join } from './support.js';
 import { openPty } from './pty.js';
 import { t } from '@fbincon/statusline-core/i18n/messages';
+import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
 const posix = { skip: process.platform === 'win32' ? 'POSIX PTY; Windows uses separate console acceptance' : false, timeout: 15000 };
 for (const [width, height] of [[64, 18], [64, 19], [64, 20], [80, 24], [120, 30], [80, 48]])
     test(`real external TS editor save and full terminal restoration at ${width}x${height}`, posix, async (t) => {
@@ -138,15 +139,53 @@ test('pasting key names into the last source field never writes before explicit 
 });
 
 test('setup persists uppercase and lowercase language shortcuts exactly once each', posix, async context => {
-    const f = await fixture(context), before = f.bytes(), pref = join(f.root,'statusline-ui.json');
+    const f = await fixture(context), before = f.bytes(), pref = join(f.root, roleRelative('ui-language', 'current'));
     const p = openPty(f.root, 100, 30, {}, 'en', {executable:f.launch.executable,args:[...f.launch.args,'setup','--config-dir',f.root],cwd:f.root});
     try {
         await p.wait(output => output.includes(t('setup.title','en')));
         for (const [key, language] of [['L','zh-CN'], ['l','zh-TW']] as const) {
             p.send(key); await p.wait(output => output.includes(t('setup.title',language)));
             assert.equal(JSON.parse(fs.readFileSync(pref,'utf8')).ui_language, language);
+            assert.equal(fs.existsSync(join(f.root, roleRelative('ui-language', 'legacy'))), false);
         }
         p.send('\x1b'); await p.exited(); assert.equal(p.child.exitCode,0);
         assert.deepEqual(f.bytes(),before); assert.deepEqual(p.attributes(),p.before);
     } finally { await p.close(); }
+});
+
+test('a terminal migration defaults to cancel and confirms only the displayed revision', posix, async context => {
+    const f = await fixture(context), before = f.bytes();
+    const legacy = join(f.root, roleRelative('ui-language', 'legacy'));
+    const current = join(f.root, roleRelative('ui-language', 'current'));
+    const preference = (language: string) => Buffer.from(JSON.stringify({ schema_version: 1, ui_language: language }) + '\r\n');
+    let expected = preference('ja');
+    fs.writeFileSync(legacy, expected, { mode: 0o600 });
+    const entries = fs.readdirSync(f.root).sort();
+    for (const action of ['cancel', 'concurrent edit', 'confirm']) {
+        const terminal = openPty(f.root, 120, 36, {}, 'en', {
+            executable: f.launch.executable, cwd: f.root,
+            args: [...f.launch.args, '--language', 'en', 'migrate', '--config-dir', f.root, '--apply'],
+        });
+        try {
+            await terminal.wait(output => output.includes(t('migration.confirm', 'en')));
+            assert.deepEqual(fs.readdirSync(f.root).sort(), entries);
+            assert.deepEqual(fs.readFileSync(legacy), expected);
+            if (action === 'concurrent edit') {
+                expected = preference('zh-CN');
+                fs.writeFileSync(legacy, expected);
+            }
+            terminal.send(action === 'cancel' ? '\r' : 'yes\r');
+            await terminal.exited();
+            const output = terminal.captured().toString('utf8');
+            assert.equal(terminal.child.exitCode, action === 'concurrent edit' ? 2 : 0, output);
+            assert.deepEqual(terminal.attributes(), terminal.before);
+            assert.deepEqual(f.bytes(), before);
+            assert.deepEqual(fs.readFileSync(legacy), expected);
+            if (action === 'confirm') assert.deepEqual(fs.readFileSync(current), expected);
+            else {
+                assert(output.includes(t(action === 'cancel' ? 'migration.cancelled' : 'migration.changed', 'en')), output);
+                assert.deepEqual(fs.readdirSync(f.root).sort(), entries);
+            }
+        } finally { await terminal.close(); }
+    }
 });

@@ -26,6 +26,12 @@
       "description": "Version bound by the installer",
       "default": ""
     },
+    "installationEvidenceId": {
+      "type": "string",
+      "title": "Installation evidence identity",
+      "description": "Installer-bound identity for reporting accepted Runtime observations.",
+      "default": ""
+    },
     "nativeTiming": {
       "type": "boolean",
       "title": "Native task timing",

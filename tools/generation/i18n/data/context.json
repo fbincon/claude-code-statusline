@@ -368,6 +368,651 @@
       "version": 1,
       "description": "Public command help for doctor. Diagnostics read the existing configuration. Directory access probes may create and remove temporary files.",
       "terms": []
+    },
+    "package.ui.identity": {
+      "version": 1,
+      "description": "Installation details in both editors. The value is the localized state of the installed package identity.",
+      "terms": []
+    },
+    "package.ui.identity_verified": {
+      "version": 1,
+      "description": "The package inventory and entry match the recorded installation identity.",
+      "terms": []
+    },
+    "package.ui.identity_unverified": {
+      "version": 1,
+      "description": "The installed package could not be fully matched to a recorded identity. The UI should not imply a conflict without evidence.",
+      "terms": []
+    },
+    "package.ui.identity_conflict": {
+      "version": 1,
+      "description": "Observed installation identity disagrees with recorded identity or other trusted installation evidence.",
+      "terms": []
+    },
+    "package.ui.bound_node": {
+      "version": 1,
+      "description": "The value is the path of the Node executable in the verified Claude integration binding, distinct from the Node executable already running.",
+      "terms": []
+    },
+    "package.ui.installed_inventory": {
+      "version": 1,
+      "description": "The value is a digest of the installed package file inventory, not a file count.",
+      "terms": []
+    },
+    "package.ui.installed_origin": {
+      "version": 1,
+      "description": "The value is the npm registry URL recorded for this persistent installation.",
+      "terms": []
+    },
+    "package.ui.installed_integrity": {
+      "version": 1,
+      "description": "The value is the recorded package archive integrity string, distinct from the installed file inventory digest.",
+      "terms": []
+    },
+    "package.ui.location": {
+      "version": 1,
+      "description": "Compact installation review row. Source and state are localized labels; path is the literal path associated with that source.",
+      "terms": []
+    },
+    "package.ui.location_ignored": {
+      "version": 1,
+      "description": "This candidate did not identify the selected persistent installation, for example a temporary npx entry or an unrelated running entry. It remains visible for context.",
+      "terms": []
+    },
+    "package.ui.shared_binding": {
+      "version": 1,
+      "description": "Another known Claude configuration directory shares the package prefix. Its integration is not changed by a package operation against the selected directory. The directory placeholder is a literal path.",
+      "terms": []
+    },
+    "package.ui.migration_hint": {
+      "version": 1,
+      "description": "Help displayed for a legacy layout. Replace the literal command's PATH argument with the selected Claude directory shown on the installation page. Starting a package operation does not start directory migration.",
+      "terms": []
+    },
+    "package.ui.target_build": {
+      "version": 1,
+      "description": "The value of state is a localized verification outcome for the proposed replacement build.",
+      "terms": []
+    },
+    "package.ui.target_inventory": {
+      "version": 1,
+      "description": "The value is a digest of the verified target package file inventory, not a file count.",
+      "terms": []
+    },
+    "package.ui.replace_build": {
+      "version": 1,
+      "description": "Confirmation for a package at the same version number with a distinct verified file inventory.",
+      "terms": []
+    },
+    "package.ui.check_build_unverified": {
+      "version": 1,
+      "description": "The version matches, but the build is unverified. Opening the upgrade review can stage and verify the exact target build.",
+      "terms": []
+    },
+    "package.ui.location_empty": {
+      "version": 1,
+      "description": "The product package is missing from this candidate installation directory. The directory itself may be missing or contain other packages.",
+      "terms": []
+    },
+    "package.ui.review_files": {
+      "version": 1,
+      "description": "Number of specific paths the reviewed package integration expects to change.",
+      "terms": []
+    },
+    "package.ui.review_settings": {
+      "version": 1,
+      "description": "Number of affected fields in the selected Claude settings file.",
+      "terms": []
+    },
+    "package.ui.review_backups": {
+      "version": 1,
+      "description": "Number of paths in the planned backup scope for the selected configuration directory.",
+      "terms": []
+    },
+    "package.ui.review_host_unverified": {
+      "version": 1,
+      "description": "This read-only preview checks local records, but does not run the host plugin operations. Keep this distinct from success or failure of those operations.",
+      "terms": []
+    },
+    "package.ui.plugin_preference": {
+      "version": 1,
+      "description": "The plugin placeholder is its stable ID or product name. The value is the localized on/off preference saved by this product, separate from a manual disablement in Claude.",
+      "terms": []
+    },
+    "package.ui.plugin_host_disabled": {
+      "version": 1,
+      "description": "The user independently disabled this plugin in Claude. This choice is distinct from the product preference and a compatibility suspension.",
+      "terms": []
+    },
+    "package.ui.plugin_registration": {
+      "version": 1,
+      "description": "The two placeholders are localized host compatibility and registration states. An installed registration is not evidence of session loading.",
+      "terms": []
+    },
+    "package.ui.plugin_resources": {
+      "version": 1,
+      "description": "The two localized values report whether source and cache match the package bundle, are absent, or are unverified.",
+      "terms": []
+    },
+    "package.ui.plugin_activity": {
+      "version": 1,
+      "description": "The placeholders are the last observed session loading and real use. They may carry a localized Unobserved label, which does not mean inactive.",
+      "terms": []
+    },
+    "package.ui.plugin_not_observed": {
+      "version": 1,
+      "description": "No evidence of plugin loading or use in a session. Do not imply absence or that the plugin was disabled.",
+      "terms": []
+    },
+    "package.ui.plugin_suspended": {
+      "version": 1,
+      "description": "Product temporarily suspends integration, for example when the current host cannot load it. The saved preference can remain enabled.",
+      "terms": []
+    },
+    "package.ui.plugin_current": {
+      "version": 1,
+      "description": "The files match the resources shipped in the package chosen for this inspection or review.",
+      "terms": []
+    },
+    "package.ui.plugin_different": {
+      "version": 1,
+      "description": "The files differ from the resources shipped in the package chosen for this inspection or review.",
+      "terms": []
+    },
+    "package.ui.plugin_actions": {
+      "version": 1,
+      "description": "The value lists localized planned host actions. These actions have not executed during preview.",
+      "terms": []
+    },
+    "package.reason_installation_layout": {
+      "version": 1,
+      "description": "Package replacement is blocked because the target package can read only the legacy directory layout. Run the reviewed migration back to legacy separately for each affected Claude configuration directory. Keep the command literal and use PATH for the selected directory argument.",
+      "terms": []
+    },
+    "cli.help.migrate_layout": {
+      "version": 1,
+      "description": "Main CLI command description. Migration moves installed configuration and local plugin source directories after a separate explicit review.",
+      "terms": []
+    },
+    "migration.help": {
+      "version": 1,
+      "description": "Help for the independent migrate command. Preserve the literal option names. A revision ties confirmation to the read-only preview.",
+      "terms": []
+    },
+    "migration.preview": {
+      "version": 1,
+      "description": "Read-only migration header. From and to are stable layout IDs such as legacy and current. Directory is the literal Claude configuration path.",
+      "terms": []
+    },
+    "migration.revision": {
+      "version": 1,
+      "description": "Opaque preview revision tied to the reviewed files, selected installation and options. Keep the revision unchanged.",
+      "terms": []
+    },
+    "migration.next": {
+      "version": 1,
+      "description": "The command is a full copyable invocation containing the reviewed revision and explicit confirmation. It applies the reviewed changes.",
+      "terms": []
+    },
+    "migration.confirm": {
+      "version": 1,
+      "description": "Interactive approval. The prompt accepts the literal key y and defaults to no. Keep [y/N] unchanged.",
+      "terms": []
+    },
+    "migration.complete": {
+      "version": 1,
+      "description": "The named layout has been verified after applying or recovering the migration. The layout placeholder is a stable ID.",
+      "terms": []
+    },
+    "migration.restart": {
+      "version": 1,
+      "description": "After an official plugin source rebind, restart the Claude Code host so ongoing sessions can load the updated sources.",
+      "terms": []
+    },
+    "migration.blocked": {
+      "version": 1,
+      "description": "The detail is a nested diagnostic or raw error text describing the specific blocker.",
+      "terms": []
+    },
+    "migration.conflict": {
+      "version": 1,
+      "description": "Two known copies of a product installation file disagree. The path is literal and helps the user inspect the conflict.",
+      "terms": []
+    },
+    "migration.pending": {
+      "version": 1,
+      "description": "A migration journal still needs recovery. The command opens a read-only preview for the selected root.",
+      "terms": []
+    },
+    "migration.changed": {
+      "version": 1,
+      "description": "A target or precondition changed after review. Rerun the preview before applying the migration again.",
+      "terms": []
+    },
+    "migration.ownership": {
+      "version": 1,
+      "description": "The installation directory cannot be confirmed as a product-owned directory. Path is literal.",
+      "terms": []
+    },
+    "migration.runtime": {
+      "version": 1,
+      "description": "Shown only when an external runtime directory will move to a separately selected target. The paths and the environment variable name are literal.",
+      "terms": []
+    },
+    "migration.backup": {
+      "version": 1,
+      "description": "The path identifies where migration recovery data is stored.",
+      "terms": []
+    },
+    "migration.unchanged": {
+      "version": 1,
+      "description": "The installation has already selected the requested layout.",
+      "terms": []
+    },
+    "migration.plugins": {
+      "version": 1,
+      "description": "Preview of the plugin actions planned for the selected Claude configuration directory. The actions placeholder can include stable plugin IDs.",
+      "terms": []
+    },
+    "migration.item": {
+      "version": 1,
+      "description": "One file in the inventory. Role and action are stable identifiers; source and target are literal paths.",
+      "terms": []
+    },
+    "migration.available": {
+      "version": 1,
+      "description": "Shown by ordinary installation or upgrade when an existing installation still uses legacy paths. The copyable command starts a separate read-only migration preview.",
+      "terms": []
+    },
+    "package.reason_replace_build": {
+      "version": 1,
+      "description": "The proposed target build differs from the installed build at the same version. The literal CLI option supplies a distinct build replacement confirmation.",
+      "terms": []
+    },
+    "package.same_version_replace": {
+      "version": 1,
+      "description": "Confirmation warning for a different set of package files or a conflict with the recorded source. Explicitly approving can install a replacement or record a takeover of the reviewed build.",
+      "terms": []
+    },
+    "package.shared_refresh": {
+      "version": 1,
+      "description": "The path identifies another known Claude configuration directory sharing this package. It keeps its own settings and may need a separate refresh after the package changes.",
+      "terms": []
+    },
+    "package.identity_review": {
+      "version": 1,
+      "description": "CLI summary of the verified persistent installation. State is a localized identity outcome. Node and entry are literal paths, inventory is a file list digest, registry is a recorded URL.",
+      "terms": []
+    },
+    "install.review.invalid_plugin_preferences": {
+      "version": 1,
+      "description": "Host opt-out preferences could not be read or verified. The path is the literal private preferences file.",
+      "terms": []
+    },
+    "install.review.revision_argument": {
+      "version": 1,
+      "description": "CLI usage error. The user should copy the 64-character revision displayed by the indicated read-only command.",
+      "terms": []
+    },
+    "install.review.enable_plugin_argument": {
+      "version": 1,
+      "description": "CLI usage error. The plugin names and command option are literal. The option clears the prior manual host opt-out for that named plugin.",
+      "terms": []
+    },
+    "install.review.conflict": {
+      "version": 1,
+      "description": "A reviewed installation input changed before commit. Preview against the new inputs before attempting another write.",
+      "terms": []
+    },
+    "install.review.index_unverified": {
+      "version": 1,
+      "description": "Installation to the selected Claude directory succeeded. The product could not record that directory in the list of known bindings for this npm prefix.",
+      "terms": []
+    },
+    "install.review.revision": {
+      "version": 1,
+      "description": "Opaque installation preview revision. It can be passed literally to --expected-revision.",
+      "terms": []
+    },
+    "install.review.settings": {
+      "version": 1,
+      "description": "Review of specific settings.json fields that would change. Preserve the field names listed in fields.",
+      "terms": []
+    },
+    "install.review.file": {
+      "version": 1,
+      "description": "One path in the proposed installation changes. The action is a localized create, replace, or remove label; path is literal.",
+      "terms": []
+    },
+    "install.review.file_create": {
+      "version": 1,
+      "description": "The previewed path is absent and will be created.",
+      "terms": []
+    },
+    "install.review.file_replace": {
+      "version": 1,
+      "description": "The previewed path is an existing owned file whose contents will change.",
+      "terms": []
+    },
+    "install.review.file_remove": {
+      "version": 1,
+      "description": "The previewed owned file will be removed.",
+      "terms": []
+    },
+    "install.review.backup": {
+      "version": 1,
+      "description": "The count is how many files are covered by the planned backup. The path is the backup location.",
+      "terms": []
+    },
+    "install.review.preferences": {
+      "version": 1,
+      "description": "Values are localized states for the reviewed preferences. The two editor preferences, timing, live metrics, and automatic source refresh remain distinct fields.",
+      "terms": []
+    },
+    "install.review.linked_switch": {
+      "version": 1,
+      "description": "A compatibility rule for the older live-metrics CLI option. Without an explicit timing option, the old switch sets both timing and live metrics. State both effects in review.",
+      "terms": []
+    },
+    "install.review.plugin": {
+      "version": 1,
+      "description": "One plugin inspection summary. The plugin placeholder is its display name or stable ID. Other placeholders contain localized outcomes or observed times. Host opt-out is a user's choice independent of product preference and host compatibility.",
+      "terms": []
+    },
+    "install.review.plugin_action": {
+      "version": 1,
+      "description": "A planned official host or local resource action. The plugin placeholder is a plugin name or ID; action is localized.",
+      "terms": []
+    },
+    "install.review.host_unverified": {
+      "version": 1,
+      "description": "Preview skips invocation of Claude plugin actions. Local evidence cannot establish completion of host steps.",
+      "terms": []
+    },
+    "install.review.file_phase": {
+      "version": 1,
+      "description": "Successful file publication step. The count is the configuration files whose changes were completed, even if a later plugin stage did not complete.",
+      "terms": []
+    },
+    "install.review.plugin_phase": {
+      "version": 1,
+      "description": "Reported result for one plugin. State is a localized completed, blocked, suspended, disabled or skipped outcome, distinct from the specific actions performed.",
+      "terms": []
+    },
+    "install.review.plugin_completed": {
+      "version": 1,
+      "description": "This specific per-plugin action has already completed, even if a later action failed or is uncertain.",
+      "terms": []
+    },
+    "install.review.restart": {
+      "version": 1,
+      "description": "After verified integration changes, restart Claude Code to load them in new sessions.",
+      "terms": []
+    },
+    "install.review.enable_plugin_pending": {
+      "version": 1,
+      "description": "An interrupted plugin refresh needs recovery before an explicit change to this plugin's host opt-out can proceed.",
+      "terms": []
+    },
+    "install.review.action.stage-resources": {
+      "version": 1,
+      "description": "Publish the package's bundled source files to its local plugin marketplace. This is a file stage before official registration.",
+      "terms": []
+    },
+    "install.review.action.remove-resources": {
+      "version": 1,
+      "description": "Remove the product-managed local marketplace source files.",
+      "terms": []
+    },
+    "install.review.action.validate": {
+      "version": 1,
+      "description": "Ask the host to validate the plugin marketplace or its resources before registration.",
+      "terms": []
+    },
+    "install.review.action.register-marketplace": {
+      "version": 1,
+      "description": "Register the local marketplace with the Claude host. This is distinct from installing a plugin from it.",
+      "terms": []
+    },
+    "install.review.action.refresh-marketplace": {
+      "version": 1,
+      "description": "Reload the registered local marketplace so the Claude host sees the updated plugin resources.",
+      "terms": []
+    },
+    "install.review.action.remove-marketplace": {
+      "version": 1,
+      "description": "Remove the product-managed marketplace from the Claude host registry.",
+      "terms": []
+    },
+    "install.review.action.install": {
+      "version": 1,
+      "description": "Install the plugin from its registered local marketplace with an official Claude operation.",
+      "terms": []
+    },
+    "install.review.action.uninstall": {
+      "version": 1,
+      "description": "Uninstall the plugin from Claude; distinct from removing its marketplace or source files.",
+      "terms": []
+    },
+    "install.review.action.update": {
+      "version": 1,
+      "description": "Refresh the installed plugin's version or cached files through the Claude host.",
+      "terms": []
+    },
+    "install.review.action.configure": {
+      "version": 1,
+      "description": "Apply this product's backend binding and runtime configuration using Claude's plugin command.",
+      "terms": []
+    },
+    "install.review.action.enable": {
+      "version": 1,
+      "description": "Enable the plugin in Claude; distinct from the product's persisted preference.",
+      "terms": []
+    },
+    "install.review.action.disable": {
+      "version": 1,
+      "description": "Disable the plugin in Claude; this action may preserve a user's opt-out.",
+      "terms": []
+    },
+    "install.review.action.verify": {
+      "version": 1,
+      "description": "Verify the installed registration, cache and expected settings. This check does not imply the plugin loaded or ran in a session.",
+      "terms": []
+    },
+    "install.review.state.installed": {
+      "version": 1,
+      "description": "The plugin is installed on disk. The status does not establish a session load or use.",
+      "terms": []
+    },
+    "install.review.state.disabled": {
+      "version": 1,
+      "description": "The product preference is disabled. This is distinct from a user's opt-out in Claude.",
+      "terms": []
+    },
+    "install.review.state.plugin-disabled": {
+      "version": 1,
+      "description": "The plugin is present in Claude but disabled according to the user's choice.",
+      "terms": []
+    },
+    "install.review.state.suspended": {
+      "version": 1,
+      "description": "Integration was suspended temporarily by the product, for example on an incompatible host. A saved enabled preference can be retained.",
+      "terms": []
+    },
+    "install.review.state.blocked": {
+      "version": 1,
+      "description": "The plugin operation stopped at a blocker, potentially after earlier actions completed. This status does not describe a user preference.",
+      "terms": []
+    },
+    "install.review.state.skipped": {
+      "version": 1,
+      "description": "This plugin stage did not run, for example because an earlier stage blocked the operation.",
+      "terms": []
+    },
+    "package.ui.completed_files": {
+      "version": 1,
+      "description": "Count of file changes completed by package integration. A subsequent plugin action can still fail.",
+      "terms": []
+    },
+    "package.ui.completed_backups": {
+      "version": 1,
+      "description": "Count of backups already saved by package integration, distinct from the planned backup scope.",
+      "terms": []
+    },
+    "package.ui.completed_plugins": {
+      "version": 1,
+      "description": "Heading for the per-plugin installation outcomes. Some plugin stages can be skipped or blocked.",
+      "terms": []
+    },
+    "package.ui.plugin_completed": {
+      "version": 1,
+      "description": "The value is a list of plugin actions already completed in this integration attempt.",
+      "terms": []
+    },
+    "package.first_entry_build": {
+      "version": 1,
+      "description": "A temporary npx entry or an installed first entry found an existing persistent package at the same version. Installed and running are file inventory digests. The review asks the user to explicitly select the persistent prefix before reusing it.",
+      "terms": []
+    },
+    "package.ui.collection_native_timing": {
+      "version": 1,
+      "description": "Package integration review. Value is the localized on/off state of native task timing.",
+      "terms": []
+    },
+    "package.ui.collection_live_metrics": {
+      "version": 1,
+      "description": "Package integration review. Value is the localized on/off state of live metrics, distinct from timing.",
+      "terms": []
+    },
+    "package.ui.collection_automatic_refresh": {
+      "version": 1,
+      "description": "Package integration review. Value is the localized on/off state for authorized automatic source refresh.",
+      "terms": []
+    },
+    "migration.binding_mismatch": {
+      "version": 1,
+      "description": "The selected installation is bound to a different CLI. The literal install command must be reviewed separately for the same configuration root.",
+      "terms": []
+    },
+    "migration.binding_incompatible": {
+      "version": 1,
+      "description": "The bound installed package does not register support for the proposed directory layout.",
+      "terms": []
+    },
+    "migration.configuration_unsupported": {
+      "version": 1,
+      "description": "A configured file cannot be migrated safely with the current compatibility rules. Files is a list of file names. The message does not authorize a write.",
+      "terms": []
+    },
+    "migration.runtime_select": {
+      "version": 1,
+      "description": "A prior migration recorded an active external runtime directory. Path is the literal currently active directory. Keep the environment variable name literal.",
+      "terms": []
+    },
+    "migration.sessions": {
+      "version": 1,
+      "description": "A Claude Code process is still using the selected configuration directory. Pid is its process ID. The migration requires the affected session to close.",
+      "terms": []
+    },
+    "migration.runtime_target": {
+      "version": 1,
+      "description": "The proposed external runtime destination cannot be used because it is not a separate empty target. Path is the rejected destination.",
+      "terms": []
+    },
+    "migration.runtime_source": {
+      "version": 1,
+      "description": "A requested external runtime move has no existing external directory selected. Keep the variable name literal.",
+      "terms": []
+    },
+    "migration.review_required": {
+      "version": 1,
+      "description": "No appropriate migration confirmation was supplied. The option names are literal. The interactive --apply path asks for confirmation. Scripts explicitly confirm the revision from preview.",
+      "terms": []
+    },
+    "migration.failed": {
+      "version": 1,
+      "description": "An attempted migration stopped after beginning. Phase is the recorded checkpoint identifier. Command is the full copyable read-only recovery review invocation.",
+      "terms": []
+    },
+    "package.ui.replace_recorded_build": {
+      "version": 1,
+      "description": "Warning for a disagreement between the observed installed build and its installation record. It can accompany a same-version repair or replacement by a different version.",
+      "terms": []
+    },
+    "package.ui.target_build_verified": {
+      "version": 1,
+      "description": "The target artifact passed verification. The target may be a newer version; this label does not imply a match with the installed build.",
+      "terms": []
+    },
+    "install.review.bundle_differs": {
+      "version": 1,
+      "description": "Doctor diagnostic. The product owns these marketplace source files, but they do not match the source bundled with the running package. The plugin placeholder is a literal plugin identifier.",
+      "terms": []
+    },
+    "migration.keep_source": {
+      "version": 1,
+      "description": "Cross-volume runtime relocation preview and result. The original volume remains the shared lock location and must stay mounted, readable and writable during the transition. The original data is retained. A failed check blocks further writes.",
+      "terms": []
+    },
+    "migration.runtime_overlap": {
+      "version": 1,
+      "description": "The selected runtime override overlaps a path managed by the default layout. Path is the literal overlapping runtime override directory. Select a separate directory before proceeding.",
+      "terms": []
+    },
+    "migration.conflicts": {
+      "version": 1,
+      "description": "Summary of more than one conflict in a single migration preview. Count is how many conflicts were detected. Users need to inspect the files on both sides before repeating.",
+      "terms": []
+    },
+    "migration.incomplete": {
+      "version": 1,
+      "description": "The directory lacks sufficient evidence of an existing product installation. Migration does not claim a layout. Path is the literal selected Claude configuration directory.",
+      "terms": []
+    },
+    "package.reason_install_build_review": {
+      "version": 2,
+      "description": "Direct install must review package identity before connecting it. The trigger can be a same-version build disagreement, an unreadable installation record, or an unverified launcher. Keep install --dry-run and --expected-revision literal. The expected revision comes from that preview.",
+      "terms": []
+    },
+    "package.install_identity": {
+      "version": 1,
+      "description": "Direct install review of the currently running persistent product. State is localized, version is a stable version string, node and entry are paths, inventory is a file list digest, and registry is the recorded URL.",
+      "terms": []
+    },
+    "package.bound_identity": {
+      "version": 1,
+      "description": "The selected Claude configuration directory is already bound to a different same-version build. Show the actual Node path, CLI entry path and package inventory digest from this binding.",
+      "terms": []
+    },
+    "package.reason_npx_cache": {
+      "version": 1,
+      "description": "A temporary npm exec entry does not belong to the cache selected by the active npm environment. Keep npm exec literal. Offer either the verified persistent entry or a new first-entry installation in the selected environment.",
+      "terms": []
+    },
+    "package.reason_first_entry_registry_build": {
+      "version": 1,
+      "description": "The selected registry returned a different package archive for the same version during first-entry review. The user can start from that registry's verified first-entry package or run the intended persistent installation directly.",
+      "terms": []
+    },
+    "package.first_entry_archive": {
+      "version": 1,
+      "description": "First-entry artifact verification result. Inventory is the digest of the installed file list. Integrity is the literal archive integrity value. The two values identify different inputs.",
+      "terms": []
+    },
+    "package.ui.shared_binding_unavailable": {
+      "version": 1,
+      "description": "An indexed Claude configuration directory could not be checked. There is insufficient evidence to identify its effective integration, and this status does not imply that its binding was removed. Directory is the literal configuration path.",
+      "terms": []
+    },
+    "package.ui.shared_binding_detached": {
+      "version": 1,
+      "description": "This directory is recorded in the persistent package binding index, but its observed Claude integration is now detached or points to a different package. The selected package cannot claim or refresh that directory. Directory is the literal configuration path.",
+      "terms": []
+    },
+    "package.reason_runtime_disabled_refresh": {
+      "version": 1,
+      "description": "Package replacement is blocked when the selected target cannot verify that refreshing an installed Runtime plugin preserves the user’s disablement in Claude. Keep the current package or choose a build with this compatibility capability. Runtime names the product’s plugin.",
+      "terms": []
     }
   }
 }

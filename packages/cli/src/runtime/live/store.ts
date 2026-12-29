@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { basename } from 'node:path';
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { lock, withLock } from '@fbincon/statusline-platform/files';
 import { readPrivateState } from '@fbincon/statusline-platform/private-state';
@@ -15,14 +15,14 @@ import { storeFromState, type TaskStore as History } from '@fbincon/statusline-c
 import { observeNative } from '@fbincon/statusline-core/runtime/tasks/native';
 import type { RuntimeContext } from '../context.js';
 import { runtimeIO, type RuntimeIO } from '../io.js';
-import { guardRuntimeArtifact, readRuntimeArtifact, runtimeSessionPath } from '../artifact.js';
+import { assertRuntimeWritable, guardRuntimeArtifact, guardRuntimeLock, readRuntimeArtifact, runtimePath, runtimeSessionLock, runtimeSessionPath } from '../artifact.js';
 import { TaskStore } from '../tasks/store.js';
 
 export class LiveStore {
     readonly tasks: TaskStore;
     constructor(public readonly context: RuntimeContext, public readonly io: RuntimeIO = runtimeIO()) { this.tasks = new TaskStore(context, io); }
-    directory(): string { return join(this.context.runtimeRoot, FILE_RULES.live.path); }
-    path(session: string): string { return runtimeSessionPath(this.context.runtimeRoot, 'live', session); }
+    directory(): string { return runtimePath(this.context, 'live'); }
+    path(session: string): string { return runtimeSessionPath(this.context, 'live', session); }
     private publish(target: string, state: LiveState, previous?: Buffer): boolean {
         const bytes = Buffer.from(pythonJson(state, { ensureAscii: false, compact: true }));
         if (previous?.equals(bytes)) return false;
@@ -64,12 +64,13 @@ export class LiveStore {
         text(mode, 'mode', false, 64);
         number(observedAt, 'permission observation time');
         const target = this.path(session);
-        const lockPath = target.slice(0, -5) + '.lock';
+        const name = basename(target), lockPath = runtimeSessionLock(this.context, 'live', name);
         guardRuntimeArtifact(this.context.runtimeRoot, target, { sharedRoot: this.context.configDir });
-        guardRuntimeArtifact(this.context.runtimeRoot, lockPath, { sharedRoot: this.context.configDir });
+        guardRuntimeLock(this.context, 'live', lockPath);
         this.io.stat(target, false);
         const release = lock(lockPath, true);
         try {
+            assertRuntimeWritable(this.context, 'live', name);
             const size = Number(this.io.stat(target, false).size);
             if (size < 1 || size > FILE_RULES.live.maxBytes) return;
             const state = validateState(readJson(decodeJsonBytes(readPrivateState(target, size))), session);
@@ -81,7 +82,8 @@ export class LiveStore {
                 this.publish(target, state);
         } finally { release(); }
     }
-    observe(observations: readonly Observation[], { timing = false, completeTiming = true, advanced = true } = {}): {
+    observe(observations: readonly Observation[], { timing = false, completeTiming = true, advanced = true } = {},
+        onAccepted?: (observation: Observation) => void): {
         accepted: number;
         ignored: number;
     } {
@@ -94,14 +96,21 @@ export class LiveStore {
         }
         for (const [session, rows] of grouped) {
             const target = this.path(session);
-            const lockPath = target.slice(0, -5) + '.lock';
+            const name = basename(target), lockPath = runtimeSessionLock(this.context, 'live', name);
             guardRuntimeArtifact(this.context.runtimeRoot, target, { sharedRoot: this.context.configDir });
-            guardRuntimeArtifact(this.context.runtimeRoot, lockPath, { sharedRoot: this.context.configDir });
+            guardRuntimeLock(this.context, 'live', lockPath);
             this.io.lock(lockPath, () => {
+                assertRuntimeWritable(this.context, 'live', name);
                 const previous = this.evidence(session), state = previous?.state ?? empty(session);
                 for (const item of rows) {
-                    if (applyObservation(state, item, !advanced && !TIMING_KINDS.has(item.kind)))
+                    const metadataOnly = !advanced && !TIMING_KINDS.has(item.kind);
+                    if (applyObservation(state, item, metadataOnly)) {
                         accepted++;
+                        // Sequence bookkeeping is not evidence that the
+                        // observation contributed to the selected session.
+                        if (!metadataOnly && state.epoch === item.epoch && (!state.invalidated || item.kind === 'heartbeat'))
+                            onAccepted?.(item);
+                    }
                     else
                         ignored++;
                 }
@@ -129,10 +138,11 @@ export class LiveStore {
                 a.stat.mtimeNs > b.stat.mtimeNs ? -1 : a.stat.mtimeNs < b.stat.mtimeNs ? 1 : scalarCompare(a.name, b.name));
             for (const entry of ranked.slice(MAX_SESSIONS)) {
                 try {
-                    const lockPath = entry.path.slice(0, -5) + '.lock';
+                    const lockPath = runtimeSessionLock(this.context, 'live', entry.name);
                     guardRuntimeArtifact(root, entry.path, { sharedRoot });
-                    guardRuntimeArtifact(root, lockPath, { sharedRoot });
+                    guardRuntimeLock(this.context, 'live', lockPath);
                     withLock(lockPath, () => {
+                        assertRuntimeWritable(this.context, 'live', entry.name);
                         // A writer can publish between the scan and lock acquisition.
                         const current = this.io.stat(entry.path, false), previous = entry.stat;
                         if (current.dev === previous.dev && current.ino === previous.ino &&

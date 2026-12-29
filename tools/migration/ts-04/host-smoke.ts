@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { LEGACY_DISPLAY_SCHEMA } from '@fbincon/statusline-core/config/display';
 import { PRIVATE_FILE_MODE } from '@fbincon/statusline-core/config/file-rules';
 import { SOURCE_FILENAME } from '@fbincon/statusline-core/extensions/model';
+import { layoutPath } from '@fbincon/statusline-cli/config/layout';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { claudeLaunch } from '@fbincon/statusline-platform/commands';
 import { installCandidate, officialEnvironment } from './package.js';
@@ -57,7 +58,7 @@ record({phase: 'complete', status: process.exitCode});
     fs.writeFileSync(sourceSpec, JSON.stringify({name:'Sample local source',kind:'json',settings:{path:join(project,'explicit.json')}}));
     const added = spawnSync(f.node,[shim,'source','add','sample','--file',sourceSpec],{cwd:project,env,encoding:'utf8',timeout:30000});
     if (added.status !== 0) throw new Error('Source fixture creation failed: '+added.stderr);
-    const sources = join(config, SOURCE_FILENAME), originalSources = fs.readFileSync(sources), sourceMode = fs.statSync(sources).mode;
+    const sources = layoutPath(config, SOURCE_FILENAME), originalSources = fs.readFileSync(sources), sourceMode = fs.statSync(sources).mode;
     p = openPty(config, 120, 36, env, 'en', { executable: host.executable, args: [...host.args, '--session-id', session, '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}'], cwd: project });
     let offset = 0, confirmed = false, sent = false;
     let sourceStep: 'focus' | 'list' | 'actions' | 'review' | 'return-actions' | 'return-list' | 'editor' | 'done' = 'focus';
@@ -163,7 +164,7 @@ record({phase: 'complete', status: process.exitCode});
         await new Promise(resolve => setTimeout(resolve, 50));
     }
     const commands = [...new Set(records.map(row => row.argv[0]))], operations = [...new Set(records.filter(row => row.argv[0] === 'ui').map(row => row.operation))];
-    const display = join(config, 'claude-statusline.json');
+    const display = layoutPath(config, 'claude-statusline.json');
     const savedDisplay = fs.existsSync(display) ? JSON.parse(fs.readFileSync(display, 'utf8')) : null;
     const completeSchemeSaved = savedDisplay?.schema_version === LEGACY_DISPLAY_SCHEMA && savedDisplay.theme === 'terminal'
         && JSON.stringify(savedDisplay.layout.rows[0]) === JSON.stringify(['context-used', 'five-hour-limit', 'weekly-limit']);

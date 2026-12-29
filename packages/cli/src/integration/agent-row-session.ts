@@ -9,13 +9,15 @@ import { revision, sha256 } from '@fbincon/statusline-platform/hash';
 import { readBoundedRegularFile } from '@fbincon/statusline-platform/regular-file';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { createStorage, jsonBytes, readSettings, type Storage } from '../config/storage.js';
+import { assertLayoutWritable, layoutPath, rolePath } from '../config/layout.js';
 import { assertClear } from '../recovery/journal.js';
 import { AGENT_ROWS, VERSION } from './model.js';
 import { owner } from './mod-ownership.js';
-import { bindingRecord } from './ownership.js';
+import { BINDING_FILE, bindingRecord } from './ownership.js';
 import { commit, safeTarget } from './transaction.js';
 import { isGeneration, isHost, privateJson, readAgentRowRoute, routeChange, routeSnapshot, type AgentRowMode } from './agent-row-state.js';
 import { addSession, findSession, readEvidence, saveEvidence, type AgentRowIdentity } from './agent-row-evidence.js';
+import { AGENT_ROW_EVIDENCE_FILE, AGENT_ROW_ROUTE_FILE } from './agent-row-paths.js';
 import { hasAgentRowOptions, ownedLegacyLaunch, reviewedLegacyLaunch } from './agent-row-ownership.js';
 export type { AgentRowIdentity };
 
@@ -39,7 +41,8 @@ function current(directory: string, identity: AgentRowIdentity) {
     if (!state || state.installationId !== identity.installation_id || state.backendVersion !== identity.backend_version ||
         (state.mode !== 'standby' && state.mode !== 'mod')) return null;
     const binding = bindingRecord(directory, io);
-    if (!binding || binding.backend_version !== VERSION || state.launchRevision !== revision(binding.launch)) return null;
+    if (!binding || binding.backend_version !== VERSION || state.launchRevision !== revision(binding.launch) ||
+        Array.isArray(binding.refresh_disabled) && binding.refresh_disabled.includes(AGENT_ROWS.name)) return null;
     safeTarget(directory, join(directory, 'settings.json'));
     const [settings, settingsRaw] = readSettings(directory, io);
     // Check the next session's settings as well as the running plugin's identity.
@@ -59,7 +62,7 @@ function installedResourcesMatch(directory: string, checked: Checked): boolean {
     if (!marker || marker.suspended || marker.protocol_version !== AGENT_ROWS.protocol ||
         marker.backend_version !== VERSION || marker.mod_version !== VERSION) return false;
     if (!checked.state.resourceRevision) return true;
-    const path = join(directory, AGENT_ROWS.name, 'plugins', AGENT_ROWS.name, 'resource-manifest.json');
+    const path = rolePath(directory, 'agent-rows-mod', 'plugins', AGENT_ROWS.name, 'resource-manifest.json');
     safeTarget(directory, path);
     const manifest = readBoundedRegularFile(path, 256 * 1024);
     return !!manifest && revision(privateJson(manifest)) === checked.state.resourceRevision;
@@ -67,7 +70,7 @@ function installedResourcesMatch(directory: string, checked: Checked): boolean {
 
 function reviewRevision(directory: string, identity: AgentRowIdentity, checked: Checked): string {
     function configHash(name: string, maximum: number): string | null {
-        const path = join(directory, name);
+        const path = layoutPath(directory, name);
         safeTarget(directory, path);
         const raw = readBoundedRegularFile(path, maximum);
         return raw === null ? null : sha256(raw);
@@ -79,11 +82,17 @@ function reviewRevision(directory: string, identity: AgentRowIdentity, checked: 
 /** Match install/recover lock order. A concurrent installation gets priority over
  * a host observation; the Mod can retry on its next eligible batch. */
 function underInstallLock<T>(directory: string, action: () => T): T {
-    const path = join(directory, FILE_RULES['admin-lock'].path);
+    const path = rolePath(directory, 'admin-lock');
     safeTarget(directory, path);
     const release = lock(path, true);
     try {
-        return io.lock(directory, () => { assertClear(directory); return action(); });
+        return io.lock(directory, () => {
+            assertClear(directory);
+            assertLayoutWritable(directory, BINDING_FILE);
+            assertLayoutWritable(directory, AGENT_ROW_ROUTE_FILE);
+            assertLayoutWritable(directory, AGENT_ROW_EVIDENCE_FILE);
+            return action();
+        });
     } finally { release(); }
 }
 

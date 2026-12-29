@@ -10,6 +10,9 @@ import { AGENT_ROW_ROUTE_FILE } from '@fbincon/statusline-cli/integration/agent-
 import { deactivateAgentRowRoute, readAgentRowRoute } from '@fbincon/statusline-cli/integration/agent-row-state';
 import { commandFor } from '@fbincon/statusline-platform/commands';
 import { BINDING_FILE } from '@fbincon/statusline-cli/integration/ownership';
+import { EVIDENCE_OPTION } from '@fbincon/statusline-cli/integration/plugin-evidence';
+import { owner } from '@fbincon/statusline-cli/integration/mod-ownership';
+import { stage } from '@fbincon/statusline-cli/integration/mods';
 
 function target(f: ReturnType<typeof fresh>, withAgentRows = false): string {
     const root=join(f.temporary,'older target');
@@ -17,13 +20,186 @@ function target(f: ReturnType<typeof fresh>, withAgentRows = false): string {
     for (const spec of withAgentRows ? [NATIVE, RUNTIME, AGENT_ROWS] : [NATIVE, RUNTIME]) {
         const resources=join(root,'node_modules/@fbincon/statusline-cli/resources',spec.name);
         const files=new Map(bundledFiles(spec).files);files.delete('resource-manifest.json');
-        const manifest=JSON.parse(files.get('.claude-plugin/plugin.json')!.toString());manifest.version=version;files.set('.claude-plugin/plugin.json',jsonBytes(manifest));
+        const manifest=JSON.parse(files.get('.claude-plugin/plugin.json')!.toString());
+        manifest.version=version;
+        if (!withAgentRows && manifest.userConfig) delete manifest.userConfig[EVIDENCE_OPTION];
+        files.set('.claude-plugin/plugin.json',jsonBytes(manifest));
         if (spec === AGENT_ROWS) files.set('lib/test-fixture.ts', Buffer.from('export const changed = true;\n'));
         const record=inventory(files,{...spec,protocol:withAgentRows?spec.protocol:spec===NATIVE?21:3},version);files.set('resource-manifest.json',jsonBytes(record));
         for(const [name,bytes] of files){const path=join(resources,name);fs.mkdirSync(join(path,'..'),{recursive:true});fs.writeFileSync(path,bytes);}
     }
     fs.writeFileSync(join(root,'package.json'),JSON.stringify({name:PACKAGE_NAME,version,...(withAgentRows?{statuslineCompatibility:PACKAGE_COMPATIBILITY}:{})}));return root;
 }
+
+function sameVersionRuntimeTarget(f: ReturnType<typeof fresh>, matchingCache: boolean): string {
+    const root = target(f, true), compatibility = { ...PACKAGE_COMPATIBILITY };
+    delete compatibility.runtime_disabled_refresh;
+    fs.writeFileSync(join(root, 'package.json'), jsonBytes({
+        name: PACKAGE_NAME, version: VERSION, statuslineCompatibility: compatibility,
+    }));
+    if (!matchingCache) {
+        const resources = join(root, 'node_modules/@fbincon/statusline-cli/resources', RUNTIME.name);
+        const files = new Map(bundledFiles(RUNTIME).files);
+        files.delete('resource-manifest.json');
+        const manifest = JSON.parse(files.get('.claude-plugin/plugin.json')!.toString('utf8'));
+        delete manifest.userConfig[EVIDENCE_OPTION];
+        files.set('.claude-plugin/plugin.json', jsonBytes(manifest));
+        fs.writeFileSync(join(resources, '.claude-plugin/plugin.json'), files.get('.claude-plugin/plugin.json')!);
+        fs.writeFileSync(join(resources, 'resource-manifest.json'), jsonBytes(inventory(files, RUNTIME, VERSION)));
+    }
+    return root;
+}
+
+function saveRuntimeInventory(f: ReturnType<typeof fresh>): void {
+    const [markets, plugins] = f.runtime.listing();
+    f.put('plugins/known_marketplaces.json', Object.fromEntries(markets.map(({ name, source, path }) =>
+        [String(name), { source: { source, path } }])));
+    f.put('plugins/installed_plugins.json', { version: 2, plugins: plugins.length ? { [RUNTIME.plugin]: plugins } : {} });
+}
+
+function cacheLegacyRuntime(f: ReturnType<typeof fresh>, root: string): void {
+    const prior = owner(f.root, RUNTIME, f.io);
+    assert(prior);
+    const [target] = stage(f.context, RUNTIME, prior, bundledFiles(RUNTIME, {
+        root: join(root, 'node_modules/@fbincon/statusline-cli/resources', RUNTIME.name), version: VERSION,
+    }));
+    f.runtime.run(['update', RUNTIME.plugin, '--scope', 'user', '--json']);
+    stage(f.context, RUNTIME, target, bundledFiles(RUNTIME));
+    saveRuntimeInventory(f);
+}
+
+test('[install-disabled-runtime-rollback] a same-version target without callback protection cannot reinstall a disabled Runtime',
+    t => {
+        for (const state of ['different source and cache', 'matching source with stale cache', 'missing registration', 'also host restricted']) {
+            const f = fresh(t, [2, 1, 296]);
+            assert.equal(f.install({ native: false, nativeTiming: true }).failed, false);
+            f.runtime.enabled(false);
+            if (state === 'also host restricted') f.runtime.set('disableAllHooks', true);
+            const root = sameVersionRuntimeTarget(f, false);
+            if (state === 'matching source with stale cache' || state === 'missing registration') {
+                const previous = owner(f.root, RUNTIME, f.io);
+                assert(previous);
+                stage(f.context, RUNTIME, previous, bundledFiles(RUNTIME, {
+                    root: join(root, 'node_modules/@fbincon/statusline-cli/resources', RUNTIME.name), version: VERSION,
+                }));
+            }
+            if (state === 'missing registration') f.runtime.plugins = [];
+            saveRuntimeInventory(f);
+            const expected = configurationHashes(configurationBytes(f.root)), before = snapshot(f.root);
+            const paths = ['settings.json', 'plugins/known_marketplaces.json', 'plugins/installed_plugins.json',
+                RUNTIME.name + '/.claude-statusline-owner.json'];
+            const modes = paths.map(path => fs.statSync(join(f.root, path)).mode);
+            const calls = f.runtime.calls.length;
+            f.runtime.listing = () => assert.fail('package preview must not launch Claude');
+            assert.throws(() => prepareModDowngrade(f.context, root, VERSION, expected, true),
+                { code: 'runtime_disabled_refresh' }, state);
+            assert.equal(f.runtime.calls.length, calls);
+            assert.deepEqual(snapshot(f.root), before);
+            assert.deepEqual(paths.map(path => fs.statSync(join(f.root, path)).mode), modes);
+        }
+    });
+
+test('a disabled Runtime with a matching cache can hand off to a same-version legacy build without enabling it', t => {
+    const f = fresh(t, [2, 1, 296]);
+    assert.equal(f.install({ native: false, nativeTiming: true }).failed, false);
+    f.runtime.enabled(false);
+    saveRuntimeInventory(f);
+    const root = sameVersionRuntimeTarget(f, true);
+    const before = snapshot(f.root), expected = configurationHashes(configurationBytes(f.root));
+    let reviewed: string | undefined;
+    const list = f.runtime.listing.bind(f.runtime), calls = f.runtime.calls.length;
+    f.runtime.listing = () => assert.fail('package preview must not launch Claude');
+    assert.deepEqual(prepareModDowngrade(f.context, root, VERSION, expected, true, plan => { reviewed = plan.revision; }), expected);
+    assert(reviewed);
+    f.runtime.listing = () => {
+        const [markets, plugins] = list();
+        return [markets, plugins.map(row => ({ ...row, enabled: true }))];
+    };
+    assert.throws(() => prepareModDowngrade(f.context, root, VERSION, expected, false, undefined, reviewed), { code: 'conflict' });
+    assert.equal(f.runtime.calls.length, calls);
+    assert.deepEqual(snapshot(f.root), before);
+    f.runtime.listing = list;
+    assert.deepEqual(prepareModDowngrade(f.context, root, VERSION, expected, false, undefined, reviewed), expected);
+    assert.equal(f.runtime.listing()[1][0]?.enabled, false);
+    assert(f.runtime.calls.slice(calls).every(call => !['uninstall', 'install', 'update', 'enable'].includes(call.args[0]!)));
+    assert.deepEqual(snapshot(f.root), before);
+});
+
+test('a legacy handoff cannot reinstall a disabled Runtime whose registration disappears after host verification', t => {
+    const f = fresh(t, [2, 1, 296]);
+    assert.equal(f.install({ native: false, nativeTiming: true }).failed, false);
+    f.runtime.enabled(false);
+    const root = sameVersionRuntimeTarget(f, false);
+    cacheLegacyRuntime(f, root);
+
+    const expected = configurationHashes(configurationBytes(f.root));
+    let reviewed: string | undefined;
+    prepareModDowngrade(f.context, root, VERSION, expected, true, plan => { reviewed = plan.revision; });
+    assert(reviewed);
+    const list = f.runtime.listing.bind(f.runtime), calls = f.runtime.calls.length;
+    let reads = 0;
+    f.runtime.listing = () => {
+        const [markets, plugins] = list();
+        return [markets, ++reads === 1 ? plugins : []];
+    };
+    assert.throws(() => prepareModDowngrade(f.context, root, VERSION, expected, false, undefined, reviewed),
+        { code: 'runtime_disabled_refresh' });
+    assert(reads >= 2);
+    assert(f.runtime.calls.slice(calls).every(call => !['uninstall', 'install', 'update', 'enable'].includes(call.args[0]!)));
+    assert.equal(f.runtime.settings().enabledPlugins[RUNTIME.plugin], false);
+});
+
+test('a legacy handoff can remove an unused Runtime or refresh it with all hooks restricted', t => {
+    for (const state of ['product-disabled', 'host-restricted']) {
+        const f = fresh(t, [2, 1, 296]);
+        assert.equal(f.install({ native: false, nativeTiming: true }).failed, false);
+        if (state === 'product-disabled') {
+            f.runtime.enabled(false);
+            f.put('claude-statusline-runtime.json', { schema_version: 2, native_timing: false, live_metrics: false });
+        } else {
+            assert.equal(f.runtime.listing()[1][0]?.enabled, true);
+            f.runtime.set('disableAllHooks', true);
+        }
+        saveRuntimeInventory(f);
+        const root = sameVersionRuntimeTarget(f, false);
+        const expected = configurationHashes(configurationBytes(f.root)), before = snapshot(f.root), calls = f.runtime.calls.length;
+        let reviewed: string | undefined;
+        prepareModDowngrade(f.context, root, VERSION, expected, true, plan => { reviewed = plan.revision; });
+        assert(reviewed);
+        assert.deepEqual(snapshot(f.root), before);
+        assert.equal(f.runtime.calls.length, calls);
+        prepareModDowngrade(f.context, root, VERSION, expected, false, undefined, reviewed);
+        if (state === 'product-disabled') {
+            assert.deepEqual(f.runtime.listing(), [[], []]);
+            assert(f.runtime.calls.slice(calls).every(call => call.args[0] !== 'install'));
+        } else {
+            assert.equal(f.runtime.settings().disableAllHooks, true);
+            assert.equal(f.runtime.listing()[1][0]?.enabled, false);
+            assert.equal(owner(f.root, RUNTIME, f.io)?.suspended, true);
+            assert(f.runtime.calls.slice(calls).some(call => call.args[0] === 'install'));
+        }
+    }
+});
+
+test('removing a global host restriction would not restore a separately disabled Runtime after a legacy handoff', t => {
+    const f = fresh(t, [2, 1, 296]);
+    assert.equal(f.install({ native: false, nativeTiming: true }).failed, false);
+    f.runtime.enabled(false);
+    f.runtime.set('disableAllHooks', true);
+    const root = sameVersionRuntimeTarget(f, false);
+    cacheLegacyRuntime(f, root);
+    const expected = configurationHashes(configurationBytes(f.root)), calls = f.runtime.calls.length;
+    let reviewed: string | undefined;
+    prepareModDowngrade(f.context, root, VERSION, expected, true, plan => { reviewed = plan.revision; });
+    assert(reviewed);
+    prepareModDowngrade(f.context, root, VERSION, expected, false, undefined, reviewed);
+    assert.equal(owner(f.root, RUNTIME, f.io)?.suspended, false);
+    assert.equal(f.runtime.listing()[1][0]?.enabled, false);
+    f.runtime.set('disableAllHooks', false);
+    assert(f.runtime.calls.slice(calls).every(call => !['uninstall', 'install', 'update', 'enable'].includes(call.args[0]!)));
+    assert.equal(f.runtime.listing()[1][0]?.enabled, false);
+});
+
 test('cross-protocol Mod handoff refreshes verified bytes while retaining explicit disablement and preferences',t=>{
     for(const mode of ['enabled','plugin-disabled','opt-out','restricted','disabled-intent']) {
         const f=fresh(t);assert.equal(f.install({native:true}).failed,false);const root=target(f);
@@ -66,6 +242,30 @@ test('version rollback refreshes both Mod caches through verified reinstall, inc
     }
 });
 
+test('a legacy plugin handoff preserves owned binding options when the target lacks session evidence support', t => {
+    const f = fresh(t);
+    assert.equal(f.install({ native: true }).failed, false);
+    assert.equal(typeof f.host.inputs[EVIDENCE_OPTION], 'string');
+    const foreign = { options: { userOption: 'keep' } }, options = { ...f.host.inputs };
+    f.host.set('pluginConfigs', { [NATIVE.plugin]: { options }, foreign });
+    const run = f.host.run.bind(f.host);
+    f.host.run = (args, values, json) => {
+        const result = run(args, values, json);
+        if (args[0] === 'install')
+            f.host.set('pluginConfigs', { ...f.host.settings().pluginConfigs, [NATIVE.plugin]: { options: { ...f.host.inputs } } });
+        return result;
+    };
+    const before = snapshot(f.root), expected = configurationHashes(configurationBytes(f.root)), root = target(f);
+    prepareModDowngrade(f.context, root, '3.7.0', expected, true);
+    assert.deepEqual(snapshot(f.root), before);
+    const hashes = prepareModDowngrade(f.context, root, '3.7.0', expected, false);
+    const { [EVIDENCE_OPTION]: _retired, ...legacyOptions } = options;
+    assert.deepEqual(f.host.settings().pluginConfigs, {
+        [NATIVE.plugin]: { options: { ...legacyOptions, backendVersion: '3.7.0' } }, foreign,
+    });
+    assert.deepEqual(hashes, configurationHashes(configurationBytes(f.root)));
+});
+
 test('retiring AgentRow verifies its cache, restores the supported legacy command and preserves explicit disablement', t => {
     for (const state of ['mod', 'manually-disabled', 'disabled-intent', 'foreign-callback']) {
         const f = fresh(t, [2, 1, 332]);
@@ -96,6 +296,38 @@ test('retiring AgentRow verifies its cache, restores the supported legacy comman
         } else assert.equal(route, null);
         assert.deepEqual(prepareModDowngrade(f.context, root, '3.7.0', hashes, false), hashes);
     }
+});
+
+test('[package-layout-offline-retirement] downgrade preview reads Claude registries without launching it and verifies the live inventory before removal', t => {
+    const f = fresh(t, [2, 1, 332]);
+    assert.equal(f.install({ native: false, nativeTiming: false }).failed, false);
+    const list = f.agentRows.listing.bind(f.agentRows), [markets, plugins] = list();
+    f.put('plugins/known_marketplaces.json', Object.fromEntries(markets.map(market => [
+        String(market.name), { source: { source: market.source, path: market.path } },
+    ])));
+    f.put('plugins/installed_plugins.json', { version: 2, plugins: { [AGENT_ROWS.plugin]: plugins } });
+    const settings = join(f.root, 'settings.json'), mode = fs.statSync(settings).mode;
+    const before = snapshot(f.root), root = target(f), expected = configurationHashes(configurationBytes(f.root));
+    let officialListings = 0;
+    f.agentRows.listing = () => {
+        officialListings++;
+        const [sources, rows] = list();
+        return [sources, rows.map(row => ({ ...row, enabled: false }))];
+    };
+    let reviewedRevision: string | undefined;
+    assert.deepEqual(prepareModDowngrade(f.context, root, '3.7.0', expected, true, plan => {
+        reviewedRevision = plan.revision;
+        assert.equal(plan.changes.host_verified, false);
+        assert(plan.changes.files.some(path => path.endsWith('.claude-statusline-owner.json')));
+    }), expected);
+    assert(reviewedRevision);
+    assert.equal(officialListings, 0);
+    assert.deepEqual(snapshot(f.root), before);
+    assert.throws(() => prepareModDowngrade(f.context, root, '3.7.0', expected, false, undefined, reviewedRevision),
+        { code: 'conflict' });
+    assert.equal(officialListings, 1);
+    assert.deepEqual(snapshot(f.root), before);
+    assert.equal(fs.statSync(settings).mode, mode);
 });
 
 test('an edited AgentRow cache blocks retirement before the route or user configuration changes', t => {

@@ -1,5 +1,4 @@
 import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
 import { MAX_PROFILES_BYTES, PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
 import { object } from '@fbincon/statusline-core/runtime/values';
@@ -8,6 +7,7 @@ import { revision, sha256 } from '@fbincon/statusline-platform/hash';
 import { readBoundedRegularFile } from '@fbincon/statusline-platform/regular-file';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import type { RenderConfigurationFiles } from '../rendering/main.js';
+import { layoutPath } from '../config/layout.js';
 import { safeTarget } from './paths.js';
 
 export const AGENT_ROW_PROTOCOL_BYTES = 8 * 1024 * 1024;
@@ -19,7 +19,7 @@ export function retainedAgentRowInputs(directory: string, data: Record<string, u
     if (!Array.isArray(tasks) || !tasks.length || tasks.some(task => !object(task) || !TERMINAL.has(task.status as string))) return;
     try {
         const read = (name: string, maximum: number) => {
-            const path = join(directory, name);
+            const path = layoutPath(directory, name);
             safeTarget(directory, path);
             return readBoundedRegularFile(path, maximum);
         };

@@ -111,7 +111,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
         // A literal after -- belongs to the command's payload.
         const literal = args.indexOf('--'), optionArgs = literal < 0 ? args : args.slice(0, literal);
         const first = !args.length || ['--prefix','--config-dir','--dry-run'].some(flag=>args[0]===flag || args[0]?.startsWith(flag+'='));
-        const administrative = first || ['setup', 'install', 'uninstall', 'doctor', 'recover'].includes(args[0] ?? '');
+        const administrative = first || ['setup', 'install', 'uninstall', 'doctor', 'recover', 'migrate'].includes(args[0] ?? '');
         const directoryAnywhere = administrative || ['diagnose', 'task', 'update', 'rollback'].includes(args[0] ?? '');
         // Bare host callbacks do not own --config-dir. Their help must still
         // work when preceded by an unrecognized argument.
@@ -124,6 +124,10 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
         } catch (error) {
             // Preserve the JSON interfaces for diagnosed inputs and saved tasks.
             if (error instanceof ArgumentError && !help && optionArgs.includes('--json')) {
+                if (args[0] === 'migrate') {
+                    const { migrationFailure } = await import('./migration/command.js');
+                    return migrationFailure(error, language, stdout, stderr, true);
+                }
                 if (args[0] === 'task') return taskFailure(error);
                 if (args[0] === 'diagnose') {
                     const { reportDiagnosticFailure } = await import('./diagnostics/command.js');
@@ -134,6 +138,15 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             throw error;
         }
         const configOffset = 1 + (directory?.count ?? 0);
+        if (!help && (args[0] === 'install' || args[0] === 'setup' || args[0] === 'doctor') && !Object.keys(environment).length) {
+            const { parseAdministration } = await import('./integration/arguments.js');
+            parseAdministration(args[0], args.slice(1));
+            const { resolveConfigDirectory } = await import('@fbincon/statusline-platform/commands');
+            const { handoffPersistent } = await import('./management/first-entry.js');
+            const root = resolveConfigDirectory(directory?.value, process.env.CLAUDE_CONFIG_DIR);
+            const code = await handoffPersistent(argv, root, args[0]);
+            if (code !== null) return code;
+        }
         // Inspect the command before touching TTY streams. The independent editor
         // must start before native storage calls can pin the installed package.
         if (!help && (args[0] === 'configure' || args[0] === 'setup') && Object.keys(environment).length === 0 && process.stdin.isTTY && process.stdout.isTTY) {
@@ -149,7 +162,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
         language = (selectedLanguage ?? preferences.ui_language) as Language;
         if (help) {
             const command = args[0];
-            if (command && !command.startsWith('-') && !['update', 'rollback', 'setup', 'install', 'uninstall', 'doctor', 'recover', 'config', 'ui', 'runtime', 'configure', 'diagnose', 'task', 'source', 'hook', 'render', 'render-subagents', 'slash-hook'].includes(command)) throw new ArgumentError(`unknown command: ${command}`);
+            if (command && !command.startsWith('-') && !['update', 'rollback', 'setup', 'install', 'uninstall', 'doctor', 'recover', 'migrate', 'config', 'ui', 'runtime', 'configure', 'diagnose', 'task', 'source', 'hook', 'render', 'render-subagents', 'slash-hook'].includes(command)) throw new ArgumentError(`unknown command: ${command}`);
             if (command === 'config') {
                 if (args[configOffset] === 'shortcuts') {
                     const [{ validateShortcutHelp }, { shortcutHelpText }] = await Promise.all([
@@ -167,6 +180,15 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
         }
         if(first){const {firstEntry}=await import('./management/first-entry.js');return firstEntry(args,{configDir,language,stdout,stderr});}
         const command = args.shift();
+        if (command === 'migrate') {
+            // Even read-only Claude commands can create host state. The migration
+            // preview works from the selected files and never launches the host.
+            const { installContext } = await import('./integration/install.js');
+            const { migrationCommand } = await import('./migration/command.js');
+            const launch = environment.launch ?? { executable: process.execPath, args: [fileURLToPath(new URL('./entry.js', import.meta.url))] };
+            const context = installContext(configDir, launch, null, environment.installation?.io, environment.installation?.host);
+            return migrationCommand(context, args, language, stdout, stderr);
+        }
         if (!['setup', 'install', 'uninstall', 'doctor', 'recover', 'config', 'ui', 'runtime', 'configure', 'diagnose', 'task', 'source', 'hook', 'render', 'render-subagents', 'slash-hook'].includes(command ?? ''))
             throw new ArgumentError(`unknown command: ${command ?? '(missing)'}`);
         if (administrative) {
@@ -177,6 +199,23 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             const launch = environment.launch ?? { executable: process.execPath, args: [fileURLToPath(new URL('./entry.js', import.meta.url))] };
             const version = options.repair ? null : (environment.hostVersion ?? detectClaudeVersion)();
             const context = installContext(configDir, launch, version, environment.installation?.io, environment.installation?.host);
+            // A package replacement has a separate, pre-verified runner. The
+            // ordinary user-facing commands must inspect their own entry.
+            let identityConflict = false;
+            if (!environment.installation && (command === 'install' || command === 'setup' || command === 'doctor')) {
+                const { directInstallationReview, describeDirectInstallation } = await import('./management/direct-installation.js');
+                const readIdentity = directInstallationReview(configDir, launch);
+                if (readIdentity) {
+                    context.installationIdentity = readIdentity;
+                    const identity = readIdentity();
+                    identityConflict = identity.requiresReview || identity.evidence.state === 'conflict';
+                    if (command === 'doctor' || options.dryRun || identityConflict) {
+                        const level = identityConflict ? 'ERROR' : identity.evidence.state === 'verified' ? 'OK' : 'WARN';
+                        for (const line of describeDirectInstallation(identity, language))
+                            stdout((command === 'doctor' ? '[' + level + '] ' : '') + line + '\n');
+                    }
+                }
+            }
             if (options.repair) {
                 const { repairPreference } = await import('./integration/preference-repair.js');
                 for (const message of repairPreference(context, options.repair)) stdout(renderMessage(message, language) + '\n');
@@ -189,6 +228,16 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             if (command === 'recover') {
                 const { recover } = await import('./recovery/service.js');
                 const { cliCommandHint } = await import('./integration/command-hint.js');
+                const { migrationPending } = await import('./config/layout.js');
+                if (migrationPending(configDir)) {
+                    const { loadMigration } = await import('./migration/journal.js');
+                    const { cursor } = loadMigration(configDir);
+                    const action = ['undo-plugins', 'restoring'].includes(cursor.phase) ? '--rollback' : '--resume';
+                    stdout(t('migration.pending', language, {
+                        command: cliCommandHint(context.launch, 'migrate', '--config-dir', configDir, action, '--dry-run'),
+                    }) + '\n');
+                    return options.dryRun ? 0 : 2;
+                }
                 const result = recover(context, options.dryRun);
                 if (!result.transactions.length) stdout(t('recovery.none', language) + '\n');
                 for (const transaction of result.transactions) {
@@ -206,12 +255,16 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
                 const { doctor } = await import('./integration/doctor.js');
                 const diagnostics = doctor(context);
                 for (const row of diagnostics) stdout(`[${row.level}] ${renderMessage(row.message, language)}\n`);
-                return diagnostics.some(row => row.level === 'ERROR') ? 1 : 0;
+                return identityConflict || diagnostics.some(row => row.level === 'ERROR') ? 1 : 0;
             }
             const result = command === 'install' ? install(context, options) : uninstall(context, options);
-            stdout(t('cli.change', language, { action: command, state: result.changed ? options.dryRun ? t('state.would_change', language) : t('state.updated', language) : t('state.correct', language), path: result.settingsPath }) + '\n');
+            const path = result.changedPaths.length === 1 ? result.changedPaths[0] : result.review.configDir;
+            stdout(t('cli.change', language, { action: command, state: result.changed ? options.dryRun ? t('state.would_change', language) : t('state.updated', language) : t('state.correct', language), path }) + '\n');
             if (result.backupDir) stdout(t('cli.backup', language, { path: result.backupDir }) + '\n');
             for (const message of result.messages) stdout(renderMessage(message, language) + '\n');
+            const { installationReviewMessages } = await import('./integration/install-review.js');
+            for (const message of installationReviewMessages(result, context.launch, options.dryRun ?? false))
+                stdout(renderMessage(message, language) + '\n');
             return result.failed ? 2 : 0;
         }
         if (['render', 'render-subagents', 'slash-hook'].includes(command!)) {

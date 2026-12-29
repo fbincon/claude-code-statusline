@@ -190,7 +190,7 @@ test('an integrated replacement reviews private preference permissions before st
     assert.equal(await manage(f.args('update', ['--check', '--json']), f.options), 0, f.state().output);
     assert.deepEqual(JSON.parse(f.state().output).reasons, []);
     f.clear();
-    assert.equal(await manage(f.args('update', ['--version', f.current.version]), f.options), 0, f.state().output);
+    assert.equal(await manage(f.args('update', ['--version', f.current.version]), f.options), 2, f.state().output);
     f.clear();
     assert.equal(await manage(f.args('update', ['--dry-run', '--json']), f.options), 2, f.state().output);
     const review = JSON.parse(f.state().output);
@@ -946,6 +946,30 @@ test('editor metadata and verified reviews distinguish artifact verification and
     const verified=await reviewPackage({...request,action:'update',target:metadata.target,channel:null,expected_integrity:metadata.integrity},context,f.options);
     assert.equal(verified.artifact_verified,true);assert.equal(f.state().replacements,0);
     assert.deepEqual(fs.readFileSync(join(f.layout.root,'candidate.json')),before);assert(!fs.existsSync(f.configDir));assert(!fs.existsSync(pendingPath(f.prefix)));
+});
+test('an editor integrity review stages the same recorded build without replacing it', async t => {
+    const f = fixture(t);
+    assert.equal(await manage(f.args(), f.options), 0, f.state().output);
+    const context = { configDir: f.configDir, origin: f.options.origin, hostVersion: () => null };
+    const selected = inspectPackage(context, f.prefix);
+    assert.equal(selected.installation?.state, 'verified');
+    const request: PackageReviewRequest = { action: 'check', prefix: f.prefix, expected_revision: selected.revision,
+        target: selected.current, channel: null, backup_id: null, expected_integrity: null, installation_details: true };
+    const download = f.npm.download;
+    let downloads = 0;
+    f.npm.download = async (...args) => { downloads++; return download(...args); };
+    const metadata = await reviewPackage(request, context, f.options);
+    assert.equal(metadata.unchanged, true);
+    assert.equal(metadata.artifact_verified, false);
+    assert.equal(downloads, 0);
+    const checked = await reviewPackage({ ...request, action: 'update', expected_integrity: metadata.integrity }, context, f.options);
+    assert.equal(downloads, 1);
+    assert.equal(checked.artifact_verified, true);
+    assert.equal(checked.unchanged, true);
+    assert.equal(checked.target_build?.inventory_sha256, selected.installation?.inventory_sha256);
+    assert.equal(f.state().replacements, 1);
+    assert.equal(inspectPackage(context, f.prefix).revision, selected.revision);
+    assert(!fs.existsSync(pendingPath(f.prefix)));
 });
 test('stale identity and changed integrity block editor reviews before downloading or replacing anything',async t=>{
     const f=fixture(t),context={configDir:f.configDir,origin:f.options.origin,hostVersion:()=>null};

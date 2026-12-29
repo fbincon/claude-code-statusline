@@ -52,6 +52,7 @@ The current distribution is the TypeScript npm package. Python installations can
   - [Current limitations](#current-limitations)
 - **Maintain**
   - [Upgrading](#upgrading)
+  - [Migrate the installation layout](#migrate-installation-layout)
   - [Uninstalling](#uninstalling)
   - [Backups and rollback](#backups-and-rollback)
 - **Appendix**
@@ -152,13 +153,19 @@ Windows uses `claude-statusline.cmd` or the explicit Node/JavaScript entry. Rest
 
 The installer merges owned status-line commands, timing/subagent hooks, configuration skills, and compatible editor integrations into the user configuration. It preserves unrelated settings and hooks, backs up actual changes, and uses atomic writes. Repeated installation is idempotent.
 
+A fresh installation keeps product files under `claude-statusline/` in the selected Claude directory. Claude continues to own its settings, skills directory, plugin registry and plugin cache. Existing installations use their active layout until you choose to migrate. [Configuration paths](reference/cli.md#configuration-files)
+
 Direct installation saves the **Featured** icon style when the selected directory has no display file, Profile library, installation binding, owned skill marker, verified uninstall backup or Claude status-line command for the main or subagent scope. A directory with all traces removed can look like a first installation. Reinstallation and upgrades preserve existing icon choices, including the implicit traditional display of earlier installations without a display file. To try a different style in an established installation, open **Settings → Formatting → Icons** or use `claude-statusline config set icons featured`. [Component icons](APPEARANCE.md#component-icons)
 
 The two editor entries default on when there is no saved preference. Explicit parameters override saved preferences; saved preferences override defaults. Unsupported integrations suspend without losing the preference. Native timing and advanced collection have independent preferences; fresh installs default to both collectors off. Enable timing explicitly with `install --native-timing` or complete collection with `install --live-metrics`. Existing valid padding, refresh, and Vim-indicator choices remain; a new installation refreshes once per second.
 
 ### Preview installation
 
-`claude-statusline install --dry-run` reports whether files would change and whether it would initialize the Featured display. It leaves settings, resources and backups untouched.
+`claude-statusline install --dry-run` lists changed files, affected Claude settings, backup scope, planned plugin operations and restart needs. For example, when only an owned skill needs a refresh, the preview names the skill file even when `settings.json` needs no edit. The preview reports the effective timing, live collection and source automatic refresh choices. It leaves files untouched and identifies host operations that still need verification.
+
+To apply the reviewed changes, rerun `install` with the same options, replacing `--dry-run` with `--expected-revision REV` from the preview. Preview again if the reviewed target changes. [Install and uninstall options](reference/cli.md#installation-and-diagnostics)
+
+If the selected Claude directory is bound to a different build at the same version, inspect the recorded installation and current file inventory before reconnecting. The installer then requires the reviewed revision. A separate ownership conflict may still require explicit confirmation through `--force`.
 
 If the preview reports a damaged preference, a newer schema or incorrect permissions, address the named file before installing. Even explicit installation flags and `--force` preserve that file. See [repair installation preferences](#repair-installation-preferences).
 
@@ -223,7 +230,7 @@ A switch saves immediately and preserves the current page, selected field, searc
 
 The menu descriptions for `/statusline-config` and `/statusline-configure` use the interface language saved when you install the skills. After changing languages, run `claude-statusline install` in the same configuration directory and restart Claude Code to refresh those two descriptions. You can keep using the commands while their descriptions are in the previous language. The in-session editor and task viewer read the interface language when they register their commands.
 
-The preference is `<CLAUDE_CONFIG_DIR>/statusline-ui.json`, using the current preferences schema. Missing or invalid preferences fall back to English; reading never repairs the file. Explicit set/reset backs up and repairs corrupt preferences, but refuses a newer schema. Reinstall, upgrades, ordinary uninstall, display reset, presets and portable import/export preserve this independent preference.
+The UI language has its own preference file in the active layout. Missing or invalid preferences fall back to English. Explicit set/reset backs up and repairs corrupt preferences within the supported read range. Reinstall, upgrades, ordinary uninstall, display reset, presets and portable import/export preserve this independent preference. [UI language file](reference/cli.md#shared-interface-preference)
 
 Interface language does not change actual statusline samples/output. Model names, paths, branches, commands, IDs, configuration values and custom labels retain their identity. The model-based wizard reads the interface preference on each invocation and uses localized CLI descriptions; JSON catalogs retain English metadata and stable IDs.
 
@@ -401,7 +408,7 @@ Without recorded preferences, `claude-statusline install` defaults both entries 
 | Terminal editor only | `claude-statusline install --no-native-editor --experimental-slash-tui` |
 | Basic integration without either editor entry | `claude-statusline install --no-native-editor --no-experimental-slash-tui` |
 
-On Windows use `claude-statusline.cmd`. The two flag pairs are independent; the historical `--experimental-slash-tui` name remains. Explicit flags override recorded preferences, which override defaults. Plugins explicitly disabled through the host remain disabled.
+On Windows use `claude-statusline.cmd`. The two flag pairs are independent. Explicit flags override recorded product preferences, which override defaults. If you disabled the native plugin in Claude, that choice stays in effect across reinstall. Use the separate host plugin option if you want to change it. [Plugin enablement](reference/cli.md#plugin-enablement)
 
 | Claude Code version | External `/statusline-configure` | In-session `/statusline-configure-native` |
 | --- | --- | --- |
@@ -552,7 +559,7 @@ Use **Settings → Appearance** to control when the main session label appears o
 
 ### Configuration files
 
-Use the CLI or an editor to change the active configuration. Display choices and the in-session Client preference use separate files, including `claude-statusline.json` and `claude-statusline-native.json`. For paths, schemas and the complete file list, use the [configuration reference](reference/cli.md#configuration-files). Before restoring an older file, check the [version compatibility steps](#version-compatibility).
+Use the CLI or an editor to change the active configuration. Each layout has separate files for display, Profiles, source permissions and editor preferences. For example, the Native editor preference lives in `claude-statusline/config/native-editor.json` in the current layout and `claude-statusline-native.json` in the legacy layout. Check the active layout before locating a file and check version compatibility before restoring an older backup. [Configuration files](reference/cli.md#configuration-files) · [Version compatibility](#version-compatibility)
 
 ### Custom configuration directory and environment variables
 
@@ -642,6 +649,8 @@ claude-statusline doctor
 
 Doctor checks Node, PATH, command and resource ownership, hooks, host compatibility, startup prerequisites and configuration. Skill checks compare the installed body with the bundled template. Host checks validate padding, refresh interval and Vim-indicator options.
 
+For managed plugins, look at the product preference, Claude disablement, compatibility, registration and resource checks separately. A registration or cache match establishes what is installed. Session load and use require evidence from a running Claude session.
+
 Doctor reports private preference permission mismatches and checks the effective runtime and cache directories, including an override. To test writability, it creates and removes a private temporary file in an existing directory. It reports missing directories without creating them. Settings and preferences stay intact. Use the editor in an actual Claude session to check GUI focus and interaction.
 
 `[OK]` passes, `[WARN]` can still exit 0, and any `[ERROR]` makes exit 1. For stale integration, run `install`, rerun `doctor`, then restart Claude Code. Resolve ownership conflicts before using `--force`. If the problem is a preference, follow the [separate repair steps](#repair-installation-preferences).
@@ -696,16 +705,15 @@ Turning custom rows off leaves the host or other renderer in control. With custo
 
 If `doctor` reports unsafe permissions or invalid session evidence, close the Claude Code sessions using that configuration. Inspect the exact path from `doctor`. For a regular file owned by the current user under a trusted configuration directory, move the file to a private directory. If the file is a link, reparse point or belongs to another user, inspect the path and ownership before proceeding.
 
-On Linux and macOS, set `config_dir` to the configuration directory named by `doctor`. Check that the directory and its parents are trusted and that `ls` shows a regular file you own before moving it.
+On Linux and macOS, set `evidence_file` to the exact absolute path named by `doctor`. Check that the directory and its parents are trusted and that `ls` shows a regular file you own before moving it.
 
 ```bash
-config_dir="$HOME/.claude"
-evidence_file="$config_dir/statusline_runtime/agent-row-evidence.json"
-ls -ld "$config_dir" "$config_dir/statusline_runtime" "$evidence_file"
+evidence_file="$HOME/.claude/claude-statusline/state/integration/agent-row-evidence.json"
+ls -ld "${evidence_file%/*}" "$evidence_file"
 ```
 
 ```bash
-evidence_backup=$(mktemp -d "$config_dir/statusline_runtime/agent-row-evidence.XXXXXXXX") &&
+evidence_backup=$(mktemp -d "${TMPDIR:-/tmp}/statusline-agent-row.XXXXXXXX") &&
   mv "$evidence_file" "$evidence_backup/agent-row-evidence.json"
 ```
 
@@ -762,7 +770,7 @@ claude-statusline configure
 
 Windows hosts `CREATE_NEW_CONSOLE` in the system default terminal. Closing the window, abnormal child exit, or absence of a trusted result immediately returns an error to the original conversation. Diagnose directly with `claude-statusline.cmd configure` in PowerShell. The editor uses Node raw TTY/VT input and output. Check that the installed entry runs in a real console and that `doctor` reports valid resources, bindings and a writable runtime directory; it does not print the retired curses diagnostic rows.
 
-The Claude Code hook allows 31 minutes for editor startup, editing and cleanup. If a manual npm upgrade leaves the previous hook timeout in place, rerun `claude-statusline install` and restart Claude Code. When inspecting `<CLAUDE_CONFIG_DIR>/statusline_runtime/slash_tui/`, do not manually follow or delete unknown symbolic links. Automatic cleanup handles only remnants older than 24 hours that match this tool's naming prefix and contain no symbolic links.
+The Claude Code hook allows 31 minutes for editor startup, editing and cleanup. If a manual npm upgrade leaves the previous hook timeout in place, rerun `claude-statusline install` and restart Claude Code. The handoff directory is `claude-statusline/run/external-editor/` in the current layout and `statusline_runtime/slash_tui/` in the legacy layout. Automatic cleanup handles only remnants older than 24 hours with this tool's naming prefix and no symbolic links. Leave unfamiliar links in place while checking their ownership.
 
 With `disableAllHooks`, the local launcher does not run. If local interception is unavailable, the fallback skill reports that it could not launch the editor and suggests `claude-statusline configure` in a terminal (`claude-statusline.cmd configure` on Windows) or `/statusline-config`. It prohibits starting a terminal interface through Bash/PowerShell or another model tool; this exception may use a very short model turn. Check the hook settings and try a new session.
 
@@ -906,13 +914,36 @@ claude-statusline doctor
 claude-statusline config show
 ```
 
-Restart Claude Code. Installation synchronizes command paths, skill templates, hooks, plugins, and compatibility. Display settings, independent preferences, caches, and task state remain. Historical external disablement could remove the preference file; if the preference is missing, use `--no-experimental-slash-tui` to explicitly keep that entry off.
+Restart Claude Code. Installation synchronizes command paths, skill templates, hooks, plugins and compatibility for the selected Claude directory. It preserves display settings, saved preferences, state and the active layout. Historical external disablement could remove the preference file. If the preference is missing, use `--no-experimental-slash-tui` to explicitly keep that entry off.
+
+<a id="migrate-installation-layout"></a>
+
+### Migrate the installation layout
+
+Use the migration command when you are ready to move an older installation into `claude-statusline/`. Close the Claude sessions and editors using the selected directory. Let source jobs and usage replay finish.
+
+```text
+claude-statusline migrate --dry-run
+claude-statusline migrate --apply
+```
+
+Use the same `--config-dir PATH` in both commands if you selected a custom directory. The preview lists paths, conflicts and planned plugin changes without writing files. The second command shows a fresh review for confirmation. Scripts can use `--config-dir PATH --expected-revision REV --yes` to apply the selected preview. [Migration options and JSON output](reference/cli.md#migrate-layout)
+
+Migration can stop when a destination has unclear ownership, two copies conflict, a writer is still active or another transaction needs recovery. Resolve the reported condition and preview again. Existing backups remain readable at their original paths.
+
+If a move stops partway, preview `migrate --resume --dry-run` to continue or `migrate --rollback --dry-run` to restore the previous state. Review and confirm that action for the same directory. If an older program writes to a retained path after migration, reads continue from the selected layout and affected writes stop until the conflicting files are reconciled. Preserve both copies while inspecting the report.
+
+Once you have verified both copies and made them identical, preview the active layout again with `migrate --to current --dry-run` or `migrate --to legacy --dry-run`. Confirm the `reconcile` entries to record the matching copies. This keeps the selected layout and leaves the file contents untouched.
+
+An existing `CLAUDE_STATUSLINE_RUNTIME_DIR` override stays at its current location by default. To move it with `--runtime-dir TARGET`, choose a separate empty or unused directory with an existing parent. After a successful move, point subsequent Claude and statusline launches to the target for runtime data.
+
+The original directory retains its data and the locks shared with old writers. If you move across volumes, keep the old volume mounted and writable for those locks. Runtime writes stop when the previous directory cannot be verified. Run `doctor` for the selected directory and restart Claude Code to load the verified plugin registrations.
 
 ### Version compatibility
 
 The current display schema stores instance IDs in ordering and rows. Reads of supported older formats convert in memory. A save or installation that migrates the file first backs up the old bytes. Use matching editor resources and backend, and check the target package's format and item support before switching versions. [Configuration formats](reference/cli.md#configuration-files) · [Protocol and schema versions](reference/cli.md#protocol-and-schema-versions) · [Composition migration and recovery](COMPOSITION.md#migration-transfer-and-recovery)
 
-Before downgrading, use the newer package to prepare compatible display and Profile files and disable any integrations the older package cannot manage. To keep your layout when reverting from the new icon styles, switch the global and per-instance modes back to supported values and save each affected display. You can also restore a compatible backup. Check the target package before replacing it, run its `install` and `doctor`, and restart Claude Code. [Version management](PACKAGE_MANAGEMENT.md#separate-configuration-restoration)
+Before downgrading, use the newer package to prepare compatible display and Profile files and disable any integrations the older package cannot manage. If the target requires legacy paths, use the newer CLI to review and apply `migrate --to legacy` before replacing the package. To keep your display layout when reverting from new icon styles, switch the global and per-instance modes to supported values and save each affected display. You can also restore a compatible backup. Check the target package, run its `install` and `doctor` after replacement, and restart Claude Code. [Prepare an older layout](PACKAGE_MANAGEMENT.md#downgrade-layout)
 
 Crossing a Claude host-version requirement independently suspends or restores the corresponding integration according to saved preferences. Explicit disablement and user-disabled plugins remain disabled. [Historical changes](../CHANGELOG.md).
 
@@ -944,17 +975,19 @@ claude-statusline uninstall
 npm uninstall --global @fbincon/claude-code-statusline
 ```
 
-Windows uses `claude-statusline.cmd`, or Node with the absolute installed JavaScript entry. The uninstaller removes only owned commands, hooks, skills, plugins, and resources; third-party settings remain. Display files, editor/live preferences, caches, task state, and backups remain for reuse. Keep integrations disabled across a later reinstall by explicitly saving the corresponding `install --no-...` preferences first.
+Windows uses `claude-statusline.cmd` or Node with the absolute installed JavaScript entry. The uninstaller removes the owned integration and keeps third-party settings. Display files, editor and collector preferences, recorded Claude plugin opt-outs, caches, task state and backups remain for reuse.
 
 ## Backups and rollback
 
-Installation, removal, preference repair and other actual configuration changes save backups under this directory.
+Installation, disconnection, preference repair and other configuration writes report the backup location. The current layout uses `<CLAUDE_CONFIG_DIR>/claude-statusline/recovery/backups/`. The legacy layout uses `<CLAUDE_CONFIG_DIR>/backups/statusline/`. Historical backup locations remain valid after migration.
 
 ```text
-<CLAUDE_CONFIG_DIR>/backups/statusline/cli-<action>-<timestamp>/
+cli-<action>-<timestamp>/
 ```
 
-`metadata.json` records action, time, original absolute paths, and whether each file existed. A `.before` file holds the original bytes; `.absent` means the target previously did not exist. Before manual rollback, exit the affected Claude sessions and editors. Restore `.before` to its recorded target; restore an `absent` target to absence. A failed transaction attempts rollback and retains the backup.
+`metadata.json` records the operation, time, original absolute paths and whether each file existed. A `.before` file contains the original bytes. A `.absent` marker records a missing original file.
+
+Before restoring a file manually, exit the affected Claude sessions and editors and verify that its recorded target still belongs to the active layout. If the path is now inactive, use a reviewed restore into the active layout or prepare the compatible layout first. Apply ordinary before-images only to verified targets. For an interrupted layout migration, use the migration journal's recovery commands. [Layout recovery](#migrate-installation-layout) · [Restore a package backup](PACKAGE_MANAGEMENT.md#separate-configuration-restoration)
 
 ## Related documentation
 

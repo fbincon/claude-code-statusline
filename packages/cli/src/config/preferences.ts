@@ -9,6 +9,7 @@ import { text, type LocalizedText } from '@fbincon/statusline-core/i18n/messages
 import { artifact, createStorage, decodeUtf8, errorDetail, jsonBytes, type Storage } from './storage.js';
 import { commit } from '../recovery/files.js';
 import { assertClear } from '../recovery/journal.js';
+import { rolePath } from './layout.js';
 export const UI_FILENAME = FILE_RULES['ui-language'].path;
 export interface Preferences {
     schema_version: 1;
@@ -25,13 +26,16 @@ function valid(data: unknown): data is {
     return object(data) && Object.keys(data).length === 2 && isSchema(data.schema_version, 1) && typeof data.ui_language === 'string' && resolveLanguage(data.ui_language) !== null;
 }
 export function readPreferences(directory: string, io: Storage = createStorage()): Preferences {
-    const path = join(directory, UI_FILENAME), base = { schema_version: 1 as const, ui_language: 'en' as const };
+    const base = { schema_version: 1 as const, ui_language: 'en' as const };
+    let path = join(directory, UI_FILENAME);
     let raw: Buffer | null;
     try {
+        path = rolePath(directory, 'ui-language');
         raw = io.read(path);
     }
     catch (detail) {
-        return { ...base, warning: text('preferences.read_failed', { path, detail: errorDetail(detail) }) };
+        return { ...base, warning: text('preferences.read_failed', { path,
+            detail: detail instanceof ConfigError ? text(detail.key, detail.params) : errorDetail(detail) }) };
     }
     return decodePreferences(path, raw);
 }
@@ -56,10 +60,12 @@ export function setLanguage(directory: string, language: unknown, io: Storage = 
     const selected = resolveLanguage(language);
     if (selected === null)
         fail('preferences.unsupported_language', { language });
-    const path = join(directory, UI_FILENAME);
+    let path = join(directory, UI_FILENAME);
     try {
+        path = rolePath(directory, 'ui-language');
         io.lock(directory, () => {
             assertClear(directory);
+            path = rolePath(directory, 'ui-language');
             const raw = io.read(path);
             if (raw !== null) {
                 let data: unknown = null;
@@ -79,12 +85,7 @@ export function setLanguage(directory: string, language: unknown, io: Storage = 
                 if (valid(data) && data.ui_language === selected)
                     return;
             }
-            try {
-                commit(directory, 'ui-language', [{ ...artifact(path, raw), desired: jsonBytes({ schema_version: 1, ui_language: selected }) }], io, raw !== null);
-            }
-            catch (detail) {
-                throw detail;
-            }
+            commit(directory, 'ui-language', [{ ...artifact(path, raw, UI_FILENAME), desired: jsonBytes({ schema_version: 1, ui_language: selected }) }], io, raw !== null);
         });
     }
     catch (detail) {

@@ -26,6 +26,12 @@
       "description": "Version bound by the installer; empty permits protocol-compatible source development.",
       "default": ""
     },
+    "installationEvidenceId": {
+      "type": "string",
+      "title": "Installation evidence identity",
+      "description": "Installer-bound identity for reporting Native session loading and use.",
+      "default": ""
+    },
     "backendArgs": {
       "type": "string",
       "multiple": true,

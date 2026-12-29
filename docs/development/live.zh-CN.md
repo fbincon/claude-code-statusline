@@ -6,7 +6,7 @@
 
 随包 `statusline-runtime` Mod 支持已核验的 Claude Code 2.1.289+ 宿主。原生任务计时与高级实时指标均需显式启用；偏好与编辑器及显示项选择独立。
 
-`claude-statusline-runtime.json` 使用 schema 2：缺省 `native_timing=false`、`live_metrics=false`。旧 schema 1 的显式 false 保留为两者关闭，true 保留为两者启用；重装保留选择。`install --native-timing`／`--no-native-timing` 控制原生计时，`--live-metrics` 开启完整观测，`--no-live-metrics` 保留原先的全部关闭行为；同一命令明确给出的计时选项独立控制计时。不兼容或未知宿主暂挂 Mod，不改写偏好。
+采集偏好文件的位置由当前安装布局决定。`native_timing` 和 `live_metrics` 默认均为 false。旧单开关格式的 false 表示两者关闭，true 表示两者启用。重装保留已保存的选择。`install --native-timing`／`--no-native-timing` 控制原生计时，`--live-metrics` 开启完整采集，`--no-live-metrics` 沿用全部关闭的语义。同一命令明确给出的计时选项独立控制计时。不兼容或未知宿主会暂挂所请求的接入，同时保留偏好。参见[采集偏好格式](../reference/cli.zh-CN.md#实时采集偏好)。
 
 ## 运行传输
 
@@ -42,9 +42,9 @@ Claude Code 的托管策略决定是否执行设置 hook。
 
 ## 归属与持久化
 
-每个会话使用 `statusline_runtime/live` 下的哈希文件名；设置
-`CLAUDE_STATUSLINE_RUNTIME_DIR` 后改用其下的 `live`。固定会话锁覆盖读取、归并与原子
-发布；POSIX 文件使用私有权限。最多保留 100 个会话、32 个 epoch、32 个 prompt、256 个代理、256 个 turn、1,024 个工具、1,000 个任务和 2,048 个请求（依次为 `MAX_TURNS`、`MAX_TOOLS`、`MAX_TASKS`、`MAX_REQUESTS` 上限）。每个 epoch 保留 4096 个序号的去重窗口，拒绝窗口下界以前的序号。
+每个会话使用哈希文件名，当前布局存于 `claude-statusline/state/live-observations`，旧布局存于 `statusline_runtime/live`。显式设置 `CLAUDE_STATUSLINE_RUNTIME_DIR` 后使用覆盖目录下的 `live`。固定会话锁保护读取、归并和原子发布，迁移后的安装继续沿用原锁身份。POSIX 文件使用私有权限。参见[文件职责](contracts.zh-CN.md#file-responsibilities)。
+
+最多保留 100 个会话、32 个 epoch、32 个 prompt、256 个代理、256 个 turn、1,024 个工具、1,000 个任务和 2,048 个请求（依次为 `MAX_TURNS`、`MAX_TOOLS`、`MAX_TASKS`、`MAX_REQUESTS` 上限）。每个 epoch 保留 4096 个序号的去重窗口，拒绝窗口下界以前的序号。
 序号缺口标记覆盖不完整；缺失或含糊归属不会自动附加给当前 prompt。
 
 native 心跳建立 epoch，每 5 秒更新，超过 15 秒失效，时钟倒退保持不可用。新的加载

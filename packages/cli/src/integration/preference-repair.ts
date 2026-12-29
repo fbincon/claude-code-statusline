@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import { DEFAULT_RUNTIME, INSTALLATION_PREFERENCE_SCHEMAS, type InstallationPreferenceKind } from '@fbincon/statusline-core/config/backend-preferences';
 import { FILE_RULES, PRIVATE_FILE_MODE } from '@fbincon/statusline-core/config/file-rules';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
@@ -9,6 +8,7 @@ import { inspectInstallationPreference, preferenceSnapshot } from '../config/ins
 import { decodePreferences } from '../config/preferences.js';
 import { decodeEditorShortcuts } from '../config/editor-shortcuts.js';
 import { jsonBytes } from '../config/storage.js';
+import { layoutOf, rolePath, withLayout } from '../config/layout.js';
 import { assertClear, hash } from '../recovery/journal.js';
 import { administration } from '../recovery/service.js';
 import type { PreferenceRole, RepairRequest } from './arguments.js';
@@ -44,7 +44,7 @@ function readCandidate(context: InstallContext, kind: PreferenceRole) {
     }
     // The existing language and shortcut workflows own their content repairs.
     // This entry point may only restore permissions on a readable document.
-    const path = join(configDir, FILE_RULES[kind].path);
+    const path = rolePath(configDir, kind);
     const entry = preferenceSnapshot(configDir, kind, io);
     if (!entry) return null;
     const { bytes: raw, identity, mode } = entry;
@@ -60,8 +60,12 @@ function readCandidate(context: InstallContext, kind: PreferenceRole) {
 }
 
 function propose(context: InstallContext, kind: PreferenceRole): Proposal | null {
+    return withLayout(context.configDir, layoutOf(context.configDir), () => prepareRepair(context, kind));
+}
+
+function prepareRepair(context: InstallContext, kind: PreferenceRole): Proposal | null {
     const { configDir } = context;
-    const name = FILE_RULES[kind].path, backup = join(configDir, FILE_RULES.backups.path);
+    const name = FILE_RULES[kind].path, path = rolePath(configDir, kind), backup = rolePath(configDir, 'backups');
     let current: ReturnType<typeof readCandidate>;
     try {
         current = readCandidate(context, kind);
@@ -69,9 +73,9 @@ function propose(context: InstallContext, kind: PreferenceRole): Proposal | null
     } catch (error) {
         if (error instanceof ConfigError && (error.code === 'unsupported_preference_schema' || error.key === 'install.preferences.other'))
             throw error;
-        throw new ConfigError('install.preferences.unsafe', { path: join(configDir, name) }, 'io_error');
+        throw new ConfigError('install.preferences.unsafe', { path }, 'io_error');
     }
-    const { path, raw, identity, mode, desired } = current;
+    const { raw, identity, mode, desired } = current;
     const details: LocalizedText[] = [];
     if (!raw.equals(desired))
         details.push(text('install.preferences.replace', { content: desired.toString('utf8').trimEnd() }));
@@ -96,12 +100,12 @@ function stale(): never {
 export function repairPreference(context: InstallContext, request: RepairRequest): LocalizedText[] {
     const { kind, expectedRevision } = request, { configDir, io, launch } = context;
     assertClear(configDir, true);
-    const plan = propose(context, kind), path = join(configDir, FILE_RULES[kind].path);
+    const plan = propose(context, kind);
     if (expectedRevision === undefined) {
-        if (!plan) return [text('install.preferences.none', { path })];
+        if (!plan) return [text('install.preferences.none', { path: rolePath(configDir, kind) })];
         const command = cliCommandHint(launch, 'recover', '--config-dir', configDir, '--repair-preference', kind,
             '--expected-revision', plan.revision, '--yes');
-        return [text('install.preferences.preview', { path, backup: plan.backup }), ...plan.details,
+        return [text('install.preferences.preview', { path: plan.change.path, backup: plan.backup }), ...plan.details,
             text('install.preferences.apply', { command })];
     }
     if (expectedRevision !== plan?.revision) stale();
@@ -111,6 +115,6 @@ export function repairPreference(context: InstallContext, request: RepairRequest
         const checked = propose(context, kind);
         if (!checked || expectedRevision !== checked.revision) stale();
         const backup = commit(configDir, 'repair-' + kind, [checked.change], io);
-        return [text('install.preferences.done', { path, backup })];
+        return [text('install.preferences.done', { path: checked.change.path, backup })];
     }));
 }

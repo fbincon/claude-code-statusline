@@ -15,7 +15,7 @@ import { readDataJson } from './json-data.js';
 import { decodeJsonBytes, decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { GitInvocation, GitPolicyError } from '@fbincon/statusline-platform/git';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
-import { gitSessionCacheFile, gitCacheEnvironmentKey, gitCacheRoot } from './git-display-snapshot.js';
+import { assertGitCacheWritable, gitSessionCachePath, gitCacheEnvironmentKey, gitCacheRoot, gitCachePath, gitCacheLock } from './git-display-snapshot.js';
 
 const BRANCH_PREFIX = 'refs/heads/';
 const COMMIT_ID = '[a-f0-9]{40}(?:[a-f0-9]{24})?';
@@ -81,8 +81,8 @@ function commits(invocation: GitInvocation, refs: readonly string[]): Array<stri
 
 export class GitCollector {
     constructor(public readonly context: RuntimeContext, public readonly io: RuntimeIO = runtimeIO(), public readonly run: CommandRunner = runCommand, public readonly monotonic: () => number = monotonicMilliseconds) { }
-    directory(): string { return join(gitCacheRoot(this.context), CACHE.path); }
-    path(session: unknown, branchOnly = false): string { return join(this.directory(), gitSessionCacheFile(session, branchOnly)); }
+    directory(): string { return gitCachePath(this.context); }
+    path(session: unknown, branchOnly = false): string { return gitSessionCachePath(this.context, session, branchOnly); }
     readCache(session: unknown, cwd: string, branchOnly = false): Data | null {
         if (!truth(session))
             return null;
@@ -108,6 +108,7 @@ export class GitCollector {
         }[] = [];
         let entries;
         try {
+            assertGitCacheWritable(this.context);
             guardRuntimeArtifact(gitCacheRoot(this.context), this.directory(), { sharedRoot: this.context.configDir, directory: true });
             entries = this.io.entries(this.directory());
         }
@@ -139,7 +140,6 @@ export class GitCollector {
     /** Detached publishers share maintenance for the cache directory. */
     pruneAfterDisplay(): void {
         const marker = join(this.directory(), '.display-pruned');
-        const lockPath = marker + '.lock';
         const due = () => {
             try {
                 const stamp = Number(this.io.stat(marker, false).mtimeNs / 1_000_000n);
@@ -153,9 +153,11 @@ export class GitCollector {
         try {
             guardRuntimeArtifact(gitCacheRoot(this.context), marker, { sharedRoot: this.context.configDir });
             if (!due()) return;
-            guardRuntimeArtifact(gitCacheRoot(this.context), lockPath, { sharedRoot: this.context.configDir });
-            this.io.lock(lockPath, () => {
+            const lock = gitCacheLock(this.context, '.display-pruned.lock');
+            guardRuntimeArtifact(lock.root, lock.path, { sharedRoot: this.context.configDir });
+            this.io.lock(lock.path, () => {
                 if (!due()) return;
+                assertGitCacheWritable(this.context);
                 this.prune();
                 guardRuntimeArtifact(gitCacheRoot(this.context), marker, { sharedRoot: this.context.configDir });
                 this.io.write(marker, Buffer.alloc(0));
@@ -173,6 +175,7 @@ export class GitCollector {
                 ...(branchOnly ? { environment: gitCacheEnvironmentKey() } : {}) };
             const bytes = Buffer.from(pythonJson(record, { compact: true, allowNan: true }));
             if (bytes.length > CACHE.maxBytes) return;
+            assertGitCacheWritable(this.context);
             this.io.write(path, bytes);
             this.prune();
         }
@@ -229,7 +232,7 @@ export class GitCollector {
             const identity = Buffer.from('\0' + head + '\0' + base + '\0' + gitCacheEnvironmentKey());
             const key = sha256(Buffer.concat([repositoryPath, identity]));
             const cacheRoot = gitCacheRoot(this.context);
-            const target = join(cacheRoot, CACHE.path, 'diff-' + key + '.json');
+            const target = gitCachePath(this.context, 'diff-' + key + '.json');
             try {
                 const bytes = readRuntimeArtifact(cacheRoot, target, CACHE.maxBytes, (path, limit) => this.io.read(path, limit), this.context.configDir);
                 const cached = bytes === null ? null : readJson(decodeJsonBytes(bytes));
@@ -248,6 +251,7 @@ export class GitCollector {
             try {
                 guardRuntimeArtifact(cacheRoot, target, { sharedRoot: this.context.configDir });
                 const bytes = Buffer.from(pythonJson(value));
+                assertGitCacheWritable(this.context);
                 if (bytes.length <= CACHE.maxBytes) this.io.write(target, bytes);
                 if (prune) this.prune();
             }

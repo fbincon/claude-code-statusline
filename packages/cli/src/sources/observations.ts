@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { opendirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { SourceContext, SourceDefinition, SourceObservation, SourceRegistry, SourceView } from '@fbincon/statusline-core/contracts/ui';
 import { fileRule } from '@fbincon/statusline-core/config/file-rules';
 import { decodeRecord } from '@fbincon/statusline-core/json';
@@ -13,15 +13,17 @@ import { withLock } from '@fbincon/statusline-platform/files';
 import { revision } from '@fbincon/statusline-platform/hash';
 import { readSourceFile } from '@fbincon/statusline-platform/source-files';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
+import { assertLayoutWritable, rolePath } from '../config/layout.js';
 import { safeTarget } from '../integration/paths.js';
 import { authRevision } from './context.js';
 import { pruneSourceState, readSourceJson, readSourceRegistry, sourceRoot, writeSourceState } from './storage.js';
+import { sourceLockPath } from './locks.js';
 
 const OBSERVATION_NAME = /^observation-([a-f0-9]{64})-[a-f0-9]{64}-v2\.json$/u;
 const LEGACY_OBSERVATION_NAME = /^([A-Za-z0-9][A-Za-z0-9_-]{0,95})-[a-f0-9]{64}\.json$/u;
 const OBSERVATION_RULE = fileRule('source-observations');
 
-function observationFile(name: string): boolean {
+export function observationFile(name: string): boolean {
     return OBSERVATION_NAME.test(name) || LEGACY_OBSERVATION_NAME.test(name);
 }
 
@@ -78,13 +80,10 @@ interface ViewOptions {
 
 /** Shared by rendering and source management. Has no provider execution dependencies. */
 export class SourceObservations {
-    readonly root: string;
-    private readonly directory: string;
+    constructor(readonly configDir: string, readonly now: () => number = Date.now) {}
 
-    constructor(readonly configDir: string, readonly now: () => number = Date.now) {
-        this.root = sourceRoot(configDir);
-        this.directory = join(configDir, OBSERVATION_RULE.path);
-    }
+    get root(): string { return sourceRoot(this.configDir); }
+    private get directory(): string { return rolePath(this.configDir, 'source-observations'); }
 
     readRegistry(): SourceRegistry { return readSourceRegistry(this.configDir); }
 
@@ -93,8 +92,9 @@ export class SourceObservations {
     mayHaveObservation(id: string): boolean {
         const digest = revision(id), folded = id.toLowerCase();
         try {
-            safeTarget(this.configDir, this.directory);
-            const entries = opendirSync(this.directory);
+            const directory = this.directory;
+            safeTarget(this.configDir, directory);
+            const entries = opendirSync(directory);
             try {
                 for (let i = 0; i < 64; i++) {
                     const entry = entries.readSync();
@@ -112,12 +112,12 @@ export class SourceObservations {
     }
 
     private paths(source: SourceDefinition, context: SourceContext): { current: string; legacy: string } {
-        const id = sourceId(source.id), contextDigest = revision(context);
+        const id = sourceId(source.id), contextDigest = revision(context), directory = this.directory;
         // The version suffix keeps the new names disjoint even from legacy IDs
         // that start with "observation-" or consist entirely of hexadecimal.
         return {
-            current: join(this.directory, `observation-${revision(id)}-${contextDigest}-v2.json`),
-            legacy: join(this.directory, `${id}-${contextDigest}.json`),
+            current: join(directory, `observation-${revision(id)}-${contextDigest}-v2.json`),
+            legacy: join(directory, `${id}-${contextDigest}.json`),
         };
     }
 
@@ -126,7 +126,7 @@ export class SourceObservations {
         if (source.kind === 'github' && 'reason' in githubBranch(source, context))
             return { raw: null, legacy: false };
         try {
-            safeTarget(this.configDir, this.directory);
+            safeTarget(this.configDir, dirname(paths.current));
             const current = readObservation(paths.current);
             // Fall back only when the new file is absent. An unreadable or
             // invalid new file must not revive the old value.
@@ -193,12 +193,14 @@ export class SourceObservations {
             sourceError('invalid');
         if (!sameContext(observation.context, observedContext))
             observation = { ...observation, context: observedContext };
-        const paths = this.paths(source, context);
-        const lockPath = join(this.root, 'observations.lock');
+        assertLayoutWritable(this.configDir);
+        const lockPath = sourceLockPath(this.configDir, 'observations');
         safeTarget(this.configDir, lockPath);
         // Workers can already hold the configuration lock. Reading the
         // registry under the cache lock never acquires the configuration lock.
         return withLock(lockPath, () => {
+            if (sourceLockPath(this.configDir, 'observations') !== lockPath) sourceError('busy');
+            const paths = this.paths(source, context);
             const { raw, legacy } = this.read(source, context, paths);
             if (object(raw) && raw.version === 1 && object(raw.current) &&
                 raw.current.source_id === source.id && typeof raw.current.source_revision === 'string' &&
@@ -225,7 +227,7 @@ export class SourceObservations {
                 return previous;
             const result: StoredObservation = { version: 1, publication_id: randomUUID(), current: observation, good };
             writeSourceState(this.configDir, paths.current, result, !options.nonBlocking);
-            pruneSourceState(this.directory, this.now, observationFile);
+            pruneSourceState(this.configDir, dirname(paths.current), this.now, observationFile);
             return result;
         }, options.nonBlocking);
     }

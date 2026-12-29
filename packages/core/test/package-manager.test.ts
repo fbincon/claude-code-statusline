@@ -1,11 +1,15 @@
 import { BackendError } from '../src/editor/backend.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packageManager, packageKey, packageControls, performPackage, closePackage, type PackageBackend, type PackageManager } from '../src/editor/package-manager.js';
+import {
+    packageManager, packageKey, packageControls, packageCanExecute, performPackage, closePackage,
+    type PackageBackend, type PackageManager,
+} from '../src/editor/package-manager.js';
+import { packageObservationTarget } from '../src/editor/package-observation.js';
 import { packageTitle, packageView } from '../src/editor/package-view.js';
 import { displayWidth } from '../src/unicode/index.js';
 import { isPackageRequest, isPackageResult } from '../src/editor/package-validation.js';
-import type { PackageCleanupReview, PackageStatus, PackageReviewJob, PackageReviewRequest } from '../src/contracts/ui.js';
+import type { PackageCleanupReview, PackageInstallationEvidence, PackageStatus, PackageReviewJob, PackageReviewRequest, ResultFor } from '../src/contracts/ui.js';
 import { LANGUAGES, t } from '../src/i18n/messages.js';
 const status: PackageStatus = { version: 1, backend_version: 'test', captured_at: '2026-10-28T00:00:00Z', revision: 'a'.repeat(64), prefix: '/prefix', entry: '/prefix/entry', config_dir: '/config', current: '3.10.0', previous: '3.9.2', channel: 'latest', node_version: '24.21.0', host: '2.1.310', compatible: true, reasons: [], pending: null, history: [], offset: 0, total: 0 };
 const request: PackageReviewRequest = { action: 'check', prefix: '/prefix', expected_revision: status.revision, target: null, channel: 'latest', backup_id: null, expected_integrity: null };
@@ -627,4 +631,202 @@ test('a definitive handoff refusal retains draft reservations and unlocks the or
     const e=editorFixture(),view=packageManager();e.sourceDraftRegistered=true;view.job=verifiedJob(view);view.draftPrepared=true;view.effect='execute';const calls:string[]=[];
     const backend={request(operation:string){calls.push(operation);throw new BackendError('conflict','Installation changed');}}as PackageBackend;
     await performPackage(view,backend,e);assert.equal(e.packageLocked,false);assert.equal(e.sourceDraftRegistered,true);assert.deepEqual(calls,['package_execute_start']);assert.equal(view.execution,null);
+});
+
+test('an unwritable prefix cannot lock the editor while the operator resolves it', async () => {
+    const editor = editorFixture(), view = packageManager();
+    view.job = verifiedJob(view);
+    view.draftPrepared = true;
+    view.effect = 'execute';
+    const backend = { request() { throw new BackendError('permissions', 'Prefix is unwritable'); } } as PackageBackend;
+    await performPackage(view, backend, editor);
+    assert.equal(editor.packageLocked, false);
+    assert.equal(view.execution, null);
+});
+
+function installation(status: PackageStatus): PackageInstallationEvidence {
+    return {
+        state: 'conflict', inventory_sha256: '1'.repeat(64), node: '/bin/node', bound_node: '/runtime/node',
+        registry: null, integrity: null,
+        locations: [
+            { source: 'npm-default', state: 'empty', prefix: '/empty-default', entry: null },
+            { source: 'claude', state: 'verified', prefix: status.prefix, entry: status.entry },
+        ],
+        shared_bindings: [{ config_dir: '/other-root', node: '/runtime/node', entry: '/prefix/entry', backend_version: '3.10.0' }],
+        shared_bindings_verified: false, shared_bindings_unavailable: ['/offline-root'],
+        shared_bindings_detached: ['/detached-root'], shared_bindings_incomplete: true, migration_needed: true,
+        plugins: [{
+            plugin: 'statusline-native@claude-statusline-local', requested: true, hostDisabled: true, compatibility: 'compatible',
+            registration: 'present', source: 'current', cache: 'different', loadedAt: null, usedAt: null, actions: [],
+        }],
+    };
+}
+
+function replacement(view: PackageManager): PackageReviewJob {
+    const original = verifiedJob(view);
+    const evidence = installation(status);
+    return {
+        ...original,
+        request: { ...original.request, installation_details: true },
+        review: {
+            ...original.review!, target: status.current, installation: evidence, unchanged: false, replace_build: true,
+            target_build: { state: 'conflict', inventory_sha256: '2'.repeat(64) },
+            changes: {
+                // A skill can change while the selected Claude settings stay byte-for-byte the same.
+                files: ['/config/skills/statusline-config/SKILL.md'], settings_fields: [],
+                backups: ['/config/recovery/backups/cli-install'], plugins: [], collection: ['automatic_refresh'],
+                restart_required: true, host_verified: false,
+                plugin_reviews: [{ ...evidence.plugins![0]!, actions: ['stage-resources', 'update', 'disable'] }],
+            },
+        },
+    };
+}
+
+test('installation details are optional and reject corrupted identity, plugin, and build fields', () => {
+    const view = openStatus();
+    const evidence = installation(status);
+    assert(isPackageResult('package_status', { ...status, installation: evidence }));
+    assert(isPackageResult('package_status', status));
+    assert(!isPackageResult('package_status', { ...status, installation: { ...evidence, inventory_sha256: 'invalid' } }));
+    assert(!isPackageResult('package_status', { ...status, installation: { ...evidence, locations: [evidence.locations[0], evidence.locations[0]] } }));
+    assert(!isPackageResult('package_status', { ...status, installation: { ...evidence, shared_bindings_unavailable: [null] } }));
+    assert(!isPackageResult('package_status', { ...status, installation: { ...evidence, shared_bindings_incomplete: 'yes' } }));
+    assert(!isPackageResult('package_status', { ...status, installation: {
+        ...evidence, plugins: [{ ...evidence.plugins![0], loadedAt: -1, actions: ['foreign'] }],
+    } }));
+    const job = replacement(view);
+    assert(isPackageRequest(job.request));
+    assert(!isPackageRequest({ ...job.request, installation_details: false }));
+    assert(isPackageResult('package_review_status', job));
+    const completeBundle = Array.from({ length: 240 }, (_, index) => '/config/marketplaces/bundle/' + index + '.ts');
+    assert(isPackageResult('package_review_status', { ...job, review: {
+        ...job.review, target: '3.19.0', changes: { ...job.review?.changes, files: completeBundle, backups: completeBundle },
+    } }));
+    assert(!isPackageResult('package_review_status', { ...job, review: { ...job.review, unchanged: true } }));
+    assert(!isPackageResult('package_review_status', { ...job, review: { ...job.review, target_build: { state: 'conflict', inventory_sha256: 'B'.repeat(64) } } }));
+});
+
+test('a discovered non-default prefix remains automatic until the user explicitly selects it', async () => {
+    const view = packageManager(), requested: unknown[] = [];
+    const detected = { ...status, prefix: '/non-default/空 格 &$', entry: '/non-default/空 格 &$/entry.js' };
+    const backend = {
+        request(operation: string, payload: unknown) {
+            assert.equal(operation, 'package_status');
+            requested.push(payload);
+            return { ...detected, installation: installation(detected) };
+        },
+    } as PackageBackend;
+    await performPackage(view, backend);
+    view.effect = 'load';
+    await performPackage(view, backend);
+    assert.equal(view.prefix, detected.prefix);
+    assert.deepEqual(requested, Array.from({ length: 2 }, () => ({ prefix: null, offset: 0, installation_details: true })));
+    press(view, 'return', 'installation', 80, 16);
+    packageView(view, 'en', 80, 16);
+    assert(view.rows.some(row => row.key === 'location:npm-default' && row.text.includes('/empty-default')));
+    press(view, 'return', 'prefix', 80, 16);
+    assert.equal(press(view, 'return'), 'packages');
+    await performPackage(view, backend);
+    assert.deepEqual(requested.at(-1), { prefix: detected.prefix, offset: 0, installation_details: true });
+});
+
+test('only the read request falls back when a retained manager does not support installation details', async () => {
+    const view = packageManager(), sent: { operation: string; payload: unknown }[] = [];
+    const backend = {
+        request(operation: string, payload: any) {
+            sent.push({ operation, payload });
+            if (operation === 'package_status') {
+                if (payload.installation_details) throw new BackendError('invalid_request', 'Original request format only');
+                return status;
+            }
+            assert.equal(operation, 'package_review_start');
+            return { ...job(view.owner), request: payload.request };
+        },
+    } as PackageBackend;
+    await performPackage(view, backend);
+    view.effect = 'start';
+    await performPackage(view, backend);
+    assert.equal(sent.length, 3);
+    assert.deepEqual(sent.slice(0, 2).map(call => call.payload), [
+        { prefix: null, offset: 0, installation_details: true }, { prefix: null, offset: 0 },
+    ]);
+    assert.equal(view.job?.request.installation_details, undefined);
+});
+
+test('the same-version build needs verified bytes and a distinct confirmation', async () => {
+    const editor = editorFixture(), view = openStatus();
+    const job = view.job = replacement(view);
+    view.mode = 'review';
+    view.selected = 'review-state';
+    packageView(view, 'en', 112, 10);
+    assert(view.rows.some(row => row.key === 'replace-build' && row.text.includes('same version')));
+    assert(view.rows.some(row => row.key === 'shared-binding:/other-root'));
+    assert(view.rows.some(row => row.key === 'shared-unavailable:/offline-root' && row.text.includes('/offline-root')));
+    assert(view.rows.some(row => row.key === 'shared-detached:/detached-root' && row.text.includes('/detached-root')));
+    assert(view.rows.some(row => row.key === 'review_files:0' && row.text.includes('SKILL.md')));
+    assert(view.rows.some(row => row.key === 'review_settings' && row.text.includes('0')));
+    assert(view.rows.some(row => row.key.endsWith(':disabled')));
+    assert(view.rows.some(row => row.key === 'restart'));
+    assert(view.rows.some(row => row.key === 'host-unverified'));
+    const candidate = job.review!;
+    job.review = { ...candidate, target_build: { state: 'unverified', inventory_sha256: null } };
+    assert.equal(packageCanExecute(view), false);
+    job.review = candidate;
+    const calls: unknown[] = [];
+    const execution: PackageExecution = {
+        version: 1, id: 'execution-00000000-0000-0000-0000-000000000002', transaction_id: null, action: 'update', prefix: '/prefix',
+        state: 'running', stage: 'queued', started_at: status.captured_at, updated_at: status.captured_at, finished_at: null,
+        error: null, running: true, results: { package: false, integration: false, configuration: null },
+        control: { executable: '/node', args: ['/runner/entry'], config_dir: '/config' },
+    };
+    const backend = {
+        request(operation: string, payload: unknown) {
+            assert.equal(operation, 'package_execute_start');
+            calls.push(payload);
+            return execution;
+        },
+    } as PackageBackend;
+    assert.equal(press(view, 'return', 'execute'), 'packages');
+    await performPackage(view, backend, editor);
+    assert.equal(view.mode, 'execute-confirm');
+    assert.equal(view.selected, 'confirm-cancel');
+    const compact = packageView(view, 'en', 32, 4);
+    assert(compact.some(row => row.key === 'replace-build'));
+    assert(compact.every(row => displayWidth(row.text) <= 32));
+    assert.deepEqual(calls, []);
+    assert.equal(press(view, 'return', 'execute-confirm'), 'packages');
+    await performPackage(view, backend, editor);
+    assert.deepEqual(calls, [{ id: job.id, owner: view.owner, confirm_replace_build: true }]);
+});
+
+test('execution observation redraws newly completed integration phases before the stage advances', async () => {
+    const view = openStatus();
+    view.status = { ...status, installation: installation(status) };
+    view.mode = 'execution';
+    const pending: PackageExecution = {
+        version: 1, id: 'execution-00000000-0000-0000-0000-000000000005', transaction_id: null, action: 'update', prefix: '/prefix',
+        state: 'running', stage: 'integrating', started_at: status.captured_at, updated_at: status.captured_at, finished_at: null,
+        error: null, running: true, results: { package: true, integration: false, configuration: null },
+        control: { executable: '/node', args: ['/runner/entry'], config_dir: '/config' },
+    };
+    view.execution = pending;
+    const next: PackageExecution = { ...pending, integration_progress: {
+        files: ['/config/skills/statusline-config/SKILL.md'], backups: ['/config/recovery/snapshot'],
+        plugins: [{ plugin: 'statusline-native@claude-statusline-local', state: 'blocked', completed: ['stage-resources', 'validate'] }],
+    } };
+    assert(isPackageResult('package_execute_status', next));
+    const target = packageObservationTarget(view);
+    assert(target);
+    const accept = await target.read({
+        request<O extends 'package_review_status' | 'package_execute_status'>(operation: O, payload: unknown) {
+            assert.equal(operation, 'package_execute_status');
+            assert.deepEqual(payload, { id: pending.id, installation_details: true });
+            return next as ResultFor<O>;
+        },
+    }, true);
+    assert.equal(accept(), true);
+    assert.equal(view.execution, next);
+    packageView(view, 'zh-CN', 100, 12);
+    assert(view.rows.some(row => row.key === 'completed_files:0' && row.text.includes('SKILL.md')));
+    assert(view.rows.some(row => row.key.startsWith('completed-actions:') && !row.text.includes('install.review')));
 });

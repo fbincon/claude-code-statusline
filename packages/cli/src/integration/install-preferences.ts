@@ -26,6 +26,10 @@ export interface InstallPreferencePlan {
     external: boolean;
     native: boolean;
     runtime: boolean;
+    nativeTiming: boolean;
+    liveMetrics: boolean;
+    automaticRefresh: boolean;
+    linkedLegacySwitch: boolean;
     changes: Change[];
 }
 
@@ -40,7 +44,8 @@ export function planInstallationPreferences(context: InstallContext, options: In
     const external = options.external ?? storedExternal ?? enabledByDefault(VERSION);
     const native = options.native ?? storedNative ?? enabledByDefault(VERSION);
     const modes = selectedRuntimePreferences(storedModes ?? DEFAULT_RUNTIME, options.liveMetrics, options.nativeTiming);
-    const runtime = modes.native_timing || modes.live_metrics || automaticRequested(context.configDir);
+    const automaticRefresh = automaticRequested(context.configDir);
+    const runtime = modes.native_timing || modes.live_metrics || automaticRefresh;
     if (native && atLeast(context.version, NATIVE.minimum)) commandPreflight(context.configDir, NATIVE);
 
     const changes: Change[] = [];
@@ -58,5 +63,7 @@ export function planInstallationPreferences(context: InstallContext, options: In
     const runtimeOptionsSupplied = options.liveMetrics !== undefined || options.nativeTiming !== undefined;
     const runtimeChanged = storedModes?.live_metrics !== modes.live_metrics || storedModes?.native_timing !== modes.native_timing;
     if (collection.state === 'legacy' || runtimeOptionsSupplied && runtimeChanged) record(collection, modes);
-    return { external, native, runtime, changes };
+    return { external, native, runtime, nativeTiming: modes.native_timing, liveMetrics: modes.live_metrics,
+        automaticRefresh, linkedLegacySwitch: options.liveMetrics !== undefined && options.nativeTiming === undefined,
+        changes };
 }

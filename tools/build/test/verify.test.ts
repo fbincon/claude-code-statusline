@@ -21,6 +21,32 @@ function replaceDependencyManifest(entries: Map<string, Buffer>, name: string, m
     return entries;
 }
 test('tests.integration.test_publish_package.DistributionTests.test_accepts_only_the_expected_packages_and_entry_point', () => { assert.equal(verifyContents(fixture(), commit).source.commit, commit); });
+test('archived packages retain their own installation capabilities and current packages require the protected callbacks', () => {
+    const inputs = new Map<string, Buffer>();
+    const archive = () => fixture('candidate', commit, undefined, inputs);
+    for (const next of ['migration/plan', 'config/plugin-callbacks', 'management/plugin-command']) {
+        const previous = archive();
+        assert.doesNotThrow(() => verifyContents(previous, commit));
+        assert.throws(() => verifyContents(previous, commit, true), /Missing current installation source/);
+        inputs.set('packages/cli/src/' + next + '.ts', Buffer.from('export {};'));
+        const current = archive();
+        assert.doesNotThrow(() => verifyContents(current, commit));
+        current.delete('node_modules/@fbincon/statusline-cli/dist/src/' + next + '.js');
+        assert.throws(() => verifyContents(current, commit), /Installation module differs from source/);
+    }
+    for (const capability of ['installation_layout', 'runtime_disabled_refresh']) {
+        const entries = archive(), manifest = JSON.parse(entries.get('package.json')!.toString());
+        delete manifest.statuslineCompatibility[capability];
+        const raw = Buffer.from(JSON.stringify(manifest));
+        const candidate = JSON.parse(entries.get('candidate.json')!.toString());
+        candidate.files['package.json'] = sha256(raw);
+        entries.set('package.json', raw);
+        entries.set('candidate.json', Buffer.from(JSON.stringify(candidate)));
+        assert.throws(() => verifyContents(entries, commit), { code: 'ERR_ASSERTION' });
+    }
+    inputs.delete('packages/cli/src/config/plugin-callbacks.ts');
+    assert.throws(() => verifyContents(archive(), commit), /Missing Runtime callback protection/);
+});
 test('only packages built with the command bundle require the new renderer and background worker', () => {
     const entries = fixture(), source = JSON.parse(entries.get('candidate.json')!.toString());
     assert.doesNotThrow(() => verifyContents(entries, commit));

@@ -19,6 +19,7 @@ import { commit } from '../recovery/files.js';
 import { assertClear } from '../recovery/journal.js';
 import { exportBytes } from './transfer.js';
 import { assertLegacyRowsWritable, configuredAgentRows, reconcileAgentRowSettings } from './agent-rows.js';
+import { layoutOf, rolePath, withLayout } from './layout.js';
 
 function projectReview(raw: unknown, action: 'bind' | 'unbind', collection: ProfileCollection): ProfileProjectReview {
     if (typeof raw !== 'string' || !raw.trim() || /[\p{Cc}\p{Cs}]/u.test(raw)) return profileError('path');
@@ -35,11 +36,13 @@ export class ProfileService {
     constructor(readonly service: ConfigurationService, readonly nextId: () => string = () => randomUUID().replaceAll('-', '')) {}
     private load() {
         const { configDir } = this.service.context, io = this.service.io;
-        const [display, displayRaw] = readDisplay(configDir, io), [settings, settingsRaw] = readSettings(configDir, io);
-        const [collection, collectionRaw] = readProfiles(configDir, io);
-        const base = this.service.snapshot(display, settings, configuredAgentRows(display, collection));
-        return { display, displayRaw, settings, settingsRaw, collection, collectionRaw, base,
-            revision: revision({ profiles_version: 1, collection, configuration: base.revision }) };
+        return withLayout(configDir, layoutOf(configDir), () => {
+            const [display, displayRaw] = readDisplay(configDir, io), [settings, settingsRaw] = readSettings(configDir, io);
+            const [collection, collectionRaw] = readProfiles(configDir, io);
+            const base = this.service.snapshot(display, settings, configuredAgentRows(display, collection));
+            return { display, displayRaw, settings, settingsRaw, collection, collectionRaw, base,
+                revision: revision({ profiles_version: 1, collection, configuration: base.revision }) };
+        });
     }
     read(): ProfilesResult {
         const loaded = this.load();
@@ -50,11 +53,14 @@ export class ProfileService {
         return { ...library, project_review: projectReview(path, action, library) };
     }
     readTarget(value?: unknown) {
-        const parsed = configTarget(value), target = parsed.kind === 'project' ? { ...parsed, path: explicitProjectPath(parsed.path) } : parsed, loaded = this.load();
-        const selected = resolveProfile(loaded.display, loaded.collection, target);
-        if (target.kind === 'profile' && !selected.configuration.profile_id) profileError('missing', target.id);
-        return { ...this.service.snapshot(selected.display, loaded.settings, configuredAgentRows(loaded.display, loaded.collection)), configuration: selected.configuration,
-            revision: revision({ revision: loaded.revision, target, configuration: selected.configuration }) };
+        const parsed = configTarget(value), target = parsed.kind === 'project' ? { ...parsed, path: explicitProjectPath(parsed.path) } : parsed;
+        const { configDir } = this.service.context;
+        return withLayout(configDir, layoutOf(configDir), () => {
+            const loaded = this.load(), selected = resolveProfile(loaded.display, loaded.collection, target);
+            if (target.kind === 'profile' && !selected.configuration.profile_id) profileError('missing', target.id);
+            return { ...this.service.snapshot(selected.display, loaded.settings, configuredAgentRows(loaded.display, loaded.collection)), configuration: selected.configuration,
+                revision: revision({ revision: loaded.revision, target, configuration: selected.configuration }) };
+        });
     }
     private publish(action: string, loaded: ReturnType<ProfileService['load']>, display: DisplayDraft, collection: ProfileCollection, requestedSettings = loaded.settings, materializeDefault = false): string | null {
         const { configDir } = this.service.context, io = this.service.io;
@@ -79,8 +85,8 @@ export class ProfileService {
         const settings = affectsDisplay ? reconcileAgentRowSettings(this.service, requestedSettings, display, collection) : requestedSettings;
         const displayBytes = defaultChanged || materializeDefault ? jsonBytes(storageDisplay(display)) : null;
         const changes = [
-            ...(displayBytes && !loaded.displayRaw?.equals(displayBytes) ? [{ ...artifact(join(configDir, CONFIG_FILENAME), loaded.displayRaw), desired: displayBytes }] : []),
-            ...(libraryChanged ? [{ ...artifact(join(configDir, PROFILES_FILENAME), loaded.collectionRaw), desired: library }] : []),
+            ...(displayBytes && !loaded.displayRaw?.equals(displayBytes) ? [{ ...artifact(rolePath(configDir, 'display'), loaded.displayRaw, CONFIG_FILENAME), desired: displayBytes }] : []),
+            ...(libraryChanged ? [{ ...artifact(rolePath(configDir, 'profiles'), loaded.collectionRaw, PROFILES_FILENAME), desired: library }] : []),
             ...(!equalSettings(settings, loaded.settings) ? [{ ...artifact(join(configDir, 'settings.json'), loaded.settingsRaw), desired: jsonBytes(settings) }] : []),
         ];
         return commit(configDir, action, changes, io);

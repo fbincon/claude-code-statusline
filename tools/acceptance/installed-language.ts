@@ -4,6 +4,7 @@ import { appendFileSync, copyFileSync, readFileSync, writeFileSync } from 'node:
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { runInstalled, setupInstalled, type ColdCommand, type InstalledCommandFixture } from './installed-commands.js';
 import { admitLanguageOperation, LANGUAGE_OPERATION_MS, LANGUAGE_ROW_ADMISSION_MS, LANGUAGE_ROW_MS } from './language-budget.js';
 import { withLanguageWorker, type LanguageCommand } from './installed-language-process.js';
@@ -46,7 +47,7 @@ export async function installedLanguages(installed: InstalledLanguageFixture, ob
     const worker = join(installed.temporary, 'installed-language-worker.mjs');
     if (mode === 'optimized') copyFileSync(fileURLToPath(new URL('./installed-language-worker.js', import.meta.url)), worker);
     const options = { node: installed.node, entry: installed.entry, worker, directory: installed.directory, env: { ...installed.env, CLAUDE_CONFIG_DIR: config } };
-    const display = join(config, 'claude-statusline.json'), rendered = new Map<string, string>();
+    const display = rolePath(config, 'display'), rendered = new Map<string, string>();
     const resources: { language: string; entries: number; sha256: string }[] = [], pairs: ObservedPair[] = [];
     const rows: { language: string; elapsed_ms: number; pairs: number; cold_control: string | null }[] = [];
     const journal = report && report + '.language-rows.jsonl';

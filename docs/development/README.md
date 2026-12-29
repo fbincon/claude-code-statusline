@@ -191,7 +191,7 @@ Windows PowerShell:
 '{"model":{"id":"test-model"},"effort":{"level":"high"},"workspace":{"current_dir":"C:\\demo"}}' | claude-statusline.cmd render
 ```
 
-These examples read `claude-statusline.json` from the current configuration directory, so output depends on enabled items. Automated checks should point `CLAUDE_CONFIG_DIR` to a temporary directory.
+The examples use the selected layout’s display file, `claude-statusline/config/display.json` or the legacy `claude-statusline.json`. Output depends on enabled items. Point `CLAUDE_CONFIG_DIR` at a temporary directory for automated checks.
 
 ### `render-subagents`
 

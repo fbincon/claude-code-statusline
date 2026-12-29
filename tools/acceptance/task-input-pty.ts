@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { empty } from '@fbincon/statusline-core/runtime/live/state';
@@ -92,11 +93,11 @@ export async function taskInputJourney(config: string, terminal: TaskTerminal, c
         live.agents[id] = { prompt_id: 'captured-task', epoch: 'fixture', started_at_ms: now - 1000,
             ended_at_ms: now, updated_at_ms: now, status, parent_agent_id: parentId };
     }
-    const folder = join(config, 'statusline_runtime', 'live');
+    const folder = rolePath(config, 'live');
     mkdirSync(folder, { recursive: true });
     const livePath = join(folder, sha256(session) + '.json');
     writeFileSync(livePath, JSON.stringify(live), { mode: 0o600 });
-    const files = () => [turns.path, livePath, join(config, 'claude-statusline.json'), join(config, 'statusline-ui.json')]
+    const files = () => [turns.path, livePath, rolePath(config, 'display'), rolePath(config, 'ui-language')]
         .map(snapshot);
     const original = files();
     const identity = () => until(screen => screen.includes(sessionLabel) && screen.includes('⏎'),

@@ -1,8 +1,8 @@
-import { join } from 'node:path';
 import type { DisplayDraft } from '@fbincon/statusline-core/contracts/ui';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { text } from '@fbincon/statusline-core/i18n/messages';
 import { PrivateStateError } from '@fbincon/statusline-platform/private-state';
+import { layoutPath } from '../config/layout.js';
 import { configuredAgentRows } from '../config/agent-rows.js';
 import { readProfiles } from '../rendering/configuration.js';
 import { agentRowCapabilities, inspectAgentRowRoute } from './agent-row-route.js';
@@ -55,7 +55,7 @@ export function agentRowDiagnostics(context: InstallContext, settings: Record<st
         const problem = error instanceof PrivateStateError ? error.reason : error instanceof UnsafeArtifactPath ? 'target' : 'invalid';
         const key = problem === 'permissions' ? 'evidence_permissions' :
             problem === 'target' || problem === 'owner' ? 'evidence_target' : 'evidence_invalid';
-        rows.push({level: 'ERROR', message: text('agent_rows.doctor.' + key, { path: join(context.configDir, AGENT_ROW_EVIDENCE_FILE) })});
+        rows.push({level: 'ERROR', message: text('agent_rows.doctor.' + key, { path: layoutPath(context.configDir, AGENT_ROW_EVIDENCE_FILE) })});
     }
     const disk = agentRowDisk(context, settings, route.installationId);
     const wantsMod = route.mode === 'mod' || route.mode === 'standby';

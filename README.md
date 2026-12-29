@@ -156,7 +156,9 @@ claude-statusline update
 claude-statusline doctor
 ```
 
-[Package management](docs/PACKAGE_MANAGEMENT.md) explains exact versions, prefixes, rollback and separate configuration restoration. Remove Claude integration before uninstalling the package:
+Upgrading keeps the selected installation layout. To move an existing installation to the `claude-statusline/` directory, start with `claude-statusline migrate --dry-run`. [Layout migration](docs/USER_GUIDE.md#migrate-installation-layout) · [Package management](docs/PACKAGE_MANAGEMENT.md)
+
+Remove Claude integration before uninstalling the package.
 
 ```text
 claude-statusline uninstall --dry-run

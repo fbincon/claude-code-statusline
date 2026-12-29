@@ -32,6 +32,11 @@ export interface PackageReview {
     configuration_conflicts: string[];
     backup_id: string | null;
     artifact_verified: boolean;
+    installation?: import('../contracts/ui.js').PackageInstallationEvidence;
+    target_build?: import('../contracts/ui.js').PackageTargetBuild;
+    changes?: import('../contracts/ui.js').PackageIntegrationReview;
+    unchanged?: boolean;
+    replace_build?: boolean;
 }
 export class PackageError extends Error {
     constructor(readonly code: string, readonly detail?: string) { super(code); }

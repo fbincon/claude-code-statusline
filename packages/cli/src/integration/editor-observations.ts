@@ -9,7 +9,7 @@ import { text } from '@fbincon/statusline-core/i18n/messages';
 import type { ObserveOperation, ObserveOptions } from '@fbincon/statusline-tui/session';
 import type { ConfigurationContext } from '../config/service.js';
 import type { RuntimeContext } from '../runtime/context.js';
-import { MANAGEMENT_ROOT } from '../management/store.js';
+import { packageHistoryPaths } from '../management/store.js';
 import { isLocalRead, needsHostSnapshot, type ObservationMessage, type ObservationReply, type VerifyControlMessage } from './observation-message.js';
 
 // Amortize version probes across automatic comparisons. Explicit profile reads
@@ -100,9 +100,13 @@ export class EditorObservations {
             if (typeof payload !== 'object' || payload === null || !('id' in payload) || payload.id !== saved.id)
                 throw controlIdentityError();
         }
-        const entry = join(MANAGEMENT_ROOT, 'executions', saved.id, 'runner', 'bin', 'claude-statusline.js');
-        if (control.args[0] !== join(control.config_dir, entry)) throw controlIdentityError();
-        const verify: VerifyControlMessage = { operation: 'verify_retained_control', configDir: this.context.configDir, id: saved.id, entry: control.args[0] };
+        const allowed = packageHistoryPaths(control.config_dir, 'executions', saved.id)
+            .some(folder => control.args[0] === join(folder, 'runner', 'bin', 'claude-statusline.js'));
+        if (!allowed) throw controlIdentityError();
+        const verify: VerifyControlMessage = {
+            operation: 'verify_retained_control', configDir: this.context.configDir, id: saved.id,
+            entry: saved.control.args[0]!, executable: saved.control.executable,
+        };
         const verification = await this.reader.request(verify, signal) as ObservationReply;
         signal.throwIfAborted();
         if (!('result' in verification) || verification.result !== true || this.execution !== saved ||
@@ -113,6 +117,12 @@ export class EditorObservations {
             cwd: process.cwd(), environment: process.env, input: requestText(operation, payload), timeoutMs: 30_000, signal });
         signal.throwIfAborted();
         const value = parseResponse(operation, { exitCode: result.code ?? 2, stdout: result.stdout, stderr: result.reason });
+        if (operation === 'package_execute_status' || operation === 'package_execute_detach') {
+            const execution = value as PackageExecution;
+            if (!isDeepStrictEqual(this.execution, saved) ||
+                execution.id !== saved.id || !isDeepStrictEqual(execution.control, saved.control))
+                throw controlIdentityError();
+        }
         if (review && (this.review !== review || this.execution !== saved || !matchesReview(review, value as PackageReviewJob)))
             throw controlIdentityError();
         if (operation === 'package_review_start') {
@@ -152,8 +162,11 @@ export class EditorObservations {
         const useCachedHostVersion = operation === 'explain' || operation === 'profiles_read' && options?.automatic === true;
         const version = useCachedHostVersion ? this.cachedHostVersion() : undefined;
         if (version !== undefined) message.hostVersion = version;
-        if (operation === 'task_details' && this.runtime)
-            message.taskRuntime = { root: this.runtime.runtimeRoot, now: this.runtime.nowMs(), sample: this.runtime.sample() };
+        if (operation === 'task_details' && this.runtime) {
+            const { runtimeRoot, cacheRoot, sessionsDir, layout, runtimeOverride } = this.runtime;
+            message.taskRuntime = { runtimeRoot, cacheRoot, sessionsDir, layout, runtimeOverride,
+                now: this.runtime.nowMs(), sample: this.runtime.sample() };
+        }
         const exchange = async () => {
             const reply = await this.reader.request(message, signal) as ObservationReply;
             signal.throwIfAborted();

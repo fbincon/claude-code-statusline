@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { parse as parseYaml } from 'yaml';
 import { fresh, snapshot, assert, fs, join, doctor } from './install-support.js';
+import { layoutPath } from '@fbincon/statusline-cli/config/layout';
 import { main } from '@fbincon/statusline-cli/main';
 import { ConfigurationService } from '@fbincon/statusline-cli/config/service';
 import { CONFIG_ACTIONS } from '@fbincon/statusline-cli/config/arguments';
@@ -243,7 +244,7 @@ test('tests.config.test_catalog.LanguageWizardContractTests.test_legacy_wizard_r
     assert.ok(value.includes(text)); for (const language of LANGUAGES)
     assert.ok(value.includes(`${language} (${LANGUAGE_NAMES[language]})`)); assert.equal(value.split(' config apply ').length, 2); });
 test('tests.config.test_statusline_language.StatuslineLanguageConfigTests.test_cli_and_legacy_parser_share_language_option', async (t) => { const f = fresh(t); f.install(simple); const s = service(f); executeConfig(parseSlashArguments('set statusline-language zh-CN'), s, 'en'); assert.equal(s.read().display.statusline_language, 'zh-CN'); assert.equal(await main(['config', '--config-dir', f.root, 'set', 'statusline-language', 'ja'], { launch: f.launch, hostVersion: () => f.context.version, stdout: () => { } }), 0); assert.equal(s.read().display.statusline_language, 'ja'); assert.ok(renderSkill(f.launch).toString().includes('--statusline-language ' + LANGUAGES.join('|'))); });
-test('tests.integration.test_cli.CliTests.test_administration_uses_the_invoked_console_entry_instead_of_another_path_install', async (t) => { const f = fresh(t); assert.equal(await main(['install', '--config-dir', f.root, '--no-native-editor', '--no-native-timing'], { launch: f.launch, hostVersion: () => null, stdout: () => { } }), 0); assert.equal(f.json('settings.json').statusLine.command, commandFor(f.launch, 'render')); assert.deepEqual(f.json('statusline_runtime/installation.json').launch, f.launch); });
+test('tests.integration.test_cli.CliTests.test_administration_uses_the_invoked_console_entry_instead_of_another_path_install', async (t) => { const f = fresh(t); assert.equal(await main(['install', '--config-dir', f.root, '--no-native-editor', '--no-native-timing'], { launch: f.launch, hostVersion: () => null, stdout: () => { } }), 0); assert.equal(f.json('settings.json').statusLine.command, commandFor(f.launch, 'render')); assert.deepEqual(JSON.parse(fs.readFileSync(layoutPath(f.root, 'statusline_runtime/installation.json'), 'utf8')).launch, f.launch); });
 test('tests.integration.test_cli.CliTests.test_help_lists_public_commands', async () => { let output = ''; assert.equal(await main(['--help'], { stdout: value => { output += value; } }), 0); for (const command of ['install', 'uninstall', 'doctor', 'configure', 'config', 'ui', 'runtime', 'render', 'render-subagents', 'hook', 'slash-hook'])
     assert.ok(output.includes(command)); });
 test('tests.integration.test_cli.CliTests.test_install_experimental_flags_are_mutually_exclusive', () => { for (const name of ['experimental-slash-tui', 'native-editor', 'live-metrics', 'native-timing'])

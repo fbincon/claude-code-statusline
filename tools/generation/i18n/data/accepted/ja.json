@@ -22856,6 +22856,1042 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "0f39f5d1c360dd6f06681c90189797a550713c99c99e4a473f91ce3d6d663ee4"
+    },
+    "cli.help.migrate_layout": {
+      "source": "5f4cb4313c9288584278e3f1998d8014fedac54adb643a8dc38e60930bb8a2e7",
+      "translation": "603fb11ba39b373976a581b5c16307829f76b496de9ecb25b0c30762134130f1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "install.review.conflict": {
+      "source": "283a35dd6907189531a5f26d80eb8d9414cdf77cd75013c3fb976922e1ef9364",
+      "translation": "48fd07cb07d7d2cedc1f31383205148a4dc65f8e949c183556aac96295298a94",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "install.review.enable_plugin_argument": {
+      "source": "477c64fd97f887034c7c0258744d3a1a78811dcbb2eea4cab5f74c14dd7a289e",
+      "translation": "2da7adde3f6598ed22b1c00c4a61cfe0148c472bfd2636e54671e100af75a7a3",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "install.review.index_unverified": {
+      "source": "95dc825a83c164194a6ca47e318a484e7afab31f9bdc215c11df86cbb31c41a3",
+      "translation": "dbdad5d033a041ca20392039010a84918205291d22e3080ba6acfe7bbffc1720",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "install.review.invalid_plugin_preferences": {
+      "source": "162036da1bd1139a752fc46b161a2e9d495e25cc90e74957a9c19a084b804d6d",
+      "translation": "ade8b9df3418d9a7728887aed3f8359bd7c226eb64dd313da16ca4d65f491b2d",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "install.review.revision": {
+      "source": "c0ebc1f38acd6d8b8b3f5b39deb0bf0b084b1cff749a8e0dc705128427c74002",
+      "translation": "846b7954b4fd2e861aad3706227536e790283cbc9bae74f48a62853b42f89789",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "install.review.revision_argument": {
+      "source": "5b25b49dd0b5c78f33bf68bafbc1dfde8ceabb490230ba862fb716c6f579937b",
+      "translation": "df94359154e2c9059c568d762273c9cab7d05d7493cb832de94b33b7a8cebf9d",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.available": {
+      "source": "f1a8e7edd3b6e8bcf422eaa3158c367259c9d869713cfc4ec71e81432ab33b57",
+      "translation": "cb8a541571e9e14c247927fdce2a960f6d5568191398a2121826c578a255dc35",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.backup": {
+      "source": "50b22590d24863d4a001d79fbc87fbff6b567aa6ab61b0709c5c325242188b97",
+      "translation": "ad121564148f3182c6ccaa80bae8b7954b31a563cffba9463a55aeb4d441d0ad",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.blocked": {
+      "source": "56e2f5dfd1e72ddf3d2394a8561a123e2948496794b6182d86d3059c1d487741",
+      "translation": "2de9035bc5bbb9153f3cb4811697727e54283d8148c25e537d0c6d9fca4194a6",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.cancelled": {
+      "source": "bfedfa46abb8ee4c088abf775422e7961330ac9be0db36b8be96f377ce817036",
+      "translation": "242be24ec2af5962b9d63fb64a8432fe78fbae573dfec05188b1c6afa53431bd",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.changed": {
+      "source": "c18b059cfb3ba0fee8092046be51d0143832e9f008bfd0050d14cf55ea03ee9b",
+      "translation": "6473aa93b5a9b524ce9621ff79a86e8986ec8644a8a04f03dc4ae4ad7ecf2d23",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.complete": {
+      "source": "0ffc84dc797bd97cc1353ea73ed4cbae599c57367c7cf8bc7b2ff1b670dd22fe",
+      "translation": "393d779893f260d04cdced3e50a6161b31fa09d4240d17b2ba65267dc3b5479e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.confirm": {
+      "source": "df638400206cc3c01e300db61568f1009ff95cb0862184f1e1744dd128201597",
+      "translation": "7e31cfd4a480435da1f3016111bd34bad39a7648f1ac4ee80a62b154698aeae1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.conflict": {
+      "source": "822c3dfa07fba219bda8199f1dc5976e8ccf4721facbc1d29e95fa7b32cdc496",
+      "translation": "4f3417e9d484762e3a9a1b4fc553df0535bb9097fab1e3fb8065393305c76035",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.help": {
+      "source": "af00a68aba9ae2b8977093483fc45a8701df031d157bbc314aadd771808c3ab2",
+      "translation": "75c638355c92e40bdfd89779f58428b1bd11a74e4ee2bbc9b178fea397209311",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.item": {
+      "source": "4251f154df05bcd9b607448d66d6db285b3a40183d8f82f03b9db63cc63c1359",
+      "translation": "50e6bf3eea56eb4609179e370da93a5ff30aa0c821ce49cfc79046814c08b659",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.next": {
+      "source": "762c82d507404a38edcc3e9904ea3c885ddb69f768ee334e1a11431addf77ceb",
+      "translation": "6c8fc2bd8d1703647d7112b0a8436fc68a9fddf6728e955b0aec89b8c1ce4394",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.ownership": {
+      "source": "ccdbc9b125646be19b6c4970a273126077bfaf0f23546574c0a4d4ec68970c78",
+      "translation": "a9b2d736fe3e081e62746b3da77be094d24162d6b3697d4cd234df947bf04c9c",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.pending": {
+      "source": "12f78da3c7e7dd77db19caecb42a4d17c7db55eacdc17cb562c36e8f3996f719",
+      "translation": "29aabfe343d90dfb43e3b59e0bb5d32396b319fc3a7d9c75ab5c87aa0beb86b1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.plugins": {
+      "source": "52716832ff71aac519f44d60b04704c482fc2d7fc8f505ea452653ce5449cde0",
+      "translation": "7065168477df5b201f909efb21d485fca3e8194794b5de33d52281ef1e414f3b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.preview": {
+      "source": "070a4806e48338af016d2db0c657c8942ebfac6731ea5c4700dab4340cfff63a",
+      "translation": "cb5c5c050f367f92687d853a5ed58a5f864ce514f1142fb03199ebc5a464b24c",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.restart": {
+      "source": "71f4aeb17fc6b7e10c239600c8317936ae8e6e7081f9d3160df43ccac2b13fc9",
+      "translation": "f3eb75113cf9100d6c209c1e85b54e76b3d265d5201b53f98943a231d74f341a",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.revision": {
+      "source": "ca386a9454c30ed6a15de446c924d25b8a07f0e5eda358de20217da3ce75bf70",
+      "translation": "846b7954b4fd2e861aad3706227536e790283cbc9bae74f48a62853b42f89789",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.runtime": {
+      "source": "7eb4b669f42ce54dc2547812c8e29f26d3c7bbb0b2cf48e506b87b1d4eb0fcf9",
+      "translation": "f41ee8227a8ff3f61b6be248c9783447f57e1528686d0cc16a5570c84bd5297c",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "migration.unchanged": {
+      "source": "fb5949aa9518b60111fc1b3d9c99fd53e155b13de2d33f35d082722e690a43ee",
+      "translation": "f1ac03464f5e3843a6441cbabe24e6e7ec81813d26e2a45a685f7f788bdbbe8b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.identity_review": {
+      "source": "914e8fbe7005d0c82705ff9e2882bed1b2493d212d504c0f768038854b77eede",
+      "translation": "774796127b970c58f0c29135b6d949b574111cef83312df420ca771703799496",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.reason_installation_layout": {
+      "source": "2187e2fe48a1c47b91b022eaae8386bc9bef01ddc6dd5eb6c2f587cc7f9c9222",
+      "translation": "766844d1db60024971ea2cb037532479a893bc58f333b4565d09e2010382d4bf",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1fa0418b1989366966bc39a43b0aa9f1aacc3fd993b584e90567e3f246bfb4e2"
+    },
+    "package.reason_replace_build": {
+      "source": "deea4eee23ae8bc5fa712a200932018d7982a451032decf85c150e2cad48773c",
+      "translation": "82982a0502d09501f57148ee0c47202b4375b6ac67d2ec45ea5eacb9d3c0ed94",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.same_version_replace": {
+      "source": "7060c226048fbb727557284c4ba68ed6734e48d69fb9e50f1bc610727625748d",
+      "translation": "7c6948abc268549c45aa4b6b70ea6dec8f8ecaffd9777b1bb9c2d1a5ef1b9e17",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.shared_refresh": {
+      "source": "cbf2a50e3e6cd75c359cda8ca4d6d00891be82a29245056437f66eba87d4470b",
+      "translation": "d807a0f4fd6d3f2d25f17f1bba511e46b7585214779c4c59851e21b651118096",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.bound_node": {
+      "source": "e67a7c968f698c162ef655e15782d1251f0aebcfb264858b04c1b7e0a42d0625",
+      "translation": "b286706e85868c7d24fecece3e30cfc533e39d6d9c193797b333e2e61cabbf12",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.check_build_unverified": {
+      "source": "e33f97d77f4b388aa2ba6af10f45d99cad99a0b2b0c27f949984f48d184dee17",
+      "translation": "07508c4ecb9eb913f50d2c88b80b433e48b93ccc6c973eadb130a259c609aca1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.confirm_replace_build": {
+      "source": "1a08c7813de75c0cb278b51ffcd2bdcaaf3d064472d9cba4037e8ccf41b451e3",
+      "translation": "f59310ba4fc1675984a2cff4b4583597aa44b4753ce5f2037affa46c39fd42a8",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.identity": {
+      "source": "0b8f7d9643e31022d86040d49cbd65d8eea0c907b3ce868b21e00bc271493edc",
+      "translation": "3af19d399424305602c7b5b895b0e4056b17cb4fe68c5550b48bd85e9339fae9",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.identity_conflict": {
+      "source": "36568ca531603fdf33caf967a495256f37c2671ea4b6473c0941c1b658d9479f",
+      "translation": "327652e7a344ade18bea745a252bf7d319dd1a31ba3669d7f3bc5bbbf15a4d1e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.identity_unverified": {
+      "source": "dfa1ba58bd27b636182e61709854172b664ad3b611fb72370ce1e3c7f627d7e6",
+      "translation": "7d75a463ec8c065e120b3ab4118d7343fd895304bee543f132fb0abe490877c1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.identity_verified": {
+      "source": "b0184ee7b20d53d6979e02d9c0cfb28f40ec8148ed202e85bdfdc9b242addfec",
+      "translation": "f969b99458c7e63651ab432aa1070547abdcc049389ef3ddf61726898f4e58ab",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.installed_integrity": {
+      "source": "7efc93562fdfcaf64399703fc54d3067245988704cacfd56a1617e08c3ff02cf",
+      "translation": "2ff3a3d7a8f7a0685c7e092c59dc5acd6b94b3759004ef9aa82d6997087d3a4a",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.installed_inventory": {
+      "source": "eadc92ab23ea7821ea034404b2cfa247ad8996ea6b1201ae6ac30aafb905afd2",
+      "translation": "d8e1b3b21aa5217fbdb02e38b9547877a70845ba606f016a74975fee94182eaf",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.installed_origin": {
+      "source": "7ec05f03da556b0571a004c112a8fd5c360d9942f91417edadfab8ea27893643",
+      "translation": "a470e6a7ac96407977de735e6c3c0f0ccc104ea77be8a145546592fd3a454a0a",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.location": {
+      "source": "a5bbe654671180e6f935331b71b54ec471e02fae75f34444648f141fce8b7afd",
+      "translation": "4bbf93c7c3057473536996c4a0837c70a74e025ea07804ee6eb11aa319a4279e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.location_claude": {
+      "source": "ebe8840b8b1060d32198d2fdf42970d2ef67772eea269561643ff17216f89777",
+      "translation": "6348842b7633683a71b613f37e161b766a8cdb9c00f6ec49c51f69c374cfb4f2",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.location_empty": {
+      "source": "320be972289f2d99e93457eb1698cb66a534e9e4da6e1b9a51e329888bedbac1",
+      "translation": "464cdc97d2df32bd9c29a4227b4e9b6f47d52433dbe4a3dce320b3a3fd33c5fd",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.location_explicit": {
+      "source": "a3ab6971c63ca3482131db14a76c689644bdbf9f13e9a107cab4107732383757",
+      "translation": "b395f31459cfbc830feba0a78d159bdd1c68d3f4034713eabbd385e6a0ac5607",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.location_ignored": {
+      "source": "becdaddbf9b0c196e1382d9e70c57aafe8696b0afdf16414622b5a85fc357b63",
+      "translation": "b7a796b361a5ed5b245b8171c604decc30cb6ed2ecec1973e4f187489ade92c2",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.location_npm-default": {
+      "source": "c968d1f7f349036f82a60f89655ed6fb6ed9e7c2b3b82e63534df29b012381d1",
+      "translation": "f9413dfe2927fa971c4782d34bf0c761d7b576c42a2289ac8b2ec737706dfbe4",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.location_path": {
+      "source": "987c742f60fc0356056e7d0a3cb4edcff22cc26abba8ac00c69839090eaae261",
+      "translation": "a2d5ef312668a7fd3f744b1da3e70fa134d04675d31958a6c9c1dcb1c1d4dbe9",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.location_running": {
+      "source": "1b00c2a451e4b64a2566ef3307994fe462d6dce7204cb1297ee6297c98c6eb15",
+      "translation": "d4758f443f87114add2ec85ea991a79ada86671a114ccb53cb138a9513430848",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.location_unverified": {
+      "source": "2e3b2f49a77e6b6fe7ce73c1e212d6546f6daf81a9e281e6f4cf4cda99f07743",
+      "translation": "7d75a463ec8c065e120b3ab4118d7343fd895304bee543f132fb0abe490877c1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.location_verified": {
+      "source": "9b34986b073578436680e02d01139338f7592cffc42f09ca384f42014ed89e42",
+      "translation": "b8ab1d88205dded893822f6be11fd683509bf62a97f6e6d4ad2ed3e3b51bfa68",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.migration_hint": {
+      "source": "fd52985e47bcce61fda15dbb9a5e3a231d1ef8b8e302f47e98ce738be72acdf7",
+      "translation": "bca19a76930c54967014c3fd2f7884b05f1e8d3664712e2fbaa4620b0910683c",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.node_path": {
+      "source": "0cc54cd61c1acd6e27de507e0fe3a906418ebb6d0afc0a77b57f72ac652f5aff",
+      "translation": "f5eb354a70021bb1a8813590525b305ff8569bb42670f5bf2039adfe93708812",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_absent": {
+      "source": "9222ea97154cdb895e088e94e42ee32a21bed658c61789773f4f387724e8daca",
+      "translation": "868310e193d1af0b9a0a16b18d5826a5490fe3f9410defa30dc115829fc1db4a",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_actions": {
+      "source": "3f23fa1e95f3d8dffa2e7a6bd184dfbea65d6c4020f9cf43e43c3362960668ea",
+      "translation": "c2a27fc5afe5ed6acef448b46dc49635c6b134c013838382c268e087664ce107",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_activity": {
+      "source": "adbe542123968fde71f3b623687f4f4ff6bfee7f87386587ede0496553914dd3",
+      "translation": "2d2b92e9720053522f0394b277ec0d2c226e3045b70433a086b18f12d8aba59f",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_compatible": {
+      "source": "097ae890d11325e8c4a679e6c84d60283ceecd5beab34370188e41aad2a04a84",
+      "translation": "8f02578f926f7247b6768198109d7b06dda9da609294f2e8176e066d6db45ef1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_current": {
+      "source": "16d2fe129ccb2c069e73a4912703d837b973d714073d0e2de58827376c6f282e",
+      "translation": "7cffdd5b141dc3966996eb57d5919180d18b01ecf7485c8173c66e8e46706deb",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_different": {
+      "source": "a60e53bd4fbf82dfd2ec92bc6ba81720f1a18c71dde7041dd9052ac3c6e1ee5d",
+      "translation": "ed96e5fed2cd446a53b8515e84fa1032c85155d57c5939b7dfd3a75f91f89ee6",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_host_disabled": {
+      "source": "7410568a0fbb315aa3d3964170ea72480bfeb891a81c0cd2e5cf2086343f7884",
+      "translation": "e62b57cef62e090072045538268c83f92e0f2bb932f6b80843b5c2aa7e15298f",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_not_observed": {
+      "source": "b51f87d8638b17eff3e488da9968f25b5768a528643057817d9bd253bed037a9",
+      "translation": "236159c36e71d14c1c6bb7d21b6b4f208e44102f8b5875c9f7781fea64d89b9b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_preference": {
+      "source": "30452f18a21481bfe7df53c553487c824158a8066e8526a4bc7d5d1f143745b2",
+      "translation": "40b4af228e90e1bda364387ac3d63149cd29ada2cf7d9fe26ae895c6cc175347",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_present": {
+      "source": "f6207d1d78e8b8e8d7e3fafeab070d8f3dee71f71e1a72ee3f7934bee8de3edf",
+      "translation": "538fa5973853cacc8a87f28d8a795fde7c8f680dc3d245426f22cef197333705",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_registration": {
+      "source": "a5d01a9c3055ef3eb81c4eb30a69e92f691be57e16c8eb08a012873107d0d96c",
+      "translation": "8a998c0d633481f06f2d74431d0abb104228f2626fbbcc5d2cd3f0ec9f1bce13",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_resources": {
+      "source": "ee05856a406eb27c007cbdf641d205205aaeaa3582927df849fc8ed79d078709",
+      "translation": "faecff92b0b0e0f8fecdf7d9e37972254ed0691a2e7f397a96fdad3c34d8567a",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_suspended": {
+      "source": "f2bdbc5363b80efcc89fed343b2f5e75ac91753fada3fbaa8cd9f587fe03e52f",
+      "translation": "dcb721fdf7fb7ed955dcfe11c746a7907471d707c95151fbfba60728f66b18fb",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_unknown": {
+      "source": "f0db22ee858408534b12af655a7c71e7efe91c193f4695c4eec6927ace2a24b4",
+      "translation": "bd5a8814a3635ecb4ebc9785cbc8223ae32444a5a07329a811526c29cd45f77c",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.plugin_unverified": {
+      "source": "c2fef3beab770b1fca85f68a2d19b9d0f552a2ca0c870362330669f3e87b2ae5",
+      "translation": "7d75a463ec8c065e120b3ab4118d7343fd895304bee543f132fb0abe490877c1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.replace_build": {
+      "source": "8d95ae4043c5331c27bb5dbf1bd1c524314416d1754daf18a37fbaf83c9e38e1",
+      "translation": "a6448d13a15407715a385c571431386aed2b1b884158e1f4b9b56d57ed5ff787",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.review_backups": {
+      "source": "35bf776457c1df51b506568d2b5ee49fa7960cdf0408cab6eae90f9ac6403d11",
+      "translation": "cf4edb6ee1312c181c8d18848239bd599ebdd41d6edc82a8f77559021b75269d",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.review_collection": {
+      "source": "50e0be4e347118fce07ca6a439491e786d29883da124cf18ce140c46738fc3f5",
+      "translation": "41b1ea847d5f02154096b7b2a2effcddb834ffc1a22703d4f5b8b2e3795abc36",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.review_files": {
+      "source": "8fe5e66cc8463004df0a108d869b2c337579bbb420d2fba8a94d89e862592e39",
+      "translation": "6e46c7d9592fed0ba90b2d8f2e60e89f9192c16aec276dd5f575ff9a61ee1a3f",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.review_host_unverified": {
+      "source": "a4392f9404b2bd77d0212829ac522103290f6e250c28023ada95a7819e02b26e",
+      "translation": "44dbb8bdd71d8f7bd88098eb9fd3c7b723cd5939a9944239c042ae62fd87c337",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.review_plugins": {
+      "source": "9ecc6bf3b6e811fcaeb370d8242277afcf31401c62f652775a5e9d224aea739e",
+      "translation": "739aed32ce9acbdf3cca07a922cab238f732219bc20a76050f38be35d8557dd9",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.review_restart": {
+      "source": "3f72f38c1c63670d60b2d3f89afeb37d4b381bee4a76c0b1c6eff4292526bffe",
+      "translation": "b2b07d23bc2e176254594d26446abc37eb31ab7e441b5864c59e94d5c9c5ea13",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.review_settings": {
+      "source": "256ac21cc24b66ca75d5301f327cab08e355c4554b5e4a35b3f1939e307be75b",
+      "translation": "8acf626b43cad2a1978604bd89a93e447d88af6b085e94032dc96a433b102f7c",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.shared_binding": {
+      "source": "8a4661f5323ea635ee6afbd321bb4a75ddb5b7818f15aa7a009d4ca952fad3e8",
+      "translation": "3d4777bdb43c57e9b29202a47ee555e3cd81fe741abe452eca775ecb554f5349",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.shared_bindings_unverified": {
+      "source": "5a696d80d5a95e3f8c0d5009ba77ec1271d2499487e16d94722b6c1f0f0785d3",
+      "translation": "a6434479ea828683e5418a98488cfa40ad8d87db18c768ac5d6d2c1c17ca03d2",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.target_build": {
+      "source": "122ecbbcca1f814bb7f83659b33514ad9c7a61e5f35bc2af5138ac54b2d6ba05",
+      "translation": "0b9cb1a698364b348727650dc49467b118e64248f172a0c3f8866f15256bdeba",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "package.ui.target_inventory": {
+      "source": "3238f292e2f7b21fd4c167c19c5f2569600c8db2b100e12c09faf5e0ec943661",
+      "translation": "4f156b5a25bf27d2e5af55e817080740b18a851992da22b04f867c9d0e0d885f",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+    },
+    "install.review.action.configure": {
+      "source": "4bc2e59d384c60f3b5409657ae0e522ae8026d99b39cab8453cbfef7995e69d8",
+      "translation": "e115876553fb2ae8cb611398bfabf6925ed0d608601017ee353e76c11ac3b5f3",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.action.disable": {
+      "source": "4b0ac439103923da480b4f6d7f83ac5e5b2b340eb3aaa4cacb911ea6f0505bb1",
+      "translation": "bfbbd94c936a958322284963d2b93a48324fc271118dbb4344454d2fdc53c072",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.action.enable": {
+      "source": "d3d6a4cf76d236092664cb2d66b5f345a8ad72f704ab78809199bca9a7d0e8c6",
+      "translation": "5d4f26c239783de8b77e97e7839f39b60984fd83b65935bd0d2742e4c0d4174f",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.action.install": {
+      "source": "720f763e40389265e8aefc62d1e1b4832274ce810b4d88c4e894541ed246efdd",
+      "translation": "973ecb66fa955e308283d4a753f64b7ed678ae656ef0d598962c1d3b7598f587",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.action.refresh-marketplace": {
+      "source": "19192c2422be8f037f7ccc528aebe8c7b2ca8a08ee1599cac6b5c154c55cd421",
+      "translation": "de241ea5486a3c5f7c9116e2059c81b434b611c6acd52d6097d225a8d401a349",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.action.register-marketplace": {
+      "source": "6b1c89fde5b810c8eba6c738854c429ecfe4a51f58c5e0c84b171b9b61090a3c",
+      "translation": "8ccd20e7ba7c9880f458f880ba80846b073b7d593cff98fef92e9f55e0cf1c3b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.action.remove-marketplace": {
+      "source": "8c7079f6c68941205c99a90a38be5947d59a363e005e032eb221b13070da6482",
+      "translation": "be2063d4c55c9438ff61fba4fde38cb9cdba23f5e52e8b87706047ace629022a",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.action.remove-resources": {
+      "source": "b7be116451c4d468bba16617ea7f314a83901e1d468cb223784971533bda0a33",
+      "translation": "8afd6a0d5406dfd2a3685c91204802b3d04ee1acff6bb5578709b85ee99740ba",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.action.stage-resources": {
+      "source": "9796522c294dd4dcc6ba00b6aeb260608352679ffbff329b92c9191ccb3073a8",
+      "translation": "653d28137d74396d4f1258bdf805751fc2eda475ddd2c668231aae5be18c66b4",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.action.uninstall": {
+      "source": "34c51416724206bd9c47940bbf22a49625ded9ab5c9a67153f6d8646fe50c52b",
+      "translation": "152a5ae1d05f2313e8c30d6130c5af0d8c414fb2739d8675696964f8e383ef73",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.action.update": {
+      "source": "904c389f0ac60bbb7565453c72cd8971669f2c7c041c7e4c9648da760435810b",
+      "translation": "42c6eb467e5da117546b425473e1ed3a712b77eea06c6c1a03f8b31156eccb03",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.action.validate": {
+      "source": "427e0e60d63b48a42d933e0cf5078d9abf838e9dc502b86ed3e956471bd91710",
+      "translation": "39df0bdba6907fd30c47fbefb018ac4306a0f247733398193dec2824b52d1596",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.action.verify": {
+      "source": "e73abf8442894e8d272ca2b0d06d8d5cf637189bf9c6a64075f0fb57b9063dc9",
+      "translation": "b664fe585067f69ad7981edb7198fb69069d3c4f00a9edbfbcde65d7f0ca97a0",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.backup": {
+      "source": "4413dcf36e7a005fdd9abb088c2882385ad12674cfd8457a424d0e0cdb0926f8",
+      "translation": "9a2c91c7accc3ab589d09e30f4b04bb81f1b3884b277462a3d2a2b7187572a82",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.enable_plugin_pending": {
+      "source": "5ac6f62cad74b4b3ecd706a6c92f2fa552faedf277e75126480e860519b70e4d",
+      "translation": "8fed3c51b07e6ceb0555a9926e60b2d3fdf6b0a1f21a966cf1c2cbe2e3465913",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.file": {
+      "source": "ad5842637e25920d10f5cb46d52e5f57994572aa8b046ae4645dbcca045683d3",
+      "translation": "5c2c12a28ef1d53643ddda7b4752245a64f4f628dda7c58b61ed0c87dae702ee",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.file_create": {
+      "source": "d2d55ebb440f0ea1bf5a79357b994b245cbe2dfb6c76d18533522fefda774b8c",
+      "translation": "900f8294213e0ec0ea1b2a90b2c869fe27df3322a5f8e0f2771650e82f79e7d2",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.file_phase": {
+      "source": "3277fa4230af620e12e1622dc2cb2297d23e86f4562b8f91206737db215606f6",
+      "translation": "904bbcaf65b7980b26ccc36ed235916e50d164786ba8d58ac8b87558f16f71d7",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.file_remove": {
+      "source": "aab29709a13d473956a88017275034a7820ce5b454aaf01cce581741351205e1",
+      "translation": "e9653dc3edcbc072d033d200b3aa56539fde84e9b7cc80287fedc9f91cbe03ad",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.file_replace": {
+      "source": "d7c210b3b42939b3f0fbb36c9068b0875704eceead689c021341a2e92a381094",
+      "translation": "f728deddfa22bd93e1572fa70ee56fe0304a184da116dc05db345811c43d8861",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.host_unverified": {
+      "source": "e247a9817d20ed0c7d6db4669977e3c694e2028622d544502d26ed7800b2431f",
+      "translation": "725572800f70f193c88a57d172bb6badcba6b7df567b2ffddaa323ed6babd5f1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.linked_switch": {
+      "source": "6febee6b78be39e7f017a1907ee85c315a278dc69629a0850a69df2e303e8754",
+      "translation": "ec4652ad5b2f43deb36106304ac22683b63664ed853e7d7a7f9b76542afb0021",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.plugin": {
+      "source": "586c683c4637f8ee45bb002c6a50d846e077f26539a6d18adc87a1040f4776c5",
+      "translation": "6668951aca2553a8b79f11a1cf489f6180ad286c98d403bb52c13ea0f29ebb50",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.plugin_action": {
+      "source": "53f7b2fe473ff6b0b8398e8a2386a145b9fd0e36e9cfecab361f793c6d86d1e9",
+      "translation": "1249e37590f90af3ea49309039e6fb85de12396d8698bd5ca2235700245fcde1",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.plugin_completed": {
+      "source": "45cb2dc36cdc109ea41baef7d4c05c12170cd9b9fb4639ca33516d33a814241e",
+      "translation": "f5722f0ee717b20d68547e4262caac27453ee96cdf721e03e9f7747f1c369f6f",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.plugin_phase": {
+      "source": "2b79e05efbe59e172d41d041ee8e8a62d3f2c69b17ecfc939e91a3e6815b14f0",
+      "translation": "3d53d6c2171c534fb043129f0166dc88eb36649a905eea4559d6c3e062d4c563",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.preferences": {
+      "source": "639d5d338500541eb47332ab6cfc073184e7d962a5d2bcd7abcdaeebb0e66ac2",
+      "translation": "54410f2bff2c510ee426206a24089fbccc68403901a335f96307e292620ce55e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.restart": {
+      "source": "75382f775909c77bfaf1ea2710a1b40e6dfe1fa6de5f1971dc82701b206c2e17",
+      "translation": "217df05329a1ab15373f4d66ed370c5ba1a817d83f1d00d83aba85bc4ff8fed0",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.settings": {
+      "source": "0c73fa59472cbe05362a0a9b46dc71e72277b5c423fc88e5c99f772eaa2bb658",
+      "translation": "321c32889644aaa921ba419132edc694a84d7fc6dd305872b0b665eb09e8e379",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.state.blocked": {
+      "source": "80a1d5823e9af3f71bb1c8729d8c560a0ac0bcc7d0ee700df75538cf51d8372e",
+      "translation": "915a5ec26ab09270dfbc43ad8c882f24b9bdb136d280d79f09c54fabb00854cd",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.state.disabled": {
+      "source": "a15cf1788743b71cc673eaedae1cf122c5e2a1deabe735e8397172ce5ec5d2c4",
+      "translation": "952905931377752c4fc7480f214b003c47708fd5c036d6b42a096a2b32cc265e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.state.installed": {
+      "source": "2bb011fef7cc382597b239780d053f9d4b607bfc70ffe26861a9b09facd01f7e",
+      "translation": "c0593e3d8543bdf219869e849235b06b2450cf6caa5f51e2fc89acc469aea8fd",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.state.plugin-disabled": {
+      "source": "a765a29bf70f673cc25113e745186d1ac165cc8efd1d43fd351d01772eb03d1e",
+      "translation": "f915883a07eb1e8ca51ebd1db3ef803d8bd16c8dd511820464a48facfad3e937",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.state.skipped": {
+      "source": "c705e123a8feeb772421f8f185540efcec6f8f1b2df5038dc32278c41d860f1d",
+      "translation": "23f1e8f9d0cda21c8b22868d318759cf186ebad4fb2a58152811793f693fd1f9",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "install.review.state.suspended": {
+      "source": "a6db107df2141d35004be09cadbcf6f2ff6c5c11c7adacb77867231c7e925ed5",
+      "translation": "dcb721fdf7fb7ed955dcfe11c746a7907471d707c95151fbfba60728f66b18fb",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "package.first_entry_build": {
+      "source": "c138bb027d076ed9861d6705e049075ccd00e3ac1302fdfb6527b932af25d385",
+      "translation": "f8cd60d07d48a69e148bfa859363e86851aab3e102749f0c2cb9a0e1ee7d4639",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "package.ui.completed_backups": {
+      "source": "873407afdceef11ec197ba58e95fad6c6d56cbe5ea6c0804345e351ec60812a6",
+      "translation": "72b487ccf117d7365d3fe10284ca23090db50c6598fbb1a31381509b3a6a317d",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "package.ui.completed_files": {
+      "source": "9c1e1aa50ba8455fb49a583148328a5b837cf7d2de02790f4939019d638066d0",
+      "translation": "b1fc6092b41fb568127f9dfeb87d484dc9038e970abecd7e80b642947493bb26",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "package.ui.completed_plugins": {
+      "source": "d3f11ed9d69ffb96aff32255f804f1d74b12ee007d6dc23a5d4d033b3c5f0fc2",
+      "translation": "4385f98e20c80b2af5ee1dc5255a5d10f6933d1f7e175f9811db07b107220e14",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "package.ui.plugin_completed": {
+      "source": "0f2304e0f52ef545573ed5bb255776a66958643a702f26b2bbb1169c84ef83e8",
+      "translation": "21aca77380ffbef81e573e45c315501c407bc7abad095f279d4600f5d578b5d0",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a1e48caba6f01e0b82aac99fe0d948595fbc4bd04aa6eff4e8cacc14ed752cf9"
+    },
+    "migration.binding_incompatible": {
+      "source": "9a6a1facdf61684811eca4552baf1c0bfd7478fe79741e03b01aaadafc426a80",
+      "translation": "0c36d0dd6cec8c4504334a7f0207e64fcd6fd965c5b827d47592946f45be57c7",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1fa0418b1989366966bc39a43b0aa9f1aacc3fd993b584e90567e3f246bfb4e2"
+    },
+    "migration.binding_mismatch": {
+      "source": "0de42a7c4c531ef593b620566a6cc69eff928592c3ccb226c7b53e365b18a9f7",
+      "translation": "6b22e7a9c655a874c44505315fa05bdfcb0a191abaf673ec50821b0673f0e1a6",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1fa0418b1989366966bc39a43b0aa9f1aacc3fd993b584e90567e3f246bfb4e2"
+    },
+    "migration.configuration_unsupported": {
+      "source": "7659b2defd35a8e0cd1b41c7ae67622f86931de730727c1d3dfe37ece41b2056",
+      "translation": "6e4f5eee2dbe9b5a86eabece680727555f04b80fb9cb639647cf9f74bbbb2c07",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1fa0418b1989366966bc39a43b0aa9f1aacc3fd993b584e90567e3f246bfb4e2"
+    },
+    "migration.failed": {
+      "source": "c5c5db7cb913831dc27bf5abe85b3091046b05bd46e48200051ecd37761b5fb7",
+      "translation": "e4023ea071b369f9449f44779df9a51f0996b960575e9d32b4c1aaae6cf38c7a",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1fa0418b1989366966bc39a43b0aa9f1aacc3fd993b584e90567e3f246bfb4e2"
+    },
+    "migration.review_required": {
+      "source": "5f30d1a3dc43146b543df7b2920a7e7a7cef049ce863f826dc3f4069632059d5",
+      "translation": "308298effac249ba05e139b984e16dffa6f07f80115c44265bd597a5635cefcc",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1fa0418b1989366966bc39a43b0aa9f1aacc3fd993b584e90567e3f246bfb4e2"
+    },
+    "migration.runtime_select": {
+      "source": "9873afb28d85af4d9743a418b7beebd7a7342058eb2fdfedea1f41dd1d38eaf3",
+      "translation": "56ccb23c384480e1e22399ea3b335c7eacecfe07262b2f748bd5c3d9116c14cb",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1fa0418b1989366966bc39a43b0aa9f1aacc3fd993b584e90567e3f246bfb4e2"
+    },
+    "migration.runtime_source": {
+      "source": "939bcecd7d6a38f2b90b850280507e29aabe0e951cf93fac1df83941024b9504",
+      "translation": "bd151dbb73f32879c57654bf371343f49e9f849b9140807d3e839596d6e30e9a",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1fa0418b1989366966bc39a43b0aa9f1aacc3fd993b584e90567e3f246bfb4e2"
+    },
+    "migration.runtime_target": {
+      "source": "1e81dadf382ac2777655d3d003994c170817cdce3d78416e6892b295b8d02f99",
+      "translation": "ca1b13866e4b8d90e90fab2ad974de5fe74b2b690715a5639a79f3fc40baeff7",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1fa0418b1989366966bc39a43b0aa9f1aacc3fd993b584e90567e3f246bfb4e2"
+    },
+    "migration.sessions": {
+      "source": "f710cc04e593d06fb51c07d8c0a242a1403f504acf7f02cc8356d62249249ff6",
+      "translation": "f0ddf038d744d01f0f2e5819894b4d0c19938f3c812268ad09efde2abfb6aae2",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1fa0418b1989366966bc39a43b0aa9f1aacc3fd993b584e90567e3f246bfb4e2"
+    },
+    "package.ui.collection_automatic_refresh": {
+      "source": "db70ff1a85fa171fb5e0835faf37d6af5ebb8b79329a06b7d25804ddfd5be041",
+      "translation": "c753df9fe03e00873619c54d4bbfc513068806c46fa6132a065a73f99d46eeb9",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1fa0418b1989366966bc39a43b0aa9f1aacc3fd993b584e90567e3f246bfb4e2"
+    },
+    "package.ui.collection_live_metrics": {
+      "source": "7bcd67dd5abf6395c3511c25f33db857e8fb45cf38656caedcc151c4381f4b57",
+      "translation": "e9a8fe7f15e0595e149d8c52bc8d4b4ac84b988021b41b2722efb7895e1fddd6",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1fa0418b1989366966bc39a43b0aa9f1aacc3fd993b584e90567e3f246bfb4e2"
+    },
+    "package.ui.collection_native_timing": {
+      "source": "0e9f13d38d163d89209a9bf055a66b01d497a9e1462236894a6332efb9e1b9ce",
+      "translation": "86d54a9ca6825fa5e9ed9f2518d83eabee4983dac8316d341d229143c0b13bef",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "1fa0418b1989366966bc39a43b0aa9f1aacc3fd993b584e90567e3f246bfb4e2"
+    },
+    "package.ui.replace_recorded_build": {
+      "source": "c0159d4c546b30267d17567c73e60be4f1a0f0af86713bd71788fe811fa05790",
+      "translation": "7f85033d494afd58330dcc28560d10f215cdf85a43009faf558ecd5a9a6d331e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "c8e869f81c9609d514e67283ec61b6896330cbb7bfa2875806fe2b24be8931ae"
+    },
+    "package.ui.target_build_verified": {
+      "source": "c35c4bf4f45b073f6a82ee1cdd345bfe745ee031763ad952f03bfaef037aa752",
+      "translation": "a9399ddad1494cf592c5033b577d89adbc90a9f8b60edf785780a68e0cac4aab",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "c8e869f81c9609d514e67283ec61b6896330cbb7bfa2875806fe2b24be8931ae"
+    },
+    "install.review.bundle_differs": {
+      "source": "ca7e7734a9880b226d7ecbf66bc52f6b73b007235f0fcaa57d23b43571b53553",
+      "translation": "04282f953ab213ef3192e3501516e409d09abac71b0f2459d4d15f50a0cb699b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "efd42a8ff49c281b269a3b637459c67c90b30fcd4f5c2c671021ca52d2643b5c"
+    },
+    "migration.conflicts": {
+      "source": "23e8ffa02f67e22807e78802df7547e02923766a46a8cbb40eadce72c2932ef5",
+      "translation": "4a4631f46b9f6b9b7e478af26f497e9842970ce9935b7c91af171cf9d2f7966e",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+    },
+    "migration.incomplete": {
+      "source": "d09946f698a8fcf404404c5f7e72ac1c50c69b26f3d754a5adaa6f5308bdf914",
+      "translation": "6925f85feab4f66ed433f4702326f10fd800701e704f0eacff93e82ae0d00991",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+    },
+    "migration.keep_source": {
+      "source": "b737052b6224636805589439b28da70f82da2bf1e5fbbe3d485d214fc59e329b",
+      "translation": "c7c86f7420fe728d78db560c3fa22ccdf807ece32140dd0b263f56dd16887ea5",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+    },
+    "migration.runtime_overlap": {
+      "source": "b4ad438dcdbf89499988138c145aec0e3af434251c184e9d93369ba37ac7a0e4",
+      "translation": "3d15871057214c6069d1c55b6ca04187e8508b355b9b5c59b0abf3684f1a0857",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+    },
+    "package.bound_identity": {
+      "source": "6dda8bf83b1f6131015c3a0565385aba0e1fa9d31bb5bf934211b770856018e7",
+      "translation": "56f6ebe75407f71fa7e9a68e698a14334251f503b591ca5b5360e165a8c19e09",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+    },
+    "package.first_entry_archive": {
+      "source": "1ed7db35c950c642d18e7120fca5dc6db9eea656f13dfd064d3078b4f0d44c32",
+      "translation": "a7d8444f9ae35c0dd1290fddee3362cf46e148b91a93f1ba1714619057422f5b",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+    },
+    "package.install_identity": {
+      "source": "931794030a58862df1c853078233a027c4d51fcee1e1f6247dfc1a09a642fc7e",
+      "translation": "1bb20fe1a58ccf9950f9fab54352a96029409be564471f1b5116ee676938aa01",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+    },
+    "package.reason_first_entry_registry_build": {
+      "source": "b66fbf1d60947d905abe2773f7c0bae900c1b3cb905bd2188b19a3c009671fc7",
+      "translation": "235f1720153aeabee6da154962133ffdd2c68b79ed7890c2fd9f429dcb18d4b9",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+    },
+    "package.reason_install_build_review": {
+      "source": "b19c034ce8b0b843a553e8cd8a4c5051ab26c14d11b32447f2685219547434f8",
+      "translation": "1f53b738a6a7ce099e534df7cc1a6c446ce513817301c6090064c9523178de6d",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ce302c0a9e1878a71dbce53b3f3f394d10682058ee68ae13cfc64db4bcf67376"
+    },
+    "package.reason_npx_cache": {
+      "source": "d9efd72b3813b80cde66b61cb71ea825db196e330d434b54b4da36efca81c29c",
+      "translation": "130f8377e97599e847be536c38b79879401afc1f808c92246c612074961148fa",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+    },
+    "package.ui.shared_binding_detached": {
+      "source": "a339b47e9f6451742b802cc4262d566cfbaa0f8f92e14e87ed37e2e36c5c3910",
+      "translation": "b1bb0bb7b7995b37234ffe5e1470265decbf3696bfcb29c5ed518fde8790eb97",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ce302c0a9e1878a71dbce53b3f3f394d10682058ee68ae13cfc64db4bcf67376"
+    },
+    "package.ui.shared_binding_unavailable": {
+      "source": "03d232f828f2bdf231435798f761018e537300e8f8d4e77d7b52f2db609c0e91",
+      "translation": "17255e0aae71c2621a5ec0d7a61a5f427e9b39b48ed507626adf525c494ac943",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "ce302c0a9e1878a71dbce53b3f3f394d10682058ee68ae13cfc64db4bcf67376"
+    },
+    "package.reason_runtime_disabled_refresh": {
+      "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+      "translation": "9ca384eff3ff65a0a239d3918d54c43208b5a8054d897b50fffc9c24bcc3b7ab",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "261d21237edcb278a3603ae6285baf7dd78d89b9c4d5146c7b4af677416e10b6"
     }
   }
 }

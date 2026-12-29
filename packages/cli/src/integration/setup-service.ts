@@ -1,30 +1,33 @@
 import * as fs from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import type { Draft } from '@fbincon/statusline-core/contracts/ui';
 import type { SetupConnection, SetupFacts } from '@fbincon/statusline-core/editor/setup';
 import { text, type LocalizedText } from '@fbincon/statusline-core/i18n/messages';
 import { supportedNode, NODE_RUNTIME_RANGE } from '@fbincon/statusline-core/node-runtime';
 import { CONFIG_FILENAME, storageDisplay } from '@fbincon/statusline-core/config/display';
-import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
-import { FEATURE_FILENAME, NATIVE_FILENAME, RUNTIME_FILENAME } from '@fbincon/statusline-core/config/backend-preferences';
+import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { readDisplay, readSettings, jsonBytes } from '../config/storage.js';
+import { ensureLayout, layoutOf, layoutPath, needsMigration, withInstallationLayout, type Layout } from '../config/layout.js';
 import { loadFeature, loadNative, loadRuntime } from '../config/backend-preferences.js';
 import { ConfigurationService, atLeast, draft, type EffectiveConfig, type MutationResult } from '../config/service.js';
 import { readProfiles, resolveProfile } from '../rendering/configuration.js';
 import { localizedError } from '../errors.js';
 import { assertClear, hash } from '../recovery/journal.js';
-import { BINDING_FILE } from './ownership.js';
 import { SKILL, EXTERNAL, OWNER_FILE, NATIVE, RUNTIME, AGENT_ROWS, type InstallContext, type ChangeResult } from './model.js';
-import { AGENT_ROW_ROUTE_FILE } from './agent-row-paths.js';
 import { safeTarget } from './paths.js';
 import { FIRST_INSTALL_ICONS, install } from './install.js';
 import { doctor } from './doctor.js';
 import { owner } from './mod-ownership.js';
+import { fileFingerprint } from './install-review.js';
+import { cliCommandHint } from './command-hint.js';
 
 export interface SetupInspection extends SetupFacts {
     revision: string | null;
     fingerprints: Record<string, string>;
+    layout: Layout;
+    preview: ChangeResult | null;
+    installationRevision: string | null;
 }
 const message = (error: unknown): string | LocalizedText => error instanceof ConfigError ? localizedError(error) : error instanceof Error ? error.message : String(error);
 export function configurationService(context: InstallContext): ConfigurationService {
@@ -34,21 +37,15 @@ export function setupConnection(effective: EffectiveConfig): SetupConnection {
     const state = effective.installation.statusLine?.state;
     return state === 'owned' || state === 'absent' || state === 'foreign' ? state : 'unknown';
 }
-function fingerprint(context: InstallContext, path: string): string {
-    safeTarget(context.configDir, path);
-    let mode: string;
-    try {
-        const stat = fs.lstatSync(path);
-        mode = process.platform === 'win32' ? '' : String(stat.mode & 0o777);
-        if (stat.isDirectory()) return 'directory:' + mode;
-        if (!stat.isFile()) throw new Error('Not a regular configuration file: ' + path);
-    } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'absent'; throw error; }
-    return mode + ':' + hash(context.io.read(path));
-}
 /** No locks, mkdir, write probes, plugin commands or recovery writes before review. */
 export function inspectSetup(context: InstallContext, project = process.cwd()): SetupInspection {
+    return withInstallationLayout(context.configDir, () => inspectSetupPlan(context, project));
+}
+function inspectSetupPlan(context: InstallContext, project: string): SetupInspection {
+    const directory = context.configDir;
+    const pathAt = (file: string, ...parts: string[]) => layoutPath(directory, file, ...parts);
     const facts: SetupInspection = { checks: [], resources: [], notes: [], draft: null, hasDisplay: false, connection: 'unknown', canSave: true,
-        canIntegrate: true, revision: null, fingerprints: {} };
+        canIntegrate: true, revision: null, fingerprints: {}, layout: layoutOf(directory), preview: null, installationRevision: null };
     const ownedArtifacts: string[] = [];
     const check = (action: () => void, display = false) => {
         try { action(); }
@@ -64,7 +61,13 @@ export function inspectSetup(context: InstallContext, project = process.cwd()): 
     facts.checks.push({ level: compatible ? 'OK' : 'WARN', message: text('setup.host', { version: context.version?.join('.') ?? text('setup.value.unknown') }) });
     if (!compatible) facts.canIntegrate = false;
     check(() => {
-        safeTarget(context.configDir, join(context.configDir, CONFIG_FILENAME));
+        const installation = context.installationIdentity?.();
+        facts.installationRevision = installation?.revision ?? null;
+        if (installation?.requiresReview)
+            throw new ConfigError('package.reason_install_build_review', {}, 'configuration_conflict');
+    });
+    check(() => {
+        safeTarget(directory, pathAt(CONFIG_FILENAME));
         let parent = context.configDir;
         while (!fs.existsSync(parent) && parent !== dirname(parent)) parent = dirname(parent);
         if (!fs.statSync(parent).isDirectory()) throw new Error('Not a configuration directory: ' + parent);
@@ -91,38 +94,51 @@ export function inspectSetup(context: InstallContext, project = process.cwd()): 
     check(() => {
         for (const spec of [NATIVE, RUNTIME, AGENT_ROWS]) {
             const marker = owner(context.configDir, spec, context.io, true);
-            if (marker) ownedArtifacts.push(...Object.keys(marker.files).map(name => join(context.configDir, spec.name, name)));
+            if (marker) ownedArtifacts.push(...Object.keys(marker.files).map(name => pathAt(spec.name, name)));
         }
         const planned = install(context, { dryRun: true });
+        facts.preview = planned;
         facts.resources = planned.changedPaths;
         facts.notes.push(text('setup.plugins', { native: text('setup.value.' + (planned.nativeState ?? 'unknown')) }));
         facts.checks.push({ level: 'OK', message: text('setup.ownership') });
     });
-    const displayPaths = new Set([CONFIG_FILENAME, 'settings.json', PROFILES_FILENAME].map(path => join(context.configDir, path)));
-    const paths = new Set([FEATURE_FILENAME, NATIVE_FILENAME, RUNTIME_FILENAME, BINDING_FILE, AGENT_ROW_ROUTE_FILE,
+    const displayPaths = new Set([CONFIG_FILENAME, 'settings.json', FILE_RULES.profiles.path].map(path => pathAt(path)));
+    const paths = new Set([
+        ...(['external-editor', 'native-editor', 'collection', 'binding', 'agent-route', 'plugin-preferences',
+            'sources', 'plugin-registry', 'marketplace-registry'] as const).map(role => FILE_RULES[role].path),
         ...[SKILL, EXTERNAL].flatMap(name => ['skills/' + name + '/SKILL.md', 'skills/' + name + '/' + OWNER_FILE]),
-        ...[NATIVE, RUNTIME, AGENT_ROWS].flatMap(spec => [spec.name, spec.name + '/' + OWNER_FILE])].map(path => join(context.configDir, path)));
+        ...[NATIVE, RUNTIME, AGENT_ROWS].flatMap(spec => [spec.name, spec.name + '/' + OWNER_FILE])].map(path => pathAt(path)));
     for (const path of ownedArtifacts) paths.add(path);
-    for (const path of facts.resources) paths.add(path);
+    for (const file of facts.preview?.review.files ?? [])
+        if (file.owner !== 'installation') paths.add(file.path);
     // Foreign integration paths can block integration without blocking a safe display save.
-    for (const path of displayPaths) check(() => { facts.fingerprints[path] = fingerprint(context, path); }, true);
-    for (const path of paths) if (!displayPaths.has(path)) check(() => { facts.fingerprints[path] = fingerprint(context, path); });
+    for (const path of displayPaths) check(() => { facts.fingerprints[path] = fileFingerprint(context, path); }, true);
+    for (const path of paths) if (!displayPaths.has(path)) check(() => { facts.fingerprints[path] = fileFingerprint(context, path); });
     facts.canSave &&= facts.draft !== null;
     facts.canIntegrate &&= facts.canSave;
-    const displayPath = join(context.configDir, CONFIG_FILENAME);
-    const firstDisplayPaths = [displayPath, join(context.configDir, PROFILES_FILENAME), join(context.configDir, BINDING_FILE)];
+    const displayPath = pathAt(CONFIG_FILENAME);
+    const firstDisplayPaths = [displayPath, pathAt(FILE_RULES.profiles.path), pathAt(FILE_RULES.binding.path)];
     if (facts.canSave && !facts.hasDisplay && facts.resources.includes(displayPath) &&
         firstDisplayPaths.every(path => facts.fingerprints[path] === 'absent')) {
         facts.initialIcons = FIRST_INSTALL_ICONS;
         facts.checks.push({ level: 'OK', message: text('install.initial_icons_planned') });
     }
+    if (needsMigration(directory))
+        facts.notes.push(text('migration.available', { command: cliCommandHint(context.launch, 'migrate', '--dry-run', '--config-dir', directory) }));
     return facts;
 }
-export function assertSetupUnchanged(context: InstallContext, inspection: SetupInspection, displaySaved = false): void {
+export function assertSetupUnchanged(context: InstallContext, inspection: SetupInspection, displaySaved = false,
+    verifyInstallation = false): void {
     assertClear(context.configDir);
+    if (layoutOf(context.configDir) !== inspection.layout) throw new ConfigError('setup.conflict', {}, 'configuration_conflict');
+    if (verifyInstallation) {
+        const installation = context.installationIdentity?.();
+        if (installation?.requiresReview || (installation?.revision ?? null) !== inspection.installationRevision)
+            throw new ConfigError('setup.conflict', {}, 'configuration_conflict');
+    }
     for (const [path, before] of Object.entries(inspection.fingerprints)) {
-        if (displaySaved && path === join(context.configDir, CONFIG_FILENAME)) continue;
-        if (fingerprint(context, path) !== before) throw new ConfigError('setup.conflict', {}, 'configuration_conflict');
+        if (displaySaved && path === layoutPath(context.configDir, CONFIG_FILENAME)) continue;
+        if (fileFingerprint(context, path) !== before) throw new ConfigError('setup.conflict', {}, 'configuration_conflict');
     }
 }
 export interface SetupApplied {
@@ -137,21 +153,27 @@ export function applySetup(context: InstallContext, inspection: SetupInspection,
     report: (stage: 'display' | 'integration', changed: boolean) => void = () => {}): SetupApplied {
     const result: SetupApplied = { stage: 'review', saved: null, installed: null, error: null, checks: [] };
     try {
-        if (!inspection.canSave || integrate && !inspection.canIntegrate || !inspection.revision) throw new ConfigError('setup.blocked', {}, 'setup_blocked');
-        assertSetupUnchanged(context, inspection);
-        result.saved = configurationService(context).saveDisplay(candidate.display, inspection.revision, () => assertSetupUnchanged(context, inspection));
-        result.stage = 'display'; report('display', result.saved.changed);
-        if (!integrate) return result;
-        result.installed = install(context, { beforeCommit: () => {
-            assertSetupUnchanged(context, inspection, true);
-            if (hash(context.io.read(join(context.configDir, CONFIG_FILENAME))) !== hash(jsonBytes(storageDisplay(result.saved!.effective.display))))
-                throw new ConfigError('setup.conflict', {}, 'configuration_conflict');
-        } });
-        result.stage = 'integration'; report('integration', result.installed.changed);
-        if (result.installed.failed) throw new ConfigError('setup.integration_failed', {}, 'setup_integration_failed');
-        result.checks = doctor(context);
-        if (result.checks.some(row => row.level === 'ERROR')) throw new ConfigError('setup.verification_failed', {}, 'setup_verification_failed');
-        result.stage = 'verified';
+        return withInstallationLayout(context.configDir, () => {
+            if (!inspection.canSave || integrate && !inspection.canIntegrate || !inspection.revision)
+                throw new ConfigError('setup.blocked', {}, 'setup_blocked');
+            assertSetupUnchanged(context, inspection, false, integrate);
+            ensureLayout(context.configDir);
+            result.saved = configurationService(context).saveDisplay(candidate.display, inspection.revision,
+                () => assertSetupUnchanged(context, inspection, false, integrate));
+            result.stage = 'display'; report('display', result.saved.changed);
+            if (!integrate) return result;
+            result.installed = install(context, { initializeDisplay: false, beforeCommit: () => {
+                assertSetupUnchanged(context, inspection, true, true);
+                if (hash(context.io.read(layoutPath(context.configDir, CONFIG_FILENAME))) !== hash(jsonBytes(storageDisplay(result.saved!.effective.display))))
+                    throw new ConfigError('setup.conflict', {}, 'configuration_conflict');
+            } });
+            result.stage = 'integration'; report('integration', result.installed.changed);
+            if (result.installed.failed) throw new ConfigError('setup.integration_failed', {}, 'setup_integration_failed');
+            result.checks = doctor(context);
+            if (result.checks.some(row => row.level === 'ERROR')) throw new ConfigError('setup.verification_failed', {}, 'setup_verification_failed');
+            result.stage = 'verified';
+            return result;
+        });
     } catch (error) { result.error = message(error); }
     return result;
 }

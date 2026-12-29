@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { decodeJsonBytes, decodeUtf8 } from '@fbincon/statusline-platform/utf8';
@@ -9,7 +8,7 @@ import { int, object, dictionary, own, type Data } from '@fbincon/statusline-cor
 import { realPrompt, timestamp, roundedInteger } from '@fbincon/statusline-core/runtime/transcript';
 import type { RuntimeContext } from '../context.js';
 import type { RuntimeIO } from '../io.js';
-import { guardRuntimeArtifact, readRuntimeArtifact } from '../artifact.js';
+import { assertRuntimeWritable, guardRuntimeArtifact, guardRuntimeLock, readRuntimeArtifact, runtimePath, runtimeSessionLock } from '../artifact.js';
 export function readSubmissionChunk(io: RuntimeIO, path: string, cursor: bigint): {
     prompts: Data;
     cursor: bigint;
@@ -41,11 +40,13 @@ export class SubmissionIndex {
     time(path: string, promptId: string): bigint | null {
         try {
             const stat = this.io.stat(path), identity = [stat.dev, stat.ino], key = sha256(this.io.resolve(path));
-            const root = this.context.runtimeRoot, sharedRoot = this.context.configDir, { path: directory, maxBytes } = FILE_RULES.submissions;
-            const target = join(root, directory, key + '.json'), lock = target.slice(0, -5) + '.lock';
+            const root = this.context.runtimeRoot, sharedRoot = this.context.configDir, { maxBytes } = FILE_RULES.submissions;
+            const name = key + '.json', target = runtimePath(this.context, 'submissions', name);
+            const lock = runtimeSessionLock(this.context, 'submissions', name);
             guardRuntimeArtifact(root, target, { sharedRoot });
-            guardRuntimeArtifact(root, lock, { sharedRoot });
+            guardRuntimeLock(this.context, 'submissions', lock);
             return this.io.lock(lock, () => {
+                assertRuntimeWritable(this.context, 'submissions', name);
                 const bytes = readRuntimeArtifact(root, target, maxBytes, (target, limit) => this.io.read(target, limit), sharedRoot);
                 let state: Data;
                 try {

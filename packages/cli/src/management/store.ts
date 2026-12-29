@@ -1,6 +1,6 @@
-import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
+import { FILE_RULES, layoutRelative } from '@fbincon/statusline-core/config/file-rules';
 import * as fs from 'node:fs';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { atomicWrite, privateDirectory, durableUnlink } from '@fbincon/statusline-platform/files';
 import { PackageError, type PackageIdentity } from '@fbincon/statusline-core/management/package';
@@ -9,13 +9,83 @@ import { readPrivateState } from '@fbincon/statusline-platform/private-state';
 import { exactVersion } from '@fbincon/statusline-core/management/package';
 import { compatibility } from '@fbincon/statusline-core/management/compatibility';
 import type { PackageCompatibility } from '@fbincon/statusline-core/management/compatibility';
+import type { PackageIntegrationProgress } from '@fbincon/statusline-core/contracts/ui';
 import { globalPackageRoot } from '@fbincon/statusline-platform/npm';
 import { normalizedPath, resolvedPath } from '@fbincon/statusline-platform/commands';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import type { RegistryPackage } from '@fbincon/statusline-platform/npm';
 import type { ConfigHashes } from './configuration.js';
 import { processToken, processAlive } from '@fbincon/statusline-platform/processes';
+import { layoutOf, layoutRecord } from '../config/layout.js';
 export const MANAGEMENT_ROOT = FILE_RULES['package-state'].path;
+const CURRENT_MANAGEMENT_ROOT = layoutRelative('current', MANAGEMENT_ROOT);
+const OPERATION_ID = /^pkg-[0-9a-f-]{36}$/u;
+const EXECUTION_ID = /^execution-[0-9a-f-]{36}$/u;
+const INSTALLATION_FILE = /^[a-f0-9]{64}\.json$/u;
+const RECORD_LIMIT = 1024 * 1024;
+const HISTORY_LIMIT = 4096;
+type PackageHistoryKind = 'installations' | 'transactions' | 'executions';
+
+function allowedName(kind: PackageHistoryKind, name: string): boolean {
+    return (kind === 'installations' ? INSTALLATION_FILE : kind === 'transactions' ? OPERATION_ID : EXECUTION_ID).test(name);
+}
+
+/** The active location goes first. Retained records may be in either layout. */
+export function packageStoreRoots(directory: string): readonly [string, ...string[]] {
+    const legacy = join(directory, MANAGEMENT_ROOT), current = join(directory, CURRENT_MANAGEMENT_ROOT);
+    if (layoutOf(directory) === 'current') return [current, legacy];
+    return layoutRecord(directory) ? [legacy, current] : [legacy];
+}
+
+function historyEntry(directory: string, kind: PackageHistoryKind, path: string): boolean {
+    safeTarget(directory, path);
+    const stat = fs.lstatSync(path, { throwIfNoEntry: false });
+    if (!stat) return false;
+    if (!(kind === 'installations' ? stat.isFile() : stat.isDirectory()))
+        throw new PackageError('journal');
+    return true;
+}
+
+/** The two permitted spellings, for a lexical check without opening the filesystem. */
+export function packageHistoryPaths(directory: string, kind: 'transactions' | 'executions', name: string): string[] {
+    if (!allowedName(kind, name)) throw new PackageError('arguments');
+    return [MANAGEMENT_ROOT, CURRENT_MANAGEMENT_ROOT].map(root => join(directory, root, kind, name));
+}
+
+export function packageHistoryPath(directory: string, kind: 'transactions' | 'executions', name: string): string {
+    if (!allowedName(kind, name)) throw new PackageError('arguments');
+    const paths = packageStoreRoots(directory).map(root => join(root, kind, name));
+    const existing = paths.filter(path => historyEntry(directory, kind, path));
+    if (existing.length > 1) throw new PackageError('journal');
+    return existing[0] ?? paths[0]!;
+}
+
+export function packageHistoryEntries(directory: string, kind: PackageHistoryKind): { name: string; path: string }[] {
+    const found: { name: string; path: string }[] = [], seen = new Set<string>();
+    for (const root of packageStoreRoots(directory)) {
+        const folder = join(root, kind);
+        safeTarget(directory, folder);
+        let entries: fs.Dir;
+        try { entries = fs.opendirSync(folder); }
+        catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+            throw error;
+        }
+        try {
+            for (let entry = entries.readSync(); entry; entry = entries.readSync()) {
+                const { name } = entry, path = join(folder, name);
+                if (found.length >= HISTORY_LIMIT || !allowedName(kind, name) ||
+                    kind !== 'installations' && seen.has(name) || !historyEntry(directory, kind, path))
+                    throw new PackageError('journal');
+                seen.add(name);
+                found.push({ name, path });
+            }
+        }
+        finally { entries.closeSync(); }
+    }
+    return found.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export interface PackageOperation {
     schema_version: 1;
     id: string;
@@ -39,6 +109,7 @@ export interface PackageOperation {
         package: boolean;
         integration: boolean;
         error?: string;
+        integration_progress?: PackageIntegrationProgress;
     };
     executors?: {
         pid: number;
@@ -47,6 +118,7 @@ export interface PackageOperation {
 }
 export const prefixKey = (prefix: string) => createHash('sha256').update(prefix).digest('hex');
 export const pendingPath = (prefix: string) => join(prefix, FILE_RULES['package-reservation'].path);
+export const editorReservationPath = (prefix: string) => join(prefix, FILE_RULES['editor-reservation'].path);
 /** During package replacement the target CLI entry may be absent. The stable
  * installation binding still identifies its npm prefix and owned operation. */
 export function integrationHandoffPrefix(directory: string, binding: LaunchSpec): string | null {
@@ -64,26 +136,39 @@ export function integrationHandoffPrefix(directory: string, binding: LaunchSpec)
         if (prefix === dirname(prefix)) return null;
     }
 }
-export function operationPath(operation: PackageOperation): string { return join(operation.configDir, MANAGEMENT_ROOT, 'transactions', operation.id, 'operation.json'); }
+export function operationPath(operation: PackageOperation): string {
+    return join(packageHistoryPath(operation.configDir, 'transactions', operation.id), 'operation.json');
+}
 export function saveOperation(operation: PackageOperation): void {
     const path = operationPath(operation);
     safeTarget(operation.configDir, path);
     atomicWrite(path, JSON.stringify(operation, null, 2) + '\n');
 }
-export function startOperation(configDir: string, prefix: string, version: string, registry: string, before: PackageIdentity | null, action: PackageOperation['action'] = 'install'): PackageOperation {
-    if (fs.existsSync(pendingPath(prefix)))
+export function startOperation(configDir: string, prefix: string, version: string, registry: string, before: PackageIdentity | null,
+    action: PackageOperation['action'] = 'install', target?: RegistryPackage): PackageOperation {
+    const marker = pendingPath(prefix);
+    safeTarget(prefix, marker);
+    if (fs.lstatSync(marker, { throwIfNoEntry: false }))
         throw new PackageError('pending');
-    const operation: PackageOperation = { schema_version: 1, id: 'pkg-' + randomUUID(), configDir, prefix, version, registry, before, after: null, action, stage: 'reviewed', created: new Date().toISOString() };
+    if (target && (target.version !== version || target.registry !== registry)) throw new PackageError('identity');
+    const operation: PackageOperation = { schema_version: 1, id: 'pkg-' + randomUUID(), configDir, prefix, version,
+        registry, before, after: null, action, stage: 'reviewed', created: new Date().toISOString(), ...(target ? { target } : {}) };
     saveOperation(operation);
-    atomicWrite(pendingPath(prefix), JSON.stringify({ owner: 'claude-code-statusline', schema_version: 1, id: operation.id, configDir, prefix }) + '\n');
+    atomicWrite(marker, JSON.stringify({ owner: 'claude-code-statusline', schema_version: 1, id: operation.id, configDir, prefix }) + '\n');
     return operation;
 }
 export function recordInstallation(operation: PackageOperation): void {
     if (!operation.after)
         throw new PackageError('identity');
-    const path = join(operation.configDir, MANAGEMENT_ROOT, 'installations', prefixKey(operation.prefix) + '.json');
+    const [active, retained] = packageStoreRoots(operation.configDir);
+    const name = prefixKey(operation.prefix) + '.json';
+    const path = join(active, 'installations', name);
+    const prior = retained ? readInstallationFile(operation.configDir, operation.prefix, join(retained, 'installations', name)) : null;
     safeTarget(operation.configDir, path);
-    atomicWrite(path, JSON.stringify({ schema_version: 1, current: operation.after, previous: operation.before, transaction: operation.id, channel: operation.channel ?? (operation.after.version.includes('-') ? null : 'latest'), previousChannel: operation.previousChannel ?? null }, null, 2) + '\n');
+    const record: InstallationRecord = { schema_version: 1, current: operation.after, previous: operation.before,
+        transaction: operation.id, channel: operation.channel ?? (operation.after.version.includes('-') ? null : 'latest'),
+        previousChannel: operation.previousChannel ?? null, ...(prior ? { supersedes: prior.transaction } : {}) };
+    atomicWrite(path, JSON.stringify(record, null, 2) + '\n');
 }
 export function finishOperation(operation: PackageOperation): void {
     operation.stage = 'complete';
@@ -113,16 +198,33 @@ export interface InstallationRecord {
     transaction: string;
     channel: 'latest' | 'beta' | null;
     previousChannel?: 'latest' | 'beta' | null;
+    /** Ordered by successful publication across layouts, never by timestamps. */
+    supersedes?: string;
 }
-export function readInstallation(configDir: string, prefix: string): InstallationRecord | null {
-    const path = join(configDir, MANAGEMENT_ROOT, 'installations', prefixKey(prefix) + '.json');
-    safeTarget(configDir, path);
-    if (!fs.existsSync(path))
-        return null;
-    const value = JSON.parse(readPrivateState(path, 1024 * 1024).toString('utf8'));
-    if (value.schema_version !== 1 || !exactVersion(value.current?.version) || value.current.prefix !== prefix || value.previous && !exactVersion(value.previous.version) || ![null, 'latest', 'beta'].includes(value.channel))
+function readInstallationFile(configDir: string, prefix: string, path: string): InstallationRecord | null {
+    if (!historyEntry(configDir, 'installations', path)) return null;
+    const value = JSON.parse(readPrivateState(path, RECORD_LIMIT).toString('utf8'));
+    if (value.schema_version !== 1 || !exactVersion(value.current?.version) || value.current.prefix !== prefix ||
+        value.previous && !exactVersion(value.previous.version) || ![null, 'latest', 'beta'].includes(value.channel) ||
+        typeof value.transaction !== 'string' || !OPERATION_ID.test(value.transaction) ||
+        value.supersedes !== undefined && (typeof value.supersedes !== 'string' || !OPERATION_ID.test(value.supersedes) || value.supersedes === value.transaction))
         throw new PackageError('journal');
     return value;
+}
+export function readInstallation(configDir: string, prefix: string): InstallationRecord | null {
+    const name = prefixKey(prefix) + '.json';
+    const [selected, retained] = packageStoreRoots(configDir).map(root =>
+        readInstallationFile(configDir, prefix, join(root, 'installations', name)));
+    if (!selected || !retained) return selected ?? retained ?? null;
+    const selectedIsNewer = selected.supersedes === retained.transaction;
+    const retainedIsNewer = retained.supersedes === selected.transaction;
+    if (selectedIsNewer !== retainedIsNewer) return selectedIsNewer ? selected : retained;
+    // After an explicit return to legacy paths, old package managers can
+    // publish there without a supersession field. The installation check
+    // still compares the selected record against the actual package inventory.
+    if (!selectedIsNewer && !retainedIsNewer && layoutOf(configDir) === 'legacy' && selected.supersedes === undefined)
+        return selected;
+    throw new PackageError('conflict');
 }
 export function readOperation(configDir: string, prefix: string, id?: string): PackageOperation {
     return id ? readOperationFile(configDir, prefix, id) : readPendingOperation(configDir, prefix);
@@ -149,16 +251,15 @@ function readPendingOperation(configDir: string, prefix: string, allowCanonicalC
 }
 
 function readOperationFile(configDir: string, prefix: string, id: unknown, requestedConfigDir = configDir): PackageOperation {
-    if (typeof id !== 'string' || !/^pkg-[0-9a-f-]{36}$/u.test(id))
+    if (typeof id !== 'string' || !OPERATION_ID.test(id))
         throw new PackageError('journal');
-    const file = join(MANAGEMENT_ROOT, 'transactions', id, 'operation.json');
+    const path = join(packageHistoryPath(configDir, 'transactions', id), 'operation.json');
     if (requestedConfigDir !== configDir)
-        safeTarget(requestedConfigDir, join(requestedConfigDir, file));
-    const path = join(configDir, file);
+        safeTarget(requestedConfigDir, join(requestedConfigDir, relative(configDir, path)));
     safeTarget(configDir, path);
     let value: PackageOperation;
     try {
-        value = JSON.parse(readPrivateState(path, 1024 * 1024).toString('utf8'));
+        value = JSON.parse(readPrivateState(path, RECORD_LIMIT).toString('utf8'));
     }
     catch {
         throw new PackageError('journal');

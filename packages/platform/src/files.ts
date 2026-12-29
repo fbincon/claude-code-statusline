@@ -14,11 +14,13 @@ export class FileLockBusyError extends Error {
 
 export type FileIdentity = Pick<fs.BigIntStats, 'dev' | 'ino'>;
 
-function windowsHandleIdentity(handle: unknown): FileIdentity & { nlink: bigint } {
+function windowsHandleIdentity(handle: unknown, kind: 'file' | 'directory' = 'file'): FileIdentity & { nlink: bigint } {
   // BY_HANDLE_FILE_INFORMATION consists entirely of 32-bit fields.
   const info = Buffer.alloc(52);
   if (!nativeFunction('kernel32.dll', 'bool GetFileInformationByHandle(void *handle, _Out_ void *info)')(handle, info)) throw winError('GetFileInformationByHandle');
-  if (info.readUInt32LE(0) & (0x400 | 0x10)) throw new Error('File became a reparse point or directory while checking identity');
+  const attributes = info.readUInt32LE(0);
+  if (attributes & 0x400 || Boolean(attributes & 0x10) !== (kind === 'directory'))
+    throw new Error('Unexpected file type or reparse point while checking identity');
   return {
     dev: BigInt(info.readUInt32LE(28)),
     ino: BigInt(info.readUInt32LE(44)) << 32n | BigInt(info.readUInt32LE(48)),
@@ -38,13 +40,14 @@ export function sameFileIdentity(left: Pick<fs.BigIntStats, 'dev' | 'ino'>, righ
 /** Node 24.0.0/libuv 1.50 can return dev=0 for Windows path stats. Obtain
  * the volume serial from a no-follow native handle instead of accepting an
  * unknown device. Its file index must still match the preceding lstat. */
-export function fileIdentity(path: string, stat: Pick<fs.BigIntStats, 'dev' | 'ino'>): Pick<fs.BigIntStats, 'dev' | 'ino'> {
+export function fileIdentity(path: string, stat: Pick<fs.BigIntStats, 'dev' | 'ino'>,
+  kind: 'file' | 'directory' = 'file'): Pick<fs.BigIntStats, 'dev' | 'ino'> {
   if (process.platform !== 'win32') return stat;
   const h = nativeFunction('kernel32.dll', 'void *CreateFileW(const char16_t *path, uint32_t access, uint32_t share, void *security, uint32_t disposition, uint32_t flags, void *template)')(
     toNamespacedPath(resolve(path)), 0x80, 7, null, 3, 0x02200000, null);
   if (!h || nativeApi().address(h) === 0xffffffffffffffffn) throw winError('CreateFileW');
   try {
-    const identity = windowsHandleIdentity(h);
+    const identity = windowsHandleIdentity(h, kind);
     if (identity.ino !== stat.ino) throw new FileChangedError('File changed while checking identity');
     return { dev: identity.dev, ino: identity.ino };
   } finally { nativeFunction('kernel32.dll', 'bool CloseHandle(void *handle)')(h); }
@@ -177,7 +180,7 @@ function existingLockIdentity(path: string): FileIdentity | null {
   return stat ? fileIdentity(path, stat) : null;
 }
 
-function sharedLockIfPresent(path: string): (() => void) | null {
+export function sharedLockIfPresent(path: string): (() => void) | null {
   for (const delay of [0, 5, 15]) {
     if (delay) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delay);
     const identity = existingLockIdentity(path);
@@ -239,15 +242,33 @@ export function createPrivateFile(path: string): number {
   }
 }
 
+export interface MigrationWrite {
+  mode: number | null;
+  /** Record the destination before creating its parents or sibling. */
+  reserve(path: string): void;
+  created(path: string): void;
+}
+
 export function atomicWrite(path: string, content: string | Buffer, stage: (name: string) => void = () => {},
-  retrySharing = true, beforeReplace?: () => void): boolean | null {
+  retrySharing = true, beforeReplace?: () => void, migration?: MigrationWrite): boolean | null {
   const publish = retrySharing ? retryWindows : (operation: () => void) => operation();
+  const temporary = join(dirname(path), `.${basename(path)}.statusline-${randomUUID()}.tmp`);
+  migration?.reserve(temporary);
   ensureDirectory(dirname(path), false);
   safeFileTarget(path, 'Unsafe publication target');
-  const temporary = join(dirname(path), `.${basename(path)}.statusline-${randomUUID()}.tmp`);
   let fd: number | undefined = createPrivateFile(temporary);
   try {
+    migration?.created(temporary);
     fs.writeFileSync(fd, content); stage('written');
+    // A reviewed migration must publish content and the original permissions
+    // together, including after an interruption immediately following rename.
+    const preserveMode = migration?.mode;
+    if (preserveMode != null && process.platform !== 'win32') {
+      if (!Number.isInteger(preserveMode) || preserveMode < 0 || preserveMode > 0o777)
+        throw new Error('Invalid migration permissions');
+      fs.fchmodSync(fd, preserveMode);
+      if ((fs.fstatSync(fd).mode & 0o7777) !== preserveMode) throw new Error('Cannot preserve migration permissions');
+    }
     fs.fsyncSync(fd); stage('synced'); fs.closeSync(fd); fd = undefined;
     stage('before-replace');
     publish(() => {

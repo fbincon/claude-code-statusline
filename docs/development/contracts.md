@@ -141,60 +141,68 @@ Core defines each storage role with its owner, lifetime, format, publication met
 
 `transaction` uses the configuration transaction. `atomic` publishes a staged file. `snapshot` stores backup data. `lock` coordinates access, and `read-only` supplies input to a reader.
 
-| Role | Root | Relative path | Write policy | Responsibility |
-| --- | --- | --- | --- | --- |
-| `settings` | `config` | `settings.json` | `transaction` | Claude manages this file. Statusline merges its owned integration and host fields. |
-| `display` | `config` | `claude-statusline.json` | `transaction` | User-default display configuration. |
-| `profiles` | `config` | `claude-statusline-profiles.json` | `transaction` | Profile library and project bindings. |
-| `sources` | `config` | `claude-statusline-sources.json` | `transaction` | Source definitions, permissions and bindings. |
-| `external-editor` | `config` | `claude-statusline-features.json` | `transaction` | External editor preference. |
-| `native-editor` | `config` | `claude-statusline-native.json` | `transaction` | Native editor preference. |
-| `collection` | `config` | `claude-statusline-runtime.json` | `transaction` | Task timing and live collection preferences. |
-| `ui-language` | `config` | `statusline-ui.json` | `transaction` | Interface language preference. |
-| `shortcuts` | `config` | `statusline-shortcuts.json` | `transaction` | Shared and editor-specific shortcut preferences. |
-| `config-skill` | `config` | `skills/statusline-config` | `transaction` | Bundled configuration skill and ownership marker. |
-| `editor-skill` | `config` | `skills/statusline-configure` | `transaction` | Bundled editor entry and ownership marker. |
-| `native-mod` | `config` | `statusline-native` | `transaction` | Owned Native editor marketplace source. |
-| `runtime-mod` | `config` | `statusline-runtime` | `transaction` | Owned Runtime marketplace source. |
-| `agent-rows-mod` | `config` | `statusline-agent-rows` | `transaction` | Owned AgentRow marketplace source. |
-| `native-cache` | `config` | `plugins/cache/claude-statusline-local/statusline-native` | `read-only` | Claude-managed cache of the installed Native editor. |
-| `runtime-cache` | `config` | `plugins/cache/claude-statusline-runtime-local/statusline-runtime` | `read-only` | Claude-managed cache of the installed Runtime plugin. |
-| `agent-rows-cache` | `config` | `plugins/cache/claude-statusline-agent-rows-local/statusline-agent-rows` | `read-only` | Claude-managed cache of the installed AgentRow plugin. |
-| `plugin-registry` | `config` | `plugins/installed_plugins.json` | `read-only` | Host plugin registrations, protected from exports. |
-| `marketplace-registry` | `config` | `plugins/known_marketplaces.json` | `read-only` | Host marketplace registrations, protected from exports. |
-| `binding` | `config` | `statusline_runtime/installation.json` | `transaction` | Installation identity, backend binding and retained refresh intents. |
-| `agent-route` | `config` | `statusline_runtime/agent-row-route.json` | `transaction` | Selected AgentRow integration and routing preference. |
-| `agent-evidence` | `config` | `statusline_runtime/agent-row-evidence.json` | `atomic` | Recent session evidence for that integration. |
-| `config-lock` | `config` | `statusline_runtime/install.lock` | `lock` | Coordinates configuration publication. |
-| `admin-lock` | `config` | `statusline_runtime/admin.lock` | `lock` | Coordinates installation, repair and recovery. |
-| `editor-bridge` | `config` | `statusline_runtime/slash_tui` | `atomic` | Private external editor handoff and results. |
-| `source-state` | `config` | `statusline_runtime/sources` | `atomic` | Source coordination and automatic refresh state. |
-| `source-observations` | `config` | `statusline_runtime/sources/observations` | `atomic` | Bounded source observations by identity and context. |
-| `source-jobs` | `config` | `statusline_runtime/sources/jobs` | `atomic` | Source execution and job state. |
-| `transactions` | `config` | `statusline_runtime/transactions` | `atomic` | File and official integration recovery journals. |
-| `backups` | `config` | `backups/statusline` | `snapshot` | Immutable originals and backup metadata. |
-| `package-state` | `config` | `statusline_runtime/package-management` | `atomic` | Package history, execution state and recovery material. |
-| `turns` | `runtime` | `turns` | `atomic` | Session turn timing. |
-| `submissions` | `runtime` | `submission-index` | `atomic` | Indexed prompt submission evidence. |
-| `active-subagents` | `runtime` | `active-subagents` | `atomic` | Subagent lifecycle state. |
-| `session-effort` | `runtime` | `session-effort` | `atomic` | Recent session effort observations. |
-| `live` | `runtime` | `live` | `atomic` | Live session observations. |
-| `agent-durations` | `runtime` | `agent-durations` | `atomic` | Recorded subagent durations. |
-| `usage` | `cache` | `statusline_usage_v2` | `atomic` | Usage ledger, deduplication pages and derived views. |
-| `legacy-usage` | `cache` | `statusline_state.json` | `read-only` | Compatibility input for the usage ledger. |
-| `git-cache` | `cache` | `git_cache` | `atomic` | Cached Git observations. |
-| `prefix-lock` | `prefix` | `.claude-statusline-install.lock` | `lock` | Coordinates writes at the selected npm prefix. |
-| `package-reservation` | `prefix` | `.claude-statusline-operation.json` | `atomic` | Identifies an unfinished package operation. |
-| `editor-reservation` | `prefix` | `.claude-statusline-editor-operation.json` | `atomic` | Identifies an editor-owned package execution. |
-| `npm-manifest` | `package` | `package.json` | `read-only` | npm-managed identity and metadata. |
+| Role | Root | Legacy layout path | Current layout path | Write policy | Responsibility |
+| --- | --- | --- | --- | --- | --- |
+| `layout` | `config` | `claude-statusline/layout.json` | `claude-statusline/layout.json` | `atomic` | Active layout and file revisions recorded at the last migration. |
+| `migration` | `config` | `claude-statusline/recovery/migration.json` | `claude-statusline/recovery/migration.json` | `atomic` | Private journal for an interrupted layout migration. |
+| `runtime-locks` | `config` | `claude-statusline/run/locks` | `claude-statusline/run/locks` | `lock` | Locks for runtime writers under the product root. |
+| `settings` | `config` | `settings.json` | `settings.json` | `transaction` | Claude manages this file. Statusline merges its owned integration and host fields. |
+| `display` | `config` | `claude-statusline.json` | `claude-statusline/config/display.json` | `transaction` | User-default display configuration. |
+| `profiles` | `config` | `claude-statusline-profiles.json` | `claude-statusline/config/profiles.json` | `transaction` | Profile library and project bindings. |
+| `sources` | `config` | `claude-statusline-sources.json` | `claude-statusline/config/sources.json` | `transaction` | Source definitions, permissions and bindings. |
+| `external-editor` | `config` | `claude-statusline-features.json` | `claude-statusline/config/external-editor.json` | `transaction` | External editor preference. |
+| `native-editor` | `config` | `claude-statusline-native.json` | `claude-statusline/config/native-editor.json` | `transaction` | Native editor preference. |
+| `collection` | `config` | `claude-statusline-runtime.json` | `claude-statusline/config/collection.json` | `transaction` | Task timing and live collection preferences. |
+| `ui-language` | `config` | `statusline-ui.json` | `claude-statusline/config/ui-language.json` | `transaction` | Interface language preference. |
+| `shortcuts` | `config` | `statusline-shortcuts.json` | `claude-statusline/config/shortcuts.json` | `transaction` | Shared and editor-specific shortcut preferences. |
+| `config-skill` | `config` | `skills/statusline-config` | `skills/statusline-config` | `transaction` | Bundled configuration skill and ownership marker. |
+| `editor-skill` | `config` | `skills/statusline-configure` | `skills/statusline-configure` | `transaction` | Bundled editor entry and ownership marker. |
+| `native-mod` | `config` | `statusline-native` | `claude-statusline/marketplaces/statusline-native` | `transaction` | Owned Native editor marketplace source. |
+| `runtime-mod` | `config` | `statusline-runtime` | `claude-statusline/marketplaces/statusline-runtime` | `transaction` | Owned Runtime marketplace source. |
+| `agent-rows-mod` | `config` | `statusline-agent-rows` | `claude-statusline/marketplaces/statusline-agent-rows` | `transaction` | Owned AgentRow marketplace source. |
+| `native-cache` | `config` | `plugins/cache/claude-statusline-local/statusline-native` | `plugins/cache/claude-statusline-local/statusline-native` | `read-only` | Claude-managed cache of the installed Native editor. |
+| `runtime-cache` | `config` | `plugins/cache/claude-statusline-runtime-local/statusline-runtime` | `plugins/cache/claude-statusline-runtime-local/statusline-runtime` | `read-only` | Claude-managed cache of the installed Runtime plugin. |
+| `agent-rows-cache` | `config` | `plugins/cache/claude-statusline-agent-rows-local/statusline-agent-rows` | `plugins/cache/claude-statusline-agent-rows-local/statusline-agent-rows` | `read-only` | Claude-managed cache of the installed AgentRow plugin. |
+| `plugin-registry` | `config` | `plugins/installed_plugins.json` | `plugins/installed_plugins.json` | `read-only` | Host plugin registrations, protected from exports. |
+| `marketplace-registry` | `config` | `plugins/known_marketplaces.json` | `plugins/known_marketplaces.json` | `read-only` | Host marketplace registrations, protected from exports. |
+| `binding` | `config` | `statusline_runtime/installation.json` | `claude-statusline/state/integration/binding.json` | `transaction` | Installation identity, backend binding and retained refresh intents. |
+| `plugin-preferences` | `config` | `statusline_runtime/plugin-preferences.json` | `claude-statusline/state/integration/plugin-preferences.json` | `transaction` | Persistent records of explicit host plugin choices. |
+| `plugin-evidence` | `config` | `statusline_runtime/plugin-evidence.json` | `claude-statusline/state/integration/plugin-evidence.json` | `atomic` | Recent evidence of Native and Runtime plugin loading and use. |
+| `agent-route` | `config` | `statusline_runtime/agent-row-route.json` | `claude-statusline/state/integration/agent-row-route.json` | `transaction` | Selected AgentRow integration and routing preference. |
+| `agent-evidence` | `config` | `statusline_runtime/agent-row-evidence.json` | `claude-statusline/state/integration/agent-row-evidence.json` | `atomic` | Recent session evidence for that integration. |
+| `config-lock` | `config` | `statusline_runtime/install.lock` | `claude-statusline/run/locks/install.lock` | `lock` | Coordinates configuration publication. |
+| `admin-lock` | `config` | `statusline_runtime/admin.lock` | `claude-statusline/run/locks/admin.lock` | `lock` | Coordinates installation, repair and recovery. |
+| `editor-bridge` | `config` | `statusline_runtime/slash_tui` | `claude-statusline/run/external-editor` | `atomic` | Private external editor handoff and results. |
+| `source-state` | `config` | `statusline_runtime/sources` | `claude-statusline/state/sources` | `atomic` | Source coordination and automatic refresh state. |
+| `source-observations` | `config` | `statusline_runtime/sources/observations` | `claude-statusline/state/sources/observations` | `atomic` | Bounded source observations by identity and context. |
+| `source-jobs` | `config` | `statusline_runtime/sources/jobs` | `claude-statusline/state/sources/jobs` | `atomic` | Source execution and job state. |
+| `transactions` | `config` | `statusline_runtime/transactions` | `claude-statusline/recovery/transactions` | `atomic` | File and official integration recovery journals. |
+| `backups` | `config` | `backups/statusline` | `claude-statusline/recovery/backups` | `snapshot` | Immutable originals and backup metadata. |
+| `package-state` | `config` | `statusline_runtime/package-management` | `claude-statusline/recovery/packages` | `atomic` | Package history, execution state and recovery material. |
+| `turns` | `runtime` | `statusline_runtime/turns` | `claude-statusline/state/sessions/turns` | `atomic` | Session turn timing. |
+| `submissions` | `runtime` | `statusline_runtime/submission-index` | `claude-statusline/state/sessions/submission-index` | `atomic` | Indexed prompt submission evidence. |
+| `active-subagents` | `runtime` | `statusline_runtime/active-subagents` | `claude-statusline/state/sessions/active-subagents` | `atomic` | Subagent lifecycle state. |
+| `session-effort` | `runtime` | `statusline_runtime/session-effort` | `claude-statusline/state/sessions/session-effort` | `atomic` | Recent session effort observations. |
+| `live` | `runtime` | `statusline_runtime/live` | `claude-statusline/state/live-observations` | `atomic` | Live session observations. |
+| `agent-durations` | `runtime` | `statusline_runtime/agent-durations` | `claude-statusline/state/sessions/agent-durations` | `atomic` | Recorded subagent durations. |
+| `usage` | `cache` | `statusline_usage_v2` | `claude-statusline/state/usage` | `atomic` | Usage ledger, deduplication pages and derived views. |
+| `legacy-usage` | `cache` | `statusline_state.json` | `claude-statusline/state/usage/legacy-state.json` | `read-only` | Compatibility input for the usage ledger. |
+| `git-cache` | `cache` | `git_cache` | `claude-statusline/cache/git` | `atomic` | Cached Git observations. |
+| `prefix-lock` | `prefix` | `.claude-statusline-install.lock` | `.claude-statusline-install.lock` | `lock` | Coordinates writes at the selected npm prefix. |
+| `prefix-bindings` | `prefix` | `.claude-statusline-bindings` | `.claude-statusline-bindings` | `atomic` | Known Claude configuration roots bound to this npm installation. |
+| `package-reservation` | `prefix` | `.claude-statusline-operation.json` | `.claude-statusline-operation.json` | `atomic` | Identifies an unfinished package operation. |
+| `editor-reservation` | `prefix` | `.claude-statusline-editor-operation.json` | `.claude-statusline-editor-operation.json` | `atomic` | Identifies an editor-owned package execution. |
+| `npm-manifest` | `package` | `package.json` | `package.json` | `read-only` | npm-managed identity and metadata. |
 
 ### Roots and names
 
-`config` is the directory selected by `--config-dir`, `CLAUDE_CONFIG_DIR` or the default `~/.claude`. Management commands refuse an explicit empty or whitespace-only path. A blank environment value leaves the default available. The `runtime` root defaults to `statusline_runtime` under `config`, and `cache` defaults to `config`. `CLAUDE_STATUSLINE_RUNTIME_DIR` can set both to the same external directory. Roles with `config` roots keep their listed locations under that override. The `prefix` and `package` roots refer to the selected npm prefix and installed product root. [Runtime path selection](../../packages/cli/src/runtime/context.ts) · [CLI configuration files](../reference/cli.md#configuration-files)
+`config` is the directory selected by `--config-dir`, `CLAUDE_CONFIG_DIR` or the default `~/.claude`. Management commands refuse an explicit empty or whitespace-only path. A blank environment value leaves the default available. The table lists the default `config`, `runtime` and `cache` paths relative to the selected Claude directory. When `CLAUDE_STATUSLINE_RUNTIME_DIR` sets a separate directory, the `runtime` and `cache` roles use their original names there, including the legacy usage ledger filename `state.json`. Roles with `config` roots keep their listed locations. The `prefix` and `package` paths are relative to the selected npm prefix and installed product root. [Runtime path selection](../../packages/cli/src/runtime/context.ts) · [CLI configuration files](../reference/cli.md#configuration-files)
 
 Claude session and transcript files are inputs with separate readers. This includes the session directory selected by `CLAUDE_STATUSLINE_SESSIONS_DIR` and transcripts identified by a host payload. A session override grants no ownership over its contents. [Session registry](../../packages/cli/src/runtime/registry.ts)
 
-Existing paths such as `statusline_runtime`, `slash_tui` and `git_cache` retain their spelling until an explicit migration. New internal names use lowercase English and hyphens where the format permits. Public commands, skill names, locale tags and opaque identifiers follow their own conventions, as do filenames such as `SKILL.md` and `package.json`. Source observation filenames derive from the exact source ID and context. If the current file is absent, the reader can use an older entry after matching its recorded identity, revision and context. Compatibility reads preserve the older bytes and do not invoke a provider. [Observation storage](../../packages/cli/src/sources/observations.ts)
+Existing installations keep their legacy paths until an explicit migration. Fresh installations use the current layout under `claude-statusline/`. Claude settings, skill directories, plugin registries and installed plugin caches keep their host locations. The usage ledger in the current default layout is `state/usage/ledger.json` under the product root, alongside its deduplication pages. Internal names use lowercase English and hyphens where the format permits. Public commands, skill names, locale tags, opaque identifiers and host conventions such as `SKILL.md` and `package.json` keep their own spelling.
+
+Source observation filenames derive from the exact source ID and context. If the current file is absent, the reader can use an older entry after matching its recorded identity, revision and context. Compatibility reads preserve the older bytes and avoid invoking providers. [Observation storage](../../packages/cli/src/sources/observations.ts)
 
 ### Formats and permissions
 
@@ -209,6 +217,16 @@ Ordinary reads keep the original bytes. A read may use the shared configuration 
 On POSIX, staging checks the actual mode of the empty file before writing private configuration, snapshots or exports. A transaction in the `prepared` phase has published nothing. After verification, recovery clears that journal without rewriting a preference the user may have repaired independently.
 
 Use the separate preference repair preview to review the target, replacement or mode, and backup plan. Applying it rechecks the reviewed target, bytes and mode under the configuration lock. An unsupported future schema blocks replacement. The repair publishes through the file transaction, which can recover bytes and modes after interruption. Use ordinary recovery to review a pending transaction. [Preference repair](../reference/cli.md#repair-preferences) · [Installation and recovery](#candidate-installation-and-recovery)
+
+<a id="layout-migration"></a>
+
+### Layout migration
+
+The migration preview inventories both layouts and binds the review to the selected configuration directory and observed revisions. Applying the review requires the matching revision and explicit confirmation. Publication and rollback verify the reviewed bytes, permissions and file presence. The migration coordinates with existing writers through the installation locks. An installation that has moved from the legacy layout still uses its legacy configuration and administration locks for coordination. A private journal supports resuming or rolling back an interrupted operation. Marketplace relocation uses official host operations. Historical recovery files retain their original paths and readers. [Migration design and acceptance](development-plan.md#install-03)
+
+When the old paths change after migration, the selected layout stays authoritative for reads. Conflicting writes require review. Moving back to the legacy layout reviews the current values before writing them to paths the older package can open.
+
+An explicit external runtime move stages and verifies each reviewed file on the destination volume. The user then selects the new directory through `CLAUDE_STATUSLINE_RUNTIME_DIR`. The current backend treats the previous directory as read-only and retains its files for recovery. Writers using the new directory share the previous locks and stop if the prior copy has changed.
 
 ## Feature contracts
 
@@ -430,15 +448,20 @@ Package review checks the target's read range against the stored user display an
 
 ### Installation and recovery
 
+Installation and package review use the observed npm prefix, Node and CLI paths, version, file inventory and recorded provenance. The shared inspection distinguishes verified identity, missing verification and conflicting records. If two builds have the same version, the review compares the available provenance and, when staged, the actual artifact inventory before replacement. It lists other known Claude configuration roots bound to the same prefix and limits integration writes to the selected root. [Package review](../PACKAGE_MANAGEMENT.md#check-and-review)
+
+Integration preview reports the affected fields and files, including managed skill changes, backup scope, plugin operations and restart requirements. Commit rechecks the reviewed facts before applying file changes and reports completed stages if a host operation fails. Plugin diagnostics distinguish the requested product preference, an explicit host disable, compatibility suspension, registration, session loading and verified use where available.
+
+Native and Runtime evidence is bound to the confirmed resource build and backend launch. A session callback for that integration records loading and first use separately. A stale callback or a callback for an unverified installation leaves the evidence unchanged.
+
 The backend provides `install`, `uninstall`, `doctor` diagnostics and explicit
 `recover [--config-dir PATH] [--dry-run]`. File phases use version-1 journals and
 hash-bound before-images; interrupted work blocks new configuration writes while
 rendering/runtime observations remain available. Recovery validates every target
 before restoring bytes/absence/modes, or retains a confirmed committed phase.
-Official mutation outcomes are reconciled from actual inventory, cache hashes
-and argv binding; recovery never blindly replays recorded mutating arguments.
-The durable refresh intent preserves an explicitly disabled plugin across the
-uninstall/reinstall gap. These journals are independent of display/UI/runtime wire schemas. See the [historical TS-04 candidate recovery evidence](typescript-migration/ts-04/recovery.md); current recovery behavior is defined in this section and the [CLI reference](../reference/cli.md#package-management-and-recovery).
+Recovery confirms official operation outcomes by observing the actual inventory,
+cache hashes and argv binding before advancing the journal.
+The binding's refresh intent covers interrupted replacement. The separate plugin preference record preserves explicit host choices across removal and reinstall. These journals are independent of display, UI and runtime wire schemas. For the prior behavior, see the [historical TS-04 candidate recovery evidence](typescript-migration/ts-04/recovery.md). The current recovery entry points are in the [CLI reference](../reference/cli.md#package-management-and-recovery).
 
 <a id="feature-contract-evolution"></a>
 

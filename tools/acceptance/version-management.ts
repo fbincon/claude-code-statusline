@@ -9,6 +9,8 @@ import { createHash } from 'node:crypto';
 import { npmEntry, readTar } from '../build/files.js';
 import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
 import { LEGACY_DISPLAY_SCHEMA } from '@fbincon/statusline-core/config/display';
+import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
+import { layoutOf } from '@fbincon/statusline-cli/config/layout';
 import { compareVersions } from '@fbincon/statusline-core/management/compatibility';
 import { HISTORICAL_RELEASES, type HistoricalRelease } from './historical-releases.js';
 import { prepareHistorical } from './historical-inputs.js';
@@ -285,6 +287,8 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
             assert.equal(JSON.parse(checked.stdout).target, targetVersion);
         }
         const changed = await invoke(command(input.entry, 'update', targetVersion));
+        assert.equal(layoutOf(configDir), 'legacy', 'An ordinary package update must leave the existing layout active');
+        assert(!fs.existsSync(join(configDir, roleRelative('display', 'current'))), 'A package update unexpectedly migrated the display');
         assert.equal(await version(), 'claude-statusline ' + targetVersion);
         assert.equal(state().backend_version, targetVersion);
         assert.equal(state().launch.args[0], entry);
@@ -379,7 +383,9 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
         const metadata=await finished(await ui('package_review_start',{owner,request}));assert.equal(metadata.review.artifact_verified,false);
         await ui('package_review_cancel',{id:metadata.id,owner});
         const verified=await finished(await ui('package_review_start',{owner,request:{...request,action:'update',expected_integrity:metadata.review.integrity}}));
-        assert.equal(verified.review.artifact_verified,true);await ui('package_review_cancel',{id:verified.id,owner});
+        assert.equal(verified.review.artifact_verified,true,JSON.stringify(verified.review));
+        assert.equal(verified.review.integrity,metadata.review.integrity);
+        await ui('package_review_cancel',{id:verified.id,owner});
         const rollback=await finished(await ui('package_review_start',{owner,request:{...request,action:'rollback',target:historicalVersion}}));
         assert.equal(rollback.review.artifact_verified,true);await ui('package_review_cancel',{id:rollback.id,owner});
         const restoration=await finished(await ui('package_review_start',{owner,request:{...request,action:'restore-config',target:null,backup_id:marker.id}}));

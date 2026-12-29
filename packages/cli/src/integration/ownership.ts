@@ -1,5 +1,5 @@
 import { opendirSync } from 'node:fs';
-import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
+import { FILE_RULES, roleRelative } from '@fbincon/statusline-core/config/file-rules';
 import { basename, join } from 'node:path';
 import { ownedCommand, splitCommand, normalizedPath } from '@fbincon/statusline-platform/commands';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
@@ -7,6 +7,7 @@ import { readJson } from '@fbincon/statusline-core/json-read';
 import { isSchema } from '@fbincon/statusline-core/config/display';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { decodeUtf8, type Storage } from '../config/storage.js';
+import { rolePath } from '../config/layout.js';
 import { readRegular } from '../recovery/journal.js';
 import { safeTarget } from './transaction.js';
 import { MANAGED_MODS, OWNER } from './model.js';
@@ -27,7 +28,7 @@ function parseBinding(raw: Buffer): Record<string, unknown> {
     return value;
 }
 export function bindingRecord(directory: string, io: Storage): Record<string, unknown> | null {
-    const path = join(directory, BINDING_FILE);
+    const path = rolePath(directory, 'binding');
     safeTarget(directory, path);
     const raw = io.read(path);
     return raw === null ? null : parseBinding(raw);
@@ -36,8 +37,11 @@ export function previousBinding(directory: string, io: Storage): LaunchSpec | nu
 
 /** A normal uninstall archives the installed binding even if display settings were implicit. */
 export function hasOwnedUninstallBackup(directory: string): boolean {
-    const root = join(directory, FILE_RULES.backups.path);
-    const binding = normalizedPath(join(directory, BINDING_FILE));
+    return (['legacy', 'current'] as const).some(layout => backupHasBinding(directory,
+        join(directory, roleRelative('backups', layout)), normalizedPath(join(directory, roleRelative('binding', layout)))));
+}
+
+function backupHasBinding(directory: string, root: string, binding: string): boolean {
     try {
         safeTarget(directory, root);
         const entries = opendirSync(root);

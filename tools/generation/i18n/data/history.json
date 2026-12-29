@@ -43343,6 +43343,1831 @@
         "terms": []
       },
       "terms": {}
+    },
+    "5f4cb4313c9288584278e3f1998d8014fedac54adb643a8dc38e60930bb8a2e7": {
+      "key": "cli.help.migrate_layout",
+      "english": "preview or migrate installation files and plugin sources",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Main CLI command description. Migration moves installed configuration and local plugin source directories after a separate explicit review.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "283a35dd6907189531a5f26d80eb8d9414cdf77cd75013c3fb976922e1ef9364": {
+      "key": "install.review.conflict",
+      "english": "The installation target or reviewed files changed. Preview the operation again.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "A reviewed installation input changed before commit. Preview against the new inputs before attempting another write.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "477c64fd97f887034c7c0258744d3a1a78811dcbb2eea4cab5f74c14dd7a289e": {
+      "key": "install.review.enable_plugin_argument",
+      "english": "--enable-host-plugin requires native, runtime or agent-rows.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "CLI usage error. The plugin names and command option are literal. The option clears the prior manual host opt-out for that named plugin.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "95dc825a83c164194a6ca47e318a484e7afab31f9bdc215c11df86cbb31c41a3": {
+      "key": "install.review.index_unverified",
+      "english": "The integration was installed. This directory could not be recorded as a binding for the shared package.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Installation to the selected Claude directory succeeded. The product could not record that directory in the list of known bindings for this npm prefix.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "162036da1bd1139a752fc46b161a2e9d495e25cc90e74957a9c19a084b804d6d": {
+      "key": "install.review.invalid_plugin_preferences",
+      "english": "Cannot verify the plugin preferences at {path}.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Host opt-out preferences could not be read or verified. The path is the literal private preferences file.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c0ebc1f38acd6d8b8b3f5b39deb0bf0b084b1cff749a8e0dc705128427c74002": {
+      "key": "install.review.revision",
+      "english": "Reviewed revision · {revision}",
+      "placeholders": [
+        "revision"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Opaque installation preview revision. It can be passed literally to --expected-revision.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5b25b49dd0b5c78f33bf68bafbc1dfde8ceabb490230ba862fb716c6f579937b": {
+      "key": "install.review.revision_argument",
+      "english": "--expected-revision requires the 64-character revision from the install or uninstall preview.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "CLI usage error. The user should copy the 64-character revision displayed by the indicated read-only command.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f1a8e7edd3b6e8bcf422eaa3158c367259c9d869713cfc4ec71e81432ab33b57": {
+      "key": "migration.available",
+      "english": "You can keep using this layout. For a separate migration preview, run {command}",
+      "placeholders": [
+        "command"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Shown by ordinary installation or upgrade when an existing installation still uses legacy paths. The copyable command starts a separate read-only migration preview.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "50b22590d24863d4a001d79fbc87fbff6b567aa6ab61b0709c5c325242188b97": {
+      "key": "migration.backup",
+      "english": "Migration backup · {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The path identifies where migration recovery data is stored.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "56e2f5dfd1e72ddf3d2394a8561a123e2948496794b6182d86d3059c1d487741": {
+      "key": "migration.blocked",
+      "english": "Migration blocked · {detail}",
+      "placeholders": [
+        "detail"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The detail is a nested diagnostic or raw error text describing the specific blocker.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "bfedfa46abb8ee4c088abf775422e7961330ac9be0db36b8be96f377ce817036": {
+      "key": "migration.cancelled",
+      "english": "Migration cancelled.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "migration.cancelled",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c18b059cfb3ba0fee8092046be51d0143832e9f008bfd0050d14cf55ea03ee9b": {
+      "key": "migration.changed",
+      "english": "The reviewed installation has changed. Preview it again before applying.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "A target or precondition changed after review. Rerun the preview before applying the migration again.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0ffc84dc797bd97cc1353ea73ed4cbae599c57367c7cf8bc7b2ff1b670dd22fe": {
+      "key": "migration.complete",
+      "english": "Verified installation layout · {layout}",
+      "placeholders": [
+        "layout"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The named layout has been verified after applying or recovering the migration. The layout placeholder is a stable ID.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "df638400206cc3c01e300db61568f1009ff95cb0862184f1e1744dd128201597": {
+      "key": "migration.confirm",
+      "english": "Apply this migration? [y/N]",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Interactive approval. The prompt accepts the literal key y and defaults to no. Keep [y/N] unchanged.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "822c3dfa07fba219bda8199f1dc5976e8ccf4721facbc1d29e95fa7b32cdc496": {
+      "key": "migration.conflict",
+      "english": "Conflicting installation file at {path}. Check both copies before writing.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Two known copies of a product installation file disagree. The path is literal and helps the user inspect the conflict.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "af00a68aba9ae2b8977093483fc45a8701df031d157bbc314aadd771808c3ab2": {
+      "key": "migration.help",
+      "english": "Preview with --dry-run. Confirm the reviewed revision to move files. Use --resume or --rollback after an interruption.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Help for the independent migrate command. Preserve the literal option names. A revision ties confirmation to the read-only preview.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4251f154df05bcd9b607448d66d6db285b3a40183d8f82f03b9db63cc63c1359": {
+      "key": "migration.item",
+      "english": "{role} · {source} → {target} ({action})",
+      "placeholders": [
+        "action",
+        "role",
+        "source",
+        "target"
+      ],
+      "context": {
+        "version": 1,
+        "description": "One file in the inventory. Role and action are stable identifiers; source and target are literal paths.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "762c82d507404a38edcc3e9904ea3c885ddb69f768ee334e1a11431addf77ceb": {
+      "key": "migration.next",
+      "english": "To apply the reviewed changes, run {command}",
+      "placeholders": [
+        "command"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The command is a full copyable invocation containing the reviewed revision and explicit confirmation. It applies the reviewed changes.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ccdbc9b125646be19b6c4970a273126077bfaf0f23546574c0a4d4ec68970c78": {
+      "key": "migration.ownership",
+      "english": "Cannot verify the installation directory at {path}.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The installation directory cannot be confirmed as a product-owned directory. Path is literal.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "12f78da3c7e7dd77db19caecb42a4d17c7db55eacdc17cb562c36e8f3996f719": {
+      "key": "migration.pending",
+      "english": "Review the interrupted migration with {command}",
+      "placeholders": [
+        "command"
+      ],
+      "context": {
+        "version": 1,
+        "description": "A migration journal still needs recovery. The command opens a read-only preview for the selected root.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "52716832ff71aac519f44d60b04704c482fc2d7fc8f505ea452653ce5449cde0": {
+      "key": "migration.plugins",
+      "english": "Plugin operations · {actions}",
+      "placeholders": [
+        "actions"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Preview of the plugin actions planned for the selected Claude configuration directory. The actions placeholder can include stable plugin IDs.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "070a4806e48338af016d2db0c657c8942ebfac6731ea5c4700dab4340cfff63a": {
+      "key": "migration.preview",
+      "english": "Installation layout in {directory} · {from} → {to}",
+      "placeholders": [
+        "directory",
+        "from",
+        "to"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Read-only migration header. From and to are stable layout IDs such as legacy and current. Directory is the literal Claude configuration path.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "71f4aeb17fc6b7e10c239600c8317936ae8e6e7081f9d3160df43ccac2b13fc9": {
+      "key": "migration.restart",
+      "english": "Restart Claude Code to reload the registered plugins.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "After an official plugin source rebind, restart the Claude Code host so ongoing sessions can load the updated sources.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ca386a9454c30ed6a15de446c924d25b8a07f0e5eda358de20217da3ce75bf70": {
+      "key": "migration.revision",
+      "english": "Reviewed revision · {revision}",
+      "placeholders": [
+        "revision"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Opaque preview revision tied to the reviewed files, selected installation and options. Keep the revision unchanged.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7eb4b669f42ce54dc2547812c8e29f26d3c7bbb0b2cf48e506b87b1d4eb0fcf9": {
+      "key": "migration.runtime",
+      "english": "External runtime directory · {source} → {target}. After moving, set CLAUDE_STATUSLINE_RUNTIME_DIR to the target path.",
+      "placeholders": [
+        "source",
+        "target"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Shown only when an external runtime directory will move to a separately selected target. The paths and the environment variable name are literal.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fb5949aa9518b60111fc1b3d9c99fd53e155b13de2d33f35d082722e690a43ee": {
+      "key": "migration.unchanged",
+      "english": "This layout is already active.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The installation has already selected the requested layout.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "914e8fbe7005d0c82705ff9e2882bed1b2493d212d504c0f768038854b77eede": {
+      "key": "package.identity_review",
+      "english": "Installation identity ({state}) · Node {node} · CLI {entry} · Inventory digest {inventory} · Registry {registry}",
+      "placeholders": [
+        "entry",
+        "inventory",
+        "node",
+        "registry",
+        "state"
+      ],
+      "context": {
+        "version": 1,
+        "description": "CLI summary of the verified persistent installation. State is a localized identity outcome. Node and entry are literal paths, inventory is a file list digest, registry is a recorded URL.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c1d90c3a4f2c465d48e81571178298809824eda743a18599e484b2e1737c3ea8": {
+      "key": "package.reason_installation_layout",
+      "english": "The target package requires the legacy layout. Preview the layout change with claude-statusline migrate --to legacy --dry-run in each affected Claude configuration directory.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Package replacement is blocked because the target package can read only the legacy directory layout. Each CLAUDE_CONFIG_DIR bound to this installation must be migrated back separately. Keep the command literal.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "deea4eee23ae8bc5fa712a200932018d7982a451032decf85c150e2cad48773c": {
+      "key": "package.reason_replace_build",
+      "english": "Review the different build and explicitly confirm the replacement. In a script, include --replace-build.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The proposed target build differs from the installed build at the same version. The literal CLI option supplies a distinct build replacement confirmation.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7060c226048fbb727557284c4ba68ed6734e48d69fb9e50f1bc610727625748d": {
+      "key": "package.same_version_replace",
+      "english": "The reviewed build or its recorded source differs from the installation. Continuing replaces or takes over that build.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Confirmation warning for a different set of package files or a conflict with the recorded source. Explicitly approving can install a replacement or record a takeover of the reviewed build.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cbf2a50e3e6cd75c359cda8ca4d6d00891be82a29245056437f66eba87d4470b": {
+      "key": "package.shared_refresh",
+      "english": "This package is also bound to {path}. After replacing it, refresh that integration and restart Claude Code there.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The path identifies another known Claude configuration directory sharing this package. It keeps its own settings and may need a separate refresh after the package changes.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e67a7c968f698c162ef655e15782d1251f0aebcfb264858b04c1b7e0a42d0625": {
+      "key": "package.ui.bound_node",
+      "english": "Claude binding uses Node · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The value is the path of the Node executable in the verified Claude integration binding, distinct from the Node executable already running.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e33f97d77f4b388aa2ba6af10f45d99cad99a0b2b0c27f949984f48d184dee17": {
+      "key": "package.ui.check_build_unverified",
+      "english": "Review the update to verify the build at this version.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The version matches, but the build is unverified. Opening the upgrade review can stage and verify the exact target build.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1a08c7813de75c0cb278b51ffcd2bdcaaf3d064472d9cba4037e8ccf41b451e3": {
+      "key": "package.ui.confirm_replace_build",
+      "english": "Replace this build",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.confirm_replace_build",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0b8f7d9643e31022d86040d49cbd65d8eea0c907b3ce868b21e00bc271493edc": {
+      "key": "package.ui.identity",
+      "english": "Installation identity · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Installation details in both editors. The value is the localized state of the installed package identity.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "36568ca531603fdf33caf967a495256f37c2671ea4b6473c0941c1b658d9479f": {
+      "key": "package.ui.identity_conflict",
+      "english": "Conflicting evidence",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Observed installation identity disagrees with recorded identity or other trusted installation evidence.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "dfa1ba58bd27b636182e61709854172b664ad3b611fb72370ce1e3c7f627d7e6": {
+      "key": "package.ui.identity_unverified",
+      "english": "Unverified",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The installed package could not be fully matched to a recorded identity. The UI should not imply a conflict without evidence.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b0184ee7b20d53d6979e02d9c0cfb28f40ec8148ed202e85bdfdc9b242addfec": {
+      "key": "package.ui.identity_verified",
+      "english": "Verified match",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The package inventory and entry match the recorded installation identity.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7efc93562fdfcaf64399703fc54d3067245988704cacfd56a1617e08c3ff02cf": {
+      "key": "package.ui.installed_integrity",
+      "english": "Recorded package integrity · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The value is the recorded package archive integrity string, distinct from the installed file inventory digest.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "eadc92ab23ea7821ea034404b2cfa247ad8996ea6b1201ae6ac30aafb905afd2": {
+      "key": "package.ui.installed_inventory",
+      "english": "Installed file inventory digest · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The value is a digest of the installed package file inventory, not a file count.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7ec05f03da556b0571a004c112a8fd5c360d9942f91417edadfab8ea27893643": {
+      "key": "package.ui.installed_origin",
+      "english": "Recorded registry · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The value is the npm registry URL recorded for this persistent installation.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a5bbe654671180e6f935331b71b54ec471e02fae75f34444648f141fce8b7afd": {
+      "key": "package.ui.location",
+      "english": "{source} · {state} · {path}",
+      "placeholders": [
+        "path",
+        "source",
+        "state"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Compact installation review row. Source and state are localized labels; path is the literal path associated with that source.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ebe8840b8b1060d32198d2fdf42970d2ef67772eea269561643ff17216f89777": {
+      "key": "package.ui.location_claude",
+      "english": "Claude binding",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.location_claude",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "320be972289f2d99e93457eb1698cb66a534e9e4da6e1b9a51e329888bedbac1": {
+      "key": "package.ui.location_empty",
+      "english": "No package",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The product package is missing from this candidate installation directory. The directory itself may be missing or contain other packages.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a3ab6971c63ca3482131db14a76c689644bdbf9f13e9a107cab4107732383757": {
+      "key": "package.ui.location_explicit",
+      "english": "Selected prefix",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.location_explicit",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "becdaddbf9b0c196e1382d9e70c57aafe8696b0afdf16414622b5a85fc357b63": {
+      "key": "package.ui.location_ignored",
+      "english": "Ignored",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "This candidate did not identify the selected persistent installation, for example a temporary npx entry or an unrelated running entry. It remains visible for context.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c968d1f7f349036f82a60f89655ed6fb6ed9e7c2b3b82e63534df29b012381d1": {
+      "key": "package.ui.location_npm-default",
+      "english": "npm default",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.location_npm-default",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "987c742f60fc0356056e7d0a3cb4edcff22cc26abba8ac00c69839090eaae261": {
+      "key": "package.ui.location_path",
+      "english": "PATH entry",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.location_path",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1b00c2a451e4b64a2566ef3307994fe462d6dce7204cb1297ee6297c98c6eb15": {
+      "key": "package.ui.location_running",
+      "english": "Running entry",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.location_running",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2e3b2f49a77e6b6fe7ce73c1e212d6546f6daf81a9e281e6f4cf4cda99f07743": {
+      "key": "package.ui.location_unverified",
+      "english": "Unverified",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.location_unverified",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9b34986b073578436680e02d01139338f7592cffc42f09ca384f42014ed89e42": {
+      "key": "package.ui.location_verified",
+      "english": "Verified",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.location_verified",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fd52985e47bcce61fda15dbb9a5e3a231d1ef8b8e302f47e98ce738be72acdf7": {
+      "key": "package.ui.migration_hint",
+      "english": "Review migration with claude-statusline migrate --dry-run --config-dir PATH for the selected Claude directory.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Help displayed for a legacy layout. Replace the literal command's PATH argument with the selected Claude directory shown on the installation page. Starting a package operation does not start directory migration.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0cc54cd61c1acd6e27de507e0fe3a906418ebb6d0afc0a77b57f72ac652f5aff": {
+      "key": "package.ui.node_path",
+      "english": "Node executable · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "package.ui.node_path",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9222ea97154cdb895e088e94e42ee32a21bed658c61789773f4f387724e8daca": {
+      "key": "package.ui.plugin_absent",
+      "english": "Absent",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.plugin_absent",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3f23fa1e95f3d8dffa2e7a6bd184dfbea65d6c4020f9cf43e43c3362960668ea": {
+      "key": "package.ui.plugin_actions",
+      "english": "Planned actions · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The value lists localized planned host actions. These actions have not executed during preview.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "adbe542123968fde71f3b623687f4f4ff6bfee7f87386587ede0496553914dd3": {
+      "key": "package.ui.plugin_activity",
+      "english": "Last loaded {loaded} · Last use observed {used}",
+      "placeholders": [
+        "loaded",
+        "used"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The placeholders are the last observed session loading and real use. They may carry a localized Unobserved label, which does not mean inactive.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "097ae890d11325e8c4a679e6c84d60283ceecd5beab34370188e41aad2a04a84": {
+      "key": "package.ui.plugin_compatible",
+      "english": "Compatible",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.plugin_compatible",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "16d2fe129ccb2c069e73a4912703d837b973d714073d0e2de58827376c6f282e": {
+      "key": "package.ui.plugin_current",
+      "english": "Matches bundle",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The files match the resources shipped in the package chosen for this inspection or review.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a60e53bd4fbf82dfd2ec92bc6ba81720f1a18c71dde7041dd9052ac3c6e1ee5d": {
+      "key": "package.ui.plugin_different",
+      "english": "Different from bundle",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The files differ from the resources shipped in the package chosen for this inspection or review.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7410568a0fbb315aa3d3964170ea72480bfeb891a81c0cd2e5cf2086343f7884": {
+      "key": "package.ui.plugin_host_disabled",
+      "english": "Disabled in Claude by the user",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The user independently disabled this plugin in Claude. This choice is distinct from the product preference and a compatibility suspension.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b51f87d8638b17eff3e488da9968f25b5768a528643057817d9bd253bed037a9": {
+      "key": "package.ui.plugin_not_observed",
+      "english": "Unobserved",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "No evidence of plugin loading or use in a session. Do not imply absence or that the plugin was disabled.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "30452f18a21481bfe7df53c553487c824158a8066e8526a4bc7d5d1f143745b2": {
+      "key": "package.ui.plugin_preference",
+      "english": "{plugin} · Product preference {value}",
+      "placeholders": [
+        "plugin",
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The plugin placeholder is its stable ID or product name. The value is the localized on/off preference saved by this product, separate from a manual disablement in Claude.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f6207d1d78e8b8e8d7e3fafeab070d8f3dee71f71e1a72ee3f7934bee8de3edf": {
+      "key": "package.ui.plugin_present",
+      "english": "Present",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.plugin_present",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a5d01a9c3055ef3eb81c4eb30a69e92f691be57e16c8eb08a012873107d0d96c": {
+      "key": "package.ui.plugin_registration",
+      "english": "Compatibility {compatibility} · Registration {registration}",
+      "placeholders": [
+        "compatibility",
+        "registration"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The two placeholders are localized host compatibility and registration states. An installed registration is not evidence of session loading.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ee05856a406eb27c007cbdf641d205205aaeaa3582927df849fc8ed79d078709": {
+      "key": "package.ui.plugin_resources",
+      "english": "Source {source} · Cache {cache}",
+      "placeholders": [
+        "cache",
+        "source"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The two localized values report whether source and cache match the package bundle, are absent, or are unverified.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f2bdbc5363b80efcc89fed343b2f5e75ac91753fada3fbaa8cd9f587fe03e52f": {
+      "key": "package.ui.plugin_suspended",
+      "english": "Suspended",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Product temporarily suspends integration, for example when the current host cannot load it. The saved preference can remain enabled.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f0db22ee858408534b12af655a7c71e7efe91c193f4695c4eec6927ace2a24b4": {
+      "key": "package.ui.plugin_unknown",
+      "english": "Unknown",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.plugin_unknown",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c2fef3beab770b1fca85f68a2d19b9d0f552a2ca0c870362330669f3e87b2ae5": {
+      "key": "package.ui.plugin_unverified",
+      "english": "Unverified",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.plugin_unverified",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8d95ae4043c5331c27bb5dbf1bd1c524314416d1754daf18a37fbaf83c9e38e1": {
+      "key": "package.ui.replace_build",
+      "english": "The selected build differs from the installed build at the same version.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Confirmation for a package at the same version number with a distinct verified file inventory.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "35bf776457c1df51b506568d2b5ee49fa7960cdf0408cab6eae90f9ac6403d11": {
+      "key": "package.ui.review_backups",
+      "english": "Backup scope · {count}",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Number of paths in the planned backup scope for the selected configuration directory.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "50e0be4e347118fce07ca6a439491e786d29883da124cf18ce140c46738fc3f5": {
+      "key": "package.ui.review_collection",
+      "english": "Collection and source refresh settings",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.review_collection",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8fe5e66cc8463004df0a108d869b2c337579bbb420d2fba8a94d89e862592e39": {
+      "key": "package.ui.review_files",
+      "english": "Files to change · {count}",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Number of specific paths the reviewed package integration expects to change.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a4392f9404b2bd77d0212829ac522103290f6e250c28023ada95a7819e02b26e": {
+      "key": "package.ui.review_host_unverified",
+      "english": "Preview could only verify local plugin evidence.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "This read-only preview checks local records, but does not run the host plugin operations. Keep this distinct from success or failure of those operations.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9ecc6bf3b6e811fcaeb370d8242277afcf31401c62f652775a5e9d224aea739e": {
+      "key": "package.ui.review_plugins",
+      "english": "Plugin operations",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.review_plugins",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3f72f38c1c63670d60b2d3f89afeb37d4b381bee4a76c0b1c6eff4292526bffe": {
+      "key": "package.ui.review_restart",
+      "english": "Restart Claude to load the changed integration.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.review_restart",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "256ac21cc24b66ca75d5301f327cab08e355c4554b5e4a35b3f1939e307be75b": {
+      "key": "package.ui.review_settings",
+      "english": "Claude settings fields · {count}",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Number of affected fields in the selected Claude settings file.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8a4661f5323ea635ee6afbd321bb4a75ddb5b7818f15aa7a009d4ca952fad3e8": {
+      "key": "package.ui.shared_binding",
+      "english": "Refresh this Claude integration separately after replacement · {directory}",
+      "placeholders": [
+        "directory"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Another known Claude configuration directory shares the package prefix. Its integration is not changed by a package operation against the selected directory. The directory placeholder is a literal path.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5a696d80d5a95e3f8c0d5009ba77ec1271d2499487e16d94722b6c1f0f0785d3": {
+      "key": "package.ui.shared_bindings_unverified",
+      "english": "Other Claude bindings could only be partially checked.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "package.ui.shared_bindings_unverified",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "122ecbbcca1f814bb7f83659b33514ad9c7a61e5f35bc2af5138ac54b2d6ba05": {
+      "key": "package.ui.target_build",
+      "english": "Target build · {state}",
+      "placeholders": [
+        "state"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The value of state is a localized verification outcome for the proposed replacement build.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3238f292e2f7b21fd4c167c19c5f2569600c8db2b100e12c09faf5e0ec943661": {
+      "key": "package.ui.target_inventory",
+      "english": "Target file inventory digest · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The value is a digest of the verified target package file inventory, not a file count.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4bc2e59d384c60f3b5409657ae0e522ae8026d99b39cab8453cbfef7995e69d8": {
+      "key": "install.review.action.configure",
+      "english": "Refresh the backend binding",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Apply this product's backend binding and runtime configuration using Claude's plugin command.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4b0ac439103923da480b4f6d7f83ac5e5b2b340eb3aaa4cacb911ea6f0505bb1": {
+      "key": "install.review.action.disable",
+      "english": "Disable plugin",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Disable the plugin in Claude; this action may preserve a user's opt-out.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d3d6a4cf76d236092664cb2d66b5f345a8ad72f704ab78809199bca9a7d0e8c6": {
+      "key": "install.review.action.enable",
+      "english": "Enable plugin",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Enable the plugin in Claude; distinct from the product's persisted preference.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "720f763e40389265e8aefc62d1e1b4832274ce810b4d88c4e894541ed246efdd": {
+      "key": "install.review.action.install",
+      "english": "Install plugin",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Install the plugin from its registered local marketplace with an official Claude operation.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "19192c2422be8f037f7ccc528aebe8c7b2ca8a08ee1599cac6b5c154c55cd421": {
+      "key": "install.review.action.refresh-marketplace",
+      "english": "Refresh marketplace",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Reload the registered local marketplace so the Claude host sees the updated plugin resources.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6b1c89fde5b810c8eba6c738854c429ecfe4a51f58c5e0c84b171b9b61090a3c": {
+      "key": "install.review.action.register-marketplace",
+      "english": "Register marketplace",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Register the local marketplace with the Claude host. This is distinct from installing a plugin from it.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8c7079f6c68941205c99a90a38be5947d59a363e005e032eb221b13070da6482": {
+      "key": "install.review.action.remove-marketplace",
+      "english": "Remove marketplace",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Remove the product-managed marketplace from the Claude host registry.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b7be116451c4d468bba16617ea7f314a83901e1d468cb223784971533bda0a33": {
+      "key": "install.review.action.remove-resources",
+      "english": "Remove owned plugin source files",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Remove the product-managed local marketplace source files.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9796522c294dd4dcc6ba00b6aeb260608352679ffbff329b92c9191ccb3073a8": {
+      "key": "install.review.action.stage-resources",
+      "english": "Prepare bundled plugin source files",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Publish the package's bundled source files to its local plugin marketplace. This is a file stage before official registration.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "34c51416724206bd9c47940bbf22a49625ded9ab5c9a67153f6d8646fe50c52b": {
+      "key": "install.review.action.uninstall",
+      "english": "Uninstall plugin",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Uninstall the plugin from Claude; distinct from removing its marketplace or source files.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "904c389f0ac60bbb7565453c72cd8971669f2c7c041c7e4c9648da760435810b": {
+      "key": "install.review.action.update",
+      "english": "Update plugin",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Refresh the installed plugin's version or cached files through the Claude host.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "427e0e60d63b48a42d933e0cf5078d9abf838e9dc502b86ed3e956471bd91710": {
+      "key": "install.review.action.validate",
+      "english": "Validate the marketplace and plugin",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Ask the host to validate the plugin marketplace or its resources before registration.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e73abf8442894e8d272ca2b0d06d8d5cf637189bf9c6a64075f0fb57b9063dc9": {
+      "key": "install.review.action.verify",
+      "english": "Verify the installed cache and binding",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Verify the installed registration, cache and expected settings. This check does not imply the plugin loaded or ran in a session.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4413dcf36e7a005fdd9abb088c2882385ad12674cfd8457a424d0e0cdb0926f8": {
+      "key": "install.review.backup",
+      "english": "Files in backup scope · {count} · {path}",
+      "placeholders": [
+        "count",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The count is how many files are covered by the planned backup. The path is the backup location.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5ac6f62cad74b4b3ecd706a6c92f2fa552faedf277e75126480e860519b70e4d": {
+      "key": "install.review.enable_plugin_pending",
+      "english": "Resolve the interrupted plugin refresh before changing {plugin}.",
+      "placeholders": [
+        "plugin"
+      ],
+      "context": {
+        "version": 1,
+        "description": "An interrupted plugin refresh needs recovery before an explicit change to this plugin's host opt-out can proceed.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ad5842637e25920d10f5cb46d52e5f57994572aa8b046ae4645dbcca045683d3": {
+      "key": "install.review.file",
+      "english": "{action} {path}",
+      "placeholders": [
+        "action",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "One path in the proposed installation changes. The action is a localized create, replace, or remove label; path is literal.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d2d55ebb440f0ea1bf5a79357b994b245cbe2dfb6c76d18533522fefda774b8c": {
+      "key": "install.review.file_create",
+      "english": "Create",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The previewed path is absent and will be created.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3277fa4230af620e12e1622dc2cb2297d23e86f4562b8f91206737db215606f6": {
+      "key": "install.review.file_phase",
+      "english": "Completed configuration file changes · {count}",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Successful file publication step. The count is the configuration files whose changes were completed, even if a later plugin stage did not complete.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "aab29709a13d473956a88017275034a7820ce5b454aaf01cce581741351205e1": {
+      "key": "install.review.file_remove",
+      "english": "Remove",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The previewed owned file will be removed.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d7c210b3b42939b3f0fbb36c9068b0875704eceead689c021341a2e92a381094": {
+      "key": "install.review.file_replace",
+      "english": "Replace",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The previewed path is an existing owned file whose contents will change.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e247a9817d20ed0c7d6db4669977e3c694e2028622d544502d26ed7800b2431f": {
+      "key": "install.review.host_unverified",
+      "english": "The preview uses local evidence. The host operations are checked when changes are applied.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Preview skips invocation of Claude plugin actions. Local evidence cannot establish completion of host steps.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6febee6b78be39e7f017a1907ee85c315a278dc69629a0850a69df2e303e8754": {
+      "key": "install.review.linked_switch",
+      "english": "The legacy live metrics option sets both timing and live metrics when no timing option is given.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "A compatibility rule for the older live-metrics CLI option. Without an explicit timing option, the old switch sets both timing and live metrics. State both effects in review.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "586c683c4637f8ee45bb002c6a50d846e077f26539a6d18adc87a1040f4776c5": {
+      "key": "install.review.plugin",
+      "english": "{plugin} · Product preference {requested} · Host opt-out {disabled} · Compatibility {compatibility} · Registration {registration} · Source {source} · Cache {cache} · Last loaded {loaded} · Last use observed {used}",
+      "placeholders": [
+        "cache",
+        "compatibility",
+        "disabled",
+        "loaded",
+        "plugin",
+        "registration",
+        "requested",
+        "source",
+        "used"
+      ],
+      "context": {
+        "version": 1,
+        "description": "One plugin inspection summary. The plugin placeholder is its display name or stable ID. Other placeholders contain localized outcomes or observed times. Host opt-out is a user's choice independent of product preference and host compatibility.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "53f7b2fe473ff6b0b8398e8a2386a145b9fd0e36e9cfecab361f793c6d86d1e9": {
+      "key": "install.review.plugin_action",
+      "english": "Planned {plugin} operation · {action}",
+      "placeholders": [
+        "action",
+        "plugin"
+      ],
+      "context": {
+        "version": 1,
+        "description": "A planned official host or local resource action. The plugin placeholder is a plugin name or ID; action is localized.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "45cb2dc36cdc109ea41baef7d4c05c12170cd9b9fb4639ca33516d33a814241e": {
+      "key": "install.review.plugin_completed",
+      "english": "Completed {plugin} operation · {action}",
+      "placeholders": [
+        "action",
+        "plugin"
+      ],
+      "context": {
+        "version": 1,
+        "description": "This specific per-plugin action has already completed, even if a later action failed or is uncertain.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2b79e05efbe59e172d41d041ee8e8a62d3f2c69b17ecfc939e91a3e6815b14f0": {
+      "key": "install.review.plugin_phase",
+      "english": "{plugin} · {state}",
+      "placeholders": [
+        "plugin",
+        "state"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Reported result for one plugin. State is a localized completed, blocked, suspended, disabled or skipped outcome, distinct from the specific actions performed.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "639d5d338500541eb47332ab6cfc073184e7d962a5d2bcd7abcdaeebb0e66ac2": {
+      "key": "install.review.preferences",
+      "english": "External editor {external} · Native editor {native} · Timing {timing} · Live metrics {metrics} · Automatic source refresh {refresh}",
+      "placeholders": [
+        "external",
+        "metrics",
+        "native",
+        "refresh",
+        "timing"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Values are localized states for the reviewed preferences. The two editor preferences, timing, live metrics, and automatic source refresh remain distinct fields.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "75382f775909c77bfaf1ea2710a1b40e6dfe1fa6de5f1971dc82701b206c2e17": {
+      "key": "install.review.restart",
+      "english": "Restart Claude Code for the changes to take effect in new sessions.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "After verified integration changes, restart Claude Code to load them in new sessions.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0c73fa59472cbe05362a0a9b46dc71e72277b5c423fc88e5c99f772eaa2bb658": {
+      "key": "install.review.settings",
+      "english": "Claude settings fields · {fields}",
+      "placeholders": [
+        "fields"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Review of specific settings.json fields that would change. Preserve the field names listed in fields.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "80a1d5823e9af3f71bb1c8729d8c560a0ac0bcc7d0ee700df75538cf51d8372e": {
+      "key": "install.review.state.blocked",
+      "english": "Blocked",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The plugin operation stopped at a blocker, potentially after earlier actions completed. This status does not describe a user preference.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a15cf1788743b71cc673eaedae1cf122c5e2a1deabe735e8397172ce5ec5d2c4": {
+      "key": "install.review.state.disabled",
+      "english": "Disabled by product preference",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The product preference is disabled. This is distinct from a user's opt-out in Claude.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2bb011fef7cc382597b239780d053f9d4b607bfc70ffe26861a9b09facd01f7e": {
+      "key": "install.review.state.installed",
+      "english": "Installed",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The plugin is installed on disk. The status does not establish a session load or use.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a765a29bf70f673cc25113e745186d1ac165cc8efd1d43fd351d01772eb03d1e": {
+      "key": "install.review.state.plugin-disabled",
+      "english": "Disabled in Claude",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The plugin is present in Claude but disabled according to the user's choice.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c705e123a8feeb772421f8f185540efcec6f8f1b2df5038dc32278c41d860f1d": {
+      "key": "install.review.state.skipped",
+      "english": "Skipped",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "This plugin stage did not run, for example because an earlier stage blocked the operation.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a6db107df2141d35004be09cadbcf6f2ff6c5c11c7adacb77867231c7e925ed5": {
+      "key": "install.review.state.suspended",
+      "english": "Suspended",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Integration was suspended temporarily by the product, for example on an incompatible host. A saved enabled preference can be retained.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c138bb027d076ed9861d6705e049075ccd00e3ac1302fdfb6527b932af25d385": {
+      "key": "package.first_entry_build",
+      "english": "The persistent build {installed} and the running build {running} differ or their installation record needs review. Select this prefix explicitly to reuse it.",
+      "placeholders": [
+        "installed",
+        "running"
+      ],
+      "context": {
+        "version": 1,
+        "description": "A temporary npx entry or an installed first entry found an existing persistent package at the same version. Installed and running are file inventory digests. The review asks the user to explicitly select the persistent prefix before reusing it.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "873407afdceef11ec197ba58e95fad6c6d56cbe5ea6c0804345e351ec60812a6": {
+      "key": "package.ui.completed_backups",
+      "english": "Saved backups · {count}",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Count of backups already saved by package integration, distinct from the planned backup scope.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9c1e1aa50ba8455fb49a583148328a5b837cf7d2de02790f4939019d638066d0": {
+      "key": "package.ui.completed_files",
+      "english": "Updated files · {count}",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Count of file changes completed by package integration. A subsequent plugin action can still fail.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d3f11ed9d69ffb96aff32255f804f1d74b12ee007d6dc23a5d4d033b3c5f0fc2": {
+      "key": "package.ui.completed_plugins",
+      "english": "Plugin results",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Heading for the per-plugin installation outcomes. Some plugin stages can be skipped or blocked.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0f2304e0f52ef545573ed5bb255776a66958643a702f26b2bbb1169c84ef83e8": {
+      "key": "package.ui.plugin_completed",
+      "english": "Completed actions · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The value is a list of plugin actions already completed in this integration attempt.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9a6a1facdf61684811eca4552baf1c0bfd7478fe79741e03b01aaadafc426a80": {
+      "key": "migration.binding_incompatible",
+      "english": "The installed CLI cannot read the selected layout. Update the installation before migrating.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The bound installed package does not register support for the proposed directory layout.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0de42a7c4c531ef593b620566a6cc69eff928592c3ccb226c7b53e365b18a9f7": {
+      "key": "migration.binding_mismatch",
+      "english": "Run the CLI bound to this Claude configuration directory or preview install for this directory before migrating.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The selected installation is bound to a different CLI. The literal install command must be reviewed separately for the same configuration root.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7659b2defd35a8e0cd1b41c7ae67622f86931de730727c1d3dfe37ece41b2056": {
+      "key": "migration.configuration_unsupported",
+      "english": "Review these unsupported configuration files before migrating. {files}",
+      "placeholders": [
+        "files"
+      ],
+      "context": {
+        "version": 1,
+        "description": "A configured file cannot be migrated safely with the current compatibility rules. Files is a list of file names. The message does not authorize a write.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c5c5db7cb913831dc27bf5abe85b3091046b05bd46e48200051ecd37761b5fb7": {
+      "key": "migration.failed",
+      "english": "Migration stopped in phase {phase}. Review recovery with {command}",
+      "placeholders": [
+        "command",
+        "phase"
+      ],
+      "context": {
+        "version": 1,
+        "description": "An attempted migration stopped after beginning. Phase is the recorded checkpoint identifier. Command is the full copyable read-only recovery review invocation.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5f30d1a3dc43146b543df7b2920a7e7a7cef049ce863f826dc3f4069632059d5": {
+      "key": "migration.review_required",
+      "english": "Preview the migration, then confirm the reviewed --expected-revision with --yes. In an interactive terminal, you can use --apply.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "No appropriate migration confirmation was supplied. The option names are literal. The interactive --apply path asks for confirmation. Scripts explicitly confirm the revision from preview.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9873afb28d85af4d9743a418b7beebd7a7342058eb2fdfedea1f41dd1d38eaf3": {
+      "key": "migration.runtime_select",
+      "english": "Before moving the external runtime directory, set CLAUDE_STATUSLINE_RUNTIME_DIR to its active path, {path}.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "A prior migration recorded an active external runtime directory. Path is the literal currently active directory. Keep the environment variable name literal.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "939bcecd7d6a38f2b90b850280507e29aabe0e951cf93fac1df83941024b9504": {
+      "key": "migration.runtime_source",
+      "english": "Select an existing external directory with CLAUDE_STATUSLINE_RUNTIME_DIR before moving it.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "A requested external runtime move has no existing external directory selected. Keep the variable name literal.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1e81dadf382ac2777655d3d003994c170817cdce3d78416e6892b295b8d02f99": {
+      "key": "migration.runtime_target",
+      "english": "Choose a separate, empty destination for the external runtime directory. Rejected path · {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The proposed external runtime destination cannot be used because it is not a separate empty target. Path is the rejected destination.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f710cc04e593d06fb51c07d8c0a242a1403f504acf7f02cc8356d62249249ff6": {
+      "key": "migration.sessions",
+      "english": "Close Claude sessions using this configuration directory before migrating. Session process ID · {pid}",
+      "placeholders": [
+        "pid"
+      ],
+      "context": {
+        "version": 1,
+        "description": "A Claude Code process is still using the selected configuration directory. Pid is its process ID. The migration requires the affected session to close.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2187e2fe48a1c47b91b022eaae8386bc9bef01ddc6dd5eb6c2f587cc7f9c9222": {
+      "key": "package.reason_installation_layout",
+      "english": "The target package requires the legacy layout. Preview the layout change with claude-statusline migrate --to legacy --dry-run --config-dir PATH in each affected Claude configuration directory.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Package replacement is blocked because the target package can read only the legacy directory layout. Run the reviewed migration back to legacy separately for each affected Claude configuration directory. Keep the command literal and use PATH for the selected directory argument.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "db70ff1a85fa171fb5e0835faf37d6af5ebb8b79329a06b7d25804ddfd5be041": {
+      "key": "package.ui.collection_automatic_refresh",
+      "english": "Automatic source refresh · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Package integration review. Value is the localized on/off state for authorized automatic source refresh.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7bcd67dd5abf6395c3511c25f33db857e8fb45cf38656caedcc151c4381f4b57": {
+      "key": "package.ui.collection_live_metrics",
+      "english": "Live metrics · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Package integration review. Value is the localized on/off state of live metrics, distinct from timing.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0e9f13d38d163d89209a9bf055a66b01d497a9e1462236894a6332efb9e1b9ce": {
+      "key": "package.ui.collection_native_timing",
+      "english": "Task timing · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Package integration review. Value is the localized on/off state of native task timing.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c0159d4c546b30267d17567c73e60be4f1a0f0af86713bd71788fe811fa05790": {
+      "key": "package.ui.replace_recorded_build",
+      "english": "The installed build differs from the installation record.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Warning for a disagreement between the observed installed build and its installation record. It can accompany a same-version repair or replacement by a different version.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c35c4bf4f45b073f6a82ee1cdd345bfe745ee031763ad952f03bfaef037aa752": {
+      "key": "package.ui.target_build_verified",
+      "english": "Verified artifact",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The target artifact passed verification. The target may be a newer version; this label does not imply a match with the installed build.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ca7e7734a9880b226d7ecbf66bc52f6b73b007235f0fcaa57d23b43571b53553": {
+      "key": "install.review.bundle_differs",
+      "english": "The owned plugin source for {plugin} differs from this package.",
+      "placeholders": [
+        "plugin"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Doctor diagnostic. The product owns these marketplace source files, but they do not match the source bundled with the running package. The plugin placeholder is a literal plugin identifier.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "23e8ffa02f67e22807e78802df7547e02923766a46a8cbb40eadce72c2932ef5": {
+      "key": "migration.conflicts",
+      "english": "Conflicts in this migration · {count}. Check both copies for each conflict, then run the preview again.",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Summary of more than one conflict in a single migration preview. Count is how many conflicts were detected. Users need to inspect the files on both sides before repeating.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d09946f698a8fcf404404c5f7e72ac1c50c69b26f3d754a5adaa6f5308bdf914": {
+      "key": "migration.incomplete",
+      "english": "Cannot verify an existing installation at {path}. Run install for this configuration directory before migrating.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The directory lacks sufficient evidence of an existing product installation. Migration does not claim a layout. Path is the literal selected Claude configuration directory.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b737052b6224636805589439b28da70f82da2bf1e5fbbe3d485d214fc59e329b": {
+      "key": "migration.keep_source",
+      "english": "Keep the original volume mounted with read and write access during the transition. The original data is retained, and the old directory still holds the shared locks. Writes pause if these checks fail.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Cross-volume runtime relocation preview and result. The original volume remains the shared lock location and must stay mounted, readable and writable during the transition. The original data is retained. A failed check blocks further writes.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b4ad438dcdbf89499988138c145aec0e3af434251c184e9d93369ba37ac7a0e4": {
+      "key": "migration.runtime_overlap",
+      "english": "The runtime override at {path} overlaps a managed default path. Select a separate runtime directory before migrating.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The selected runtime override overlaps a path managed by the default layout. Path is the literal overlapping runtime override directory. Select a separate directory before proceeding.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6dda8bf83b1f6131015c3a0565385aba0e1fa9d31bb5bf934211b770856018e7": {
+      "key": "package.bound_identity",
+      "english": "Claude currently uses Node {node} · Entry {entry} · Inventory digest {inventory}",
+      "placeholders": [
+        "entry",
+        "inventory",
+        "node"
+      ],
+      "context": {
+        "version": 1,
+        "description": "The selected Claude configuration directory is already bound to a different same-version build. Show the actual Node path, CLI entry path and package inventory digest from this binding.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1ed7db35c950c642d18e7120fca5dc6db9eea656f13dfd064d3078b4f0d44c32": {
+      "key": "package.first_entry_archive",
+      "english": "Verified first-entry artifact · Inventory digest {inventory} · Archive integrity {integrity}",
+      "placeholders": [
+        "integrity",
+        "inventory"
+      ],
+      "context": {
+        "version": 1,
+        "description": "First-entry artifact verification result. Inventory is the digest of the installed file list. Integrity is the literal archive integrity value. The two values identify different inputs.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "931794030a58862df1c853078233a027c4d51fcee1e1f6247dfc1a09a642fc7e": {
+      "key": "package.install_identity",
+      "english": "Installation {version} ({state}) · Node {node} · Entry {entry} · Inventory digest {inventory} · Registry {registry}",
+      "placeholders": [
+        "entry",
+        "inventory",
+        "node",
+        "registry",
+        "state",
+        "version"
+      ],
+      "context": {
+        "version": 1,
+        "description": "Direct install review of the currently running persistent product. State is localized, version is a stable version string, node and entry are paths, inventory is a file list digest, and registry is the recorded URL.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b66fbf1d60947d905abe2773f7c0bae900c1b3cb905bd2188b19a3c009671fc7": {
+      "key": "package.reason_first_entry_registry_build",
+      "english": "The registry returned a different build at the same version. Use its verified first-entry package or run the intended persistent installation.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "The selected registry returned a different package archive for the same version during first-entry review. The user can start from that registry's verified first-entry package or run the intended persistent installation directly.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1e54b52d66870beb3816c08a031ca22ed9e1dee151069dbf0c0e3fbc09c3f81f": {
+      "key": "package.reason_install_build_review",
+      "english": "The installed build differs from its same-version record. Run install --dry-run, then apply with the returned --expected-revision to connect this build.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Direct install found a discrepancy from the recorded build at the same version. Keep the commands and option names literal. Only the reviewed revision authorizes connecting this build.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d9efd72b3813b80cde66b61cb71ea825db196e330d434b54b4da36efca81c29c": {
+      "key": "package.reason_npx_cache",
+      "english": "The running npm exec package is outside the selected npm cache. Run the verified persistent entry or restart the first-entry installation from the selected npm environment.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "A temporary npm exec entry does not belong to the cache selected by the active npm environment. Keep npm exec literal. Offer either the verified persistent entry or a new first-entry installation in the selected environment.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b19c034ce8b0b843a553e8cd8a4c5051ab26c14d11b32447f2685219547434f8": {
+      "key": "package.reason_install_build_review",
+      "english": "Run install --dry-run to review this package identity. To connect it, pass the returned --expected-revision to install.",
+      "placeholders": [],
+      "context": {
+        "version": 2,
+        "description": "Direct install must review package identity before connecting it. The trigger can be a same-version build disagreement, an unreadable installation record, or an unverified launcher. Keep install --dry-run and --expected-revision literal. The expected revision comes from that preview.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a339b47e9f6451742b802cc4262d566cfbaa0f8f92e14e87ed37e2e36c5c3910": {
+      "key": "package.ui.shared_binding_detached",
+      "english": "Claude integration detached from this package · {directory}",
+      "placeholders": [
+        "directory"
+      ],
+      "context": {
+        "version": 1,
+        "description": "This directory is recorded in the persistent package binding index, but its observed Claude integration is now detached or points to a different package. The selected package cannot claim or refresh that directory. Directory is the literal configuration path.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "03d232f828f2bdf231435798f761018e537300e8f8d4e77d7b52f2db609c0e91": {
+      "key": "package.ui.shared_binding_unavailable",
+      "english": "Cannot verify this Claude integration · {directory}",
+      "placeholders": [
+        "directory"
+      ],
+      "context": {
+        "version": 1,
+        "description": "An indexed Claude configuration directory could not be checked. There is insufficient evidence to identify its effective integration, and this status does not imply that its binding was removed. Directory is the literal configuration path.",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321": {
+      "key": "package.reason_runtime_disabled_refresh",
+      "english": "The target package cannot safely refresh the disabled Runtime plugin. Keep the current package or choose a build that can preserve this choice.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Package replacement is blocked when the selected target cannot verify that refreshing an installed Runtime plugin preserves the user’s disablement in Claude. Keep the current package or choose a build with this compatibility capability. Runtime names the product’s plugin.",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {
@@ -45533,6 +47358,24 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "package.reason_installation_layout": [
+        {
+          "source": "c1d90c3a4f2c465d48e81571178298809824eda743a18599e484b2e1737c3ea8",
+          "translation": "d73fe8f2a58309348d30d1875299b391764920b8eb20c2d528a5f3532272b616",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+        }
+      ],
+      "package.reason_install_build_review": [
+        {
+          "source": "1e54b52d66870beb3816c08a031ca22ed9e1dee151069dbf0c0e3fbc09c3f81f",
+          "translation": "d32b890dbb3ee0ad88f61befd2fb790ee544b72cd1ff41daf99fe16863bf90b3",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+        }
       ]
     },
     "ja": {
@@ -47317,6 +49160,24 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "package.reason_installation_layout": [
+        {
+          "source": "c1d90c3a4f2c465d48e81571178298809824eda743a18599e484b2e1737c3ea8",
+          "translation": "4e84bb33d26967e66de2006258a9646b362370bc322adc9fb572e115781859b2",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+        }
+      ],
+      "package.reason_install_build_review": [
+        {
+          "source": "1e54b52d66870beb3816c08a031ca22ed9e1dee151069dbf0c0e3fbc09c3f81f",
+          "translation": "db544e20bb6457eba1af89bc5579b3f6f40843455cbad62395eb27a0abafa991",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+        }
       ]
     },
     "ko": {
@@ -49082,6 +50943,24 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "package.reason_installation_layout": [
+        {
+          "source": "c1d90c3a4f2c465d48e81571178298809824eda743a18599e484b2e1737c3ea8",
+          "translation": "6c59022cce6abce48107c2418074f7e7f32c304d15d72fe63062d7d6d38daaec",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+        }
+      ],
+      "package.reason_install_build_review": [
+        {
+          "source": "1e54b52d66870beb3816c08a031ca22ed9e1dee151069dbf0c0e3fbc09c3f81f",
+          "translation": "450c7a5f23b1a7538185322d56122244233407d7f176e44b582237521d7b62dc",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
         }
       ]
     },
@@ -51308,6 +53187,24 @@
           "method": "baseline_accepted",
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
+        }
+      ],
+      "package.reason_installation_layout": [
+        {
+          "source": "c1d90c3a4f2c465d48e81571178298809824eda743a18599e484b2e1737c3ea8",
+          "translation": "35c63de177c2b56e59dc82db98190a908a8c9e9382b98caecded1a549f54019c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+        }
+      ],
+      "package.reason_install_build_review": [
+        {
+          "source": "1e54b52d66870beb3816c08a031ca22ed9e1dee151069dbf0c0e3fbc09c3f81f",
+          "translation": "370b056a3e13bf419827056a4a28330e82ecf94821a545dd2f10a7eec964f7c9",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
         }
       ]
     },
@@ -53735,6 +55632,24 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "package.reason_installation_layout": [
+        {
+          "source": "c1d90c3a4f2c465d48e81571178298809824eda743a18599e484b2e1737c3ea8",
+          "translation": "6859e48564b58652691a50628c1efeba0b24e678d85ad291dede96cd4806e706",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+        }
+      ],
+      "package.reason_install_build_review": [
+        {
+          "source": "1e54b52d66870beb3816c08a031ca22ed9e1dee151069dbf0c0e3fbc09c3f81f",
+          "translation": "ba44450364f864fe5e9a944b5fb7f8393aee3b9574a56c9f59ee20868adef04f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+        }
       ]
     },
     "zh-TW": {
@@ -55538,6 +57453,24 @@
           "validation_version": 1,
           "evidence": "v3.14.0-verified-pr"
         }
+      ],
+      "package.reason_installation_layout": [
+        {
+          "source": "c1d90c3a4f2c465d48e81571178298809824eda743a18599e484b2e1737c3ea8",
+          "translation": "f7e59ae75c77f34ac616240fc1ee6c5ae0281fe98613c5a47b59edd46e1b0d3b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+        }
+      ],
+      "package.reason_install_build_review": [
+        {
+          "source": "1e54b52d66870beb3816c08a031ca22ed9e1dee151069dbf0c0e3fbc09c3f81f",
+          "translation": "9f508583b23a2c6a0c6778f0f1db41ec6a4835a48e748a822eb5e0b1681b17be",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+        }
       ]
     },
     "es": {
@@ -57294,6 +59227,24 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "package.reason_installation_layout": [
+        {
+          "source": "c1d90c3a4f2c465d48e81571178298809824eda743a18599e484b2e1737c3ea8",
+          "translation": "a275500ecfcc84fea2605590e78b057e4298e375dc15b12f0f605377cb5f4971",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+        }
+      ],
+      "package.reason_install_build_review": [
+        {
+          "source": "1e54b52d66870beb3816c08a031ca22ed9e1dee151069dbf0c0e3fbc09c3f81f",
+          "translation": "89c64ae7778ad9467347f200ffd1798085cbee0dfcaed6ce7583c21292759d76",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
         }
       ]
     },
@@ -59052,6 +61003,24 @@
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
         }
+      ],
+      "package.reason_installation_layout": [
+        {
+          "source": "c1d90c3a4f2c465d48e81571178298809824eda743a18599e484b2e1737c3ea8",
+          "translation": "2d37ddd895b32fb262555821005b62727b81db0437e084408c74c02229dbc552",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+        }
+      ],
+      "package.reason_install_build_review": [
+        {
+          "source": "1e54b52d66870beb3816c08a031ca22ed9e1dee151069dbf0c0e3fbc09c3f81f",
+          "translation": "779918b759391dafc8876750616b46d52863261ef76ba1bfacf42fe681e3761d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+        }
       ]
     },
     "de": {
@@ -60790,6 +62759,24 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "package.reason_installation_layout": [
+        {
+          "source": "c1d90c3a4f2c465d48e81571178298809824eda743a18599e484b2e1737c3ea8",
+          "translation": "630accdb2da20e15bf88dc69c36057f21eec1bec083d4577ac758d5ff5cd34f0",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+        }
+      ],
+      "package.reason_install_build_review": [
+        {
+          "source": "1e54b52d66870beb3816c08a031ca22ed9e1dee151069dbf0c0e3fbc09c3f81f",
+          "translation": "ca01dcd555377b1bf0e56ef6e43334de7ceee6b5c722e00e1f7848f366d7950d",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
         }
       ]
     },
@@ -62530,6 +64517,24 @@
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
         }
+      ],
+      "package.reason_installation_layout": [
+        {
+          "source": "c1d90c3a4f2c465d48e81571178298809824eda743a18599e484b2e1737c3ea8",
+          "translation": "a411a690529afed838fa6b1ea51405fc327bc6dc456ac874ffb324af7f7f9fc0",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+        }
+      ],
+      "package.reason_install_build_review": [
+        {
+          "source": "1e54b52d66870beb3816c08a031ca22ed9e1dee151069dbf0c0e3fbc09c3f81f",
+          "translation": "1be321918df8df7a07f7ca507cc7fed8c4c0adaa8d8a393d481167bd10c46b3a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+        }
       ]
     },
     "id": {
@@ -64269,6 +66274,24 @@
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
         }
+      ],
+      "package.reason_installation_layout": [
+        {
+          "source": "c1d90c3a4f2c465d48e81571178298809824eda743a18599e484b2e1737c3ea8",
+          "translation": "a7278b9a5ac6312bce55a4edfadc7d344a6d4c17830ba8d6ee73354f27fe827a",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+        }
+      ],
+      "package.reason_install_build_review": [
+        {
+          "source": "1e54b52d66870beb3816c08a031ca22ed9e1dee151069dbf0c0e3fbc09c3f81f",
+          "translation": "5e4d60df3fc04a9892045a72b70d27b4950b9040953d4568040e45906dcd3a2b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+        }
       ]
     },
     "ru": {
@@ -66007,6 +68030,24 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "972993e67e9a045e8c7ca0bcc58258db8de5d053a066864bef9688d87b6f392d"
+        }
+      ],
+      "package.reason_installation_layout": [
+        {
+          "source": "c1d90c3a4f2c465d48e81571178298809824eda743a18599e484b2e1737c3ea8",
+          "translation": "3ccb366a5fa6bed2ea103fbfb910aa9734d2d4c340a405d3cebb5ac09829d4ee",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "faea687a2dc8f805d85b4a222f109cb5abff49ddae6102aba9176879eeda910a"
+        }
+      ],
+      "package.reason_install_build_review": [
+        {
+          "source": "1e54b52d66870beb3816c08a031ca22ed9e1dee151069dbf0c0e3fbc09c3f81f",
+          "translation": "ebd6e0732aff304d822a0ac4a1deac9cba3fb425a230d2f53189aec98c56190c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
         }
       ]
     }

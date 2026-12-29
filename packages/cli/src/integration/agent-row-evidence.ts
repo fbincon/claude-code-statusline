@@ -1,5 +1,5 @@
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
-import { join } from 'node:path';
+import { assertLayoutWritable, layoutPath } from '../config/layout.js';
 import { atomicWrite } from '@fbincon/statusline-platform/files';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { object } from '@fbincon/statusline-core/config/validation';
@@ -63,7 +63,8 @@ export function addSession(evidence: Evidence, identity: AgentRowIdentity, now: 
 }
 /** Called under the installation lock. Receipt updates do not create configuration backups. */
 export function saveEvidence(directory: string, evidence: Evidence): void {
-    const path = join(directory, AGENT_ROW_EVIDENCE_FILE);
+    assertLayoutWritable(directory, AGENT_ROW_EVIDENCE_FILE);
+    const path = layoutPath(directory, AGENT_ROW_EVIDENCE_FILE);
     safeTarget(directory, path);
     atomicWrite(path, JSON.stringify(evidence) + '\n');
 }

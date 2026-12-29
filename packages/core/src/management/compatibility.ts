@@ -30,6 +30,10 @@ export interface PackageCompatibility {
     runtime_protocol: number;
     /** Absent in packages published before the AgentRow integration. */
     agent_rows_protocol?: number;
+    /** Packages without this capability only read the original layout. */
+    installation_layout?: 2;
+    /** The backend blocks Runtime callbacks while a host opt-out is pending. */
+    runtime_disabled_refresh?: 1;
 }
 // Historical compatibility is independent of later package declarations.
 const LEGACY_370_COMPATIBILITY: PackageCompatibility = {
@@ -40,7 +44,13 @@ const LEGACY_370_COMPATIBILITY: PackageCompatibility = {
     read: { display: [1, 13], profiles: [1, 1], sources: [1, 2], runtime_preferences: [1, 2], native_preferences: [1, 1], external_preferences: [1, 1], ui_preferences: [1, 1] },
     editor_protocol: 21, runtime_protocol: 3,
 };
-export const PACKAGE_COMPATIBILITY: PackageCompatibility = { ...JSON.parse(JSON.stringify(LEGACY_370_COMPATIBILITY)), editor_protocol: PROTOCOL_VERSION, agent_rows_protocol: 1 };
+export const PACKAGE_COMPATIBILITY: PackageCompatibility = {
+    ...JSON.parse(JSON.stringify(LEGACY_370_COMPATIBILITY)),
+    editor_protocol: PROTOCOL_VERSION,
+    agent_rows_protocol: 1,
+    installation_layout: 2,
+    runtime_disabled_refresh: 1,
+};
 PACKAGE_COMPATIBILITY.read.display = [1, SCHEMA_VERSION];
 PACKAGE_COMPATIBILITY.read.sources = [1, SOURCE_REGISTRY_VERSION];
 export function bundledModProtocols(target: PackageCompatibility): Record<string, number> {
@@ -94,7 +104,9 @@ export function compatibility(value: unknown, version: string): PackageCompatibi
         Object.keys(value.read).sort().join(',') !== Object.values(CONFIG_FORMATS).sort().join(',') ||
         Object.values(value.read).some(range => !Array.isArray(range) || range.length !== 2 || range.some(n => !Number.isSafeInteger(n) || n < 1 || n > 1000) || range[0] > range[1]) ||
         !Number.isSafeInteger(value.editor_protocol) || value.editor_protocol < 1 || !Number.isSafeInteger(value.runtime_protocol) || value.runtime_protocol < 1 ||
-        (Object.hasOwn(value, 'agent_rows_protocol') && (!Number.isSafeInteger(value.agent_rows_protocol) || value.agent_rows_protocol < 1)))
+        (Object.hasOwn(value, 'agent_rows_protocol') && (!Number.isSafeInteger(value.agent_rows_protocol) || value.agent_rows_protocol < 1)) ||
+        (Object.hasOwn(value, 'installation_layout') && value.installation_layout !== 2) ||
+        (Object.hasOwn(value, 'runtime_disabled_refresh') && value.runtime_disabled_refresh !== 1))
         throw new PackageError('compatibility_unknown');
     return JSON.parse(JSON.stringify(value)) as PackageCompatibility;
 }

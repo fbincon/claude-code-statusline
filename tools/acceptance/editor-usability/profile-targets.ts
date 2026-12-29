@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { CONFIG_FILENAME, storageDisplay } from '@fbincon/statusline-core/config/display';
-import { PROFILE_FORMAT, PROFILE_VERSION, PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
+import { rolePath } from '@fbincon/statusline-cli/config/layout';
+import { storageDisplay } from '@fbincon/statusline-core/config/display';
+import { PROFILE_FORMAT, PROFILE_VERSION } from '@fbincon/statusline-core/config/profiles';
 import type { ConfigTarget, DisplayDraft, DisplayProfile, ProfileCollection, ReadResult } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { sha256 } from '../../build/files.js';
@@ -13,7 +14,7 @@ import { beforeProjectReadFile } from './transport.js';
 const concurrent = 'Concurrent-B', clean = 'Delete-Clean', dirty = 'Delete-Dirty', recovered = 'Recovered';
 
 export function prepareProfileTargets(config: string, cli: (args: string[]) => string): void {
-    const display = JSON.parse(readFileSync(join(config, CONFIG_FILENAME), 'utf8')) as DisplayDraft;
+    const display = JSON.parse(readFileSync(rolePath(config, 'display'), 'utf8')) as DisplayDraft;
     // Giving B a distinct appearance detects adopting A's entire display onto B.
     display.use_colors = !display.use_colors;
     const portable = join(config, 'other-display.json');
@@ -23,7 +24,7 @@ export function prepareProfileTargets(config: string, cli: (args: string[]) => s
 }
 
 const tr = (j: EditorJourney, key: string, params: Record<string, unknown> = {}) => t(key, j.language, params);
-const profileFile = (j: EditorJourney) => join(j.config, PROFILES_FILENAME);
+const profileFile = (j: EditorJourney) => rolePath(j.config, 'profiles');
 function library(j: EditorJourney): ProfileCollection {
     return JSON.parse(readFileSync(profileFile(j), 'utf8')) as ProfileCollection;
 }
@@ -33,7 +34,7 @@ function named(collection: ProfileCollection, name: string): DisplayProfile {
     return profile;
 }
 const writes = (j: EditorJourney) => ({ scheme: j.requestCount('profiles_apply'), display: j.requestCount('apply') });
-const unrelated = (j: EditorJourney) => [CONFIG_FILENAME, 'settings.json'].map(file => snapshot(join(j.config, file)));
+const unrelated = (j: EditorJourney) => (['display', 'settings'] as const).map(role => snapshot(rolePath(j.config, role)));
 
 function compact(text: string): string {
     return text.replace(/[\s│]+/gu, '');

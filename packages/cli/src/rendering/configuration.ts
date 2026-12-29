@@ -1,14 +1,14 @@
-import { join } from 'node:path';
 import type { ConfigTarget, DisplayDraft, ProfileCollection, ResolvedConfiguration } from '@fbincon/statusline-core/contracts/ui';
-import { emptyProfiles, PROFILES_FILENAME, MAX_PROFILES_BYTES, validateProfileBindings, validateProfiles, profileError } from '@fbincon/statusline-core/config/profiles';
+import { emptyProfiles, MAX_PROFILES_BYTES, validateProfileBindings, validateProfiles, profileError } from '@fbincon/statusline-core/config/profiles';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { projectPaths, type ProjectPaths } from '@fbincon/statusline-platform/project-paths';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import type { Storage } from '../config/storage.js';
+import { renderFilePath } from '@fbincon/statusline-platform/layout-selection';
 
 export function readProfiles(directory: string, io: Pick<Storage, 'read'>): [ProfileCollection, Buffer | null] {
-    const raw = io.read(join(directory, PROFILES_FILENAME));
+    const raw = io.read(renderFilePath(directory, 'profiles'));
     if (raw === null) return [emptyProfiles(), null];
     if (raw.length > MAX_PROFILES_BYTES) return profileError('size');
     try {
@@ -67,7 +67,7 @@ export function resolveRenderDisplay(directory: string, io: Pick<Storage, 'read'
     cache?: RenderConfigurationCache): DisplayDraft {
     if (!path) return display;
     try {
-        const raw = io.read(join(directory, PROFILES_FILENAME));
+        const raw = io.read(renderFilePath(directory, 'profiles'));
         if (!raw || raw.length > MAX_PROFILES_BYTES) return display;
         let file = cache?.profiles;
         let text: string | undefined;

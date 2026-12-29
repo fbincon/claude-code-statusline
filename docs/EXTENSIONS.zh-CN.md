@@ -307,7 +307,9 @@ claude-statusline.cmd source --config-dir 'C:\Users\Example\Claude Config' diagn
 
 数据源 ID 区分大小写。即使文件系统将 `Build` 与 `build` 视为同名，两个 ID 的观测仍分别保存。只有来源 ID、保存的修订和上下文均匹配时，才会采用旧缓存。读取时保留旧文件原样。无法确认观测归属时，请通过已授权的刷新获取新值。
 
-便携导出保留来源提示，清除本机绑定 ID。导入必须重新明确绑定，即使已有同名源也不自动绑定。定义保存在所选 Claude 配置目录的 `claude-statusline-sources.json`；私有观测及任务位于 `statusline_runtime/sources`。普通配置恢复也覆盖数据源注册文件。不要在源定义中放置凭据。
+便携导出保留来源提示，清除本机绑定 ID。即使已有同名来源，导入时仍须明确绑定。
+
+当前布局下，所选 Claude 目录使用 `claude-statusline/config/sources.json` 保存来源定义、`claude-statusline/state/sources/` 保存私有观测和任务记录。旧安装在迁移前继续读取 `claude-statusline-sources.json` 和 `statusline_runtime/sources/`。配置恢复覆盖数据源注册文件。凭据请另行保存。参见[布局迁移](USER_GUIDE.zh-CN.md#migrate-installation-layout)。
 
 <a id="链接"></a>
 

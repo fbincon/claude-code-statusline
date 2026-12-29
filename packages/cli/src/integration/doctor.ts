@@ -11,7 +11,7 @@ import { ConfigError, object } from '@fbincon/statusline-core/config/validation'
 import { safeInteger } from '@fbincon/statusline-core/json';
 import { supportedNode, NODE_RUNTIME_RANGE } from '@fbincon/statusline-core/node-runtime';
 import { readJson } from '@fbincon/statusline-core/json-read';
-import { CONFIG_FILENAME, storageDisplay } from '@fbincon/statusline-core/config/display';
+import { storageDisplay } from '@fbincon/statusline-core/config/display';
 import { enabledByDefault } from '@fbincon/statusline-core/config/backend-preferences';
 import { FILE_RULES, PRIVATE_DIRECTORY_MODE, PRIVATE_FILE_MODE } from '@fbincon/statusline-core/config/file-rules';
 import { atLeast } from '../config/service.js';
@@ -19,13 +19,14 @@ import { hostFromSettings } from '../config/host.js';
 import { storageRoots } from '../config/file-locations.js';
 import { readDisplay, readSettings, decodeUtf8 } from '../config/storage.js';
 import { readPreferences } from '../config/preferences.js';
+import { layoutPath } from '../config/layout.js';
 import { installablePreference } from './install-preferences.js';
 import { readEditorShortcuts } from '../config/editor-shortcuts.js';
 import { localizedError } from '../errors.js';
 import { SKILL, EXTERNAL, OWNER_FILE, HOOKS, SUBAGENT_HOOKS, NATIVE, RUNTIME, VERSION, type InstallContext, type Diagnostic, type ModSpec } from './model.js';
 import { skillOwned } from './ownership.js';
 import { owner, registered, cacheOwned } from './mod-ownership.js';
-import { bundledFiles, skillMenuStatus } from './resources.js';
+import { bundledFiles, digest, skillMenuStatus } from './resources.js';
 import { bindingValues, bindingMatches, commandPreflight } from './mods.js';
 import { pending, readJournal, refreshIntents } from '../recovery/journal.js';
 import { GitInvocation, GitPolicyError } from '@fbincon/statusline-platform/git';
@@ -33,6 +34,8 @@ import { colorCapability } from '@fbincon/statusline-platform/terminal/capabilit
 import { captureWindowsModes } from '@fbincon/statusline-platform/terminal/windows-modes';
 import { agentRowDiagnostics } from './agent-row-diagnostics.js';
 import { cliCommandHint } from './command-hint.js';
+import { inspectPluginReviews } from './plugin-review.js';
+import { pluginReviewMessage } from './install-review.js';
 
 /** Neither setup inspection nor a repair preview needs a trial write,
  * a directory creation or a chmod. */
@@ -151,7 +154,7 @@ export function doctor(context: InstallContext, findLauncher = chooseLauncher): 
     for (const [kind, warning] of [['ui-language', preferences.warning], ['shortcuts', shortcuts.warning]] as const) {
         if (warning) continue;
         capture(() => {
-            const rule = FILE_RULES[kind], path = join(configDir, rule.path);
+            const rule = FILE_RULES[kind], path = layoutPath(configDir, rule.path);
             const mode = inspectOwnedFile(path, rule.maxBytes)?.mode;
             if (mode != null && mode !== PRIVATE_FILE_MODE)
                 // These two preferences have their own writers. A mode warning
@@ -209,6 +212,13 @@ export function doctor(context: InstallContext, findLauncher = chooseLauncher): 
         const requested = entry.state !== 'missing' && (entry.value.native_timing || entry.value.live_metrics);
         modDiagnostics(context, RUNTIME, requested || automaticRequested(configDir), rows);
     });
+    capture(() => {
+        for (const review of inspectPluginReviews(context))
+            rows.push({
+                level: review.registration === 'unverified' || review.source === 'unverified' || review.cache === 'different' ? 'WARN' : 'OK',
+                message: pluginReviewMessage(review),
+            });
+    });
     return rows;
 }
 function modDiagnostics(context: InstallContext, spec: ModSpec, requested: boolean, rows: Diagnostic[]): void {
@@ -228,9 +238,15 @@ function modDiagnostics(context: InstallContext, spec: ModSpec, requested: boole
             add('ERROR', 'native_plugin_is_still_enabled_on_an');
         return;
     }
-    const manifest = bundledFiles(spec).inventory;
+    const bundle = bundledFiles(spec), manifest = bundle.inventory;
     if (marker.backend_version !== manifest.backend_version || marker.mod_version !== manifest.mod_version || marker.protocol_version !== manifest.protocol_version)
         add('ERROR', 'native_mod_backend_version_or_protocol_differs');
+    else {
+        const prefix = 'plugins/' + spec.name + '/';
+        if (Object.keys(marker.files).length !== bundle.files.size + 1 ||
+            [...bundle.files].some(([name, raw]) => marker.files[prefix + name] !== digest(raw)))
+            rows.push({ level: 'ERROR', message: text('install.review.bundle_differs', { plugin: spec.plugin }) });
+    }
     const host = context.host(spec), [markets, plugins] = host.listing(), [registration, row] = registered(configDir, spec, markets, plugins, marker);
     add(registration ? 'OK' : 'ERROR', 'native_marketplace_on_disk', { value0: registration ? 'registered' : 'missing' });
     if (row) {
