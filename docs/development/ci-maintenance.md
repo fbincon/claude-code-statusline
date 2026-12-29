@@ -14,7 +14,7 @@ I18N-02 separates product acceptance from language publication readiness. The ac
 
 The dual reader reached accepted main before the versioned producer was enabled. The original v1 envelope still describes a complete historical suite on every installation, Node and host combination. The v2 reader chooses the contract from the immutable source and its activation history. It reconstructs the expected obligations from the frozen Node inputs and the verified comparison base. The planner records which physical execution satisfies each obligation and which Windows ARM stage owns it. Deleting the activation marker, submitting a v1 envelope for an activated commit or substituting an earlier green job blocks promotion.
 
-The verifier checks the original run, attempt, job ID and times, artifact ID and digest, candidate bytes, runner and executable identities, history depth and section results. For the current twelve-language source, v2 verifies 313 capacity cases per host. The 197-case field in a v1 envelope retains its historical meaning. When Actions retains an unaffected job during a rerun its original identity is preserved. The accepted first parent performs this verification before candidate compiler output is restored. Historical automatic complete runs emit v2. The full diagnostic suite still uses that coverage plan.
+The verifier checks the original run, attempt, job ID and times, artifact ID and digest, candidate bytes, runner and executable identities, history depth and section results. For the current twelve-language source, v2 verifies 313 capacity cases per host. The 197-case field in a v1 envelope retains its historical meaning. When Actions retains an unaffected job during a rerun its original identity is preserved. The accepted first parent performs this verification before candidate compiler output is restored. Historical automatic complete runs used v2. The transfer probe still constructs the plan to test artifact delivery without scheduling its jobs.
 
 ### Historical depth and Windows ARM jobs
 
@@ -30,7 +30,7 @@ Every logical target installs and exercises the candidate on its own required ru
 | macOS 26 ARM / Intel | 24.x on both |
 | Fixed Claude hosts (9 full / 13 short) | Linux 2.1.287 and 2.1.326, Windows 2.1.288 and all three OSes for 2.1.289 and 2.1.310 |
 
-The current v2 baseline has 35 logical installation and Node obligations, with 14 full and 21 short histories. Its 22 fixed hosts follow the history profile in the table. A manual full run uses the conservative plan and exercises full history for every obligation. Exact declarations, Mod tests, capacities and Windows stability stay on the relevant host. Node aliases share only when both binaries and inputs match. The Windows ARM language, history and remaining installation jobs each own their prefix, configuration and cache. Relocation and the shell, editor and recovery checks that depend on it stay together. Each fixed host has a recorded capability, regression and replacement criterion. Review a pinned probe before changing the inventory. [Coverage policy](../../tools/checks/ci-coverage.ts)
+The historical v2 baseline has 35 logical installation and Node obligations, with 14 full and 21 short histories. Its 22 fixed hosts follow the history profile in the table. The former manual full run assigned full history to every obligation. Exact declarations, Mod tests, capacities and Windows stability stay on the relevant host. Node aliases share only when both binaries and inputs match. The Windows ARM language, history and remaining installation jobs each own their prefix, configuration and cache. Relocation and the shell, editor and recovery checks that depend on it stay together. Each fixed host has a recorded capability, regression and replacement criterion. Review a pinned probe before changing the inventory. [Coverage policy](../../tools/checks/ci-coverage.ts)
 
 GitHub retired the macOS 14 runner image on 2026-11-02. The runner activation moves its full Node 22.0.0 history to macOS 15 ARM. Earlier evidence retains its original runner grid, depths and policy digest. [GitHub runner retirement](https://github.blog/changelog/2026-10-01-github-actions-macos-14-runner-image-retirement/)
 
@@ -59,7 +59,7 @@ The candidate stage schedules 17 release PR jobs. Sources predating AgentRow ret
 | Ready release PR | One Linux development and reproducibility job, six package smokes, three official-host jobs per system, and the `Accept release candidate` aggregate |
 | Release PR merged into `main` | Independent first-parent verification, three package smokes and `Accept release integration` |
 | Annotated version tag | One verification job binds the release candidate and integration to the tag and original files |
-| Manual dispatch | Release CI runs the same candidate jobs as a diagnostic. CI diagnostics offers the full suite and targeted probes. |
+| Manual dispatch | Release CI runs the same candidate jobs as a diagnostic. CI diagnostics runs only explicitly selected targets or a standalone probe. |
 
 A release PR branch follows the standard type/description format, for example `release/next-patch`. Bring it up to date and merge with a two-parent merge commit after the final head passes. A new head requires its own checks. If the merge base or tree changes, prepare an up-to-date release PR and pass its checks before tagging.
 
@@ -89,7 +89,7 @@ Two Windows ARM-host/x64 jobs illustrate why the outer limit matters. At PR #190
 
 ### Recovering artifact transfers
 
-Ordinary installation, Node and Mod workers take the original tarball and a checksum manifest from the producing job's immutable artifact ID. Verify the expected source, original full artifact, package digest and frozen plan before running candidate code. The complete candidate still contains the four delivery files for independent release verification and promotion. Keep all original run, attempt, job and artifact identities when the required event reuses an execution.
+Package diagnostics download the original tarball, build manifest and checksums by immutable artifact ID and digest. Verify the expected source and the package digest before running candidate code. Historical workers also check the full artifact and frozen coverage plan. The complete candidate still contains the four delivery files for independent release verification and promotion. Keep all original run, attempt, job and artifact identities when the required event reuses an execution.
 
 A runner can recover a temporary connection failure, an applicable service error or a supported rate limit within the transfer deadline. The upload client gets at most one additional submission after its built-in recovery. When completion is uncertain, look up the object from the original run and producing attempt, then compare its file contents. A permissions error, corrupt ZIP, digest conflict, missing required input or ambiguous object blocks the operation. A runner loss requires a native targeted retry when GitHub allows the run to be retried. Select the failed physical job and let Actions schedule its dependent aggregate. [GitHub job reruns](https://docs.github.com/en/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run)
 
@@ -97,13 +97,40 @@ Use the step name, phase report and original exception to classify a failure. An
 
 ### Development and execution routes
 
-Select a branch and `validation` in [CI diagnostics](../../.github/workflows/ci-diagnostics.yml). The full suite covers additional runner images, Node versions, historical recovery, native capacity and additional official hosts. For installation, recovery or native integration work, run the relevant diagnostic to resolve uncertainty. The platform, language and artifact transfer probes keep their own reports. Use [render-performance](testing.md#render-performance) to compare installed callbacks with a fixed baseline on each native runner.
+Choose the smallest check that answers a specific question left by the [local checks](impact-checks.md). For example, to reproduce a Windows installation failure on a particular Claude build, preview one host target.
 
-Choose `windows-history` to isolate the installed history on Windows 11 ARM with x64 Node. The candidate job freezes the versions selected by `22.x` and `24.x`. Both jobs verify the process and host architectures and use the same candidate and checksum-verified 3.7.0 and 3.8.0 archives. Download `diagnostic-windows-history-arm64-x64-*` for the installed log, phases and command traces. A single-case report retains `diagnostic_only.promotable=false` and top-level `status=fail`. Check the case exit status and history phase receipts for the result. These diagnostics cannot promote a candidate.
+```bash
+npm run ci:diagnose -- --list --kind host-install
+npm run ci:diagnose -- --targets host-install/windows-2025/2.1.332
+```
 
-If Windows serial tests stop reporting progress, `windows-source-probe` runs the command startup, deadline, renderer, Git collector and pipe tests under [per-file supervision](../../tools/acceptance/scoped-test-files.ts) before the normal runtime suite. The uploaded phase log distinguishes a passing assertion from a completed test process. The full suite keeps its own deadlines and coverage.
+The preview is offline. It lists the preparation job, verification jobs, architectures, package requirements and moving Node selectors. It never starts Actions. Use `--list` without a filter for the complete [catalog](../../tools/checks/diagnostic-plan.ts).
 
-Use `npm run ci:watch -- --run RUN_ID --head FULL_SHA --watch --report dist/validation/ci/RUN_ID.json` to record timings and original job identities. Its report distinguishes queue time, physical work and retained jobs across retries. Diagnose the failed phase and retry the original run.
+In [CI diagnostics](../../.github/workflows/ci-diagnostics.yml), select the reviewed branch, set `validation=targeted` and paste the exact IDs in `targets`, separated by commas or newlines. The default `none` and an empty targeted selection start no verification jobs. This example runs one shared build and one Windows job. The retired `full` and `tiered-probe` presets have no dispatch entry.
+
+**Job limits.** Select up to 3 verification jobs, including at most 2 macOS jobs. Use one macOS job unless the question requires a second image or architecture. Supply a one-line `reason` for the second one (`--reason` in the preview). One Linux preparation job is counted separately. The workflow rejects unknown, duplicate or excessive selections before building a package. It resolves moving selectors once and rejects aliases of the same job.
+
+| Target | Coverage |
+| --- | --- |
+| `install-smoke/macos-15/24.x` | Offline install and npx entry, configuration, rendering and uninstall with unrelated settings preserved |
+| `runtime/windows-2025/22.0.0` | Runtime source groups at the Node floor. Use `platform/windows-2025/dev` for all source groups. |
+| `installed/windows-11-arm/22.x` | Installed checks with language and history split out as separate targets |
+| `installed-language/windows-11-arm/22.x` | All installed language pairs. Use [language comparison](testing.md#installed-language-combinations) for the controlled benchmark. |
+| `history/windows-11-arm/22.x` | Both historical packages, interruption, rollback and recovery. Use `history-short` for the 3.8.0 round trip. |
+| `host-install/windows-2025/2.1.332` | Official plugin validation, tests, available declarations and installed bindings. `agent-rows` also runs the focused CLI and recovery tests on supported hosts. |
+| `native-capacity/macos-15/2.1.332` | Native capacity on the selected official host |
+| `host-history/ubuntu-24.04/2.1.310` | Official tests, capacity, installation, history and applicable stability checks. `host-history-short` selects the shorter history. |
+| `process/windows-2025/dev`, `filesystem/macos-15-intel/22.x` | Focused source tests for process boundaries or file operations |
+| `terminal/windows-2025/dev`, `pty/macos-15/dev` | Installed terminal policy, setup and external editor, or the native PTY source tests |
+| `macos-process/macos-26-intel/24.0.0` | Native process identity and repeated editor transactions |
+| `windows-source/windows-11-arm/22.x`, `windows-supervisor/windows-2025/dev` | Supervised process and runtime regressions, or the isolated supervisor comparison |
+| `performance/macos-15` | [Callback performance](testing.md#render-performance) against the fixed baseline built in the same preparation job |
+
+Use `dev` for the pinned development Node. Windows 11 ARM targets run x64 Node on an ARM64 host. The selected runner checks the actual Node, process and host architecture. Source-only jobs skip candidate packaging. Each verification job downloads only its required inputs by original ID and digest. For the standalone plugin recovery and artifact transfer probes, choose `plugin-recovery` or `artifact-transfer-probe` and leave `targets` empty.
+
+**Reading results.** Open the artifact named for the target and attempt. Its `diagnostic.json` records the selection, source, runtime, original inputs and result with `promotable: false`. Filtered terminal and history cases retain a whole-suite `status=fail` and `diagnostic_only.promotable=false` in their inner report. The worker checks successful exit and the selected assertions. An incomplete run or a failed upload still requires investigation. Retry the affected job on unchanged inputs and retain the original attempt. Record new source or package identities separately and list untested environments in the PR.
+
+Use `npm run ci:watch -- --run RUN_ID --head FULL_SHA --watch --report dist/validation/ci/RUN_ID.json` to inspect the run. Compare `platform_costs` and `attempt_costs` for execution and queue time. A cancellation before runner assignment contributes only to cancelled queue time. Retained work counts once under its original attempt. Missing evidence stays unknown. Summed runner time can exceed elapsed time when jobs overlap.
 
 ## Local and CI checks
 

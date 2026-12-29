@@ -9,60 +9,50 @@ import { exportBaseVerifiers, verifyWithAcceptedBase } from '../ci-trust.js';
 import { digest } from '../ci-evidence.js';
 import { ACTIONS_UPLOAD_MS, PLATFORM_SOURCE_MS } from '../../acceptance/budgets.js';
 import { sourcePhases } from '../../acceptance/physical-budgets.js';
+import { diagnosticCatalog, PERFORMANCE_BASE } from '../diagnostic-plan.js';
 import type { PromotionSelection } from '../ci-promotion.js';
 
-test('hosted installation jobs reserve the actual source and upload step limits', () => {
+test('a targeted job reserves the original source and upload step limits', () => {
     const { jobs } = parse(fs.readFileSync('.github/workflows/ci-diagnostics.yml', 'utf8'));
     assert(sourcePhases(true).every(phase => phase.budgetMs === PLATFORM_SOURCE_MS));
-    assert(jobs.installed.steps.some((step: { run?: string }) => step.run?.includes('tools/acceptance/physical.js --plan')));
-    for (const job of [jobs.installed, jobs.runtime]) {
-        const upload = job.steps.find((step: any) => step.uses === './.github/actions/transfer-artifact' && step.with.operation === 'upload');
-        assert.equal(upload['timeout-minutes'] * 60_000, ACTIONS_UPLOAD_MS);
-    }
+    const steps = jobs.verify.steps;
+    assert(steps.some((step: any) => step.run?.includes('tools/checks/diagnostic-worker.js')));
+    const upload = steps.find((step: any) => step.uses === './.github/actions/transfer-artifact' && step.with.operation === 'upload');
+    assert.equal(upload['timeout-minutes'] * 60_000, ACTIONS_UPLOAD_MS);
 });
 
-test('same-package language comparisons run only on a diagnostic branch dispatch', () => {
+test('language comparisons select an explicit environment and one source-bound package', () => {
     const workflow = parse(fs.readFileSync('.github/workflows/ci-diagnostics.yml', 'utf8'));
-    const id = 'language-comparison', jobs = workflow.jobs, comparison = jobs[id];
-    assert(workflow.on.workflow_dispatch.inputs.validation.options.includes(id));
-    assert.equal(comparison.if, "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.validation == 'language-comparison'");
-    assert.equal(workflow.on.workflow_dispatch.inputs.language_input.default, 'dispatch-source');
-    assert.deepEqual(workflow.on.workflow_dispatch.inputs.language_input.options, ['dispatch-source', 'v3.16.1']);
-    assert.equal(jobs['language-input'].if, comparison.if);
-    assert.equal(comparison.needs, 'language-input');
-    assert.equal(jobs.acceptance.if, "inputs.validation == 'full'");
-    assert(!jobs.acceptance.needs.includes(id) && !jobs.acceptance.needs.includes('language-input'));
-    assert.deepEqual(comparison.strategy.matrix.include.map((row: { os: string; node: string; host_arch: string }) =>
-        [row.os, row.node, row.host_arch]), [
-        ['ubuntu-24.04', '24.21.0', 'x64'], ['macos-15-intel', '24.21.0', 'x64'],
-        ['windows-11-arm', '24.21.0', 'arm64'], ['windows-11-arm', '22.0.0', 'arm64'],
-    ]);
-    const uploads = comparison.steps.filter((step: { uses?: string }) => step.uses?.startsWith('actions/upload-artifact@'));
-    assert.equal(uploads.length, 1);
-    assert.match(uploads[0].with.name, /^diagnostic-language-comparison-/u);
+    assert.equal(workflow.on.workflow_dispatch.inputs.language_input, undefined);
+    const steps = workflow.jobs.prepare.steps;
+    assert(!steps.some((step: any) => step.run?.includes('gh release download v3.16.1')));
+    assert(steps.some((step: any) => step.run?.includes('candidate.js --channel public --commit "$GITHUB_SHA"')));
+    const choices = [...diagnosticCatalog().values()].filter(row => row.kind === 'language');
+    assert.deepEqual(choices.map(row => [row.os, row.selector, row.host_arch]).sort(), [
+        ['ubuntu-24.04', 'dev', 'x64'], ['macos-15-intel', 'dev', 'x64'],
+        ['windows-11-arm', 'dev', 'arm64'], ['windows-11-arm', '22.0.0', 'arm64'],
+    ].sort());
+    assert(choices.every(row => row.package && row.history === 'none'));
 });
 
-test('render performance compares two verified artifacts on each native runner', () => {
-    const workflow = parse(fs.readFileSync('.github/workflows/ci-diagnostics.yml', 'utf8'));
-    const id = 'render-performance', jobs = workflow.jobs, comparison = jobs[id], baseline = jobs['render-baseline'];
-    assert(workflow.on.workflow_dispatch.inputs.validation.options.includes(id));
-    const condition = "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.validation == 'render-performance'";
-    assert.equal(comparison.if, condition);
-    assert.equal(baseline.if, condition);
-    assert.match(baseline.env.BASELINE_COMMIT, /^[a-f0-9]{40}$/u);
-    assert(jobs.candidate.if.includes('"render-performance"'));
-    assert.deepEqual(comparison.needs, ['candidate', 'render-baseline']);
-    assert(!jobs.acceptance.needs.includes(id) && !jobs.acceptance.needs.includes('render-baseline'));
-    assert.deepEqual(comparison.strategy.matrix.include, [
-        { os: 'ubuntu-24.04', arch: 'x64' }, { os: 'windows-2025', arch: 'x64' }, { os: 'macos-15', arch: 'arm64' },
-    ]);
-    const downloads = comparison.steps.filter((step: { uses?: string; with?: { operation: string } }) =>
-        step.uses === './.github/actions/transfer-artifact' && step.with?.operation === 'download');
-    assert.deepEqual(downloads.map((step: { with: Record<string, string> }) => [
-        step.with['artifact-ids'], step.with['expected-digest'], step.with['run-id'],
-    ]), [
-        ['${{ needs.candidate.outputs.candidate_id }}', '${{ needs.candidate.outputs.candidate_digest }}', '${{ github.run_id }}'],
-        ['${{ needs.render-baseline.outputs.artifact_id }}', '${{ needs.render-baseline.outputs.artifact_digest }}', '${{ github.run_id }}'],
+test('only selected performance runners compare the reviewed package with the pinned baseline', () => {
+    const { jobs } = parse(fs.readFileSync('.github/workflows/ci-diagnostics.yml', 'utf8'));
+    const steps = jobs.prepare.steps;
+    const baseline = steps.filter((step: any) => step.if === "steps.plan.outputs.baseline == 'true'");
+    assert.match(PERFORMANCE_BASE, /^[a-f0-9]{40}$/u);
+    assert.equal(baseline[0].with.ref, '${{ steps.plan.outputs.baseline_commit }}');
+    assert.equal(baseline[0].with['persist-credentials'], false);
+    assert.equal(baseline[1].with['node-version-file'], baseline[0].with.path + '/.node-version');
+    assert(baseline[2].run.includes('git rev-parse HEAD') && baseline[2].run.includes('npm run release:build'));
+    assert.equal(baseline[2]['working-directory'], baseline[0].with.path);
+    assert(baseline[3].run.includes('sha256sum -c SHA256SUMS'));
+    assert.equal(baseline.at(-1).id, 'baseline');
+    const download = jobs.verify.steps.find((step: any) => step.if === "matrix.kind == 'performance'");
+    assert.equal(download.with['artifact-ids'], '${{ needs.prepare.outputs.baseline_id }}');
+    assert.equal(download.with['expected-digest'], '${{ needs.prepare.outputs.baseline_digest }}');
+    const cases = [...diagnosticCatalog().values()].filter(row => row.kind === 'performance');
+    assert.deepEqual(cases.map(row => [row.os, row.arch]), [
+        ['ubuntu-24.04', 'x64'], ['windows-2025', 'x64'], ['macos-15', 'arm64'],
     ]);
 });
 

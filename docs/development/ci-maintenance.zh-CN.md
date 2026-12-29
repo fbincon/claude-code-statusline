@@ -14,7 +14,7 @@ I18N-02 将产品验收与语言发布就绪分开。已接受基线导出器包
 
 双读验证器通过 main 门禁后才启用版本化生产端。原 v1 收据表示每个安装、Node 和宿主组合都完成了完整历史验收。v2 读取端从不可变源码和激活历史确定契约，用冻结的 Node 输入和已验证的比较基线重建应有义务。清单标明承担各项义务的实际执行，以及各 Windows ARM 阶段的归属。删除激活标记、对已激活提交递交 v1 收据、用早先成功作业替代最新失败，都会阻断晋升。
 
-验证器核对原始 run、attempt、作业 ID 与时间、制品 ID 与摘要、候选包、runner 和可执行文件身份、历史深度及分项结果。对当前十二语言源码，v2 验证每宿主 313 个容量场景。v1 中的 197 字段沿用历史含义。Actions 定向重跑保留的其他作业沿用原始身份。已接受的首父在恢复候选编译输出前完成复核。历史自动完整验收使用 v2，手动完整诊断继续使用该覆盖计划。
+验证器核对原始 run、attempt、作业 ID 与时间、制品 ID 与摘要、候选包、runner 和可执行文件身份、历史深度及分项结果。对当前十二语言源码，v2 验证每宿主 313 个容量场景。v1 中的 197 字段沿用历史含义。Actions 定向重跑保留的其他作业沿用原始身份。已接受的首父在恢复候选编译输出前完成复核。历史自动完整验收使用 v2。制品传输探针仍会生成覆盖计划来验证传输，不会调度其中的作业。
 
 ### 历史深度与 Windows ARM 作业
 
@@ -30,7 +30,7 @@ I18N-02 将产品验收与语言发布就绪分开。已接受基线导出器包
 | macOS 26 ARM／Intel | 均为 24.x |
 | 固定 Claude 宿主（9 条完整／13 条短历史） | Linux 2.1.287 和 2.1.326、Windows 2.1.288，以及三个系统上的 2.1.289 和 2.1.310 |
 
-当前 v2 基线的 35 项逻辑安装／Node 义务包含 14 条完整和 21 条短历史，22 个宿主的基线深度如表。手动全量运行采用保守计划，每项义务都执行完整历史。精确声明、Mod 测试、容量与 Windows 稳定性仍在适用宿主上验证。Node 别名只有在实际二进制和输入都相同时才共享执行。Windows ARM 的语言、历史、其余安装作业分别使用自己的安装目录、配置与缓存。目录迁移及依赖迁移入口的 shell、编辑器与恢复检查保持同片。每个固定宿主均有能力边界、保护的回归及替换条件，调整清单前先用固定版本探测并评审。[覆盖策略](../../tools/checks/ci-coverage.ts)
+历史 v2 基线的 35 项逻辑安装／Node 义务包含 14 条完整和 21 条短历史，22 个宿主的基线深度如表。原手动全量运行对每项义务都执行完整历史。精确声明、Mod 测试、容量与 Windows 稳定性仍在适用宿主上验证。Node 别名只有在实际二进制和输入都相同时才共享执行。Windows ARM 的语言、历史、其余安装作业分别使用自己的安装目录、配置与缓存。目录迁移及依赖迁移入口的 shell、编辑器与恢复检查保持同片。每个固定宿主均有能力边界、保护的回归及替换条件，调整清单前先用固定版本探测并评审。[覆盖策略](../../tools/checks/ci-coverage.ts)
 
 GitHub 于 2026-11-02 退役 macOS 14 runner。Runner 迁移将原来在该镜像执行的 Node 22.0.0 完整历史移至 macOS 15 ARM，早期证据保留各自的 runner 矩阵、历史深度和策略摘要。[GitHub 退役公告](https://github.blog/changelog/2026-10-01-github-actions-macos-14-runner-image-retirement/)
 
@@ -59,7 +59,7 @@ GitHub 于 2026-11-02 退役 macOS 14 runner。Runner 迁移将原来在该镜�
 | 待审查发版 PR | 一个 Linux 开发与可复现构建作业、六次安装包冒烟、每个系统三项官方宿主验证，以及 `Accept release candidate` 汇总 |
 | 发版 PR 合并到 `main` | 首父独立校验、三系统安装包冒烟及 `Accept release integration` |
 | 带注释的版本 tag | 一个验证作业将候选、集成和原始交付文件绑定到标签 |
-| 手动派发 | 发布 CI 以诊断模式运行同一候选作业。CI diagnostics 提供全量和专项探针。 |
+| 手动派发 | 发布 CI 以诊断模式运行同一候选作业。CI diagnostics 仅执行明确选中的目标或独立专项。 |
 
 发版分支采用通用命名，例如 `release/next-patch`。同步主线，等待最终 head 通过后用双父 merge commit 合并。head 更新后须重新检查。若合并基线或 tree 发生变化，重新准备与主线同步的发版 PR，验收通过后再打标签。
 
@@ -89,7 +89,7 @@ GitHub 于 2026-11-02 退役 macOS 14 runner。Runner 迁移将原来在该镜�
 
 ### 制品传输的恢复
 
-常规安装、Node 与 Mod worker 按生产作业给出的不可变制品 ID 获取原始压缩包与校验清单，核对源码、原完整制品、包摘要和冻结清单后再执行候选代码。完整候选仍保留四件交付文件，供独立发布校验和晋升。适用事件复用执行时，保留原 run、attempt、作业和制品身份。
+包诊断按不可变制品 ID 和摘要下载原始压缩包、构建清单与校验值，核对源码和包摘要后再执行候选代码。历史执行器还核对原完整制品和冻结的覆盖计划。完整候选仍保留四件交付文件，供独立发布校验和晋升。适用事件复用执行时，保留原 run、attempt、作业和制品身份。
 
 临时连接故障、适用的服务端错误和限流，允许在同一 runner 的传输期限内恢复。上传客户端内建恢复结束后，最多额外补传一次。确认结果不明时，先查同一 run 和原生产 attempt 的对象并核对实际文件。权限错误、ZIP 损坏、摘要冲突、输入缺失或对象歧义都会阻断。若 runner 丢失，等 GitHub 允许重跑后选择失败的物理作业，依赖汇总由 Actions 一并调度。[GitHub 单作业重跑](https://docs.github.com/en/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run)
 
@@ -97,13 +97,40 @@ GitHub 于 2026-11-02 退役 macOS 14 runner。Runner 迁移将原来在该镜�
 
 ### 开发与执行路径
 
-在 Actions 的 [CI diagnostics](../../.github/workflows/ci-diagnostics.yml) 选择分支及 `validation`。完整档覆盖额外系统镜像、Node、历史恢复、原生容量和额外宿主。涉及安装、恢复、原生集成或对应不确定性时，可以单独运行相关任务。平台、语言和制品传输探针保留各自诊断回执。使用 [render-performance](testing.zh-CN.md#render-performance) 在各原生运行器上对照固定基线测量安装后的回调。
+根据[本地检查](impact-checks.zh-CN.md)后仍待确认的问题，选择能验证该问题的最小范围。例如，复验特定 Claude 版本在 Windows 上的安装联调失败，可以先预览一个宿主目标。
 
-选择 `windows-history`，可单独复测 Windows 11 ARM 上两个 x64 Node 版本的安装历史。候选构建固定 `22.x` 和 `24.x` 的实际版本。两个作业各自核验进程与宿主架构，使用同一候选包和校验过的 3.7.0、3.8.0 归档。下载 `diagnostic-windows-history-arm64-x64-*` 查看安装日志、阶段结果和操作轨迹。匹配单个用例的报告保留 `diagnostic_only.promotable=false` 及顶层 `status=fail`。按用例退出状态和历史阶段回执判断结果。这些诊断不参与候选晋升。
+```bash
+npm run ci:diagnose -- --list --kind host-install
+npm run ci:diagnose -- --targets host-install/windows-2025/2.1.332
+```
 
-Windows 串行测试长时间没有新输出时，可运行 `windows-source-probe`。它在常规运行时套件前对命令启动、超时、渲染器、Git 采集线程和管道测试进行[逐文件监督](../../tools/acceptance/scoped-test-files.ts)。上传的阶段日志能区分断言通过与测试进程完成退出。完整套件保留原有时限和覆盖范围。
+预览在本地离线完成，列出准备作业、验证作业、架构、候选包需求和待解析的 Node 选择器。预览不会启动 Actions。不加筛选的 `--list` 会列出[完整目标清单](../../tools/checks/diagnostic-plan.ts)。
 
-用 `npm run ci:watch -- --run RUN_ID --head FULL_SHA --watch --report dist/validation/ci/RUN_ID.json` 记录原始作业和时长。汇总区分队列、实际执行和重试保留的作业。分平台记录失败阶段，使用原运行重试。
+在 [CI diagnostics](../../.github/workflows/ci-diagnostics.yml) 中选择已审核的分支，设置 `validation=targeted`，把精确目标 ID 填入 `targets`，用逗号或换行分隔。默认选项 `none` 和目标为空的定向模式都不会启动验证作业。上例只需一次共享构建和一个 Windows 作业。已撤下 `full` 及固定的 `tiered-probe` 派发入口。
+
+**作业上限。** 每次最多选 3 项验证作业，其中最多 2 项 macOS 作业。通常只选一项 macOS，确实需要对照不同镜像或架构时，在 `reason` 中用一行说明理由（本地预览使用 `--reason`）。另计一个 Linux 准备作业。工作流在构建前拒绝未知、重复或超限选择，统一解析浮动版本并拒绝指向同一作业的别名。
+
+| 目标 | 覆盖范围 |
+| --- | --- |
+| `install-smoke/macos-15/24.x` | 离线安装和 npx 首次启动、配置、渲染及保留无关设置的卸载 |
+| `runtime/windows-2025/22.0.0` | Node 最低支持版本的运行时源码测试。全部源码组可选 `platform/windows-2025/dev`。 |
+| `installed/windows-11-arm/22.x` | 已安装检查，语言与历史分别选择 |
+| `installed-language/windows-11-arm/22.x` | 全部已安装语言组合。基准测量见[语言对照](testing.zh-CN.md#安装后的语言组合)。 |
+| `history/windows-11-arm/22.x` | 两个历史包、中断、回退与恢复。仅需 3.8.0 往返时选 `history-short`。 |
+| `host-install/windows-2025/2.1.332` | 官方插件校验、测试、可用的类型声明及安装绑定。受支持的宿主还可选 `agent-rows` 加跑 CLI 和恢复专项。 |
+| `native-capacity/macos-15/2.1.332` | 指定官方宿主的 Native 容量检查 |
+| `host-history/ubuntu-24.04/2.1.310` | 官方测试、容量、安装、历史和适用的稳定性检查。短历史选 `host-history-short`。 |
+| `process/windows-2025/dev`、`filesystem/macos-15-intel/22.x` | 进程边界或文件操作的定向源码回归 |
+| `terminal/windows-2025/dev`、`pty/macos-15/dev` | 已安装的终端策略、首次设置和外部编辑器，或原生 PTY 源码测试 |
+| `macos-process/macos-26-intel/24.0.0` | 原生进程身份及多轮编辑器事务 |
+| `windows-source/windows-11-arm/22.x`、`windows-supervisor/windows-2025/dev` | 受监督的进程与运行时回归，或单独对照监督器 |
+| `performance/macos-15` | 与同一准备作业中构建的固定基线对照[回调性能](testing.zh-CN.md#render-performance) |
+
+`dev` 取固定开发 Node。Windows 11 ARM 目标在 ARM64 宿主上执行 x64 Node。验证作业核对实际 Node、进程和宿主架构。纯源码诊断跳过候选打包。每项验证仅按原始 ID 和摘要下载所需输入。插件恢复与制品传输仍可单独选择 `plugin-recovery` 和 `artifact-transfer-probe`，此时留空 `targets`。
+
+**解读结果。** 打开按目标和尝试编号命名的制品。`diagnostic.json` 记录选择、源码、运行环境、原始输入和结果，标明 `promotable: false`。按用例过滤的终端及历史检查在内层报告保留整个套件的 `status=fail` 和 `diagnostic_only.promotable=false`，执行器核对成功退出及所选断言。执行不完整或上传失败仍需排查。相同输入优先重跑受影响作业，保留原始尝试。源码或包变化时分别记录新身份，在 PR 列出未测环境。
+
+使用 `npm run ci:watch -- --run RUN_ID --head FULL_SHA --watch --report dist/validation/ci/RUN_ID.json` 查看运行记录。对照 `platform_costs` 和 `attempt_costs` 的实际执行与排队时间。获得 runner 前取消的作业只计入取消等待时间，重跑沿用的结果只在原始尝试计算一次。证据缺失时保留未知。并发作业的累计执行时间可能超过整轮历时。
 
 ## 本地与 CI 检查
 
@@ -122,7 +149,7 @@ git diff --check
 
 ### 社区文档检查
 
-文档／媒体检查覆盖维护中的 Markdown、社区模板和已登记文档资源，包含截图元数据及 Mod／package README。产品技能指令仍属于执行输入。混合维护合并必要检查，产品行为执行完整矩阵，未知修订或职责阻断。详见[影响归属规则](impact-checks.zh-CN.md#职责与检查)。
+文档／媒体检查覆盖维护中的 Markdown、社区模板和已登记文档资源，包含截图元数据及 Mod／package README。产品技能指令仍属于执行输入。混合维护合并必要检查，产品行为运行本地产品套件，未知修订或职责阻断。详见[影响归属规则](impact-checks.zh-CN.md#职责与检查)。
 
 `npm run docs:check` 检查 Markdown、单文件双语 PR 模板、Issue 表单 Markdown 内容和入口链接中的本地目标及锚点。它还校验 PR 模板必需的双语标题、按需事项和指南链接，影响计划将 `.github/ISSUE_TEMPLATE/` 下的任意顶层 `.yml`/`.yaml` 表单按文档路由。根目录政策文件需要独立的英文／中文文件，根目录 `AGENTS.md` 除外：它只维护英文，仍检查链接和锚点；该例外不适用于 `docs/` 下的同名文件。PR 模板和表单在同一文件中包含双语。复用既有仅开发 YAML 解析器，检查表单结构、显式且唯一的字段 ID、必填标志、下拉选项，以及联系入口的名称、HTTP(S) 地址和说明。这是针对本仓库所维护字段的离线检查，不代替 GitHub 渲染；合并后仍应检查实际入口与模板。参见 [GitHub 表单语法](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms)。
 
@@ -130,7 +157,7 @@ git diff --check
 
 ## 每周更新与审查步骤
 
-[Dependabot 配置](../../.github/dependabot.yml)仅检查 `github-actions`，按 `Asia/Shanghai` 每周一 09:00 调度。次版本／补丁更新归为一组，同时最多保留一个版本更新 PR；忽略主版本更新。PR 面向默认分支，仍需正常审查和 CI。参见 [GitHub 配置参考](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference)。首次扫描没有符合条件的新版本时无需产生 PR。
+[Dependabot 配置](../../.github/dependabot.yml)仅检查 `github-actions`，按 `Asia/Shanghai` 每周一 09:00 调度。次版本／补丁更新归为一组，同时最多保留一个版本更新 PR；忽略主版本更新。PR 面向默认分支，仍需正常审查和适用的本地检查。参见 [GitHub 配置参考](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference)。首次扫描没有符合条件的新版本时无需产生 PR。
 
 每次自动或手动更新均执行：
 
@@ -144,7 +171,7 @@ git diff --check
 
    若对象为附注标签，继续读取 Git 标签对象直到提交；在 PR 中记录完整提交、版本及官方来源，不通过打印 token 获取凭据。
 3. 同步更新该 Action 所有位置的 SHA 与精确版本注释。运行 `actions:check`、专项回归、影响计划检查和空白校验；检查权限、触发条件、矩阵及发布条件的差异。
-4. 最终已审查 PR head 的 CI 成功后合并，并验证合并后的 main。相关手动工作流引用变化时运行对应工作流；纯文档证据补充采用正常文档分流。
+4. 最终已审查 PR head 的本地检查通过后合并，并验证合并后的 main。相关手动工作流引用变化时运行对应工作流；纯文档证据补充采用正常文档分流。
 
 若更新导致工作流回归，通过 PR 回退该项更新，恢复之前验证的 SHA／注释，再验证受影响工作流；保留既有发布标签与 npm 选择器。本流程不强制更新已发布版本的身份。
 

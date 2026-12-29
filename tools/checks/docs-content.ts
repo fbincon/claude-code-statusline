@@ -35,6 +35,7 @@ import { DEADLINE_SECONDS, HOOK_TIMEOUT_SECONDS } from '@fbincon/statusline-plat
 import { ACTIVE_REFRESH_MS, IDLE_REFRESH_MS, MAX_REFRESH_BACKOFF_MS } from '@fbincon/statusline-tui/foreground-refresh';
 import { MIN_COLUMNS, MIN_ROWS } from '@fbincon/statusline-tui/layout';
 import { candidateCasesForNode } from './release-ci-policy.js';
+import { diagnosticCatalog, MAX_TARGETS, MAX_MACOS } from './diagnostic-plan.js';
 import { AGENT_ROWS_MANIFEST } from './runtime-inputs.js';
 import { SCOPED_HOSTED_JOB_MS } from './impact-budget.js';
 import { checkFileResponsibilityTable } from './file-responsibilities.js';
@@ -156,6 +157,40 @@ function presetTable(body: string, heading: string): string[][] {
         assert.equal(cells.length, 5, 'Expected group, localized name, ID, layout and description');
         return cells.slice(0, 4);
     });
+}
+
+function checkDiagnosticExamples(body: string): void {
+    const catalog = diagnosticCatalog();
+    const examples = body.matchAll(/(?:`|--targets )([a-z-]+\/(?:windows|ubuntu|macos)-[a-z0-9.-]+(?:\/[a-z0-9.-]+)?)(?=`|\s|$)/gu);
+    let count = 0;
+    for (const [, id] of examples) {
+        assert(catalog.has(id!), 'Unknown diagnostic example: ' + id);
+        count++;
+    }
+    assert(count, 'Missing targeted diagnostic examples');
+}
+
+function checkHistoricalCoverage(
+    prose: string,
+    zh: boolean,
+    facts: Pick<ReturnType<typeof developmentFacts>, 'installations' | 'nodeCases' | 'hosts'>,
+): void {
+    const installation = NUMBER + (zh ? ' ?个安装目标' : ' installation targets');
+    const node = NUMBER + (zh ? ' 个 Node 用例' : ' Node cases');
+    const host = NUMBER + (zh ? ' 个固定宿主用例' : ' fixed host cases');
+    const declaration = zh
+        ? '历史 v2 覆盖清单包括 ?' + installation + '、' + node + '及 ' + host
+        : 'The historical v2 coverage inventory lists ' + installation + ', ' + node + ' and ' + host;
+    numericClaims(prose, declaration, [facts.installations, facts.nodeCases, facts.hosts],
+        'Historical v2 coverage inventory differs from source');
+    numericClaims(prose, installation, [facts.installations], 'Historical installation target count differs from source');
+    numericClaims(prose, node, [facts.nodeCases], 'Historical Node case count differs from source');
+    numericClaims(prose, host, [facts.hosts], 'Historical fixed host case count differs from source');
+
+    const currentMatrix = zh ? /(?:完整手动诊断|当前验收矩阵)覆盖/u : /(?:full manual diagnostic suite|current acceptance matrix) covers/iu;
+    assert(!currentMatrix.test(prose), 'Describe the v2 coverage inventory as historical');
+    const retiredDispatch = /\bvalidation\s*=\s*(?:full|tiered-probe)\b|use the branch-only tiered-probe dispatch|在分支手工触发 tiered-probe/iu;
+    assert(!retiredDispatch.test(prose), 'Select a targeted CI diagnostic');
 }
 
 export function contentErrors(pages: Documents, root = process.cwd(), readSource: SourceReader = sourceReader(root)): string[] {
@@ -502,9 +537,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                         [TIMER_JITTER_MS], 'Running timer display tolerance differs');
                     break;
                 case 'docs/development/testing':
-                    numeric(NUMBER + (zh ? ' 安装目标' : ' installations'), [facts.installations], 'Installed target count differs from the matrix');
-                    numeric(NUMBER + (zh ? ' 个 Node 场景' : ' Node cases'), [facts.nodeCases], 'Node case count differs from the matrix');
-                    numeric(NUMBER + (zh ? ' 宿主' : ' hosts'), [facts.hosts], 'Host count differs from the matrix');
+                    checkHistoricalCoverage(prose, zh, facts);
+                    checkDiagnosticExamples(body);
                     numeric(NUMBER + (zh ? ' 类检查' : ' check categories'), [facts.installedCategories], 'Installed check category count differs');
                     break;
                 case 'docs/development/contracts': {
@@ -532,9 +566,7 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                     break;
                 case 'docs/development/node-regional-languages':
                     for (const code of LANGUAGES) expected('`' + code + '`', 'Missing language ' + code);
-                    numeric(NUMBER + (zh ? '个安装' : ' installations'), [facts.installations], 'Installed target count differs from the matrix');
-                    numeric(NUMBER + (zh ? ' 个 Node 用例' : ' Node cases'), [facts.nodeCases], 'Node case count differs from the matrix');
-                    numeric(NUMBER + (zh ? '个固定宿主' : ' fixed hosts'), [facts.hosts], 'Host count differs from the matrix');
+                    checkHistoricalCoverage(prose, zh, facts);
                     break;
                 case 'docs/development/i18n-workflow':
                     numeric(NUMBER + (zh ? ' 组语言组合' : ' language combinations'), [LANGUAGES.length ** 2], 'Language combination count differs from registry');
@@ -555,6 +587,12 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                     expected('A/D/X', 'Missing native control order');
                     break;
                 case 'docs/development/ci-maintenance':
+                    checkDiagnosticExamples(body);
+                    expected('`validation=targeted`', 'Missing manual target selection');
+                    numeric((zh ? '最多选 ' : 'Select up to ') + NUMBER + (zh ? ' 项验证作业' : ' verification jobs'),
+                        [MAX_TARGETS], 'Diagnostic verification job limit differs');
+                    numeric((zh ? '其中最多 ' : 'including at most ') + NUMBER + (zh ? ' 项 macOS 作业' : ' macOS jobs'),
+                        [MAX_MACOS], 'Diagnostic macOS job limit differs');
                     numeric(NUMBER + (zh ? ' 项发版 PR 作业' : ' release PR jobs'), [releaseCases.length + 2], 'Release PR job count differs from the matrix');
                     numeric(NUMBER + (zh ? ' 项逻辑' : ' logical'), [facts.logical], 'Logical obligation count differs from the matrix');
                     numeric(NUMBER + (zh ? ' 条完整和 ' : ' full and ') + NUMBER + (zh ? ' 条短历史' : ' short histories'),

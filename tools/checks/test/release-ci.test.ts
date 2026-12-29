@@ -19,9 +19,22 @@ test('ordinary events have no runner, and the release stages depend on their ver
     const ci = parse(fs.readFileSync(releaseWorkflow, 'utf8'));
     const diagnostics = parse(fs.readFileSync('.github/workflows/ci-diagnostics.yml', 'utf8'));
     assert.deepEqual(Object.keys(diagnostics.on), ['workflow_dispatch']);
-    assert.deepEqual(diagnostics.jobs['agent-rows'].strategy.matrix, {
-        os: ['ubuntu-24.04', 'windows-2025', 'macos-15'], host: ['2.1.326', '2.1.332'],
-    });
+    const { validation, targets } = diagnostics.on.workflow_dispatch.inputs;
+    assert.equal(validation.default, 'none');
+    assert.deepEqual(validation.options, ['none', 'targeted', 'plugin-recovery', 'artifact-transfer-probe']);
+    assert.equal(targets.default, '');
+    assert.deepEqual(Object.keys(diagnostics.jobs), [
+        'prepare', 'verify', 'plugin-recovery', 'artifact-transfer-probe', 'artifact-transfer-readback',
+    ]);
+    assert.equal(diagnostics.jobs.verify.strategy.matrix, '${{ fromJSON(needs.prepare.outputs.matrix) }}');
+    assert.equal(diagnostics.jobs.verify['runs-on'], '${{ matrix.os }}');
+    assert.equal(diagnostics.jobs.verify.strategy['fail-fast'], false);
+    assert(diagnostics.jobs.prepare.if.includes("inputs.validation == 'targeted' && inputs.targets != ''"));
+    assert(diagnostics.jobs.verify.if.includes("inputs.validation == 'targeted'"));
+    for (const job of Object.values<any>(diagnostics.jobs).filter(job => !job.needs)) {
+        assert(job.if.includes("github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'"));
+        assert(!job.if.includes("'none'"));
+    }
     assert.equal(ci.jobs['candidate-check'].env.HOST_VERSION, '${{ matrix.host }}');
     assert(!JSON.stringify(diagnostics.jobs).includes('ci-evidence.js record'));
     assert.deepEqual(ci.on.push, { tags: ['v3.*'] });
