@@ -1643,6 +1643,7 @@ export const MESSAGES = {
   "package.reason_replace_build": "Den anderen Build prüfen und den Austausch ausdrücklich bestätigen. In einem Skript --replace-build angeben.",
   "package.reason_rollback_direction": "Rollback benötigt eine ältere Version als die aktuelle Installation.",
   "package.reason_runtime": "Nicht unterstützte Node-Laufzeit. Node 22 oder 24 verwenden.",
+  "package.reason_runtime_disabled_refresh": "Das Zielpaket kann das deaktivierte Runtime-Plugin nicht sicher aktualisieren. Das aktuelle Paket beibehalten oder einen Build wählen, der das Plugin deaktiviert lässt.",
   "package.reason_scope_label_schema": "Für ein älteres Anzeigeschema den Text und die Farben des Hauptsitzungslabels in jeder betroffenen Anzeige und jedem betroffenen Profil auf „Vererben“ setzen und speichern.",
   "package.reason_shortcut_schema": "Die Zielversion unterstützt diese Tastenkürzeleinstellungen nicht. Eine Kopie anlegen, eine kompatible Belegung speichern und die Paketänderung erneut prüfen.",
   "package.reason_timeout": "npm hat sein Zeitlimit überschritten. Installierten Zustand vor erneutem Versuch prüfen.",

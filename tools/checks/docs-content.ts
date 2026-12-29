@@ -77,6 +77,9 @@ function installationLayoutReference(body: string, zh: boolean): void {
     assert(PACKAGE_COMPATIBILITY.installation_layout, 'Current package layout capability is missing');
     const claims = [...body.matchAll(/`installation_layout` (\d+)/gu)].map(match => Number(match[1]));
     assert.deepEqual(claims, [PACKAGE_COMPATIBILITY.installation_layout], 'Installation layout capability differs from package compatibility');
+    assert(PACKAGE_COMPATIBILITY.runtime_disabled_refresh, 'Current disabled Runtime refresh capability is missing');
+    const refresh = [...body.matchAll(/`runtime_disabled_refresh` (\d+)/gu)].map(match => Number(match[1]));
+    assert.deepEqual(refresh, [PACKAGE_COMPATIBILITY.runtime_disabled_refresh], 'Disabled Runtime refresh capability differs from package compatibility');
     assert.deepEqual(splitCommand(example(body, 'cli-migrate-layout', 'text')),
         ['claude-statusline', 'migrate', '--dry-run', '--json'], 'Layout migration example must use the read-only JSON preview');
 }

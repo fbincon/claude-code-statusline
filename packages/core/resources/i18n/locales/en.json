@@ -3641,5 +3641,6 @@
   "package.reason_first_entry_registry_build": "The registry returned a different build at the same version. Use its verified first-entry package or run the intended persistent installation.",
   "package.first_entry_archive": "Verified first-entry artifact · Inventory digest {inventory} · Archive integrity {integrity}",
   "package.ui.shared_binding_unavailable": "Cannot verify this Claude integration · {directory}",
-  "package.ui.shared_binding_detached": "Claude integration detached from this package · {directory}"
+  "package.ui.shared_binding_detached": "Claude integration detached from this package · {directory}",
+  "package.reason_runtime_disabled_refresh": "The target package cannot safely refresh the disabled Runtime plugin. Keep the current package or choose a build that can preserve this choice."
 }

@@ -3406,5 +3406,6 @@
   "package.reason_first_entry_registry_build": "O registro retornou uma compilação diferente da mesma versão. Use o pacote verificado de instalação inicial desse registro ou execute a instalação persistente desejada.",
   "package.first_entry_archive": "Artefato verificado de instalação inicial · Hash do inventário {inventory} · Integridade do arquivo {integrity}",
   "package.ui.shared_binding_unavailable": "Não foi possível verificar esta integração com o Claude · {directory}",
-  "package.ui.shared_binding_detached": "Integração com o Claude desvinculada deste pacote · {directory}"
+  "package.ui.shared_binding_detached": "Integração com o Claude desvinculada deste pacote · {directory}",
+  "package.reason_runtime_disabled_refresh": "O pacote de destino não consegue atualizar com segurança o plugin Runtime desativado. Mantenha o pacote atual ou escolha uma compilação que preserve a desativação."
 }

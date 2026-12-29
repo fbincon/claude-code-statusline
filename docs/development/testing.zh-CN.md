@@ -53,11 +53,15 @@ node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/
 
 [布局测试](../../packages/cli/test/migration-layout.test.ts)覆盖新旧副本冲突、中断恢复、重复迁移和切回旧布局。该文件启动 CLI 子进程并在检查点中断它们，因此在源码套件中串行运行。核对预演与拒绝操作是否保留选定配置和外置运行目录。比较原始字节、权限和文件缺失状态，并在接续或回退后确认生效布局和日志状态。重放同一份转录后，核对保留的用量账本与去重分页是否一致。[日志测试](../../packages/cli/test/layout-recovery.test.ts)核验新旧事务，并根据实际观察到的状态确认宿主操作结果。
 
+在首个插件市场目录或外置运行目录的子目录刚创建、尚未创建暂存文件时中断。回退后须保留源文件，目标目录可再次使用。插入无关文件，确认恢复不会删除它。
+
 [包身份测试](../../packages/cli/test/package-identity.test.ts)覆盖在非默认 prefix 下运行的安装、版本相同但清单不同的构建，以及多个 Claude 目录共用同一 prefix。[接入审阅测试](../../tools/migration/ts-04/test/install-review.test.ts)验证仅修复一个受管技能的预演、用户主动禁用插件的处理，以及加载和首次使用各自的证据。通过实际宿主会话验证，用户主动禁用的插件在原地重装、解除接入后重装以及重启后仍保持禁用。核对接入改动只发生在选定的 Claude 目录。分别记录模拟宿主、已安装 PTY 和实际宿主的结果。[安装验收](development-plan.zh-CN.md#install-07)
 
 在安装前缀的锁被占用或包事务未完成时，尝试接入第二个 Claude 配置根。核对未新增登记或创建配置目录。只有匹配事务中记录的接入进程可以沿用已持有的锁。再以 Node 可执行文件缺失、已绑定包仍完整的情形复测构建比对。[终端检查](../../tools/migration/ts-04/test/editor-pty.test.ts)依次验证按默认选项取消迁移、在确认期间修改原文件，以及重新审阅后确认迁移。
 
 禁用恢复用例模拟 Claude 尚未恢复禁用状态时中断。核对 Runtime 不写入观测或安排自动刷新，Native 不新增会话证据，Agent Rows 保留宿主自己的行。恢复禁用后，Runtime 仍须拒绝迟到的观测。其他插件刷新时，Runtime 仍应可用。
+
+[软件包切换测试](../../tools/migration/ts-04/test/mod-transition.test.ts)使用版本相同、支持两套布局但缺少 Runtime 禁用保护的目标。覆盖缓存匹配、缓存过期、注册缺失和审阅后宿主状态变化。离线拒绝时核对文件和权限保持原状，缓存匹配时核对已禁用的注册原样保留且不触发重装。
 
 [首次入口测试](../../packages/cli/test/first-entry.test.ts)使用包含 Unicode 长路径、大小超过一个解析分块的可移植归档。核对清单与条目顺序，拒绝重复条目及同版本构建变更，并确认取消后下载目录已删除。进入确认流程后改写归档也必须阻止安装。测试残留会话时，使用已记录进程身份并确认退出的子进程。Windows 持锁期间禁止读取对应字节范围，应在获取锁前与释放锁后比对锁文件内容。
 
@@ -78,6 +82,8 @@ npm run candidate:build -- --commit "$SOURCE_COMMIT" --output "$CHECK_ROOT/candi
 构建先导出选定的 Git tree，核验文件清单及 blob 身份，再在两个独立目录中使用锁定依赖和空 npm 缓存分别构建。两个软件包压缩档必须逐字节一致。获取构建依赖需要联网。保留候选 tgz、源码归档、`build-manifest.json` 和 `SHA256SUMS` 的原始文件名，并放在同一目录。字段级发布资产 schema 见[发布指南](../RELEASING.zh-CN.md#release-asset-schemas)。将 `CANDIDATE_TGZ` 设为生成的候选软件包绝对路径。
 
 依赖仓库的连接中断时，[打包器](../../tools/build/pack.ts)可以在原定时限内从头下载，沿用锁定的网址，并按锁文件校验完整压缩档。证书验证失败、重定向、HTTP 错误或完整性不符都会中止打包。保留失败尝试的独立记录，重新构建时换用新输出目录。
+
+[候选包验证器](../../tools/build/verify.ts)按归档对应的[源码模块](../../tools/build/model.ts)和编译文件核对安装能力声明。分别检查不支持新布局的旧包、支持新布局的中间构建，以及声明 Runtime 回调保护的当前构建。移除必需的模块或声明后，即使同时更新包清单，也应验证失败。
 
 ```bash
 CANDIDATE_TGZ="/absolute/path/to/the/generated-candidate.tgz"

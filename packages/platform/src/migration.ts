@@ -93,7 +93,6 @@ export function publishMigrationFile(target: MigrationTarget, before: MigrationF
     } else {
         if (!bytes || bytes.length > target.maximum || sha256(bytes) !== after.sha256)
             throw new FileChangedError('Invalid migration snapshot');
-        migrationParents(root, path, true);
         let temporary = '', identity = '';
         atomicWrite(path, bytes, stage => {
             if (stage === 'before-replace') publication.staged();
@@ -106,7 +105,10 @@ export function publishMigrationFile(target: MigrationTarget, before: MigrationF
             mode: after.mode,
             reserve(file) {
                 if (inspectOwnedFile(file, 0)) throw new FileChangedError('Migration staging path already occupied');
+                // If interrupted inside mkdir, recovery still knows which
+                // reviewed, empty destination parents it may prune.
                 publication.reserve({ name: basename(file), identity: null });
+                migrationParents(root, path, true);
             },
             created(file) {
                 temporary = file;

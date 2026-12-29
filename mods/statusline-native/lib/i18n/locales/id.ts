@@ -1643,6 +1643,7 @@ export const MESSAGES = {
   "package.reason_replace_build": "Tinjau build yang berbeda dan konfirmasi penggantian secara eksplisit. Dalam skrip, sertakan --replace-build.",
   "package.reason_rollback_direction": "Rollback memerlukan versi yang lebih lama daripada instalasi saat ini.",
   "package.reason_runtime": "Runtime Node tidak didukung. Gunakan Node 22 atau 24.",
+  "package.reason_runtime_disabled_refresh": "Paket tujuan tidak dapat menyegarkan plugin Runtime yang dinonaktifkan dengan aman. Pertahankan paket saat ini atau pilih build yang mempertahankan status nonaktifnya.",
   "package.reason_scope_label_schema": "Untuk kembali ke skema tampilan yang lebih lama, pilih «Warisi» untuk teks dan warna label sesi utama pada setiap tampilan atau profil yang terdampak, lalu simpan.",
   "package.reason_shortcut_schema": "Versi tujuan tidak mendukung pengaturan pintasan saat ini. Buat salinan, simpan pintasan yang kompatibel, lalu tinjau kembali perubahan paket.",
   "package.reason_timeout": "npm melampaui batas waktunya. Periksa status terpasang sebelum mencoba lagi.",

@@ -1643,6 +1643,7 @@ export const MESSAGES = {
   "package.reason_replace_build": "Revisa la otra compilación y confirma expresamente la sustitución. En un script, incluye --replace-build.",
   "package.reason_rollback_direction": "La reversión requiere una versión anterior a la instalación actual.",
   "package.reason_runtime": "Versión de Node no compatible. Usa Node 22 o 24.",
+  "package.reason_runtime_disabled_refresh": "El paquete de destino no puede actualizar de forma segura el plugin Runtime desactivado. Conserva el paquete actual o elige una compilación que mantenga el plugin desactivado.",
   "package.reason_scope_label_schema": "Para volver a un esquema de visualización anterior, selecciona «Heredar» para el texto y los colores de la etiqueta de sesión principal en cada vista o perfil afectado. Guarda los cambios.",
   "package.reason_shortcut_schema": "La versión de destino no admite esta configuración de atajos. Guarda una copia y luego una configuración compatible. Vuelve a revisar el cambio de paquete.",
   "package.reason_timeout": "npm superó el tiempo límite. Inspecciona el estado instalado antes de reintentar.",

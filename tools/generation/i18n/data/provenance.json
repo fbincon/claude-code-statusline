@@ -126560,6 +126560,99 @@
       },
       "review": "Reviewed the editor labels for shared Claude integrations and the CLI installation identity preview. Distinguished evidence that is unavailable from a binding verified as detached from this package. Checked literal command arguments and named placeholders across all registered languages.",
       "validated_inputs_sha256": "4ea5b1a0fcf30169ce12b1e7d2d8a4acbfef1c1425e06235145b41492a3e03c6"
+    },
+    "261d21237edcb278a3603ae6285baf7dd78d89b9c4d5146c7b4af677416e10b6": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "de": {
+          "package.reason_runtime_disabled_refresh": {
+            "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+            "translation": "661d0402e092c791220446405c787c72c743a98ec2f3f10a4beaceeb5fc30004"
+          }
+        },
+        "en": {
+          "package.reason_runtime_disabled_refresh": {
+            "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+            "translation": "500cb1e228d15199d1c3848b28c9d6d4a40a0b4aac2686f137be37850ccfc670"
+          }
+        },
+        "es": {
+          "package.reason_runtime_disabled_refresh": {
+            "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+            "translation": "585339929086fb8fb548a35050238e1cbf3aeb3f88b74070767746b6721b1719"
+          }
+        },
+        "fr": {
+          "package.reason_runtime_disabled_refresh": {
+            "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+            "translation": "0aaa004d5a7153804319e644101ff1170ad9687f63b313281f8e5b5c74f6de11"
+          }
+        },
+        "id": {
+          "package.reason_runtime_disabled_refresh": {
+            "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+            "translation": "2bc40c3db848ede5529d50432584dff2206cef44ab4bd17cedd430d2949e05d6"
+          }
+        },
+        "ja": {
+          "package.reason_runtime_disabled_refresh": {
+            "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+            "translation": "9ca384eff3ff65a0a239d3918d54c43208b5a8054d897b50fffc9c24bcc3b7ab"
+          }
+        },
+        "ko": {
+          "package.reason_runtime_disabled_refresh": {
+            "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+            "translation": "dad8acd2989786c3203f942be692fae5a709d4faf5050777fbc3929830b280fb"
+          }
+        },
+        "pt-BR": {
+          "package.reason_runtime_disabled_refresh": {
+            "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+            "translation": "7b01b406dd688f8b79d0098345790bca31fd846b7946245b59fe48c003962e65"
+          }
+        },
+        "ru": {
+          "package.reason_runtime_disabled_refresh": {
+            "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+            "translation": "5eb06c9b1faf8cec0ed0547446b43be4735f8d42c246c443aee0d2f94c8df32c"
+          }
+        },
+        "zh-CN": {
+          "package.reason_runtime_disabled_refresh": {
+            "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+            "translation": "200cb20867db5fb0ce0e10e134381722768136ef3cce0d45f436c39df107732d"
+          }
+        },
+        "zh-HK": {
+          "package.reason_runtime_disabled_refresh": {
+            "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+            "translation": "94b450d1fa93efc533097d38c7fbf001d4539208f65276bc156641a21cb62fde"
+          }
+        },
+        "zh-TW": {
+          "package.reason_runtime_disabled_refresh": {
+            "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+            "translation": "f684e6156f8d7010f444fa7ce089ff68891119105b0ceb3bbc6aa6c2cc31db5b"
+          }
+        }
+      },
+      "review": "Reviewed the package replacement refusal in all registered languages. It describes preserving the explicit Runtime disablement during refresh and offers the current package or a compatible build. Checked the plugin name and preserved existing fallback coverage.",
+      "validated_inputs_sha256": "2927a8bfb4cfb092a9adcf1438bfdf1d9fe8eb7f08a4587c3ae4ac986f32c593"
     }
   }
 }

@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { readTar, sha256, sums, verifyChecksums } from './files.js';
-import { BUSINESS, EXTERNAL, NATIVE, TARGETS, identity, sourceFilename, channel, type Candidate } from './model.js';
+import { BUSINESS, EXTERNAL, INSTALLATION_MODULES, NATIVE, TARGETS, identity, sourceFilename, channel, type Candidate } from './model.js';
 import { languageEvidence, verifyPackLanguages } from '../checks/i18n-evidence.ts';
 import { agentRowSourceFiles, verifyAgentRowResources } from './agent-row-resources.js';
 export function verifyContents(entries: Map<string, Buffer>, commit: string, currentBuild = false) {
@@ -31,6 +31,18 @@ export function verifyContents(entries: Map<string, Buffer>, commit: string, cur
         assert(!currentBuild, 'Current builds must include the AgentRow source');
         delete expectedCompatibility.agent_rows_protocol;
     }
+    // Determine the archive's generation from its source inventory, never
+    // from the capability that the package manifest claims or omits.
+    for (const [name, capability] of INSTALLATION_MODULES) {
+        const present = Object.hasOwn(source.source_hashes, `packages/cli/src/${name}.ts`);
+        assert(!currentBuild || present, 'Missing current installation source: ' + name);
+        assert.equal(entries.has(`node_modules/@fbincon/statusline-cli/dist/src/${name}.js`), present,
+            'Installation module differs from source: ' + name);
+        if (capability && !present) delete expectedCompatibility[capability];
+    }
+    if (expectedCompatibility.runtime_disabled_refresh)
+        assert(entries.has('node_modules/@fbincon/statusline-cli/dist/src/config/plugin-callbacks.js'),
+            'Missing Runtime callback protection');
     assert.deepEqual(manifest.statuslineCompatibility, expectedCompatibility);
     if (kind !== 'candidate') {
         assert.deepEqual(manifest.publishConfig, { registry: 'https://registry.npmjs.org/', access: 'public', tag: kind === 'stable' ? 'latest' : 'beta' });
@@ -137,6 +149,10 @@ export function verifyDelivery(path: string, commit: string) {
     const snapshot = JSON.parse(raw.toString()); assert.equal(snapshot.commit, commit);
     assert.deepEqual(Object.keys(snapshot.files).sort(), [...entries.keys()].filter(name => name !== '.candidate-source.json').sort());
     for (const [name, hash] of Object.entries(snapshot.files)) assert.equal(sha256(entries.get(name)!), hash, 'Source archive differs');
+    for (const [name] of INSTALLATION_MODULES) {
+        const path = `packages/cli/src/${name}.ts`;
+        assert.equal(candidate.source.source_hashes[path], snapshot.files[path], 'Installation source differs from immutable archive: ' + path);
+    }
     assert.deepEqual(agentRowSourceFiles(candidate.source.source_hashes), agentRowSourceFiles(snapshot.files), 'AgentRow source differs from immutable archive');
     const language = languageEvidence(entries, commit);
     verifyPackLanguages(entries, readTar(path));

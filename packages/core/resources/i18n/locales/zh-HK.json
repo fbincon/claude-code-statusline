@@ -3406,5 +3406,6 @@
   "package.reason_first_entry_registry_build": "套件登記來源傳回的同版本建置不同。請使用該來源已核實的首次安裝套件，或直接執行預期的持久安裝。",
   "package.first_entry_archive": "已核實首次安裝成品 · 檔案清單摘要 {inventory} · 封存檔完整性 {integrity}",
   "package.ui.shared_binding_unavailable": "無法核實此 Claude 整合 · {directory}",
-  "package.ui.shared_binding_detached": "此 Claude 整合已解除與此套件的綁定 · {directory}"
+  "package.ui.shared_binding_detached": "此 Claude 整合已解除與此套件的綁定 · {directory}",
+  "package.reason_runtime_disabled_refresh": "目標套件無法安全更新已停用的 Runtime 插件。請保留現有套件，或選擇能保留停用狀態的建置。"
 }

@@ -3406,5 +3406,6 @@
   "package.reason_first_entry_registry_build": "Die Registry hat einen anderen Build derselben Version geliefert. Das geprüfte Paket für die Erstinstallation aus dieser Registry verwenden oder die vorgesehene dauerhafte Installation aufrufen.",
   "package.first_entry_archive": "Geprüftes Artefakt für die Erstinstallation · Prüfsumme der Dateiliste {inventory} · Archivintegrität {integrity}",
   "package.ui.shared_binding_unavailable": "Diese Claude-Anbindung konnte nicht geprüft werden · {directory}",
-  "package.ui.shared_binding_detached": "Claude-Anbindung von diesem Paket gelöst · {directory}"
+  "package.ui.shared_binding_detached": "Claude-Anbindung von diesem Paket gelöst · {directory}",
+  "package.reason_runtime_disabled_refresh": "Das Zielpaket kann das deaktivierte Runtime-Plugin nicht sicher aktualisieren. Das aktuelle Paket beibehalten oder einen Build wählen, der das Plugin deaktiviert lässt."
 }

@@ -16,6 +16,8 @@ import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { configurationLockPath } from '../src/config/storage.js';
 import { assertLayoutWritable, ensureLayout, runtimeOverrideLockRoot, withInstallationLayout } from '../src/config/layout.js';
 import { install, installContext } from '../src/integration/install.js';
+import { RUNTIME } from '../src/integration/model.js';
+import { planModSource } from '../src/integration/mods.js';
 import { hasOwnedUninstallBackup } from '../src/integration/ownership.js';
 import { runtimeContext } from '../src/runtime/context.js';
 import { TaskService } from '../src/runtime/tasks/service.js';
@@ -123,6 +125,22 @@ type Fixture = ReturnType<typeof fixture>;
 function exitAfter(stage: string) {
     const init = 'import {observeMigration} from ' + JSON.stringify(migrationModule) +
         '; observeMigration(stage => { if (stage === ' + JSON.stringify(stage) + ') process.exit(77); });';
+    return 'data:text/javascript;base64,' + Buffer.from(init).toString('base64');
+}
+
+/** Stop after the filesystem created the directory, before any subsequent
+ * staging callback. The replacement lives only in this fixture's child. */
+function exitAfterDirectory(directory: string) {
+    const init = `
+        import fs from 'node:fs';
+        import { syncBuiltinESMExports } from 'node:module';
+        const mkdir = fs.mkdirSync;
+        fs.mkdirSync = (path, ...options) => {
+            const result = mkdir(path, ...options);
+            if (path === ${JSON.stringify(directory)}) process.exit(77);
+            return result;
+        };
+        syncBuiltinESMExports();`;
     return 'data:text/javascript;base64,' + Buffer.from(init).toString('base64');
 }
 
@@ -585,15 +603,38 @@ test('[migration-recovery] a process exit after publication permits reviewed res
     }
 });
 
-test('recovery of an external move refuses an extra writer and leaves the destination reusable after rollback', t => {
-    for (const stage of ['prepared', 'created:0', 'staged:0', 'published:0']) {
+test('[migration-directory-recovery] rollback after creating a marketplace directory leaves no unowned source', t => {
+    const f = fixture(t), context = installContext(f.config, launch, null);
+    write(f.path(oldLanguage), preference('zh-CN'));
+    for (const change of planModSource(context, RUNTIME, null).changes) {
+        assert(change.desired);
+        write(change.path, change.desired);
+    }
+    const original = snapshot(f.path(RUNTIME.name));
+    const market = f.path(product + '/marketplaces/' + RUNTIME.name);
+    const stopped = f.apply(f.preview(), [], { preload: exitAfterDirectory(market) });
+    assert.equal(stopped.status, 77, stopped.stderr + stopped.stdout);
+    assert.deepEqual(fs.readdirSync(market), []);
+    const rollback = ['--rollback'];
+    const result = f.apply(f.preview(rollback), rollback);
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.equal(fs.existsSync(market), false);
+    assert.deepEqual(snapshot(f.path(RUNTIME.name)), original);
+    assert.equal(f.preview().from, 'legacy');
+});
+
+test('[migration-external-recovery] an external move refuses an extra writer and leaves the destination reusable after rollback', t => {
+    for (const stage of ['prepared', 'parent', 'created:0', 'staged:0', 'published:0']) {
         const f = fixture(t), source = join(f.root, 'old runtime'), target = join(f.root, 'new runtime');
         const name = join('turns', sha256('old') + '.json');
         write(f.path(oldLanguage), preference('zh-CN'));
         write(join(source, name), '{"session_id":"old"}\n');
         const args = ['--runtime-dir', target], env = { runtimeDir: source };
-        const interrupted = f.apply(f.preview(args, env), args, { ...env, preload: exitAfter(stage) });
+        const folder = join(target, 'turns');
+        const preload = stage === 'parent' ? exitAfterDirectory(folder) : exitAfter(stage);
+        const interrupted = f.apply(f.preview(args, env), args, { ...env, preload });
         assert.equal(interrupted.status, 77, interrupted.stdout + interrupted.stderr);
+        if (stage === 'parent') assert.deepEqual(fs.readdirSync(folder), []);
         const extra = join(target, 'turns', sha256('other') + '.json');
         write(extra, 'different history\n');
         const refused = snapshot(f.root);

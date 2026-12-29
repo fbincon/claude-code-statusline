@@ -17,6 +17,7 @@ const cases = {
     'packages/cli/test/migration-layout.test.ts': [
         'migration-fresh-install', 'migration-refusal', 'migration-recovery', 'migration-legacy-compatibility',
         'migration-external-runtime', 'migration-runtime-move', 'migration-session-refusal', 'migration-usage-replay',
+        'migration-directory-recovery', 'migration-external-recovery',
     ],
     'packages/cli/test/package-identity.test.ts': [
         'install-identity-conflict', 'install-identity-prefix', 'install-prefix-guard', 'install-shared-prefix',
@@ -44,7 +45,9 @@ const cases = {
     'tools/migration/ts-04/test/mod-install.test.ts': [
         'tests.integration.test_runtime_installer.RuntimeInstallerTests.test_install_migrates_old_preferences_only_in_a_backed_up_transaction',
     ],
-    'tools/migration/ts-04/test/mod-transition.test.ts': ['package-layout-offline-retirement'],
+    'tools/migration/ts-04/test/mod-transition.test.ts': [
+        'package-layout-offline-retirement', 'install-disabled-runtime-rollback',
+    ],
 } as const;
 
 function parse(path: string, source: string): ts.SourceFile {

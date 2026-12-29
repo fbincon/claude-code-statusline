@@ -1459,6 +1459,8 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 
 `installation_layout` 2 表示软件包支持两种安装布局。省略该可选字段的包需要旧路径。替换软件包前会检查所选配置目录和已核实的共享绑定。参见[为旧版准备安装布局](../PACKAGE_MANAGEMENT.zh-CN.md#downgrade-layout)。
 
+`runtime_disabled_refresh` 1 表示 Claude 恢复用户的禁用选择前，后端会阻止 Runtime 写入观测或自动刷新数据源。布局支持与该能力分别核验。目标包省略此字段时，[软件包验证预演](../PACKAGE_MANAGEMENT.zh-CN.md#downgrade-layout)会检查能否原样保留已禁用的注册。
+
 包替换会依据目标软件包的协议校验已保存的快捷键偏好。Schema 2 要求协议 35 或更新版本。改绑了 `pause-progress` 的旧 schema 1 文件要求协议 34 或更新版本。审阅后若快捷键文件有变化，需要重新审阅。
 
 ### 未版本化与宿主所有的接口

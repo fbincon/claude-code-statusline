@@ -3641,5 +3641,6 @@
   "package.reason_first_entry_registry_build": "软件包源返回了同版本的不同构建。请使用该来源已核验的首次安装包，或直接运行预期的持久安装。",
   "package.first_entry_archive": "已核验首次安装产物 · 清单摘要 {inventory} · 归档完整性 {integrity}",
   "package.ui.shared_binding_unavailable": "无法核实此 Claude 接入 · {directory}",
-  "package.ui.shared_binding_detached": "此 Claude 接入已与此软件包解除绑定 · {directory}"
+  "package.ui.shared_binding_detached": "此 Claude 接入已与此软件包解除绑定 · {directory}",
+  "package.reason_runtime_disabled_refresh": "目标软件包无法安全刷新已禁用的 Runtime 插件。请保留当前软件包，或选择能保留禁用状态的构建。"
 }

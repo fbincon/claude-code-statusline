@@ -3406,5 +3406,6 @@
   "package.reason_first_entry_registry_build": "Le registre a renvoyé un build différent pour la même version. Utilisez son paquet d’installation initial vérifié ou lancez l’installation persistante souhaitée.",
   "package.first_entry_archive": "Artefact d’installation initial vérifié · Empreinte de l’inventaire {inventory} · Intégrité de l’archive {integrity}",
   "package.ui.shared_binding_unavailable": "Impossible de vérifier cette intégration Claude · {directory}",
-  "package.ui.shared_binding_detached": "Intégration Claude dissociée de ce paquet · {directory}"
+  "package.ui.shared_binding_detached": "Intégration Claude dissociée de ce paquet · {directory}",
+  "package.reason_runtime_disabled_refresh": "Le paquet cible ne peut pas actualiser en toute sécurité le plugin Runtime désactivé. Conservez le paquet actuel ou choisissez un build qui maintient ce plugin désactivé."
 }

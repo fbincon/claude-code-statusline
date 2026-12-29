@@ -1643,6 +1643,7 @@ export const MESSAGES = {
   "package.reason_replace_build": "請審閱不同的組建並明確確認更換。指令碼請加上 --replace-build。",
   "package.reason_rollback_direction": "回復目標必須早於目前安裝版本。",
   "package.reason_runtime": "不支援此 Node 執行環境，請使用 Node 22 或 24。",
+  "package.reason_runtime_disabled_refresh": "目標套件無法安全更新已停用的 Runtime 外掛。請保留目前套件，或選擇能保留停用狀態的組建。",
   "package.reason_scope_label_schema": "若要還原較舊的顯示設定格式，請將受影響的顯示設定和設定檔中的主會話標籤文字與顏色設為「繼承」，然後儲存。",
   "package.reason_shortcut_schema": "目標版本無法使用目前的快捷鍵偏好設定。請先保留一份副本並儲存相容的快捷鍵，再重新審核套件變更。",
   "package.reason_timeout": "npm 逾時，請先檢查實際安裝狀態再試。",

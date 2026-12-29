@@ -26,3 +26,19 @@ test('compatibility is explicit, bounded and independent of display/editor schem
     assert.deepEqual(runtimeCompatibility(PACKAGE_COMPATIBILITY, '26.0.0', 'linux-arm64', null, true), ['runtime', 'platform', 'host']);
     assert.deepEqual(runtimeCompatibility(PACKAGE_COMPATIBILITY, '22.0.0', 'darwin-arm64', null, false), []);
 });
+
+test('layout support and safe disabled Runtime refresh are independent package capabilities', () => {
+    const historical = compatibility(undefined, '3.7.0');
+    assert(!Object.hasOwn(historical, 'installation_layout'));
+    assert(!Object.hasOwn(historical, 'runtime_disabled_refresh'));
+    const { runtime_disabled_refresh, ...layoutsOnly } = PACKAGE_COMPATIBILITY;
+    assert.equal(runtime_disabled_refresh, 1);
+    assert.equal(layoutsOnly.installation_layout, 2);
+    assert.deepEqual(compatibility(layoutsOnly, '3.18.0'), layoutsOnly);
+    assert.deepEqual(compatibility(PACKAGE_COMPATIBILITY, '3.18.0'), PACKAGE_COMPATIBILITY);
+    for (const value of [null, false, 0, 2, '1', {}])
+        assert.throws(() => compatibility({ ...layoutsOnly, runtime_disabled_refresh: value }, '3.18.0'),
+            { code: 'compatibility_unknown' });
+    assert.throws(() => compatibility({ ...PACKAGE_COMPATIBILITY, installation_layout: 1 }, '3.18.0'),
+        { code: 'compatibility_unknown' });
+});

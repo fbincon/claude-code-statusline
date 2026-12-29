@@ -9,6 +9,7 @@ import type { PackageIntegrationProgress, PackageIntegrationReview } from '@fbin
 import { readLimitedInput } from '@fbincon/statusline-platform/input';
 import { modFailureDetail } from '../integration/mod-diagnostic.js';
 import type { ChangeResult, InstallContext } from '../integration/model.js';
+import { mayReplaceOrEnablePlugin } from './plugin-command.js';
 const [requestPath, receipt] = process.argv.slice(2);
 const request = JSON.parse(fs.readFileSync(requestPath!, 'utf8'));
 const load = (path: string) => import(pathToFileURL(join(request.root, 'node_modules/@fbincon/statusline-cli/dist/src', path + '.js')).href);
@@ -79,6 +80,10 @@ try {
         const folder = join(target.configDir, layoutRelative(request.layout, spec.name), 'plugins', spec.name);
         // Older verified installers ask for directory-submission checks on the local bundle.
         return { listing: () => host.listing(), run(args, values, json) {
+            if (spec.name === 'statusline-runtime' && request.preserveRuntimeDisablement === true && mayReplaceOrEnablePlugin(args)) {
+                failure = 'runtime_disabled_refresh';
+                throw new Error(failure);
+            }
             const bundledValidation = args.length === 3 && args[0] === 'validate' && args[1] === '--strict' && args[2] === folder;
             return host.run(bundledValidation ? ['validate', folder] : args, values, json);
         } };
@@ -114,7 +119,8 @@ try {
                 plugins: result.pluginStages?.map(({ plugin, state, completed }) => ({ plugin, state, completed })) ?? [],
             };
             const valid = !result.failed && !doctor(context).some((row: { level: string }) => row.level === 'ERROR');
-            receiptFile({ valid, detail: result.failed ? modFailureDetail(result.messages) : undefined, progress });
+            receiptFile({ valid, ...(!valid && failure !== 'integration_failed' ? { error: failure } : {}),
+                detail: result.failed ? modFailureDetail(result.messages) : undefined, progress });
             process.exitCode = valid ? 0 : 2;
         }
     }

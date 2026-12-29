@@ -18,6 +18,7 @@ import { type ConfigHashes } from './configuration.js';
 export interface PackageIntegrationPlan {
     changes: PackageIntegrationReview;
     revision: string;
+    preserveRuntimeDisablement?: true;
 }
 
 interface Receipt {
@@ -39,7 +40,8 @@ function integrationReceipt(process: SourceProcessResult, path: string, onProgre
     if (result?.progress) onProgress?.(result.progress);
     if (process.reason === 'completed' && result?.valid === true) return result;
     const error = result?.error;
-    const reason = error === 'installation_layout' || error === 'configuration' || error === 'conflict' ? error : 'integration_failed';
+    const reason = error === 'installation_layout' || error === 'configuration' || error === 'conflict' ||
+        error === 'runtime_disabled_refresh' ? error : 'integration_failed';
     throw new PackageError(reason, integrationDetail(result?.detail));
 }
 
@@ -49,6 +51,7 @@ function combinedPlan(transition: PackageIntegrationPlan, install: PackageIntegr
     const a = transition.changes, b = install.changes;
     return {
         revision: revision([transition.revision, install.revision]),
+        ...(transition.preserveRuntimeDisablement ? { preserveRuntimeDisablement: true } : {}),
         changes: {
             files: union(a.files, b.files), settings_fields: union(a.settings_fields, b.settings_fields),
             backups: union(a.backups, b.backups), plugins: union(a.plugins, b.plugins),
@@ -95,14 +98,14 @@ export async function refreshIntegration(root: string, identity: PackageIdentity
     };
     const transition = (preview: boolean, expectedRevision?: string) =>
         run('mod-transition-runner', { ...payload, dryRun: preview, expectedRevision }, !preview);
-    const install = (preview: boolean, reviewedHashes: ConfigHashes) =>
-        run('integration-runner', { ...payload, dryRun: preview, hashes: reviewedHashes }, !preview);
+    const install = (preview: boolean, reviewedHashes: ConfigHashes, preserveRuntimeDisablement?: true) =>
+        run('integration-runner', { ...payload, dryRun: preview, hashes: reviewedHashes, preserveRuntimeDisablement }, !preview);
     try {
         let transitionRevision: string | undefined;
         if (dryRun || expected) {
             const preserved = await transition(true);
             if (!preserved.hashes || !preserved.plan) throw new PackageError('integration_failed');
-            const candidate = await install(true, preserved.hashes);
+            const candidate = await install(true, preserved.hashes, preserved.plan.preserveRuntimeDisablement);
             if (!candidate.plan) throw new PackageError('integration_failed');
             const plan = combinedPlan(preserved.plan, candidate.plan);
             if (dryRun) return plan;
@@ -110,8 +113,8 @@ export async function refreshIntegration(root: string, identity: PackageIdentity
             transitionRevision = preserved.plan.revision;
         }
         const prepared = await transition(false, transitionRevision);
-        if (!prepared.hashes) throw new PackageError('integration_failed');
-        await install(false, prepared.hashes);
+        if (!prepared.hashes || !prepared.plan) throw new PackageError('integration_failed');
+        await install(false, prepared.hashes, prepared.plan.preserveRuntimeDisablement);
     }
     finally { removeTree(request); }
 }

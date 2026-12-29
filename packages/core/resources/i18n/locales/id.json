@@ -3406,5 +3406,6 @@
   "package.reason_first_entry_registry_build": "Registri mengembalikan build yang berbeda untuk versi yang sama. Gunakan paket instalasi awal yang terverifikasi dari registri itu atau jalankan instalasi persisten yang dimaksud.",
   "package.first_entry_archive": "Artefak instalasi awal terverifikasi · Hash inventaris {inventory} · Integritas arsip {integrity}",
   "package.ui.shared_binding_unavailable": "Integrasi Claude ini tidak dapat diverifikasi · {directory}",
-  "package.ui.shared_binding_detached": "Integrasi Claude dilepas dari paket ini · {directory}"
+  "package.ui.shared_binding_detached": "Integrasi Claude dilepas dari paket ini · {directory}",
+  "package.reason_runtime_disabled_refresh": "Paket tujuan tidak dapat menyegarkan plugin Runtime yang dinonaktifkan dengan aman. Pertahankan paket saat ini atau pilih build yang mempertahankan status nonaktifnya."
 }

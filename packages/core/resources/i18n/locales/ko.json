@@ -3406,5 +3406,6 @@
   "package.reason_first_entry_registry_build": "레지스트리가 같은 버전의 다른 빌드를 반환했습니다. 해당 레지스트리의 검증된 최초 설치 패키지를 사용하거나 원하는 영구 설치를 실행하세요.",
   "package.first_entry_archive": "검증된 최초 설치 산출물 · 파일 목록 해시 {inventory} · 아카이브 무결성 {integrity}",
   "package.ui.shared_binding_unavailable": "이 Claude 연동을 확인할 수 없음 · {directory}",
-  "package.ui.shared_binding_detached": "이 패키지와의 Claude 연동이 해제됨 · {directory}"
+  "package.ui.shared_binding_detached": "이 패키지와의 Claude 연동이 해제됨 · {directory}",
+  "package.reason_runtime_disabled_refresh": "대상 패키지는 비활성화된 Runtime 플러그인을 안전하게 갱신할 수 없습니다. 현재 패키지를 유지하거나 비활성화 상태를 유지할 수 있는 빌드를 선택하세요."
 }

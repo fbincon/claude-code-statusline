@@ -1643,6 +1643,7 @@ export const MESSAGES = {
   "package.reason_replace_build": "Review the different build and explicitly confirm the replacement. In a script, include --replace-build.",
   "package.reason_rollback_direction": "Rollback requires a version older than the current installation.",
   "package.reason_runtime": "Unsupported Node runtime. Use Node 22 or 24.",
+  "package.reason_runtime_disabled_refresh": "The target package cannot safely refresh the disabled Runtime plugin. Keep the current package or choose a build that can preserve this choice.",
   "package.reason_scope_label_schema": "To return to an older display schema, set the main session label text and colors to Inherit in each affected display or profile, then save.",
   "package.reason_shortcut_schema": "The target version cannot use these shortcut preferences. Keep a copy, save compatible shortcuts, then review the package change again.",
   "package.reason_timeout": "npm exceeded its time limit. Inspect the installed state before retrying.",

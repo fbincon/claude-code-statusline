@@ -20,6 +20,13 @@ export function identity(commit: string, kind: Channel = 'candidate') {
 export const sourceFilename = (commit: string, kind: Channel) => kind !== 'candidate'
     ? `claude-code-statusline-${VERSION}-source.tar.gz` : `statusline-ts05-source-${commit.slice(0, 12)}.tgz`;
 export const BUSINESS = ['core', 'platform', 'cli', 'tui'] as const;
+/** Each optional declaration is checked against the CLI source that
+ * introduced it. The callback guard itself predates the declaration. */
+export const INSTALLATION_MODULES = [
+    ['migration/plan', 'installation_layout'],
+    ['config/plugin-callbacks', null],
+    ['management/plugin-command', 'runtime_disabled_refresh'],
+] as const;
 export const TARGETS = ['linux-x64', 'win32-x64', 'darwin-x64', 'darwin-arm64'] as const;
 export const NATIVE = TARGETS.map(target => '@koromix/koffi-' + target);
 export const EXTERNAL = ['koffi', 'lossless-json', ...NATIVE] as const;

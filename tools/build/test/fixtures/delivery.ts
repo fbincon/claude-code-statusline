@@ -9,7 +9,7 @@ import * as tar from 'tar';
 import { extractFiles, sha256 } from '../../files.js';
 import { agentRowSourceFiles, agentRowsResourceRoot } from '../../agent-row-resources.js';
 import { sanitizeDependencyManifest } from '../../dependencies.js';
-import { BUSINESS, NATIVE, TARGETS, identity, publicChannel, sourceFilename, type Channel } from '../../model.js';
+import { BUSINESS, INSTALLATION_MODULES, NATIVE, TARGETS, identity, publicChannel, sourceFilename, type Channel } from '../../model.js';
 import { analyze } from '../../../generation/i18n/analysis.js';
 
 const rowFixture = {
@@ -17,12 +17,23 @@ const rowFixture = {
     'hooks/hooks.json': Buffer.from(JSON.stringify({ modules: ['./register.ts'] })),
     'hooks/register.ts': Buffer.from('export function register() {}\n'),
 };
-export function candidateEntries(kind: Channel = 'candidate', commit = 'a'.repeat(40), rowFiles: Readonly<Record<string, Buffer>> = rowFixture) {
+export function candidateEntries(kind: Channel = 'candidate', commit = 'a'.repeat(40), rowFiles: Readonly<Record<string, Buffer>> = rowFixture,
+    source?: ReadonlyMap<string, Buffer>) {
     const entries = new Map<string, Buffer>(), put = (name: string, value: unknown) => entries.set(name, Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)));
     for (const name of ['LICENSE', 'LICENSE-Unicode.txt', 'LICENSE-Wcwidth.txt', 'bin/claude-statusline.js']) put(name, 'fixture');
     const business = BUSINESS.map(name => '@fbincon/statusline-' + name), dependencies = { ...Object.fromEntries(business.map(name => [name, '0.0.0'])), koffi: '3.3.3', 'lossless-json': '4.3.1' };
     const compatibility = { ...PACKAGE_COMPATIBILITY };
     if (!Object.keys(rowFiles).length) delete compatibility.agent_rows_protocol;
+    const sourceHashes: Record<string, string> = { 'package-lock.json': 'b'.repeat(64) };
+    for (const [name, capability] of INSTALLATION_MODULES) {
+        const path = `packages/cli/src/${name}.ts`;
+        if (source && !source.has(path)) {
+            if (capability) delete compatibility[capability];
+            continue;
+        }
+        sourceHashes[path] = sha256(source?.get(path) ?? Buffer.from('export {};'));
+        put(`node_modules/@fbincon/statusline-cli/dist/src/${name}.js`, 'export {};');
+    }
     put('package.json', { ...identity(commit, kind), ...(kind !== 'candidate' ? { publishConfig: { registry: 'https://registry.npmjs.org/', access: 'public', tag: kind === 'stable' ? 'latest' : 'beta' }, repository: { type: 'git', url: 'git+' + REPOSITORY_URL + '.git' }, bugs: { url: REPOSITORY_URL + '/issues' } } : {}), engines: { node: NODE_RUNTIME_RANGE }, statuslineCompatibility: compatibility, bin: { 'claude-statusline': 'bin/claude-statusline.js' }, dependencies, optionalDependencies: Object.fromEntries(NATIVE.map(name => [name, '3.3.3'])), bundleDependencies: [...Object.keys(dependencies), ...NATIVE] });
     for (const name of business) { put(`node_modules/${name}/package.json`, { name, version: '0.0.0' }); put(`node_modules/${name}/dist/src/entry.js`, 'export {};'); }
     const languages = LANGUAGES;
@@ -33,7 +44,6 @@ export function candidateEntries(kind: Channel = 'candidate', commit = 'a'.repea
         put(root + '/.claude-plugin/plugin.json', { name, version: VERSION });
         put(root + '/resource-manifest.json', { backend_version: VERSION, mod_version: VERSION, protocol_version: name === 'statusline-native' ? PROTOCOL_VERSION : 3, files: { '.claude-plugin/plugin.json': sha256(entries.get(root + '/.claude-plugin/plugin.json')!) } });
     }
-    const sourceHashes: Record<string, string> = { 'package-lock.json': 'b'.repeat(64) };
     if (compatibility.agent_rows_protocol) {
         const files: Record<string, string> = {};
         for (const [name, bytes] of Object.entries(rowFiles)) {
@@ -69,7 +79,8 @@ export function writeDelivery(root: string, directory: string, commit: string, s
         tar.createSync({ cwd, file: join(directory, name), prefix, gzip: true, noDirRecurse: true }, [...entries.keys()]);
         return sha256(fs.readFileSync(join(directory, name)));
     };
-    const entries = candidateEntries(channel, commit, agentRowSourceFiles(Object.fromEntries(source))), candidate = JSON.parse(entries.get('candidate.json')!.toString());
+    const entries = candidateEntries(channel, commit, agentRowSourceFiles(Object.fromEntries(source)), source);
+    const candidate = JSON.parse(entries.get('candidate.json')!.toString());
     entries.delete('candidate.json');
     for (const [code, messages] of Object.entries(analyze(source).effective))
         entries.set('node_modules/@fbincon/statusline-core/resources/i18n/locales/' + code + '.json', json(messages));

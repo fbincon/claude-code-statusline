@@ -1488,6 +1488,8 @@ The record also declares `editor_protocol` 36, `runtime_protocol` 3, `minimum_ho
 
 `installation_layout` 2 declares support for both installation layouts. Packages without this optional field require legacy paths. The package review checks the selected configuration directory and any verified shared bindings before replacing the package. [Downgrade an installation using current paths](../PACKAGE_MANAGEMENT.md#downgrade-layout)
 
+`runtime_disabled_refresh` 1 declares that the backend blocks Runtime observations and automatic source refresh until Claude has restored the user's disabled setting. Layout support alone does not establish this behavior. If a target omits this capability, a [verified package review](../PACKAGE_MANAGEMENT.md#downgrade-layout) checks whether the disabled registration can stay in place.
+
 Package replacement checks saved shortcut preferences against the target's protocol. Schema 2 requires protocol 35 or later. Earlier schema 1 files that override `pause-progress` require protocol 34 or later. A shortcut change after review requires a fresh review.
 
 ### Unversioned and host-owned interfaces

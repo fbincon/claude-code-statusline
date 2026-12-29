@@ -261,6 +261,9 @@ export function integrate(context: InstallContext, spec: ModSpec, requested: boo
             return result('suspended', 'disableAllHooks is enabled; preference retained');
         }
         const restoreDisabled = restricted || userDisabled;
+        // Host restrictions can coexist with an explicit opt-out. Only mark
+        // the plugin as suspended when relaxing the restriction should enable it.
+        const suspendForHost = restricted && !userDisabled;
         if (row && typeof row.enabled !== 'boolean')
             throw new Error('Mod enablement preference could not be inspected');
         commandPreflight(configDir, spec);
@@ -270,7 +273,7 @@ export function integrate(context: InstallContext, spec: ModSpec, requested: boo
         if (staged) completed.push('stage-resources');
         const refresh = installedCache !== null && !equalSettings(installedCache, { mod_version: current.mod_version, files: current.files });
         const evidenceId = authorizePluginEvidence(context, spec, bundle, !row || refresh);
-        if (restricted && !current.suspended) {
+        if (suspendForHost && !current.suspended) {
             changed = suspended(context, spec, current, true) || changed;
             current.suspended = true;
         }
@@ -336,7 +339,7 @@ export function integrate(context: InstallContext, spec: ModSpec, requested: boo
         if (evidenceId !== null) confirmPluginEvidence(context, spec, evidenceId);
         else if (provided) changed = revokePluginEvidence(context, spec) || changed;
         completed.push('verify');
-        suspended(context, spec, current, restricted);
+        suspended(context, spec, current, suspendForHost);
         if (refreshIntents(configDir).includes(spec.name)) rememberDisabled(context, spec, false);
         return result(restoreDisabled ? 'plugin-disabled' : 'installed', restoreDisabled ? 'explicitly disabled; resources and binding refreshed' : 'installed and enabled on disk; session loading remains unverified');
     }

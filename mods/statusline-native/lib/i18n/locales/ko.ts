@@ -1643,6 +1643,7 @@ export const MESSAGES = {
   "package.reason_replace_build": "다른 빌드를 검토한 뒤 교체를 명시적으로 확인하세요. 스크립트에서는 --replace-build를 지정하세요.",
   "package.reason_rollback_direction": "롤백 대상은 현재 설치 버전보다 이전이어야 합니다.",
   "package.reason_runtime": "Node 22 또는 24를 사용하세요.",
+  "package.reason_runtime_disabled_refresh": "대상 패키지는 비활성화된 Runtime 플러그인을 안전하게 갱신할 수 없습니다. 현재 패키지를 유지하거나 비활성화 상태를 유지할 수 있는 빌드를 선택하세요.",
   "package.reason_scope_label_schema": "이전 표시 스키마로 돌아가려면 해당 표시 설정과 각 프로필에서 주 세션 레이블 텍스트와 색상을 ‘상속’으로 설정한 후 저장하세요.",
   "package.reason_shortcut_schema": "대상 버전은 현재 단축키 설정을 지원하지 않습니다. 사본을 보관한 뒤 호환되는 단축키를 저장하고 패키지 변경을 다시 검토하세요.",
   "package.reason_timeout": "npm 시간이 초과되었습니다. 재시도 전에 실제 설치 상태를 확인하세요.",

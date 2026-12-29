@@ -112,6 +112,8 @@ test('the review rejects a missing refusal or compatibility scenario in each per
         ['export-target.test.ts', 'local-package-export'],
         ['migration-layout.test.ts', 'migration-refusal'],
         ['migration-layout.test.ts', 'migration-recovery'],
+        ['migration-layout.test.ts', 'migration-directory-recovery'],
+        ['migration-layout.test.ts', 'migration-external-recovery'],
         ['migration-layout.test.ts', 'migration-legacy-compatibility'],
         ['migration-integration-paths.test.ts', 'migration-source-claim'],
         ['layout-recovery.test.ts', 'layout-recovery-target'],

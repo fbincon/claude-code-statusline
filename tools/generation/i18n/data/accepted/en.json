@@ -25530,6 +25530,13 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "ce302c0a9e1878a71dbce53b3f3f394d10682058ee68ae13cfc64db4bcf67376"
+    },
+    "package.reason_runtime_disabled_refresh": {
+      "source": "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321",
+      "translation": "500cb1e228d15199d1c3848b28c9d6d4a40a0b4aac2686f137be37850ccfc670",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "261d21237edcb278a3603ae6285baf7dd78d89b9c4d5146c7b4af677416e10b6"
     }
   }
 }

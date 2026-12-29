@@ -68,6 +68,8 @@ claude-statusline rollback --config-dir "/chosen/claude" --dry-run
 
 Use the matching npm prefix in the package review if you have more than one installation. Repeat the layout preparation for other affected roots that share the package before clearing the downgrade review. The migration copies the current saved values to the reviewed old paths and rebinds the owned plugin sources. Resolve any path conflict or interrupted migration before another package change. The target's schema and host checks still apply. [Migration and recovery](USER_GUIDE.md#migrate-installation-layout)
 
+If you disabled Runtime in Claude, use `rollback --dry-run` to check the target's actual plugin files. A target without [disabled refresh protection](reference/cli.md#protocol-and-schema-versions) can keep an existing disabled registration when its verified cache already matches. If a refresh would require reinstallation or the disabled state cannot be confirmed, the review reports `runtime_disabled_refresh` and stops before package replacement. Keep the current package or choose a compatible build. The same check applies to a different build of the same version.
+
 ### Check shortcuts before rolling back
 
 Choose either `rollback --check --json` for metadata or `rollback --dry-run` for a staged verification. A `shortcut_schema` reason means the target editor cannot read the saved shortcuts. Scope overrides, explicit editor presets, extended keys and newly saved progress bindings need the [current shortcut format](reference/cli.md#editor-shortcut-preferences). A legacy progress binding may also block an older target. The check leaves the file unchanged.

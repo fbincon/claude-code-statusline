@@ -1008,6 +1008,11 @@
       "version": 1,
       "description": "This directory is recorded in the persistent package binding index, but its observed Claude integration is now detached or points to a different package. The selected package cannot claim or refresh that directory. Directory is the literal configuration path.",
       "terms": []
+    },
+    "package.reason_runtime_disabled_refresh": {
+      "version": 1,
+      "description": "Package replacement is blocked when the selected target cannot verify that refreshing an installed Runtime plugin preserves the user’s disablement in Claude. Keep the current package or choose a build with this compatibility capability. Runtime names the product’s plugin.",
+      "terms": []
     }
   }
 }

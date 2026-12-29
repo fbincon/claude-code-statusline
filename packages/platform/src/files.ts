@@ -244,6 +244,7 @@ export function createPrivateFile(path: string): number {
 
 export interface MigrationWrite {
   mode: number | null;
+  /** Record the destination before creating its parents or sibling. */
   reserve(path: string): void;
   created(path: string): void;
 }
@@ -251,10 +252,10 @@ export interface MigrationWrite {
 export function atomicWrite(path: string, content: string | Buffer, stage: (name: string) => void = () => {},
   retrySharing = true, beforeReplace?: () => void, migration?: MigrationWrite): boolean | null {
   const publish = retrySharing ? retryWindows : (operation: () => void) => operation();
-  ensureDirectory(dirname(path), false);
-  safeFileTarget(path, 'Unsafe publication target');
   const temporary = join(dirname(path), `.${basename(path)}.statusline-${randomUUID()}.tmp`);
   migration?.reserve(temporary);
+  ensureDirectory(dirname(path), false);
+  safeFileTarget(path, 'Unsafe publication target');
   let fd: number | undefined = createPrivateFile(temporary);
   try {
     migration?.created(temporary);

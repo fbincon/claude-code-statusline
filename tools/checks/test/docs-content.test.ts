@@ -511,6 +511,7 @@ test('each CLI reference rejects stale layout paths, capability and preview synt
         const cases = [
             [roleRelative('display', 'current'), 'ignored/display.json', 'Configuration file paths differ'],
             ['`installation_layout` ' + PACKAGE_COMPATIBILITY.installation_layout, '`installation_layout` 99', 'Installation layout capability differs'],
+            ['`runtime_disabled_refresh` ' + PACKAGE_COMPATIBILITY.runtime_disabled_refresh, '`runtime_disabled_refresh` 99', 'Disabled Runtime refresh capability differs'],
             ['claude-statusline migrate --dry-run --json', 'claude-statusline migrate --apply', 'Layout migration example must use the read-only JSON preview'],
         ] as const;
         for (const [before, after, error] of cases) {

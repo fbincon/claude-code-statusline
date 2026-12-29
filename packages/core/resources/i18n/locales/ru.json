@@ -3406,5 +3406,6 @@
   "package.reason_first_entry_registry_build": "Реестр вернул другую сборку той же версии. Используйте проверенный пакет первичной установки из этого реестра или запустите нужную постоянную установку.",
   "package.first_entry_archive": "Проверенный артефакт первичной установки · Хеш списка файлов {inventory} · Целостность архива {integrity}",
   "package.ui.shared_binding_unavailable": "Не удалось проверить эту интеграцию Claude · {directory}",
-  "package.ui.shared_binding_detached": "Интеграция Claude отвязана от этого пакета · {directory}"
+  "package.ui.shared_binding_detached": "Интеграция Claude отвязана от этого пакета · {directory}",
+  "package.reason_runtime_disabled_refresh": "Целевой пакет не может безопасно обновить отключённый плагин Runtime. Сохраните текущий пакет или выберите сборку, которая сохранит плагин отключённым."
 }

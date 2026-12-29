@@ -16,8 +16,8 @@ import type { PackageIntegrationProgress, PackageIntegrationReview } from '@fbin
 import { agentRowCapabilities } from '@fbincon/statusline-core/integration/agent-row-capabilities';
 import { commandFor, normalizedPath, resolvedPath } from '@fbincon/statusline-platform/commands';
 import { isLinkOrReparse } from '@fbincon/statusline-platform/files';
-import { AGENT_ROWS, MANAGED_MODS, NATIVE, RUNTIME, OWNER_FILE, type InstallContext, type ModSpec } from '../integration/model.js';
-import { owner, registered, cacheOwned, type Marker } from '../integration/mod-ownership.js';
+import { AGENT_ROWS, MANAGED_MODS, NATIVE, RUNTIME, OWNER_FILE, type Host, type InstallContext, type ModSpec } from '../integration/model.js';
+import { owner, registered, cacheOwned, type Marker, type Snapshot } from '../integration/mod-ownership.js';
 import { bundledFiles, digest, type Bundle } from '../integration/resources.js';
 import { integrate, planModRemoval, planModSource } from '../integration/mods.js';
 import { readPluginPreferences, settingsPluginChoice } from '../integration/plugin-preferences.js';
@@ -38,6 +38,7 @@ import { atLeast } from '../config/service.js';
 import { assertLayoutWritable, layoutPath, layoutRecord } from '../config/layout.js';
 import { migrationInventory } from '../migration/plugin-inventory.js';
 import { assertConfiguration, configurationBytes, packageConfigurationBytes, configurationHashes, packageLayoutCompatible, type ConfigHashes } from './configuration.js';
+import { mayReplaceOrEnablePlugin } from './plugin-command.js';
 
 interface Transition {
     spec: ModSpec;
@@ -50,6 +51,11 @@ interface AgentRowRetirement {
     changes: Change[];
     transition?: Transition;
     inventory?: { marker: Marker; market: boolean; registration: unknown[] | null; disabled: boolean };
+}
+interface DisabledRuntimeReview {
+    marker: Marker;
+    registration: NonNullable<ReturnType<typeof registration>>;
+    cache: Snapshot;
 }
 
 function ownedRows(context: InstallContext, recorded: boolean) {
@@ -122,6 +128,38 @@ function verifyAgentRowRetirement(context: InstallContext, inventory: AgentRowRe
         throw new PackageError('conflict');
 }
 
+function disabledRuntimeRegistration(context: InstallContext, settings: Record<string, unknown>, marker: Marker,
+    [markets, plugins]: ReturnType<Host['listing']>): DisabledRuntimeReview | null {
+    const [market, row] = registered(context.configDir, RUNTIME, markets, plugins, marker);
+    const identity = registration(row);
+    if (!market || !row || !identity || row.enabled !== false || marker.suspended || settingsPluginChoice(settings, RUNTIME) !== true)
+        return null;
+    return { marker, registration: identity, cache: cacheOwned(context.configDir, RUNTIME, row, marker, context.io) };
+}
+
+/** An old backend cannot honor a pending opt-out during an official reinstall.
+ * A verified, already disabled registration can remain in place. */
+function reviewDisabledRuntime(context: InstallContext, settings: Record<string, unknown>, marker: Marker | null,
+    spec: ModSpec, bundle: Bundle): DisabledRuntimeReview {
+    if (marker) try {
+        const baseline = disabledRuntimeRegistration(context, settings, marker, migrationInventory(context.configDir, settings));
+        const { marker: target } = planModSource(context, spec, marker, bundle);
+        if (baseline && equalSettings(baseline.cache, { mod_version: target.mod_version, files: target.files }))
+            return baseline;
+    } catch { /* Unreadable registrations and caches cannot prove a safe handoff. */ }
+    throw new PackageError('runtime_disabled_refresh');
+}
+
+function verifyDisabledRuntime(context: InstallContext, reviewed: DisabledRuntimeReview): void {
+    try {
+        const [settings] = readSettings(context.configDir, context.io);
+        const marker = owner(context.configDir, RUNTIME, context.io, true);
+        if (marker && equalSettings(disabledRuntimeRegistration(context, settings, marker, context.host(RUNTIME).listing()), reviewed))
+            return;
+    } catch { /* Report the changed or unverifiable host state before applying files. */ }
+    throw new PackageError('conflict');
+}
+
 function plannedTransition(context: InstallContext, root: string, version: string, expected: ConfigHashes) {
     assertConfiguration(context.configDir, expected);
     const manifest = readPackageManifest(root);
@@ -136,6 +174,7 @@ function plannedTransition(context: InstallContext, root: string, version: strin
     const protocols = bundledModProtocols(target);
     const retirement: AgentRowRetirement = target.agent_rows_protocol === undefined ? retireAgentRows(context, intents) : { changes: [] };
     const transitions: Transition[] = retirement.transition ? [retirement.transition] : [];
+    let disabledRuntime: DisabledRuntimeReview | undefined;
     for (const original of MANAGED_MODS) {
         const protocol = protocols[original.name];
         if (protocol === undefined) continue;
@@ -145,6 +184,14 @@ function plannedTransition(context: InstallContext, root: string, version: strin
         let requested = !!agentRoute?.installationId;
         if (original.name === NATIVE.name) requested = loadNative(context.configDir, undefined, version, context.io);
         if (original.name === RUNTIME.name) requested = modes.native_timing || modes.live_metrics || automatic;
+        const spec = { ...original, protocol };
+        let supplied: Bundle | undefined;
+        const targetBundle = () => supplied ??= bundledFiles(spec, { root: join(root, 'node_modules/@fbincon/statusline-cli/resources', spec.name), version });
+        const optedOut = intents.includes(original.name) ||
+            ((marker?.suspended ? undefined : settingsPluginChoice(settings, original)) ?? saved.disabled.has(original.name));
+        if (original.name === RUNTIME.name && target.runtime_disabled_refresh !== 1 && requested &&
+            atLeast(context.version, original.minimum) && optedOut)
+            disabledRuntime = reviewDisabledRuntime(context, settings, marker, spec, targetBundle());
         // A legacy installer can preserve a disabled registration. Without
         // that registration, a saved choice in the new file has no old reader.
         if (target.installation_layout !== 2 && requested && saved.disabled.has(original.name) &&
@@ -154,8 +201,7 @@ function plannedTransition(context: InstallContext, root: string, version: strin
         const newerTarget = compareVersions(VERSION, version) < 0;
         if (!marker || newerTarget && marker.protocol_version <= protocol && compareVersions(marker.mod_version, version) <= 0 &&
             target.editor_protocol >= PROTOCOL_VERSION) continue;
-        const spec = { ...original, protocol };
-        const bundle = bundledFiles(spec, { root: join(root, 'node_modules/@fbincon/statusline-cli/resources', spec.name), version });
+        const bundle = targetBundle();
         if (version === VERSION && marker.mod_version === version && marker.protocol_version === protocol &&
             marker.files['plugins/' + spec.name + '/resource-manifest.json'] === digest(bundle.files.get('resource-manifest.json')!)) continue;
         const disabled = !requested || restricted || intents.includes(spec.name) || !atLeast(context.version, spec.minimum) ||
@@ -178,21 +224,23 @@ function plannedTransition(context: InstallContext, root: string, version: strin
         host_verified: false,
     };
     const fingerprint = revision({ layout: layoutRecord(context.configDir), configuration: expected, retirement: retirement.inventory ?? null,
+        disabledRuntime: disabledRuntime ?? null,
         choices: saved.snapshot && [saved.snapshot.identity, saved.snapshot.mode, hash(saved.snapshot.bytes)],
         host: context.version, transitions: transitions.map(({ spec, requested, disabled }) => [spec.name, spec.protocol, requested, disabled]),
         files: files.map(file => [file.path, hash(file.raw), hash(file.desired)]), changes });
-    return { retirement, transitions, plan: { changes, revision: fingerprint } };
+    const plan: ReviewedModTransition = { changes, revision: fingerprint, ...(disabledRuntime ? { preserveRuntimeDisablement: true } : {}) };
+    return { retirement, transitions, disabledRuntime, plan };
 }
 
-export interface ReviewedModTransition { changes: PackageIntegrationReview; revision: string }
+export interface ReviewedModTransition { changes: PackageIntegrationReview; revision: string; preserveRuntimeDisablement?: true }
 
 export function prepareModDowngrade(context: InstallContext, root: string, version: string, expected: ConfigHashes, dryRun: boolean,
     onPlan?: (plan: ReviewedModTransition) => void, reviewedRevision?: string,
     onProgress?: (progress: PackageIntegrationProgress) => void): ConfigHashes {
-    const { retirement, transitions, plan } = plannedTransition(context, root, version, expected);
+    const { retirement, transitions, disabledRuntime, plan } = plannedTransition(context, root, version, expected);
     if (reviewedRevision !== undefined && plan.revision !== reviewedRevision) throw new PackageError('conflict');
     onPlan?.(plan);
-    if (dryRun || !transitions.length && !retirement.changes.length) return expected;
+    if (dryRun || !transitions.length && !retirement.changes.length && !disabledRuntime) return expected;
     const read = Object.hasOwn(expected, EDITOR_SHORTCUTS_FILENAME) ? packageConfigurationBytes : configurationBytes;
     const before = read(context.configDir);
     const progress: PackageIntegrationProgress = { files: [], backups: [], plugins: [] };
@@ -203,6 +251,7 @@ export function prepareModDowngrade(context: InstallContext, root: string, versi
             if (plannedTransition(context, root, version, expected).plan.revision !== plan.revision)
                 throw new PackageError('conflict');
             verifyAgentRowRetirement(context, retirement.inventory);
+            if (disabledRuntime) verifyDisabledRuntime(context, disabledRuntime);
             assertConfiguration(context.configDir, expected);
             if (retirement.changes.length) {
                 const backup = commit(context.configDir, 'retire-agent-rows', retirement.changes, context.io);
@@ -212,7 +261,20 @@ export function prepareModDowngrade(context: InstallContext, root: string, versi
             }
         });
         for (const { spec, requested, bundle, files } of transitions) {
-            const result = integrate(tracked, spec, requested, !requested, bundle);
+            let activationRefused = false;
+            const target = disabledRuntime && spec.name === RUNTIME.name ? {
+                ...tracked, host(plugin: ModSpec) {
+                    const host = tracked.host(plugin);
+                    return { listing: () => host.listing(), run(args: readonly string[], values?: Record<string, string>, json?: boolean) {
+                        if (mayReplaceOrEnablePlugin(args)) {
+                            activationRefused = true;
+                            throw new PackageError('runtime_disabled_refresh');
+                        }
+                        return host.run(args, values, json);
+                    } };
+                },
+            } : tracked;
+            const result = integrate(target, spec, requested, !requested, bundle);
             progress.plugins.push({ plugin: spec.plugin, state: result.state, completed: result.completed });
             if (result.completed.includes('stage-resources') || result.completed.includes('remove-resources')) {
                 for (const change of files) {
@@ -222,6 +284,7 @@ export function prepareModDowngrade(context: InstallContext, root: string, versi
                 }
             }
             onProgress?.(progress);
+            if (activationRefused) throw new PackageError('runtime_disabled_refresh');
             if (!['installed','plugin-disabled','disabled','suspended'].includes(result.state))
                 throw new PackageError('integration_failed', modFailureDetail(result.messages));
         }

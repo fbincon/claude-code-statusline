@@ -1643,6 +1643,7 @@ export const MESSAGES = {
   "package.reason_replace_build": "Examinez le build différent et confirmez explicitement son remplacement. Dans un script, ajoutez --replace-build.",
   "package.reason_rollback_direction": "Le retour arrière nécessite une version antérieure à l’installation actuelle.",
   "package.reason_runtime": "Version de Node non prise en charge. Utilisez Node 22 ou 24.",
+  "package.reason_runtime_disabled_refresh": "Le paquet cible ne peut pas actualiser en toute sécurité le plugin Runtime désactivé. Conservez le paquet actuel ou choisissez un build qui maintient ce plugin désactivé.",
   "package.reason_scope_label_schema": "Pour revenir à un schéma d’affichage antérieur, choisissez « Hériter » pour le texte et les couleurs du libellé de session principale dans chaque affichage ou profil concerné, puis enregistrez.",
   "package.reason_shortcut_schema": "La version cible ne prend pas en charge ces préférences de raccourcis. Gardez-en une copie et enregistrez des raccourcis compatibles. Vérifiez de nouveau le changement de paquet.",
   "package.reason_timeout": "npm a dépassé son délai. Inspectez l’état installé avant de réessayer.",

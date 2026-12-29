@@ -45157,6 +45157,17 @@
         "terms": []
       },
       "terms": {}
+    },
+    "d6c6c6b70c9fe5d10402f54cc31137a824f2ea3048e5992b48ed7b5cf9447321": {
+      "key": "package.reason_runtime_disabled_refresh",
+      "english": "The target package cannot safely refresh the disabled Runtime plugin. Keep the current package or choose a build that can preserve this choice.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "Package replacement is blocked when the selected target cannot verify that refreshing an installed Runtime plugin preserves the user’s disablement in Claude. Keep the current package or choose a build with this compatibility capability. Runtime names the product’s plugin.",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {

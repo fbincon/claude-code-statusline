@@ -3406,5 +3406,6 @@
   "package.reason_first_entry_registry_build": "レジストリが同じバージョンの別のビルドを返しました。そのレジストリの確認済み初回インストールパッケージを使うか、目的の永続インストールを直接実行してください。",
   "package.first_entry_archive": "初回インストール用の成果物を確認済み · ファイル一覧のハッシュ {inventory} · アーカイブ整合性 {integrity}",
   "package.ui.shared_binding_unavailable": "この Claude 連携を確認できません · {directory}",
-  "package.ui.shared_binding_detached": "このパッケージとの Claude 連携は解除済み · {directory}"
+  "package.ui.shared_binding_detached": "このパッケージとの Claude 連携は解除済み · {directory}",
+  "package.reason_runtime_disabled_refresh": "対象パッケージでは、無効にしている Runtime プラグインを安全に更新できません。現在のパッケージを使い続けるか、無効の状態を維持できるビルドを選んでください。"
 }

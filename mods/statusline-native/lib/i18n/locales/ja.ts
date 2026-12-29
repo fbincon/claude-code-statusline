@@ -1643,6 +1643,7 @@ export const MESSAGES = {
   "package.reason_replace_build": "内容が異なるビルドを確認し、入れ替えを明示的に承認してください。スクリプトでは --replace-build を指定してください。",
   "package.reason_rollback_direction": "ロールバック先は現在より古い版にしてください。",
   "package.reason_runtime": "Node 22 または 24 を使用してください。",
+  "package.reason_runtime_disabled_refresh": "対象パッケージでは、無効にしている Runtime プラグインを安全に更新できません。現在のパッケージを使い続けるか、無効の状態を維持できるビルドを選んでください。",
   "package.reason_scope_label_schema": "古い表示設定スキーマに戻すには、該当する表示設定と各プロファイルでメインセッションのラベル文字と色を「継承」にして保存してください。",
   "package.reason_shortcut_schema": "対象のバージョンは現在のショートカット設定に対応していません。コピーを残してから、対応するショートカットを保存し、パッケージの変更を再確認してください。",
   "package.reason_timeout": "npm がタイムアウトしました。再試行前に実際の状態を確認してください。",

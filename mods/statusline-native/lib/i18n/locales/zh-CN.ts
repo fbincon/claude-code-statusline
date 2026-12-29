@@ -1643,6 +1643,7 @@ export const MESSAGES = {
   "package.reason_replace_build": "请审阅不同的构建并明确确认替换。脚本中请加上 --replace-build。",
   "package.reason_rollback_direction": "回退目标必须早于当前安装版本。",
   "package.reason_runtime": "不支持此 Node 运行环境，请使用 Node 22 或 24。",
+  "package.reason_runtime_disabled_refresh": "目标软件包无法安全刷新已禁用的 Runtime 插件。请保留当前软件包，或选择能保留禁用状态的构建。",
   "package.reason_scope_label_schema": "要恢复较早的显示配置格式，请将受影响的显示配置或方案中的主会话标签文字与颜色设为继承，然后保存。",
   "package.reason_shortcut_schema": "目标版本无法使用这些快捷键偏好。请先保留一份副本，保存兼容的快捷键，再重新审阅包变更。",
   "package.reason_timeout": "npm 超时，请先检查实际安装状态再重试。",

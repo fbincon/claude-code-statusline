@@ -68,6 +68,8 @@ claude-statusline rollback --config-dir "/chosen/claude" --dry-run
 
 如果有多套 npm 安装，请在包审核中指定匹配的前缀。其他受影响的目录如果也共用此套软件包，必须分别准备旧布局后再审核降级。迁移会按审核将当前保存值写入旧路径，并重新绑定归属本工具的插件源。再次更换包前，先解决路径冲突或中断的迁移。目标包的配置格式与宿主兼容检查仍然适用。参见[迁移与恢复](USER_GUIDE.zh-CN.md#migrate-installation-layout)。
 
+如果你在 Claude 中禁用了 Runtime，请用 `rollback --dry-run` 核验目标包的实际插件文件。目标包缺少[禁用保护](reference/cli.zh-CN.md#协议与-schema-版本)时，若已核验的缓存与目标一致，可以沿用已禁用的注册。若必须重装插件或无法确认禁用状态，审阅会报告 `runtime_disabled_refresh`，在替换软件包前停止。请保留当前软件包或选择兼容构建。更换同版本的其他构建时也会进行这项检查。
+
 ### 回退前检查快捷键
 
 用 `rollback --check --json` 检查元数据，或用 `rollback --dry-run` 在临时目录校验安装。两者选其一。出现 `shortcut_schema` 表示目标编辑器无法读取已保存的快捷键。分端改绑、强制本端预设、扩展按键和新保存的进度按键需要[当前快捷键格式](reference/cli.zh-CN.md#editor-shortcut-preferences)。旧格式中的进度按键也可能阻止回退。检查会保留文件原样。
