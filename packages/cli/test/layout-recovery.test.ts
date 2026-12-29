@@ -135,14 +135,17 @@ test('[layout-recovery-target] a legacy journal cannot restore a file in the cur
     // A caller holding a pre-cutover file target cannot publish it as a new transaction.
     complete(journal);
     const path = join(dir, roleRelative('display', 'legacy'));
+    // Establish the lock file before taking the snapshot. Windows prevents
+    // byte reads of that file while the transaction holds the lock.
+    context.io.lock(dir, () => {});
+    const before = tree(dir);
     context.io.lock(dir, () => {
-        const locked = tree(dir);
         assert.throws(() => commit(dir, 'outdated-layout', [{ name: FILE_RULES.display.path,
             path, raw: Buffer.from('after'), desired: Buffer.from('wrong layout') }], context.io),
         /active layout changed/u);
-        assert.deepEqual(tree(dir), locked);
         assert.deepEqual(pending(dir), []);
     });
+    assert.deepEqual(tree(dir), before);
 });
 
 test('[layout-recovery-official] registration recovery observes the checkpointed source without reissuing the operation', t => {

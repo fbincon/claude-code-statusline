@@ -73,18 +73,19 @@ function readManifest(path: string, maximum = FILE_RULES['npm-manifest'].maxByte
 }
 /** Authoritative manifest reads run in the independent worker, after bootstrap. */
 export function readPackageManifest(root: string): Record<string, any> { return readManifest(join(root, FILE_RULES['npm-manifest'].path)); }
-export function verifyArchive(path: string, target: RegistryPackage): void {
+export function verifyArchive(path: string, target: RegistryPackage): Buffer {
     const finish = phaseTimer('package.verify-archive');
-    try { verifyArchiveBytes(path, target); } finally { finish(); }
+    try { return verifyArchiveBytes(path, target); } finally { finish(); }
 }
 const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
-function verifyArchiveBytes(path: string, target: RegistryPackage): void {
-    const stat = fs.lstatSync(path);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_ARCHIVE_BYTES)
+function verifyArchiveBytes(path: string, target: RegistryPackage): Buffer {
+    let bytes: Buffer | null;
+    try { bytes = readBoundedRegularFile(path, MAX_ARCHIVE_BYTES); }
+    catch { throw new PackageError('integrity'); }
+    if (!bytes || 'sha512-' + createHash('sha512').update(bytes).digest('base64') !== target.integrity ||
+        target.legacy && createHash('sha256').update(bytes).digest('hex') !== LEGACY_370_SHA256)
         throw new PackageError('integrity');
-    const bytes = fs.readFileSync(path);
-    if ('sha512-' + createHash('sha512').update(bytes).digest('base64') !== target.integrity || target.legacy && createHash('sha256').update(bytes).digest('hex') !== LEGACY_370_SHA256)
-        throw new PackageError('integrity');
+    return bytes;
 }
 
 interface TarEntry {
@@ -97,7 +98,7 @@ interface TarEntry {
     on?(event: 'data', read: (value: Buffer) => void): void;
     on?(event: 'end', end: () => void): void;
 }
-type ListArchive = (options: { file: string; strict: true; maxReadSize: number;
+type ListArchive = (input: Iterable<Buffer>, options: { strict: true;
     maxMetaEntrySize: number; onentry(entry: TarEntry): void }) => void;
 const MAX_EXPANDED_BYTES = 256 * 1024 * 1024;
 const MAX_INVENTORY_BYTES = 8 * 1024 * 1024;
@@ -109,9 +110,17 @@ function npmArchiveReader(entry: string): ListArchive | null {
         const library = require.resolve('tar');
         if (!within(library, join(dirname(dirname(entry)), 'node_modules', 'tar'))) return null;
         const reader = require(library);
+        // Feed the exact verified snapshot. tar 6.2.1, bundled with npm
+        // 10.5.1, can leave a file descriptor open in its large-file list
+        // path. On Windows that prevents removal of a cancelled download.
         if (typeof reader.listSync === 'function')
-            return options => reader.listSync({ ...options, platform: 'posix' });
-        return typeof reader.list === 'function' ? options => reader.list({ ...options, sync: true }) : null;
+            return (input, options) => reader.listSync({ ...options, input, platform: 'posix' });
+        if (typeof reader.list !== 'function') return null;
+        return (input, options) => {
+            const parser = reader.list({ ...options, sync: true });
+            for (const chunk of input) parser.write(chunk);
+            parser.end();
+        };
     } catch {
         // Some packaged npm distributions resolve dependencies outside npm's
         // own directory. Their normal offline install still validates the archive.
@@ -119,7 +128,12 @@ function npmArchiveReader(entry: string): ListArchive | null {
     }
 }
 
-function verifyFirstEntryContents(list: ListArchive, archive: string, target: RegistryPackage, running: PackageIdentity): void {
+function* archiveChunks(bytes: Buffer): Iterable<Buffer> {
+    const size = 64 * 1024;
+    for (let index = 0; index < bytes.length; index += size) yield bytes.subarray(index, index + size);
+}
+
+function verifyFirstEntryContents(list: ListArchive, archive: Buffer, target: RegistryPackage, running: PackageIdentity): void {
     const checkedInventory = readBoundedRegularFile(join(running.root, 'candidate.json'), MAX_INVENTORY_BYTES);
     if (!checkedInventory || createHash('sha256').update(checkedInventory).digest('hex') !== running.inventory_sha256)
         throw new PackageError('identity');
@@ -131,9 +145,8 @@ function verifyFirstEntryContents(list: ListArchive, archive: string, target: Re
     const manifestBytes: Buffer[] = [];
     let count = 0, expanded = 0;
     try {
-        const stat = fs.lstatSync(archive);
-        if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_ARCHIVE_BYTES) throw new PackageError('integrity');
-        list({ file: archive, strict: true, maxReadSize: 64 * 1024, maxMetaEntrySize: 1024 * 1024, onentry(entry) {
+        if (archive.length > MAX_ARCHIVE_BYTES) throw new PackageError('integrity');
+        list(archiveChunks(archive), { strict: true, maxMetaEntrySize: 1024 * 1024, onentry(entry) {
             const directory = entry.type === 'Directory';
             if (++count > MAX_ARCHIVE_ENTRIES || !directory && entry.type !== 'File' ||
                 !Number.isSafeInteger(entry.size) || entry.size < 0 || entry.size > MAX_ARCHIVE_BYTES ||
@@ -418,7 +431,7 @@ export class Npm {
     /** Compare exact archive contents on the review path without installing or
      * executing them. A verified archive still goes through offline staging
      * after approval, including verification of npm's actual launcher. */
-    reviewFirstEntryArchive(archive: string, target: RegistryPackage, running: PackageIdentity): boolean {
+    reviewFirstEntryArchive(archive: Buffer, target: RegistryPackage, running: PackageIdentity): boolean {
         const list = npmArchiveReader(this.entry);
         if (!list) return false;
         verifyFirstEntryContents(list, archive, target, running);

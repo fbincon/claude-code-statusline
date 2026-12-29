@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { join, dirname, delimiter, relative } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createHash } from 'node:crypto';
-import { createSync as createTar } from 'tar';
+import { createHash, randomBytes } from 'node:crypto';
+import { createSync as createTar, WriteEntry } from 'tar';
 import { VERSION, PACKAGE_NAME } from '@fbincon/statusline-core/release';
 import { PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
 import { Npm, globalPackageRoot, productIdentity, type NpmLayout } from '@fbincon/statusline-platform/npm';
@@ -16,6 +16,9 @@ import { pendingPath, readInstallation, MANAGEMENT_ROOT } from '../src/managemen
 import { layoutPath } from '../src/config/layout.js';
 import { manage } from '../src/management/service.js';
 import { main } from '../src/main.js';
+// A compressed archive larger than one parser chunk exercises the Windows
+// cleanup failure seen with the version of tar bundled in npm 10.5.1.
+const sample = randomBytes(96 * 1024);
 function product(root: string, version = VERSION): void {
     fs.mkdirSync(root, { recursive: true });
     const manifest = JSON.stringify({ name: PACKAGE_NAME, version, type: 'module', bin: { 'claude-statusline': 'bin/claude-statusline.js' },
@@ -32,6 +35,8 @@ function product(root: string, version = VERSION): void {
     const longName = 'review-' + '路径'.repeat(18) + '.json', content = '{"fixture":true}\n';
     fs.writeFileSync(join(root, longName), content);
     files[longName] = createHash('sha256').update(content).digest('hex');
+    fs.writeFileSync(join(root, 'sample.bin'), sample);
+    files['sample.bin'] = createHash('sha256').update(sample).digest('hex');
     fs.writeFileSync(join(root, 'candidate.json'), JSON.stringify({ name: PACKAGE_NAME, version, application_version: version, files }));
 }
 function fixture(t: TestContext) {
@@ -67,9 +72,18 @@ function fixture(t: TestContext) {
 function registryArchive(f: ReturnType<typeof fixture>, source = f.origin, duplicate = false): void {
     const archive = join(f.root, 'registry.tgz');
     const { files } = JSON.parse(fs.readFileSync(join(source, 'candidate.json'), 'utf8'));
-    createTar({ cwd: source, file: archive, prefix: 'package/', gzip: true },
-        [...Object.keys(files), 'candidate.json', ...(duplicate ? ['candidate.json'] : [])]);
-    const integrity = 'sha512-' + createHash('sha512').update(fs.readFileSync(archive)).digest('base64');
+    // Use the same portable names as npm's registry archive, including PAX
+    // names, independently of the test volume's file IDs and separators.
+    const names = [...Object.keys(files), 'candidate.json', ...(duplicate ? ['candidate.json'] : [])];
+    const entries = names.map(path => new WriteEntry({ path: 'package/' + path, mode: 0o644 },
+        fs.readFileSync(join(source, path))));
+    const written: string[] = [];
+    createTar({ file: archive, portable: true, noMtime: true, gzip: true, strict: true,
+        onWriteEntry: entry => written.push(entry.path) }, entries);
+    assert.deepEqual(written, names.map(name => 'package/' + name));
+    const expected = fs.readFileSync(archive);
+    assert(expected.length > 64 * 1024);
+    const integrity = 'sha512-' + createHash('sha512').update(expected).digest('base64');
     const metadata = f.npm.metadata;
     f.npm.metadata = async (...args) => ({ ...await metadata(...args), integrity });
     f.npm.download = async (_target, directory) => {
@@ -80,6 +94,7 @@ function registryArchive(f: ReturnType<typeof fixture>, source = f.origin, dupli
     };
     const npm = new Npm();
     f.npm.reviewFirstEntryArchive = (tarball, target, running) => {
+        assert.deepEqual(tarball, expected);
         assert.equal(npm.reviewFirstEntryArchive(tarball, target, running), true, 'The test toolchain must provide its bundled tar reader');
         return true;
     };
@@ -142,6 +157,9 @@ test('cancellation, non-TTY and dry-run never create installation or configurati
 test('a verified registry archive can be declined without an npm install, then approved with ordinary staging', async t => {
     const f = fixture(t);
     registryArchive(f);
+    const download = f.npm.download;
+    let downloaded = '';
+    f.npm.download = async (...args) => downloaded = await download(...args);
     assert.equal(await firstEntry(f.args, { ...f.options, confirm: async () => {
         assert.match(f.state().output, /Verified first-entry artifact/u);
         assert.equal(f.state().staged, 0);
@@ -149,6 +167,7 @@ test('a verified registry archive can be declined without an npm install, then a
     } }), 0, f.state().output);
     assert.equal(f.state().calls, 0);
     assert.equal(f.state().staged, 0);
+    assert(downloaded && !fs.existsSync(dirname(downloaded)), 'Cancelled download directory was not removed');
     assert(!fs.existsSync(f.prefix));
     assert(!fs.existsSync(f.configDir));
     assert.equal(await firstEntry(f.args, f.options), 0, f.state().output);
@@ -175,14 +194,16 @@ test('approval cannot install archive bytes changed after the first-entry review
     const f = fixture(t);
     registryArchive(f);
     const download = f.npm.download;
-    let reviewed: string | null = null;
+    let reviewed: string | null = null, confirmed = false;
     f.npm.download = async (...args) => reviewed = await download(...args);
     const result = await firstEntry(f.args, { ...f.options, confirm: async () => {
         assert(reviewed);
         fs.appendFileSync(reviewed, '\n');
+        confirmed = true;
         return true;
     } });
     assert.equal(result, 2, f.state().output);
+    assert(confirmed, f.state().output);
     assert.match(f.state().output, /integrity/iu);
     assert.equal(f.state().staged, 0);
     assert.equal(f.state().calls, 0);

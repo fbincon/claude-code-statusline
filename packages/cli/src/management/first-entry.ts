@@ -201,8 +201,8 @@ export async function firstEntry(args: readonly string[], options: FirstEntryOpt
             const directory = temporary = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), 'claude-statusline-first-entry-')));
             fs.chmodSync(directory, 0o700);
             const archive = await npm.download(target, join(directory, 'download'));
-            verifyArchive(archive, target);
-            const staged = flags.dryRun || !npm.reviewFirstEntryArchive(archive, target, startingPackage)
+            const verified = verifyArchive(archive, target);
+            const staged = flags.dryRun || !npm.reviewFirstEntryArchive(verified, target, startingPackage)
                 ? await stageCandidate(target, archive, directory) : null;
             stdout(t('package.first_entry_archive', language, { inventory: startingPackage.inventory_sha256, integrity: target.integrity }) + '\n');
             return { target, archive, staged, directory };

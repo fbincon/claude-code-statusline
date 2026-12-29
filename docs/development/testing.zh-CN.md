@@ -59,6 +59,8 @@ node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/
 
 禁用恢复用例模拟 Claude 尚未恢复禁用状态时中断。核对 Runtime 不写入观测或安排自动刷新，Native 不新增会话证据，Agent Rows 保留宿主自己的行。恢复禁用后，Runtime 仍须拒绝迟到的观测。其他插件刷新时，Runtime 仍应可用。
 
+[首次入口测试](../../packages/cli/test/first-entry.test.ts)使用包含 Unicode 长路径、大小超过一个解析分块的可移植归档。核对清单与条目顺序，拒绝重复条目及同版本构建变更，并确认取消后下载目录已删除。进入确认流程后改写归档也必须阻止安装。测试残留会话时，使用已记录进程身份并确认退出的子进程。Windows 持锁期间禁止读取对应字节范围，应在获取锁前与释放锁后比对锁文件内容。
+
 [已安装宿主探测](../../tools/migration/ts-04/host-smoke.ts)根据终端当前显示的单元格定位控件。在隔离的 Claude 会话中，打开并取消来源权限审阅，保存完整显示方案，再读取一条合成任务。来源登记表和任务文件的字节与权限必须保持不变。该探测无需付费模型调用。
 
 <a id="candidate-build-and-isolated-installation"></a>

@@ -59,6 +59,8 @@ Hold a prefix lock or leave a package transaction pending, then attempt to conne
 
 The disabled-refresh case models an interruption before Claude restores disablement. Verify that Runtime accepts no observation writes and schedules no automatic refresh, Native records no new session evidence, and Agent Rows leaves the host's rows alone. Check that explicit Runtime disablement still blocks late observations after recovery and that a refresh of another plugin leaves Runtime available.
 
+The [first-entry tests](../../packages/cli/test/first-entry.test.ts) use a portable archive larger than one parser chunk, with a long Unicode path. Check the inventory and entry order, reject duplicate entries and same-version build changes, and verify that cancellation removes the download directory. A change made after confirmation starts must block installation. Use an exited child with a recorded process identity for stale sessions. On Windows, compare lock-file contents before acquisition and after release because the held byte range excludes reads.
+
 The [installed host probe](../../tools/migration/ts-04/host-smoke.ts) locates controls in the visible terminal cells. It opens and cancels a source permission review, saves a complete display scheme and reads a synthetic task for the isolated Claude session. The source registry and task bytes and modes must survive unchanged. The probe uses no paid model calls.
 
 <a id="candidate-build-and-isolated-installation"></a>

@@ -11,7 +11,7 @@ import { PROTOCOL_VERSION, type ProfilesResult, type SourcesResult } from '@fbin
 import { sessionTokenCounts } from '@fbincon/statusline-core/runtime/usage';
 import { withLock } from '@fbincon/statusline-platform/files';
 import { revision, sha256 } from '@fbincon/statusline-platform/hash';
-import { processToken } from '@fbincon/statusline-platform/processes';
+import { processAlive, processToken } from '@fbincon/statusline-platform/processes';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { configurationLockPath } from '../src/config/storage.js';
 import { assertLayoutWritable, ensureLayout, runtimeOverrideLockRoot, withInstallationLayout } from '../src/config/layout.js';
@@ -372,7 +372,20 @@ test('[migration-external-runtime] migration leaves an external runtime override
     write(f.path(oldLanguage), preference('zh-CN'));
     write(join(external, 'turns', 'held.json'), '{ "external": "retained" }\r\n');
     write(join(external, 'unknown.txt'), 'external owner data\n', 0o644);
-    write(join(f.root, 'host-sessions', '1234.json'), '{ "host": "session data" }\n', 0o644);
+    // A fixed PID may belong to a running system process on a hosted runner.
+    // Record the real identity of a completed child, including for PID reuse.
+    const processes = import.meta.resolve('@fbincon/statusline-platform/processes');
+    const probe = 'import {processToken} from ' + JSON.stringify(processes) +
+        '; console.log(JSON.stringify(processToken(process.pid)));';
+    const child = spawnSync(process.execPath, ['--input-type=module', '--eval', probe],
+        { cwd: f.root, encoding: 'utf8', timeout: 15000, windowsHide: true });
+    assert.ifError(child.error);
+    assert.equal(child.status, 0, child.stderr);
+    const procStart: unknown = JSON.parse(child.stdout);
+    assert(typeof procStart === 'string' && procStart.length > 0);
+    assert.equal(processAlive(child.pid, procStart), false);
+    write(join(f.root, 'host-sessions', child.pid + '.json'),
+        JSON.stringify({ pid: child.pid, procStart, sessionId: 'finished-session' }) + '\n', 0o644);
     const options = { runtimeDir: external };
     const externalBefore = snapshot(external), hostBefore = snapshot(join(f.root, 'host-sessions'));
     const migrated = f.apply(f.preview(['--dry-run'], options), [], options);
