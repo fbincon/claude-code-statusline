@@ -9,7 +9,7 @@ import { FILE_RULES, roleRelative } from '@fbincon/statusline-core/config/file-r
 import { PACKAGE_COMPATIBILITY } from '@fbincon/statusline-core/management/compatibility';
 import type { PackageIdentity } from '@fbincon/statusline-core/management/package';
 import { PACKAGE_NAME } from '@fbincon/statusline-core/release';
-import { atomicWrite, lock, privateDirectory } from '@fbincon/statusline-platform/files';
+import { atomicWrite, isLinkOrReparse, lock, privateDirectory } from '@fbincon/statusline-platform/files';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { claimLayoutRoot } from '@fbincon/statusline-platform/layout';
 import { globalPackageRoot, productIdentity } from '@fbincon/statusline-platform/npm';
@@ -287,27 +287,83 @@ test('tree removal refuses an item added after the locked review without deletin
     }
 });
 
-test('the deletion guard verifies each ancestor once from the Claude root to the item', t => {
-    const f = fixture(t), operation = f.complete(f.identity('3.17.0', 'a'));
-    const journal = operationPath(operation), folder = dirname(journal);
-    const material = historyMaterial(f.configDir, folder, { remaining: 32 });
-    const guard = guardHistoryRemoval(f.configDir, folder, material);
-    const stat = fs.lstatSync(journal, { bigint: true });
+function rejectReplacementDuringLeafCheck(t: TestContext, configDir: string, folder: string, replace: () => void): string {
+    const material = historyMaterial(configDir, folder, { remaining: 32 });
+    const guard = guardHistoryRemoval(configDir, folder, material);
     assert(material.safe);
-    const statPaths: string[] = [], lstat = fs.lstatSync;
+    const observation = { firstLeaf: '', checking: false, replaced: false };
+    const lstat = fs.lstatSync;
     t.mock.method(fs, 'lstatSync', (...args: Parameters<typeof fs.lstatSync>) => {
-        if (typeof args[0] === 'string') statPaths.push(args[0]);
+        if (args[0] === folder && observation.checking && !observation.replaced) {
+            observation.replaced = true;
+            replace();
+        }
         return lstat(...args);
     });
     syncBuiltinESMExports();
     try {
-        guard(journal, stat, true);
-        assert.deepEqual(statPaths, [...material.ancestors.keys(), folder]);
-        assert.equal(statPaths[0], f.configDir);
+        assert.throws(() => removeTree(folder, (path, stat, removing) => {
+            if (removing && !stat.isDirectory() && !observation.firstLeaf) {
+                observation.firstLeaf = basename(path);
+                observation.checking = true;
+            }
+            try { guard(path, stat, removing); }
+            finally { observation.checking = false; }
+        }), { code: 'conflict' });
     } finally {
         t.mock.restoreAll();
         syncBuiltinESMExports();
     }
+    assert(observation.replaced, 'the replacement must occur inside the first leaf guard');
+    assert(observation.firstLeaf);
+    return observation.firstLeaf;
+}
+
+test('tree removal refuses a directory linked back to its original tree during the first leaf check', t => {
+    const f = fixture(t), operation = f.complete(f.identity('3.17.0', 'a'));
+    const journal = operationPath(operation), folder = dirname(journal), ancestor = dirname(folder);
+    const moved = join(dirname(ancestor), 'transactions moved during cleanup');
+    const movedFolder = join(moved, basename(folder));
+    atomicWrite(join(folder, 'target.tgz'), 'retained archive');
+    const names = fs.readdirSync(folder).sort();
+    const saved = names.map(name => {
+        const path = join(folder, name);
+        return { name, bytes: fs.readFileSync(path), mode: fs.statSync(path).mode };
+    });
+    const first = rejectReplacementDuringLeafCheck(t, f.configDir, folder, () => {
+        // The ancestor has been checked. The deeper directory and its leaf
+        // still resolve to the same identities once the junction is in place.
+        fs.renameSync(ancestor, moved);
+        fs.symlinkSync(moved, ancestor, process.platform === 'win32' ? 'junction' : 'dir');
+    });
+    assert(fs.existsSync(join(movedFolder, first)), 'cleanup deleted the first reviewed leaf');
+    assert(isLinkOrReparse(ancestor));
+    assert.deepEqual(fs.readdirSync(movedFolder).sort(), names);
+    for (const { name, bytes, mode } of saved) {
+        const path = join(movedFolder, name);
+        assert.deepEqual(fs.readFileSync(path), bytes);
+        assert.equal(fs.statSync(path).mode, mode);
+    }
+});
+
+test('tree removal preserves a same-path replacement published during the leaf check', t => {
+    const f = fixture(t), operation = f.complete(f.identity('3.17.0', 'a'));
+    const journal = operationPath(operation), folder = dirname(journal);
+    const moved = join(f.configDir, 'retained original operation.json');
+    const original = fs.readFileSync(journal), mode = fs.statSync(journal).mode;
+    const replacement = Buffer.from('replacement content');
+    let replacementMode: number | undefined;
+    assert.equal(rejectReplacementDuringLeafCheck(t, f.configDir, folder, () => {
+        // The removal adapter already sampled the leaf. Replacing it must
+        // leave both the original bytes and the new inode intact.
+        fs.renameSync(journal, moved);
+        fs.writeFileSync(journal, replacement, { flag: 'wx', mode: 0o600 });
+        replacementMode = fs.statSync(journal).mode;
+    }), basename(journal));
+    assert.deepEqual(fs.readFileSync(journal), replacement);
+    assert.equal(fs.statSync(journal).mode, replacementMode);
+    assert.deepEqual(fs.readFileSync(moved), original);
+    assert.equal(fs.statSync(moved).mode, mode);
 });
 
 test('locked package cleanup uses two tree samples and refuses a change during content verification', t => {

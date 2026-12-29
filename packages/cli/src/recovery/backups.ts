@@ -7,7 +7,7 @@ import {
 import { decodeRecord } from '@fbincon/statusline-core/json';
 import { ConfigError, object } from '@fbincon/statusline-core/config/validation';
 import { isStorageId } from '@fbincon/statusline-core/contracts/storage';
-import { readImmutablePrivateFileSnapshot } from '@fbincon/statusline-platform/file-access';
+import { readImmutablePrivateFileSnapshot, recheckRemovalPath } from '@fbincon/statusline-platform/file-access';
 import { fileIdentity, isLinkOrReparse, ownedByCurrentUser } from '@fbincon/statusline-platform/files';
 import { revision, sha256 } from '@fbincon/statusline-platform/hash';
 import { directoryIdentity } from '@fbincon/statusline-platform/layout';
@@ -298,10 +298,9 @@ function fileStamp(identity: string, stat: BigIntStats): string {
     return [identity, stat.ctimeNs, stat.mtimeNs, stat.size, stat.mode, stat.nlink, stat.uid].join('/');
 }
 
-function guardTree(configDir: string, directories: ReadonlyMap<string, DirectoryStamp>,
+function memberCheck(directories: ReadonlyMap<string, DirectoryStamp>,
     files: ReadonlyMap<string, string>): TreeRemovalGuard {
     return (path, stat, removing) => {
-        safeTarget(configDir, path);
         const directory = directories.get(path);
         if (directory) {
             const current = directoryState(path, stat);
@@ -390,11 +389,23 @@ function readRecord<T>(directory: string, id: string, artifact: (info: ArtifactI
             inputs.push([snapshots[index], stamp, digest]);
             return artifact({ ...file, sha256: digest }, raw);
         });
-        const removalGuard = guardTree(configDir, stamps, fileStamps);
-        for (const path of [...stamps.keys(), ...fileStamps.keys()]) removalGuard(path, lstatSync(path, { bigint: true }), false);
+        const checkMember = memberCheck(stamps, fileStamps);
+        for (const path of [...stamps.keys(), ...fileStamps.keys()]) {
+            safeTarget(configDir, path);
+            checkMember(path, lstatSync(path, { bigint: true }), false);
+        }
         if (directoryStamp(configDir, root)?.version !== rootBefore.version ||
             directoryIdentity(configDir, true) !== selected.identity)
             return invalidBackup();
+        const checkParent = (path: string, stat: BigIntStats): void => {
+            const expected = path === root ? rootBefore : stamps.get(path);
+            if (expected && expected.identity !== directoryState(path, stat).identity) return invalidBackup();
+            if (path === configDir && directoryIdentity(path, true) !== selected.identity) return invalidBackup();
+        };
+        const removalGuard: TreeRemovalGuard = (path, stat, removing) => {
+            recheckRemovalPath(configDir, path, stat, checkParent);
+            checkMember(path, stat, removing);
+        };
         return { id, layout, directory: backupDir, action: entry.action, createdAt, artifacts, bytes, protectedReasons,
             statuslineTakeover, removalGuard,
             revision: revision([selected.realRoot, selected.identity, id, [...stamps.values()].map(stamp => stamp.version), inputs]),

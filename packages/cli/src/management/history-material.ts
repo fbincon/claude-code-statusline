@@ -3,6 +3,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { PACKAGE_NAME } from '@fbincon/statusline-core/release';
 import { exactVersion, PackageError } from '@fbincon/statusline-core/management/package';
 import { object } from '@fbincon/statusline-core/config/validation';
+import { recheckRemovalPath } from '@fbincon/statusline-platform/file-access';
 import { isLinkOrReparse, ownedByCurrentUser } from '@fbincon/statusline-platform/files';
 import { revision, sha256 } from '@fbincon/statusline-platform/hash';
 import { verifyArchive } from '@fbincon/statusline-platform/npm';
@@ -74,22 +75,17 @@ export function guardHistoryRemoval(directory: string, path: string, material: H
     const parents = new Map(material.ancestors);
     for (const [name, member] of material.members)
         if (member.directory) parents.set(join(path, name), member.identity);
+    function checkParent(parent: string, stat: fs.BigIntStats): void {
+        if (parents.get(parent) !== identity(stat)) throw new PackageError('conflict');
+    }
     return (target, stat, removing) => {
-        try {
-            // Leaf identities can survive a rename of the containing tree.
-            // Check reparse points and directory identities on one walk
-            // from the Claude root, using the same stat for both checks.
-            for (const parent of historyParents(directory, target)) {
-                const reviewed = parents.get(parent);
-                if (!reviewed || directoryIdentity(parent) !== reviewed) throw new PackageError('conflict');
-            }
-        } catch { throw new PackageError('conflict'); }
         const name = relative(path, target).split(sep).join('/');
         const reviewed = material.members.get(name);
-        if (!reviewed || isLinkOrReparse(target, stat) || reviewed.directory !== stat.isDirectory() ||
-            reviewed.identity !== identity(stat) ||
+        if (!reviewed || reviewed.directory !== stat.isDirectory() || reviewed.identity !== identity(stat) ||
             (!stat.isDirectory() || !removing) && reviewed.stamp !== modification(stat))
             throw new PackageError('conflict');
+        try { recheckRemovalPath(directory, target, stat, checkParent); }
+        catch { throw new PackageError('conflict'); }
     };
 }
 

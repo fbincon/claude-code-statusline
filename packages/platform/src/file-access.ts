@@ -22,6 +22,28 @@ export function guardArtifactPath(directory: string, path: string): void {
     }
 }
 
+/** A directory can be redirected back to the original tree while a caller
+ * descends. Walk back out independently, then verify that the leaf sampled
+ * by removeTree still names the same entry. Run this on every retry. */
+export function recheckRemovalPath(directory: string, path: string, observed: BigIntStats,
+    checkParent: (parent: string, stat: BigIntStats) => void): void {
+    const root = resolve(directory);
+    guardArtifactPath(root, path);
+    for (let parent = dirname(path); ; parent = dirname(parent)) {
+        const stat = lstatSync(parent, { bigint: true });
+        if (!stat.isDirectory() || isLinkOrReparse(parent, stat)) throw new FileChangedError();
+        checkParent(parent, stat);
+        if (parent === root) break;
+        if (parent === dirname(parent)) throw new UnsafeArtifactPath('Unexpected installation root');
+    }
+    const current = lstatSync(path, { bigint: true });
+    if (isLinkOrReparse(path, current) || !sameFileIdentity(observed, current) ||
+        observed.birthtimeNs !== current.birthtimeNs || observed.ctimeNs !== current.ctimeNs ||
+        observed.mtimeNs !== current.mtimeNs || observed.size !== current.size || observed.nlink !== current.nlink ||
+        observed.mode !== current.mode || observed.uid !== current.uid || observed.gid !== current.gid)
+        throw new FileChangedError();
+}
+
 export class OwnedFileError extends Error {
     constructor(readonly reason: 'target' | 'owner' | 'permissions' | 'size', path: string) {
         super('Unsafe owned file or directory (' + reason + '): ' + path);

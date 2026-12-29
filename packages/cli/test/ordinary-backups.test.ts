@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import * as fs from 'node:fs';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -8,7 +9,7 @@ import { defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/
 import { FILE_RULES, roleRelative, type Layout } from '@fbincon/statusline-core/config/file-rules';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { inspectOwnedFile } from '@fbincon/statusline-platform/file-access';
-import { atomicWrite, retryWindows } from '@fbincon/statusline-platform/files';
+import { atomicWrite, FileChangedError, isLinkOrReparse, retryWindows } from '@fbincon/statusline-platform/files';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { claimLayoutRoot } from '@fbincon/statusline-platform/layout';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
@@ -502,6 +503,57 @@ test('[storage-backup-delete-guard] delete only verified members and preserve an
     }), InvalidBackup);
     assert.equal(fs.readFileSync(newFile, 'utf8'), 'keep this file\n');
     assert.equal(fs.existsSync(backup.target), false);
+});
+
+test('ordinary backup removal refuses an ancestor linked back to the reviewed tree during its first leaf check', t => {
+    const { configDir } = fixture(t), backup = privateBackup(configDir);
+    const { removalGuard } = inspectBackup(configDir, backup.id), before = tree(backup.directory);
+    const ancestor = dirname(backup.directory), moved = join(dirname(ancestor), 'backups moved during cleanup');
+    const lstat = fs.lstatSync;
+    let checkingLeaf = false, linked = false;
+    t.mock.method(fs, 'lstatSync', (...args: Parameters<typeof fs.lstatSync>) => {
+        if (checkingLeaf && !linked && args[0] === backup.directory) {
+            // The forward path check already accepted the higher ancestor.
+            fs.renameSync(ancestor, moved);
+            fs.symlinkSync(moved, ancestor, isWindows ? 'junction' : 'dir');
+            linked = true;
+        }
+        return lstat(...args);
+    });
+    syncBuiltinESMExports();
+    try {
+        assert.throws(() => removeTree(backup.directory, (path, stat, removing) => {
+            checkingLeaf = removing && !stat.isDirectory();
+            try { removalGuard(path, stat, removing); }
+            finally { checkingLeaf = false; }
+        }), FileChangedError);
+    } finally {
+        t.mock.restoreAll();
+        syncBuiltinESMExports();
+    }
+    assert(linked, 'the link must be created during the leaf guard');
+    assert(isLinkOrReparse(ancestor));
+    assert.deepEqual(tree(join(moved, basename(backup.directory))), before);
+});
+
+test('ordinary backup removal preserves a same-name replacement after sampling its first leaf', t => {
+    const { configDir, scratch } = fixture(t), backup = privateBackup(configDir);
+    const { removalGuard } = inspectBackup(configDir, backup.id);
+    const moved = join(scratch, 'retained original backup leaf'), replacement = Buffer.from('replacement bytes\n');
+    const observed: { path?: string; original?: unknown; replacement?: unknown } = {};
+    assert.throws(() => removeTree(backup.directory, (path, stat, removing) => {
+        if (removing && stat.isFile() && !observed.path) {
+            observed.path = path;
+            observed.original = tree(path);
+            fs.renameSync(path, moved);
+            write(path, replacement);
+            observed.replacement = tree(path);
+        }
+        removalGuard(path, stat, removing);
+    }), FileChangedError);
+    assert(observed.path, 'the leaf must be replaced after removal sampled it');
+    assert.deepEqual(tree(moved), observed.original);
+    assert.deepEqual(tree(observed.path), observed.replacement);
 });
 
 test('[storage-backup-takeover] keep new takeover evidence and possible historical originals', t => {
