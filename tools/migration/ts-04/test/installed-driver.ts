@@ -155,6 +155,19 @@ else if (operation === 'official' || operation === 'prepare-host') {
     const request: { host: LaunchSpec; version: readonly number[]; launch?: LaunchSpec; restartModule?: string } =
         JSON.parse(fs.readFileSync(choice!, 'utf8'));
     const host: import('@fbincon/statusline-platform/plugin-host').PluginHost = new PluginHost(config, request.host);
+    const { atomicWrite }: typeof import('@fbincon/statusline-platform/files') = await load('platform', 'files');
+    const verified: string[] = [];
+    // Keep progress separate from the enclosing official worker's phase stream.
+    const progress = (active_step: string) => {
+        if (operation === 'official') atomicWrite(receipt!, JSON.stringify({
+            host_version: request.version, verified, active_step, elapsed_ms: Math.round(performance.now()), model_calls: 0,
+        }));
+    };
+    const checkpoint = (step: string, next: string) => {
+        verified.push(step);
+        progress(next);
+    };
+    progress('initial-install');
     const entry = join(modules!, 'statusline-cli/dist/src/entry.js'), launch = request.launch ?? { executable: process.execPath, args: [entry] };
     fs.mkdirSync(config!, { recursive: true, mode: 0o700 });
     fs.writeFileSync(join(config!, 'settings.json'), '{"env":{"KEEP":"yes"}}\n', { mode: 0o600 });
@@ -171,16 +184,18 @@ else if (operation === 'official' || operation === 'prepare-host') {
             return { action: row.action, kind: row.kind, phase: row.phase, args: row.args, values: row.values };
         });
         const failure = { messages: first.messages, journals, observed };
-        fs.writeFileSync(receipt!, JSON.stringify({ failed: true, ...failure }));
+        if (operation === 'prepare-host') fs.writeFileSync(receipt!, JSON.stringify({ failed: true, ...failure }));
         throw new Error(JSON.stringify(failure));
     }
     if (operation === 'prepare-host') {
         fs.writeFileSync(receipt!, JSON.stringify({ installed: true }));
     }
     else {
+        progress('repeat-install');
         const repeat = install(context);
         if (repeat.failed || repeat.changed)
             throw new Error('Official installed repeat is not idempotent');
+        progress('doctor');
         const diagnostics = doctor(context);
         if (diagnostics.some((row: any) => row.level === 'ERROR'))
             throw new Error(JSON.stringify(diagnostics));
@@ -198,11 +213,6 @@ else if (operation === 'official' || operation === 'prepare-host') {
         fs.mkdirSync(join(root, 'statusline'), { mode: 0o700 });
         fs.writeFileSync(unrelatedPath, 'unrelated fixture data\n', { mode: 0o600 });
         const unrelated = sameFile(unrelatedPath);
-        const verified: string[] = [];
-        const checkpoint = (step: string) => {
-            verified.push(step);
-            fs.writeFileSync(receipt!, JSON.stringify({ host_version: request.version, verified, model_calls: 0 }));
-        };
         const pluginInventory = (enabled: boolean, allowDetachedRows = false) => {
             const [markets, plugins] = host.listing();
             return specs.map(spec => {
@@ -266,6 +276,7 @@ else if (operation === 'official' || operation === 'prepare-host') {
                 throw new Error('Installed UI protocol mismatch');
             return value.result;
         };
+        progress('editor-protocol');
         ui('describe');
         const current = ui('read');
         current.draft.display.use_colors = false;
@@ -276,18 +287,18 @@ else if (operation === 'official' || operation === 'prepare-host') {
         ui('apply', { draft: current.draft, expected_revision: current.revision });
         assert.equal(layoutOf(root), 'legacy');
         const legacy = pluginInventory(true);
-        checkpoint('legacy-installed');
+        checkpoint('legacy-installed', 'migrate-current');
         await migrateLayout('current');
         const migrated = pluginInventory(true);
         assert.deepEqual(migrated, legacy, 'Migration changed an enabled plugin binding');
         const migratedDisplay = ui('read');
         assert.equal(migratedDisplay.draft.display.use_colors, false);
-        checkpoint('current-layout-verified');
+        checkpoint('current-layout-verified', request.restartModule && specs.includes(AGENT_ROWS) ? 'start-migrated-session' : 'host-opt-outs');
         const restartModule = request.restartModule && specs.includes(AGENT_ROWS)
             ? await import(request.restartModule) as { officialRestart: typeof officialRestart } : null;
         const restart = restartModule?.officialRestart;
         const enabledSession = restart ? await restart(request.host, root, 'migrated session') : null;
-        if (enabledSession) checkpoint('migrated-session-started');
+        if (enabledSession) checkpoint('migrated-session-started', 'host-opt-outs');
 
         for (const spec of specs) host.run(['disable', spec.plugin, '--scope', 'user', '--json']);
         const disabled = install(context);
@@ -297,7 +308,7 @@ else if (operation === 'official' || operation === 'prepare-host') {
         const intended = specs.map(spec => spec.name).sort();
         const disabledChoices = () => [...readPluginPreferences(context).disabled].sort();
         assert.deepEqual(disabledChoices(), intended);
-        checkpoint('host-opt-outs-verified');
+        checkpoint('host-opt-outs-verified', 'disconnect');
         const removed = uninstall(context);
         assert.equal(removed.failed, false, JSON.stringify(removed));
         assert.deepEqual(pending(root), []);
@@ -307,28 +318,29 @@ else if (operation === 'official' || operation === 'prepare-host') {
             assert(!detachedPlugins.some(row => row.id === spec.plugin), 'Owned plugin survived disconnect');
         }
         assert.deepEqual(disabledChoices(), intended);
-        checkpoint('integration-disconnected');
+        checkpoint('integration-disconnected', 'reattach');
         const reattached = install(context);
         assert.equal(reattached.failed, false, JSON.stringify(reattached));
         assert.deepEqual(disabledChoices(), intended);
+        if (restart) progress('start-reattached-session');
         const disabledSession = restart ? await restart(request.host, root, 'reattached session') : null;
         if (disabledSession?.reported_plugins)
             for (const spec of specs)
                 assert(!disabledSession.reported_plugins.some(name => name === spec.name || name === spec.plugin),
                     'Disabled plugin appeared in restarted session: ' + spec.name);
         const reattachedPlugins = pluginInventory(false, true);
-        checkpoint('reattached-opt-outs-verified');
+        checkpoint('reattached-opt-outs-verified', 'migrate-legacy');
         await migrateLayout('legacy');
         const downgradedPlugins = pluginInventory(false, true);
         assert.deepEqual(disabledChoices(), intended);
         assert.deepEqual(pending(root), []);
-        checkpoint('legacy-layout-restored');
+        checkpoint('legacy-layout-restored', 'uninstall');
         const cleaned = uninstall(context);
         assert.equal(cleaned.failed, false, JSON.stringify(cleaned));
         assert.deepEqual(pending(root), []);
         assert.equal(JSON.parse(fs.readFileSync(join(root, 'settings.json'), 'utf8')).env.KEEP, 'yes');
         const summarize = (plugins: ReturnType<typeof pluginInventory>) => plugins.map(({ inputs, ...plugin }) => plugin);
-        fs.writeFileSync(receipt!, JSON.stringify({
+        atomicWrite(receipt!, JSON.stringify({
             host_version: request.version, installed_mods: specs.map(spec => spec.name),
             idempotent: true, bindings: true, native_protocol_save: true, user_disabled_preserved: true,
             removed_owned_only: true, pending: 0, model_calls: 0,

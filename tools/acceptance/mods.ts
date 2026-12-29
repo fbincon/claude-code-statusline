@@ -10,7 +10,7 @@ import { checkModValidation, executableDigest, prepareModTypes, recordModHost, i
 import { verifyCandidate } from '../build/verify.js';
 import { repoRoot } from '../migration/ts-03/common.js';
 import { Writable } from 'node:stream';
-import { HOSTED_JOB_MS, OFFICIAL_TRANSITION_MS, officialTransitionPhases, requireHostedBudget } from './budgets.js';
+import { HOSTED_JOB_MS, OFFICIAL_INSTALL_MS, OFFICIAL_TRANSITION_MS, officialTransitionPhases, requireHostedBudget } from './budgets.js';
 import { nativeCapacity } from './native-capacity.js';
 import { phaseEvent, superviseInstalled } from './installed-supervisor.js';
 import { retainLog, sanitizeLog } from './diagnostics.js';
@@ -84,9 +84,19 @@ try {
         report.mods[name] = { validation: 'pass', ...(warnings ? { host_validator_warnings: warnings } : {}), official_tests: 'pass', official_test_batches, types, ...(name === 'statusline-native' && !releaseSmoke ? { capacity: nativeCapacity({ ...host, version }, join(temporary, 'capacity'), join(dirname(reportPath), 'logs'), batch) } : {}) };
     }
     const installedReport = join(temporary, 'installed.json');
-    run(process.execPath, [fileURLToPath(new URL('../migration/ts-04/official-installed.js', import.meta.url)), installedReport], {
-        ...process.env, TS05_CANDIDATE_ARTIFACT: artifact, TS05_CANDIDATE_COMMIT: values.commit!, TS05_CLAUDE: values.claude,
-    }, 600000);
+    try {
+        run(process.execPath, [fileURLToPath(new URL('../migration/ts-04/official-installed.js', import.meta.url)), installedReport], {
+            ...process.env, TS05_CANDIDATE_ARTIFACT: artifact, TS05_CANDIDATE_COMMIT: values.commit!, TS05_CLAUDE: values.claude,
+        }, OFFICIAL_INSTALL_MS);
+    } catch (error) {
+        // Keep a failed driver's bounded evidence before the temporary install
+        // is removed, without masking the original process or admission error.
+        try {
+            const failed = JSON.parse(fs.readFileSync(installedReport, 'utf8'));
+            if (failed.status === 'fail' && failed.tarball_sha256 === candidate.sha256) report.installed = failed;
+        } catch { /* Failed before the worker could publish a report. */ }
+        throw error;
+    }
     report.installed = JSON.parse(fs.readFileSync(installedReport, 'utf8'));
     if (report.installed.tarball_sha256 !== candidate.sha256 || report.installed.status !== 'pass') throw new Error('Installed Mod evidence differs from candidate');
     if (windowMs === null && !releaseSmoke) await legacyHistories(version);
