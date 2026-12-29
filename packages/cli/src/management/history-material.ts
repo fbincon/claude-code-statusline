@@ -1,5 +1,5 @@
 import * as fs from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { PACKAGE_NAME } from '@fbincon/statusline-core/release';
 import { exactVersion, PackageError } from '@fbincon/statusline-core/management/package';
 import { object } from '@fbincon/statusline-core/config/validation';
@@ -59,23 +59,28 @@ function directoryIdentity(path: string): string {
     return identity(stat);
 }
 
-function* parentsThrough(directory: string, path: string): Iterable<string> {
-    for (let parent = dirname(path); ; parent = dirname(parent)) {
+function* historyParents(directory: string, target: string): Iterable<string> {
+    let parent = resolve(directory);
+    const path = relative(parent, target);
+    if (!path || path === '..' || path.startsWith('..' + sep) || isAbsolute(path) || target !== resolve(target))
+        throw new PackageError('conflict');
+    for (const part of path.split(sep)) {
         yield parent;
-        if (!relative(directory, parent)) return;
-        if (parent === dirname(parent)) throw new PackageError('conflict');
+        parent = join(parent, part);
     }
 }
 
 export function guardHistoryRemoval(directory: string, path: string, material: HistoryMaterial): TreeRemovalGuard {
+    const parents = new Map(material.ancestors);
+    for (const [name, member] of material.members)
+        if (member.directory) parents.set(join(path, name), member.identity);
     return (target, stat, removing) => {
         try {
-            safeTarget(directory, target);
             // Leaf identities can survive a rename of the containing tree.
-            // Verify both the package tree and its path from the Claude root.
-            for (const parent of parentsThrough(directory, target)) {
-                const name = relative(path, parent).split(sep).join('/');
-                const reviewed = material.ancestors.get(parent) ?? material.members.get(name)?.identity;
+            // Check reparse points and directory identities on one walk
+            // from the Claude root, using the same stat for both checks.
+            for (const parent of historyParents(directory, target)) {
+                const reviewed = parents.get(parent);
                 if (!reviewed || directoryIdentity(parent) !== reviewed) throw new PackageError('conflict');
             }
         } catch { throw new PackageError('conflict'); }
@@ -96,8 +101,7 @@ export function historyMaterial(directory: string, path: string, budget: { remai
     let bytes = 0, safe = true, complete = true, device: bigint | undefined;
     const pending = [''];
     try {
-        safeTarget(directory, path);
-        for (const parent of parentsThrough(directory, path)) ancestors.set(parent, directoryIdentity(parent));
+        for (const parent of historyParents(directory, path)) ancestors.set(parent, directoryIdentity(parent));
         while (pending.length) {
             if (members.size >= ITEM_ENTRY_LIMIT || budget.remaining-- <= 0) throw new PackageError('journal');
             const name = pending.pop()!, current = join(path, name);
@@ -120,7 +124,7 @@ export function historyMaterial(directory: string, path: string, budget: { remai
         safe = false;
         complete = false;
     }
-    return { bytes: complete ? bytes : null, stamp: revision([[...ancestors], [...members]]), safe, members, ancestors };
+    return { bytes: complete ? bytes : null, stamp: revision([[...ancestors].reverse(), [...members]]), safe, members, ancestors };
 }
 
 function stateFile(directory: string, path: string, maximum: number): Buffer {

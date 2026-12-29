@@ -7,11 +7,13 @@ import type { Writable } from 'node:stream';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { npmEntry, readTar } from '../build/files.js';
-import { PROTOCOL_VERSION, type PackageCleanupReview, type StorageInventory } from '@fbincon/statusline-core/contracts/ui';
+import { PROTOCOL_VERSION, type PackageCleanupReview, type PackageReviewJob, type StorageInventory } from '@fbincon/statusline-core/contracts/ui';
 import { RETAINED_STATUS_PROTOCOL } from '@fbincon/statusline-core/editor/backend';
 import { LEGACY_DISPLAY_SCHEMA } from '@fbincon/statusline-core/config/display';
 import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
 import { layoutOf } from '@fbincon/statusline-cli/config/layout';
+import { reviewFolder } from '@fbincon/statusline-cli/management/review-jobs';
+import { packageHistoryPath } from '@fbincon/statusline-cli/management/store';
 import { compareVersions } from '@fbincon/statusline-core/management/compatibility';
 import { HISTORICAL_RELEASES, type HistoricalRelease } from './historical-releases.js';
 import { prepareHistorical } from './historical-inputs.js';
@@ -20,6 +22,7 @@ import { officialEnvironment } from './install.js';
 import { VERSION_OPERATION_MS, VERSION_SEQUENCE_MS, OFFICIAL_VERSION_SEQUENCE_MS, VERSION_EDITOR_EXECUTION_MS, OFFICIAL_VERSION_EDITOR_EXECUTION_MS, type HistoryDepth } from './budgets.js';
 import { shortHistoryObserver } from './short-history.js';
 import { recoverLegacyBootstrap, requiresLegacyRecovery } from './version-management/legacy-bootstrap.js';
+import { progressWaiter } from './version-management/progress-poll.js';
 import { VersionPhaseBudget } from './phase-budget.js';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { phaseEvent, superviseInstalled } from './installed-supervisor.js';
@@ -376,11 +379,18 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
         } finally { fs.chmodSync(manifestPath,manifestMode); }
         const owner='viewer-acceptance-'+Date.now();
         const request={action:'check',prefix,expected_revision:local.revision,target:targetVersion,channel:null,backup_id:null,expected_integrity:null};
-        const finished=async(job:any)=>{
-            const stop=Date.now()+VERSION_OPERATION_MS;
-            while(job.state==='running'&&Date.now()<stop){await new Promise(resolve=>setTimeout(resolve,250));job=await ui('package_review_status',{id:job.id,owner});}
-            assert.equal(job.state,'complete',JSON.stringify(job));return job;
+        const waitForReview = async (job: PackageReviewJob, read: (id: string) => Promise<PackageReviewJob>) => {
+            const deadline = performance.now() + VERSION_OPERATION_MS;
+            const wait = progressWaiter(() => join(reviewFolder(job.id), 'job.json'), deadline);
+            while (job.state === 'running' && performance.now() < deadline) {
+                await wait();
+                job = await read(job.id);
+            }
+            assert.equal(job.state, 'complete', JSON.stringify(job));
+            assert(job.review, JSON.stringify(job));
+            return { ...job, review: job.review };
         };
+        const finished = (job: PackageReviewJob) => waitForReview(job, id => ui('package_review_status', { id, owner }));
         const metadata=await finished(await ui('package_review_start',{owner,request}));assert.equal(metadata.review.artifact_verified,false);
         await ui('package_review_cancel',{id:metadata.id,owner});
         const verified=await finished(await ui('package_review_start',{owner,request:{...request,action:'update',expected_integrity:metadata.review.integrity}}));
@@ -407,10 +417,10 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
             };
             const review=async(action:string,target:string|null,backup_id:string|null=null)=>{
                 const status=await control('package_status',{prefix,offset:0});
-                let job=await control('package_review_start',{owner,request:{action,prefix,expected_revision:status.revision,target,channel:null,backup_id,expected_integrity:null}});
-                const deadline=Date.now()+VERSION_OPERATION_MS;
-                while(job.state==='running'&&Date.now()<deadline){await new Promise(resolve=>setTimeout(resolve,250));job=await control('package_review_status',{id:job.id,owner});}
-                assert.equal(job.state,'complete',JSON.stringify(job));assert.equal(job.review.compatible,true,JSON.stringify(job.review));return job;
+                const job = await waitForReview(await control('package_review_start', { owner, request: { action, prefix,
+                    expected_revision: status.revision, target, channel: null, backup_id, expected_integrity: null } }),
+                id => control('package_review_status', { id, owner }));
+                assert.equal(job.review.compatible,true,JSON.stringify(job.review));return job;
             };
             const execute=async(job:any)=>{
                 let run=await control('package_execute_start',{id:job.id,owner});
@@ -418,12 +428,15 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
                 controlEntry=run.control.args[0];
                 // Detaching immediately must leave the worker and transaction alive.
                 await control('package_execute_detach',{id:run.id,owner});
-                const deadline=Date.now()+VERSION_OPERATION_MS;
+                const deadline = performance.now() + VERSION_OPERATION_MS;
+                const wait = progressWaiter(() => join(packageHistoryPath(configDir, 'executions', run.id), 'execution.json'), deadline);
                 let observed='';
-                do {await new Promise(resolve=>setTimeout(resolve,250));run=await control('package_execute_status',{id:run.id});
+                do {
+                    await wait(run.state !== 'running');
+                    run=await control('package_execute_status',{id:run.id});
                     const progress=JSON.stringify({id:run.id,state:run.state,stage:run.stage,running:run.running,results:run.results,error:run.error});
                     if(progress!==observed){trace({phase:'execution_progress',progress:JSON.parse(progress)});observed=progress;}
-                }while((run.state==='running'||run.running!==false)&&Date.now()<deadline);
+                }while((run.state==='running'||run.running!==false)&&performance.now()<deadline);
                 assert.equal(run.state,'complete',JSON.stringify(run));assert.equal(run.running,false);assert.equal(run.stage,'complete');return run;
             };
             const down=await execute(await review('rollback',historicalVersion));
@@ -466,34 +479,42 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
             assert.equal(JSON.parse(fs.readFileSync(settingsPath,'utf8')).env.KEEP,'unchanged');
             assert.deepEqual(fs.readFileSync(join(root,'candidate.json')),savedPackage);
             const requests = registryRequests;
-            const cleanup: PackageCleanupReview = await control('package_cleanup_review', { prefix, offset: 0 });
+            const history = async (): Promise<PackageCleanupReview> =>
+                control('package_cleanup_review', { prefix, offset: 0 });
+            const item = async (id: string): Promise<StorageInventory> =>
+                control('storage_inventory', { prefix, id, offset: 0 });
+            // The first update and the recovered update installed identical
+            // builds. Check the exact superseded transaction through both views.
+            // Only independent reads overlap, with a barrier before each write.
+            assert(up.transaction_id && up.transaction_id !== recovered.transaction_id);
+            const [cleanup, selected] = await Promise.all([history(), item(up.transaction_id)]);
             assert.equal(cleanup.uncertain, false, JSON.stringify(cleanup));
             const protectedRows = ['current', 'previous', 'attached'].map(reason => {
                 const row = cleanup.rows.find(item => item.reasons.includes(reason));
                 assert(row && !row.removable, reason + ' must remain protected');
                 return row;
             });
-            const removable = cleanup.rows.find(row => row.removable && row.id.startsWith('pkg-'));
-            assert(removable, JSON.stringify(cleanup));
-            const item = async (id: string): Promise<StorageInventory> =>
-                control('storage_inventory', { prefix, id, offset: 0 });
-            const archived = (await item(removable.id)).rows[0];
+            const removable = cleanup.rows.find(row => row.id === up.transaction_id);
+            assert(removable?.removable && removable.id.startsWith('pkg-'), JSON.stringify(cleanup));
+            const archived = selected.rows[0];
+            assert.equal(archived?.id, removable.id);
             assert(archived?.removable && archived.kind === 'package' && fs.existsSync(archived.path));
             await control('package_cleanup_apply', { prefix, revision: cleanup.revision, ids: [removable.id] });
             assert(!fs.existsSync(archived.path));
-            assert.equal((await item(removable.id)).absent_id, removable.id);
-
             // The detached downgrade runner can be retired through the new
             // storage view. The runner still serving this review must survive.
-            const runner = (await item(down.id)).rows[0];
+            const [retired, execution] = await Promise.all([item(removable.id), item(down.id)]);
+            assert.equal(retired.absent_id, removable.id);
+            const runner = execution.rows[0];
+            assert.equal(runner?.id, down.id);
             assert(runner?.removable && runner.kind === 'execution' && runner.bytes && runner.bytes > 0);
             assert.equal(runner.path, dirname(detachedPath));
             assert.deepEqual(fs.readFileSync(detachedPath), detached);
             const removed = await control('storage_cleanup', { prefix, id: down.id, revision: runner.revision });
             assert.equal(removed.changed, true);
             assert(!fs.existsSync(runner.path));
-            assert.equal((await item(down.id)).absent_id, down.id);
-            const cleaned: PackageCleanupReview = await control('package_cleanup_review', { prefix, offset: 0 });
+            const [absent, cleaned] = await Promise.all([item(down.id), history()]);
+            assert.equal(absent.absent_id, down.id);
             assert(!cleaned.rows.some(row => row.id === removable.id || row.id === down.id));
             for (const kept of protectedRows) assert(cleaned.rows.some(row => row.id === kept.id && !row.removable));
             assert.deepEqual(fs.readFileSync(join(root, 'candidate.json')), savedPackage);

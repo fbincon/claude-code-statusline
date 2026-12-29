@@ -23,7 +23,7 @@ import {
     absoluteHistoryPath, pathIn, retainedPackageRecords,
     selectedHistoryReservations, type RetainedPackageRecord,
 } from './history-records.js';
-import { guardHistoryRemoval, historyMaterial, verifyHistoryMaterial } from './history-material.js';
+import { guardHistoryRemoval, historyMaterial, verifyHistoryMaterial, type HistoryMaterial } from './history-material.js';
 import type { InspectionContext } from './inspection.js';
 
 const ID = /^(?:pkg|execution)-[0-9a-f-]{36}$/u;
@@ -57,7 +57,7 @@ type BaseEntry = Omit<PackageStorageEntry, 'revision' | 'removable' | 'needsReco
 interface ReviewedEntry {
     row: PackageStorageEntry;
     record: RetainedPackageRecord | null;
-    before: string;
+    material?: HistoryMaterial;
 }
 interface HistoryScan extends Omit<PackageStorageReview, 'rows'> {
     entries: ReviewedEntry[];
@@ -148,7 +148,7 @@ function selectedPrefix(prefix: string | null): string | null {
     return resolvedPath(prefix);
 }
 
-function scan(context: InspectionContext, requested: string | null, ownsPrefixLock = false): HistoryScan {
+function scan(context: InspectionContext, requested: string | null, lockedCleanupIds?: ReadonlySet<string>): HistoryScan {
     const directory = configuredPath(context.configDir), prefix = selectedPrefix(requested);
     const { records, unknown } = retainedPackageRecords(directory);
     const operations = new Map(records.flatMap(record => record.kind === 'package-transaction' ? [[record.id, record.value]] as const : []));
@@ -184,7 +184,7 @@ function scan(context: InspectionContext, requested: string | null, ownsPrefixLo
             identifiedCurrent = !!digest && !!installation && recorded?.inventory_sha256 === digest &&
                 operations.get(installation.transaction)?.after?.inventory_sha256 === digest;
         } catch { unverifiedInstall = true; }
-        if (!ownsPrefixLock && reservations.some(marker => marker.kind === 'package' && marker.id !== null)) {
+        if (!lockedCleanupIds && reservations.some(marker => marker.kind === 'package' && marker.id !== null)) {
             try { sharedLockIfPresent(join(prefix, FILE_RULES['prefix-lock'].path))?.(); }
             catch { blockedResume = true; }
         }
@@ -243,11 +243,12 @@ function scan(context: InspectionContext, requested: string | null, ownsPrefixLo
         installed, recorded, unknown, pending, invalidPrefix, unverifiedInstall, uncertain, reservations,
         [...operations], [...executions], [...alive], [...running], [...referenced], [...previous], [...backupReferences]]);
 
-    function makeEntry(row: BaseEntry, record: RetainedPackageRecord | null, before: string,
+    function makeEntry(row: BaseEntry, record: RetainedPackageRecord | null, material: HistoryMaterial,
         needsRecovery = false, resumeCommand: string[] | null = null): ReviewedEntry {
         const entry = { ...row, reasons: [...new Set(row.reasons)], references: [...new Set(row.references)].sort() };
-        return { row: { ...entry, revision: revision([scanRevision, entry, before]),
-            removable: entry.reasons.length === 0, needsRecovery, resumeCommand }, record, before };
+        return { row: { ...entry, revision: revision([scanRevision, entry, material.stamp]),
+            removable: entry.reasons.length === 0, needsRecovery, resumeCommand }, record,
+            material: lockedCleanupIds?.has(row.id) ? material : undefined };
     }
 
     const entries = records.map(record => {
@@ -314,12 +315,12 @@ function scan(context: InspectionContext, requested: string | null, ownsPrefixLo
         }
         if (!createdAt && kind !== 'package-installation') reasons.push('unreadable');
         return makeEntry({ id: kind === 'package-installation' ? unknownId(path) : id, kind, path, prefix: owner, version,
-            bytes: material.bytes, createdAt, reasons, references }, record, material.stamp, needsRecovery, resumeCommand);
+            bytes: material.bytes, createdAt, reasons, references }, record, material, needsRecovery, resumeCommand);
     });
     for (const path of unknown) {
         const material = historyMaterial(directory, path, budget);
         entries.push(makeEntry({ id: unknownId(path), kind: 'package-unknown', path, prefix: null, version: null,
-            bytes: material.bytes, createdAt: null, reasons: ['uncertain'], references: [] }, null, material.stamp));
+            bytes: material.bytes, createdAt: null, reasons: ['uncertain'], references: [] }, null, material));
     }
     return { entries, revision: revision([scanRevision, entries.map(entry => entry.row.revision)]),
         uncertain, backupReferences, blockedRecovery };
@@ -372,18 +373,19 @@ function underHistoryLocks<T>(context: InspectionContext, prefix: string, action
 }
 
 function removeReviewedMaterial(directory: string, entries: ReviewedEntry[]): void {
-    for (const { row, record, before } of entries) {
-        if (!record || record.kind === 'package-installation' || !row.removable || row.bytes === null)
+    // The selected trees were sampled by the scan under both writer locks.
+    // Keep those samples for content validation and still check the live
+    // tree again immediately before each removal.
+    for (const { row, record, material } of entries) {
+        if (!record || record.kind === 'package-installation' || !row.removable || row.bytes === null || !material?.safe)
             throw new PackageError('journal');
-        const material = historyMaterial(directory, row.path, { remaining: SCAN_ENTRIES });
-        if (material.stamp !== before || !material.safe) throw new PackageError('conflict');
         verifyHistoryMaterial(directory, row.path, material, record.kind === 'package-transaction' ? record.value : null, true);
     }
     let removalAttempted = false;
     try {
-        for (const { row, before } of entries) {
+        for (const { row, material } of entries) {
             const current = historyMaterial(directory, row.path, { remaining: SCAN_ENTRIES });
-            if (current.stamp !== before || !current.safe) throw new PackageError('conflict');
+            if (current.stamp !== material?.stamp || !current.safe) throw new PackageError('conflict');
             const guard = guardHistoryRemoval(directory, row.path, current);
             removeTree(row.path, (path, stat, removing) => {
                 guard(path, stat, removing);
@@ -402,7 +404,7 @@ function removeReviewedMaterial(directory: string, entries: ReviewedEntry[]): vo
 export function cleanupPackageStorage(context: InspectionContext, prefix: string, id: string, expected: string): { path: string; bytes: number } {
     if (!ID.test(id) || !REVISION.test(expected)) throw new PackageError('arguments');
     return underHistoryLocks(context, prefix, directory => {
-        const entry = scan(context, prefix, true).entries.find(({ row }) => row.id === id && row.prefix === resolvedPath(prefix));
+        const entry = scan(context, prefix, new Set([id])).entries.find(({ row }) => row.id === id && row.prefix === resolvedPath(prefix));
         if (!entry || entry.row.revision !== expected || !entry.row.removable || entry.row.bytes === null)
             throw new PackageError('conflict');
         removeReviewedMaterial(directory, [entry]);
@@ -415,7 +417,7 @@ export function cleanupHistory(context: InspectionContext, prefix: string, expec
         ids.some(id => typeof id !== 'string' || !ID.test(id)) || new Set(ids).size !== ids.length)
         throw new PackageError('arguments');
     return underHistoryLocks(context, prefix, directory => {
-        const review = scan(context, prefix, true), view = legacyView(review, prefix, 0, true);
+        const review = scan(context, prefix, new Set(ids)), view = legacyView(review, prefix, 0, true);
         if (view.revision !== expected || view.uncertain) throw new PackageError('conflict');
         for (const id of ids) {
             const selected = view.rows.find(row => row.id === id);

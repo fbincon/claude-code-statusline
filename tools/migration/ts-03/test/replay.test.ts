@@ -1,20 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { decode } from '@fbincon/statusline-core/json';
+import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { compare, type Difference } from '../compare.js';
 import { lifecycleReplayDifference } from '../task-lifecycle-compatibility.js';
 import { fixtures, repoRoot } from '../common.js';
 
 test('implemented frozen cases replay independently with three approved CLI wording differences and bounded release identity changes', { skip: process.platform !== 'linux' }, t => {
   const root = mkdtempSync(join(tmpdir(), 'ts03-replay-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.after(() => { removeTree(root); assert(!existsSync(root)); });
   const output = join(root, 'capture');
   const result = spawnSync(process.execPath, [fileURLToPath(new URL('../capture.js', import.meta.url)), output], { encoding: 'utf8', timeout: 60000 });
+  assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   const receipt = JSON.parse(readFileSync(join(output, 'receipt.json'), 'utf8'));
   assert.equal(receipt.completed, 161);

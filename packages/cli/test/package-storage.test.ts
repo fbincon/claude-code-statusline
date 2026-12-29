@@ -18,6 +18,7 @@ import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { normalizedPath } from '@fbincon/statusline-platform/commands';
 import { ConfigurationService } from '../src/config/service.js';
 import { detachExecution, executionFolder, writeExecution, type ExecutionRecord } from '../src/management/execution.js';
+import { guardHistoryRemoval, historyMaterial } from '../src/management/history-material.js';
 import { cleanupHistory, cleanupPackageStorage, reviewHistory, reviewPackageStorage } from '../src/management/history.js';
 import {
     editorReservationPath, finishOperation, operationPath, pendingPath, recordInstallation, saveOperation, startOperation,
@@ -280,6 +281,71 @@ test('tree removal refuses an item added after the locked review without deletin
         assert.throws(() => cleanupPackageStorage(f.context, f.prefix, operation.id, review.revision), { code: 'conflict' });
         assert.equal(fs.readFileSync(protectedPath, 'utf8'), 'keep');
         assert.deepEqual(fs.readFileSync(path), before);
+    } finally {
+        t.mock.restoreAll();
+        syncBuiltinESMExports();
+    }
+});
+
+test('the deletion guard verifies each ancestor once from the Claude root to the item', t => {
+    const f = fixture(t), operation = f.complete(f.identity('3.17.0', 'a'));
+    const journal = operationPath(operation), folder = dirname(journal);
+    const material = historyMaterial(f.configDir, folder, { remaining: 32 });
+    const guard = guardHistoryRemoval(f.configDir, folder, material);
+    const stat = fs.lstatSync(journal, { bigint: true });
+    assert(material.safe);
+    const statPaths: string[] = [], lstat = fs.lstatSync;
+    t.mock.method(fs, 'lstatSync', (...args: Parameters<typeof fs.lstatSync>) => {
+        if (typeof args[0] === 'string') statPaths.push(args[0]);
+        return lstat(...args);
+    });
+    syncBuiltinESMExports();
+    try {
+        guard(journal, stat, true);
+        assert.deepEqual(statPaths, [...material.ancestors.keys(), folder]);
+        assert.equal(statPaths[0], f.configDir);
+    } finally {
+        t.mock.restoreAll();
+        syncBuiltinESMExports();
+    }
+});
+
+test('locked package cleanup uses two tree samples and refuses a change during content verification', t => {
+    const f = fixture(t), operation = f.complete(f.identity('3.17.0', 'a'));
+    const journal = operationPath(operation), folder = dirname(journal), bytes = Buffer.from('retained archive');
+    operation.target = { version: operation.version, registry: REGISTRY,
+        integrity: 'sha512-' + createHash('sha512').update(bytes).digest('base64'),
+        nodeEngine: '>=22', compatibility: PACKAGE_COMPATIBILITY, legacy: false };
+    operation.archive = 'target.tgz';
+    const archive = join(folder, operation.archive);
+    atomicWrite(archive, bytes);
+    const runner = join(folder, 'recovery-runner');
+    fakePackage(runner, operation.version, 'verified');
+    saveOperation(operation);
+    const review = f.listed(operation.id);
+    assert(review.removable);
+    const unreviewed = join(runner, 'bin', 'foreign.txt'), journalBefore = fs.readFileSync(journal);
+    const open = fs.openSync, opendir = fs.opendirSync;
+    let sampled = 0, injected = false;
+    t.mock.method(fs, 'opendirSync', (...args: Parameters<typeof fs.opendirSync>) => {
+        if (args[0] === folder) sampled++;
+        return opendir(...args);
+    });
+    t.mock.method(fs, 'openSync', (...args: Parameters<typeof fs.openSync>) => {
+        if (args[0] === archive && !injected) {
+            atomicWrite(unreviewed, 'keep');
+            injected = true;
+        }
+        return open(...args);
+    });
+    syncBuiltinESMExports();
+    try {
+        assert.throws(() => cleanupPackageStorage(f.context, f.prefix, operation.id, review.revision), { code: 'conflict' });
+        assert(injected);
+        assert.equal(sampled, 2);
+        assert.deepEqual(fs.readFileSync(archive), bytes);
+        assert.deepEqual(fs.readFileSync(journal), journalBefore);
+        assert.equal(fs.readFileSync(unreviewed, 'utf8'), 'keep');
     } finally {
         t.mock.restoreAll();
         syncBuiltinESMExports();
