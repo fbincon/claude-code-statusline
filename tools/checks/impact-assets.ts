@@ -94,7 +94,11 @@ export function checkAssetInputs(paths: readonly string[], inputs: AssetInputs, 
         }
     }
 }
-export function checkAssets(root: string, paths: readonly string[]): void {
+export function checkAssets(
+    root: string,
+    paths: readonly string[],
+    galleryErrors: () => readonly string[] = () => checkImageGalleries(root),
+): void {
     checkAssetInputs(paths, {
         read(name) {
             const path = resolve(root, name);
@@ -108,7 +112,7 @@ export function checkAssets(root: string, paths: readonly string[]): void {
                 .filter(path => path.endsWith('.json')).map(path => 'docs/' + path.replaceAll('\\','/')) : [];
         },
     });
-    const galleries = checkImageGalleries(root);
+    const galleries = galleryErrors();
     assert.deepEqual(galleries, [], galleries.join('\n'));
 }
 const GALLERY_SCHEMA_VERSION = 2;

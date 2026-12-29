@@ -1,4 +1,4 @@
-/** Run only registered checks, issue a scoped receipt, never complete candidate acceptance. */
+/** Execute registered scoped checks or the local supplement to a product check. */
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -10,13 +10,36 @@ import { assertPlan, type ImpactPlan, type ImpactTask, type Check } from './impa
 import { canonical, git, hash, tree } from './impact-content.ts';
 import { AGENT_ROW_HOSTS } from './runtime-inputs.ts';
 import { familyAdmissionMs, familyEnvelopeMs, scopedSourceFiles, scopedTaskBudget, SCOPED_COMMAND_MS } from './impact-budget.ts';
-import { checkAssets } from './impact-assets.ts';
+import { checkAssets, checkImageGalleries } from './impact-assets.ts';
 
-export interface ScopedReceipt {
-    schema_version: 1; kind: 'scoped-checks'; status: 'pass' | 'fail'; commit: string; plan_sha256: string;
-    task: ImpactTask; checks: Check[]; node: string; platform: string; started_at: string; completed_at: string;
-    execution: { run_id: string | null; attempt: string | null; job: string | null }; package_sha256?: string; error?: string;
+interface CheckReceipt {
+    schema_version: 1;
+    status: 'pass' | 'fail';
+    commit: string;
+    plan_sha256: string;
+    task: ImpactTask;
+    checks: Check[];
+    node: string;
+    platform: string;
+    started_at: string;
+    completed_at: string;
+    package_sha256?: string;
+    error?: string;
 }
+export interface ScopedReceipt extends CheckReceipt {
+    kind: 'scoped-checks';
+    execution: { run_id: string | null; attempt: string | null; job: string | null };
+}
+export interface LocalSupplementReceipt extends CheckReceipt {
+    kind: 'local-supplement';
+    promotable: false;
+    selected: Check[];
+    omitted: Check[];
+    process_arch: string;
+    diff_check: 'not-selected' | 'pass' | 'fail';
+}
+const localSupplementChecks = new Set<Check>(['assets', 'approval', 'packaging', 'native', 'runtime', 'agent-rows']);
+
 export function scopedTests(check: Check, root = '.'): string[] {
     const directory = ['core', 'platform', 'cli', 'tui'].includes(check) ? `packages/${check}/dist/test` :
         check === 'migration' ? 'dist/typescript/tools/migration' : `dist/typescript/tools/${check}/test`;
@@ -36,38 +59,121 @@ export async function runScopedTestFiles(files: string[], reportPath: string, en
     await superviseInstalled([worker, String(SCOPED_COMMAND_MS), String(admission), ...files], phases, env, reportPath,
         { maxBudgetMs: familyEnvelopeMs(files.length) });
 }
-export async function runScoped(plan: ImpactPlan, taskId: string, reportPath: string, artifact?: string): Promise<ScopedReceipt> {
-    assertPlan(plan); assert.equal(git('rev-parse', 'HEAD'), plan.head);
+function verifiedTask(plan: ImpactPlan, taskId: string): ImpactTask {
+    assertPlan(plan);
+    assert.equal(git('rev-parse', 'HEAD'), plan.head);
     assert.equal(git('diff', '--name-only', 'HEAD', '--'), '', 'Scoped checks require unchanged tracked source');
-    const task = plan.tasks.find(item => item.id === taskId); assert(task, 'Unknown task');
-    const sources = [...tree(plan.head).keys()], jobBudget = scopedTaskBudget(task, sources);
-    console.log(JSON.stringify({ scoped_task: task.id, hosted_budget_ms: jobBudget }));
+    const task = plan.tasks.find(item => item.id === taskId);
+    assert(task, 'Unknown task');
+    return task;
+}
+
+function startReceipt(plan: ImpactPlan, task: ImpactTask): CheckReceipt {
+    return {
+        schema_version: 1,
+        status: 'fail',
+        commit: plan.head,
+        plan_sha256: hash(canonical(plan)),
+        task,
+        checks: [],
+        node: process.version,
+        platform: process.platform,
+        started_at: new Date().toISOString(),
+        completed_at: '',
+    };
+}
+
+export async function runScoped(
+    plan: ImpactPlan,
+    taskId: string,
+    reportPath: string,
+    artifact?: string,
+    comparisonDirectory?: string,
+): Promise<ScopedReceipt> {
+    const task = verifiedTask(plan, taskId);
+    const receipt: ScopedReceipt = {
+        ...startReceipt(plan, task),
+        kind: 'scoped-checks',
+        execution: {
+            run_id: process.env.GITHUB_RUN_ID ?? null,
+            attempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+            job: process.env.GITHUB_JOB ?? null,
+        },
+    };
+    return executeChecks(plan, receipt, reportPath, artifact, comparisonDirectory);
+}
+
+export async function runLocalSupplement(
+    plan: ImpactPlan,
+    taskId: string,
+    reportPath: string,
+    artifact?: string,
+    comparisonDirectory?: string,
+): Promise<LocalSupplementReceipt> {
+    assert.equal(process.env.GITHUB_ACTIONS, undefined, 'Supplemental checks run locally outside GitHub Actions');
+    assert.equal(plan.route, 'product', 'Supplemental checks require a product impact plan');
+    const task = verifiedTask(plan, taskId);
+    const selected = task.checks.filter(check => localSupplementChecks.has(check));
+    const omitted = task.checks.filter(check => !localSupplementChecks.has(check));
+    assert(selected.length, 'No supplemental checks selected for task ' + taskId);
+    const receipt: LocalSupplementReceipt = {
+        ...startReceipt(plan, task),
+        kind: 'local-supplement',
+        promotable: false,
+        selected,
+        omitted,
+        process_arch: process.arch,
+        diff_check: 'not-selected',
+    };
+    return executeChecks(plan, receipt, reportPath, artifact, comparisonDirectory);
+}
+
+async function executeChecks<Receipt extends ScopedReceipt | LocalSupplementReceipt>(
+    plan: ImpactPlan,
+    receipt: Receipt,
+    reportPath: string,
+    artifact?: string,
+    comparisonDirectory?: string,
+): Promise<Receipt> {
+    const { task } = receipt;
+    const checks = receipt.kind === 'local-supplement' ? receipt.selected : task.checks;
+    const sources = receipt.kind === 'scoped-checks' ? [...tree(plan.head).keys()] : undefined;
+    if (sources) console.log(JSON.stringify({ scoped_task: task.id, hosted_budget_ms: scopedTaskBudget(task, sources) }));
     const expectedPlatform = task.os.startsWith('ubuntu') ? 'linux' : task.os.startsWith('windows') ? 'win32' : 'darwin';
     assert.equal(process.platform, expectedPlatform, 'Task must execute on its declared platform');
-    const receipt: ScopedReceipt = { schema_version: 1, kind: 'scoped-checks', status: 'fail', commit: plan.head, plan_sha256: hash(canonical(plan)), task,
-        checks: [], node: process.version, platform: process.platform, started_at: new Date().toISOString(), completed_at: '',
-        execution: { run_id: process.env.GITHUB_RUN_ID ?? null, attempt: process.env.GITHUB_RUN_ATTEMPT ?? null, job: process.env.GITHUB_JOB ?? null } };
     const run = (args: string[], env = process.env) => {
         const result = spawnSync(process.execPath, args, { env, stdio: 'inherit', timeout: SCOPED_COMMAND_MS, killSignal: 'SIGKILL' });
         assert.equal(result.error, undefined); assert.equal(result.status, 0, 'Scoped check failed: ' + args.join(' '));
     };
     const runFamily = (check: Check) => {
+        assert(sources, 'Source test families require the full scoped task');
         const files = scopedTests(check);
         assert.deepEqual(files.map(file => file.split(sep).join('/')).sort(), scopedSourceFiles(check, sources),
             'Scoped compiled test inventory differs from the planned source: ' + check);
         return runScopedTestFiles(files, reportPath + '.' + check);
     };
+    const root = process.cwd();
+    let galleryErrors: string[] | undefined;
+    const checkGalleries = () => galleryErrors ??= checkImageGalleries(root);
     try {
-        if (task.checks.some(check => !['actions', 'docs', 'assets'].includes(check))) {
+        if (receipt.kind === 'local-supplement' && task.checks.includes('docs')) {
+            receipt.diff_check = 'fail';
+            git('diff', '--check', plan.base, plan.head, '--');
+            receipt.diff_check = 'pass';
+        }
+        const sourceOnly = receipt.kind === 'local-supplement' ? ['assets', 'approval'] : ['actions', 'docs', 'assets'];
+        if (checks.some(check => !sourceOnly.includes(check))) {
             const { npmEntry } = await import('../build/files.ts'); run([npmEntry(), 'run', 'build']);
         }
-        for (const check of task.checks) {
+        for (const check of checks) {
             if (check === 'actions') run(['tools/checks/actions.ts']);
             else if (check === 'docs') {
                 const { checkDocs } = await import('./docs.ts');
-                const result = checkDocs(process.cwd(), plan.changes.filter(item => item.category === 'documentation').map(item => item.path)); assert.deepEqual(result.errors, [], result.errors.join('\n'));
+                const changed = plan.changes.filter(item => item.category === 'documentation').map(item => item.path);
+                const result = checkDocs(root, changed, checkGalleries);
+                assert.deepEqual(result.errors, [], result.errors.join('\n'));
                 git('diff', '--check', plan.base, plan.head, '--');
-            } else if (check === 'assets') checkAssets(process.cwd(), plan.changes.map(item => item.path));
+            } else if (check === 'assets') checkAssets(root, plan.changes.map(item => item.path), checkGalleries);
             else if (check === 'generation') { run(['dist/typescript/tools/generation/resources.js', '--check']); await runFamily(check); }
             else if (check === 'archive') run(['dist/typescript/tools/checks/archive.js']);
             else if (check === 'approval') {
@@ -76,13 +182,28 @@ export async function runScoped(plan: ImpactPlan, taskId: string, reportPath: st
                 const entries = new Map(['docs/releases/approvals/registry.json', ...registry.approvals.map(item => item.path)].map(path => [path, fs.readFileSync(path)]));
                 for (const registration of registry.approvals) sourceStableApproval(entries, registration.version);
             } else if (check === 'packaging') {
-                const { buildComparisonPackage } = await import('../build/impact-package.ts');
+                const { removeTree } = await import('@fbincon/statusline-platform/remove-tree');
                 const temporary = fs.mkdtempSync(join(tmpdir(), 'impact-install-'));
                 try {
-                    const packed = artifact ?? buildComparisonPackage(plan.head, join(temporary, 'package'));
-                    receipt.package_sha256 = hash(fs.readFileSync(packed));
-                    run(['dist/typescript/tools/acceptance/integration-smoke.js', '--artifact', resolve(packed), '--source', plan.head, '--integration', plan.head, '--target', task.os, '--report', join(temporary, 'smoke.json')]);
-                } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
+                    let packed: string;
+                    if (plan.comparison_sha256) {
+                        const { stageComparedPackage } = await import('./impact-comparison.ts');
+                        const compared = await stageComparedPackage(plan, temporary, comparisonDirectory, artifact);
+                        packed = compared.file;
+                        receipt.package_sha256 = compared.sha256;
+                    } else {
+                        const { buildComparisonPackage } = await import('../build/impact-package.ts');
+                        packed = artifact ?? buildComparisonPackage(plan.head, join(temporary, 'package'));
+                        receipt.package_sha256 = hash(fs.readFileSync(packed));
+                    }
+                    const smokePath = join(temporary, 'smoke.json');
+                    run(['dist/typescript/tools/acceptance/integration-smoke.js', '--artifact', resolve(packed), '--source', plan.head,
+                        '--integration', plan.head, '--target', task.os, '--report', smokePath]);
+                    const smoke = JSON.parse(fs.readFileSync(smokePath, 'utf8'));
+                    assert.equal(smoke.status, 'pass');
+                    assert.equal(smoke.source_commit, plan.head);
+                    assert.equal(smoke.tarball_sha256, receipt.package_sha256, 'Install smoke tested different package bytes');
+                } finally { removeTree(temporary); }
             } else if (check === 'native' || check === 'runtime' || check === 'agent-rows') {
                 assert(task.host); const { claudeLaunch } = await import('@fbincon/statusline-platform/commands');
                 const { checkModValidation, isolatedHostEnvironment, prepareModTypes, recordModHost } = await import(pathToFileURL(resolve('dist/typescript/tools/acceptance/mod-types.js')).href);
@@ -117,7 +238,11 @@ export async function runScoped(plan: ImpactPlan, taskId: string, reportPath: st
     return receipt;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-    const { values } = parseArgs({ options: { plan: { type: 'string' }, task: { type: 'string' }, report: { type: 'string' }, artifact: { type: 'string' } } });
-    assert(values.plan && values.task && values.report, 'Use ci:check -- --plan FILE --task ID --report FILE [--artifact TGZ]');
-    await runScoped(JSON.parse(fs.readFileSync(values.plan, 'utf8')), values.task, resolve(values.report), values.artifact);
+    const { values } = parseArgs({ options: {
+        plan: { type: 'string' }, task: { type: 'string' }, report: { type: 'string' }, artifact: { type: 'string' }, supplemental: { type: 'boolean' },
+    } });
+    assert(values.plan && values.task && values.report, 'Use ci:check -- --plan FILE --task ID --report FILE [--artifact TGZ] [--supplemental]');
+    const planPath = resolve(values.plan);
+    const check = values.supplemental ? runLocalSupplement : runScoped;
+    await check(JSON.parse(fs.readFileSync(planPath, 'utf8')), values.task, resolve(values.report), values.artifact, planPath + '.package');
 }

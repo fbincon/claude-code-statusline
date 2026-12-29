@@ -552,7 +552,11 @@ export function checkDocumentationRegistration(root: string): string[] {
     }
     return errors;
 }
-export function checkDocs(root: string, additional: readonly string[] = []): {
+export function checkDocs(
+    root: string,
+    additional: readonly string[] = [],
+    galleryErrors: () => readonly string[] = () => checkImageGalleries(root),
+): {
     links: number;
     errors: string[];
 } {
@@ -618,7 +622,7 @@ export function checkDocs(root: string, additional: readonly string[] = []): {
     errors.push(...checkChangelog(root));
     errors.push(...checkDeliveryRecords(root));
     errors.push(...checkApprovalData(root));
-    errors.push(...checkImageGalleries(root));
+    errors.push(...galleryErrors());
     errors.push(...checkDocumentationPages(root));
     errors.push(...checkDocumentationRegistration(root));
     errors.push(...checkAcceptanceProducers(root));

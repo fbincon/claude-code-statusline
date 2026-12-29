@@ -2,29 +2,34 @@
 
 **English** | [简体中文](impact-checks.zh-CN.md)
 
-## Staged adoption
+<a id="staged-adoption"></a>
 
-Use the impact plan locally for ordinary merges. The release workflow owns [PR, main and tag acceptance](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag).
+## Ordinary merges
+
+Use the impact plan to select checks for the final reviewed commit. Ordinary PRs and their merges start zero project CI jobs by default. The release workflow owns [PR, main and tag acceptance](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag).
 
 ## Responsibilities and checks
 
-The classifier reads both immutable Git trees, including additions, deletions, modes and both sides of renames. It does not use PR titles, labels or a maintainer's informal classification. Core behavior includes the CLI, platform effects, external editor and Mods as well as `packages/core`.
+The classifier reads both immutable Git trees, including additions, deletions, modes and both sides of renames. Core behavior includes the CLI, platform effects, external editor and Mods as well as `packages/core`.
 
 | Responsibility | Required checks |
 | --- | --- |
-| Maintained documentation and community templates | Links, anchors, bilingual counterparts, template structure and whitespace; registered current guides also select source-backed content/example tests || Documentation media and JSON records | Referenced files, media framing, PNG CRC/decompression/dimensions and inspectable capture hashes |
+| Maintained documentation and community templates | Links, anchors, bilingual counterparts, template structure and whitespace. Registered current guides also select source-backed content and example tests. |
+| Documentation media and JSON records | Referenced files, media framing, PNG integrity, decompression and dimensions, and verifiable capture hashes |
 | Translation values, human-help value slots and registered theme colors | Message keys/placeholders, exact resource generation, relevant core/CLI/TUI tests, applicable Native host tests and package/installation checks |
 | Tests and shared fixtures | Registered consuming test families and applicable platform/host combinations |
 | Check, workflow, Action and release policy | Workflow identities and check/release contract tests, including failure cases |
 | Benchmarks, acceptance and development tools | Tool-family tests and relevant system checks |
-| Build/generation inputs, development dependencies and export settings | Actual package comparison, generation/build tests and three-platform installation smoke |
+| Build/generation inputs, development dependencies and export settings | Actual package comparison, generation/build tests and local installation smoke. Check other systems when the change affects their installation behavior. |
 | Product logic, protocols, runtime dependencies and bundled skill instructions | `npm run check` and targeted diagnostics as needed |
 
 Template locations and check boundaries are listed in the [template and check registry](README.md#template-and-check-registry). The PR template structure and any top-level Issue form routing are covered by `docs:check` locally; see [community documentation checks](ci-maintenance.md#community-documentation-checks).
 
-Documentation checks run on Linux. Pure core tests run on Linux; platform, application, terminal and tooling families retain Linux, Windows and macOS executions. Mod checks use the existing fixed host inventory for the affected Mod; the Runtime floor is 2.1.289 and the AgentRow floor is 2.1.326. Historical plans retain the inventory from their source commit. Scoped host jobs run official validation/tests and available exact-host declarations without running unrelated installation/runtime matrices. The existing Claude 2.1.296 declaration gap remains explicit.
+The plan lists Linux for documentation and pure core tasks. It also lists Windows and macOS for platform, application, terminal and tooling tasks that can run there. Use the list to find relevant environments, then select the checks the change calls for.
 
-Several categories combine by taking the union of checks. Unknown responsibilities, unsupported file types, ambiguous modes or unreadable revisions block with a classification diagnostic. They never automatically select the expensive product matrix. Frozen archive changes still face archive integrity checks.
+For Mods, the plan lists compatible fixed hosts, with Runtime starting at 2.1.289 and AgentRow at 2.1.326. Scoped host checks run official validation and tests, and check against declarations from that exact build when available. Claude 2.1.296 declarations remain unavailable. Historical plans retain the host inventory from their source commit.
+
+Combine the checks for all applicable categories. Unknown responsibilities, unsupported file types, ambiguous modes and unreadable revisions block the plan until resolved. Changes to frozen archives require archive integrity checks.
 
 Static production imports override a test/tool/document directory label, including inlined compile-time inputs; those changes require actual package comparison. Generated fixtures always select generation checks. Descriptive workspace metadata is compared without ignoring entrypoints, dependencies or executable package contracts. Compare the full local base/head range so the plan covers every commit in the PR.
 
@@ -32,33 +37,50 @@ Only existing locale keys/placeholders, registered human-help literal value slot
 
 Dependency classification follows the runtime closure from the four business workspaces, including optional dependencies and linked workspace dependencies. A lockfile's `dev` flag alone cannot remove a runtime dependency from this closure.
 
-A change to artifact transport is CI policy. The local Action and its dependency lock are acceptance-policy inputs. Build tooling that constructs a new worker manifest also requires package comparison. The light input must reproduce the archived candidate bytes, frozen Node resolutions and required coverage plan. Validate transport faults with targeted tests and a diagnostic dispatch.
+A change to artifact transport is CI policy. The local Action and its dependency lock are acceptance-policy inputs. Build tooling that constructs a new worker manifest also requires package comparison. The light input must reproduce the archived candidate bytes, frozen Node resolutions and required coverage plan. Use targeted tests for transport faults and run a diagnostic when the behavior depends on real artifact transfer between GitHub runners.
 
 ## Local interface
 
-Use immutable committed inputs. The planner only reads source until `--compare` is explicitly requested:
+Use immutable committed inputs. The planner reads source by default. Pass `--compare` to build and compare packages for package-sensitive maintenance.
 
 ```bash
 npm run ci:plan -- --base origin/main --head HEAD --output /tmp/impact-plan.json
 ```
 
-The versioned `ImpactPlan` contains base/head/tree identities, the classifier digest, per-file reasons, selected checks, concrete tasks and a route: `maintenance`, `product`, `compare` or `blocked`. A `compare` plan is unresolved and cannot issue a passing scoped receipt.
+The versioned `ImpactPlan` contains base/head/tree identities, the classifier digest, per-file reasons, selected checks, concrete tasks and one of four routes. The supported routes are `maintenance`, `product`, `compare` and `blocked`. Resolve a `compare` plan before issuing a scoped receipt.
 
-For a package-sensitive change, use a new output path and resolve its comparison:
+For package-sensitive maintenance, use a new output path and resolve the comparison.
 
 ```bash
 npm run ci:plan -- --base origin/main --head HEAD --compare --output /tmp/impact-compared.json
 npm run ci:check -- --plan /tmp/impact-compared.json --task linux \
-  --artifact /tmp/impact-compared.json.package/head.tgz --report /tmp/impact-linux.json
+  --report /tmp/impact-linux.json
 ```
 
-Run `ci:check` for each task ID that matches the actual platform and host. Pass `--artifact` for tasks that select `packaging`. Each task uses a new report path. CI acceptance requires an Actions execution identity. The complete local `npm run check` remains available and remains required during foundation validation and for core changes.
+Run the applicable task IDs with the planned head checked out and tracked files unchanged. Use the declared platform and, for Mod checks, the specified host. Use a fresh report path for each execution.
+
+For a `packaging` task with a resolved comparison, `ci:check` verifies the comparison and reuses the package at `<plan-file>.package/head.tgz`. Use `--artifact` to pass a copy with the same digest. For a plan without a comparison, supply a verified candidate or let the check build its own.
+
+Run the local `npm run check` suite for the product route and for foundation validation. It already includes source tests, Actions references, generated resources, documentation and archive checks. For a mixed change on the product route, use `--supplemental` to run the selected task's applicable asset, approval, packaging or Mod checks without rerunning the source suite.
+
+```bash
+npm run ci:check -- --plan /tmp/impact-plan.json --task linux --supplemental \
+  --report /tmp/impact-linux-supplement.json
+```
+
+The supplement requires a product plan, its unchanged head and the specified platform and host. It also checks whitespace between the plan's base and head when the original task includes `docs`. An empty selection is rejected. The `local-supplement` report lists the original task, the selected and omitted checks and the completed checks. Use the full suite's separate result for source coverage. Supplemental reports have `promotable: false` and are for local use.
 
 The package comparison exports each source independently, installs its locked dependencies with lifecycle scripts disabled, builds, verifies generation and packages it. The comparison retains lifecycle scripts in bundled dependency manifests because they affect npm installation. It compares runtime members and modes, allowing only registered documentation, compiler metadata, version identity and presentation differences. Runtime expressions, entrypoints, dependencies and unregistered members remain significant. Neither package's commit or original bytes are rewritten. A comparison error blocks planning. Runtime differences select the product route immediately. When the packages are equivalent, the planner splits and checks the scoped maintenance tasks against the hosted job budget.
 
+## Targeted diagnostics
+
+When local checks leave a specific question about platform behavior, a known failure or a compatibility boundary open, choose the smallest diagnostic that exercises that case. For Windows ARM emulation, run the affected history scenario with the same x64 Node version. For a failure at the minimum supported Node version, test that exact version on the affected system. Use the [manual diagnostics guide](ci-maintenance.md#development-and-execution-routes) to select and run targets.
+
+Resolve new automated failures before merging. Record the original result and the follow-up execution, including changes to the commit, package or environment. For a failure on the same inputs, rerun the affected job when possible and retain its original evidence.
+
 ## Evidence and promotion
 
-Local receipts identify executed tasks, actual platform, commit and plan digest. Record results and limitations in the PR. Historical `ci-maintenance` and `ci-release-binding` readers follow their source-specific rules for the original product baseline, artifacts and jobs. The current release route reuses the original PR package through the equivalent merge and tag. [Release guide](../RELEASING.md#source-bound-ci-evidence-promotion).
+Local receipts identify executed tasks, actual platform, commit and plan digest. Record the results, any reused execution and the remaining gaps in the PR. Release evidence requires the applicable workflow and original execution identities. Historical `ci-maintenance` and `ci-release-binding` readers follow their source-specific rules for the original product baseline, artifacts and jobs. The current release route reuses the original PR package through the equivalent merge and tag. See the [release guide](../RELEASING.md#source-bound-ci-evidence-promotion).
 
 ## Validation and operation
 
@@ -70,4 +92,4 @@ For changes to the installed acceptance runner, exercise the affected candidate 
 
 Regression coverage includes the actual PR #181 PNG/JSON change set, mixed maintenance, product changes, dependency closure, renames, unknown files, skipped/draft jobs, package equivalence, immutable-base execution and complete-baseline → multiple-maintenance → tag/npm provenance. Fault cases include failed latest runs, expired or corrupted artifacts, wrong source identities and missing selected release evidence.
 
-Keep routing decisions and original execution identities in job summaries and delivery records. Review actual execution counts and elapsed times; reused receipts are not new samples. Roll back scheduling through a normal reviewed PR if needed, retaining evidence readers and existing published identities. See [CI maintenance](ci-maintenance.md), [testing](testing.md) and [release preparation](../RELEASING.md).
+Keep routing decisions and original execution identities in job summaries and delivery records. Report actual execution counts and elapsed times separately from reused results. Roll back scheduling through a normal reviewed PR if needed, retaining evidence readers and existing published identities. See [CI maintenance](ci-maintenance.md), [testing](testing.md) and [release preparation](../RELEASING.md).

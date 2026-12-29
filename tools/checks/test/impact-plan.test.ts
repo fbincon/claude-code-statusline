@@ -1,9 +1,11 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import * as fs from 'node:fs';
+import fsForMock, * as fs from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { createImpactPlan, tasksFor, assertPlan, impactPolicy, scheduleMaintenance } from '../impact-plan.js';
 import { DOCUMENT_CONTENT_PATHS } from '../impact-documentation.js';
@@ -11,7 +13,7 @@ import { emitted, productInputs, runtimeLock, canonical, hash, tree } from '../i
 import { checkAssets, pngDimensions } from '../impact-assets.js';
 import { validateScopedReceipt, maintenanceSourceKind } from '../impact-evidence.js';
 import { assessImpactNeeds, selectImpact } from '../impact-workflow.js';
-import { runScopedTestFiles, scopedTests } from '../impact-runner.js';
+import { runLocalSupplement, runScoped, runScopedTestFiles, scopedTests } from '../impact-runner.js';
 import { checkScopedSchedule, familyEnvelopeMs, scopedSourceFiles, scopedTaskBudget } from '../impact-budget.js';
 import { partitionScopedTasks } from '../impact-schedule.js';
 import { productResponsibilities, runProductChecks, supplementPlan, validateProductChecks, type ProductCheckReceipt } from '../impact-product.js';
@@ -343,4 +345,133 @@ test('actual PR 181 documentation/media changes choose scoped checks and current
     checkAssets(process.cwd(), plan.changes.map(item => item.path));
     const image = fs.readFileSync('docs/images/draft-history-reuse/native-draft-history.png'); assert(pngDimensions(image).width > 0);
     const corrupt = Buffer.from(image); corrupt[100] = corrupt[100]! ^ 1; assert.throws(() => pngDimensions(corrupt));
+});
+
+test('scoped docs and assets share one gallery scan and keep their own checks', { skip: process.platform !== 'linux' }, async t => {
+    const { write, commit } = repository(t);
+    write('tools/checks/actions.ts', 'export {};\n');
+    write('.gitignore', '/reports/\n');
+    const commands = '/statusline-configure-native\n/statusline-configure\n/statusline-config\nclaude-statusline configure\nclaude-statusline config\n';
+    for (const [suffix, heading, editor, legacy, release] of [
+        ['', 'Common configuration', 'native-configuration-editor', 'v130a2-external-tui-and-in-session-client', 'v130-preview-rollout'],
+        ['.zh-CN', '常用配置', '原生配置编辑器', 'v130a2外部-tui-与会话内-client', 'v130-预览推进'],
+    ]) {
+        write(`README${suffix}.md`, `# Fixture\n\n## ${heading}\n${commands}<a id="${legacy}"></a>\n`);
+        write(`docs/USER_GUIDE${suffix}.md`, `[Editor](#${editor})\n<a id="${editor}"></a>\n<a id="${legacy}"></a>\n2.1.287 2.1.258 claude-statusline-native.json\n`);
+        write(`docs/RELEASING${suffix}.md`, `<a id="${release}"></a>\n`);
+    }
+    const base = commit();
+    const manifest = 'docs/images/capture.json';
+    write(manifest, '{}\n');
+    const plan = createImpactPlan(base, commit());
+    const directory = join(process.cwd(), 'docs', 'images');
+    let scans = 0;
+    const readdir = fsForMock.readdirSync;
+    const observed = t.mock.method(fsForMock, 'readdirSync', (...args: Parameters<typeof readdir>) => {
+        if (args[0] === directory) scans++;
+        return readdir(...args);
+    });
+    syncBuiltinESMExports();
+    try {
+        const receipt = await runScoped(plan, 'linux', 'reports/passing.json');
+        assert.equal(receipt.status, 'pass');
+        assert.deepEqual(receipt.checks, ['actions', 'assets', 'docs']);
+        assert.equal(scans, 1);
+
+        write(manifest, '{"captures":[{"file":"missing.png"}]}\n');
+        const badAsset = createImpactPlan(base, commit());
+        await assert.rejects(runScoped(badAsset, 'linux', 'reports/bad-asset.json'), /Missing referenced capture/u);
+        assert.deepEqual(JSON.parse(fs.readFileSync('reports/bad-asset.json', 'utf8')).checks, ['actions']);
+
+        write(manifest, '{}\n');
+        write('docs/nested/unpaired.md', '# Fixture\n');
+        const badDocs = createImpactPlan(base, commit());
+        await assert.rejects(runScoped(badDocs, 'linux', 'reports/bad-docs.json'), /missing bilingual counterpart/u);
+        assert.deepEqual(JSON.parse(fs.readFileSync('reports/bad-docs.json', 'utf8')).checks, ['actions', 'assets']);
+    } finally {
+        observed.mock.restore();
+        syncBuiltinESMExports();
+    }
+});
+
+function localExecution(t: TestContext): void {
+    const previous = process.env.GITHUB_ACTIONS;
+    delete process.env.GITHUB_ACTIONS;
+    t.after(() => {
+        if (previous === undefined) delete process.env.GITHUB_ACTIONS;
+        else process.env.GITHUB_ACTIONS = previous;
+    });
+}
+
+test('a mixed product change runs only its supplemental checks through ci:check', { skip: process.platform !== 'linux' }, t => {
+    localExecution(t);
+    const { root, git, write, commit } = repository(t);
+    const base = git('rev-parse', 'HEAD');
+    write('packages/core/src/property.ts', 'export const property = 1;\n');
+    write('tools/checks/test/reference.test.ts', '// Scoped tool test\n');
+    write('docs/images/record.json', '{}\n');
+    const plan = createImpactPlan(base, commit());
+    assert.equal(plan.route, 'product');
+    write('plan.json', JSON.stringify(plan));
+    const executable = fileURLToPath(new URL('../impact-runner.js', import.meta.url));
+    execFileSync(process.execPath, [executable, '--supplemental', '--plan', 'plan.json', '--task', 'linux', '--report', 'report.json'], { cwd: root });
+
+    const report = JSON.parse(fs.readFileSync('report.json', 'utf8'));
+    assert.equal(report.kind, 'local-supplement');
+    assert.equal(report.promotable, false);
+    assert.equal(report.status, 'pass');
+    assert.equal(report.commit, plan.head);
+    assert.equal(report.plan_sha256, hash(canonical(plan)));
+    assert.deepEqual(report.task, plan.tasks[0]);
+    assert.deepEqual(report.selected, ['assets']);
+    assert.deepEqual(report.omitted, ['actions', 'checks', 'docs']);
+    assert.deepEqual(report.checks, ['assets']);
+    assert.equal(report.diff_check, 'pass');
+    assert.equal(report.platform, process.platform);
+    assert.equal(report.process_arch, process.arch);
+    assert.throws(() => validateScopedReceipt(report, plan, 'linux', 12), /scoped-checks/u);
+});
+
+test('product supplements still fail the committed documentation whitespace check', { skip: process.platform !== 'linux' }, async t => {
+    localExecution(t);
+    const { git, write, commit } = repository(t);
+    const base = git('rev-parse', 'HEAD');
+    write('packages/core/src/property.ts', 'export const property = 1;\n');
+    write('docs/images/record.json', '{}\n');
+    write('docs/whitespace.md', '# Trailing space \n');
+    const plan = createImpactPlan(base, commit());
+    await assert.rejects(runLocalSupplement(plan, 'linux', 'report.json'), /git diff --check/u);
+
+    const report = JSON.parse(fs.readFileSync('report.json', 'utf8'));
+    assert.equal(report.status, 'fail');
+    assert.equal(report.diff_check, 'fail');
+    assert.deepEqual(report.selected, ['assets']);
+    assert.deepEqual(report.checks, []);
+});
+
+test('supplemental checks reject hosted runs, other routes, stale source and incomplete or empty tasks', async t => {
+    localExecution(t);
+    const { git, write, commit } = repository(t);
+    const base = git('rev-parse', 'HEAD');
+    write('docs/images/record.json', '{}\n');
+    const maintenance = createImpactPlan(base, commit());
+    await assert.rejects(runLocalSupplement(maintenance, 'linux', 'report.json'), /require a product impact plan/u);
+    write('packages/core/src/property.ts', 'export const property = 1;\n');
+    const mixed = createImpactPlan(base, commit());
+    const incomplete = { ...mixed, tasks: mixed.tasks.map(task => ({ ...task, checks: task.checks.filter(check => check !== 'assets') })) };
+    await assert.rejects(runLocalSupplement(incomplete, 'linux', 'report.json'));
+
+    process.env.GITHUB_ACTIONS = 'true';
+    try {
+        await assert.rejects(runLocalSupplement(mixed, 'linux', 'report.json'), /outside GitHub Actions/u);
+    } finally {
+        delete process.env.GITHUB_ACTIONS;
+    }
+
+    write('packages/core/src/property.ts', 'export const property = 2;\n');
+    await assert.rejects(runLocalSupplement(mixed, 'linux', 'report.json'), /unchanged tracked source/u);
+    const empty = createImpactPlan(mixed.head, commit());
+    await assert.rejects(runLocalSupplement(mixed, 'linux', 'report.json'));
+    await assert.rejects(runLocalSupplement(empty, 'linux', 'report.json'), /No supplemental checks selected/u);
+    assert(!fs.existsSync('report.json'));
 });
