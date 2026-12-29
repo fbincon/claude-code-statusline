@@ -5,14 +5,18 @@ import { paintFresh, type PaintPart } from '../frame.ts';
 import { spanLine } from './shortcuts.ts';
 import type { TextSpan } from './shortcuts.ts';
 
-export function sectionTitleColumns(width: number, framed = true): number {
-  return Math.max(1, width - (framed ? 5 : 3));
+type SectionKey = 'content-region' | 'preview-region';
+
+export function sectionTitleColumns(width: number, region: SectionKey = 'content-region', framed = true): number {
+  // Panel headings keep the same truncation boundary when their frame hides.
+  // Only a compact preview reuses the two spare cells for sample geometry.
+  return Math.max(1, width - (region === 'preview-region' && !framed ? 3 : 5));
 }
 
 /** Draw a cell-sized frame: the title occupies the top edge, not a body row. */
 export function section(
   ui: ClientElements,
-  key: string,
+  key: SectionKey,
   title: string,
   children: RenderElement[],
   width: number,
@@ -22,7 +26,7 @@ export function section(
   part: PaintPart = paintFresh,
 ): RenderElement {
   const edge = { ...styles.muted, backgroundColor: styles.text.backgroundColor };
-  const label = clip(title, sectionTitleColumns(width, framed));
+  const label = clip(title, sectionTitleColumns(width, key, framed));
   const titleSpans: TextSpan[] = [{ text: ' ' + label + ' ', style: { ...styles.accent, bold: true } }];
   const used = titleSpans.reduce((n, s) => n + displayWidth(s.text), 0);
   const top = part(['section', width, framed, label], () => spanLine(ui, [

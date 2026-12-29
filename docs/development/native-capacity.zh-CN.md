@@ -28,7 +28,17 @@ props、外层 Pane 和 Client 绘制树分别预检查：保守序列化字符�
 
 ## 必需检查
 
-[容量生成器](../../tools/generation/native-capacity.ts)使用生产 description、共享编辑规则和注入观测的生产渲染生成用例。用例覆盖 72×213 现场尺寸、极端尺寸及已注册语言，生成模块分片遵守宿主大小限制。夹具使用注入数据。现行用例数量由[证据验证器](../../tools/checks/ci-section-evidence.ts)按不可变源码中的语言清单推导。
+[容量生成器](../../tools/generation/native-capacity.ts)使用生产 description、共享编辑规则和注入观测的生产渲染生成用例。用例覆盖 72×213 现场尺寸、极端尺寸及已注册语言。现行用例数量由[证据验证器](../../tools/checks/ci-section-evidence.ts)按不可变源码中的语言清单推导。
+
+<a id="source-size-limits"></a>
+
+### 源码大小限制
+
+每个导入的 TypeScript 模块应小于 1 MiB。Claude Code 2.1.326 和 2.1.332 还要求插件内所有 TypeScript 文件的总大小不超过 8 MiB，测试文件也计入总量。超出总量时，官方校验器可能返回成功，同时警告已跳过类型检查。验收遇到此警告会失败。完整生成和 `npm run generate:check` 均按字节[核算源码大小](../../tools/generation/resources.ts)，不计本地依赖和生成的宿主声明。
+
+容量数据按模块分片。模块内重复的对象和数组通过生成的函数构造，每次返回独立副本。[生成测试](../../tools/generation/test/resources.test.ts)加载生成的模块，逐项对照原始描述、全部用例及每个值。调整存储方式时应保留两种大小检查和完整的数据比对。
+
+### 官方宿主检查
 
 `test:mods` 执行产品 Mod 测试，并以实际交付的 Client 和投影代码运行临时容量 Mod。各适用用例在真实宿主测试引擎验证挂载、输入确认或极端尺寸投影。集成测试分别注入外层预检查失败和实际 Client 校验失败，覆盖成功及未知保存结果。诊断探针捕获拒绝后的退出只记作诊断。
 

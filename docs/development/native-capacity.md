@@ -28,7 +28,17 @@ The [shared contracts](contracts.md) document the current display and editor int
 
 ## Required checks
 
-The [capacity generator](../../tools/generation/native-capacity.ts) builds cases from the production description, shared editor rules and production rendering with injected observations. Cases cover the observed 72×213 geometry, extreme sizes and registered languages. Generated modules are split to meet the host size limit. The [evidence verifier](../../tools/checks/ci-section-evidence.ts) derives the current case count from the immutable source's language registry.
+The [capacity generator](../../tools/generation/native-capacity.ts) builds cases from the production description, shared editor rules and production rendering with injected observations. Cases cover the observed 72×213 geometry, extreme sizes and registered languages. The [evidence verifier](../../tools/checks/ci-section-evidence.ts) derives the current case count from the immutable source's language registry.
+
+<a id="source-size-limits"></a>
+
+### Source size limits
+
+Keep each imported TypeScript module below 1 MiB. Claude Code 2.1.326 and 2.1.332 also enforce an 8 MiB limit on the plugin's TypeScript files together, including tests. Above that limit, the official validator can report success while warning that it skipped type checking. Acceptance rejects that warning. Full generation and `npm run generate:check` [measure the source](../../tools/generation/resources.ts) in bytes, excluding local dependencies and generated host declarations.
+
+Capacity data is split across modules. Repeated object and array values in a module use generated functions that return independent copies. The [generation tests](../../tools/generation/test/resources.test.ts) load the generated modules and compare the description, every case and every value with the original data. Keep both size checks and the complete comparisons when changing the representation.
+
+### Official host checks
 
 `test:mods` runs product Mod tests and a disposable capacity Mod with the shipped Client and projection code. Applicable cases verify mounting, input acknowledgement or extreme-size projection in the actual host test engine. Integration tests independently inject enclosing-tree preflight failures and actual Client validation failures after successful and uncertain saves. Record caught diagnostic rejections as diagnostic results.
 

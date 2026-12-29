@@ -5,7 +5,7 @@ import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
-import { ROOT, outputs, languages, languageOutputs, languageCoverage, obsoleteOutputs, generateResources } from '../resources.js';
+import { ROOT, outputs, languages, languageOutputs, languageCoverage, obsoleteOutputs, generateResources, checkNativeSourceSize } from '../resources.js';
 import { ITEMS } from '@fbincon/statusline-core/config/catalog';
 import { defaultDisplay } from '@fbincon/statusline-core/config/display';
 import { PRESETS } from '@fbincon/statusline-core/contracts/ui';
@@ -28,6 +28,30 @@ function fixture() {
   fs.writeFileSync(join(directory, 'locales/fr.json'), JSON.stringify({ hello: 'Bonjour {name}', 'statusline.example': 'Exemple {name}' }));
   return { root, directory, registry, close: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
+
+test('Native source limits include all test fixtures but exclude local declarations and dependencies', t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'native-source-size-'));
+  t.after(() => { removeTree(root); assert(!fs.existsSync(root)); });
+  const put = (name: string, bytes: number) => {
+    const path = join(root, 'mods/statusline-native', name);
+    fs.mkdirSync(dirname(path), { recursive: true });
+    fs.writeFileSync(path, '');
+    fs.truncateSync(path, bytes);
+  };
+  const unit = 1024 * 1024;
+  put('.claude-plugin/types/host.d.ts', 2 * unit);
+  put('node_modules/types/index.ts', 2 * unit);
+  put('lib/large.ts', unit);
+  assert.throws(() => checkNativeSourceSize(root), /1 MiB import limit/);
+  put('lib/large.ts', 5);
+  put('.claude-plugin/owned.mts', 1);
+  put('lib/other.cts', 1);
+  put('ui/sample.tsx', 1);
+  for (let n = 0; n < 8; n++) put('tests/values-' + n + '.ts', unit - 1);
+  assert.equal(checkNativeSourceSize(root), 8 * unit);
+  put('hooks/register.ts', 1);
+  assert.throws(() => checkNativeSourceSize(root), /8 MiB validator limit/);
+});
 
 test('capacity scenarios cover every registered language and render the selected output pack', () => {
   const { cases, values } = nativeCapacityData();
@@ -100,6 +124,19 @@ test('one generation pass renders current accepted translations and pending fall
     fs.writeFileSync(join(runtime, name.replace(/\.ts$/u, '.js')), ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ES2022 } }).outputText);
   }
   const generated = await import(pathToFileURL(join(runtime, 'generated-capacity-fixtures.js')).href);
+  const accepted = analyze(inputs);
+  const expected = nativeCapacityData({ registry: accepted.registry, data: accepted.effective });
+  assert.deepEqual(generated.CAPACITY_VALUES, expected.values);
+  const objects = new WeakSet<object>();
+  function checkIndependent(value: unknown) {
+    if (!value || typeof value !== 'object') return;
+    assert(!objects.has(value), 'Generated capacity values must not share mutable objects');
+    objects.add(value);
+    Object.values(value).forEach(checkIndependent);
+  }
+  checkIndependent(generated.CAPACITY_VALUES);
+  assert.deepEqual(generated.CAPACITY_CASES, expected.cases);
+  assert.deepEqual(generated.CAPACITY_DESCRIPTION, JSON.parse(JSON.stringify(expected.description)));
   assert.equal(generated.CAPACITY_CASES.length, 313);
   const translated = generated.CAPACITY_CASES.find((value: { name: string }) => value.name === 'appearance-quick-last-fr');
   const preview = generated.CAPACITY_VALUES[translated.preview] as { main: { text: string }[][] };

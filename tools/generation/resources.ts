@@ -264,6 +264,29 @@ export function obsoleteOutputs(values: ReadonlyMap<string, string>, root = ROOT
   return obsolete;
 }
 
+/** Claude Code applies both an import limit and a plugin-wide type-check
+ * limit. Include the source tests, skip local declarations and dependencies. */
+export function checkNativeSourceSize(root: string): number {
+  const plugin = join(root, 'mods/statusline-native');
+  const declarations = join(plugin, '.claude-plugin/types'), unit = 1024 * 1024;
+  let total = 0;
+  function count(directory: string) {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules' && path !== declarations) count(path);
+      } else if (entry.isFile() && /\.[cm]?tsx?$/u.test(entry.name)) {
+        const size = fs.statSync(path).size;
+        if (size >= unit) throw new Error('Native TypeScript module reaches the 1 MiB import limit: ' + path);
+        total += size;
+      }
+    }
+  }
+  count(plugin);
+  if (total > 8 * unit) throw new Error('Native TypeScript source exceeds the 8 MiB validator limit: ' + total + ' bytes');
+  return total;
+}
+
 /** Explicit language bootstrap never rewrites contracts, capacity data or other resources. */
 export function generateResources(root = ROOT, options: { check?: boolean; languagesOnly?: boolean } = {}) {
   const check = options.check ?? false, languagesOnly = options.languagesOnly ?? false;
@@ -276,6 +299,7 @@ export function generateResources(root = ROOT, options: { check?: boolean; langu
     else { fs.mkdirSync(resolve(path, '..'), { recursive: true }); fs.writeFileSync(path, value, 'utf8'); }
   }
   if (!check) for (const name of obsolete) fs.unlinkSync(join(root, name));
+  if (!languagesOnly) checkNativeSourceSize(root);
   return { generated_resources: values.size, check, languages_only: languagesOnly };
 }
 

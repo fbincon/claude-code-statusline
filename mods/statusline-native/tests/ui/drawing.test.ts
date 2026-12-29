@@ -12,6 +12,7 @@ import type { View } from '../../lib/session.ts';
 import { draw } from '../../ui/client/draw.ts';
 import { clip, contentColumns, displayWidth, headerColumns } from '../../ui/layout.ts';
 import { editorLayout, editorShortcuts } from '../../ui/client/help.ts';
+import { section } from '../../ui/components/section.ts';
 import { shortcutRows, shortcutSpans } from '../../ui/components/shortcuts.ts';
 import { description, readResult, sample } from '../fixtures.ts';
 import { createReview } from '../../lib/editor/import-review.ts';
@@ -160,6 +161,18 @@ test('Native compact Quick setup, groups and layout show the action for the sele
     expect(screen()).toContain(t('layout.review_auto_title', language));
     key('g', true);
     expect(e.draft.display.layout.mode).toBe('explicit');
+  }
+});
+
+test('only an unframed preview reuses the frame cells in a 32-column title', () => {
+  const heading = t('explain.title', 'en');
+  for (const region of ['content-region', 'preview-region'] as const) {
+    for (const framed of [false, true]) {
+      const [line] = render(section(elements, region, heading, [], 32, 4, framed) as unknown as Node);
+      const budget = region === 'preview-region' && !framed ? 29 : 27;
+      expect(line).toContain(clip(heading, budget));
+      expect(displayWidth(line!)).toBe(32);
+    }
   }
 });
 

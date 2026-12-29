@@ -410,7 +410,7 @@ export function draw(
     const overflow = !diagnostic && layout.previewRows > 1 && sample.rows.length > layout.previewRows;
     const next = !diagnostic && !view.input && !view.busy && sample.rows.length
       ? previewRowHint(e, preview, language, shortcutContext(view)) : '';
-    const caption = diagnostic?.title ?? previewCaption(previewRequest, language, sectionTitleColumns(columns, layout.framed),
+    const caption = diagnostic?.title ?? previewCaption(previewRequest, language, sectionTitleColumns(columns, 'preview-region', layout.framed),
       [overflow ? '' : next, ...previewAppearance(display, background, language, !!e.quick)]);
     const shown = sample.rows.slice(0, overflow ? layout.previewRows - 1 : layout.previewRows);
     const lines = shown.map(row =>
