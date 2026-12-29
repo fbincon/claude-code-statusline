@@ -100,20 +100,22 @@ Development is independent of the installed product. Normal workflows need no Py
 
 ### Run checks
 
-Select checks from the actual responsibilities changed:
+Select checks based on the responsibilities changed.
 
 | Change | Local entry |
 | --- | --- |
 | Maintained documentation/templates | `npm run docs:check` and `git diff --check` |
-| Committed maintenance, including media/tools | `npm run ci:plan` and the selected `npm run ci:check` tasks; package-sensitive plans require `--compare` |
+| Committed maintenance, including media/tools | `npm run ci:plan` and the applicable local `npm run ci:check` tasks. Use `--compare` for package-sensitive maintenance. |
 | Core product behavior | `npm run check` and `git diff --check` |
 | Canonical generated resources | `npm run generate` followed by `npm run generate:check`, plus the applicable checks above |
 
-Use immutable commits and fresh report paths as described in [impact checks](impact-checks.md). Combine mixed obligations and resolve unknown ownership or comparisons. Use local results for ordinary merges and [PR → main → tag](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag) for a release.
+Develop with focused checks, then complete the applicable local checks on the final reviewed commit. Ordinary PRs start zero project CI jobs by default. Combine the checks for mixed changes and resolve unknown ownership or outstanding comparisons. Use immutable commits, reuse results that match the verified inputs and scope, and use fresh report paths as described in [impact checks](impact-checks.md).
 
-`npm run check` covers real Node contention, failures, terminals, frozen cases, generated resources, documentation and responsibility ledgers. `tools/generation/` owns current language/Mod outputs and never regenerates the Python archive; it does not own skill outputs. The statusline skill resources are canonical in `packages/cli/resources/statusline-config/SKILL.md` and `packages/cli/resources/statusline-configure/SKILL.md`; they are maintained separately. After building, `npm run test:runtime` tests compiled products under a supported Node without rebuilding.
+Use a [targeted diagnostic](ci-maintenance.md#development-and-execution-routes) to resolve a specific platform, runtime or host question when the available local checks cannot answer it. Releases follow [PR → main → tag](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag).
 
-Complete product acceptance obligations are owned by [testing and acceptance](testing.md#current-typescript-checks); missing 2.1.296 declarations remain explicit. Execution sharing, draft checks and diagnostics retain separate meanings.
+`npm run check` covers real Node contention, failures, terminals, frozen cases, generated resources, documentation and responsibility ledgers. `tools/generation/` owns current language and Mod outputs. Maintain the canonical skill resources separately in `packages/cli/resources/statusline-config/SKILL.md` and `packages/cli/resources/statusline-configure/SKILL.md`. After building, `npm run test:runtime` tests compiled products under a supported Node without rebuilding.
+
+Use [testing and acceptance](testing.md#current-typescript-checks) to select applicable installed-product, official-host and terminal checks. In your report, identify the cases covered by draft checks or diagnostics and record when exact declarations are unavailable, as with Claude 2.1.296.
 
 <a id="documentation-content-checks"></a>
 
@@ -139,7 +141,7 @@ Current runtime transport/request declarations must match core, including bold o
 
 The example tests read the actual `docs-example` fences and validate JSON with production parsers. The CLI option table is compared with production `OPTIONS`. Sorting, layout compatibility, Profile targets and reset, source and target revision refusals, recovery preview and diagnostic or task JSON have targeted coverage. The documented editor read checks the current protocol and confirms byte preservation. The icon example checks precedence and format selection when switching styles. Only documented path, revision, instance and session placeholders are substituted. The command example runs Node to print `42`. GitHub uses an injected offline runner, and local JSON source cases verify subagent observation-cache publication. Live GitHub, interactive PowerShell and physical editor acceptance need separate checks. Unregistered facts and prose statements are outside the automatic content checks.
 
-The [registered page list](../../tools/checks/impact-documentation.ts) selects the existing `checks` family alongside `docs` when those pages change, including deletion/rename. `checks` retains Linux, Windows and macOS execution. When adding or moving a current page, maintain registration and example markers together. When changing a registered fact, update both languages and its source-backed rule; add a regression that rejects stale documents after a source change and accepts corrected documents. Update the source reader explicitly if the recognized execution structure changes. Historical sources predating the suite retain their original obligations. The list is part of the immutable impact-policy digest. Use the selected `ci:plan`/`ci:check` tasks for committed acceptance.
+The [registered page list](../../tools/checks/impact-documentation.ts) selects `checks` alongside `docs` when those pages change, including deletion or renaming. Complete the local documentation checks for ordinary merges. The impact plan lists the `checks` family for Linux, Windows and macOS when a change calls for checks on those systems. When adding or moving a current page, maintain registration and example markers together. When changing a registered fact, update both languages and its source-backed rule. Add a regression that rejects stale documentation after a source change and accepts the corrected documentation. Update the source reader when the execution structure it reads changes. Historical sources predating the suite retain their original obligations. The list is part of the immutable impact-policy digest.
 
 ### Clean compiled outputs
 

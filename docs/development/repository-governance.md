@@ -12,7 +12,9 @@ Root policies use English and Simplified Chinese companion files, except [reposi
 
 The active [main ruleset](https://github.com/fbincon/claude-code-statusline/rules/25857226) matches `refs/heads/main`, requires a PR and blocks force pushes and deletion. Required approvals are zero. Maintainer and automation bypass lists are empty. Merge commits are allowed.
 
-Before merging, verify that the branch is up to date and that the PR records local checks for the final reviewed head. Ordinary PRs and main merges allocate zero project CI runners. Release candidates use an owned `release/` branch and wait for candidate and original-package integration verification through [CI promotion](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag).
+Before merging an ordinary PR, bring the branch up to date and verify that the applicable local checks passed on the final reviewed commit. Confirm that the targeted diagnostics cover any remaining compatibility questions and resolve new automated failures. Record the verified inputs, results and unverified coverage in the PR. Ordinary PRs and their merges start zero project CI jobs by default. CodeQL runs independently. See [how to select checks](impact-checks.md#responsibilities-and-checks) and [code scanning](#codeql-and-code-scanning).
+
+For releases, use an owned `release/` branch and follow [CI promotion](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag) for candidate and original-package integration verification.
 
 Successful PR merges automatically delete their head branches when GitHub permits it. When checked on 2026-11-13, `origin` exposed only `main`. The 2026-10-26 inventory recorded 131 non-main branch heads already reachable from main and three not reachable; that historical inventory is not authorization to delete branches. Check active PRs, immutable commit identities and documentation links before any later cleanup.
 

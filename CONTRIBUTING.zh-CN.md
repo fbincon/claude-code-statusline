@@ -22,14 +22,16 @@
 npm ci --ignore-scripts --no-audit --no-fund
 ```
 
-文档和本仓库维护的社区模板使用：
+普通 PR 默认启动零个项目 CI 作业。开发中先做定向检查，在最终审核提交上完成适用的本地检查。
+
+对维护中的文档和社区模板运行文档检查与空白检查。
 
 ```bash
 npm run docs:check
 git diff --check
 ```
 
-已登记的根目录文档和当前开发指南还须运行源码核对的内容与示例测试：
+已登记的根目录文档和现行开发指南还须运行依据源码核对的内容与示例测试。
 
 ```bash
 npm run build
@@ -38,20 +40,20 @@ node --test dist/typescript/tools/checks/test/docs-content.test.js dist/typescri
 
 登记清单位于 `tools/checks/impact-documentation.ts`；历史记录和兼容存根不登记。新增或迁移当前页面时，同步维护登记和 `docs-example` 标记。修改已登记事实时，同步更新中英文、对应源码规则，并补充回归测试。详见[文档内容检查](docs/development/README.zh-CN.md#documentation-content-checks)。
 
-核心产品行为变更使用：
+核心产品行为变更须运行本地产品套件与空白检查。
 
 ```bash
 npm run check
 git diff --check
 ```
 
-其他已提交改动使用 `npm run ci:plan -- --base origin/main --head HEAD --output /tmp/impact-plan.json` 和适用的本机 `npm run ci:check` 任务。每次使用新报告路径。涉及包内容时加 `--compare`。包含媒体时运行计划选中的素材检查。
+对已提交的维护改动，使用 `npm run ci:plan -- --base origin/main --head HEAD --output /tmp/impact-plan.json` 和适用的本地 `npm run ci:check` 任务。每次使用新报告路径。涉及包内容的维护改动加 `--compare`。包含媒体时运行计划选中的素材检查。
 
-普通 PR 根据改动在本地检查。混合维护合并适用检查，涉及构建／生成输入时完成包内容比较。归属未知或比较未解决时先处理。按实际平台运行任务，其他平台、宿主及深度升级回退按需手动验证。发版分支走独立的 [CI 晋升流程](docs/development/ci-maintenance.zh-CN.md)，本地验证使用隔离配置与安装目录。
+混合改动合并适用检查。已核验的输入和检查范围一致时可复用结果。合并前处理未知归属、未完成的包内容比较和新增自动化失败。测试使用隔离的配置与安装目录。若本地检查尚有具体的平台、宿主或兼容性问题未解，选择能回答该问题、范围最小的[定向诊断](docs/development/ci-maintenance.zh-CN.md#开发与执行路径)。
 
 ## 准备 PR
 
-保持变更集中。说明变更后的行为与相关取舍，并记录影响路线、选中任务、实际结果和限制。标题采用 `fix: ...`、`docs: ...`、`ci: ...` 等 conventional 风格。不要求 DCO sign-off。仅分享脱敏证据。
+保持变更集中。说明变更后的行为与相关取舍。记录最终审核提交、影响路线、已执行的检查及环境、实际结果和未验证的范围。标题采用 `fix: ...`、`docs: ...`、`ci: ...` 等 conventional 风格。不要求 DCO sign-off。仅分享脱敏证据。
 
 英文文档 Markdown 使用现有默认路径，完整简体中文对应文件命名为 `.zh-CN.md`，仅维护英文的根目录 `AGENTS.md` 和 `packages/cli/resources` 下的规范产品技能资源除外。GitHub Issue 表单与唯一 PR 模板在同一文件中包含双语。`docs:check` 校验 PR 模板必需的双语章节，影响计划将任意顶层 `.github/ISSUE_TEMPLATE/*.ya?ml` 表单按文档路由。v3.9.2 及更早版本使用一个双语发布页；自 v3.10.0 起分别维护英文和简体中文页面。按[发布说明模板](docs/RELEASING.zh-CN.md#发布说明模板)和[变更日志模板](docs/RELEASING.zh-CN.md#变更日志模板)编写，并在同一次变更中更新[英文](docs/releases/README.md)和[中文](docs/releases/README.zh-CN.md)两个发布说明索引。历史发布页和变更日志条目除导航和状态说明外保持冻结；内部证据留在交付记录中。
 
