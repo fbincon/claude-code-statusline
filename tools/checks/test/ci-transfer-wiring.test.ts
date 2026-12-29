@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 import { parse } from 'yaml';
+import { HISTORY_CASE } from '../../acceptance/installed-plan.js';
 import { acceptedTransfer } from '../ci-transfer-trust.js';
 
 const transfer = './.github/actions/transfer-artifact';
@@ -49,6 +50,65 @@ test('transfer probe crosses runners, binds real IDs and never joins an automati
     assert.deepEqual(steps.flatMap(s=>s.with?.['diagnostic-fault']?[s.with['diagnostic-fault']]:[]),
         ['upload-lost-ack','upload-reset','download-reset','digest-mismatch','forbidden','ambiguous','persistent-503']);
     for(const s of steps.filter(s=>s.with?.operation==='upload'))assert(s.with.name.startsWith('ci-diagnostic-transfer-'));
+});
+
+test('the manual Windows ARM history runs both frozen x64 runtimes without opening the coverage matrix', () => {
+    const workflowConfig = workflow(), { jobs } = workflowConfig;
+    const id = 'windows-history', history = jobs[id], candidate = jobs.candidate;
+    const validation = workflowConfig.on.workflow_dispatch.inputs.validation;
+    assert(validation.options.includes(id));
+    assert.equal(validation.default, 'full');
+    assert.equal(history.if, "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.validation == 'windows-history'");
+    assert.equal(history.needs, 'candidate');
+    assert.equal(history['runs-on'], 'windows-11-arm');
+    assert.deepEqual(history.strategy, { 'fail-fast': false, matrix: { node: ['22.x', '24.x'] } });
+    assert.deepEqual(history.permissions, { contents: 'read', actions: 'read' });
+    assert(candidate.if.includes('"windows-history"'));
+    assert(!jobs.development.if.includes(id));
+    for (const key of ['plan', 'fingerprint', 'worker']) {
+        assert(!candidate.steps[stepIndex(candidate.steps, step => step.id === key)].if.includes(id));
+    }
+    for (const key of ['historical-key', 'historical_upload', 'runtimes']) {
+        assert(candidate.steps[stepIndex(candidate.steps, step => step.id === key)].if.includes('"windows-history"'));
+    }
+    assert.equal(jobs.acceptance.if, "inputs.validation == 'full'");
+    for (const key of ['acceptance', 'tiered-results']) assert(!jobs[key].needs.includes(id));
+    assert.equal(jobs['windows-probe'].if, "inputs.validation == 'windows-probe'");
+
+    const steps: any[] = history.steps;
+    assert.equal(steps[0].with.ref, '${{ github.sha }}');
+    const development = stepIndex(steps, step => step.uses?.startsWith('actions/setup-node@'));
+    const build = stepIndex(steps, step => step.run === 'npm run build');
+    const runtime = stepIndex(steps, step => step.id === 'runtime');
+    const runtimeSetup = stepIndex(steps, step => step.with?.['node-version'] === '${{ steps.runtime.outputs.version }}');
+    const verify = stepIndex(steps, step => step.run?.includes('const observed = architecture()'));
+    const run = stepIndex(steps, step => step.run?.includes('tools/acceptance/installed.js'));
+    assert(development < build && build < runtime && runtime < runtimeSetup && runtimeSetup < verify && verify < run);
+    assert.equal(steps[development].with['node-version'], '24.21.0');
+    assert.equal(steps[development].with.architecture, 'x64');
+    assert.equal(steps[runtimeSetup].with.architecture, 'x64');
+    assert(steps[runtime].run.includes("'runtime-inputs.json'") && steps[runtime].run.includes('inputs.versions[selector]'));
+    assert(steps[verify].run.includes("assert.equal(observed.process_arch, 'x64')"));
+    assert(steps[verify].run.includes("assert.equal(observed.host_arch, 'arm64')"));
+    assert(steps[verify].run.includes("assert.equal(observed.architecture_source, 'IsWow64Process2')"));
+    assert(steps[verify].run.includes('assert.equal(process.versions.node, process.env.RESOLVED_NODE)'));
+    assert(steps[verify].run.includes('promotable: false'));
+    const downloads = steps.filter(step => step.uses === transfer && step.with.operation === 'download');
+    assert.deepEqual(downloads.map(step => [step.with.name, step.with['run-id'], step.with['artifact-ids'], step.with['expected-digest']]), [
+        ['ts06-candidate', '${{ github.run_id }}', '${{ needs.candidate.outputs.candidate_id }}', '${{ needs.candidate.outputs.candidate_digest }}'],
+        ['ci-historical-inputs', '${{ github.run_id }}', '${{ needs.candidate.outputs.historical_id }}', '${{ needs.candidate.outputs.historical_digest }}'],
+    ]);
+    assert.deepEqual(steps[run].env, {
+        TS06_LEGACY_370_ARTIFACT: '${{ runner.temp }}/historical/claude-code-statusline-3.7.0.tgz',
+        TS06_LEGACY_380_ARTIFACT: '${{ runner.temp }}/historical/claude-code-statusline-3.8.0.tgz',
+    });
+    assert(steps[run].run.includes("--diagnostic-pattern '^" + HISTORY_CASE + "$'"));
+    assert(steps[run].run.includes('set -o pipefail') && steps[run].run.includes('installed.log'));
+    const upload = stepIndex(steps, step => step.uses?.startsWith('actions/upload-artifact@'));
+    assert(upload > run);
+    assert.equal(steps[upload].if, 'always()');
+    assert.match(steps[upload].with.name, /^diagnostic-windows-history-arm64-x64-/u);
+    assert.equal(steps[upload].with.path, '${{ runner.temp }}/windows-history/');
 });
 
 test('the frozen transport checker rejects changed code, lock, shared inputs and untracked dependencies', t=>{

@@ -397,8 +397,11 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
         assert.equal(verified.review.artifact_verified,true,JSON.stringify(verified.review));
         assert.equal(verified.review.integrity,metadata.review.integrity);
         await ui('package_review_cancel',{id:verified.id,owner});
-        const rollback=await finished(await ui('package_review_start',{owner,request:{...request,action:'rollback',target:historicalVersion}}));
-        assert.equal(rollback.review.artifact_verified,true);await ui('package_review_cancel',{id:rollback.id,owner});
+        const rollbackRequest = { ...request, action: 'rollback', target: historicalVersion };
+        const rollback = await finished(await ui('package_review_start', { owner, request: rollbackRequest }));
+        assert.equal(rollback.review.artifact_verified, true);
+        assert.equal(rollback.review.compatible, true);
+        if (historicalVersion !== '3.8.0') await ui('package_review_cancel', { id: rollback.id, owner });
         const restoration=await finished(await ui('package_review_start',{owner,request:{...request,action:'restore-config',target:null,backup_id:marker.id}}));
         assert.equal(restoration.review.action,'restore-config');await ui('package_review_cancel',{id:restoration.id,owner});
         const cancelled=await ui('package_review_start',{owner,request});assert.equal((await ui('package_review_cancel',{id:cancelled.id,owner})).state,'cancelled');
@@ -410,6 +413,9 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
             phaseEvent('baseline', 'end'); phaseEvent('editor_execution', 'start');
             trace({phase:'acceptance_phase',acceptance_phase:'editor_execution'});
             const executionTimingStart=timings.length;
+            const editorStart = performance.now();
+            const checkpoint = (name: string) => trace({ phase: 'editor_checkpoint', name,
+                elapsed_ms: Math.round(performance.now() - editorStart) });
             let controlEntry=entry;
             const control=async(operation:string,payload:unknown)=>{
                 const response=JSON.parse((await invoke([controlEntry,'ui','--config-dir',configDir],true,JSON.stringify({protocol_version:PROTOCOL_VERSION,operation,payload}))).stdout);
@@ -439,15 +445,40 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
                 }while((run.state==='running'||run.running!==false)&&performance.now()<deadline);
                 assert.equal(run.state,'complete',JSON.stringify(run));assert.equal(run.running,false);assert.equal(run.stage,'complete');return run;
             };
-            const down=await execute(await review('rollback',historicalVersion));
-            assert.equal(down.results.package,true);assert.equal(down.results.integration,true);
-            assert.equal(await version(),'claude-statusline '+historicalVersion);
-            const oldProtocol=await invoke([entry,'ui','--config-dir',configDir],false,JSON.stringify({protocol_version:PROTOCOL_VERSION,operation:'package_status',payload:{prefix,offset:0}}));assert.notEqual(oldProtocol.code,0);
-            const retained=await control('package_execute_status',{id:down.id});assert.equal(retained.state,'complete');
+            // The first editor action is exactly the rollback already reviewed
+            // on this installation. Reopen it via the installed protocol and
+            // refuse any change before handing its ID to the real executor.
+            const beforeReopen = registryRequests;
+            const [observed, reopened] = await Promise.all([
+                control('package_status', { prefix, offset: 0 }),
+                control('package_review_status', { id: rollback.id, owner }),
+            ]);
+            assert.equal(observed.revision, rollbackRequest.expected_revision);
+            assert.deepEqual(reopened, rollback);
+            assert.deepEqual(reopened.request, rollbackRequest);
+            assert.equal(reopened.owner, owner);
+            assert.equal(registryRequests, beforeReopen);
+            const down = await execute(reopened);
+            assert.equal(down.results.package, true);
+            assert.equal(down.results.integration, true);
+            // Release the completed review through the retained controller.
+            const released = await control('package_review_cancel', { id: rollback.id, owner });
+            assert.equal(released.state, 'cancelled');
             const previousRequest = (operation: string, payload: unknown) =>
                 JSON.stringify({ protocol_version: RETAINED_STATUS_PROTOCOL, operation, payload });
             const previousStatus = previousRequest('package_execute_status', { id: down.id });
-            const reconnected = JSON.parse((await invoke([controlEntry, 'ui', '--config-dir', configDir], true, previousStatus)).stdout);
+            const [installedVersion, oldProtocol, retained, reconnect] = await Promise.all([
+                version(),
+                invoke([entry, 'ui', '--config-dir', configDir], false, JSON.stringify({
+                    protocol_version: PROTOCOL_VERSION, operation: 'package_status', payload: { prefix, offset: 0 },
+                })),
+                control('package_execute_status', { id: down.id }),
+                invoke([controlEntry, 'ui', '--config-dir', configDir], true, previousStatus),
+            ]);
+            assert.equal(installedVersion, 'claude-statusline ' + historicalVersion);
+            assert.notEqual(oldProtocol.code, 0);
+            assert.equal(retained.state, 'complete');
+            const reconnected = JSON.parse(reconnect.stdout);
             assert.equal(reconnected.protocol_version, RETAINED_STATUS_PROTOCOL);
             assert.deepEqual(reconnected.result, retained);
             async function refusePrevious(launch: string, request: string): Promise<void> {
@@ -459,15 +490,22 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
             const detached = fs.readFileSync(detachedPath);
             await refusePrevious(controlEntry, previousRequest('package_execute_detach', { id: down.id, owner: 'legacy-viewer' }));
             assert.deepEqual(fs.readFileSync(detachedPath), detached);
+            checkpoint('downgrade-and-reconnect');
             const up=await execute(await review('update',targetVersion));
-            assert.equal(await version(),'claude-statusline '+targetVersion);assert.equal(up.results.integration,true);
-            await refusePrevious(entry, previousStatus);
-            await refusePrevious(controlEntry, previousStatus);
+            assert.equal(up.results.integration, true);
+            const [updatedVersion] = await Promise.all([
+                version(), refusePrevious(entry, previousStatus), refusePrevious(controlEntry, previousStatus),
+            ]);
+            assert.equal(updatedVersion, 'claude-statusline ' + targetVersion);
             await execute(await review('restore-config',null,up.transaction_id));
+            checkpoint('upgrade-and-restore');
             await execute(await review('rollback',historicalVersion));
             // Reuse the existing real-npm crash boundary, then recover through the
             // same retained controller that survived a downgrade and an upgrade.
-            const crashAgain=await invoke(['--input-type=module','-e',crash],false);assert.notEqual(crashAgain.code,0);
+            const crashAgain = await invoke(['--input-type=module', '-e', crash], false);
+            assert.notEqual(crashAgain.code, 0);
+            assert.equal(transaction()?.stage, 'package_verified', crashAgain.stderr + crashAgain.stdout);
+            checkpoint('interrupted-after-verification');
             const pendingId=JSON.parse(fs.readFileSync(markerPath,'utf8')).id;
             const afterCrash=fs.statSync(entry).mtimeMs;
             const recovered=await execute(await review('recover-package',targetVersion));
@@ -478,6 +516,7 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
             assert.deepEqual(fs.readFileSync(join(configDir,'claude-statusline-profiles.json')),profiles);
             assert.equal(JSON.parse(fs.readFileSync(settingsPath,'utf8')).env.KEEP,'unchanged');
             assert.deepEqual(fs.readFileSync(join(root,'candidate.json')),savedPackage);
+            checkpoint('recover-and-restore');
             const requests = registryRequests;
             const history = async (): Promise<PackageCleanupReview> =>
                 control('package_cleanup_review', { prefix, offset: 0 });
@@ -519,6 +558,7 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
             for (const kept of protectedRows) assert(cleaned.rows.some(row => row.id === kept.id && !row.removable));
             assert.deepEqual(fs.readFileSync(join(root, 'candidate.json')), savedPackage);
             assert.equal(registryRequests, requests);
+            checkpoint('protected-cleanup');
             editorExecution={verified_execution:true,retained_control:true,downgrade_roundtrip:true,old_protocol_rejected:true,detach_continues:true,progress_complete:true,package_recovery:true,separate_configuration_restore:true,protected_cleanup:true,configuration_preserved:true,real_npm:true,model_calls:0,operation_timings:timings.splice(executionTimingStart)};
         }
         const acceptance_phases = budget.finish();

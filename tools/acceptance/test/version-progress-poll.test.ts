@@ -60,3 +60,28 @@ test('a terminal result with a live executor is queried promptly even without a 
     await wait(true);
     assert.equal(clock.now(), 750);
 });
+
+test('stable publications reduce fallback launches until a change, lost observation or deadline', async t => {
+    const folder = mkdtempSync(join(tmpdir(), 'statusline-progress-quiet-'));
+    t.after(() => { removeTree(folder); assert(!existsSync(folder)); });
+    const record = join(folder, 'job.json'), clock = manualClock();
+    writeFileSync(record, 'initial');
+    const wait = progressWaiter(() => record, 75_000, clock);
+    for (const expected of [250, 5250, 15_250, 35_250, 55_250]) {
+        await wait();
+        assert.equal(clock.now(), expected);
+    }
+    await wait(true);
+    assert.equal(clock.now(), 55_500);
+    writeFileSync(record, 'changed publication');
+    await wait();
+    assert.equal(clock.now(), 55_750);
+    await wait();
+    assert.equal(clock.now(), 60_750);
+    removeTree(record);
+    assert(!existsSync(record));
+    for (const expected of [61_000, 66_000, 71_000, 75_000]) {
+        await wait();
+        assert.equal(clock.now(), expected);
+    }
+});
