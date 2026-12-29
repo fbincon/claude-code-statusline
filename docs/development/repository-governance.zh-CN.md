@@ -12,7 +12,9 @@
 
 [主线规则集](https://github.com/fbincon/claude-code-statusline/rules/25857226)覆盖 `refs/heads/main`，要求经 PR 合并并禁止强推和删除。必需审批人数为零，维护者和自动化没有 bypass 条目。允许 merge commit。
 
-合并前核对分支已同步主线，PR 记录最终 head 的本地检查。普通 PR 和 `main` 合并分配零个项目 CI runner。发布候选使用仓库内的 `release/` 分支，按 [CI 晋升流程](ci-maintenance.zh-CN.md#候选包在-prmain-与-tag-之间晋级)等待最终候选和原包集成验证。
+合并普通 PR 前，同步主线并确认最终审核提交已通过适用的本地检查。对剩余兼容性问题完成所需定向诊断，处理新增自动化失败。在 PR 中记录已验证输入、结果和未验证范围。普通 PR 及其合并默认启动零个项目 CI 作业。CodeQL 独立运行。参见[检查选择](impact-checks.zh-CN.md#职责与检查)和[代码扫描](#codeql-与代码扫描)。
+
+发版使用仓库内的 `release/` 分支，按 [CI 晋升流程](ci-maintenance.zh-CN.md#候选包在-prmain-与-tag-之间晋级)完成候选和原包集成验证。
 
 PR 成功合并后，在 GitHub 允许时自动删除其来源分支。2026-11-13 核实时，`origin` 上仅有 `main`。2026-10-26 盘点记录了 131 个可从主线到达及三个不可到达的非 main 分支头；该历史盘点不是删除授权。后续清理前仍须检查活跃 PR、固定提交身份和文档引用。
 

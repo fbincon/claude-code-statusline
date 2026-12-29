@@ -2,13 +2,13 @@
 
 [English](testing.md) | **简体中文**
 
-按实际变更选择验证，并保留各结果的源码／产物身份。[影响检查](impact-checks.zh-CN.md)定义职责分类及本地任务，[CI 维护](ci-maintenance.zh-CN.md)定义发版门禁、证据期限及 PR/main/tag 晋级。开发环境见[开发指南](README.zh-CN.md)。
+按实际变更选择验证，并保留各结果的源码和产物身份。普通 PR 使用本地检查，特定平台、运行时或宿主需要补充证据时再选择定向诊断。[影响检查](impact-checks.zh-CN.md) · [CI 诊断与发版门禁](ci-maintenance.zh-CN.md) · [开发环境](README.zh-CN.md)
 
 | 工作 | 所需证据 |
 | --- | --- |
 | 文档／模板 | 当前行为准确、中英文一致、链接／锚点／导航有效，执行 `docs:check` 及空白检查 |
 | 图片、录制与使用演示 | 计划选定的媒体检查、可读输出、匹配的已安装包、输入／配置来源及可复现操作；[SHOWCASE-01](showcase.zh-CN.md)与文档验收分开记录 |
-| 工具、测试、呈现数据或 CI 策略 | 适用的 `ci:plan`／`ci:check` 任务；涉及包内容的分类须完成比较 |
+| 工具、测试、呈现数据或 CI 策略 | 适用的本地 `ci:plan`／`ci:check` 任务，涉及包内容的改动须进行实际比较 |
 | 核心行为／运行依赖 | 本地完整产品检查及按需定向诊断 |
 | 终端、实机或付费工作 | 范围明确的采集、源码绑定报告及实际限制；付费调用需要获批预算和共用账本 |
 
@@ -22,15 +22,18 @@
 
 [CI 执行与晋级规则](ci-maintenance.zh-CN.md#候选包在-prmain-与-tag-之间晋级)定义发布路线。发版 PR 冒烟覆盖 Linux x64、Windows x64、Windows ARM 上的 x64 Node、macOS Apple Silicon 与 Intel。所有目标运行 Node 22.0.0，Linux 另跑 24.0.0。Linux、Windows 和 macOS 在 Claude 2.1.310 上验证 Native 与 Runtime Mod，另在 2.1.326、2.1.332 上验证包括 AgentRow 在内的三个 Mod。各适用 Mod 均检查官方测试、精确构建类型和原包安装集成。main 在三个系统验证原包。
 
-完整手动诊断覆盖 7 安装目标、28 个 Node 场景、22 宿主及所有适用 Native 容量检查。安装、恢复和宿主兼容改动可按需执行对应诊断。
+历史 v2 覆盖清单包括 7 个安装目标、28 个 Node 用例及 22 个固定宿主用例。早期回执按对应源码的覆盖清单核验。[历史覆盖规则](../../tools/checks/ci-coverage.ts)
 
-执行 `npm run test:agent-rows -- --artifact TGZ --commit FULL_SHA --hosts DIR --output NEW_DIR`，在 `DIR` 放置按精确版本命名的 Linux 官方可执行文件。PTY 探针使用本地回环模拟服务启动真实子代理，对照旧回调、空窗和 Mod 版本的可见行。CI 的 `agent-rows` 诊断在 Linux、Windows 和 macOS 上用同一源码绑定包验证 CLI、渲染、恢复及已安装的官方 Mod。两类诊断的付费模型调用均为零。
+选择与改动相关的检查。安装冒烟覆盖安装、配置、渲染和卸载。官方宿主检查覆盖插件校验、官方测试、可用的精确类型声明及已安装候选包的联调。需要容量或历史证据时，选择对应的 Native 容量或历史检查。[目标选择](ci-maintenance.zh-CN.md) · [Native 容量](native-capacity.zh-CN.md)
 
-完整 AgentRow 诊断包含 2.1.332 的五代理刷新场景。可使用 `--case refresh-natural-332`、`--case refresh-slow-332`、`--case refresh-token-332` 或 `--case refresh-hidden-332` 单跑一项。这些场景记录首次自定义绘制，在预期行全部就绪后继续观察至少 20 秒，跨过至少三个刷新周期。检查自定义绘制后是否退回原生正文、是否混排、已隐藏行是否重新出现及活动行是否消失。慢批和 token 场景通过时间线验证实际时序。token 场景要求一次小于 150 ms 的批次在开始和结束之间收到新指标。将原始 ANSI、单调时间和可重放偏移随候选回执保存。
+执行 `npm run test:agent-rows -- --artifact TGZ --commit FULL_SHA --hosts DIR --output NEW_DIR`，在 `DIR` 放置按精确版本命名的 Linux 官方可执行文件。PTY 探针使用本地回环模拟服务启动真实子代理，对照旧回调、空窗和 Mod 版本的可见行。托管 AgentRow 目标（例如 `agent-rows/windows-2025/2.1.332`）在所选 runner 上运行 CLI、渲染和恢复专项测试，以及已安装候选包的官方 Mod 检查。两类检查的付费模型调用均为零。
 
-在这两个宿主上，AgentRow 运行严格插件校验。Native 和 Runtime 的运行时校验会把显式 `.ts` 导入标为 TS5097，并可能在 Native 容量测试中漏看测试用版本文件。检查器仅接纳这两种已复现的诊断，核验实际版本文件后再使用宿主导出的精确声明运行 TypeScript。
+Linux 上的 AgentRow PTY 探针包含 2.1.332 的五代理刷新场景。可使用 `--case refresh-natural-332`、`--case refresh-slow-332`、`--case refresh-token-332` 或 `--case refresh-hidden-332` 单跑一项。这些场景记录首次自定义绘制，在预期行全部就绪后继续观察至少 20 秒，跨过至少三个刷新周期。检查自定义绘制后是否退回原生正文、是否混排、已隐藏行是否重新出现及活动行是否消失。慢批和 token 场景通过时间线验证实际时序。token 场景要求一次小于 150 ms 的批次在开始和结束之间收到新指标。将原始 ANSI、单调时间和可重放偏移随候选回执保存。
 
-维护改动按[影响计划](impact-checks.zh-CN.md)执行 `npm run ci:plan` 与选中的 `ci:check` 任务。核心改动执行 `npm run check` 及适用的完整产品验收。
+在 2.1.326 和 2.1.332 上，AgentRow 运行严格插件校验。Native 和 Runtime 的运行时校验会把显式 `.ts` 导入标为 TS5097，并可能在 Native 容量测试中漏看测试用版本文件。检查器仅接纳这两种已复现的诊断，核验实际版本文件后再使用宿主导出的精确声明运行 TypeScript。
+
+维护改动执行 `npm run ci:plan`，再运行适用的本地 `ci:check` 任务。核心改动执行 `npm run check`，并验证受影响的已安装或宿主行为。记录实际测试的环境和用例。[影响检查](impact-checks.zh-CN.md)
+
 默认流程不启动 Python；固定参考保留全部 161 案例和原有三项文本差异，真实 Node 并发、原子写入、终止与终端恢复仍执行。2.1.296 类型声明不可用不计为类型通过。完整 D06 测量归 PERF-01，历史 FAIL 保留。
 
 清理命令的回归测试在隔离临时目录中验证预览、完整删除、重复执行、符号链接边界，以及源码和历史资料的保留。重建检查前可运行 `npm run clean -- --dry-run` 和 `npm run clean`；命令范围见[开发指南](README.zh-CN.md#清理编译输出)。
@@ -161,7 +164,7 @@ for journey in storage-recovery diagnosis; do
 done
 ```
 
-按[绑定源码的 CI 规则](ci-maintenance.zh-CN.md#候选包在-prmain-与-tag-之间晋级)选择矩阵和复用证据。记录实际检查、平台与运行时身份、软件包摘要、限制及有意跳过的项目。本地候选报告证明其自身的执行结果。
+需要其他平台或固定宿主时，选择定向诊断。记录实际检查、平台与运行时身份、软件包摘要、限制及有意跳过的项目。本地候选报告证明其自身的执行结果。[诊断与发布证据规则](ci-maintenance.zh-CN.md)
 
 <a id="installed-native-task-journey-on-windows"></a>
 
@@ -188,11 +191,9 @@ Windows 任务检查分别等待界面偏好和任务报告读取成功，沿用
 
 ### 安装后的语言组合
 
-> **适用范围：** 默认派发输入构建当前候选包；`language_input=v3.16.1` 仅用于复测历史 #198 测量，现行验收使用默认输入。见 [v3.16.1 交付记录](history/deliveries/runtime-source-save-fixes.zh-CN.md#final-release)。
-
 候选包逐一验证所有已注册的界面和输出语言组合。每种界面语言有一个驱动，调用已安装 CLI 的入口函数。对每种输出语言，驱动核对预览前后文件字节，使用原 revision 应用草稿，再从新进程重开配置并按 120 列渲染。每行保留一对组合，六个操作全部经过真实 CLI 管道；这些冷启动组合覆盖每种界面和输出语言。十二种语言共 144 对，验收最多启动 231 个候选 Node 进程。
 
-在驱动所在分支手动运行 CI diagnostics 工作流，选择 `validation=language-comparison`。默认从派发所指的提交统一构建输入。使用兼容驱动时，选择 `language_input=v3.16.1` 可复测 #198 摘要固定的原包。Linux x64、macOS Intel 和使用 x64 Node 的 Windows ARM 宿主均测试同一份包。Windows 分别执行开发 Node 和 22.0.0。各 runner 交错运行三组旧驱动与当前驱动，保留每次测量、包与驱动身份、进程启动数和语义结果。此对照单独运行安装语言场景，完整平台和发布验收还要求其余场景。[安装验收时限](ci-maintenance.zh-CN.md#安装验收时限)。
+在驱动所在分支选择语言对照目标，例如 `language/windows-11-arm/22.0.0`。从派发所指的提交构建一次，供所选目标共用。复测历史 #198 时，在独立检出目录中使用[原 v3.16.1 驱动与固定输入](https://github.com/fbincon/claude-code-statusline/blob/6912addf3b0b7001118805b1c674014637a23e7d/.github/workflows/ci.yml#L738-L846)，确保包与编辑器协议相符。各所选 runner 交错运行三组旧驱动与当前驱动，保留每次测量、包与驱动身份、进程启动数和语义结果。所得报告覆盖已安装语言用例。[目标选择](ci-maintenance.zh-CN.md) · [v3.16.1 交付记录](history/deliveries/runtime-source-save-fixes.zh-CN.md#final-release)
 
 ## 发布批准与 CI 分流
 
@@ -214,7 +215,7 @@ Windows [Shell 测试](../../tools/acceptance/editor-shells.ts)优先使用 `TS0
 
 版本化证据测试在临时 Git 仓库重建覆盖清单，分别让 v1 和 v2 产品来源经过维护提交、tag 核验和 npm 证据读取。测试修改源码契约版本、历史深度、原始 attempt 或单个阶段回执，要求验证器拒绝。分片须标识实际执行断言的 runner、候选包、Node、npm 和适用的 Claude 可执行文件。
 
-在分支手工触发 `tiered-probe` 可运行代表性的完整与短历史、Windows ARM 三段以及固定宿主作业。探测与自动验收使用同一个物理执行入口。核对各原始分片与阶段耗时，定向重跑时保留其他分片的身份。诊断门禁及制品与可晋升的完整证据分开。
+在 Windows ARM 上，选择 x64 Node 对应的安装、安装语言或历史检查。验证官方宿主历史时，选择固定 Claude 构建及历史深度。核对报告及各阶段耗时。定向重跑失败作业时保留其他作业的原始执行身份，并记录诊断实际覆盖的检查。[定向诊断](ci-maintenance.zh-CN.md)
 
 在本地运行固定官方宿主诊断时，每个宿主使用独立的干净 checkout。先前宿主可能在插件的 `.claude-plugin/types` 留下被 Git 忽略的声明。验收类型或测试结果前应核对实际宿主与声明头。[实测样本](ci-efficiency.zh-CN.md)
 
@@ -341,7 +342,7 @@ Linux GNU time 记录新子进程峰值 RSS。功能正确是硬门槛，该记�
 
 ### 状态栏连续回调
 
-在 [CI diagnostics](../../.github/workflows/ci-diagnostics.yml) 中选定待审分支并选择 `render-performance`。工作流分别为[基线](https://github.com/fbincon/claude-code-statusline/commit/09ceaca6cb2c530f6f6e58e90ef3b4f68ae0000d)和所选提交构建公开格式的包。Linux、Windows 和 macOS 各自在同一台运行器上使用相同的 Node 和 Git，按正反两种顺序比较两个包。
+在待审分支选择性能目标，例如 `performance/macos-15`。工作流分别为固定基线和所选提交构建公开格式的包。所选 runner 使用相同的 Node 和 Git，按正反两种顺序比较两个包。[目标选择](ci-maintenance.zh-CN.md) · [基线源码](https://github.com/fbincon/claude-code-statusline/commit/09ceaca6cb2c530f6f6e58e90ef3b4f68ae0000d)
 
 [测量入口](../../tools/benchmarks/render-refresh.ts)使用合成输入运行已安装命令，覆盖单次事件与 1、2、3、5 秒的定时回调。在两个阶段之间切换分支并追加会话记录。每个阶段核对实际分支、工作树变更、提交差异和准确 Token 数。比较命令耗时、首个完整画面的等待时间和当前字段齐全的比例。最后一帧必须匹配预期，两个包的完整输出必须一致。
 

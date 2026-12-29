@@ -22,14 +22,16 @@ The [development guide](docs/development/README.md) describes the workspace and 
 npm ci --ignore-scripts --no-audit --no-fund
 ```
 
-For documentation and the maintained community templates:
+Ordinary PRs start zero project CI jobs by default. Run focused checks during development and complete the applicable local checks on the final reviewed commit.
+
+Run the documentation and whitespace checks for maintained documentation and community templates.
 
 ```bash
 npm run docs:check
 git diff --check
 ```
 
-Registered root and current development guides also require the source-backed content and example tests:
+Registered root and current development guides also require the source-backed content and example tests.
 
 ```bash
 npm run build
@@ -38,20 +40,20 @@ node --test dist/typescript/tools/checks/test/docs-content.test.js dist/typescri
 
 The registration list is `tools/checks/impact-documentation.ts`; historical records and compatibility stubs stay unregistered. When adding or moving a current page, update its registration and `docs-example` markers together. When changing a registered fact, update both languages, its source-backed rule and a regression. Follow [documentation content checks](docs/development/README.md#documentation-content-checks).
 
-For core product behavior changes:
+Run the local product suite and whitespace check for core product behavior changes.
 
 ```bash
 npm run check
 git diff --check
 ```
 
-For other committed changes, use `npm run ci:plan -- --base origin/main --head HEAD --output /tmp/impact-plan.json` and the applicable local `npm run ci:check` tasks. Choose a fresh report path each time and add `--compare` for package-sensitive plans. Run the selected asset checks for documentation media.
+For committed maintenance, use `npm run ci:plan -- --base origin/main --head HEAD --local --output /tmp/impact-plan.json` and the applicable local `npm run ci:check` tasks. Choose a fresh report path each time and add `--compare` for package-sensitive maintenance. Run the selected asset checks for documentation media.
 
-Ordinary PRs use local checks. Combine applicable checks for mixed changes and resolve package comparison for build or generation inputs. Resolve unknown ownership before delivery. Run tasks for the actual environment and dispatch additional platform, host or deep history diagnostics as needed. Release branches use [CI promotion](docs/development/ci-maintenance.md). Test in isolated configuration and installation directories.
+Combine applicable checks for mixed changes and reuse results for the same verified inputs and scope. Resolve unknown ownership, outstanding package comparisons and new automated failures before merging. Use isolated configuration and installation directories. When local checks leave a specific platform, host or compatibility question open, run the smallest [targeted diagnostic](docs/development/ci-maintenance.md#development-and-execution-routes) that answers it.
 
 ## Prepare a pull request
 
-Keep the change focused. Describe the resulting behavior and relevant tradeoffs, and record the impact route, selected tasks, actual results and limitations. Use a conventional title such as `fix: ...`, `docs: ...` or `ci: ...`. DCO sign-off is not required. Share only sanitized evidence.
+Keep the change focused. Describe the resulting behavior and relevant tradeoffs. Record the final reviewed commit, the impact route, the checks and environments used, the actual results and any unverified coverage. Use a conventional title such as `fix: ...`, `docs: ...` or `ci: ...`. DCO sign-off is not required. Share only sanitized evidence.
 
 English documentation Markdown uses the existing default paths, with complete Simplified Chinese counterparts named `.zh-CN.md`, except the English-only root `AGENTS.md` and the canonical product skill resources under `packages/cli/resources`. GitHub Issue forms and the single PR template contain both languages in one file. `docs:check` validates the PR template's required bilingual sections, and the impact plan routes any top-level `.github/ISSUE_TEMPLATE/*.ya?ml` form as documentation. Release notes through v3.9.2 use one bilingual page; v3.10.0 and later use separate English and Simplified Chinese pages. Follow the [release note template](docs/RELEASING.md#release-note-template) and the [changelog template](docs/RELEASING.md#changelog-template), and update both the [English](docs/releases/README.md) and [Chinese](docs/releases/README.zh-CN.md) indexes in the same change. Historical release pages and changelog entries are frozen except for navigation and status notes; keep internal evidence in delivery records.
 

@@ -74,7 +74,14 @@ async function installedSections(spec: PhysicalWork, artifact: string, commit: s
 
 /** Every physical process gets a new installation, home, configuration and
  * npm cache, even when a hosted retry happens on the same machine. */
-export async function executePhysicalSections(spec: PhysicalWork, artifact: string, commit: string, output: string, claude = 'claude'): Promise<Report> {
+export async function executePhysicalSections(
+    spec: PhysicalWork,
+    artifact: string,
+    commit: string,
+    output: string,
+    claude = 'claude',
+    environment = process.env,
+): Promise<Report> {
     physicalJobBudget(spec, LANGUAGES.length);
     const root = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), 'physical-acceptance-')));
     const home = join(root, 'home');
@@ -82,7 +89,7 @@ export async function executePhysicalSections(spec: PhysicalWork, artifact: stri
         fs.mkdirSync(home, { mode: 0o700 });
         // installCandidate and both historical journeys reserve independent
         // prefixes directly under OS temp. Keep their original Windows path depth.
-        const env = { ...process.env, TS05_TARGET: spec.target, HOME: home, USERPROFILE: home,
+        const env = { ...environment, TS05_TARGET: spec.target, HOME: home, USERPROFILE: home,
             CLAUDE_CONFIG_DIR: join(root, 'config'), npm_config_cache: join(root, 'npm-cache'),
             npm_config_prefix: join(root, 'npm-prefix'), TS05_LANGUAGE_MODE: 'optimized', TS05_DIAGNOSTIC_PATTERN: '' };
         return spec.job_key === 'mods'

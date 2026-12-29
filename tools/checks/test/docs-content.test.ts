@@ -12,6 +12,26 @@ import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
 import { developmentFacts, sourceReader, type SourceReader } from '../docs-source-facts.js';
 
 const pages = contentDocuments(process.cwd());
+test('manual diagnostic examples and both job limits agree with the selector in both languages', () => {
+    const path = (guide: string, zh: boolean) => 'docs/development/' + guide + (zh ? '.zh-CN' : '') + '.md';
+    for (const [before, replacement, reason] of [
+        [['3 verification jobs', '3 项验证作业'], '4', 'Diagnostic verification job limit'],
+        [['2 macOS jobs', '2 项 macOS 作业'], '3', 'Diagnostic macOS job limit'],
+        [['windows-2025/2.1.332', 'windows-2025/2.1.332'], 'windows-2025/2.1.999', 'Unknown diagnostic example'],
+    ] as const) {
+        const changed = new Map(pages);
+        for (const zh of [false, true]) {
+            const file = path('ci-maintenance', zh);
+            const original = before[zh ? 1 : 0];
+            const updated = replacement.length === 1 ? replacement + original.slice(1) : replacement;
+            changed.set(file, changed.get(file)!.replaceAll(original, updated));
+        }
+        const errors = contentErrors(changed);
+        for (const zh of [false, true]) {
+            assert(errors.some(error => error.startsWith(path('ci-maintenance', zh)) && error.includes(reason)), errors.join('\n'));
+        }
+    }
+});
 test('current bilingual documentation facts and JSON examples agree with production definitions', () => {
     assert.deepEqual(contentErrors(pages), []);
     // Checkout may already use CRLF. Build each valid variant from LF rather
@@ -337,13 +357,14 @@ test('development content checks reject changed current facts and historical fra
     for (const suffix of ['', '.zh-CN']) {
         for (const [path, before, after] of [
             [`docs/development/testing${suffix}.md`, suffix ? '27 类检查' : '27 check categories', suffix ? '20 类检查' : '20 check categories'],
-            [`docs/development/testing${suffix}.md`, suffix ? '7 安装目标' : '7 installations', suffix ? '9 安装目标' : '9 installations'],
+            [`docs/development/testing${suffix}.md`, suffix ? '7 个安装目标' : '7 installation targets', suffix ? '9 个安装目标' : '9 installation targets'],
             [`docs/development/contracts${suffix}.md`, suffix ? `全部 ${OPERATIONS.length} 项` : `all ${OPERATIONS.length} current \`OPERATIONS\``,
                 suffix ? `全部 ${OPERATIONS.length - 1} 项` : `all ${OPERATIONS.length - 1} current \`OPERATIONS\``],
             [`docs/development/contracts${suffix}.md`, suffix ? '67 个主栏类型和 17 个子代理类型' : '67 main and 17 subagent types', suffix ? '66 个主栏类型和 17 个子代理类型' : '66 main and 17 subagent types'],
             [`docs/development/i18n${suffix}.md`, '`pt-BR`', '`xx-XX`'],
             [`docs/development/node-regional-languages${suffix}.md`, '`pt-BR`', '`xx-XX`'],
-            [`docs/development/node-regional-languages${suffix}.md`, suffix ? '七个安装' : 'seven installations', suffix ? '八个安装' : 'eight installations'],
+            [`docs/development/node-regional-languages${suffix}.md`, suffix ? '七个安装目标' : 'seven installation targets',
+                suffix ? '八个安装目标' : 'eight installation targets'],
             [`docs/development/i18n-workflow${suffix}.md`, suffix ? '144 组语言组合' : '144 language combinations', suffix ? '143 组语言组合' : '143 language combinations'],
             [`docs/development/live${suffix}.md`, suffix ? '1,024 个工具' : '1,024 tools', suffix ? '2,024 个工具' : '2,024 tools'],
             [`docs/development/native${suffix}.md`, 'A/D/X', 'A/X/D'],
@@ -377,9 +398,9 @@ test('numeric declarations reject larger suffix matches, malformed values and co
     for (const suffix of ['', '.zh-CN']) {
         const zh = Boolean(suffix);
         for (const [base, before, after] of [
-            ['testing', zh ? '7 安装目标' : '7 installations', zh ? '17 安装目标' : '17 installations'],
-            ['testing', zh ? '28 个 Node 场景' : '28 Node cases', zh ? '128 个 Node 场景' : '128 Node cases'],
-            ['testing', zh ? '22 宿主' : '22 hosts', zh ? '116 宿主' : '116 hosts'],
+            ['testing', zh ? '7 个安装目标' : '7 installation targets', zh ? '17 个安装目标' : '17 installation targets'],
+            ['testing', zh ? '28 个 Node 用例' : '28 Node cases', zh ? '128 个 Node 用例' : '128 Node cases'],
+            ['testing', zh ? '22 个固定宿主用例' : '22 fixed host cases', zh ? '116 个固定宿主用例' : '116 fixed host cases'],
             ['testing', zh ? '27 类检查' : '27 check categories', zh ? '127 类检查' : '127 check categories'],
             ['contracts', zh ? '67 个主栏类型和 17 个子代理类型' : '67 main and 17 subagent types', zh ? '167 个主栏类型和 17 个子代理类型' : '167 main and 17 subagent types'],
             ['i18n-workflow', zh ? '144 组语言组合' : '144 language combinations', zh ? '1144 组语言组合' : '1144 language combinations'],
@@ -387,6 +408,7 @@ test('numeric declarations reject larger suffix matches, malformed values and co
             ['live', zh ? '1,024 个工具' : '1,024 tools', zh ? '1,02 个工具' : '1,02 tools'],
             ['ci-maintenance', zh ? '35 项逻辑' : '35 logical', zh ? '135 项逻辑' : '135 logical'],
             ['ci-maintenance', zh ? '21 条短历史' : '21 short histories', zh ? '26 条短历史' : '26 short histories'],
+            ['ci-maintenance', zh ? '17 项发版 PR 作业' : '17 release PR jobs', zh ? '18 项发版 PR 作业' : '18 release PR jobs'],
             ['source-command-package-management', zh ? '300 秒' : '300 seconds', zh ? '1300 秒' : '1300 seconds'],
             ['source-command-package-management', '60–86400', '160–86400'],
             ['source-command-package-management', '60–86400', '60–186400'],
@@ -398,10 +420,43 @@ test('numeric declarations reject larger suffix matches, malformed values and co
             assert(contentErrors(changed).some(error => error.startsWith(path + ':')), path + ': ' + after);
         }
         const path = `docs/development/testing${suffix}.md`, original = pages.get(path)!;
-        for (const addition of [zh ? '另需 18 安装目标。' : 'Also require 18 installations.', zh ? '另需 9 安装目标。' : 'Also require 9 installations.']) {
+        for (const addition of zh
+            ? ['另需 18 个安装目标。', '另需 9 个安装目标。']
+            : ['Also require 18 installation targets.', 'Also require 9 installation targets.']) {
             const changed = new Map(pages); changed.set(path, original + '\n' + addition);
             assert(contentErrors(changed).some(error => error.startsWith(path + ':')), addition);
         }
+    }
+});
+
+test('current guides identify complete v2 coverage as historical and reject retired dispatch instructions', () => {
+    const guides = ['testing', 'node-regional-languages'].flatMap(base => ['', '.zh-CN'].map(suffix => ({
+        path: `docs/development/${base}${suffix}.md`, zh: Boolean(suffix),
+    })));
+    const rejects = (changed: Map<string, string>, message: string) => {
+        const errors = contentErrors(changed);
+        for (const { path } of guides)
+            assert(errors.some(error => error.startsWith(path + ':') && error.includes(message)), path);
+    };
+    const unlabeled = new Map(pages);
+    for (const { path, zh } of guides) {
+        const original = pages.get(path)!;
+        const historical = zh ? '历史 v2 覆盖清单包括' : 'The historical v2 coverage inventory lists';
+        assert(original.includes(historical), path);
+        unlabeled.set(path, original.replace(historical, zh ? '覆盖清单包括' : 'The coverage inventory lists'));
+    }
+    rejects(unlabeled, 'Missing declaration: Historical v2 coverage inventory');
+
+    for (const [en, zh, message] of [
+        ['The current acceptance matrix covers all these cases.', '当前验收矩阵覆盖上述全部用例。', 'Describe the v2 coverage inventory as historical'],
+        ['Select `validation=full` to start the diagnostic.', '选择 `validation=full` 开始诊断。', 'Select a targeted CI diagnostic'],
+        ['Use the branch-only `tiered-probe` dispatch.', '在分支手工触发 `tiered-probe`。', 'Select a targeted CI diagnostic'],
+    ] as const) {
+        const changed = new Map(pages);
+        for (const { path, zh: translated } of guides) {
+            changed.set(path, pages.get(path)! + '\n' + (translated ? zh : en));
+        }
+        rejects(changed, message);
     }
 });
 
@@ -493,7 +548,7 @@ test('source changes invalidate old docs and accept corrected docs through the s
             ['tools/checks/ci-coverage.ts', "'24.0.0', '24.x'];", "'24.0.0', '24.x', '24.1.0'];"],
             ['tools/checks/runtime-inputs.ts', "'24.x': latest(24)", "'24.x': latest(24), '24.1.0': '24.1.0'"],
         ], documents: [
-            ['testing', '28 Node cases', '35 Node cases', '28 个 Node 场景', '35 个 Node 场景'],
+            ['testing', '28 Node cases', '35 Node cases', '28 个 Node 用例', '35 个 Node 用例'],
             ['node-regional-languages', '28 Node cases', '35 Node cases', '28 个 Node 用例', '35 个 Node 用例'],
             ['ci-maintenance', '35 logical', '42 logical', '35 项逻辑', '42 项逻辑'],
             ['ci-maintenance', '21 short histories', '28 short histories', '21 条短历史', '28 条短历史'],

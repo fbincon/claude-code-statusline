@@ -95,20 +95,22 @@ npm ci --ignore-scripts --no-audit --no-fund
 
 ### 运行检查
 
-按实际变更职责选择检查：
+按实际变更职责选择检查。
 
 | 变更 | 本地入口 |
 | --- | --- |
 | 现行文档／模板 | `npm run docs:check` 和 `git diff --check` |
-| 已提交维护，含媒体／工具 | `npm run ci:plan` 与所选 `npm run ci:check` 任务；涉及包内容的计划需 `--compare` |
+| 已提交维护，含媒体与工具 | `npm run ci:plan` 与适用的本地 `npm run ci:check` 任务。涉及包内容的维护改动加 `--compare`。 |
 | 核心产品行为 | `npm run check` 和 `git diff --check` |
 | 规范生成源 | `npm run generate` 后执行 `npm run generate:check`，并执行上方适用检查 |
 
-按[影响检查](impact-checks.zh-CN.md)使用不可变提交和新报告路径。混合改动合并检查，处理归属未知或比较未解决的情况。普通 PR 合并使用本地结果，发版采用 [PR → main → tag](ci-maintenance.zh-CN.md#候选包在-prmain-与-tag-之间晋级)。
+开发中先做定向检查，在最终审核提交上完成适用的本地检查。普通 PR 默认启动零个项目 CI 作业。混合改动合并检查，先处理未知归属或未完成的比较。按照[影响检查](impact-checks.zh-CN.md)使用不可变的提交和新的报告路径。只有已核验的输入和检查范围一致时才复用结果。
 
-`npm run check` 覆盖真实 Node 并发、故障、终端、固定案例、生成资源、文档及职责台账。`tools/generation/` 维护当前语言／Mod 输出，不重新生成 Python 归档，也不维护技能输出。状态栏技能资源以 `packages/cli/resources/statusline-config/SKILL.md` 和 `packages/cli/resources/statusline-configure/SKILL.md` 为规范源，单独维护。构建后可在受支持 Node 下用 `npm run test:runtime` 测试编译产品，无需重新构建。
+当现有本地检查无法回答具体的平台、运行时或宿主问题时，运行[定向诊断](ci-maintenance.zh-CN.md#开发与执行路径)。发版采用 [PR → main → tag](ci-maintenance.zh-CN.md#候选包在-prmain-与-tag-之间晋级)。
 
-完整产品验收义务由[测试与验收](testing.zh-CN.md#当前-typescript-检查)维护；2.1.296 类型声明缺口单独保留。执行共享、草稿检查和诊断的含义不同。
+`npm run check` 覆盖真实 Node 并发、故障、终端、固定案例、生成资源、文档及职责台账。`tools/generation/` 维护当前语言和 Mod 输出。状态栏技能资源以 `packages/cli/resources/statusline-config/SKILL.md` 和 `packages/cli/resources/statusline-configure/SKILL.md` 为规范源，单独维护。构建后可在受支持的 Node 下用 `npm run test:runtime` 测试已编译产品。
+
+按[测试与验收](testing.zh-CN.md#当前-typescript-检查)选择适用的安装包、官方宿主及终端检查。报告中列出草稿检查和诊断实际覆盖的用例，并注明 Claude 2.1.296 等无法取得精确声明的情况。
 
 <a id="documentation-content-checks"></a>
 
@@ -134,7 +136,7 @@ node --test dist/typescript/tools/checks/test/docs-content.test.js dist/typescri
 
 示例测试读取实际 `docs-example` 代码块，并用生产解析器验证 JSON。CLI 选项表与生产 `OPTIONS` 对照。排序、布局兼容、Profile 目标和重置、来源及目标修订拒绝、恢复预演和诊断或任务 JSON 均有定向覆盖。编辑器读取示例验证当前协议并检查原始字节，图标示例验证切换风格时的优先级与写入格式。仅替换文档声明的路径、修订、实例及会话占位符。命令示例实际运行 Node 输出 `42`。GitHub 使用注入的离线执行器，本地 JSON 用例验证子代理观测缓存发布。真实 GitHub、交互式 PowerShell 及实体编辑器需要分别验收。未登记的事实及说明文字不在自动内容检查范围内。
 
-[登记页面清单](../../tools/checks/impact-documentation.ts)使相关页面变更（含删除／重命名）在 `docs` 之外选择现有 `checks` 测试族，后者保留 Linux、Windows、macOS 执行。新增或移动现行页面时，同步维护登记和示例标记。修改已登记事实时，更新英中两版及其源码对照规则，补充能在源码变化后拒绝旧文档、接受正确新文档的回归测试；识别的执行结构变化时，明确更新源码读取器。早于此测试的历史源码保留原有义务。清单进入不可变影响政策摘要。已提交验收仍使用所选 `ci:plan`／`ci:check` 任务。
+[登记页面清单](../../tools/checks/impact-documentation.ts)使相关页面变更（含删除和重命名）在 `docs` 之外选择 `checks` 测试族。常规合并完成适用的本地文档检查。影响计划为 `checks` 测试族列出 Linux、Windows 和 macOS，供涉及相应系统的改动选用。新增或移动现行页面时，同步维护登记和示例标记。修改已登记事实时，更新英中两版及其源码对照规则。补充能在源码变化后拒绝旧文档、接受正确新文档的回归测试。源码读取器识别的执行结构有变化时，更新读取器。早于此测试的历史源码保留原有义务。清单进入不可变影响政策摘要。
 
 ### 清理编译输出
 

@@ -2,13 +2,13 @@
 
 **English** | [简体中文](testing.zh-CN.md)
 
-Select validation from the actual change and preserve each result's source/artifact identity. [Impact checks](impact-checks.md) define responsibility classification and local tasks; [CI maintenance](ci-maintenance.md) defines the release gates, evidence expiry and PR/main/tag promotion. Development setup is in the [development guide](README.md).
+Select validation from the actual change and preserve each result's source and artifact identity. Ordinary PRs use local checks, with targeted diagnostics when a specific platform, runtime or host needs more evidence. [Impact checks](impact-checks.md) · [CI diagnostics and release gates](ci-maintenance.md) · [Development setup](README.md)
 
 | Work | Required evidence |
 | --- | --- |
 | Documentation/templates | Accurate current behavior, bilingual agreement, working links/anchors/navigation, `docs:check` and whitespace checks |
 | Images, recordings and demonstrations | Planned media checks plus readable output, matching installed package, input/configuration provenance and reproducible operations; [SHOWCASE-01](showcase.md) records this separately from documentation acceptance |
-| Tools, tests, presentation or CI policy | The applicable `ci:plan`/`ci:check` tasks; package-sensitive classification must resolve its comparison |
+| Tools, tests, presentation or CI policy | The applicable local `ci:plan`/`ci:check` tasks, with actual package comparison for package-sensitive changes |
 | Core behavior/runtime dependencies | Local product suite and any targeted diagnostics selected for the change |
 | Terminal, physical or paid work | Explicitly scoped collection, source-bound reports and actual limitations; paid calls need an approved budget and shared ledger |
 
@@ -22,15 +22,18 @@ Current native-capacity rules and applicable host checks are in [capacity and re
 
 The [CI execution and promotion policy](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag) defines the release route. Package smoke runs on Linux x64, Windows x64, Windows ARM with x64 Node, and macOS Apple Silicon and Intel. Every target uses Node 22.0.0, and Linux also exercises 24.0.0. Linux, Windows and macOS exercise the Native and Runtime Mods on Claude 2.1.310. Claude 2.1.326 and 2.1.332 also exercise AgentRow on all three systems. Each applicable Mod must pass official tests, exact-build type checks and installed integration. Main exercises the original package on three systems.
 
-The full manual diagnostic suite covers 7 installations, 28 Node cases, 22 hosts and all applicable native-capacity cases. Select targeted diagnostics for installation, recovery and host compatibility changes.
+The historical v2 coverage inventory lists 7 installation targets, 28 Node cases and 22 fixed host cases. Older receipts use the coverage inventory for their own source. [Historical coverage policy](../../tools/checks/ci-coverage.ts)
 
-Run `npm run test:agent-rows -- --artifact TGZ --commit FULL_SHA --hosts DIR --output NEW_DIR` with official Linux executables named by exact version in `DIR`. The PTY probe starts real subagents with a loopback model service and verifies visible rows at the legacy, unsupported and Mod boundaries. The `agent-rows` CI diagnostic runs focused CLI/rendering/recovery tests and installed official Mod checks on Linux, Windows and macOS using one source-bound package. Both diagnostics use zero paid model calls.
+Choose the check that matches the behavior under review. Package smoke covers installation, configuration, rendering and uninstall. An official host check covers plugin validation, official tests, available declarations and integration with the installed candidate. Select Native capacity or history when the change needs that evidence. [Target selection](ci-maintenance.md) · [Native capacity](native-capacity.md)
 
-The full AgentRow diagnostic includes the five-agent 2.1.332 refresh scenarios. Use `--case refresh-natural-332`, `--case refresh-slow-332`, `--case refresh-token-332` or `--case refresh-hidden-332` for an individual run. For these cases, the probe records first custom paint and observes at least 20 seconds after the expected rows are ready, spanning at least three refresh periods. It checks for a native body after custom paint, mixed body styles, reappearing hidden rows and missing active rows. The slow and token cases confirm the intended batch timing from the trace. The token case requires a changed observation between the start and end of a batch under 150 ms. Keep the ANSI capture, monotonic times and replay offsets with the candidate receipt.
+Run `npm run test:agent-rows -- --artifact TGZ --commit FULL_SHA --hosts DIR --output NEW_DIR` with official Linux executables named by exact version in `DIR`. The PTY probe starts real subagents with a loopback model service and verifies visible rows at the legacy, unsupported and Mod boundaries. A hosted AgentRow target such as `agent-rows/windows-2025/2.1.332` runs focused CLI, rendering and recovery tests plus official Mod checks with the installed candidate on the selected runner. Both use zero paid model calls.
 
-AgentRow uses strict plugin validation on both hosts. Their runtime validator reports TS5097 for explicit `.ts` imports in the Native and Runtime Mods and can miss the Native capacity test’s local host-version file. The checker accepts just these reproduced diagnostics, verifies the version file for the latter, and runs TypeScript against each host’s emitted declarations.
+The Linux AgentRow PTY probe includes five-agent refresh scenarios on 2.1.332. Use `--case refresh-natural-332`, `--case refresh-slow-332`, `--case refresh-token-332` or `--case refresh-hidden-332` for an individual run. For these cases, the probe records first custom paint and observes at least 20 seconds after the expected rows are ready, spanning at least three refresh periods. It checks for a native body after custom paint, mixed body styles, reappearing hidden rows and missing active rows. The slow and token cases confirm the intended batch timing from the trace. The token case requires a changed observation between the start and end of a batch under 150 ms. Keep the ANSI capture, monotonic times and replay offsets with the candidate receipt.
 
-For maintenance, run `npm run ci:plan` and the selected `ci:check` tasks. For core changes, run `npm run check` and the applicable complete product acceptance. [Impact checks](impact-checks.md)
+AgentRow uses strict plugin validation on 2.1.326 and 2.1.332. Their runtime validator reports TS5097 for explicit `.ts` imports in the Native and Runtime Mods and can miss the Native capacity test’s local host-version file. The checker accepts just these reproduced diagnostics, verifies the version file for the latter, and runs TypeScript against each host’s emitted declarations.
+
+For maintenance, run `npm run ci:plan` and the applicable local `ci:check` tasks. For core changes, run `npm run check` and verify the relevant installed or host behavior. Record the environments and cases actually tested. [Impact checks](impact-checks.md)
+
 Normal workflows do not launch Python. All 161 frozen cases and the three approved text differences remain; real Node contention, atomic writes, process termination and terminal restoration still run. Missing 2.1.296 declarations are not a typecheck pass. Full D06 measurement belongs to PERF-01; its historical FAIL remains.
 
 Cleanup regressions use isolated temporary directories to verify previews, complete removal, repeated execution, symbolic-link boundaries, and preservation of source and historical records. Before a clean rebuild, use `npm run clean -- --dry-run` and `npm run clean`; see the [development guide](README.md#clean-compiled-outputs) for their scope.
@@ -161,7 +164,7 @@ for journey in storage-recovery diagnosis; do
 done
 ```
 
-Use the [source-bound CI rules](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag) for matrix selection and evidence reuse. Record actual checks, platform and runtime identity, package hash, limitations and any intentional skips. A local candidate report provides evidence for its own execution.
+Use targeted diagnostics if the change needs another platform or fixed host. Record actual checks, platform and runtime identity, package hash, limitations and any intentional skips. A local candidate report provides evidence for its own execution. [Diagnostic and release evidence rules](ci-maintenance.md)
 
 ### Installed Native task journey on Windows
 
@@ -186,11 +189,9 @@ The Windows task check waits separately for successful preference and report rea
 
 ### Installed language combinations
 
-> **Scope:** The default dispatch input builds the current candidate. `language_input=v3.16.1` only reproduces the historical #198 measurement; current acceptance uses the default input. See the [v3.16.1 delivery record](history/deliveries/runtime-source-save-fixes.md#final-release).
-
 The candidate exercises every registered UI/output language pair. Each UI language gets a driver that calls the installed CLI entry function. For each output language the driver checks the bytes before and after preview, applies the original revision, then reopens the saved configuration in a fresh process and renders at 120 columns. One pair per UI language uses real CLI pipes for all six operations. Together those cold pairs cover every UI and output language. With twelve languages the suite checks all 144 pairs with at most 231 candidate Node starts.
 
-Dispatch CI diagnostics on the harness branch with `validation=language-comparison`. The default input is built once from the dispatch commit. Select `language_input=v3.16.1` with a compatible harness to reproduce the digest-pinned #198 package. The same package is tested on Linux x64, macOS Intel and a Windows ARM host with x64 Node. Windows runs both the development Node and 22.0.0. Each runner alternates the baseline and current drivers in three pairs and retains all samples, the package and harness identities, launch counts and semantic results. The comparison exercises the installed language case in isolation. Complete platform and release acceptance also require their other scenarios. [Installed acceptance deadlines](ci-maintenance.md#installed-acceptance-deadlines).
+Select a language comparison target on the harness branch, such as `language/windows-11-arm/22.0.0`. The workflow builds one candidate from the dispatch commit for all selected targets. To replay the historical #198 measurement, use the [original v3.16.1 harness and its pinned input](https://github.com/fbincon/claude-code-statusline/blob/6912addf3b0b7001118805b1c674014637a23e7d/.github/workflows/ci.yml#L738-L846) in a separate checkout. Its package and editor protocol must match. Each selected runner alternates the baseline and current drivers in three pairs and retains all samples, the package and harness identities, launch counts and semantic results. The resulting report covers the installed language case. [Target selection](ci-maintenance.md) · [v3.16.1 delivery record](history/deliveries/runtime-source-save-fixes.md#final-release)
 
 ## Release approval and CI routing
 
@@ -212,7 +213,7 @@ Run the `plugin-recovery` CI diagnostic on the release source to replay the unfi
 
 The versioned evidence tests reconstruct coverage in temporary Git repositories. They exercise v1 and v2 product sources through maintenance commits, tag verification and the npm evidence reader. Tests change the source epoch, history depth, original attempt and individual stage receipts, and require rejection. A fragment must identify the runner and the package, Node, npm and applicable Claude binaries used for its actual assertions.
 
-Use the branch-only `tiered-probe` dispatch to exercise representative full and short histories, the three Windows ARM sections and fixed-host workers. It uses the same physical worker as automatic acceptance. Inspect each original fragment and its phase timings. A targeted retry retains other sections' identities. The diagnostic aggregate and artifacts are separate from promotable complete evidence.
+On Windows ARM, select the installed package, installed language or history check with x64 Node. For official-host history, select the fixed Claude build and the history depth. Inspect the report and phase timings. Retrying a failed job keeps the other jobs' original execution identities. Record diagnostic evidence with the exact checks that ran. [Targeted diagnostics](ci-maintenance.md)
 
 Use a clean checkout per fixed host when running official Mod diagnostics locally. A previous host can leave ignored declarations under the plugin’s `.claude-plugin/types` directory. Record the exact host and declaration headers before accepting its type or test results. [Measured samples](ci-efficiency.md)
 
@@ -341,7 +342,7 @@ hard gate; its recorded result does not require a minimum speedup or a Python-bu
 
 ### Repeated status line callbacks
 
-Choose `render-performance` in [CI diagnostics](../../.github/workflows/ci-diagnostics.yml) on the branch under review. The workflow builds public-format artifacts for [the baseline](https://github.com/fbincon/claude-code-statusline/commit/09ceaca6cb2c530f6f6e58e90ef3b4f68ae0000d) and the selected commit. Each Linux, Windows and macOS runner compares both packages in both orders, using the same Node and Git for each pair.
+Choose a performance target on the branch under review, such as `performance/macos-15`. The workflow builds public-format artifacts for the fixed baseline and the selected commit. Each selected runner compares both packages in both orders, using the same Node and Git for each pair. [Target selection](ci-maintenance.md) · [Baseline source](https://github.com/fbincon/claude-code-statusline/commit/09ceaca6cb2c530f6f6e58e90ef3b4f68ae0000d)
 
 The [measurement entry](../../tools/benchmarks/render-refresh.ts) runs an installed command with synthetic input. It measures individual events and 1, 2, 3 and 5 second schedules. Each phase checks the actual branch, changes, commit difference and exact token counts. A branch switch and transcript append separate the two phases. Compare command latency, time to the first complete frame and how often all current fields appeared. The final frame must match, and complete output must agree between packages.
 
