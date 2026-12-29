@@ -40,9 +40,10 @@ test('only selected performance runners compare the reviewed package with the pi
     const steps = jobs.prepare.steps;
     const baseline = steps.filter((step: any) => step.if === "steps.plan.outputs.baseline == 'true'");
     assert.match(PERFORMANCE_BASE, /^[a-f0-9]{40}$/u);
-    assert.equal(baseline[0].with.ref, '${{ steps.plan.outputs.baseline_commit }}');
+    assert.equal(baseline[0].with.ref, PERFORMANCE_BASE, 'The performance checkout must use its literal reviewed commit');
     assert.equal(baseline[0].with['persist-credentials'], false);
     assert.equal(baseline[1].with['node-version-file'], baseline[0].with.path + '/.node-version');
+    assert.equal(baseline[2].env.BASELINE_COMMIT, '${{ steps.plan.outputs.baseline_commit }}');
     assert(baseline[2].run.includes('git rev-parse HEAD') && baseline[2].run.includes('npm run release:build'));
     assert.equal(baseline[2]['working-directory'], baseline[0].with.path);
     assert(baseline[3].run.includes('sha256sum -c SHA256SUMS'));

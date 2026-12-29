@@ -93,7 +93,8 @@ jobs:
         if: steps.plan.outputs.baseline == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ steps.plan.outputs.baseline_commit }}
+          # The build runs code from this checkout. Keep the ref independent of job outputs.
+          ref: 09ceaca6cb2c530f6f6e58e90ef3b4f68ae0000d
           path: diagnostic-baseline
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
