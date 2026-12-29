@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
-import { createImpactPlan, tasksFor, assertPlan, impactPolicy, scheduleMaintenance } from '../impact-plan.js';
+import { createImpactPlan, tasksFor, assertPlan, impactPolicy, localCheckList, scheduleMaintenance } from '../impact-plan.js';
 import { DOCUMENT_CONTENT_PATHS } from '../impact-documentation.js';
 import { emitted, productInputs, runtimeLock, canonical, hash, tree } from '../impact-content.js';
 import { checkAssets, pngDimensions } from '../impact-assets.js';
@@ -17,6 +17,45 @@ import { runLocalSupplement, runScoped, runScopedTestFiles, scopedTests } from '
 import { checkScopedSchedule, familyEnvelopeMs, scopedSourceFiles, scopedTaskBudget } from '../impact-budget.js';
 import { partitionScopedTasks } from '../impact-schedule.js';
 import { productResponsibilities, runProductChecks, supplementPlan, validateProductChecks, type ProductCheckReceipt } from '../impact-product.js';
+
+test('local check lists keep the complete plan and distinguish exact host requirements from available platforms', t => {
+    const { git, write, commit } = repository(t);
+    const base = git('rev-parse', 'HEAD');
+    write('tools/checks/test/thing.test.ts', '// maintenance\n');
+    const head = commit();
+    const original = scheduleMaintenance(createImpactPlan(base, head));
+    const cli = fileURLToPath(new URL('../impact-plan.js', import.meta.url));
+    const output = JSON.parse(execFileSync(process.execPath, [cli,
+        '--base', base, '--head', head, '--local', '--output', 'original.json'], { encoding: 'utf8' }));
+    assert.deepEqual(output, localCheckList(original));
+    assert.deepEqual(JSON.parse(fs.readFileSync('original.json', 'utf8')), original);
+    fs.unlinkSync('original.json');
+    assert.equal(output.automatic_project_jobs, 0);
+    assert.equal(output.product_suite, null);
+    assert.deepEqual(localCheckList(original, 'linux').tasks, [{ id: 'linux', checks: ['actions', 'checks'], supplemental: false }]);
+    assert.deepEqual(localCheckList(original, 'darwin').other_systems, ['ubuntu-24.04', 'windows-2025']);
+    assert.deepEqual(localCheckList(original, 'win32').tasks.map(task => task.id), ['windows']);
+
+    const mixed = { ...original, route: 'product' as const, tasks: tasksFor(['actions', 'core', 'assets', 'native']) };
+    const product = localCheckList(mixed, 'linux');
+    assert.equal(product.product_suite, 'npm run check');
+    assert.deepEqual(product.tasks[0], { id: 'linux', checks: ['assets'], supplemental: true });
+    assert(product.tasks.some(task => task.requires_host === '2.1.332'));
+    assert(product.tasks.every(task => task.supplemental && !task.checks.includes('core')));
+    assert.equal(localCheckList({ ...original, route: 'product' }, 'linux').tasks.length, 0);
+    for (const route of ['blocked', 'compare', 'maintenance'] as const) {
+        const pending = localCheckList({ ...original, route, checks: ['packaging'] });
+        assert.equal(pending.next, route === 'blocked' ? 'resolve-ownership' : 'compare-packages');
+        assert.deepEqual(pending.tasks, []);
+    }
+    write('mods/statusline-native/lib/editor/main.ts', 'export const size = 12;\n');
+    write('mods/statusline-native/lib/editor/footer.ts', 'export const size = 1;\n');
+    write('mods/statusline-runtime/hooks/main.ts', 'export const enabled = true;\n');
+    const direct = localCheckList(createImpactPlan(head, commit()), 'linux');
+    assert.equal(direct.product_suite, 'npm run check');
+    assert.deepEqual(direct.host_review, ['statusline-native', 'statusline-runtime']);
+    assert.deepEqual(direct.tasks, []);
+});
 
 function repository(t: any) {
     const root = fs.mkdtempSync(join(tmpdir(), 'impact-test-')), previous = process.cwd();
@@ -127,6 +166,19 @@ test('language lifecycle inputs require all consuming checks and actual package 
     const plan = createImpactPlan(base, commit()); assert.equal(plan.route, 'compare'); assert.deepEqual(plan.unknown, []);
     for (const check of ['generation', 'checks', 'release', 'core', 'tui', 'native', 'packaging']) assert(plan.checks.includes(check as any));
 });
+test('presentation-only package checks require the same comparison as the local preview', async t => {
+    const { write, commit } = repository(t);
+    const path = 'packages/core/resources/i18n/locales/en.json';
+    write(path, '{"label":"first"}');
+    const base = commit();
+    write(path, '{"label":"second"}');
+    const plan = scheduleMaintenance(createImpactPlan(base, commit()));
+    assert.equal(plan.route, 'maintenance');
+    assert.equal(localCheckList(plan).next, 'compare-packages');
+    await assert.rejects(runScoped(plan, 'linux', 'not-issued.json'), /ci:plan --compare/u);
+    assert(!fs.existsSync('not-issued.json'));
+});
+
 test('translation values and theme slots are scoped but keys, placeholders and executable operations are core', t => {
     const { git, write, commit } = repository(t), path = 'packages/core/resources/i18n/locales/en.json';
     write(path, '{"hello":"Hello {name}"}'); commit();

@@ -24,6 +24,48 @@ export interface ImpactPlan {
     checks: Check[]; tasks: ImpactTask[]; unknown: string[]; comparison_sha256?: string;
 }
 const SYSTEMS = ['ubuntu-24.04', 'windows-2025', 'macos-15'];
+const supplements = new Set<Check>(['assets', 'approval', 'packaging', 'native', 'runtime', 'agent-rows']);
+
+export function supplementalChecks(task: ImpactTask) {
+    return task.checks.filter(check => supplements.has(check));
+}
+
+export function taskPlatform(task: ImpactTask): NodeJS.Platform {
+    if (task.os.startsWith('ubuntu-')) return 'linux';
+    if (task.os.startsWith('windows-')) return 'win32';
+    assert(task.os.startsWith('macos-'), 'Unknown task platform');
+    return 'darwin';
+}
+
+export function needsPackageComparison(plan: ImpactPlan) {
+    return plan.route === 'compare' ||
+        (plan.route === 'maintenance' && plan.checks.includes('packaging') && !plan.comparison_sha256);
+}
+
+/** A local view of the original plan, never an altered plan or a passing receipt. */
+export function localCheckList(plan: ImpactPlan, platform = process.platform) {
+    const product = plan.route === 'product';
+    const next = plan.route === 'blocked' ? 'resolve-ownership' : needsPackageComparison(plan) ? 'compare-packages' : 'check';
+    // A direct Mod change can take the product route without selecting any scoped host task.
+    const mods = plan.changes.filter(({ path }) => path.startsWith('mods/') && productPath(path))
+        .map(({ path }) => path.split('/')[1]!);
+    const tasks = next === 'check' ? plan.tasks.flatMap(task => {
+        if (taskPlatform(task) !== platform) return [];
+        const checks = product ? supplementalChecks(task) : task.checks;
+        if (!checks.length) return [];
+        return [{ id: task.id, checks, supplemental: product, ...(task.host && { requires_host: task.host }) }];
+    }) : [];
+    return {
+        kind: 'local-check-list', scope: 'ordinary-pr', base: plan.base, head: plan.head, route: plan.route, platform,
+        changes: plan.changes.length, unknown: plan.unknown, next,
+        product_suite: product ? 'npm run check' : null,
+        host_review: [...new Set(mods)],
+        whitespace: next === 'check' ? 'git diff --check ' + plan.base + ' ' + plan.head : null,
+        tasks, other_systems: [...new Set(plan.tasks.filter(task => taskPlatform(task) !== platform).map(task => task.os))],
+        automatic_project_jobs: 0,
+    };
+}
+
 const crossPlatform = new Set<Check>(['platform', 'cli', 'tui', 'checks', 'release', 'build', 'acceptance', 'benchmarks', 'migration', 'packaging']);
 export function tasksFor(checks: readonly Check[], agentRows = true): ImpactTask[] {
     const tasks = SYSTEMS.map((os, index) => ({ id: ['linux', 'windows', 'macos'][index]!, os, host: '',
@@ -135,16 +177,21 @@ export function assertPlan(value: ImpactPlan): void {
     assert.deepEqual(withoutComparison, scheduleMaintenance(source));
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-    const { values } = parseArgs({ options: { base: { type: 'string' }, head: { type: 'string', default: 'HEAD' }, output: { type: 'string' }, compare: { type: 'boolean' } } });
-    assert(values.base, 'Use ci:plan -- --base BASE [--head HEAD] [--output FILE] [--compare]');
+    const { values } = parseArgs({ options: {
+        base: { type: 'string' }, head: { type: 'string', default: 'HEAD' }, output: { type: 'string' },
+        compare: { type: 'boolean' }, local: { type: 'boolean' },
+    } });
+    assert(values.base, 'Use ci:plan -- --base BASE [--head HEAD] [--output FILE] [--compare] [--local]');
     let plan = createImpactPlan(git('rev-parse', values.base + '^{commit}'), git('rev-parse', values.head + '^{commit}'));
-    if (values.compare && ['compare', 'maintenance'].includes(plan.route) && plan.checks.includes('packaging')) {
+    if (values.compare && needsPackageComparison(plan)) {
         assert(values.output, 'Package comparison requires --output FILE');
         const { resolveComparison } = await import('./impact-comparison.ts'); await resolveComparison(plan, resolve(values.output) + '.package');
     }
     plan = scheduleMaintenance(plan);
     if (plan.route === 'maintenance') checkScopedSchedule(plan, [...tree(plan.head).keys()]);
     if (values.output) fs.writeFileSync(values.output, JSON.stringify(plan, null, 2) + '\n', { flag: 'wx' });
-    console.log(JSON.stringify(plan.route === 'product' ? { ...plan, product_checks: productResponsibilities(plan.checks) } : plan, null, 2));
+    const view = values.local ? localCheckList(plan)
+        : plan.route === 'product' ? { ...plan, product_checks: productResponsibilities(plan.checks) } : plan;
+    console.log(JSON.stringify(view, null, 2));
     if (plan.route === 'blocked') process.exitCode = 1;
 }

@@ -47,7 +47,7 @@ npm run check
 git diff --check
 ```
 
-对已提交的维护改动，使用 `npm run ci:plan -- --base origin/main --head HEAD --output /tmp/impact-plan.json` 和适用的本地 `npm run ci:check` 任务。每次使用新报告路径。涉及包内容的维护改动加 `--compare`。包含媒体时运行计划选中的素材检查。
+对已提交的维护改动，使用 `npm run ci:plan -- --base origin/main --head HEAD --local --output /tmp/impact-plan.json` 和适用的本地 `npm run ci:check` 任务。每次使用新报告路径。涉及包内容的维护改动加 `--compare`。包含媒体时运行计划选中的素材检查。
 
 混合改动合并适用检查。已核验的输入和检查范围一致时可复用结果。合并前处理未知归属、未完成的包内容比较和新增自动化失败。测试使用隔离的配置与安装目录。若本地检查尚有具体的平台、宿主或兼容性问题未解，选择能回答该问题、范围最小的[定向诊断](docs/development/ci-maintenance.zh-CN.md#开发与执行路径)。
 

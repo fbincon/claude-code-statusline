@@ -44,22 +44,26 @@
 使用固定且已提交的输入。规划器默认只读源码。涉及包内容的维护改动使用 `--compare` 构建并比较软件包。
 
 ```bash
-npm run ci:plan -- --base origin/main --head HEAD --output /tmp/impact-plan.json
+npm run ci:plan -- --base origin/main --head HEAD --local --output /tmp/impact-plan.json
 ```
+
+使用 `--local` 可以先看本机清单。`next` 提示先解决归属、补做包比较或执行检查。产品路线列出 `npm run check` 和需要 `--supplemental` 的补测任务。`requires_host` 是任务要求的精确宿主版本，仍需核对本机实际可用的版本。`other_systems` 供评估剩余风险。`--output` 始终保存完整计划，供 `ci:check` 校验。
+
+即使任务列表为空，也要查看 `host_review`。直接修改 Mod 时，产品源码套件之外可能仍需[官方宿主验证](testing.zh-CN.md#当前-typescript-检查)。同时评估受影响的已安装行为。
 
 版本化 `ImpactPlan` 记录 base、head 和 tree 身份、分类器摘要、逐文件原因、选中的检查、具体任务及路线。路线包括 `maintenance`、`product`、`compare` 和 `blocked`。先完成 `compare` 路线的包比较，再生成专项回执。
 
 为涉及包内容的维护改动使用新输出路径，完成比较。
 
 ```bash
-npm run ci:plan -- --base origin/main --head HEAD --compare --output /tmp/impact-compared.json
+npm run ci:plan -- --base origin/main --head HEAD --local --compare --output /tmp/impact-compared.json
 npm run ci:check -- --plan /tmp/impact-compared.json --task linux \
   --report /tmp/impact-linux.json
 ```
 
 执行适用任务时，检出计划中的 head，并保持已跟踪文件无改动。使用计划指定的平台，Mod 检查还须使用指定宿主版本。每次执行使用新的报告路径。
 
-若 `packaging` 任务所用计划已完成包比较，`ci:check` 核验比较结果并复用 `<plan-file>.package/head.tgz`。可以使用 `--artifact` 传入摘要相同的副本。若计划无需包比较，可以传入已验证的候选包，或由检查自行构建。
+维护计划选中 `packaging` 时，先使用 `--compare` 完成比较，再执行专项检查。仅改变展示值时也适用。打包任务核验比较结果并复用 `<plan-file>.package/head.tgz`。可以使用 `--artifact` 传入摘要相同的副本。若直接进入产品路线且无需包比较，可以传入已验证的候选包，或由检查自行构建。
 
 产品路线与基础兼容性验证使用本地 `npm run check` 套件，覆盖源码测试、Actions 引用、生成资源、文档和归档检查。混合产品改动可以用 `--supplemental` 执行所选任务中的素材、审批、打包或 Mod 检查，省去重复的源码套件。
 

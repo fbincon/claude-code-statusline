@@ -44,22 +44,26 @@ A change to artifact transport is CI policy. The local Action and its dependency
 Use immutable committed inputs. The planner reads source by default. Pass `--compare` to build and compare packages for package-sensitive maintenance.
 
 ```bash
-npm run ci:plan -- --base origin/main --head HEAD --output /tmp/impact-plan.json
+npm run ci:plan -- --base origin/main --head HEAD --local --output /tmp/impact-plan.json
 ```
+
+Use `--local` for a concise list on the current system. `next` tells you to resolve ownership, compare packages or run checks. A product change lists `npm run check` and the tasks to run with `--supplemental`. Match `requires_host` to the actual host version available locally. Use `other_systems` to assess remaining risks. `--output` always saves the complete plan for `ci:check` to verify.
+
+Check `host_review` even if the task list is empty. A direct change to a Mod can require [official host checks](testing.md#current-typescript-checks) outside the product source suite. Review any installed behavior affected by the change as well.
 
 The versioned `ImpactPlan` contains base/head/tree identities, the classifier digest, per-file reasons, selected checks, concrete tasks and one of four routes. The supported routes are `maintenance`, `product`, `compare` and `blocked`. Resolve a `compare` plan before issuing a scoped receipt.
 
 For package-sensitive maintenance, use a new output path and resolve the comparison.
 
 ```bash
-npm run ci:plan -- --base origin/main --head HEAD --compare --output /tmp/impact-compared.json
+npm run ci:plan -- --base origin/main --head HEAD --local --compare --output /tmp/impact-compared.json
 npm run ci:check -- --plan /tmp/impact-compared.json --task linux \
   --report /tmp/impact-linux.json
 ```
 
 Run the applicable task IDs with the planned head checked out and tracked files unchanged. Use the declared platform and, for Mod checks, the specified host. Use a fresh report path for each execution.
 
-For a `packaging` task with a resolved comparison, `ci:check` verifies the comparison and reuses the package at `<plan-file>.package/head.tgz`. Use `--artifact` to pass a copy with the same digest. For a plan without a comparison, supply a verified candidate or let the check build its own.
+Resolve maintenance plans that select `packaging` with `--compare` before running scoped checks, including changes confined to presentation values. The packaging task verifies the comparison and reuses `<plan-file>.package/head.tgz`. Use `--artifact` to pass a copy with the same digest. For a direct product change with no comparison, supply a verified candidate or let the check build its own.
 
 Run the local `npm run check` suite for the product route and for foundation validation. It already includes source tests, Actions references, generated resources, documentation and archive checks. For a mixed change on the product route, use `--supplemental` to run the selected task's applicable asset, approval, packaging or Mod checks without rerunning the source suite.
 

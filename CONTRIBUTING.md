@@ -47,7 +47,7 @@ npm run check
 git diff --check
 ```
 
-For committed maintenance, use `npm run ci:plan -- --base origin/main --head HEAD --output /tmp/impact-plan.json` and the applicable local `npm run ci:check` tasks. Choose a fresh report path each time and add `--compare` for package-sensitive maintenance. Run the selected asset checks for documentation media.
+For committed maintenance, use `npm run ci:plan -- --base origin/main --head HEAD --local --output /tmp/impact-plan.json` and the applicable local `npm run ci:check` tasks. Choose a fresh report path each time and add `--compare` for package-sensitive maintenance. Run the selected asset checks for documentation media.
 
 Combine applicable checks for mixed changes and reuse results for the same verified inputs and scope. Resolve unknown ownership, outstanding package comparisons and new automated failures before merging. Use isolated configuration and installation directories. When local checks leave a specific platform, host or compatibility question open, run the smallest [targeted diagnostic](docs/development/ci-maintenance.md#development-and-execution-routes) that answers it.
 

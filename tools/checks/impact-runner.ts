@@ -6,7 +6,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
-import { assertPlan, type ImpactPlan, type ImpactTask, type Check } from './impact-plan.ts';
+import { assertPlan, needsPackageComparison, supplementalChecks, taskPlatform, type ImpactPlan, type ImpactTask, type Check } from './impact-plan.ts';
 import { canonical, git, hash, tree } from './impact-content.ts';
 import { AGENT_ROW_HOSTS } from './runtime-inputs.ts';
 import { familyAdmissionMs, familyEnvelopeMs, scopedSourceFiles, scopedTaskBudget, SCOPED_COMMAND_MS } from './impact-budget.ts';
@@ -38,7 +38,6 @@ export interface LocalSupplementReceipt extends CheckReceipt {
     process_arch: string;
     diff_check: 'not-selected' | 'pass' | 'fail';
 }
-const localSupplementChecks = new Set<Check>(['assets', 'approval', 'packaging', 'native', 'runtime', 'agent-rows']);
 
 export function scopedTests(check: Check, root = '.'): string[] {
     const directory = ['core', 'platform', 'cli', 'tui'].includes(check) ? `packages/${check}/dist/test` :
@@ -61,6 +60,7 @@ export async function runScopedTestFiles(files: string[], reportPath: string, en
 }
 function verifiedTask(plan: ImpactPlan, taskId: string): ImpactTask {
     assertPlan(plan);
+    assert(!needsPackageComparison(plan), 'Resolve packaging with ci:plan --compare before running scoped checks');
     assert.equal(git('rev-parse', 'HEAD'), plan.head);
     assert.equal(git('diff', '--name-only', 'HEAD', '--'), '', 'Scoped checks require unchanged tracked source');
     const task = plan.tasks.find(item => item.id === taskId);
@@ -113,8 +113,8 @@ export async function runLocalSupplement(
     assert.equal(process.env.GITHUB_ACTIONS, undefined, 'Supplemental checks run locally outside GitHub Actions');
     assert.equal(plan.route, 'product', 'Supplemental checks require a product impact plan');
     const task = verifiedTask(plan, taskId);
-    const selected = task.checks.filter(check => localSupplementChecks.has(check));
-    const omitted = task.checks.filter(check => !localSupplementChecks.has(check));
+    const selected = supplementalChecks(task);
+    const omitted = task.checks.filter(check => !selected.includes(check));
     assert(selected.length, 'No supplemental checks selected for task ' + taskId);
     const receipt: LocalSupplementReceipt = {
         ...startReceipt(plan, task),
@@ -139,8 +139,7 @@ async function executeChecks<Receipt extends ScopedReceipt | LocalSupplementRece
     const checks = receipt.kind === 'local-supplement' ? receipt.selected : task.checks;
     const sources = receipt.kind === 'scoped-checks' ? [...tree(plan.head).keys()] : undefined;
     if (sources) console.log(JSON.stringify({ scoped_task: task.id, hosted_budget_ms: scopedTaskBudget(task, sources) }));
-    const expectedPlatform = task.os.startsWith('ubuntu') ? 'linux' : task.os.startsWith('windows') ? 'win32' : 'darwin';
-    assert.equal(process.platform, expectedPlatform, 'Task must execute on its declared platform');
+    assert.equal(process.platform, taskPlatform(task), 'Task must execute on its declared platform');
     const run = (args: string[], env = process.env) => {
         const result = spawnSync(process.execPath, args, { env, stdio: 'inherit', timeout: SCOPED_COMMAND_MS, killSignal: 'SIGKILL' });
         assert.equal(result.error, undefined); assert.equal(result.status, 0, 'Scoped check failed: ' + args.join(' '));
@@ -203,10 +202,14 @@ async function executeChecks<Receipt extends ScopedReceipt | LocalSupplementRece
                     assert.equal(smoke.status, 'pass');
                     assert.equal(smoke.source_commit, plan.head);
                     assert.equal(smoke.tarball_sha256, receipt.package_sha256, 'Install smoke tested different package bytes');
-                } finally { removeTree(temporary); }
+                } finally {
+                    removeTree(temporary);
+                    assert(!fs.existsSync(temporary), 'Scoped package fixture remained after cleanup');
+                }
             } else if (check === 'native' || check === 'runtime' || check === 'agent-rows') {
                 assert(task.host); const { claudeLaunch } = await import('@fbincon/statusline-platform/commands');
                 const { checkModValidation, isolatedHostEnvironment, prepareModTypes, recordModHost } = await import(pathToFileURL(resolve('dist/typescript/tools/acceptance/mod-types.js')).href);
+                const { removeTree } = await import('@fbincon/statusline-platform/remove-tree');
                 const host = claudeLaunch('claude'), temporary = fs.mkdtempSync(join(tmpdir(), 'impact-host-'));
                 try {
                     const env = isolatedHostEnvironment(process.env, temporary), plugin = 'mods/statusline-' + check;
@@ -225,7 +228,10 @@ async function executeChecks<Receipt extends ScopedReceipt | LocalSupplementRece
                         assert.equal(await prepareModTypes(plugin), task.host);
                         run(['node_modules/typescript/bin/tsc', '--noEmit', '--project', plugin + '/tsconfig.json']);
                     }
-                } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
+                } finally {
+                    removeTree(temporary);
+                    assert(!fs.existsSync(temporary), 'Scoped host fixture remained after cleanup');
+                }
             } else await runFamily(check);
             receipt.checks.push(check);
         }
