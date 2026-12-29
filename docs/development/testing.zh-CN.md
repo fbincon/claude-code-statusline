@@ -70,6 +70,8 @@ node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/
 
 [软件包切换测试](../../tools/migration/ts-04/test/mod-transition.test.ts)使用版本相同、支持两套布局但缺少 Runtime 禁用保护的目标。覆盖缓存匹配、缓存过期、注册缺失和审阅后宿主状态变化。离线拒绝时核对文件和权限保持原状，缓存匹配时核对已禁用的注册原样保留且不触发重装。
 
+[接入审阅测试](../../tools/migration/ts-04/test/install-review.test.ts)使用 Claude Code 的 v2 登记格式，插件 ID 来自 `plugins` 的键。覆盖行内省略 ID、重复同一个 ID、行内标识冲突、重复行和其他安装范围。对[实际宿主](../../tools/migration/ts-04/test/installed-driver.ts)写出的 v2 登记，在首次安装后再次预演。核对登记、来源和缓存，确认未安排替换插件或更新会话证据，并验证登记、设置和证据的字节与权限不变。
+
 [首次入口测试](../../packages/cli/test/first-entry.test.ts)使用包含 Unicode 长路径、大小超过一个解析分块的可移植归档。核对清单与条目顺序，拒绝重复条目及同版本构建变更，并确认取消后下载目录已删除。进入确认流程后改写归档也必须阻止安装。测试残留会话时，使用已记录进程身份并确认退出的子进程。Windows 持锁期间禁止读取对应字节范围，应在获取锁前与释放锁后比对锁文件内容。
 
 [已安装宿主探测](../../tools/migration/ts-04/host-smoke.ts)根据终端当前显示的单元格定位控件。在隔离的 Claude 会话中，打开并取消来源权限审阅，保存完整显示方案，再读取一条合成任务。来源登记表和任务文件的字节与权限必须保持不变。该探测无需付费模型调用。

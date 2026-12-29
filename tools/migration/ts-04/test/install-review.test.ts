@@ -145,6 +145,71 @@ test('a host registration failure reports which file and plugin stages did finis
     assert.equal(f.runtime.listing()[1].length, 0);
 });
 
+test('install preview recognizes the keyed plugin registrations written by Claude Code 2.1.358', t => {
+    const f = fresh(t, [2, 1, 358]), options = { native: true, nativeTiming: true };
+    assert.equal(install(f.context, options).failed, false);
+    f.runtime.enabled(false);
+    assert.equal(install(f.context, options).failed, false);
+    assert(readPluginPreferences(f.context).disabled.has(RUNTIME.name));
+
+    const installed = Object.fromEntries([...f.hosts.values()].map(host => {
+        const row = host.listing()[1][0];
+        assert(row, host.spec.plugin);
+        return [host.spec.plugin, [{ scope: row.scope, installPath: row.installPath, version: row.version,
+            installedAt: '2026-12-29T00:00:00.000Z', lastUpdated: '2026-12-29T00:00:00.000Z', entryDeclarations: [] }]] as const;
+    }));
+    const markets = Object.fromEntries([...f.hosts.values()].flatMap(host => host.listing()[0].map(row =>
+        [host.spec.marketplace, { source: { source: 'directory', path: row.path } }])));
+    const marketplacesPath = f.put('plugins/known_marketplaces.json', markets);
+    const registry = (plugins: Record<string, unknown>) => f.put('plugins/installed_plugins.json', { version: 2, plugins });
+    const registryPath = registry(installed), evidencePath = rolePath(f.root, 'plugin-evidence');
+    if (process.platform !== 'win32') for (const path of [registryPath, marketplacesPath]) fs.chmodSync(path, 0o644);
+    const inspect = () => {
+        const files = [registryPath, marketplacesPath, join(f.root, 'settings.json'), evidencePath];
+        const state = () => files.map(path => ({ bytes: fs.readFileSync(path), mode: fs.statSync(path).mode }));
+        const calls = () => [...f.hosts.values()].map(host => host.calls.length);
+        const before = state(), previousCalls = calls();
+        const result = install(f.context, { ...options, dryRun: true }).review;
+        assert.deepEqual(state(), before);
+        assert.deepEqual(calls(), previousCalls);
+        return result;
+    };
+
+    for (const plugins of [installed, Object.fromEntries(Object.entries(installed).map(([id, rows]) =>
+        [id, rows.map(row => ({ ...row, id }))]))]) {
+        registry(plugins);
+        const reviewed = inspect();
+        for (const spec of MANAGED_MODS) {
+            const result = reviewed.plugins.find(plugin => plugin.plugin === spec.plugin)!;
+            assert.equal(result.registration, 'present', spec.plugin);
+            assert.equal(result.cache, 'current', spec.plugin);
+            assert.equal(result.source, 'current', spec.plugin);
+            assert.equal(result.hostDisabled, spec === RUNTIME, spec.plugin);
+            assert(!result.actions.some(action => ['install', 'update', 'uninstall', 'refresh-marketplace', 'enable'].includes(action)), spec.plugin);
+        }
+        assert(!reviewed.files.some(file => file.path === evidencePath));
+        assert.equal(f.json('settings.json').enabledPlugins[RUNTIME.plugin], false);
+        assert.equal(inspect().revision, reviewed.revision);
+    }
+
+    const native = installed[NATIVE.plugin]![0]!;
+    for (const [label, rows] of [
+        ['mismatching inline ID', [{ ...native, id: RUNTIME.plugin }]],
+        ['duplicate registration', [native, { ...native, id: NATIVE.plugin }]],
+        ['foreign scope', [{ ...native, scope: 'project', projectPath: f.temporary }]],
+    ] as const) {
+        registry({ ...installed, [NATIVE.plugin]: rows });
+        const reviewed = inspect();
+        const result = reviewed.plugins.find(plugin => plugin.plugin === NATIVE.plugin)!;
+        assert.notEqual(result.registration, 'present', label);
+        assert.notEqual(result.cache, 'current', label);
+        const runtime = reviewed.plugins.find(plugin => plugin.plugin === RUNTIME.plugin)!;
+        assert.equal(runtime.registration, 'present', label);
+        assert.equal(runtime.cache, 'current', label);
+        assert.equal(runtime.hostDisabled, true, label);
+    }
+});
+
 test('fresh setup saves the reviewed display in the new layout before connecting Claude', t => {
     const f = fresh(t, [2, 1, 288]);
     const inspected = inspectSetup(f.context);
