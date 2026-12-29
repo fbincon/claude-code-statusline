@@ -95,7 +95,7 @@ Preserve [runtime overrides](../../packages/cli/src/runtime/context.ts). If `CLA
 
 ### INSTALL-05 · Make recovery and cleanup predictable
 
-Work on INSTALL-05, INSTALL-06 and the corresponding INSTALL-07 checks started from [`4265edb8`](https://github.com/fbincon/claude-code-statusline/commit/4265edb8600f6f0037b01b917cab080dcea2f178). The first step joins [ordinary backup evidence](../../packages/cli/src/recovery/backups.ts) with [protected package history](../../packages/cli/src/management/history.ts) and [cache ownership](../../packages/cli/src/recovery/cache.ts) in one [read-only inventory](../../packages/cli/src/recovery/inventory.ts).
+The [delivery record](history/deliveries/installation-recovery-and-diagnostics.md) covers INSTALL-05, INSTALL-06 and the accompanying INSTALL-07 checks from baseline [`4265edb8`](https://github.com/fbincon/claude-code-statusline/commit/4265edb8600f6f0037b01b917cab080dcea2f178). The implementation joins [ordinary backup evidence](../../packages/cli/src/recovery/backups.ts) with [protected package history](../../packages/cli/src/management/history.ts) and [cache ownership](../../packages/cli/src/recovery/cache.ts) in one [read-only inventory](../../packages/cli/src/recovery/inventory.ts).
 
 The [storage CLI](../reference/cli.md#storage-management) and [both editors](../PACKAGE_MANAGEMENT.md#backups-and-storage) offer the same restore and cleanup operations. Display each item's size, owner, age, references and retention reasons. Count runners and archives at their original locations, including runtime directories. Distinguish logical size, unknown size and estimated reclaimable bytes.
 

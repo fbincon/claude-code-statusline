@@ -95,7 +95,7 @@
 
 ### INSTALL-05 · 明确恢复与清理的边界
 
-INSTALL-05、INSTALL-06 和配套的 INSTALL-07 检查从 [`4265edb8`](https://github.com/fbincon/claude-code-statusline/commit/4265edb8600f6f0037b01b917cab080dcea2f178) 开始实施。第一步将[普通备份证据](../../packages/cli/src/recovery/backups.ts)、[受保护的包历史](../../packages/cli/src/management/history.ts)与[缓存归属](../../packages/cli/src/recovery/cache.ts)汇入同一份[只读清单](../../packages/cli/src/recovery/inventory.ts)。
+[交付记录](history/deliveries/installation-recovery-and-diagnostics.zh-CN.md)涵盖从 [`4265edb8`](https://github.com/fbincon/claude-code-statusline/commit/4265edb8600f6f0037b01b917cab080dcea2f178) 开始实施的 INSTALL-05、INSTALL-06 及其配套的 INSTALL-07 检查。此次交付将[普通备份证据](../../packages/cli/src/recovery/backups.ts)、[受保护的包历史](../../packages/cli/src/management/history.ts)与[缓存归属](../../packages/cli/src/recovery/cache.ts)汇入同一份[只读清单](../../packages/cli/src/recovery/inventory.ts)。
 
 [存储管理命令](../reference/cli.zh-CN.md#storage-management)和[两个编辑器](../PACKAGE_MANAGEMENT.zh-CN.md#backups-and-storage)提供相同的还原与清理操作。逐项显示大小、归属、保留时长、引用和保留原因。按原位置统计恢复程序和归档，包括运行目录中的副本。区分逻辑大小、大小未知和预计可释放容量。
 
