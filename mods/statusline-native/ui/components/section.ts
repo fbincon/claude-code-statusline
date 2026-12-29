@@ -5,8 +5,8 @@ import { paintFresh, type PaintPart } from '../frame.ts';
 import { spanLine } from './shortcuts.ts';
 import type { TextSpan } from './shortcuts.ts';
 
-export function sectionTitleColumns(width: number): number {
-  return Math.max(1, width - 5);
+export function sectionTitleColumns(width: number, framed = true): number {
+  return Math.max(1, width - (framed ? 5 : 3));
 }
 
 /** Draw a cell-sized frame: the title occupies the top edge, not a body row. */
@@ -22,7 +22,7 @@ export function section(
   part: PaintPart = paintFresh,
 ): RenderElement {
   const edge = { ...styles.muted, backgroundColor: styles.text.backgroundColor };
-  const label = clip(title, sectionTitleColumns(width));
+  const label = clip(title, sectionTitleColumns(width, framed));
   const titleSpans: TextSpan[] = [{ text: ' ' + label + ' ', style: { ...styles.accent, bold: true } }];
   const used = titleSpans.reduce((n, s) => n + displayWidth(s.text), 0);
   const top = part(['section', width, framed, label], () => spanLine(ui, [

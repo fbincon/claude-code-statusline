@@ -207,7 +207,8 @@ export function readWithExistingLock<T>(path: string, read: (locked: boolean) =>
   }
   try { return synchronousResult(read(true)); } finally { release(); }
 }
-export function retryWindows(operation: () => void, windows = process.platform === 'win32', sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)): void {
+export function retryWindows(operation: () => void, windows = process.platform === 'win32',
+  sleep: (ms: number) => void = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)): void {
   for (const delay of [10, 20, 40, 80, 160, null]) {
     try { operation(); return; } catch (error) {
       const e = error as NodeJS.ErrnoException & { winerror?: number };
@@ -285,9 +286,16 @@ export function atomicWrite(path: string, content: string | Buffer, stage: (name
   }
 }
 
-export function durableUnlink(path: string): void {
-  safeFileTarget(path, 'Unsafe deletion target');
-  try { retryWindows(() => fs.unlinkSync(path)); }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
+export function durableUnlink(path: string, beforeRemove?: () => void, removed?: () => void): boolean {
+  try {
+    retryWindows(() => {
+      safeFileTarget(path, 'Unsafe deletion target');
+      beforeRemove?.();
+      fs.unlinkSync(path);
+    });
+  }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false; throw error; }
+  removed?.();
   syncDirectory(path);
+  return true;
 }

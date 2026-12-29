@@ -82,7 +82,7 @@ test('one generation pass renders current accepted translations and pending fall
   for (const path of ['packages/core/src/editor', 'tools/unicode']) {
     fs.mkdirSync(dirname(join(root, path)), { recursive: true }); fs.cpSync(join(ROOT, path), join(root, path), { recursive: true });
   }
-  for (const path of ['packages/core/src/contracts/ui.ts', 'packages/core/src/contracts/runtime.ts', 'packages/core/src/integration/binding.ts',
+  for (const path of ['packages/core/src/contracts/ui.ts', 'packages/core/src/contracts/storage.ts', 'packages/core/src/contracts/runtime.ts', 'packages/core/src/integration/binding.ts',
     'packages/core/src/unicode/index.ts', 'packages/core/src/i18n/messages.ts', 'packages/core/src/terminal/spans.ts',
     'packages/core/src/icons.ts',
     'tests/fixtures/editor-search.json', 'tests/fixtures/appearance.json', 'tests/fixtures/graphemes.json',

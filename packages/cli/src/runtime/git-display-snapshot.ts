@@ -50,7 +50,7 @@ export function gitCacheRoot(context: RuntimeContext, configDir?: string): strin
     return context.cacheRoot && context.cacheRoot !== context.configDir ? context.cacheRoot : configDir ?? resolvedPath(context.configDir);
 }
 
-function gitCacheContext(context: RuntimeContext, root = gitCacheRoot(context)): RuntimeContext {
+export function gitCacheContext(context: RuntimeContext, root = gitCacheRoot(context)): RuntimeContext {
     return root === context.cacheRoot ? context : { ...context, configDir: root, cacheRoot: root };
 }
 
@@ -65,6 +65,11 @@ export function gitSessionCachePath(context: RuntimeContext, session: unknown, b
 export function gitCacheLock(context: RuntimeContext, name: string) {
     const selected = gitCacheContext(context);
     return { root: runtimeLockRoot(selected, 'git-cache'), path: runtimeLockPath(selected, 'git-cache', name) };
+}
+
+/** Keep the writer, pruner and explicit cleanup in the same 256 lock stripes. */
+export function gitDisplayWriterLock(context: RuntimeContext, key: string): ReturnType<typeof gitCacheLock> {
+    return gitCacheLock(context, 'display-' + key.slice(0, 2) + '.lock');
 }
 
 export function assertGitCacheWritable(context: RuntimeContext): void {
@@ -85,7 +90,7 @@ export function gitDisplayLocation(context: RuntimeContext, query: GitQuery, env
     const directory = runtimePath(selected, 'git-cache');
     // Lock files are never removed under active readers. Limit the set to 256.
     let writer: ReturnType<typeof gitCacheLock> | undefined;
-    const writerLock = () => writer ??= gitCacheLock(selected, 'display-' + key.slice(0, 2) + '.lock');
+    const writerLock = () => writer ??= gitDisplayWriterLock(selected, key);
     return { root, sharedRoot: configDir, key, path: join(directory, 'display-' + key + '.json'),
         get lock() { return writerLock().path; }, get lockRoot() { return writerLock().root; } };
 }

@@ -440,7 +440,7 @@ test('Native save readback reports the changed project binding and keeps the sub
       expect(request.payload.target).toEqual({ kind: 'profile', id: 'a' });
       return { value: reply({ ...stored, configuration: { ...configuration, target: request.payload.target, project_root: null } }) };
     }
-    expect(request.payload).toEqual({ target });
+    expect(request.payload).toEqual({ target, active_project: START.cwd });
     if (!submitted) return { value: reply({ ...stored, configuration }) };
     return { value: reply({ ...stored, draft: submitted, revision: '1'.repeat(64),
       configuration: { ...configuration, profile_id: 'b', profile_name: 'Scheme B' } }) };

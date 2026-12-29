@@ -159,7 +159,7 @@ export function editorShortcuts(view: View, packageWidth?: number, previewVisibl
       ...(control.nextField ? [{ key: 'Tab', label: 'next field' }] : []),
       ...(control.path ? [{ key: 'Tab', label: 'path', labelKey: 'profiles.controls_path', short: 'path' }] : []),
       ...(control.input ? [{ key: '←→', label: 'edit', optional: 10 }] : []),
-      ...(control.scroll ? [{ key: e.profiles.page === 'path' ? '↑↓ PgUp/PgDn' : 'PgUp/PgDn', label: 'scroll' }] : []),
+      ...(control.scroll ? [{ key: ['path', 'summary'].includes(e.profiles.page) ? '↑↓ PgUp/PgDn' : 'PgUp/PgDn', label: 'scroll' }] : []),
     ]];
   }
   if (e.quick) {

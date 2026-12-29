@@ -4,7 +4,7 @@ import { detectClaudeVersion, parseClaudeVersion } from '@fbincon/statusline-pla
 import { ObservationProcess } from '@fbincon/statusline-platform/observation-process';
 import { runSourceProcess } from '@fbincon/statusline-platform/source-process';
 import type { Operation, PackageControl, PackageExecution, PackageReviewJob, ResultFor } from '@fbincon/statusline-core/contracts/ui';
-import { BackendError, parseResponse, requestText } from '@fbincon/statusline-core/editor/backend';
+import { BackendError, parseResponse, readRetainedExecutionStatus, requestText } from '@fbincon/statusline-core/editor/backend';
 import { text } from '@fbincon/statusline-core/i18n/messages';
 import type { ObserveOperation, ObserveOptions } from '@fbincon/statusline-tui/session';
 import type { ConfigurationContext } from '../config/service.js';
@@ -107,16 +107,29 @@ export class EditorObservations {
             operation: 'verify_retained_control', configDir: this.context.configDir, id: saved.id,
             entry: saved.control.args[0]!, executable: saved.control.executable,
         };
-        const verification = await this.reader.request(verify, signal) as ObservationReply;
-        signal.throwIfAborted();
-        if (!('result' in verification) || verification.result !== true || this.execution !== saved ||
-            review && this.review !== review) throw controlIdentityError();
-        // Reconnected runs may record a different Node installation. Only the
-        // verified, execution-owned JS is selected by state; this process supplies Node.
-        const result = await runSourceProcess({ executable: process.execPath, args: [saved.control.args[0]!, 'ui', '--config-dir', saved.control.config_dir],
-            cwd: process.cwd(), environment: process.env, input: requestText(operation, payload), timeoutMs: 30_000, signal });
-        signal.throwIfAborted();
-        const value = parseResponse(operation, { exitCode: result.code ?? 2, stdout: result.stdout, stderr: result.reason });
+        const verifyEntry = async () => {
+            const verification = await this.reader.request(verify, signal) as ObservationReply;
+            signal.throwIfAborted();
+            if (!('result' in verification) || verification.result !== true || this.execution !== saved ||
+                review && this.review !== review) throw controlIdentityError();
+        };
+        await verifyEntry();
+        const exchange = async (input: string) => {
+            signal.throwIfAborted();
+            if (this.execution !== saved) throw controlIdentityError();
+            // Reconnected runs can record a different Node installation.
+            // Execute the verified JS entry using this editor's Node.
+            const result = await runSourceProcess({ executable: process.execPath,
+                args: [saved.control.args[0]!, 'ui', '--config-dir', saved.control.config_dir],
+                cwd: process.cwd(), environment: process.env, input, timeoutMs: 30_000, signal });
+            signal.throwIfAborted();
+            const complete = result.reason === 'completed' || result.reason === 'exit';
+            return { exitCode: result.code ?? 2, stdout: complete ? result.stdout : '', stderr: result.reason,
+                isStdoutTruncated: result.reason === 'output_limit' };
+        };
+        const value = operation === 'package_execute_status'
+            ? await readRetainedExecutionStatus(payload, exchange, verifyEntry) as ResultFor<O>
+            : parseResponse(operation, await exchange(requestText(operation, payload)));
         if (operation === 'package_execute_status' || operation === 'package_execute_detach') {
             const execution = value as PackageExecution;
             if (!isDeepStrictEqual(this.execution, saved) ||

@@ -28,7 +28,9 @@ import { configuredRows } from '@fbincon/statusline-core/rendering/items';
 import { strip } from '@fbincon/statusline-core/rendering/layout';
 import { rowSpans } from '@fbincon/statusline-core/rendering/spans';
 import { EDITOR_SHORTCUTS_FILENAME, PROTOCOL_VERSION, SOURCE_REGISTRY_VERSION, type DescribeResult, type PreviewResult, type ReadResult, type Span } from '@fbincon/statusline-core/contracts/ui';
-import { contentDocuments, displayExample, example, setupReplacementPreview, shortcutPreferenceExample, sourceExample } from '../docs-content.js';
+import type { BackupRestoreReview, StorageActionResult, StorageInventory } from '@fbincon/statusline-core/contracts/storage';
+import { DIAGNOSTIC_REPORT_VERSION, type DiagnosticReport } from '@fbincon/statusline-core/diagnostics/report';
+import { contentDocuments, displayExample, example, setupReplacementPreview, shortcutPreferenceExample, sourceExample, storageRestoreExample } from '../docs-content.js';
 
 const pages = contentDocuments(process.cwd());
 type Reply = { code: number; out: string; err: string };
@@ -71,7 +73,8 @@ function fixture(t: TestContext) {
         ['forge-source.json', join(project, 'forge-source.json')], ['answer-source.json', join(project, 'answer-source.json')],
         ['C:\\Users\\Example\\Claude Config', configDir], ['C:\\Work\\Example Project', project],
         ['C:\\Work\\Example Project\\answer-source.json', join(project, 'answer-source.json')],
-        ['source.json', join(project, 'source.json')], ['input.json', join(project, 'input.json')], ['SESSION_ID', 'docs-session'],
+        ['source.json', join(project, 'source.json')], ['input.json', join(project, 'input.json')],
+        ['statusline-input.json', join(project, 'statusline-input.json')], ['SESSION_ID', 'docs-session'],
     ]);
     const git = (...args: string[]) => execFileSync('git', ['-c', 'core.hooksPath=' + join(root, 'no-hooks'), '-c', 'commit.gpgsign=false', '-C', project, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     const call = async (argv: string[], stdin = ''): Promise<Reply> => {
@@ -91,8 +94,10 @@ function fixture(t: TestContext) {
     const line = (text: string) => {
         const tokens = splitCommand(text); assert(tokens?.length && /^claude-statusline(?:\.cmd)?$/u.test(tokens[0]!), text);
         const argv = tokens.slice(1).map(token => values.get(token) ?? token);
-        assert(['source', 'config', 'setup', 'migrate', 'recover', 'diagnose', 'task'].includes(argv[0]!), 'Only fixture-bound documentation commands are admitted');
-        for (const token of argv) assert(!/^(?:REVIEW_REVISION|(?:PR_|CI_)?INSTANCE_ID|TARGET_REV|SOURCE_REV|ALIGNMENT_IDS|SESSION_ID)$/u.test(token), 'Unresolved placeholder ' + token);
+        assert(['source', 'config', 'setup', 'migrate', 'recover', 'diagnose', 'task', 'storage', 'doctor'].includes(argv[0]!),
+            'Only fixture-bound documentation commands are admitted');
+        for (const token of argv) assert(!/^(?:REVIEW_REVISION|(?:PR_|CI_)?INSTANCE_ID|TARGET_REV|SOURCE_REV|ALIGNMENT_IDS|SESSION_ID|BACKUP_ID|STORAGE_REVISION)$/u.test(token),
+            'Unresolved placeholder ' + token);
         return argv;
     };
     return { root, configDir, project, configuration, worker, git, values, line, call,
@@ -646,6 +651,147 @@ for (const suffix of ['', '.zh-CN']) {
         assert.equal(display.source, join(report.config_dir, roleRelative('display', 'legacy')));
         assert.equal(display.target, join(report.config_dir, roleRelative('display', 'current')));
         assert.deepEqual(snapshot(f.root), before, 'Preview preserves paths, bytes and permissions');
+    });
+    test(`documented ordinary restore preserves state during review and rejects stale confirmation (${suffix || 'en'})`, async t => {
+        const f = fixture(t);
+        const [list, preview, confirm] = storageRestoreExample(body);
+        const display = join(f.configDir, roleRelative('display', 'legacy'));
+        const original = readFileSync(display);
+        const originalMode = statSync(display).mode;
+        assert.equal((await f.call(['config', 'set', 'colors', 'on'])).code, 0);
+        assert.equal(f.configuration.read().display.use_colors, true);
+        const before = snapshot(f.root);
+        const listed = await f.call(f.line(list!));
+        assert.equal(listed.code, 0, listed.err);
+        assert.equal(listed.err, '');
+        const inventory: StorageInventory = JSON.parse(listed.out);
+        assert.equal(inventory.version, 1);
+        assert.equal(resolvedPath(inventory.config_dir), resolvedPath(f.configDir));
+        const row = inventory.rows.find(entry => entry.kind === 'backup' && entry.restorable);
+        assert(row, 'Expected the backup from changing the display');
+        assert.match(row.id, /^legacy:cli-config-/u);
+        f.values.set('BACKUP_ID', row.id);
+        const inspect = async () => {
+            const saved = snapshot(f.root);
+            const result = await f.call(f.line(preview!));
+            assert.equal(result.code, 0, result.out + result.err);
+            assert.equal(result.err, '');
+            const review: BackupRestoreReview = JSON.parse(result.out);
+            assert.equal(review.id, row.id);
+            assert.match(review.revision, /^[a-f0-9]{64}$/u);
+            const file = review.files.find(entry => entry.role === 'display');
+            assert(file);
+            assert.equal(file.state, 'before');
+            assert.equal(file.action, 'replace');
+            assert.equal(file.proposed, createHash('sha256').update(original).digest('hex'));
+            assert.deepEqual(snapshot(f.root), saved);
+            return review.revision;
+        };
+        f.values.set('STORAGE_REVISION', await inspect());
+        assert.deepEqual(snapshot(f.root), before, 'Inventory and preview preserve bytes and permissions');
+        assert.equal((await f.call(['config', 'set', 'directory-style', 'basename'])).code, 0);
+        const changed = snapshot(f.root);
+        const stale = await f.call(f.line(confirm!));
+        assert.equal(stale.code, 2);
+        assert.equal(JSON.parse(stale.out).error.code, 'configuration_conflict');
+        assert.deepEqual(snapshot(f.root), changed, 'Stale confirmation preserves intervening writes and backups');
+        f.values.set('STORAGE_REVISION', await inspect());
+        const applied = await f.call(f.line(confirm!));
+        assert.equal(applied.code, 0, applied.out + applied.err);
+        assert.equal(applied.err, '');
+        const result: StorageActionResult = JSON.parse(applied.out);
+        assert.equal(result.action, 'restore');
+        assert.equal(result.id, row.id);
+        assert.equal(result.changed, true);
+        assert(result.backup_dir && existsSync(result.backup_dir));
+        assert.deepEqual(readFileSync(display), original);
+        assert.equal(statSync(display).mode, originalMode);
+    });
+    test(`documented reviewed user-default save preserves the active project Profile (${suffix || 'en'})`, async t => {
+        const f = fixture(t);
+        const [show, apply, ...extra] = lines('cli-config-target-review');
+        assert(show && apply);
+        assert.deepEqual(extra, []);
+        const initial = f.configuration.read();
+        const profiles = new ProfileService(f.configuration);
+        profiles.mutate({ action: 'save', expected_revision: profiles.read().revision,
+            name: 'Docs Profile', bind_path: f.project, display: { ...initial.display, directory_style: 'full' } });
+        const library = join(f.configDir, roleRelative('profiles', 'legacy'));
+        const originalLibrary = readFileSync(library);
+        assert.deepEqual(f.line(show), ['config', 'show', '--target-summary', '--project', f.project, '--json']);
+        async function inspect() {
+            const before = snapshot(f.root);
+            const result = await f.call(f.line(show!));
+            assert.equal(result.code, 0, result.out + result.err);
+            const { target_summary: target, review_revision: revision } = JSON.parse(result.out);
+            assert.equal(target.editing.target.kind, 'user');
+            assert.equal(resolvedPath(target.project.path), resolvedPath(f.project));
+            assert.equal(target.project.profile_name, 'Docs Profile');
+            assert.match(revision, /^[a-f0-9]{64}$/u);
+            assert.deepEqual(snapshot(f.root), before, 'Reading the target summary leaves storage intact');
+            f.values.set('REVIEW_REVISION', revision);
+            const argv = f.line(apply!);
+            assert.deepEqual(argv, ['config', 'apply', '--project', f.project, '--expected-revision', revision,
+                '--items', 'model-with-effort', '--colors', 'off', '--palette', 'default', '--directory-style', 'basename',
+                '--separator-style', 'classic', '--padding', '0', '--refresh-interval', '1', '--hide-vim-mode-indicator', 'off']);
+            return argv;
+        }
+        const stale = await inspect();
+        assert.equal((await f.call(['config', 'set', 'colors', 'on'])).code, 0);
+        const changed = snapshot(f.root), refused = await f.call(stale);
+        assert.equal(refused.code, 2);
+        assert.deepEqual(snapshot(f.root), changed);
+        const updated = await f.call(await inspect());
+        assert.equal(updated.code, 0, updated.err);
+        assert.equal(f.configuration.read().display.directory_style, 'basename');
+        assert.equal(profiles.readTarget({ kind: 'project', path: f.project }).display.directory_style, 'full');
+        assert.deepEqual(readFileSync(library), originalLibrary);
+    });
+    test(`documented diagnostic reports keep stable findings and redact local evidence (${suffix || 'en'})`, async t => {
+        const f = fixture(t);
+        const [local, share, input, ...extra] = lines('cli-diagnostic-redaction');
+        assert(local && share && input);
+        assert.deepEqual(extra, []);
+        const runtime = join(f.root, 'private-runtime-fixture');
+        const captured = f.values.get('statusline-input.json')!;
+        writeFileSync(runtime, 'runtime must be a directory', { mode: 0o600 });
+        process.env.CLAUDE_STATUSLINE_RUNTIME_DIR = runtime;
+        const model = 'docs-private-model';
+        writeFileSync(captured, JSON.stringify({ cwd: f.project, model: { id: model } }), { mode: 0o600 });
+        const argv = [f.line(local), f.line(share), f.line(input)];
+        assert.deepEqual(argv, [
+            ['doctor', '--json'],
+            ['doctor', '--redact'],
+            ['diagnose', '--input', captured, '--input-only', '--width', '80', '--redact'],
+        ]);
+        const before = snapshot(f.root);
+        async function report(args: string[], status: number, command: 'doctor' | 'diagnose', redacted: boolean) {
+            const reply = await f.call(args);
+            assert.equal(reply.code, status, reply.out + reply.err);
+            assert.equal(reply.err, '');
+            const diagnostic: DiagnosticReport = JSON.parse(reply.out).diagnostics;
+            assert.equal(diagnostic.schema_version, DIAGNOSTIC_REPORT_VERSION);
+            assert.equal(diagnostic.command, command);
+            assert.equal(diagnostic.redacted, redacted);
+            if (redacted) {
+                for (const privateValue of [runtime, captured, f.project, model]) {
+                    assert(!reply.out.includes(JSON.stringify(privateValue).slice(1, -1)), 'Shared report leaked a fixture value');
+                }
+                assert(diagnostic.checks.every(check => check.target.path === undefined && check.evidence.details === undefined));
+            }
+            assert.deepEqual(snapshot(f.root), before, 'These probes leave no lasting fixture edits');
+            return diagnostic;
+        }
+        const inspected = await report(argv[0]!, 1, 'doctor', false);
+        const failure = inspected.checks.find(check => check.severity === 'error' && check.target.path !== undefined &&
+            resolvedPath(check.target.path) === resolvedPath(runtime));
+        assert(failure && failure.next_action);
+        assert.equal(failure.code, 'storage_not_directory');
+        assert.equal(failure.target.role, 'runtime-root');
+        const redacted = await report(argv[1]!, 1, 'doctor', true);
+        assert(redacted.checks.some(check => check.code === failure.code && check.severity === 'error'));
+        const diagnosed = await report(argv[2]!, 0, 'diagnose', true);
+        assert(diagnosed.checks.some(check => check.code === 'input_accepted'));
     });
     test(`documented preference repair previews the exact replacement without writing (${suffix || 'en'})`, async t => {
         const f = fixture(t), path = join(f.configDir, NATIVE_FILENAME);

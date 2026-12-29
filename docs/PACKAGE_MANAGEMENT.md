@@ -14,7 +14,7 @@ Horizontal dividers mark **Version options**, **Check and change versions**, and
 
 Press Enter on **Target version** to enter an exact version. With the target blank, checks and upgrades use the selected channel and rollback uses the previous successful version. Press Enter on **Channel** to choose **Use installation channel**, **latest** or **beta**. The choice applies to automatic checks and upgrades in the current view. Exact versions take priority.
 
-Select **Check version metadata** to contact the configured npm registry. Reviews show the result and available next step above the technical details. Upgrade, package rollback and unfinished-package recovery reviews use the dry-run service and temporary staging with scripts disabled. Open **Recovery and history** to inspect retained records and review verified backups for configuration restoration. Package recovery appears when an unfinished transaction has no running executor. An unknown executor status blocks recovery.
+Select **Check version metadata** to contact the configured npm registry. Reviews show the result and available next step above the technical details. Upgrade, package rollback and unfinished-package recovery reviews use the dry-run service and temporary staging with scripts disabled. Open **Recovery and history** to inspect package transactions and review package configuration snapshots. Package recovery appears when an unfinished transaction has no running executor. An unknown executor status blocks recovery. For ordinary configuration backups, storage use and cleanup, open [**Backups and storage**](#backups-and-storage).
 
 The review keeps the requested action, version or channel and installation directory visible while it runs and if it fails or is cancelled. A completed review also identifies the exact result. In **Recovery and history**, check the unfinished transaction and its target version, where known, before proceeding.
 
@@ -94,6 +94,8 @@ The handoff returns a durable execution ID and an independent Node/JS control en
 
 Closing the page detaches from execution. Reopen while unfinished to inspect or review recovery. The external editor verifies the retained runner and uses its own Node executable to run that runner’s JS entry, including when you reconnect from another supported Node installation. Keep the returned control entry to inspect progress even after downgrading to an older editor protocol. After completion reopen the external editor or restart Claude. A successful package replacement with failed integration remains incomplete and recoverable.
 
+An editor can read progress across the supported version transition only at the verified original control entry. After an explicit protocol refusal, it checks the execution ID, configuration directory and control entry before a [read-only compatibility request](development/contracts.md#transport-and-operations). Version conflicts never trigger a write retry.
+
 ## Scripted changes
 
 The following commands illustrate the historical v3.7.0 → v3.8.0 migration. On a newer installation, `update --version 3.8.0` is a downgrade and is refused, and older packages have their own configuration-compatibility limits.
@@ -143,9 +145,33 @@ npx --yes --package @fbincon/claude-code-statusline@3.16.5 -- claude-statusline 
 
 After recovery completes, check the installation with `claude-statusline doctor` and run the normal `update --version 3.16.5` from the original prefix. This recovery uses the retained archive and verifies the owned plugin caches and backend bindings. [Issue #292](https://github.com/fbincon/claude-code-statusline/issues/292)
 
+## Backups and storage
+
+Open **Settings → Version and installation → Backups and storage** in either editor, or run `claude-statusline storage`. The list shows the selected Claude directory, the known total size and the estimated space you can reclaim. It includes ordinary configuration backups and retained package archives and recovery programs. An incomplete inventory identifies evidence the tool could not verify. Sizes count logical file bytes. Actual disk space reclaimed can differ.
+
+For a large collection the tool verifies a limited set of backups first. The estimate includes only items already verified as removable. Select a pending item to check it in full. If a new file appears, a file is busy or cleanup is interrupted, refresh the inventory. Unverified remnants stay protected. Undo cannot recover deleted items.
+
+Select a row and press Enter to check its owner, path, size, age, references and protection reasons. Choose the Claude directory that owns the data. To clean up a package record, also select its npm prefix. Ordinary backups and eligible caches can be managed without a prefix. Use the recovery guidance in the list for a pending file, plugin, package or migration operation. Resolve the pending work before changing affected data. The tool preserves records when it cannot confirm that their executor has exited.
+
+### Restore an ordinary backup
+
+Select the backup and choose **Review restore**. The review maps the backup's original targets to the active layout and shows the changes to saved settings. A `.before` snapshot can restore a compatible file or its supported fields. A marker ending in `.absent` can remove an eligible product file. In Claude's shared `settings.json`, only supported fields are merged after ownership checks. The review explains when an older backup lacks a historical digest or permission record.
+
+Use the restore action only after checking the file and field changes. The confirmation starts on Cancel. A successful change makes a new backup of the replaced state. Restoring a source definition requires fresh approval if it is new or changed. Existing approval for an identical current source remains in effect. If the review calls for an integration refresh, review `install` separately.
+
+If a restore affects an unsaved draft, you can keep the draft, export it or save it and review the restore again. Compare a retained draft with the current saved revision before saving it. If a response is lost after confirmation, choose **Check stored state** before repeating any action. See [editor save and recovery](EDITORS.md#save-cancel-and-recover).
+
+### Free space
+
+Select a removable item and choose **Review cleanup**. Verify the scope and the expected space before confirming. Only the reviewed item is eligible. The tool rechecks its identity and references under the applicable locks and verifies removal on disk. A changed or newly referenced item requires a fresh review. Cancelling leaves files and permissions as they were.
+
+The inventory keeps active recovery materials, the current and previous rollback artifacts, required uninstall and takeover evidence, and files of unknown ownership. Verified Git status, branch, diff and display samples and derived usage display snapshots can be eligible after write-lock and activity checks. The usage ledger, deduplication pages, source observation history and active session state remain protected. A failed package execution needs verified exit and outcome evidence and must be free of retained references before cleanup can proceed.
+
+See the [storage command reference](reference/cli.md#storage-management) for scriptable inventory, previews and revision-confirmed actions. Use [separate configuration restoration](#separate-configuration-restoration) for a package snapshot. To restore a previous status line after a forced takeover, use the [reviewed uninstall](USER_GUIDE.md#uninstalling).
+
 ## Protected history cleanup
 
-History is paginated for the selected installation prefix. Explicit cleanup accepts only selected, completed and unreferenced owned records, rechecking the review under installation/configuration locks. Running or unverifiable executors, unfinished transactions, attached control entries, current/previous rollback material and necessary snapshots are protected. Unreadable ownership or references block deletion. Configuration restoration stays a separate review and never silently restores source permission.
+The package history page still offers cleanup of completed, unreferenced records for the selected prefix. Its review and the storage inventory enforce the package history protections above. Package snapshot restoration has its own review.
 
 ## Separate configuration restoration
 

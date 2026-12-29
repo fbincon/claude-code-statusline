@@ -10,12 +10,16 @@ import { shortcutHint } from './shortcut-map.js';
 import type { EditorShortcuts } from './shortcut-settings.js';
 import { inputView, pathInputWindow } from './text-input.js';
 import { confirmationFacts, itemDetailWindow } from './item-detail.js';
+import { isStoragePage, nativeStorageLines, STORAGE_NATIVE_ROWS, storagePageTitle, storageRows } from './storage-view.js';
+import type { StoragePage } from './storage-manager.js';
+import { storageText } from './storage-format.js';
 
 interface LogicalRow extends EditorLine {
     key: string;
     command?: PackageCommand;
     heading?: boolean;
     fact?: boolean;
+    singleLine?: true;
 }
 
 export interface PackageRow extends LogicalRow {
@@ -23,20 +27,22 @@ export interface PackageRow extends LogicalRow {
     selected?: boolean;
 }
 
-const titleKeys: Record<PackagePage, string> = {
+const titleKeys: Record<Exclude<PackagePage, StoragePage>, string> = {
     status: 'title', installation: 'installation_details', channel: 'choose_channel', history: 'history_title',
     review: 'review_title', execution: 'execution_title', draft: 'draft_title', 'execute-confirm': 'confirm_title',
     cleanup: 'cleanup_title', 'cleanup-confirm': 'cleanup_confirm_title',
 };
 
 export function packageTitle(view: PackageManager, language: Language): string {
+    const storage = storagePageTitle(view.mode, language);
+    if (storage) return storage;
     const action = view.job?.review?.action;
     if (view.mode === 'execute-confirm' && view.job?.review?.replace_build) return t('package.ui.confirm_replace_build', language);
     if (view.mode === 'execute-confirm' && action && action !== 'check') return t('package.ui.confirm_title.' + action, language);
     const request = view.job?.request ?? view.reviewAttempt?.request;
     if (view.mode === 'review' && request)
         return t('package.ui.request_action', language, { action: t('package.ui.request_action.' + request.action, language) });
-    return t('package.ui.' + titleKeys[view.mode], language);
+    return t('package.ui.' + titleKeys[view.mode as keyof typeof titleKeys], language);
 }
 
 const safe = (value: string) => value.replace(/[\p{Cc}\p{Cs}]/gu, '');
@@ -189,6 +195,7 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
             heading('installation_actions');
             open('installation', tr('installation_details'), 'installation');
             if (status?.prefix) open('history', tr('history_title'), 'history');
+            add('storage', commandLine(t('storage.ui.open', language)), { kind: 'effect', effect: 'storage-read' });
             break;
         case 'installation': {
             const prefix = tr('prefix', { value: safe(view.prefix) || unknown });
@@ -384,6 +391,12 @@ function packageRows(view: PackageManager, language: Language, shortcuts: Editor
             }
             break;
         }
+        case 'storage':
+        case 'storage-item':
+        case 'storage-restore':
+        case 'storage-cleanup':
+            return storageRows(view, language).map(row =>
+                ({ ...row, ...(row.command ? commandLine(storageText(row.text)) : { text: storageText(row.text) }) }));
     }
     return rows;
 }
@@ -407,7 +420,7 @@ function inputRows(view: PackageManager, language: Language, width: number): Pac
         }));
 }
 
-function confirmationView(view: PackageManager, rows: readonly LogicalRow[], columns: number): PackageRow[] {
+function confirmationView(view: PackageManager, rows: readonly LogicalRow[], columns: number, nativeStorage: boolean): PackageRow[] {
     const choices = rows.filter(row => row.command).map(row => ({ ...row, part: 0 }));
     const selection = findSelection(view, choices);
     view.rows = choices;
@@ -415,9 +428,14 @@ function confirmationView(view: PackageManager, rows: readonly LogicalRow[], col
     view.selected = choices[selection]?.key ?? '';
     view.part = 0;
     const confirmed = confirmationFacts(rows.filter(row => row.fact), columns);
-    const details = [...confirmed, ...rows.filter(row => !row.fact && !row.command)
+    const unbounded = [...confirmed, ...rows.filter(row => !row.fact && !row.command)
         .flatMap(row => wrapEditorLine(row, columns).map(line => ({ ...row, ...line })))];
-    const space = Math.max(0, view.capacity - choices.length);
+    const details = nativeStorage ? unbounded.flatMap(row => nativeStorageLines(row).map(line => ({ ...row, ...line }))) : unbounded;
+    const storage = view.mode === 'storage-item' || view.mode === 'storage-restore' || view.mode === 'storage-cleanup';
+    const choiceCapacity = storage ? Math.max(1, view.capacity - 1) : choices.length;
+    const choiceStart = Math.max(0, Math.min(selection, choices.length - choiceCapacity));
+    const visibleChoices = choices.slice(choiceStart, choiceStart + choiceCapacity);
+    const space = Math.max(0, view.capacity - visibleChoices.length);
     const showPosition = space >= 5 && details.length > space;
     view.detailLength = details.length;
     view.detailCapacity = Math.max(1, space - Number(showPosition));
@@ -426,14 +444,19 @@ function confirmationView(view: PackageManager, rows: readonly LogicalRow[], col
     return [
         ...page.rows.slice(0, space).map((row, part) => ({ ...row, ...prependLine('  ', row), part })),
         ...(showPosition ? [{ key: 'position', ...prependLine('  ', { text: page.summary }), part: 0 }] : []),
-        ...choices.map((row, index) => ({ ...row, ...prependLine(index === selection ? '› ' : '  ', clipEditorLine(row, columns)), selected: index === selection })),
+        ...visibleChoices.map((row, index) => {
+            const selected = index + choiceStart === selection;
+            const clipped = clipEditorLine(row, columns);
+            const line = nativeStorage ? nativeStorageLines(clipped, true)[0]! : clipped;
+            return { ...row, ...prependLine(selected ? '› ' : '  ', line), selected };
+        }),
     ].slice(0, view.capacity);
 }
 
 function findSelection(view: PackageManager, rows: readonly PackageRow[]): number {
     const existing = rows.findLastIndex(row => row.key === view.selected && row.part <= view.part && packageRowCanFocus(view, row));
     if (existing >= 0) return existing;
-    const recordGroup = /^(backup:|cleanup:)/u.exec(view.selected)?.[0];
+    const recordGroup = /^(backup:|cleanup:|storage-item:)/u.exec(view.selected)?.[0];
     const inGroup = recordGroup && rows.some(row => row.key.startsWith(recordGroup));
     let best = -1;
     for (const [index, row] of rows.entries()) {
@@ -445,16 +468,22 @@ function findSelection(view: PackageManager, rows: readonly PackageRow[]): numbe
 
 export function packageView(view: PackageManager, language: Language, width: number, height: number,
     shortcuts?: EditorShortcuts, automatic = false): PackageRow[] {
-    view.capacity = Math.max(1, height);
+    const nativeStorage = !automatic && isStoragePage(view.mode);
+    view.capacity = Math.max(1, nativeStorage ? Math.min(height, STORAGE_NATIVE_ROWS) : height);
     const columns = Math.max(1, width - 2);
     // The underlying page keeps its scroll and selected field throughout editing.
     if (view.input && view.editing) return inputRows(view, language, columns).slice(-view.capacity);
     const logical = packageRows(view, language, shortcuts, automatic);
-    if (view.mode === 'execute-confirm' || view.mode === 'cleanup-confirm') return confirmationView(view, logical, columns);
+    if (view.mode === 'execute-confirm' || view.mode === 'cleanup-confirm' || view.mode === 'storage-item' ||
+        view.mode === 'storage-restore' || view.mode === 'storage-cleanup') return confirmationView(view, logical, columns, nativeStorage);
     const rows = logical
-        .flatMap(({ text, keys, ...row }) => row.heading ? [{ ...row, text: sectionDivider(text, width), part: 0 }]
-            : wrapEditorLine(view.busy ? { text } : { text, keys }, columns)
-                .map((line, part) => ({ ...row, ...line, part })));
+        .flatMap(({ text, keys, ...row }) => {
+            if (row.heading) return [{ ...row, text: sectionDivider(text, width), part: 0 }];
+            const line = view.busy ? { text } : { text, keys };
+            const lines = row.singleLine ? [clipEditorLine(line, columns)] : wrapEditorLine(line, columns);
+            const wrapped = nativeStorage ? lines.flatMap(line => nativeStorageLines(line, row.singleLine)) : lines;
+            return wrapped.map((line, part) => ({ ...row, ...line, part }));
+        });
     const summary: PackageRow[] = [];
     if (view.mode === 'status' && rows[0]?.key === 'summary' && view.capacity >= 3) {
         const summaryRows = rows.findIndex(row => row.key !== 'summary');

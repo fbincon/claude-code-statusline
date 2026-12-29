@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { npmEntry, readTar } from '../build/files.js';
 import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
+import { RETAINED_STATUS_PROTOCOL } from '@fbincon/statusline-core/editor/backend';
 import { LEGACY_DISPLAY_SCHEMA } from '@fbincon/statusline-core/config/display';
 import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
 import { layoutOf } from '@fbincon/statusline-cli/config/layout';
@@ -431,8 +432,25 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
             assert.equal(await version(),'claude-statusline '+historicalVersion);
             const oldProtocol=await invoke([entry,'ui','--config-dir',configDir],false,JSON.stringify({protocol_version:PROTOCOL_VERSION,operation:'package_status',payload:{prefix,offset:0}}));assert.notEqual(oldProtocol.code,0);
             const retained=await control('package_execute_status',{id:down.id});assert.equal(retained.state,'complete');
+            const previousRequest = (operation: string, payload: unknown) =>
+                JSON.stringify({ protocol_version: RETAINED_STATUS_PROTOCOL, operation, payload });
+            const previousStatus = previousRequest('package_execute_status', { id: down.id });
+            const reconnected = JSON.parse((await invoke([controlEntry, 'ui', '--config-dir', configDir], true, previousStatus)).stdout);
+            assert.equal(reconnected.protocol_version, RETAINED_STATUS_PROTOCOL);
+            assert.deepEqual(reconnected.result, retained);
+            async function refusePrevious(launch: string, request: string): Promise<void> {
+                const refusal = await invoke([launch, 'ui', '--config-dir', configDir], false, request);
+                assert.equal(refusal.code, 2);
+                assert.equal(JSON.parse(refusal.stdout).error.code, 'unsupported_protocol');
+            }
+            const detachedPath = join(dirname(dirname(dirname(controlEntry))), 'detached.json');
+            const detached = fs.readFileSync(detachedPath);
+            await refusePrevious(controlEntry, previousRequest('package_execute_detach', { id: down.id, owner: 'legacy-viewer' }));
+            assert.deepEqual(fs.readFileSync(detachedPath), detached);
             const up=await execute(await review('update',targetVersion));
             assert.equal(await version(),'claude-statusline '+targetVersion);assert.equal(up.results.integration,true);
+            await refusePrevious(entry, previousStatus);
+            await refusePrevious(controlEntry, previousStatus);
             await execute(await review('restore-config',null,up.transaction_id));
             await execute(await review('rollback',historicalVersion));
             // Reuse the existing real-npm crash boundary, then recover through the

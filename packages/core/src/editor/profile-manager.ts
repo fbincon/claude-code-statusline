@@ -1,6 +1,6 @@
 import { createReview, navigateReview, reviewRows, sections, type ReviewState } from './import-review.js';
 import { differences } from './import-differences.js';
-import type { ConfigTarget, DisplayDraft, Operation, ProfileProjectReview, ProfilesResult, ReadResult, ResultFor } from '../contracts/ui.js';
+import type { ConfigTarget, ConfigurationTargetSummary, DisplayDraft, Operation, ProfileProjectReview, ProfilesResult, ReadResult, ResultFor } from '../contracts/ui.js';
 import { t, text, renderMessage, type Language, type LocalizedText } from '../i18n/messages.js';
 import { clip, clusterWidth, displayWidth, graphemes } from '../unicode/index.js';
 import type { Editor } from './draft.js';
@@ -12,20 +12,21 @@ import { adoptProfile, changedProjectDecision, hasOverlappingHostChanges, matche
     observedProject, ownsEditor, projectTargetDecision, retainedProfileDraft, targetFacts, targetOptions, type ProfileTargetDecision } from './profile-target.js';
 import { semantic } from './history.js';
 import { closeSources } from './source-manager.js';
+import { configurationTargetFacts } from './target-summary.js';
 
 type Action = 'edit' | 'activate' | 'save' | 'save_bind' | 'rename' | 'delete' | 'bind' | 'unbind' | 'import' | 'reuse' | 'export';
 type Switch = { target: ConfigTarget; display?: DisplayDraft; from?: string; project?: { root: string | null; profile_id: string | null };
     revision?: string; reviewedName?: string | null; sharedCount?: number; keepDisplay?: boolean; comparison?: ReviewState };
 type Mutation = { kind: 'mutation'; payload: Record<string, unknown>; reviewedRoot?: string };
 type ListSelection = { key: string; label: string; raw?: boolean };
-type Effect = { kind: 'load' } | { kind: 'switch'; next: Switch; save: boolean } | { kind: 'resolve'; choice: 'saved' | 'retry' | 'project' | 'continue' | 'recheck' } |
+type Effect = { kind: 'load' } | { kind: 'summary' } | { kind: 'switch'; next: Switch; save: boolean } | { kind: 'resolve'; choice: 'saved' | 'retry' | 'project' | 'continue' | 'recheck' } |
     { kind: 'destination'; choice: 'copy' | 'choose' } |
     Mutation | { kind: 'review-project'; path: string; action: 'bind' | 'unbind'; mutation: Mutation } |
     { kind: 'import'; path: string } | { kind: 'reuse'; path: string } |
     { kind: 'export'; path: string; name: string; display: DisplayDraft; overwrite: boolean };
 export interface ProfileManager {
     library: ProfilesResult | null;
-    page: 'list' | 'actions' | 'path' | 'form' | 'confirm' | 'dirty' | 'target';
+    page: 'list' | 'actions' | 'path' | 'form' | 'confirm' | 'dirty' | 'target' | 'summary';
     selected: string | null;
     projectRoot: string | null;
     cursor: number;
@@ -48,11 +49,14 @@ export interface ProfileManager {
     saveForTarget: boolean;
     pendingSave?: 'display' | 'host' | 'both';
     pathDetails?: { root: string; name: string | LocalizedText; back: 'list' | 'actions'; requested?: string };
+    showSummary?: boolean;
+    summary?: { current: ConfigurationTargetSummary | null; message: LocalizedText | null };
 }
 export interface ProfileBackend { request<O extends Operation>(operation: O, payload?: unknown): ResultFor<O> | Promise<ResultFor<O>> }
 export function openProfiles(editor: Editor): void {
     editor.profiles = { library: null, page: editor.profileDecision ? 'target' : 'list', selected: null, projectRoot: null, cursor: 0, listCursor: 0, refreshList: false, detailScroll: 0, action: null, fields: [], field: 0, candidate: null,
-        confirmation: null, projectReview: null, next: null, effect: { kind: 'load' }, message: null, uncertain: false, saveForTarget: false };
+        confirmation: null, projectReview: null, next: null, effect: { kind: 'load' }, message: null, uncertain: false, saveForTarget: false,
+        showSummary: editor.baseline.target_summary !== undefined };
 }
 /** All Save entry points return a retained draft to the same target decision. */
 export async function chooseProfileSaveTarget(editor: Editor, backend: ProfileBackend): Promise<void> {
@@ -68,19 +72,24 @@ export function saveProfileCopy(editor: Editor, display: DisplayDraft, preset: s
     editor.profiles!.action = 'save';
 }
 export function targetLabel(editor: Editor, language: Language): string {
-    if (editor.profileDecision) return t('profiles.detached_target', language, { name: editor.profileDecision.name });
+    return renderMessage(targetDescription(editor), language);
+}
+export function targetDescription(editor: Editor): LocalizedText {
+    if (editor.profileDecision) return text('profiles.detached_target', { name: editor.profileDecision.name });
     const c = editor.baseline.configuration;
-    if (!c) return t('profiles.user', language);
-    const name = c.profile_name ?? t('profiles.user', language);
+    if (!c) return text('profiles.user');
+    const name = c.profile_name ?? text('profiles.user');
     if (c.target.kind === 'project' && !c.profile_id)
-        return t('profiles.target_project_default', language, { name, path: c.target.path });
-    return t('profiles.target', language, { name,
+        return text('profiles.target_project_default', { name, path: c.target.path });
+    return text('profiles.target', { name,
         root: c.project_root ?? '—', count: c.shared_projects.length });
 }
 function entries(m: ProfileManager, page = m.page): { key: string; label: string; raw?: boolean; root?: string; bindingNumber?: number }[] {
     if (page === 'actions') return ['edit','activate','rename','delete','bind','export', ...(m.projectRoot ? ['path'] : [])]
         .map(key => ({ key, label: 'profiles.action.' + key }));
-    return [{ key: 'user', label: 'profiles.user' }, ...(m.library?.profiles ?? []).map(p => ({ key: 'profile:' + p.id, label: p.name, raw: true })),
+    return [{ key: 'user', label: 'profiles.user' },
+        ...(m.showSummary ? [{ key: 'summary', label: 'configuration_target.title' }] : []),
+        ...(m.library?.profiles ?? []).map(p => ({ key: 'profile:' + p.id, label: p.name, raw: true })),
         ...(m.library?.bindings ?? []).map((b, index) => ({ key: 'binding:' + b.root, root: b.root, bindingNumber: index + 1,
             label: m.library!.profiles.find(p => p.id === b.profile_id)?.name ?? b.profile_id, raw: true })),
         ...['save','save_bind','import','unbind','reuse'].map(key => ({ key: 'action:' + key, label: 'profiles.action.' + key }))];
@@ -197,6 +206,7 @@ export function profilesTitle(e: Editor, language: Language): string {
     if (m.page === 'target') return t('profiles.resolve_title', language);
     if (m.page === 'dirty') return t('profiles.switch_title', language);
     if (m.page === 'path') return t('profiles.action.path', language);
+    if (m.page === 'summary') return t('configuration_target.title', language);
     if (m.copyPreset && (m.page === 'form' || m.page === 'confirm'))
         return t(m.page === 'form' ? 'quick.copy' : 'quick.copy_review', language);
     if (m.page === 'form' && m.action) return t('profiles.action.' + m.action, language);
@@ -211,7 +221,8 @@ export function profileControls(e: Editor): {
     const m = e.profiles!;
     if (m.uncertain) return { input: false, enter: null, select: false, scroll: m.page === 'confirm' || m.page === 'dirty',
         refresh: 'R', back: false, nextField: false };
-    if (m.page === 'path') return { input: false, enter: null, select: false, scroll: true, refresh: null, back: true, nextField: false };
+    if (m.page === 'path' || m.page === 'summary') return { input: false, enter: null, select: false, scroll: true,
+        refresh: m.page === 'summary' ? e.shortcuts.hint('profiles', 'reload-profiles') : null, back: true, nextField: false };
     if (m.page === 'form') return { input: true,
         enter: m.field + 1 < m.fields.length ? 'next' : m.action === 'import' || m.action === 'reuse' ? 'read' : 'review',
         select: false, scroll: !!m.message, refresh: null, back: true, nextField: m.fields.length > 1 };
@@ -234,6 +245,7 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
     if (event.overflow) { m.message = text('input.overflow'); return null; }
     if (cancel) {
         if (m.uncertain) { m.message = text('profiles.uncertain'); return null; }
+        if (m.page === 'summary') { m.page = 'list'; m.summary = undefined; m.detailScroll = 0; return null; }
         if (m.page === 'path') { m.page = m.pathDetails?.back ?? 'actions'; m.pathDetails = undefined; m.detailScroll = 0; }
         else if (m.page === 'list' || m.page === 'target') e.profiles = null;
         else if (e.profileDecision && (m.saveForTarget || m.page === 'dirty')) showTarget(m);
@@ -243,6 +255,13 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
     }
     if (m.page === 'path') {
         if (plain) m.detailScroll = profilePathView(m, language, width, height, key).start;
+        return null;
+    }
+    if (m.page === 'summary') {
+        if (e.shortcuts.action('profiles', event) === 'reload-profiles') {
+            m.effect = { kind: 'summary' }; return 'profiles';
+        }
+        if (plain) m.detailScroll = targetSummaryView(m, language, width, height, key).start;
         return null;
     }
     if (m.page === 'form') {
@@ -344,6 +363,9 @@ export function profilesKey(e: Editor, event: TextKey, language: Language = 'en'
                 if (currentRow(e, m) === 'user') e.profiles = null;
                 else switching(e, { target: { kind: 'user' } });
             }
+            else if (row.key === 'summary') {
+                m.page = 'summary'; m.detailScroll = 0; m.effect = { kind: 'summary' };
+            }
             else if (row.key.startsWith('action:')) {
                 m.projectRoot = null; m.selected = null;
                 m.candidate = null; m.saveForTarget = !!e.profileDecision && row.key === 'action:save';
@@ -384,6 +406,7 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
     let savingDisplay = false;
     let saved: LocalizedText | null = null;
     let savedTarget: ProfileTargetDecision | null = null;
+    let loadingSummary: ProfileManager['summary'];
     const openingBaseline = e.baseline, openingDecision = e.profileDecision;
     const verifyBinding = effect.kind === 'load' && m.uncertain && (m.action === 'bind' || m.action === 'unbind') &&
         openingBaseline.configuration?.target.kind === 'project' ? openingBaseline.configuration.target : null;
@@ -415,7 +438,18 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
     try {
         let generation=e.mutationGeneration;
         const permitted=()=>e.profiles===m && e.canMutateDraft(generation);
-        if (!['load','export'].includes(effect.kind) && !e.canMutateDraft()) { m.message=e.compositionError;return; }
+        if (!['load','export','summary'].includes(effect.kind) && !e.canMutateDraft()) { m.message=e.compositionError;return; }
+        if (effect.kind === 'summary') {
+            loadingSummary = m.summary = { current: null, message: text('profiles.loading') };
+            const target = openingBaseline.configuration?.target;
+            const current = await backend.request('read', target ? { target } : {});
+            if (e.profiles !== m || m.page !== 'summary' || m.summary !== loadingSummary || e.baseline !== openingBaseline) return;
+            m.summary = current.target_summary ? {
+                current: { ...current.target_summary, editing: openingBaseline.target_summary?.editing ?? current.target_summary.editing },
+                message: current.revision === openingBaseline.revision ? null : text('configuration_target.revision_changed'),
+            } : { current: null, message: text('configuration_target.unavailable') };
+            return;
+        }
         if (effect.kind === 'load') {
             const copy = m.action === 'save' && m.candidate !== null;
             const old = m.library, page = m.page;
@@ -694,6 +728,10 @@ export async function performProfileAction(e: Editor, backend: ProfileBackend): 
         const code = error instanceof BackendError ? error.code : '';
         const failure = error instanceof BackendError && error.localization ? error.localization
             : text('profiles.failed', { value: error instanceof Error ? error.message : String(error) });
+        if (effect.kind === 'summary') {
+            if (e.profiles === m && m.page === 'summary' && m.summary === loadingSummary) m.summary = { current: null, message: failure };
+            return;
+        }
         if (verifyBinding) { m.message = failure; m.detailScroll = 0; return; }
         if (e.profileDecision?.kind === 'project-changed' && e.profiles === m &&
             (effect.kind === 'resolve' || effect.kind === 'switch')) {
@@ -903,10 +941,22 @@ function profileDecisionView(e: Editor, language: Language, width: number, heigh
     ].slice(0, height) };
 }
 
+function targetSummaryView(m: ProfileManager, language: Language, width: number, height: number, key?: string) {
+    const summary = m.summary;
+    const facts = [
+        ...(summary?.message ? [summary.message] : []),
+        ...(summary?.current ? configurationTargetFacts(summary.current) : []),
+    ].map(message => profileRow(renderMessage(message, language)));
+    const rows = confirmationFacts(facts, width), paginate = height >= 2 && rows.length > height;
+    const page = itemDetailWindow(rows, m.detailScroll, height - Number(paginate), key);
+    return { start: page.start, rows: [...page.rows, ...(paginate ? [profileRow(page.summary)] : [])].slice(0, height) };
+}
+
 export function profilesView(e: Editor, language: Language, width: number, height: number, saveKey?: string): ProfileRow[] {
     const m = e.profiles!;
     if (m.page === 'form') return profileFormView(m, language, width, height).rows;
     if (m.page === 'path') return profilePathView(m, language, width, height).rows;
+    if (m.page === 'summary') return targetSummaryView(m, language, width, height).rows;
     if (m.page === 'confirm' || m.page === 'dirty' || m.page === 'target') return profileDecisionView(e, language, width, height).rows;
     const tr = (key: string, params: Record<string, unknown> = {}) => t('profiles.' + key, language, params);
     const status = m.message ? [renderMessage(m.message, language)] : [];

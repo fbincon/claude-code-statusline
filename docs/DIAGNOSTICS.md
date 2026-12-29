@@ -2,7 +2,7 @@
 
 **English** | [简体中文](DIAGNOSTICS.zh-CN.md)
 
-`doctor` checks installation. `diagnose` explains a statusline JSON object that you explicitly supply, using your saved display configuration and, by default, matching existing local observations. It prints a report and does not save or collect anything. The editors' Explain panels continue to explain **samples**, not a live session.
+`doctor` checks the selected installation. `diagnose` uses the statusline JSON you supply, the saved display resolved for its project and, by default, matching existing local observations. For sample input and unsaved changes, use either editor's **Configuration and sample explanation** panel.
 
 ## Run a diagnosis
 
@@ -23,22 +23,33 @@ The file must contain one JSON object. Only the root object shape is validated; 
 | `--input FILE` / `--input -` | Required: a file or stdin. The command never discovers a recent payload automatically. |
 | `--scope main\|subagent` | Defaults to `main`. |
 | `--width N` | Defaults to 120; integer 2–10000. Main output applies saved host padding within this width; subagent output uses this width instead of payload `columns`. |
-| `--json` | Machine-readable result with stable reason codes and styled text spans. Errors are JSON objects with an `error` member. |
+| `--json` | Machine-readable result with stable reason codes, styled text spans and `presentation`. Command failures include an `error` member. |
+| `--redact` | Emits JSON with the findings and probe information suitable for sharing. |
 | `--input-only` | Excludes local observation stores and local hostname. Still reads display, installation and collector settings to explain configuration. |
 | `--observed-at ISO_TIME` | Optional known input capture time, including timezone, for example `2026-10-19T20:00:00+08:00`. Never inferred from file modification time. |
 | `--config-dir PATH` | Uses the selected Claude configuration directory; ordinary environment selection still applies. |
 
 Exit code `0` means a report was produced, including reports with unavailable or stale evidence. Invalid arguments/input and unreadable files return `2`. A successful report does not certify a healthy installation or complete live observation.
 
+<a id="diagnostic-report-and-sharing"></a>
+
+## Diagnostic report and sharing
+
+Use `doctor --json` or `diagnose --json` when a script needs stable findings. Read `diagnostics.checks` for each finding's code, severity, target, evidence state and suggested action. For example, if `CLAUDE_STATUSLINE_RUNTIME_DIR` points at a regular file, `doctor --json` reports `storage_not_directory` for that path and suggests checking the directory setting.
+
+Look at `diagnostics.probes` to see which local reads, local process checks and temporary effects ran. `doctor` may launch local checks and create then remove a private test file in an existing directory. The text-mode terminal check can temporarily test Windows console modes. `doctor --json` and `doctor --redact` skip that interactive mode test. `diagnose` reads supplied input, configuration and any selected existing observations.
+
+Use `--redact` to share a report. The shareable form keeps diagnostic codes, severity, roles, states and next steps. It omits paths, private identities, raw details and the fitted statusline text. Review anything you attach separately, including screenshots and captured inputs, before sharing. [CLI syntax and exit codes](reference/cli.md#diagnosis-and-task-inspection)
+
 ## Diagnose a file from either editor
 
 Open **Diagnose input file** in Settings or an item's form, or press Ctrl+L. Enter the required path, select main or subagent scope, optionally supply an ISO capture time with timezone, and choose **Read and diagnose file**. The default uses the supplied input. You can include matching existing local observations. The editor uses the current display draft and its editing target.
 
-The JSON result identifies the actual file, scope, input/diagnosis times and evidence range; text reports identify scope in individual evidence rows. Missing time stays unknown. Style reasons identify disabled colors, non-Powerline background gradients, shared primary backgrounds, threshold overrides, ANSI conversion and contrast protection. They accompany each instance/agent row's layout outcome.
+The report identifies the supplied snapshot, the draft's target at request time, the width and the applied padding. Use these labels when comparing the result with a CLI diagnosis or a synthetic sample. The details include the file, scope, input and diagnosis times and evidence range. Missing time stays unknown. Style reasons can explain disabled colors, inactive gradients, shared primary backgrounds, threshold overrides, ANSI conversion and contrast protection for an instance or agent row.
 
 The report opens with the result, the evidence scope and the first visible output row. Its count includes only rows with visible output. For example, with completed subagents hidden, two completed tasks yield zero visible rows. One completed task and one visible running task yield one row. The JSON output still includes an entry for each task ID, including hidden tasks. Tab switches between the report details and multi-line output. The active section shows its position. Use the arrow keys, Page Up/Down and Home/End to move through that section.
 
-Press **R** in a report to reread its file at the current preview width. The read uses the same draft, scope, supplied capture time and evidence options. If it fails, the report shows the error and keeps the last successful output and its original diagnosis time. To select another file or change those inputs, return to the form.
+Press **R** in a report to reread its file at the current preview width. The read uses the original target, draft, scope, supplied capture time and evidence options. If it fails, the report shows the error and keeps the last successful output and its original diagnosis time. To select another file or change those inputs, return to the form.
 
 Use Ctrl+G to return to the form, then to the editor. A path input containing a line break or another control character, or exceeding 4,096 Unicode code points, is rejected at the field. The original value and focus are retained. Correct the input and submit the form when ready. A file-read failure also preserves the path and displays the cause. Choose **View previous successful report** to revisit an earlier result and its original file and diagnosis time. [Implementation](development/appearance-preview-diagnosis.md)
 

@@ -16,7 +16,7 @@
 
 ## 安装与运行管理
 
-用户升级、迁移配置或重装时，应能确认**哪一套安装会改变、哪些内容会保留，以及变更失败后如何恢复**。七个已选工作包的依赖、优先级和状态见[路线图](roadmap.zh-CN.md#installation-management)。[文件职责表](contracts.zh-CN.md#file-responsibilities)和 [CLI 参考](../reference/cli.zh-CN.md#配置文件)记录现行布局。INSTALL-05、INSTALL-06 仍为设计目标。
+用户升级、迁移配置或重装时，应能确认**哪一套安装会改变、哪些内容会保留，以及变更失败后如何恢复**。七个已选工作包的依赖、优先级和状态见[路线图](roadmap.zh-CN.md#installation-management)。[文件职责表](contracts.zh-CN.md#file-responsibilities)和 [CLI 参考](../reference/cli.zh-CN.md#配置文件)记录现行布局。
 
 [保护写入](#install-01) · [定义文件规则](#install-02) · [合并目录和命名迁移](#install-03) · [核验安装](#install-04) · [恢复与清理](#install-05) · [解释操作结果](#install-06) · [维护验收覆盖](#install-07)
 
@@ -95,20 +95,24 @@
 
 ### INSTALL-05 · 明确恢复与清理的边界
 
-沿用[包历史保护规则](../../packages/cli/src/management/history.ts)。用户释放磁盘空间时，需要看到每项的大小、归属、保留时长、引用和保留原因。单列总占用与预计可释放容量。统计存放在运行目录下的恢复程序和保留归档。
+INSTALL-05、INSTALL-06 和配套的 INSTALL-07 检查从 [`4265edb8`](https://github.com/fbincon/claude-code-statusline/commit/4265edb8600f6f0037b01b917cab080dcea2f178) 开始实施。第一步将[普通备份证据](../../packages/cli/src/recovery/backups.ts)、[受保护的包历史](../../packages/cli/src/management/history.ts)与[缓存归属](../../packages/cli/src/recovery/cache.ts)汇入同一份[只读清单](../../packages/cli/src/recovery/inventory.ts)。
 
-| 操作 | 拟议审阅范围 | 中断或冲突时的验收 |
+[存储管理命令](../reference/cli.zh-CN.md#storage-management)和[两个编辑器](../PACKAGE_MANAGEMENT.zh-CN.md#backups-and-storage)提供相同的还原与清理操作。逐项显示大小、归属、保留时长、引用和保留原因。按原位置统计恢复程序和归档，包括运行目录中的副本。区分逻辑大小、大小未知和预计可释放容量。
+
+| 操作 | 审阅范围 | 中断或冲突时的验收 |
 | --- | --- | --- |
 | 接续操作 | 识别未完成的文件、插件或包事务日志，指向对应恢复入口。 | 执行器存活情况不明或引用不可读时停止。接续已核验的操作，避免重复执行已完成的替换。 |
 | 还原设置 | 分别预演选中的普通备份（含 `.before` 和 `.absent`）与显示、方案的包快照。 | 核对原目标与当前修订。保留无关的 Claude 改动，复核绑定，恢复命令或网络权限必须另行审阅。 |
 | 释放空间 | 区分可重建缓存和保留备份。删除前持有相关锁并复核归属与引用。 | 保护活动操作、当前与上一版回退材料、必要的卸载证据和未知文件。先核对失败执行记录和引用，再决定是否清理。核对实际删除结果，重复操作不产生额外变动。 |
 | 解除接入或重装 | 区分移除接入、卸载 npm 包、保留数据与可选的原状态栏恢复审阅。 | 强制接管后核对原始备份，只还原已审阅的 `statusLine` 字段。若第三方后来修改了该字段，须阻止还原。保留其他设置与用户文件。 |
 
-过渡期保留[现有恢复流程](../PACKAGE_MANAGEMENT.zh-CN.md)。即使没有未完成事务，仍可能有大量普通备份。取消审阅后核对文件与权限保持原样。
+保留[现有恢复流程](../PACKAGE_MANAGEMENT.zh-CN.md)。覆盖没有未完成事务、普通备份仍有多页的场景。即使无关缓存有变化，仍须在锁内复核选中条目。在两个编辑器中核对取消操作没有写入，再用另一个进程修改审阅目标，确认旧审阅无法应用。若执行后没有收到回复，先回读实际状态，再提供新审阅。
 
 <a id="install-06"></a>
 
 ### INSTALL-06 · 解释生效目标与操作结果
+
+[配置目标摘要](../../packages/cli/src/config/target-summary.ts)、[预览来源](../../packages/core/src/editor/preview-evidence.ts)和[诊断报告](../../packages/core/src/diagnostics/report.ts)说明工具如何得到各项结果。[共享契约](contracts.zh-CN.md#传输与操作)规定编辑器请求。[CLI 参考](../reference/cli.zh-CN.md#协议与-schema-版本)分别登记接口版本和显示配置格式。
 
 1. **说明改动范围。** CLI 服务解析目标并通过共享编辑器协议提供结果。首次设置、CLI、问答向导和两个编辑器共用目标摘要，注明用户默认、解析出的方案与项目根目录、共享宿主字段及生效时间。多步保存时带上已审阅的修订，冲突时保留草稿。界面语言、显示和 Claude 偏好仍各自提交。
 2. **标明证据来源。** 区分样例与捕获输入、草稿与已保存设置，标注终端宽度和内边距。[数据源状态](../../packages/cli/src/sources/automatic-state.ts)先核对项目范围，再判断是否缺少会话。说明仅启用自动刷新也可能需要 Runtime 插件。分别说明授权、执行尝试、是否完成、是否有可用值、数值来源与新鲜度。
@@ -120,7 +124,7 @@
 
 ### INSTALL-07 · 持续验证各项保证
 
-每个受影响的实施步骤都配套最小失败样例。[安装文件检查](testing.zh-CN.md#installation-file-checks)覆盖路径、偏好、迁移、回退、写入入口登记和安装身份。后续清理与跨端流程继续扩展这些检查和[功能验收矩阵](#acceptance-matrix)。
+每个受影响的实施步骤都配套最小失败样例。[安装文件检查](testing.zh-CN.md#installation-file-checks)覆盖路径、偏好、迁移、回退、写入入口登记、安装身份和经审阅的清理。CLI 与编辑器共用的流程按[功能验收矩阵](#acceptance-matrix)验证。
 
 - **核心与平台测试**覆盖目标选择、身份、文件职责和无效输入。并发编辑、写入失败与中断后核对字节、权限、锁与恢复。覆盖区分和不区分大小写的存储、Unicode、空格与 Shell 特殊字符。
 - **安装与宿主测试**从全新安装开始，覆盖升级、迁移、取消、重启、降级与卸载。验证受支持的 Node 与操作系统组合、两个编辑器及适用的 Claude 宿主。实际观测、模拟、PTY 与物理检查分别记录。

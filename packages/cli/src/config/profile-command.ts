@@ -1,7 +1,8 @@
 import { reuseFlags, reuseImport } from './reuse.js';
+import { presentationDetails, presentationEvidence } from '@fbincon/statusline-core/editor/preview-evidence';
 import { isScenario } from '@fbincon/statusline-core/editor/preview-settings';
 import { selectiveImport } from './selective-import.js';
-import type { ConfigTarget } from '@fbincon/statusline-core/contracts/ui';
+import type { ConfigTarget, Draft } from '@fbincon/statusline-core/contracts/ui';
 import type { Language } from '@fbincon/statusline-core/i18n/messages';
 import { findProfile, profileError } from '@fbincon/statusline-core/config/profiles';
 import { t } from '@fbincon/statusline-core/i18n/messages';
@@ -63,9 +64,14 @@ export async function profileCommand(args: readonly string[], service: Configura
     if (action === 'preview') {
         const profile = findProfile(library, p[0]!), width = flags['--width'] ?? '120';
         if (typeof width !== 'string' || !/^\d+$/u.test(width) || Number(width) < 2 || Number(width) > 10000) profileError('width');
-        const scenario=flags['--scenario']??'normal';if(!isScenario(scenario))throw new ArgumentError(t('preview.invalid_scenario',language));
-        const result = (await previewAdapter())({ display: profile.display, host: { padding: 0, refresh_interval: 'event', hide_vim_mode_indicator: false } }, Number(width),undefined,scenario);
-        return flags['--json'] ? pretty(result) : t('profiles.sample', language)+' · '+t('preview.scenario.'+scenario,language)+' · '+width+'c' + '\n' + [...result.main, ...result.subagents].map(row => row.map(span => span.text).join('')).join('\n');
+        const scenario = flags['--scenario'] ?? 'normal';
+        if (!isScenario(scenario)) throw new ArgumentError(t('preview.invalid_scenario', language));
+        const selection: Draft = { display: profile.display, host: { padding: 0, refresh_interval: 'event', hide_vim_mode_indicator: false } };
+        const presentation = presentationEvidence('sample', 'saved', 'both', Number(width), selection.host.padding);
+        const result = (await previewAdapter())(selection, presentation.width, undefined, scenario);
+        if (flags['--json']) return pretty({ ...result, presentation });
+        const caption = [profile.name, t('preview.scenario.' + scenario, language), ...presentationDetails(presentation, language)].join(' · ');
+        return [caption, ...[...result.main, ...result.subagents].map(row => row.map(span => span.text).join(''))].join('\n');
     }
     if (action === 'export') {
         const profile = findProfile(library, p[0]!);

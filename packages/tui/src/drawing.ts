@@ -1,4 +1,4 @@
-import { editorPreview, previewCaption, previewRowHint, samplePreview } from '@fbincon/statusline-core/editor/preview-view';
+import { editorPreview, previewCaption, previewRowHint, samplePreview, secondaryPreviewCaption } from '@fbincon/statusline-core/editor/preview-view';
 import { diagnosisOutput } from '@fbincon/statusline-core/editor/diagnosis-view';
 import { componentDetailPending } from '@fbincon/statusline-core/editor/component-detail';
 /** External-editor frame composition. Existing drawing exports remain stable. */
@@ -192,7 +192,7 @@ export function frame(state: State, columns: number, rows: number, readingTask =
         canvas.content(size.preview, count, [paint(next ? next + ' · ' + more : more)]);
     } else if (next && sample.rows.length < capacity && !caption.includes(next)) canvas.content(size.preview, sample.rows.length, [paint(next)]);
     if (other) {
-        canvas.content(size.preview, capacity, [heading(tr('preview.scope.' + otherScope))]);
+        canvas.content(size.preview, capacity, [heading(secondaryPreviewCaption(preview, otherScope, state.language))]);
         canvas.content(size.preview, capacity + 1, other.rows[0] ?? [paint(other.empty)]);
     }
     return canvas.frame();

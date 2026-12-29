@@ -38,6 +38,10 @@ export interface OwnedFileSnapshot extends OwnedFileInfo {
     bytes: Buffer;
 }
 
+export interface ImmutableFileSnapshot extends OwnedFileSnapshot {
+    stat: BigIntStats;
+}
+
 function mode(stat: BigIntStats): number | null {
     return process.platform === 'win32' ? null : Number(stat.mode & 0o7777n);
 }
@@ -96,6 +100,16 @@ export function readOwnedFile(path: string, maximum: number, access: 'owned' | '
 /** A journal or backup cannot advance to a different identity during a read.
  * Unlike replaceable progress, it is never sampled again on a race. */
 export function readImmutablePrivateFile(path: string, maximum: number): Buffer {
+    return immutableSnapshot(path, maximum).bytes;
+}
+
+/** Preserve the identity and mode of precisely the immutable bytes read. */
+export function readImmutablePrivateFileSnapshot(path: string, maximum: number): ImmutableFileSnapshot {
+    const snapshot = immutableSnapshot(path, maximum);
+    return { ...fileInfo(snapshot), bytes: snapshot.bytes, stat: snapshot.stat };
+}
+
+function immutableSnapshot(path: string, maximum: number) {
     const check = (stat: BigIntStats) => checkOwnedFile(path, stat, 'private');
     return forOwnedFile(path, maximum, () => {
         const snapshot = readRegularSnapshotOnce(path, maximum, check);
@@ -105,7 +119,7 @@ export function readImmutablePrivateFile(path: string, maximum: number): Buffer 
             after.stat.ctimeNs !== snapshot.stat.ctimeNs || after.stat.mtimeNs !== snapshot.stat.mtimeNs ||
             after.stat.mode !== snapshot.stat.mode || after.stat.size !== snapshot.stat.size)
             throw new FileChangedError();
-        return snapshot.bytes;
+        return snapshot;
     });
 }
 

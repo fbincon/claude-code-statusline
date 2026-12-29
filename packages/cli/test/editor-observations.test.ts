@@ -8,7 +8,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { constants, copyFileSync, mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { PROTOCOL_VERSION, type Operation, type PackageExecution, type PackageReviewJob, type ResultFor } from '@fbincon/statusline-core/contracts/ui';
-import { BackendError, parseResponse, requestText } from '@fbincon/statusline-core/editor/backend';
+import { BackendError, parseResponse, readRetainedExecutionStatus, requestText } from '@fbincon/statusline-core/editor/backend';
 import { DEFAULT_HOST } from '@fbincon/statusline-core/config/draft';
 import { CONFIG_FILENAME, defaultDisplay, defaultItem } from '@fbincon/statusline-core/config/display';
 import { PROFILES_FILENAME } from '@fbincon/statusline-core/config/profiles';
@@ -230,6 +230,7 @@ async function verifyExecutionObservation(t: TestContext, originalLayout: Layout
     const id = 'execution-1ece9046-169a-431f-93d9-b8440bd17f05';
     const folder = executionFolder(f.root, id), runner = join(folder, 'runner');
     const entry = join(runner, 'bin', 'claude-statusline.js'), trace = join(f.root, 'requests');
+    const legacyRunner = join(f.root, 'use-previous-protocol'), legacyTrace = join(f.root, 'previous-protocol-requests');
     mkdirSync(dirname(entry), { recursive: true });
     const control = { executable: process.execPath, args: [entry], config_dir: f.root };
     const execution: PackageExecution = { version: 1, id, transaction_id: null,
@@ -238,12 +239,20 @@ async function verifyExecutionObservation(t: TestContext, originalLayout: Layout
     const snapshot = join(f.root, 'fixture-execution.json'), reviewSnapshot = join(f.root, 'fixture-review.json'), marker = join(f.root, 'unsafe-marker');
     writeFileSync(snapshot, JSON.stringify(execution));
     writeFileSync(entry, [
-        "const { writeFileSync, readFileSync } = require('node:fs');",
+        "const { appendFileSync, existsSync, writeFileSync, readFileSync } = require('node:fs');",
         'const request = JSON.parse(readFileSync(0, "utf8"));',
         'writeFileSync(' + JSON.stringify(trace) + ', JSON.stringify({request, node:process.execPath, args:process.argv.slice(2)}));',
-        'const file = request.operation.startsWith("package_review_") ? ' + JSON.stringify(reviewSnapshot) + ' : ' + JSON.stringify(snapshot) + ';',
-        'const result = JSON.parse(readFileSync(file, "utf8"));',
-        'console.log(JSON.stringify({ protocol_version: ' + PROTOCOL_VERSION + ', result }));',
+        'const legacy = existsSync(' + JSON.stringify(legacyRunner) + ');',
+        'const protocol_version = legacy ? 36 : ' + PROTOCOL_VERSION + ';',
+        'if (legacy) appendFileSync(' + JSON.stringify(legacyTrace) + ', JSON.stringify(request) + "\\n");',
+        'if (request.protocol_version !== protocol_version) {',
+        '  console.log(JSON.stringify({ protocol_version, error: { code: "unsupported_protocol", message: "Expected " + protocol_version } }));',
+        '  process.exitCode = 2;',
+        '} else {',
+        '  const file = request.operation.startsWith("package_review_") ? ' + JSON.stringify(reviewSnapshot) + ' : ' + JSON.stringify(snapshot) + ';',
+        '  const result = JSON.parse(readFileSync(file, "utf8"));',
+        '  console.log(JSON.stringify({ protocol_version, result }));',
+        '}',
     ].join('\n'));
     writeFileSync(join(runner, 'package.json'), JSON.stringify({ name: PACKAGE_NAME, version: VERSION, bin: { 'claude-statusline': 'bin/claude-statusline.js' } }));
     const files: Record<string, string> = { 'bin/claude-statusline.js': sha256(readFileSync(entry)) };
@@ -345,14 +354,53 @@ async function verifyExecutionObservation(t: TestContext, originalLayout: Layout
         assert.equal(existsSync(marker), false);
     }
     persist(execution);
+    writeFileSync(snapshot, JSON.stringify(execution));
+    reader.remember('package_execute_start', execution);
+    writeFileSync(legacyRunner, '');
+    assert.deepEqual(await reader.read('package_execute_status', payload, signal, control), execution);
+    await assert.rejects(reader.control(control, 'package_execute_detach', { ...payload, owner: 'test' }), { code: 'protocol_mismatch' });
+    assert.deepEqual(readFileSync(legacyTrace, 'utf8').trim().split('\n').map(line => JSON.parse(line)), [
+        { protocol_version: PROTOCOL_VERSION, operation: 'package_execute_status', payload },
+        { protocol_version: 36, operation: 'package_execute_status', payload },
+        { protocol_version: PROTOCOL_VERSION, operation: 'package_execute_detach', payload: { ...payload, owner: 'test' } },
+    ]);
+    const ordinary = new ConfigurationProtocol(new ConfigurationService({ configDir: f.root, launch, hostVersion: () => null }));
+    const rejected = ordinary.handle(JSON.stringify({ protocol_version: 36, operation: 'package_execute_status', payload }));
+    assert.equal(rejected.status, 2);
+    assert.equal((rejected.response as { error: { code: string } }).error.code, 'unsupported_protocol');
     writeFileSync(entry, 'throw new Error("mismatched retained bytes")');
     reader.remember('package_execute_start', execution);
     await assert.rejects(reader.read('package_execute_status', payload, signal, control), { code: 'identity' });
 }
 
 for (const layout of ['legacy', 'current'] as const)
-    test('execution observation uses only the acquired ' + layout + ' control, original arguments and job identity',
+    test('execution observation keeps the acquired ' + layout + ' control and only negotiates a progress read',
         t => verifyExecutionObservation(t, layout));
+
+test('a retained progress read only negotiates after an explicit previous protocol refusal', async () => {
+    const refusal = { protocol_version: 36, error: { code: 'unsupported_protocol', message: 'Expected 36' } };
+    let verified = 0, requested = 0;
+    for (const output of [
+        { exitCode: 0, stdout: JSON.stringify({ protocol_version: 36, result: {} }) },
+        { exitCode: 1, stdout: JSON.stringify(refusal) },
+        { exitCode: 2, stdout: JSON.stringify({ ...refusal, protocol_version: 35 }) },
+        { exitCode: 2, stdout: JSON.stringify({ ...refusal, result: {} }) },
+        { exitCode: 2, stdout: JSON.stringify(refusal), isStdoutTruncated: true },
+    ]) {
+        await assert.rejects(readRetainedExecutionStatus({ id: 'unused' }, async () => {
+            requested++;
+            return { ...output, stderr: '' };
+        }, async () => { verified++; }), BackendError);
+    }
+    assert.equal(requested, 5);
+    assert.equal(verified, 0);
+    await assert.rejects(readRetainedExecutionStatus({ id: 'unused' }, async () => {
+        requested++;
+        return { exitCode: 2, stdout: JSON.stringify(refusal), stderr: '' };
+    }, async () => { verified++; throw new BackendError('identity', 'The retained entry changed'); }), { code: 'identity' });
+    assert.equal(requested, 6);
+    assert.equal(verified, 1);
+});
 
 test('unrelated reads need no host process and closing a completed-review observation reaps its version probe', { timeout: 30_000 }, async t => {
     const f = setup(t);

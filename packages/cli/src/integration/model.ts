@@ -4,6 +4,7 @@ import type { LocalizedText } from '@fbincon/statusline-core/i18n/messages';
 import { PROTOCOL_VERSION, type PackagePluginReview, type PackagePluginAction } from '@fbincon/statusline-core/contracts/ui';
 import { AGENT_ROW_MINIMUM } from '@fbincon/statusline-core/integration/agent-row-capabilities';
 import { MOD_LOCATIONS } from '@fbincon/statusline-core/config/file-rules';
+import type { StatusLineRestoreReview } from './statusline-takeover.js';
 export const OWNER = 'claude-code-statusline';
 export const OWNER_FILE = '.claude-statusline-owner.json';
 export const HOOKS = ['SessionStart', 'UserPromptSubmit', 'Stop', 'StopFailure', 'SessionEnd'] as const;
@@ -53,6 +54,8 @@ export interface InstallOptions {
     enablePlugins?: readonly HostPlugin[];
     /** Apply a previously reviewed set of inputs and changes. */
     expectedRevision?: string;
+    /** Restore the statusLine archived by a proven takeover when disconnecting. */
+    restoreStatusLine?: boolean;
     /** Integration refreshes must preserve a missing user display. */
     initializeDisplay?: boolean;
     /** Finish a retained plugin opt-out without selecting an unavailable renderer. */
@@ -94,6 +97,7 @@ export interface InstallReview {
     } | null;
     plugins: PluginReview[];
     restartRequired: boolean;
+    statusLineRestoration?: StatusLineRestoreReview;
 }
 export interface PluginStage {
     plugin: string;

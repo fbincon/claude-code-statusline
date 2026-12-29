@@ -7,7 +7,7 @@ import { directoryIdentity, readBaseline, type LayoutRecord } from '@fbincon/sta
 import { directoryEntries, matchFile, migrationFile, type MigrationFile, type MigrationTarget } from '@fbincon/statusline-platform/migration';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
 import { within } from '@fbincon/statusline-platform/npm';
-import { contentStamp, withLayout } from '../config/layout.js';
+import { contentStamp, sameRuntimeRoot, withLayout } from '../config/layout.js';
 import { MANAGED_MODS, type InstallContext } from '../integration/model.js';
 import { managedModSourceFiles } from '../integration/mod-ownership.js';
 import { allowedArtifact } from '../recovery/journal.js';
@@ -83,7 +83,8 @@ export function separateRuntime(directory: string, source: string, target: strin
     if (![directory, source, target].every(value => isAbsolute(value) && value === resolve(value) && !/[\0\r\n]/u.test(value)) ||
         resolvedPath(source) !== source || resolvedPath(target) !== target ||
         [directory, source].some(root => within(target, root) || within(root, target)) ||
-        within(source, directory) || within(directory, source))
+        within(source, directory) || within(directory, source) ||
+        sameRuntimeRoot(source, target) || sameRuntimeRoot(directory, target) || sameRuntimeRoot(directory, source))
         throw new ConfigError('migration.runtime_target', { path: target }, 'configuration_conflict');
 }
 
@@ -151,7 +152,16 @@ export function inventoryItems(context: InstallContext, roots: Roots): Item[] {
         if (!validItem(item) || items.size >= MAX_ENTRIES) throw new Error('Unexpected or excessive migration data');
         items.set(key(item), item);
     }
-    for (const role of fixed) add({ role, child: '', external: false });
+    for (const role of fixed) {
+        // Migrations prepared before takeover tracking did not snapshot
+        // this role. Keep their inventory valid when neither copy exists.
+        if (role === 'statusline-takeover' && !(['legacy', 'current'] as const).some(layout => {
+            const path = join(roots.directory, roleRelative(role, layout));
+            guardArtifactPath(roots.directory, path);
+            return Boolean(lstatSync(path, { throwIfNoEntry: false }));
+        })) continue;
+        add({ role, child: '', external: false });
+    }
     for (const layout of ['legacy', 'current'] as const) {
         for (const role of RUNTIME_ROLES) tree(add, roots.directory, role, layout);
         tree(add, roots.directory, 'source-state', layout);

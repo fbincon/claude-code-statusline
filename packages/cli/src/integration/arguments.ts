@@ -15,6 +15,8 @@ export interface RepairRequest {
 interface AdministrationOptions extends InstallOptions {
     directory?: string;
     repair?: RepairRequest;
+    json?: boolean;
+    redact?: boolean;
 }
 function repairUsage(): never {
     const key = 'install.preferences.arguments';
@@ -37,6 +39,12 @@ export function parseAdministration(command: string, args: readonly string[]): A
             seen.add('directory');
             result.directory = directory.value;
             i += directory.count - 1;
+            continue;
+        }
+        if (command === 'doctor' && (arg === '--json' || arg === '--redact')) {
+            once(arg);
+            if (arg === '--json') result.json = true;
+            else result.redact = true;
             continue;
         }
         if (arg === '--dry-run' && ['setup', 'install', 'uninstall', 'recover'].includes(command)) {
@@ -63,6 +71,11 @@ export function parseAdministration(command: string, args: readonly string[]): A
                 }
                 continue;
             }
+        }
+        if (command === 'uninstall' && arg === '--restore-statusline') {
+            once(arg);
+            result.restoreStatusLine = true;
+            continue;
         }
         if (arg === '--force' && command === 'install') {
             result.force = true;
@@ -113,6 +126,10 @@ export function parseAdministration(command: string, args: readonly string[]): A
     if (kind || expectedRevision || confirm) {
         if (!kind || confirm !== Boolean(expectedRevision) || confirm === Boolean(result.dryRun)) repairUsage();
         result.repair = { kind, expectedRevision };
+    }
+    if (result.restoreStatusLine && Boolean(result.dryRun) === Boolean(result.expectedRevision)) {
+        const key = 'install.takeover.arguments';
+        throw new ArgumentError(t(key), key, {});
     }
     if (enablePlugins.length) result.enablePlugins = enablePlugins;
     return result;

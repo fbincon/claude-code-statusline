@@ -16,7 +16,7 @@ Use this plan to define work-package scope, dependencies, implementation slices 
 
 ## Installation and runtime management
 
-A user who upgrades, moves a configuration or reinstalls the tool should be able to tell **which installation will change, what will survive and how to undo a failed change**. The [roadmap](roadmap.md#installation-management) tracks the seven selected packages, their dependencies, priority and status. The [file responsibility table](contracts.md#file-responsibilities) and [CLI reference](../reference/cli.md#configuration-files) document the current layout. INSTALL-05 and INSTALL-06 remain design targets.
+A user who upgrades, moves a configuration or reinstalls the tool should be able to tell **which installation will change, what will survive and how to undo a failed change**. The [roadmap](roadmap.md#installation-management) tracks the seven selected packages, their dependencies, priority and status. The [file responsibility table](contracts.md#file-responsibilities) and [CLI reference](../reference/cli.md#configuration-files) document the current layout.
 
 [Protect writes](#install-01) · [Define file rules](#install-02) · [Migrate once](#install-03) · [Verify installations](#install-04) · [Recover and clean up](#install-05) · [Explain outcomes](#install-06) · [Maintain coverage](#install-07)
 
@@ -95,20 +95,24 @@ Preserve [runtime overrides](../../packages/cli/src/runtime/context.ts). If `CLA
 
 ### INSTALL-05 · Make recovery and cleanup predictable
 
-Start from [package history protection](../../packages/cli/src/management/history.ts). A user freeing disk space needs the size, owner, age, references and reason for keeping each item. Show the expected reclaimable space separately from the total. Count recovery runners and retained archives even when they sit under a runtime directory.
+Work on INSTALL-05, INSTALL-06 and the corresponding INSTALL-07 checks started from [`4265edb8`](https://github.com/fbincon/claude-code-statusline/commit/4265edb8600f6f0037b01b917cab080dcea2f178). The first step joins [ordinary backup evidence](../../packages/cli/src/recovery/backups.ts) with [protected package history](../../packages/cli/src/management/history.ts) and [cache ownership](../../packages/cli/src/recovery/cache.ts) in one [read-only inventory](../../packages/cli/src/recovery/inventory.ts).
 
-| Operation | Scope of the proposed review | Acceptance under interruption or conflict |
+The [storage CLI](../reference/cli.md#storage-management) and [both editors](../PACKAGE_MANAGEMENT.md#backups-and-storage) offer the same restore and cleanup operations. Display each item's size, owner, age, references and retention reasons. Count runners and archives at their original locations, including runtime directories. Distinguish logical size, unknown size and estimated reclaimable bytes.
+
+| Operation | Review scope | Acceptance under interruption or conflict |
 | --- | --- | --- |
 | Resume an operation | Identify the pending file, plugin or package journal and the correct recovery entry. | Stop for unknown executor liveness or an unreadable reference. Resume the verified operation without repeating a completed replacement. |
 | Restore settings | Preview selected ordinary backups, including `.before` and `.absent`, separately from package snapshots of displays and profiles. | Check original targets and current revisions. Preserve unrelated Claude edits, recheck bindings and never silently reinstate command or network grants. |
 | Free space | Separate rebuildable caches from retained backups. Recheck ownership and references under the relevant locks immediately before deletion. | Protect active work, current and previous rollback material, required uninstall evidence and unknown files. Reconcile failed executions and check references before retiring them. Verify actual removals and repeat with no further changes. |
 | Disconnect or reinstall | Separate integration removal, npm removal, retained data and an optional reviewed restoration of the previous status line. | After a forced takeover, verify the original backup and restore only the reviewed `statusLine` field. A later third-party edit must block that restoration. Leave other settings and user files intact. |
 
-Keep the [existing recovery procedures](../PACKAGE_MANAGEMENT.md) available during rollout. A clean transaction queue can coexist with many ordinary backups. Confirm that a cancelled review leaves the files and their permissions unchanged.
+Keep the [existing recovery procedures](../PACKAGE_MANAGEMENT.md) available. Cover a clean transaction queue with multiple pages of backups. Verify the selected item under lock even if unrelated caches changed. In both editors, cancel without writes, change a reviewed target from another process and verify that the expired review cannot apply. After a lost reply, read the current state before offering a new review.
 
 <a id="install-06"></a>
 
 ### INSTALL-06 · Explain the active target and result
+
+The [target summary](../../packages/cli/src/config/target-summary.ts), [preview evidence](../../packages/core/src/editor/preview-evidence.ts) and [diagnostic report](../../packages/core/src/diagnostics/report.ts) describe how the tool selected each result. The [shared contract](contracts.md#transport-and-operations) covers editor requests. The [CLI reference](../reference/cli.md#protocol-and-schema-versions) tracks interface versions independently of the saved display format.
 
 1. **Show what changes.** Have CLI services resolve the target and expose it through the shared editor protocol. Use the same target summary in setup, the CLI, the question wizard and both editors. Include the user default, resolved profile and project root, shared host fields and when edits take effect. Carry the reviewed revision through multi-step saves. On conflict, keep the draft. Preserve separate UI-language, display and Claude preference commits.
 2. **Label the evidence.** Identify sample versus captured input, draft versus saved settings, terminal width and padding. In [source status](../../packages/cli/src/sources/automatic-state.ts), check the project scope before reporting a missing session. Explain when automatic refresh alone needs the Runtime plugin. Separate permission, attempted execution, completion, usable value, origin and freshness.
@@ -120,7 +124,7 @@ Keep the [existing recovery procedures](../PACKAGE_MANAGEMENT.md) available duri
 
 ### INSTALL-07 · Keep the guarantees under test
 
-Add the smallest failing fixture with each affected slice. The [installation file checks](testing.md#installation-file-checks) cover paths, preferences, migration, rollback, writer registration and installation identity. Extend those checks and the [acceptance matrix](#acceptance-matrix) as cleanup and cross-client workflows arrive.
+Add the smallest failing fixture with each affected slice. The [installation file checks](testing.md#installation-file-checks) cover paths, preferences, migration, rollback, writer registration, installation identity and reviewed cleanup. Apply the [acceptance matrix](#acceptance-matrix) to the shared CLI and editor workflows.
 
 - **Core and platform tests** exercise target selection, identity, file roles and invalid inputs. Check bytes, modes, locks and recovery under concurrent edits, failed writes and interruption. Include case-sensitive and case-insensitive storage, Unicode, spaces and shell metacharacters.
 - **Installed and host tests** follow a fresh installation through upgrade, migration, cancellation, restart, downgrade and uninstall. Exercise the supported Node and OS combinations, both editors and applicable Claude hosts. Record actual observations separately from simulations, PTYs and physical checks.

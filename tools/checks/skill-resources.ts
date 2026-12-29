@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
@@ -68,4 +69,26 @@ export function checkSkillResources(root: string): string[] {
         else if (headings(content) !== 1) fail('body must contain exactly one H1');
     }
     return errors;
+}
+
+/** The guided workflow retains the same reviewed target through its single save. */
+export function checkGuidedConfigRevision(markdown: string): void {
+    const sections = markdown.replaceAll('\r\n', '\n').split(/^If the invocation arguments are empty:$/mu);
+    assert.equal(sections.length, 2, 'Missing the no-argument configuration workflow');
+    const guided = sections[1]!;
+    const commands = [...guided.matchAll(/`__CLAUDE_STATUSLINE_COMMAND__ config ((?:show|apply)(?: [^`\n]*)?)`/gu)]
+        .map(match => match[1]!);
+    assert.equal(commands.length, 3, 'The guided form needs one target read, one apply and one readback');
+    assert.equal(commands[0], 'show --target-summary --json', 'The guided form must read the target and revision before asking questions');
+    assert.match(commands[1]!, /^apply\b/u, 'The guided form must apply between the target reads');
+    const args = commands[1]!.split(/\s+/u);
+    for (const [option, value] of [['--expected-revision', 'REV'], ['--project', 'PROJECT_PATH']] as const) {
+        const position = args.indexOf(option);
+        assert(position > 0 && position === args.lastIndexOf(option) && args[position + 1] === value,
+            'The guided apply must carry the reviewed ' + option);
+    }
+    assert.equal(commands[2], 'show --target-summary --project PROJECT_PATH --json',
+        'The guided form must verify the same project after applying');
+    assert(guided.includes('`review_revision`') && guided.includes('`target_summary.project.path`'),
+        'The guided form must retain the reported revision and project path');
 }

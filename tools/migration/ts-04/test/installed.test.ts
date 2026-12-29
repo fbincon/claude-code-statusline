@@ -25,6 +25,8 @@ import { mainPowerlineBaseline } from '../../ts-03/appearance-compatibility.js';
 import { openPty } from './pty.js';
 import { editorJourneys, installedEditorJourney } from './installed-editor-journey.js';
 import { installedPreferenceRepair, installedSkillRepair, installedWriteProtection } from './installed-file-protection.js';
+import { installedStorageRecovery } from './installed-storage-recovery.js';
+import { installedDiagnostics } from './installed-diagnostics.js';
 import { installedTaskEvidence, taskRefreshPty } from './task-refresh-pty.js';
 import { startWindows } from '@fbincon/statusline-platform/terminal/launchers';
 import * as bridge from '@fbincon/statusline-platform/terminal/bridge';
@@ -692,6 +694,7 @@ test('installed native-editor protocol supports describe, preview, revision-boun
     assert.equal(task.prompt_id,null); assert.equal(task.version,1); assert.equal(fs.existsSync(missingTasks),false);
     verifyInstalledIconPresets(config);
     report.installed_write_protection = installedWriteProtection(installed, config, scoped.configuration.profile_name);
+    report.installed_diagnostics = installedDiagnostics(installed, setup('Structured diagnostics 中文 &'));
     report.profile_project_task_cases = 8;
     checks.native_protocol = true;
 });
@@ -946,6 +949,7 @@ test('installed recovery restores interrupted editor publication without Python'
     assert.match(run(['recover', '--config-dir', config], config), /No unfinished/u);
     report.installed_preference_repair = installedPreferenceRepair(installed, config);
     report.installed_skill_repair = installedSkillRepair(installed, setup('skill repair'));
+    report.installed_storage_recovery = installedStorageRecovery(installed, setup('Storage recovery 中文 &'));
     checks.recovery = true;
 });
 test('installed candidate upgrades owned Python entry bytes while preserving opt-outs and the old environment', () => {

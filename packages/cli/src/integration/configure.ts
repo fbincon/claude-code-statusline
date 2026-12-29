@@ -39,6 +39,7 @@ export async function configure(service: ConfigurationService, language: Languag
         const guarded = new ConfigurationService(service.context, { ...io, lock(directory, action) { return io.lock(directory, () => { guard(); return action(); }); } });
         const protocol = new ConfigurationProtocol(guarded);
         const observations = new EditorObservations(guarded.context);
+        const activeProject = target?.kind === 'project' ? target.path : process.cwd();
         const backend: Backend = {
             observe: (operation, payload, signal, control, options) => observations.read(operation, payload, signal, control, options),
             control: (control, operation, payload = {}) => observations.control(control, operation, payload),
@@ -47,6 +48,7 @@ export async function configure(service: ConfigurationService, language: Languag
             },
             request<O extends Operation>(operation: O, payload: unknown = {}): ResultFor<O> | Promise<ResultFor<O>> {
                 if (operation === 'read' && Object.keys(payload as object).length === 0 && target) payload = { target };
+                if (operation === 'read' || operation === 'apply') payload = { ...payload as object, active_project: activeProject };
                 if (isBackgroundEditorRead(operation)) return observations.read(operation, payload) as Promise<ResultFor<O>>;
                 const response = protocol.handle(requestText(operation, payload), error => { throw error; });
                 return observations.remember(operation, parseResponse(operation, { exitCode: response.status, stdout: pythonJson(response.response), stderr: '' }));

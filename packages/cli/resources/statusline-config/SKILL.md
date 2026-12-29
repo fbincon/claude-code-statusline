@@ -75,8 +75,10 @@ If the invocation arguments are empty:
    `ui_language` for every question, explanation, option description, and completion
    message. Supported languages: __CLAUDE_STATUSLINE_LANGUAGES__. Do not infer the
    interface language from the conversation or from `statusline_language`.
-   Then run `__CLAUDE_STATUSLINE_COMMAND__ config show --json` and retain the saved
-   display and host snapshot. If a read fails or required data is unresolved, stop.
+   Then run `__CLAUDE_STATUSLINE_COMMAND__ config show --target-summary --json`.
+   Retain the saved display and host snapshot, `target_summary`, and its enclosing
+   `review_revision`. Use `target_summary.project.path` as the project path for
+   the rest of this form. If the read fails or any of these fields is missing, stop.
    Before asking any questions:
    - If `installed` is false, stop and recommend setup in an interactive terminal.
    - If `subagent_statusline.state` is `foreign`, stop and explain the ownership
@@ -88,9 +90,12 @@ If the invocation arguments are empty:
      `config group`, and `config alignment` commands. Show the appropriate editor
      entry points and stop without changing configuration. Do not collapse copies,
      discard nodes, dissolve groups, or remove alignments to make the legacy form fit.
-2. Explain that display answers change the user default used by unbound projects;
-   bound named schemes retain their displays. Host padding, refresh interval, and
-   Vim-indicator settings remain shared user-level Claude settings.
+2. Explain the target summary before collecting answers. Name the user-default
+   display file as the write target. Describe the observed project's active scheme
+   and matched root, or explain the reported fallback to the default. Host padding,
+   refresh interval, and Vim-indicator settings are shared by every scheme in the
+   selected Claude configuration. The saved display takes effect on the next
+   refresh. Interface language and Claude preferences have separate save controls.
    Run `__CLAUDE_STATUSLINE_COMMAND__ config list-items --json` and
    `__CLAUDE_STATUSLINE_COMMAND__ config subagents list-items --json`.
    Also run `__CLAUDE_STATUSLINE_COMMAND__ config list-items` and
@@ -143,24 +148,23 @@ __CLAUDE_STATUSLINE_ITEM_GROUPS__
    - Vim indicator: show or hide
 7. Do not write anything if the user cancels or any answer is unresolved. An absent
    answer is not None or permission to keep a guessed default.
-   Immediately before applying, rerun `__CLAUDE_STATUSLINE_COMMAND__ config show --json`.
-   If display, host, `installed`, or `subagent_statusline.state` changed from the
-   initial snapshot, stop and ask the user to restart the guided form. Do not
-   restart automatically or overwrite with old answers. This read-only recheck is
-   best effort; `config apply` has no revision argument, so it is not an atomic
-   compare-and-swap. Apply every resolved answer in one command with this exact
-   argument structure:
+   Apply every resolved answer in one command using the original `review_revision`
+   and the reviewed project path. The backend checks the review while holding the
+   configuration lock before writing. Use this exact argument structure:
 
-   `__CLAUDE_STATUSLINE_COMMAND__ config apply --items ITEM... --subagent-items ITEM... --subagent-statusline on|off --scope-labels off|when-subagents|always --statusline-language __CLAUDE_STATUSLINE_LANGUAGE_CHOICES__ --colors on|off --palette default|ansi --directory-style full|home|project-relative|basename --separator-style classic|compact|powerline --padding N --refresh-interval event|N --hide-vim-mode-indicator on|off`
+   `__CLAUDE_STATUSLINE_COMMAND__ config apply --items ITEM... --subagent-items ITEM... --subagent-statusline on|off --scope-labels off|when-subagents|always --statusline-language __CLAUDE_STATUSLINE_LANGUAGE_CHOICES__ --colors on|off --palette default|ansi --directory-style full|home|project-relative|basename --separator-style classic|compact|powerline --padding N --refresh-interval event|N --hide-vim-mode-indicator on|off --expected-revision REV --project PROJECT_PATH`
 
-   Replace alternatives with the selected values; never pass the `|` separators.
+   Pass the original review revision as `REV` and the project path as one literal
+   argument in both commands. Replace alternatives with the selected values; never pass the `|` separators.
    Empty item lists keep their flags with no item arguments. Map "hide" to
    `--hide-vim-mode-indicator on` and "show" to `--hide-vim-mode-indicator off`.
-   If apply fails, report the exact error and stop. Do not retry with reduced
-   selections, removed structures, or separate writes.
-   After it succeeds, run `__CLAUDE_STATUSLINE_COMMAND__ config show --json` once to
-   verify the saved values against the answers. Report the applied values and any
-   verification failure honestly; never retry a write because verification failed.
+   If apply fails, report the exact error and stop. On a review conflict, keep
+   the selected answers in the conversation so the user can review them after a
+   fresh read. Never refresh the revision and retry the write automatically.
+   After it succeeds, run `__CLAUDE_STATUSLINE_COMMAND__ config show --target-summary --project PROJECT_PATH --json`
+   once to verify the saved values against the answers. Report which display was
+   saved, the project's current selection, and any verification failure. Never
+   retry a write because verification failed.
    Mention arbitrary reordering through `/statusline-config order ITEM...` and
    `/statusline-config subagents order ITEM...`.
 

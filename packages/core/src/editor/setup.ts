@@ -1,6 +1,6 @@
 import { SCENARIO_IDS, PREVIEW_WIDTHS, cyclePreview, type PreviewScenario } from './preview-settings.js';
 import type { Draft, FormattingDraft } from '../contracts/ui.js';
-import { LANGUAGES, type Language, type LocalizedText } from '../i18n/messages.js';
+import { LANGUAGES, text, type Language, type LocalizedText } from '../i18n/messages.js';
 import { copyDraft } from './draft.js';
 import { failPreset, openQuick, quickKey, quickPreviewDraft, receivePreset, type QuickSetup, type QuickViewport } from './quick-setup.js';
 
@@ -36,6 +36,15 @@ export class SetupState {
     message: LocalizedText | null = null;
     constructor(readonly facts: SetupFacts, public language: Language) {
         this.candidate = facts.draft ? copyDraft(this.withInitialIcons(facts.draft)) : null;
+    }
+    /** Preserve the display candidate while a fresh review uses the observed host fields. */
+    restoreReview(candidate: Draft): void {
+        this.candidate = copyDraft({ display: candidate.display, host: this.facts.draft?.host ?? candidate.host });
+        this.phase = 'review';
+        this.quick = null;
+        this.scroll = this.previewOffset = 0;
+        this.selected = this.choices.indexOf('cancel');
+        this.message = text('configuration_target.setup_review_changed');
     }
     private withInitialIcons(draft: Draft): Draft {
         const icons = this.facts.initialIcons;

@@ -6,6 +6,7 @@ import { colorDraft } from './color-manager.js';
 import type { Editor } from './draft.js';
 import { iconPickerDraft } from './icon-picker.js';
 import { reviewShortcutContext } from './import-review.js';
+import { presentationEvidence } from './preview-evidence.js';
 import { previewRows, previewScope, previewWidth, type PreviewScenario } from './preview-settings.js';
 import { quickPreviewDraft } from './quick-setup.js';
 import type { ShortcutContext } from './shortcut-map.js';
@@ -40,21 +41,47 @@ export function editorPreview(editor: Editor, availableWidth: number): EditorPre
         width: previewWidth(availableWidth, editor.previewWidth) };
 }
 
-/** Leave room for the four preview facts before adding palette or row actions. */
+function geometryBadge(preview: EditorPreview, scope: Scope | 'both', language: Language): string {
+    const { width, padding } = presentationEvidence('sample', preview.subject === 'saved' ? 'saved' : 'draft',
+        scope, preview.width, preview.draft.host.padding);
+    const key = scope === 'both' ? 'preview.evidence.main_padding_short' : 'preview.evidence.padding_short';
+    return width + 'c ' + t(key, language, { padding });
+}
+
+export function secondaryPreviewCaption(preview: EditorPreview, scope: Scope, language: Language): string {
+    return t('preview.scope.' + scope, language) + ' · ' + geometryBadge(preview, scope, language);
+}
+
+/** Leave room for input, settings, scope, scenario and geometry before adding optional actions. */
 export function previewCaption(preview: EditorPreview, language: Language, limit: number, optional: readonly string[] = []): string {
     const subject = 'preview.subject.' + preview.subject, scope = 'preview.scope.' + preview.scope;
     const scenario = t('preview.scenario.' + preview.scenario, language);
-    const width = preview.width + 'c';
-    const full = [t(subject, language), t(scope, language), scenario, width].join(' · ');
+    const geometry = geometryBadge(preview, preview.scope, language);
+    const full = [t(subject, language), t(scope, language), scenario, geometry].join(' · ');
     if (displayWidth(full) > limit) {
+        const input = t('preview.evidence.sample_short', language);
         const name = t(subject + '.short', language);
-        const region = t(scope + '.short', language);
         const shortScenario = t('preview.scenario_short.' + preview.scenario, language, {}, scenario);
-        // The region and measured width must survive long translations, even in the minimum Native pane.
-        const available = limit - displayWidth(region) - displayWidth(width) - 3;
-        const subjectLabel = clip(name, Math.max(1, available - Math.min(4, displayWidth(shortScenario))));
-        const remaining = Math.max(1, available - displayWidth(subjectLabel));
-        return [subjectLabel, region, clip(shortScenario, remaining), width].join(' ');
+        const labelRoom = limit - displayWidth(input) - displayWidth(geometry) - 4;
+        const scenarioGoal = Math.min(4, displayWidth(shortScenario));
+        const nameGoal = preview.subject === 'saved' ? displayWidth(name) : Math.min(4, displayWidth(name));
+        const scopeName = t(scope + '.short', language);
+        const shortScope = preview.scope === 'both' ? scopeName :
+            t('native.tabs.short.' + (preview.scope === 'main' ? 'main' : 'subagents'), language);
+        const scopeRoom = Math.max(1, labelRoom - nameGoal - scenarioGoal);
+        const region = displayWidth(scopeName) <= scopeRoom || displayWidth(shortScope) >= displayWidth(scopeName) ?
+            clip(scopeName, Math.max(1, labelRoom - 4)) : clip(shortScope, Math.max(1, labelRoom - 4));
+        const available = labelRoom - displayWidth(region);
+        const nameRoom = Math.min(available, Math.max(nameGoal, available - scenarioGoal));
+        const compactName = displayWidth(name) > nameRoom &&
+            (preview.subject === 'opening-draft' || preview.subject === 'whole-draft') ?
+            t('preview.subject.draft.short', language) : name;
+        // Four cells can hold two CJK characters. An ellipsis would replace
+        // the second character and can obscure the entire word.
+        const subjectLabel = clip(compactName, nameRoom, nameRoom <= 4 ? '' : '…');
+        const scenarioRoom = available - displayWidth(subjectLabel);
+        const scenarioLabel = clip(shortScenario, scenarioRoom, scenarioRoom <= 4 ? '' : '…');
+        return [input, subjectLabel, region, scenarioLabel, geometry].filter(Boolean).join(' ');
     }
     let result = full;
     for (const detail of optional) if (detail && displayWidth(result + ' · ' + detail) <= limit) result += ' · ' + detail;

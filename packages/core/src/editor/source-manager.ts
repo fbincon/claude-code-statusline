@@ -529,9 +529,21 @@ async function sourceRead(editor: Editor, backend: SourceBackend, effect: Effect
             return;
         }
     }
-    const context = await backend.request('source_context', { project: selected.scope.project ?? m.context?.project ?? null,
-        session: selected.scope.session, agent: selected.scope.agent });
+    const point = m.observation;
+    const tracked = point?.id === selected.id && point.revision === selected.revision &&
+        (point.job !== undefined || effect === 'cancel') ? point.context : null;
+    // An explicit refresh uses the reviewed source scope. Ordinary inspection
+    // uses the editor context, and a selected job retains its own context.
+    const requested = effect === 'refresh'
+        ? { ...selected.scope, project: selected.scope.project ?? m.context?.project ?? null }
+        : tracked ?? m.context;
+    const project = requested?.project ?? null, session = requested?.session ?? null, agent = requested?.agent ?? null;
+    const resolved = tracked && effect !== 'refresh' && effect !== 'cancel'
+        ? tracked : await backend.request('source_context', { project, session, agent });
     if (!active()) return;
+    // A host can fill in a missing session for its own project only.
+    const differentProject = m.context?.project && resolved.project && resolved.project !== m.context.project;
+    const context = differentProject && session === null ? { ...resolved, session: null, agent: null } : resolved;
     if (effect === 'refresh') {
         const job = await backend.request('source_refresh', { id: selected.id, context, owner: m.owner });
         if (!active()) { await backend.request('source_release', { id: job.id, owner: m.owner }); return; }
@@ -618,8 +630,11 @@ export async function performSourceAction(editor: Editor, backend: SourceBackend
             m.refreshList = false;
             if (effect === 'load') {
                 const target = editor.baseline.configuration;
+                // A profile's matching root can be above the actual checkout.
+                const project = editor.baseline.target_summary?.project?.path ??
+                    (target?.target.kind === 'project' ? target.target.path : target?.project_root ?? null);
                 m.context = await backend.request('source_context', {
-                    project: target?.project_root ?? (target?.target.kind === 'project' ? target.target.path : null), session: null, agent: null,
+                    project, session: null, agent: null,
                 });
                 if (!m.closed && editor.sources === m) await registerBindings(editor, backend);
             }
@@ -795,7 +810,7 @@ function reportRows(editor: Editor, language: Language, width: number): (string 
     }
     if (m.page === 'review' || m.page === 'auto-review') {
         const lines = m.review ? sourceReviewLines(m.review.source, language) : [];
-        return m.page === 'review' ? lines : [tr('automatic_scope'), ...lines];
+        return m.page === 'review' ? lines : [tr('automatic_scope'), tr('runtime_required'), ...lines];
     }
     if (m.page === 'bind' || m.page === 'unbind') {
         const choices = bindingChoices(editor);
@@ -837,7 +852,10 @@ function reportRows(editor: Editor, language: Language, width: number): (string 
     if (m.page === 'raw' && m.inspection) return JSON.stringify(m.inspection, null, 2).split('\n');
     const report = m.inspection;
     const shown = report && sourceFreshnessExpired(m) ? { ...report, view: { ...report.view, freshness: 'stale' as const } } : report;
-    return sourceObservationLines(shown, sourceObservationJob(editor), language);
+    const lines = sourceObservationLines(shown, sourceObservationJob(editor), language, m.observation?.context);
+    if (report && m.context?.project && report.source.scope.project !== null && report.source.scope.project !== m.context.project)
+        lines.push(tr('outside_editor_project'));
+    return lines;
 }
 
 function reportWindow(editor: Editor, language: Language, width: number, height: number, key?: string) {

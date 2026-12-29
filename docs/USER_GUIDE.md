@@ -171,7 +171,7 @@ If the preview reports a damaged preference, a newer schema or incorrect permiss
 
 ### Handle an existing status line or skill with the same name
 
-The installer rejects conflicting third-party status-line settings or same-name skills before changing files. Inspect the reported conflict; use `claude-statusline install --force` only when replacing those resources is intended. Native command/plugin identity conflicts require resolving ownership rather than forcing takeover.
+The installer rejects conflicting third-party status-line settings or same-name skills before changing files. Inspect the reported conflict and use `claude-statusline install --force` only if you intend to replace those resources. Native command and plugin identity conflicts require resolving ownership. You can later review restoration of the main status line recorded during a forced takeover. See [uninstalling](#uninstalling).
 
 To preserve a third-party subagent renderer, run `claude-statusline config set subagent-statusline off`, then ordinary `install`. Installation flags and ownership behavior are in the [CLI reference](reference/cli.md#installation-and-diagnostics).
 
@@ -422,13 +422,13 @@ Defaults apply only to entries without recorded disablement. Unsupported entries
 
 Run `/statusline-config` without arguments to answer questions about main/subagent items and display options. The wizard uses Claude model turns, preserves the relative order of retained items, appends newly enabled items, and submits one atomic `config apply` after all questions are complete. Cancelling midway does not save settings.
 
-Paging and the save-time reread described below are available from package v3.16.3. After upgrading, rerun `claude-statusline install` and restart Claude Code to load the matching skill. [v3.16.3 release notes](releases/v3.16.3.md)
+After upgrading, rerun `claude-statusline install` for the selected Claude configuration directory and restart Claude Code to load the matching skill.
 
 The wizard edits the user-default configuration in the selected Claude configuration directory. Projects bound to named profiles keep their own display; host settings remain shared within that directory. Use an editor's target selector or terminal `config profile` / `config project` commands to manage profiles and bindings. The wizard reads saved interface language, current settings and both catalogs first. It starts from the current values, splits larger choices into bounded question pages and preserves answers across pages. A page's “None” choice clears only that page's items; explicit “Keep current” choices retain the saved value. Cancellation or an unresolved answer prevents the final save.
 
 Repeated metrics, text/spacer instances, groups or main-row alignment rules need the instance-aware editors or explicit instance/group/alignment commands. The wizard detects these structures before asking questions and stops without modifying them. It also stops if the integration is absent or another tool owns the subagent renderer. It preserves appearance fields outside the guided form; discover current theme and advanced appearance choices through command help or either editor.
 
-Before saving, the wizard rereads the display, host and ownership state. If that state changed during the questions, restart the wizard after reviewing the change. This recheck is best effort: the final `config apply` does not accept a revision argument, so a change between that read and the write remains possible.
+Before the questions, the wizard reads the target summary and saves its review revision for the final `config apply`. The backend checks that revision under lock, including the saved display, shared host fields, installation and project binding. If the review is stale, the wizard keeps your answers in the conversation so you can compare them with a fresh snapshot. After a successful save, it reads back the settings and reports which display was saved and which one the project uses. [CLI review and save](reference/cli.md#config-target-review)
 
 Supported argument-based operations are `show`, `list-items`, `set-items`, `enable`, `disable`, `order`, `subagents`, `set`, `apply`, `item`, `instance`, `group`, `alignment`, `layout`, `preset`, `import`, `export`, `language`, and `reset`:
 
@@ -652,6 +652,8 @@ Doctor checks Node, PATH, command and resource ownership, hooks, host compatibil
 For managed plugins, look at the product preference, Claude disablement, compatibility, registration and resource checks separately. A registration or cache match establishes what is installed. Session load and use require evidence from a running Claude session.
 
 Doctor reports private preference permission mismatches and checks the effective runtime and cache directories, including an override. To test writability, it creates and removes a private temporary file in an existing directory. It reports missing directories without creating them. Settings and preferences stay intact. Use the editor in an actual Claude session to check GUI focus and interaction.
+
+For a script, use `claude-statusline doctor --json`. Use `claude-statusline doctor --redact` when sending a report for troubleshooting. The report gives the reason and next step for each finding, as well as any probe effects. Run `diagnose` when you have a supplied statusline input to check. [Diagnostic report and sharing](DIAGNOSTICS.md#diagnostic-report-and-sharing)
 
 `[OK]` passes, `[WARN]` can still exit 0, and any `[ERROR]` makes exit 1. For stale integration, run `install`, rerun `doctor`, then restart Claude Code. Resolve ownership conflicts before using `--force`. If the problem is a preference, follow the [separate repair steps](#repair-installation-preferences).
 
@@ -967,17 +969,33 @@ For rollback, stop Claude, use the Node entry to run `install --no-native-timing
 
 ## Uninstalling
 
-Remove integration while the CLI is still installed:
+Remove the Claude integration while the CLI is still installed. If you connected a separate Claude directory, use the same `--config-dir PATH` for preview and removal.
 
 ```text
 claude-statusline uninstall --dry-run
 claude-statusline uninstall
+```
+
+After a forced takeover, use the following commands to review removing the integration and restoring the previous main status line. Use the revision returned by the preview in place of `REV`.
+
+```text
+claude-statusline uninstall --restore-statusline --dry-run
+claude-statusline uninstall --restore-statusline --expected-revision REV
+```
+
+The restoration merges only the reviewed `statusLine` field from the original takeover backup. Missing takeover evidence, a changed backup or a later third-party edit to that field blocks automatic restoration. For an older backup without takeover evidence, inspect the original and current settings before manually restoring the specific `statusLine` field. Keep other settings in the current file. See [install and uninstall options](reference/cli.md#installation-and-diagnostics).
+
+To remove the installed npm package as well, use npm after removing the integration. Use the same npm installation prefix that holds the package.
+
+```text
 npm uninstall --global @fbincon/claude-code-statusline
 ```
 
-Windows uses `claude-statusline.cmd` or Node with the absolute installed JavaScript entry. The uninstaller removes the owned integration and keeps third-party settings. Display files, editor and collector preferences, recorded Claude plugin opt-outs, caches, task state and backups remain for reuse.
+Windows uses `claude-statusline.cmd` or Node with the absolute installed JavaScript entry. Removing the integration keeps third-party settings, display files, editor and collector preferences, recorded Claude plugin opt-outs, caches, task state and backups for reuse. Review space cleanup separately while the CLI is available. See [backups and storage](PACKAGE_MANAGEMENT.md#backups-and-storage).
 
 ## Backups and rollback
+
+To inspect ordinary backups, use `claude-statusline storage` or open **Settings → Version and installation → Backups and storage** in either editor. Select a backup and review the applicable changes before restoring. The same screen reports occupied space and lets you review cleanup of eligible items. See [backups and storage](PACKAGE_MANAGEMENT.md#backups-and-storage).
 
 Installation, disconnection, preference repair and other configuration writes report the backup location. The current layout uses `<CLAUDE_CONFIG_DIR>/claude-statusline/recovery/backups/`. The legacy layout uses `<CLAUDE_CONFIG_DIR>/backups/statusline/`. Historical backup locations remain valid after migration.
 
@@ -985,9 +1003,9 @@ Installation, disconnection, preference repair and other configuration writes re
 cli-<action>-<timestamp>/
 ```
 
-`metadata.json` records the operation, time, original absolute paths and whether each file existed. A `.before` file contains the original bytes. A `.absent` marker records a missing original file.
+`metadata.json` records the operation, time, original absolute paths and whether each file existed. A `.before` file contains the original bytes. A marker ending in `.absent` records a missing original file. New backups also record evidence for verifying their snapshots. A forced takeover uses an identifier in the backup name so the original settings can be found when reviewing removal.
 
-Before restoring a file manually, exit the affected Claude sessions and editors and verify that its recorded target still belongs to the active layout. If the path is now inactive, use a reviewed restore into the active layout or prepare the compatible layout first. Apply ordinary before-images only to verified targets. For an interrupted layout migration, use the migration journal's recovery commands. [Layout recovery](#migrate-installation-layout) · [Restore a package backup](PACKAGE_MANAGEMENT.md#separate-configuration-restoration)
+For an interrupted layout migration, use the migration journal's recovery commands. Package display and Profile snapshots have their own restore review. See [layout recovery](#migrate-installation-layout) and [restore a package snapshot](PACKAGE_MANAGEMENT.md#separate-configuration-restoration).
 
 ## Related documentation
 

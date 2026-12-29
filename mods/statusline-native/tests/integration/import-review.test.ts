@@ -86,6 +86,7 @@ for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [
       if (request.operation === 'review_import') {
         const candidate = copyDraft(request.payload.draft);
         candidate.display.instances = [{ ...component('text'), id: 'import-candidate', text: 'IMPORTED' }];
+        candidate.host.padding = 7;
         return { value: reply({ draft: candidate, changes: differences(request.payload.draft, candidate) }) };
       }
       if (request.operation === 'preview') return { value: reply({ sample: true, scenario: request.payload.scenario,
@@ -105,18 +106,26 @@ for (const language of ['en', 'zh-CN'] as const) for (const [columns, rows] of [
     await keys(ui, '4'); await selectSetting(ui, 'import-file'); await keys(ui, 'return', 'return');
     const first = await sample();
     expect(first).toContain('IMPORTED');
-    expect(first).toContain(t(columns < 40 ? 'preview.subject.import.short' : 'preview.subject.import', language));
-    expect(first).toContain(t('preview.scenario.normal', language));
+    expect(first).toContain(t('preview.evidence.padding_short', language, { padding: 7 }));
+    if (columns < 40) {
+      expect(first).toContain(t('preview.evidence.sample_short', language));
+      expect(first).toContain(t('preview.subject.import.short', language).slice(0, 2));
+    } else {
+      expect(first).toContain(t('preview.subject.import', language));
+      expect(first).toContain(t('preview.scenario.normal', language));
+    }
     await keys(ui, { key: 'v', ctrl: true }, 'j');
     const warning = await sample();
-    expect(warning).toContain(t('preview.scenario.warning', language));
+    expect(warning).toContain(t('preview.scenario.warning', language).slice(0, columns < 40 ? 2 : undefined));
     expect(warning).toContain(columns < 40 ? '32c' : '40c');
     expect(warning).toContain(t('preview.scope.main', language));
     expect(previewRequest().scenario).toBe('warning');
     expect(previewRequest().width).toBe(columns < 40 ? 32 : 40);
     expect(previewRequest().draft.display.instances[0].text).toBe('IMPORTED');
+    expect(previewRequest().draft.host.padding).toBe(7);
     await keys(ui, 'tab');
     expect(await sample()).toContain(t(columns < 40 ? 'preview.scope.subagent.short' : 'preview.scope.subagent', language));
+    expect(await sample()).toContain(t('preview.evidence.padding_short', language, { padding: 0 }));
     expect(await sample()).toContain('AGENTS');
     await keys(ui, 's');
     const selecting = compact(await visibleText(ui));

@@ -16,6 +16,8 @@
 
 进入方案列表、从子页返回或按刷新键时，两个编辑器都会读取已保存方案。另一编辑器重命名方案后，只要该方案仍存在，列表就会按 ID 保留选择。外部编辑器检测到当前列表有变化时会提示重读。填写表单或核对确认页时保留正在审阅的内容，保存时检查开始编辑时的修订。
 
+选择方案列表中**用户默认**下方的**配置生效目标**，可以核对草稿保存位置与当前项目实际使用的已保存显示。例如，在绑定**开发**方案的项目中选中**用户默认**后，保存会更新默认显示，该项目继续使用**开发**方案。用方向键或 Page Up/Down 翻阅详情，按页面提示的刷新键重新核对已保存方案，再用 Ctrl+G 返回草稿。外部编辑器也可用 Esc 返回。参见[保存及并发改动比较](EDITORS.zh-CN.md#保存取消与恢复)。
+
 项目路径被截断时，选中绑定后按 Tab，或从绑定的操作页打开**查看完整项目路径**。翻阅完整路径后用 Ctrl+G 返回。
 
 ```sh
@@ -115,7 +117,7 @@ claude-statusline config profile import scheme.json --select subagent,statusline
 
 ## 样例场景
 
-`config profile preview NAME --scenario warning --width 80` 使用所选确定性观测预览已保存方案，省略 `--scenario` 使用正常样例。JSON 包含场景身份，两种预览均不写显示配置。
+`config profile preview NAME --scenario warning --width 80` 使用固定样例观测预览已保存方案。省略 `--scenario` 时用正常样例。JSON 包含场景、设置来源、宽度和所用内边距。参见[方案预览参数](reference/cli.zh-CN.md#方案与项目)。
 
 ## 自适应指标与连续背景
 

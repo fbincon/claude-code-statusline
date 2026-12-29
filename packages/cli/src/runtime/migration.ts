@@ -5,6 +5,7 @@ import { sharedLockIfPresent } from '@fbincon/statusline-platform/files';
 import { inspectOwnedDirectory } from '@fbincon/statusline-platform/file-access';
 import { runtimeOverrideLockRoot, type Layout } from '../config/layout.js';
 import { CURRENT_USAGE_LEDGER, guardRuntimeArtifact, LEGACY_USAGE_LEDGER, RUNTIME_ROLES, USAGE_LEDGER_LOCK, type RuntimeRole } from './artifact.js';
+import { gitCacheFile } from './git-cache-entry.js';
 import { assertReplayDrained, REPLAY_FILE, REPLAY_QUEUE_FILE } from './usage-replay.js';
 
 export type RuntimeMigrationDisposition = 'directory' | 'data' | 'derived' | 'lock' | 'unknown';
@@ -12,7 +13,6 @@ const hash = /^[a-f0-9]{64}$/u;
 const sessionData = /^[a-f0-9]{64}\.json$/u;
 const sessionLock = /^[a-f0-9]{64}\.lock$/u;
 const usagePage = /^[bm]-[a-f0-9]{64}\.json$/u;
-const gitSample = /^(?:(?:branch|diff|display)-)?[a-f0-9]{64}\.json$/u;
 const gitLock = /^(?:\.display-pruned|display-[a-f0-9]{2})\.lock$/u;
 
 export function runtimeMigrationName(role: RuntimeRole, name: string, target: Layout): string {
@@ -52,7 +52,7 @@ export function runtimeMigrationEntry(role: RuntimeRole, name: string, kind: 'di
             if (name === REPLAY_FILE || name === REPLAY_QUEUE_FILE || /^render-[a-f0-9]{64}\.json$/u.test(name)) return 'derived';
             return 'unknown';
         case 'git-cache':
-            return gitLock.test(name) ? 'lock' : gitSample.test(name) || name === '.display-pruned' ? 'derived' : 'unknown';
+            return gitLock.test(name) ? 'lock' : gitCacheFile(name) || name === '.display-pruned' ? 'derived' : 'unknown';
         case 'legacy-usage':
             return 'unknown';
     }

@@ -7,9 +7,14 @@ import type { SourceReader } from './docs-source-facts.js';
 
 /** Scenario IDs in executable test registrations. TS-04 retains its original IDs. */
 const cases = {
+    'packages/cli/test/backup-restore.test.ts': [
+        'storage-restore-legacy', 'storage-restore-refusal', 'storage-restore-authorization',
+        'storage-restore-references', 'storage-restore-interruption', 'storage-restore-takeover',
+    ],
     'packages/cli/test/config-directory.test.ts': ['explicit-empty-config'],
     'packages/cli/test/config-layout.test.ts': ['active-layout-config', 'both-layouts-export'],
     'packages/cli/test/export-target.test.ts': ['protected-export', 'local-package-export'],
+    'packages/cli/test/git.test.ts': ['storage-cache-synchronous'],
     'packages/cli/test/layout-recovery.test.ts': [
         'layout-recovery-history', 'layout-recovery-current', 'layout-recovery-target', 'layout-recovery-official',
     ],
@@ -19,6 +24,13 @@ const cases = {
         'migration-external-runtime', 'migration-runtime-move', 'migration-session-refusal', 'migration-usage-replay',
         'migration-directory-recovery', 'migration-external-recovery',
     ],
+    'packages/cli/test/ordinary-backups.test.ts': [
+        'storage-backup-legacy', 'storage-backup-alias', 'storage-backup-case-root', 'storage-backup-integrity', 'storage-backup-malformed',
+        'storage-backup-absence', 'storage-backup-links', 'storage-backup-permissions',
+        'storage-backup-takeover', 'storage-backup-unowned', 'storage-backup-delete-guard',
+        'storage-backup-delete-retry', 'storage-backup-delete-recovery',
+        'storage-backup-partial-rollback', 'storage-backup-sync-uncertain', 'storage-backup-crash-range',
+    ],
     'packages/cli/test/package-identity.test.ts': [
         'install-identity-conflict', 'install-identity-prefix', 'install-prefix-guard', 'install-shared-prefix',
     ],
@@ -26,6 +38,7 @@ const cases = {
         'package-layout-retained', 'package-layout-pending', 'package-layout-downgrade', 'package-layout-restore',
     ],
     'packages/cli/test/package-management.test.ts': ['package-runtime-refusal', 'package-probe-refusal'],
+    'packages/cli/test/package-storage.test.ts': ['storage-package-protection', 'storage-package-cleanup'],
     'packages/cli/test/plugin-migration.test.ts': [
         'plugin-layout-relocation', 'plugin-relocation-recovery', 'plugin-relocation-preserves-cache',
         'plugin-relocation-refusal', 'plugin-relocation-ambiguous',
@@ -38,6 +51,16 @@ const cases = {
     ],
     'packages/cli/test/source-job-directory.test.ts': ['source-history-refusal'],
     'packages/cli/test/source-observation-storage.test.ts': ['legacy-observation', 'case-distinct-observations'],
+    'packages/cli/test/statusline-takeover.test.ts': ['takeover-restore', 'takeover-conflict', 'takeover-migration'],
+    'packages/cli/test/storage-cache.test.ts': [
+        'storage-cache-refusal', 'storage-cache-cleanup', 'storage-cache-replay', 'storage-cache-layout', 'storage-cache-ownership',
+        'storage-cache-aliased-parent', 'storage-cache-case-alias',
+    ],
+    'packages/cli/test/storage-command.test.ts': ['storage-cli-refusal', 'storage-editor-review'],
+    'packages/cli/test/storage-inventory.test.ts': [
+        'storage-cleanup-review', 'storage-cleanup-legacy', 'storage-cleanup-refusal', 'storage-cleanup-recovery',
+        'storage-cleanup-package-reference', 'storage-cleanup-budget',
+    ],
     'tools/migration/ts-04/test/install-review.test.ts': [
         'install-preview-resources', 'install-plugin-opt-out', 'install-plugin-evidence', 'install-disabled-refresh-callbacks',
     ],
@@ -128,8 +151,8 @@ export function checkInstallationCases(read: SourceReader, paths: readonly strin
 
 const CLI_SOURCE = 'packages/cli/src';
 const PLATFORM_SOURCE = 'packages/platform/src';
-// Transaction callers share the runtime allowlist. Check direct file effects
-// and known storage adapters in the CLI's installation and persistence modules.
+// Check direct file effects and the shared storage and transaction adapters.
+// At runtime the transaction allowlist still checks each resolved artifact.
 const MANAGED_AREAS = ['config', 'integration', 'recovery', 'sources', 'runtime', 'management', 'migration'];
 function walkSources(root: string, relative: string, suffix: string): string[] {
     return readdirSync(join(root, relative), { withFileTypes: true }).flatMap(entry => {
@@ -140,40 +163,60 @@ function walkSources(root: string, relative: string, suffix: string): string[] {
 }
 export function installationSources(root: string): string[] {
     return [...MANAGED_AREAS.flatMap(area => walkSources(root, CLI_SOURCE + '/' + area, '.ts')),
-        ...['layout.ts', 'migration.ts', 'terminal/bridge.ts'].map(path => PLATFORM_SOURCE + '/' + path)].sort();
+        ...['layout.ts', 'migration.ts', 'remove-tree.ts', 'storage-footprint.ts', 'terminal/bridge.ts']
+            .map(path => PLATFORM_SOURCE + '/' + path)].sort();
 }
 export function installationCaseSources(root: string): string[] {
     return ['packages/cli/test', 'tools/migration/ts-04/test']
         .flatMap(area => walkSources(root, area, '.test.ts')).sort();
 }
 
-type WriterRole = FileRole | 'transaction-files' | 'migration-files' | 'runtime-files' | 'external-export' | 'temporary-launch' | 'probe';
+type WriterRole = FileRole | 'transaction-files' | 'migration-files' | 'runtime-files' | 'external-export' | 'temporary-launch' | 'owned-tree' | 'probe';
 type Writer = { role: WriterRole | readonly WriterRole[]; effects: readonly string[] };
 const writers: Readonly<Record<string, Writer>> = {
     'platform/layout.ts#claimLayoutRoot': { role: 'layout', effects: ['atomicWrite', 'mkdirSync', 'rmdirSync'] },
     'platform/migration.ts#migrationParents': { role: ['backups', 'migration-files'], effects: ['mkdirSync'] },
     'platform/migration.ts#publishMigrationFile': { role: 'migration-files', effects: ['atomicWrite', 'durableUnlink'] },
     'platform/migration.ts#saveImmutable': { role: 'backups', effects: ['createPrivateFile', 'writeFileSync'] },
+    'platform/remove-tree.ts#remove': { role: 'owned-tree', effects: ['rmdirSync', 'unlinkSync'] },
     'platform/terminal/bridge.ts#cleanup': { role: 'editor-bridge', effects: ['durableUnlink', 'rmdirSync'] },
     'platform/terminal/bridge.ts#prepare': { role: 'editor-bridge', effects: ['atomicWrite', 'chmodSync', 'mkdtempSync'] },
     'platform/terminal/bridge.ts#requestGuard': { role: 'editor-bridge', effects: ['writeFileSync'] },
     'platform/terminal/bridge.ts#writeResult': { role: 'editor-bridge', effects: ['atomicWrite'] },
     'config/layout.ts#ensureLayout': { role: 'layout', effects: ['claimLayoutRoot'] },
+    'config/editor-shortcuts.ts#setEditorShortcuts': { role: 'shortcuts', effects: ['commit'] },
+    'config/preferences.ts#setLanguage': { role: 'ui-language', effects: ['commit'] },
+    'config/profiles.ts#ProfileService.publish': { role: ['profiles', 'display', 'settings', 'statusline-takeover'], effects: ['commit'] },
+    'config/service.ts#ConfigurationService.saveDisplay': { role: 'display', effects: ['commit'] },
+    'config/service.ts#ConfigurationService.mutate': { role: ['display', 'settings', 'statusline-takeover'], effects: ['commit'] },
     'config/storage.ts#createStorage.write': { role: 'transaction-files', effects: ['atomicWrite'] },
     'config/storage.ts#createStorage.backup': { role: 'backups', effects: ['mkdirSync'] },
     'config/storage.ts#createStorage.backup.snapshot': { role: 'backups', effects: ['createPrivateFile', 'writeFileSync'] },
     'config/transfer.ts#exportBytes': { role: 'external-export', effects: ['writeExport'] },
     'integration/agent-row-evidence.ts#saveEvidence': { role: 'agent-evidence', effects: ['atomicWrite'] },
+    'integration/agent-row-session.ts#agentRowReady': { role: ['settings', 'agent-route'], effects: ['commit'] },
     'integration/doctor.ts#storageDiagnostics': { role: 'probe', effects: ['probeDirectory'] },
     'integration/editor-bootstrap.ts#independentEditor': { role: 'temporary-launch', effects: ['chmodSync', 'mkdtempSync', 'removeTree'] },
-    'integration/install.ts#changeFiles.run': { role: 'transaction-files', effects: ['rmdirSync'] },
+    'integration/install.ts#changeFiles.run': { role: ['transaction-files', 'statusline-takeover'], effects: ['commit', 'rmdirSync'] },
+    'integration/install.ts#settleAgentRowRefresh': { role: ['settings', 'agent-route', 'binding'], effects: ['commit'] },
+    'integration/install.ts#recoverAgentRowRoute': { role: ['settings', 'agent-route'], effects: ['commit'] },
+    'integration/install.ts#uninstallImpl': { role: 'plugin-preferences', effects: ['commit'] },
     'integration/launcher.ts#launchEditor': { role: 'editor-bridge', effects: ['durableUnlink'] },
     'integration/mod-ownership.ts#prune': { role: 'transaction-files', effects: ['rmdirSync'] },
+    'integration/mods.ts#rememberDisabled': { role: 'binding', effects: ['commit'] },
+    'integration/mods.ts#stage': { role: 'transaction-files', effects: ['commit'] },
+    'integration/mods.ts#suspended': { role: 'transaction-files', effects: ['commit'] },
+    'integration/mods.ts#removeResources': { role: 'transaction-files', effects: ['commit'] },
     'integration/plugin-evidence.ts#writePluginEvidence': { role: 'plugin-evidence', effects: ['atomicWrite', 'durableUnlink'] },
+    'integration/plugin-preferences.ts#persistPluginChoices': { role: 'plugin-preferences', effects: ['commit'] },
+    'integration/preference-repair.ts#repairPreference': { role: ['external-editor', 'native-editor', 'collection'], effects: ['commit'] },
+    'recovery/cache.ts#removeReviewedCache.withWriterLocks': { role: ['git-cache', 'usage'], effects: ['durableUnlink'] },
     'recovery/files.ts#commit': { role: 'transaction-files', effects: ['storage.remove', 'storage.write'] },
-    'recovery/files.ts#recoverFiles': { role: 'transaction-files', effects: ['restoreFileMode', 'rmdirSync', 'storage.remove', 'storage.write'] },
+    'recovery/files.ts#rollBack': { role: 'transaction-files', effects: ['restoreFileMode', 'rmdirSync', 'storage.remove', 'storage.write'] },
+    'recovery/inventory.ts#cleanupStorage': { role: 'backups', effects: ['removeTree'] },
     'recovery/journal.ts#complete': { role: 'transactions', effects: ['durableUnlink'] },
     'recovery/journal.ts#persist': { role: 'transactions', effects: ['atomicWrite'] },
+    'recovery/restore.ts#restoreBackup': { role: ['transaction-files', 'statusline-takeover'], effects: ['commit'] },
 
     'migration/journal.ts#checkpoint': { role: 'migration', effects: ['atomicWrite'] },
     'migration/journal.ts#completeMigration': { role: 'migration', effects: ['durableUnlink'] },
@@ -186,10 +229,12 @@ const writers: Readonly<Record<string, Writer>> = {
     'migration/service.ts#trimEmptyParents': { role: ['migration-files', 'native-mod', 'runtime-mod', 'agent-rows-mod'], effects: ['rmdirSync'] },
 
     'sources/automatic-state.ts#writeAutomatic': { role: 'source-state', effects: ['atomicWrite'] },
+    'sources/bindings.ts#SourceBindings.cleanup': { role: 'sources', effects: ['commit'] },
     'sources/bindings.ts#SourceBindings.reserve': { role: 'source-state', effects: ['atomicWrite'] },
     'sources/job-claim.ts#claimSourceJob': { role: 'source-jobs', effects: ['atomicWrite', 'durableUnlink', 'mkdirSync', 'rmdirSync'] },
     'sources/job-directory.ts#SourceJobDirectory.constructor.write': { role: 'source-state', effects: ['atomicWrite'] },
     'sources/observations.ts#SourceObservations.publish': { role: 'source-observations', effects: ['writeSourceState'] },
+    'sources/service.ts#SourceService.mutate': { role: 'sources', effects: ['commit'] },
     'sources/service.ts#SourceService.write': { role: 'source-jobs', effects: ['writeSourceState'] },
     'sources/storage.ts#pruneSourceState': { role: 'source-state', effects: ['unlinkSync'] },
     'sources/storage.ts#writeSourceState': { role: 'source-state', effects: ['atomicWrite'] },
@@ -198,7 +243,7 @@ const writers: Readonly<Record<string, Writer>> = {
     'runtime/active-subagents.ts#publish': { role: 'active-subagents', effects: ['atomicWrite'] },
     'runtime/git-display.ts#write': { role: 'git-cache', effects: ['atomicWrite'] },
     'runtime/git.ts#GitCollector.branchDiff': { role: 'git-cache', effects: ['storage.write'] },
-    'runtime/git.ts#GitCollector.prune': { role: 'git-cache', effects: ['storage.remove'] },
+    'runtime/git.ts#GitCollector.removePrunable.checked': { role: 'git-cache', effects: ['storage.remove'] },
     'runtime/git.ts#GitCollector.pruneAfterDisplay': { role: 'git-cache', effects: ['storage.write'] },
     'runtime/git.ts#GitCollector.writeCache': { role: 'git-cache', effects: ['storage.write'] },
     'runtime/io.ts#renderRuntimeIO.write': { role: 'runtime-files', effects: ['atomicWrite'] },
@@ -227,13 +272,15 @@ const writers: Readonly<Record<string, Writer>> = {
     'management/execution.ts#writeExecution': { role: 'package-state', effects: ['atomicWrite'] },
     'management/first-entry.ts#firstEntry': { role: ['package-state', 'temporary-launch'], effects: ['atomicWrite', 'chmodSync', 'mkdtempSync', 'removeTree'] },
     'management/integration-runner.ts#receiptFile': { role: 'temporary-launch', effects: ['writeFileSync'] },
-    'management/history.ts#cleanupHistory': { role: 'package-state', effects: ['removeTree'] },
+    'management/history.ts#removeReviewedMaterial': { role: 'package-state', effects: ['removeTree'] },
     'management/integration.ts#refreshIntegration': { role: 'temporary-launch', effects: ['removeTree'] },
     'management/integration.ts#refreshIntegration.run': { role: 'temporary-launch', effects: ['removeTree', 'writeFileSync'] },
     'management/mod-transition-runner.ts#<module>': { role: 'temporary-launch', effects: ['writeFileSync'] },
+    'management/mod-transition.ts#prepareModDowngrade': { role: 'transaction-files', effects: ['commit'] },
     'management/review-jobs.ts#startPackageReview': { role: 'temporary-launch', effects: ['removeTree'] },
     'management/review-jobs.ts#packageReviewJob': { role: 'temporary-launch', effects: ['atomicWrite', 'removeTree'] },
     'management/review-jobs.ts#writeReviewRecord': { role: 'temporary-launch', effects: ['atomicWrite'] },
+    'management/restore.ts#restoreConfiguration': { role: ['display', 'profiles', 'settings'], effects: ['commit'] },
     'management/service.ts#manage': { role: ['package-state', 'temporary-launch', 'probe'], effects: ['atomicWrite', 'chmodSync', 'mkdtempSync', 'probeStorageDirectories', 'removeTree', 'renameSync'] },
     'management/shared-bindings.ts#registerSharedBindingUnderPrefixLock': { role: 'prefix-bindings', effects: ['atomicWrite'] },
     'management/store.ts#finishOperation': { role: 'package-reservation', effects: ['durableUnlink'] },
@@ -293,6 +340,8 @@ export function installationWriterErrors(paths: readonly string[], read: SourceR
         const platform = imports(file, ['files', 'export-target', 'file-access', 'file-locations', 'remove-tree', 'layout', 'migration']
             .flatMap(name => ['@fbincon/statusline-platform/' + name, relativeImport(path, PLATFORM_SOURCE + '/' + name + '.js')]));
         const sourceStorage = imports(file, [relativeImport(path, CLI_SOURCE + '/sources/storage.js'), '@fbincon/statusline-cli/sources/storage']);
+        const transaction = imports(file, ['recovery/files', 'integration/transaction']
+            .flatMap(name => ['@fbincon/statusline-cli/' + name, relativeImport(path, CLI_SOURCE + '/' + name + '.js')]));
         const visit = (node: ts.Node) => {
             if (ts.isCallExpression(node)) {
                 const expression = node.expression;
@@ -305,6 +354,7 @@ export function installationWriterErrors(paths: readonly string[], read: SourceR
                     'probeStorageDirectories', 'publishMigrationFile', 'removeTree', 'restoreFileMode', 'saveImmutable', 'writeExport'].includes(platformName))
                     effect = platformName;
                 else if (callName(expression, sourceStorage) === 'writeSourceState') effect = 'writeSourceState';
+                else if (callName(expression, transaction) === 'commit') effect = 'commit';
                 else if (ts.isPropertyAccessExpression(expression) && ['write', 'remove'].includes(expression.name.text) &&
                     (ts.isIdentifier(expression.expression) && expression.expression.text === 'io' ||
                         ts.isPropertyAccessExpression(expression.expression) && expression.expression.name.text === 'io'))

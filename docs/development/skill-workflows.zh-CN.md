@@ -29,7 +29,7 @@
 
 ## 向导问答契约
 
-问答路径先读取界面语言偏好、当前配置和两份实时条目目录。已保存值确定当前选择，不能用目录的 `default_enabled` 值替换。显示语言继续独立于界面语言。
+提问前先读取界面语言、`config show --target-summary --json` 和两份实时条目目录。已保存值决定初始选项。摘要标明用户默认编辑目标、项目实际使用的显示和共用的宿主字段。技能保留 `review_revision` 和 `target_summary.project.path` 供最后一次提交使用。
 
 预检检查两个范围的实例列表和分组列表，以及主布局的对齐。重复指标类型、text／spacer、分组或对齐存在时，基于类型的表单在任何写入前停止，指向支持实例的编辑器或明确的结构命令。不得通过简化结构使其适配表单。
 
@@ -39,7 +39,7 @@
 
 语言选择按每页最多三个语言代码连续分组，再显示所选页的原生语言名称及明确的“保留当前值”选项。十二种语言因此可以使用四页选择器。标量选项同样以已保存值为起点。主题选项由规范主题注册表生成；向导保存保留主题及表单以外的其他外观设置。
 
-取消或仍有未解决答案时不保存配置。所有答案解决后重新读取 `config show --json`，将显示、宿主、安装状态和子代理归属与初始快照比较。发生变化时停止，由用户明确重新开始，不自动重启或覆盖。这是尽力而为的复核，因为 `config apply` 没有修订号参数，不能原子比较原始快照。复核一致后只执行一次 `config apply`，随后通过 `config show --json` 核对结果。应用或验证失败时如实报告，不通过拆分或减少答案重试写入。[用户流程](../USER_GUIDE.zh-CN.md#statusline-config-问答向导) · [CLI 支持](../reference/cli.zh-CN.md#slash-命令支持范围)
+用户完成全部问答后，只提交一次。将最初的项目路径及 `review_revision` 作为 `config apply --project PROJECT_PATH --expected-revision REV` 的实参，并传入已选选项。CLI 在配置锁内核对审阅输入。发生冲突时，保留原选择供再次审阅。应用成功后，用 `config show --target-summary --project PROJECT_PATH --json` 核对保存结果。直接报告应用或核对失败，下次写入前先重新审阅。参见[用户流程](../USER_GUIDE.zh-CN.md#statusline-config-问答向导)及 [CLI 审阅](../reference/cli.zh-CN.md#config-target-review)。
 
 <a id="canonical-resource-skeleton"></a>
 

@@ -26,9 +26,13 @@ test('both contracts guides reject an omitted or stale file responsibility', () 
         const original = pages.get(path)!;
         const preference = original.match(/^\|\s*`native-editor`\s*\|[^\r\n]*\r?\n/mu)?.[0];
         const migration = original.match(/^\|\s*`migration`\s*\|[^\r\n]*\r?\n/mu)?.[0];
-        assert(preference && migration, path + ' lacks a file responsibility row');
+        const takeover = original.match(/^\|\s*`statusline-takeover`\s*\|[^\r\n]*\r?\n/mu)?.[0];
+        assert(preference && migration && takeover, path + ' lacks a file responsibility row');
         for (const [row, replacement, message] of [
             [migration, '', 'Missing file responsibilities: migration'],
+            [takeover, '', 'Missing file responsibilities: statusline-takeover'],
+            [takeover, takeover.replace('`transaction`', '`snapshot`'),
+                'statusline-takeover write policy differs from the core file rule'],
             [preference, preference.replace(roleRelative('native-editor', 'legacy'), 'untracked.json'),
                 'native-editor legacy path differs from the core file rule'],
             [preference, preference.replace(roleRelative('native-editor', 'current'), 'untracked.json'),
@@ -38,6 +42,30 @@ test('both contracts guides reject an omitted or stale file responsibility', () 
             changed.set(path, original.replace(row, replacement));
             assert(contentErrors(changed).some(error => error.startsWith(path + ':') && error.includes(message)), path);
         }
+    }
+});
+test('both references require confirmation of the revision from the ordinary backup review', () => {
+    const changed = new Map(pages), paths = ['', '.zh-CN'].map(suffix => `docs/reference/cli${suffix}.md`);
+    for (const path of paths) {
+        const original = pages.get(path)!, reviewed = '--apply --expected-revision STORAGE_REVISION --json';
+        assert(original.includes(reviewed));
+        changed.set(path, original.replace(reviewed, '--apply --json'));
+    }
+    const errors = contentErrors(changed);
+    for (const path of paths) {
+        assert(errors.some(error => error.startsWith(path + ':') &&
+            error.includes('Ordinary backup restoration must preview and apply the reviewed revision')), path);
+    }
+});
+test('both contracts guides list the new storage operations by name', () => {
+    const changed = new Map(pages), paths = ['', '.zh-CN'].map(suffix => `docs/development/contracts${suffix}.md`);
+    for (const path of paths) {
+        assert(changed.get(path)!.includes('`backup_restore`'));
+        changed.set(path, changed.get(path)!.replaceAll('`backup_restore`', '`backup_apply`'));
+    }
+    const errors = contentErrors(changed);
+    for (const path of paths) {
+        assert(errors.some(error => error.startsWith(path + ':') && error.includes('Missing storage operation backup_restore')), path);
     }
 });
 test('documentation checks reject changed counts, missing IDs/languages/presets and stale contracts', () => {

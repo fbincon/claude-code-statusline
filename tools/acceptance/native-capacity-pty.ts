@@ -38,6 +38,8 @@ import { itemIdentitiesJourney, prepareItemIdentities } from './editor-usability
 import { openPresetSettings, preparePresetTarget, presetJourney } from './editor-usability/presets.js';
 import { iconPresetsJourney } from './editor-usability/icon-presets.js';
 import { prepareScopeLabelStyle, scopeLabelStyleJourney } from './editor-usability/scope-label-style.js';
+import { storageRecoveryFixture } from './editor-usability/storage-recovery-fixture.js';
+import { storageRecoveryJourney } from './editor-usability/storage-recovery.js';
 import { narrowShortcutConflictJourney, scopedShortcutJourney, shortcutModifierJourney } from './editor-usability/shortcut-journeys.js';
 
 const shortcutCases: readonly { name: string; action: string; external?: boolean; language?: Language }[] = [
@@ -58,8 +60,8 @@ const { values } = parseArgs({ options: {
 if (!values.artifact || !values.commit || !values.output) throw new Error('Require --artifact TGZ --commit SHA --output NEW_DIRECTORY [--claude EXECUTABLE] [--component-picker | --header-controls | --editor-shortcuts | --version-installation | --item-details | --editor-usability SUITE] [--only-case NAME]');
 const usability = values['editor-usability'];
 const navigationLatency = usability === 'navigation-latency';
-const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities', 'presets', 'icon-presets', 'scope-label-style', 'navigation-latency'];
-assert(usability === undefined || ['sources', 'workflow', 'diagnosis', ...installedSuites].includes(usability), 'Unknown editor usability suite: ' + usability);
+const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities', 'presets', 'icon-presets', 'scope-label-style', 'navigation-latency', 'storage-recovery', 'diagnosis'];
+assert(usability === undefined || ['sources', 'workflow', ...installedSuites].includes(usability), 'Unknown editor usability suite: ' + usability);
 const probeInstalled = !!usability && installedSuites.includes(usability);
 const focused = [values['component-picker'], values['header-controls'], values['editor-shortcuts'],
     values['version-installation'], values['item-details'], usability].filter(Boolean);
@@ -346,6 +348,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const presets = action === 'usability-presets';
     const iconPresets = action === 'usability-icon-presets';
     const scopeLabelStyle = action === 'usability-scope-label-style';
+    const storageJourney = action === 'usability-storage-recovery';
     const readback = saveReadbackScenarios.find(scenario => action === 'usability-save-readback-' + scenario);
     const shortcutAudit = action === 'shortcut-modifiers' || action === 'shortcut-scopes' || action === 'shortcut-conflict';
     const audit = sourceJourney || workflow || diagnosis || probeInstalled || shortcutAudit;
@@ -355,6 +358,10 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     if (sourceFeedback) prepareSourceFeedback(draft, project, action.endsWith('-existing'), cli, config);
     if (itemIdentities) prepareItemIdentities(draft, project, config, language);
     if (scopeLabelStyle) prepareScopeLabelStyle(draft, language);
+    if (storageJourney) {
+        // Keep the cache under review independent of the live render worker.
+        draft.display.instances = draft.display.instances.filter(item => item.type_id === 'model-with-effort');
+    }
     if (itemDetails) {
         const item = draft.display.instances[0]!;
         assert.equal(item.type_id, 'model-with-effort');
@@ -398,6 +405,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     if (readback) prepareSaveReadback(config, project, readback, cli);
     if (profileTargets) prepareProfileTargets(config, cli);
     if (presets) preparePresetTarget(config, project, language, cli);
+    if (diagnosis) cli(['config', '--config-dir', config, 'set', 'padding', '3']);
     const importPath = join(config, 'identical-display.json');const imported=structuredClone(draft.display);if(action==='style-reuse'){imported.instances[0]!.options.foreground='#abcdef';imported.instances[0]!.options.label='Copied style';}record(importPath, imported);
     const diagnosticPath=join(config,'explicit input 中文.json');record(diagnosticPath,{session_id:'explicit-file',version:'2.1.310',model:{id:'File-input-model'},context_window:{used_percentage:95,remaining_percentage:5}});
     const taskEvidence=taskFixture(config,'task-pty');
@@ -412,6 +420,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         command(installed.node,[refresh,config],{...env,CLAUDE_CONFIG_DIR:config});
     }
     const displayPath = rolePath(config, 'display');
+    const storageRecovery = storageJourney ? storageRecoveryFixture(config, cli) : null;
     const before = fs.readFileSync(displayPath), beforeMode = fs.statSync(displayPath).mode;
     const pickerPreferencePaths = (['display', 'settings', 'ui-language', 'shortcuts'] as const).map(role => rolePath(config, role));
     const pickerPreferences = () => pickerPreferencePaths.map(snapshot);
@@ -424,7 +433,9 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const hostLog = join(directory, 'host.log'), environment = { ...env, CLAUDE_CONFIG_DIR: config, COLORTERM: 'truecolor',
         ...(audit ? { STATUSLINE_EDITOR_USABILITY: '1' } : {}),
         ...(presets ? { STATUSLINE_EDITOR_PROBE_PRESETS: '1' } : {}),
-        ...(navigationLatency || iconPresets || scopeLabelStyle ? { STATUSLINE_EDITOR_PROBE_PREVIEWS: '1' } : {}),
+        ...(navigationLatency || iconPresets || scopeLabelStyle || diagnosis ? { STATUSLINE_EDITOR_PROBE_PREVIEWS: '1' } : {}),
+        ...(storageRecovery ? { STATUSLINE_EDITOR_PROBE_STORAGE: '1' } : {}),
+        ...(diagnosis ? { STATUSLINE_EDITOR_PROBE_DIAGNOSIS: '1' } : {}),
         ...(probeInstalled ? { STATUSLINE_EDITOR_PROBE_ENTRY: installed.entry, STATUSLINE_EDITOR_PROBE_BIN: publicBin,
             NODE_OPTIONS: '--import=' + pathToFileURL(probe).href } : {}) };
     const nativeTask = action === 'native-task' || !external && taskDetails;
@@ -633,6 +644,8 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             await iconPresetsJourney(journey);
         } else if (scopeLabelStyle) {
             await scopeLabelStyleJourney(journey);
+        } else if (storageRecovery) {
+            await storageRecoveryJourney(journey, storageRecovery);
         } else if (header) {
             const retry = '[ ' + t('native.hooks.register.retry', language) + ' ]';
             const close = '[ ' + t('native.hooks.register.close', language) + ' ]';
@@ -1676,7 +1689,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             assert.equal(applyRequests(), 0, 'Discarding the catalog draft requested a configuration save');
             assert.deepEqual(pickerPreferences(), beforePicker, 'Discarding catalog edits changed persisted bytes or modes');
         }
-        if (action !== 'save' && action !== 'editor-shortcuts' && action !== 'shortcut-modifiers' && !pickerSave && !sourceJourney && !workflow && !readback && !profileTargets && !sourceFeedback && !itemIdentities && !presets && !iconPresets && !scopeLabelStyle) {
+        if (action !== 'save' && action !== 'editor-shortcuts' && action !== 'shortcut-modifiers' && !pickerSave && !sourceJourney && !workflow && !readback && !profileTargets && !sourceFeedback && !itemIdentities && !presets && !iconPresets && !scopeLabelStyle && !storageRecovery) {
             assert.deepEqual(fs.readFileSync(displayPath), before, 'Cancelled journey changed display configuration');
             if (pickerDiscard || header || action === 'shortcut-preset' || itemDetails) assert.equal(fs.statSync(displayPath).mode, beforeMode, 'Cancelled journey changed display file mode');
         }

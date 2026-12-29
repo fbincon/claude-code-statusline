@@ -11,6 +11,11 @@ export function isScenario(value: unknown): value is PreviewScenario { return ty
 export function previewWidth(available: number, requested: string): number { return Math.max(2, Math.min(available, requested === 'auto' ? available : Number(requested))); }
 export function cyclePreview<T>(values: readonly T[], value: T, delta: number): T { return values[(values.indexOf(value) + delta + values.length) % values.length]!; }
 
+/** Reserve at least two columns for the main row, even when host padding is larger than the preview. */
+export function previewPadding(width: number, configured: number): number {
+    return Math.min(Math.max(0, Math.trunc(configured)), width - 2);
+}
+
 type PreviewViewport = `${'editor' | 'quick' | 'import' | 'groups' | 'colors' | 'icon-picker'}:${Scope}`;
 export type PreviewOffsets = Partial<Record<PreviewViewport, number>>;
 

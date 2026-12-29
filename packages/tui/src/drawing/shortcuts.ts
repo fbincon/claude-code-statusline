@@ -235,7 +235,7 @@ function pageFooter(state: State): EditorFooter {
             ...(control.nextField ? [hint('Tab', 'next_field')] : []),
             ...(control.path ? [['Tab', t('profiles.controls_path', state.language)] as Hint] : []),
             ...(control.input ? [hint('←→', 'move_cursor')] : []),
-            ...(control.scroll ? [hint(e.profiles.page === 'path' ? '↑↓ PgUp/PgDn' : 'PgUp/PgDn', 'scroll')] : []),
+            ...(control.scroll ? [hint(['path', 'summary'].includes(e.profiles.page) ? '↑↓ PgUp/PgDn' : 'PgUp/PgDn', 'scroll')] : []),
         ] };
     }
     if (e.quick) {

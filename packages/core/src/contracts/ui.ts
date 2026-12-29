@@ -3,7 +3,9 @@ import { THEME_IDS } from "../editor/themes.js";
 import { LANGUAGES } from "../i18n/registry.js";
 import type { Language } from "../i18n/registry.js";
 import { MAIN_ITEM_IDS as generatedMAIN_ITEM_IDS, SUBAGENT_ITEM_IDS as generatedSUBAGENT_ITEM_IDS, PRESETS as generatedPRESETS } from "./generated-catalog.js";
-export const PROTOCOL_VERSION = 36 as const;
+import type { BackupRestoreReview, StorageActionResult, StorageInventory } from './storage.js';
+export * from './storage.js';
+export const PROTOCOL_VERSION = 37 as const;
 export const DIAGNOSTIC_PATH_MAX_CODE_POINTS = 4096;
 export const SCOPE_LABEL_TEXT_MAX_CODE_POINTS = 64;
 export const EDITOR_SHORTCUTS_SCHEMA_VERSION = 2 as const;
@@ -534,7 +536,7 @@ export const SEPARATORSTYLE_VALUES = ["classic", "compact", "powerline"] as cons
 export const SCOPELABELS_VALUES = ["off", "when-subagents", "always"] as const;
 export const STATUSLINELANGUAGE_VALUES = LANGUAGES;
 export const UNAVAILABLEREASON_VALUES = ["not_observed", "unsupported_host", "unknown_host_version", "source_unavailable", "condition_not_met", "runtime_disabled", "native_timing_disabled", "wait_coverage_missing", "stale", "incomplete", "ambiguous_owner", "observed_only", "missing_stream", "synthetic_response", "abnormal_clock", "inconsistent_request", "request_join_unavailable"] as const;
-export const OPERATIONS = ['review_reuse', 'package_execute_start', 'package_execute_detach', 'package_execute_status', 'package_cleanup_review', 'package_cleanup_apply', 'source_inspect', 'source_bindings_review', 'source_bindings_cleanup', 'source_draft', 'package_status', 'package_review_start', 'package_review_status', 'package_review_cancel', 'sources_read', 'sources_apply', 'source_review', 'source_context', 'source_refresh', 'source_status', 'source_release', 'source_cancel', 'source_diagnose', 'describe', 'read', 'preview', 'apply', 'import', 'export', 'preset', 'read_ui_preferences', 'set_ui_language', 'read_editor_shortcuts', 'set_editor_shortcuts', 'review_import', 'explain', 'diagnose', 'diagnose_file', 'profiles_read', 'profiles_apply', 'profile_import', 'profile_export', 'task_details'] as const;
+export const OPERATIONS = ['storage_inventory', 'storage_cleanup', 'backup_review', 'backup_restore', 'review_reuse', 'package_execute_start', 'package_execute_detach', 'package_execute_status', 'package_cleanup_review', 'package_cleanup_apply', 'source_inspect', 'source_bindings_review', 'source_bindings_cleanup', 'source_draft', 'package_status', 'package_review_start', 'package_review_status', 'package_review_cancel', 'sources_read', 'sources_apply', 'source_review', 'source_context', 'source_refresh', 'source_status', 'source_release', 'source_cancel', 'source_diagnose', 'describe', 'read', 'preview', 'apply', 'import', 'export', 'preset', 'read_ui_preferences', 'set_ui_language', 'read_editor_shortcuts', 'set_editor_shortcuts', 'review_import', 'explain', 'diagnose', 'diagnose_file', 'profiles_read', 'profiles_apply', 'profile_import', 'profile_export', 'task_details'] as const;
 export type Operation = typeof OPERATIONS[number];
 export interface ItemGuidance {
   source_kinds: string[];
@@ -939,6 +941,7 @@ export interface ReadResult {
   capabilities: Capabilities;
   backend_version: string;
   configuration?: ResolvedConfiguration;
+  target_summary?: ConfigurationTargetSummary;
 }
 export type ConfigTarget = { kind: "user" } | { kind: "profile"; id: string } | { kind: "project"; path: string };
 export interface DisplayProfile { id: string; name: string; display: DisplayDraft }
@@ -951,6 +954,16 @@ export interface ResolvedConfiguration {
   project_root: string | null;
   reason: string;
   shared_projects: string[];
+}
+export const SHARED_HOST_SETTING_FIELDS = ['padding', 'refreshInterval', 'hideVimModeIndicator'] as const;
+/** Editing a saved display and resolving what a project renders are independent. */
+export interface ConfigurationTargetSummary {
+  config_dir: string;
+  user_default_path: string;
+  editing: Omit<ResolvedConfiguration, 'reason' | 'shared_projects'>;
+  project: (Omit<ResolvedConfiguration, 'target' | 'shared_projects'> & { path: string }) | null;
+  shared_host_fields: typeof SHARED_HOST_SETTING_FIELDS;
+  display_effect: 'next_refresh' | 'after_integration';
 }
 export interface ProfileProjectReview { root: string; bindings: ProjectBinding[]; revision: string }
 export interface ProfilesResult extends ProfileCollection {
@@ -1200,18 +1213,15 @@ export interface DescribeResult {
   presets: PresetDescription[];
   editor_fields: Record<string, EditorField[]>;
 }
-export interface ApplyResult {
-  draft: Draft;
-  revision: string;
-  installed: boolean;
-  installation: Record<string, unknown>;
-  capabilities: Capabilities;
-  backend_version: string;
+export interface ApplyResult extends ReadResult {
   changed: boolean;
   backup_dir: string | null;
-  configuration?: ResolvedConfiguration;
 }
 export interface ResultMap {
+  storage_inventory: StorageInventory;
+  storage_cleanup: StorageActionResult;
+  backup_review: BackupRestoreReview;
+  backup_restore: StorageActionResult;
   package_execute_detach: PackageExecution;
   package_execute_start: PackageExecution;
   package_execute_status: PackageExecution;

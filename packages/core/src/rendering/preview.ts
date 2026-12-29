@@ -1,5 +1,5 @@
 import { sampleAgents, scenarioSource, SAMPLE_NOW, SAMPLE_MODEL, SAMPLE_EFFORT } from './sample-scenarios.js';
-import type { PreviewScenario } from '../editor/preview-settings.js';
+import { previewPadding, type PreviewScenario } from '../editor/preview-settings.js';
 import type { UsageObservation } from './context.js';
 export { SAMPLE_NOW } from './sample-scenarios.js';
 import type { DisplayDraft } from '../contracts/ui.js';
@@ -39,7 +39,7 @@ export function previewRows(config: DisplayDraft, width: number, env: RenderEnvi
     env = { ...env, source: scenarioSource(scenario), links: true,
         hasActiveSubagents: () => active > 0, managesAgentRows: true };
     width = Math.max(2, Math.trunc(width));
-    padding = Math.min(Math.max(0, Math.trunc(padding)), width - 2);
+    padding = previewPadding(width, padding);
     env.trace?.begin('main','main');
     const data=samplePreviewData(home);
     if (scenario === 'missing') for(const key of Object.keys(data)) delete data[key];

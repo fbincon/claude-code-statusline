@@ -21,6 +21,8 @@ Layout selection is separate from the choice of initial icon style. Setup previe
 
 Setup fingerprints the observed configuration for the revision check. Its sample can show a new style before any file changes. The final save uses the same disk representation as the other configuration writes, then checks that the installer still has the reviewed bytes. Cancelling before save and installation dry runs preserve the display file. See [display storage](contracts.md#display-storage-and-downgrade).
 
+The setup service supplies the shared target summary with the user-default destination and the current project's saved selection. A stale review before the display commit returns to confirmation with the retained display draft, refreshed host values and Cancel selected. If one stage already committed, the result identifies the completed stage and its recovery entry. [Setup checks and application](../SETUP.md)
+
 ## Interfaces and compatibility
 
 Current display schema and editor protocol versions are tracked in the [protocol and schema versions](../reference/cli.md#protocol-and-schema-versions).

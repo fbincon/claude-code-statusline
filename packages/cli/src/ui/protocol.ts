@@ -1,6 +1,8 @@
 import { reuseDraft, reuseRequest } from '@fbincon/statusline-core/editor/reuse';
 import { startExecution, executionStatus, detachExecution } from '../management/execution.js';
+import { packageHistoryPaths } from '../management/store.js';
 import { reviewHistory, cleanupHistory } from '../management/history.js';
+import { dispatchStorage } from '../recovery/storage-protocol.js';
 import { PackageError } from '@fbincon/statusline-core/management/package';
 import { inspectPackage, packageReason } from '../management/inspection.js';
 import { startPackageReview, packageReviewJob } from '../management/review-jobs.js';
@@ -14,7 +16,12 @@ import { explain } from '@fbincon/statusline-core/rendering/explain';
 import { explanationFacts } from './explain.js';
 import type { Diagnose } from '../diagnostics/service.js';
 import { VERSION } from '@fbincon/statusline-core/release';
+import { RETAINED_STATUS_PROTOCOL } from '@fbincon/statusline-core/editor/backend';
 import { randomUUID } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { normalizedPath, resolvedPath } from '@fbincon/statusline-platform/commands';
+import { productIdentity, productRoot } from '@fbincon/statusline-platform/npm';
 import * as contracts from '@fbincon/statusline-core/contracts/ui';
 import type { Draft } from '@fbincon/statusline-core/contracts/ui';
 import { requestObject, validateDraft } from '@fbincon/statusline-core/config/draft';
@@ -34,10 +41,12 @@ import { importFile, exportFile } from '../config/transfer.js';
 import { localizedError } from '../errors.js';
 import { errorDescription } from '@fbincon/statusline-platform/errors';
 import { ProfileService } from '../config/profiles.js';
+import { summaryProject } from '../config/target-summary.js';
 import { taskAdapter } from '../tasks/service.js';
 import { agentRowCapabilities } from '@fbincon/statusline-core/integration/agent-row-capabilities';
 import { evidenceRequest, recordPluginEvidence } from '../integration/plugin-evidence.js';
 import { NATIVE } from '../integration/model.js';
+import { safeTarget } from '../integration/paths.js';
 export const BACKEND_VERSION = VERSION;
 export const OPERATIONS = contracts.OPERATIONS;
 export type Preview = (draft: Draft, width: number, trace?: RenderTrace, scenario?: PreviewScenario) => contracts.PreviewResult;
@@ -81,12 +90,21 @@ function basicPackageExecution({ integration_progress, ...execution }: contracts
     return execution;
 }
 
+function retainedRunner(configDir: string, execution: contracts.PackageExecution): string {
+    const entry = execution.control.args[0]!;
+    safeTarget(configDir, entry);
+    const identity = productIdentity(dirname(dirname(entry)));
+    if (!identity) throw new PackageError('identity');
+    return identity.root;
+}
+
 export class ConfigurationProtocol {
     constructor(public readonly service: ConfigurationService, public readonly preview?: Preview, public readonly nextId: () => string = () => randomUUID().replaceAll('-', ''), public readonly diagnose?: Diagnose,
         private readonly readTask = taskAdapter(service.context.configDir)) { }
     readResult(effective: EffectiveConfig & { configuration?: contracts.ResolvedConfiguration }): Record<string, unknown> {
         return { draft: draft(effective), revision: effective.revision, installed: effective.installed, installation: effective.installation, capabilities: capabilities(this.service.context.hostVersion()), backend_version: BACKEND_VERSION,
-            ...(effective.configuration ? { configuration: effective.configuration } : {}) };
+            ...(effective.configuration ? { configuration: effective.configuration } : {}),
+            ...(effective.target_summary ? { target_summary: effective.target_summary } : {}) };
     }
     dispatch(request: unknown): unknown {
         // A separately signaled Mod callback can carry evidence. Ordinary
@@ -100,6 +118,8 @@ export class ConfigurationProtocol {
         if (typeof operation !== 'string' || !(OPERATIONS as readonly string[]).includes(operation))
             throw new ConfigError('errors.protocol.unsupported_configuration_operation', {}, 'unsupported_operation');
         const payload = request.payload;
+        if (operation.startsWith('storage_') || operation.startsWith('backup_'))
+            return dispatchStorage(this.service, operation, payload);
         if (operation.startsWith('package_')) {
             const context={configDir:this.service.context.configDir,origin:this.service.context.launch.args[0]??this.service.context.launch.executable,hostVersion:this.service.context.hostVersion};
             try {
@@ -112,11 +132,15 @@ export class ConfigurationProtocol {
                 if (operation === 'package_execute_status' || operation === 'package_execute_detach') {
                     const detach = operation === 'package_execute_detach';
                     const detailed = !detach && object(payload) && Object.hasOwn(payload, 'installation_details');
-                    requestObject(payload, ['id', ...(detach ? ['owner'] : []), ...(detailed ? ['installation_details'] : [])], 'payload');
+                    const verify = !detach && object(payload) && Object.hasOwn(payload, 'verify_retained_control');
+                    requestObject(payload, ['id', ...(detach ? ['owner'] : []), ...(detailed ? ['installation_details'] : []),
+                        ...(verify ? ['verify_retained_control'] : [])], 'payload');
                     if (typeof payload.id !== 'string' || detach && typeof payload.owner !== 'string' ||
-                        detailed && payload.installation_details !== true) throw new PackageError('arguments');
+                        detailed && payload.installation_details !== true || verify && payload.verify_retained_control !== true)
+                        throw new PackageError('arguments');
                     const execution = detach ? detachExecution(context.configDir, payload.id, payload.owner as string)
                         : executionStatus(context.configDir, payload.id);
+                    if (verify) retainedRunner(context.configDir, execution);
                     return detailed ? execution : basicPackageExecution(execution);
                 }
                 if(operation==='package_cleanup_review'||operation==='package_cleanup_apply'){
@@ -229,13 +253,17 @@ export class ConfigurationProtocol {
                 throw new ConfigError('errors.protocol.overwrite_must_be_a_boolean', {}, 'invalid_request');
             return { path: exportFile(path, current, this.service.context.configDir, payload.overwrite) };
         }
-        if (operation === 'describe' || operation === 'read')
-            requestObject(payload, operation === 'read' && object(payload) && Object.hasOwn(payload, 'target') ? ['target'] : [], 'payload');
-        if (operation === 'describe')
+        if (operation === 'describe') {
+            requestObject(payload, [], 'payload');
             return configurationDescription(this.service.context.hostVersion());
+        }
         if (operation === 'read') {
-            const scoped = object(payload) && Object.hasOwn(payload, 'target');
-            const result = this.readResult(scoped ? new ProfileService(this.service).readTarget(payload.target) : this.service.read());
+            const optional = object(payload) ? ['target', 'active_project'].filter(key => Object.hasOwn(payload, key)) : [];
+            requestObject(payload, optional, 'payload');
+            const active = optional.includes('active_project') ? summaryProject(payload.active_project) : undefined;
+            const effective = optional.includes('target') ? new ProfileService(this.service).readTarget(payload.target, active)
+                : active === undefined ? this.service.read() : this.service.readReviewedUser(active);
+            const result = this.readResult(effective);
             if (pluginEvidence && result.installed === true) {
                 const { context, io } = this.service;
                 recordPluginEvidence({ ...context, io }, NATIVE, pluginEvidence, true);
@@ -243,12 +271,14 @@ export class ConfigurationProtocol {
             return result;
         }
         if (operation === 'apply') {
-            const scoped = object(payload) && Object.hasOwn(payload, 'target');
-            requestObject(payload, ['draft', 'expected_revision', ...(scoped ? ['target'] : [])], 'payload');
+            const optional = object(payload) ? ['target', 'active_project'].filter(key => Object.hasOwn(payload, key)) : [];
+            requestObject(payload, ['draft', 'expected_revision', ...optional], 'payload');
             const parsed = validateDraft(payload.draft, true), revision = payload.expected_revision;
             if (typeof revision !== 'string' || !/^[0-9a-f]{64}$/u.test(revision))
                 throw new ConfigError('errors.protocol.expected_revision_must_be_the_revision_returned', {}, 'invalid_request');
-            const result = scoped ? new ProfileService(this.service).applyTarget(parsed, revision, payload.target) : this.service.apply(parsed, revision);
+            const active = optional.includes('active_project') ? summaryProject(payload.active_project) : undefined;
+            const result = optional.includes('target') ? new ProfileService(this.service).applyTarget(parsed, revision, payload.target, active)
+                : this.service.apply(parsed, revision, undefined, active);
             return { ...this.readResult(result.effective), changed: result.changed, backup_dir: result.backup_dir };
         }
         if(operation==='diagnose_file'){
@@ -283,6 +313,31 @@ export class ConfigurationProtocol {
         }
         return this.preview(parsed, width, undefined, scenario);
     }
+    /** An installed older editor can poll a newer execution copied before a
+     * downgrade. Only the actual retained package for this record can reply. */
+    private compatibleRetainedStatus(request: unknown): contracts.PackageExecution | null {
+        if (!object(request) || !isSchema(request.protocol_version, RETAINED_STATUS_PROTOCOL) ||
+            request.operation !== 'package_execute_status') return null;
+        try {
+            requestObject(request, ['protocol_version', 'operation', 'payload'], 'request');
+            const payload = request.payload;
+            const detailed = object(payload) && Object.hasOwn(payload, 'installation_details');
+            requestObject(payload, ['id', ...(detailed ? ['installation_details'] : [])], 'payload');
+            if (typeof payload.id !== 'string' || detailed && payload.installation_details !== true) return null;
+            const { configDir } = this.service.context;
+            // Identify the running module, independent of injected launch
+            // settings, environment overrides and request-supplied paths.
+            const self = productRoot(fileURLToPath(import.meta.url));
+            if (!self || !packageHistoryPaths(configDir, 'executions', payload.id)
+                .some(path => normalizedPath(resolvedPath(join(path, 'runner'))) === normalizedPath(self))) return null;
+            const execution = executionStatus(configDir, payload.id);
+            if (normalizedPath(retainedRunner(configDir, execution)) !== normalizedPath(self)) return null;
+            return detailed ? execution : basicPackageExecution(execution);
+        } catch {
+            return null;
+        }
+    }
+
     handle(raw: string, diagnostics: (error: unknown) => void = error => console.error(error)): {
         response: unknown;
         status: number;
@@ -292,6 +347,8 @@ export class ConfigurationProtocol {
                 duplicate(field) { throw new ConfigError('errors.protocol.duplicate_json_key', { field }, 'invalid_json'); },
                 constant(value) { throw new ConfigError('errors.protocol.non_finite_json_value', { value }, 'invalid_json'); },
             });
+            const retained = this.compatibleRetainedStatus(request);
+            if (retained) return { response: { protocol_version: RETAINED_STATUS_PROTOCOL, result: retained }, status: 0 };
             return { response: { protocol_version: contracts.PROTOCOL_VERSION, result: this.dispatch(request) }, status: 0 };
         }
         catch (error) {

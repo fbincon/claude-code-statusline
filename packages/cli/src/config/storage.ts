@@ -5,6 +5,7 @@ import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { errorDescription } from '@fbincon/statusline-platform/errors';
 import { readBoundedRegularFile } from '@fbincon/statusline-platform/regular-file';
 import { readOwnedFile } from '@fbincon/statusline-platform/file-access';
+import { sha256 } from '@fbincon/statusline-platform/hash';
 import { CONFIGURATION_LIMIT, FILE_RULES, PRIVATE_DIRECTORY_MODE, PRODUCT_ROOT, transactionFile } from '@fbincon/statusline-core/config/file-rules';
 import { safeTarget } from '../integration/paths.js';
 export { decodeUtf8 };
@@ -19,12 +20,28 @@ export interface Artifact {
     path: string;
     raw: Buffer | null;
 }
+interface ArchivedArtifact extends Artifact {
+    originalMode?: number | null;
+    desired?: Buffer | null;
+}
+export interface StatuslineTakeoverEvidence {
+    id: string;
+    before: string;
+    after: string;
+}
+export interface BackupOptions {
+    statusline_takeover?: StatuslineTakeoverEvidence;
+}
+const takeoverIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
+export function validTakeoverId(id: unknown): id is string {
+    return typeof id === 'string' && takeoverIdPattern.test(id);
+}
 export interface Storage {
     read(path: string): Buffer | null;
-    write(path: string, raw: Buffer, beforeReplace?: () => void): void;
-    remove(path: string): void;
+    write(path: string, raw: Buffer, beforeReplace?: () => void, published?: () => void): void;
+    remove(path: string, beforeRemove?: () => void, removed?: () => void): boolean | void;
     lock<T>(directory: string, action: () => T): T;
-    backup(directory: string, action: string, artifacts: Artifact[]): string;
+    backup(directory: string, action: string, artifacts: ArchivedArtifact[], options?: BackupOptions): string;
 }
 export function jsonBytes(value: unknown): Buffer { return Buffer.from(pythonJson(value, { ensureAscii: false, indent: 2 }) + '\n'); }
 export const errorDetail = errorDescription;
@@ -59,7 +76,9 @@ export function createStorage(now: () => Date = () => new Date()): Storage {
                 ? readOwnedFile(path, rule.maxBytes)
                 : readBoundedRegularFile(path, rule?.maxBytes ?? CONFIGURATION_LIMIT);
         },
-        write(path, raw, beforeReplace) { atomicWrite(path, raw, undefined, true, beforeReplace); },
+        write(path, raw, beforeReplace, published) {
+            atomicWrite(path, raw, published ? stage => { if (stage === 'replaced') published(); } : undefined, true, beforeReplace);
+        },
         remove: durableUnlink,
         lock(directory, action) {
             const layout = assertLayoutWritable(directory);
@@ -72,12 +91,16 @@ export function createStorage(now: () => Date = () => new Date()): Storage {
                 return withLayout(directory, layout, action);
             });
         },
-        backup(directory, action, artifacts) {
+        backup(directory, action, artifacts, options) {
+            const takeover = options?.statusline_takeover;
+            if (takeover && (action !== 'install' || !validTakeoverId(takeover.id)))
+                return fail('storage.backup_invalid');
             try {
                 const root = rolePath(directory, 'backups');
                 safeTarget(directory, root);
                 privateDirectory(root);
-                const stamp = timestamp(now()).slice(0, 19).replaceAll('-', '').replaceAll(':', '').replace('T', '-');
+                const created = timestamp(now());
+                const stamp = takeover?.id ?? created.slice(0, 19).replaceAll('-', '').replaceAll(':', '').replace('T', '-');
                 const base = join(root, `cli-${action}-${stamp}`);
                 let path = base, suffix = 1;
                 for (;;) {
@@ -87,7 +110,7 @@ export function createStorage(now: () => Date = () => new Date()): Storage {
                         break;
                     }
                     catch (e) {
-                        if ((e as NodeJS.ErrnoException).code !== 'EEXIST')
+                        if ((e as NodeJS.ErrnoException).code !== 'EEXIST' || takeover)
                             throw e;
                         path = `${base}-${suffix++}`;
                     }
@@ -106,7 +129,16 @@ export function createStorage(now: () => Date = () => new Date()): Storage {
                     snapshot(target, artifact.raw ?? Buffer.alloc(0));
                     return { path: artifact.path, state };
                 });
-                const metadata: Record<string, unknown> = { action, created_at: timestamp(now()), artifacts: recorded };
+                const evidence = artifacts.map(({ raw, originalMode, desired }) => ({
+                    sha256: raw === null ? null : sha256(raw),
+                    mode: originalMode ?? null,
+                    ...(desired === undefined ? {} : { after_sha256: desired === null ? null : sha256(desired) }),
+                }));
+                // Keep the original artifact entries for older uninstall readers.
+                const metadata: Record<string, unknown> = {
+                    action, created_at: created, artifacts: recorded, schema_version: 1, evidence,
+                    ...(takeover ? { statusline_takeover: takeover } : {}),
+                };
                 const settings = artifacts.find(artifact => artifact.name === 'settings.json');
                 if (settings)
                     metadata.settings_path = settings.path;

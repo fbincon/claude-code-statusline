@@ -200,7 +200,10 @@ test('damaged shortcuts use defaults until an explicit repair, with future schem
     fs.writeFileSync(path, damaged);
     const mode = fs.statSync(path).mode;
     let writes = 0;
-    const io: Storage = { ...f.io, write(target, raw) { f.io.write(target, raw); if (target === path && ++writes === 1) throw new Error('Interrupted after replacement'); } };
+    const io: Storage = { ...f.io, write(target, raw, beforeReplace, published) {
+        f.io.write(target, raw, beforeReplace, published);
+        if (target === path && ++writes === 1) throw new Error('Interrupted after replacement');
+    } };
     const failing = new ConfigurationProtocol(new ConfigurationService(f.context, io));
     assert.equal(f.call('set_editor_shortcuts', { bindings: { save: 'Z' }, expected_revision: revision }, failing).response.error.code, 'io_error');
     assert.deepEqual(fs.readFileSync(path), damaged);
@@ -545,8 +548,10 @@ test('tests.config.test_ui_preferences.UiPreferenceTests.test_write_failure_afte
     setLanguage(f.root, 'en', f.io);
     const path = join(f.root, 'statusline-ui.json'), before = fs.readFileSync(path);
     let writes = 0;
-    const io: Storage = { ...f.io, write(path, raw) { f.io.write(path, raw); if (++writes === 1)
-            throw new Error('directory sync failed after replace'); } };
+    const io: Storage = { ...f.io, write(path, raw, beforeReplace, published) {
+        f.io.write(path, raw, beforeReplace, published);
+        if (++writes === 1) throw new Error('directory sync failed after replace');
+    } };
     assert.throws(() => setLanguage(f.root, 'zh-CN', io), ConfigError);
     assert.deepEqual(fs.readFileSync(path), before);
 });

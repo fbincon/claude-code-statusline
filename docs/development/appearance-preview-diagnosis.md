@@ -14,9 +14,11 @@ Deterministic sample scenarios supply observations for the current draft, quick 
 
 Ctrl+V cycles scenarios, Ctrl+W cycles auto/40/80/120 widths and Ctrl+N advances preview rows. Effective width never exceeds the available preview surface. Changing scenarios preserves the draft and collector settings. Replies are accepted only while the subject, scenario and effective width match the selected preview.
 
+Core derives the input and settings labels and the geometry from the actual preview request. Main padding is bounded by the supplied width with at least two columns left for content. Subagent rows use zero host padding. The CLI's named Profile preview uses fixed samples and zero host padding. Editors use the reviewed candidate or draft's padding, or the saved snapshot's padding on a saved comparison.
+
 `diagnose_file` reads the explicitly supplied path using the current draft, selected scope, optional capture time and `include_local:false` default. Existing CLI `diagnose` retains its cache-inclusive default and `--input-only` switch. A file operation never saves, collects, repairs or launches a source. Report origin, capture/diagnosis times, session identity and evidence range remain visible. In either editor, Ctrl+G returns from the report to its form and then to the retained editor. The terminal editor also accepts Esc.
 
-R in the report makes another read-only request with the report’s resolved path, captured draft, scope, optional input time and evidence choice. The request uses the available report width at the time of the keypress. The visible report accepts the result only for its current request. On failure, the status shows the error and the report retains the last successful details, output and diagnosis time. [File diagnosis workflow](../DIAGNOSTICS.md#diagnose-a-file-from-either-editor)
+R in the report makes another read-only request with the report’s resolved path, captured draft and target label, scope, optional input time and evidence choice. The request uses the available report width at the time of the keypress. The visible report accepts the result only for its current request. On failure, the status shows the error and the report retains the last successful details, output and diagnosis time. [File diagnosis workflow](../DIAGNOSTICS.md#diagnose-a-file-from-either-editor)
 
 ## Interfaces and compatibility
 

@@ -32,14 +32,14 @@ Run `claude-statusline ui --config-dir PATH` (Windows npm shim: `claude-statusli
 
 <!-- docs-example: editor-read -->
 ```json
-{"protocol_version":36,"operation":"read","payload":{}}
+{"protocol_version":37,"operation":"read","payload":{}}
 ```
 
 The response echoes the protocol version and contains either `result` or `error`. An error carries `code`, `message` and `localization`. The backend checks envelope and payload keys and rejects duplicate JSON keys, non-finite constants, mismatched versions or types, unknown operations and invalid drafts.
 
 ## Operation inventory
 
-This inventory covers all 43 current `OPERATIONS`. Feature sections define transaction and effect boundaries; canonical source defines complete request and result types.
+This inventory covers all 47 current `OPERATIONS`. Feature sections define transaction and effect boundaries. Canonical source defines complete request and result types.
 
 | Domain | Operations |
 | --- | --- |
@@ -52,15 +52,16 @@ This inventory covers all 43 current `OPERATIONS`. Feature sections define trans
 | Sources | `sources_read`, `sources_apply`, `source_review`, `source_context`, `source_refresh`, `source_status`, `source_release`, `source_cancel`, `source_diagnose`, `source_inspect`, `source_bindings_review`, `source_bindings_cleanup`, `source_draft` |
 | Package review | `package_status`, `package_review_start`, `package_review_status`, `package_review_cancel` |
 | Package execution and cleanup | `package_execute_start`, `package_execute_status`, `package_execute_detach`, `package_cleanup_review`, `package_cleanup_apply` |
+| Backup and storage management | `storage_inventory`, `storage_cleanup`, `backup_review`, `backup_restore` |
 
 ### Basic request examples
 
 | Operation | Payload | Result |
 | --- | --- | --- |
 | `describe` | `{}` | Catalog, option choices/ranges, formatting choices, editor field descriptors, presets, capabilities, backend version and supported operations |
-| `read` | `{}` | `draft`, `revision`, `installed`, `installation`, capabilities and backend version |
+| `read` | `{target?,active_project?}` | `draft`, `revision`, `installed`, `installation`, capabilities and backend version. With `active_project`, also `target_summary`. |
 | `preview` | `{"draft": {...}, "width": 80, "scenario": "normal"}` | `sample: true`, `main` and `subagents` rows of drawable spans |
-| `apply` | `{"draft": {...}, "expected_revision": "<read revision>"}` | Saved read snapshot, `changed`, and `backup_dir` (a path or `null`) |
+| `apply` | `{draft,expected_revision,target?,active_project?}` | Saved read snapshot, `changed` and `backup_dir` (a path or `null`). With `active_project`, also `target_summary`. |
 | `read_ui_preferences` | `{}` | `{schema_version:1,ui_language,warning}` |
 | `set_ui_language` | `{ui_language}` | `{schema_version:1,ui_language,warning:null}` |
 | `preset` | `{draft,preset}` | Validated expanded `{draft}` |
@@ -126,6 +127,10 @@ The service merges unrelated settings from the latest locked snapshot. A write f
 
 `read` and `apply` also accept an optional `target`: `{kind:"user"}`, `{kind:"profile",id}` or `{kind:"project",path}`. Scoped reads use bounded read-only snapshots and return `configuration` selection metadata. Scoped revisions cover the collection, target, resolved binding and base configuration; writes re-read these under the existing lock and preserve renderer ownership checks. Unscoped requests retain their existing contract. Both editors open the current project and pin the selected target for the draft. See [scheme and project contracts](profiles-projects-tasks.md).
 
+The optional `active_project` on `read` and `apply` adds a `target_summary` for a project path. Explicit `null` requests the summary with unknown project context. `target` controls the edit destination. `target_summary` carries the user-default path, edit destination, observed project resolution, shared host fields and display activation timing. The protocol uses the `revision` for the selected editing target.
+
+For a multi-step CLI save, `config show --target-summary --json` returns a separate `review_revision`. It binds the normalized user display, relevant host and installation state, configuration directory and project-resolution context, including profiles and bindings. `config apply --expected-revision` compares the reviewed state under the configuration lock before applying the selected values. The setup service uses its reviewed resource and configuration fingerprints around its independent display and integration commits. [Reviewed CLI saves](../reference/cli.md#config-target-review)
+
 The shared save-state classifier treats `profile_conflict` and
 `configuration_conflict` as known refusals. Ordinary Save in both editors opens
 the existing changes review with the explicit editing target. A failed read in
@@ -166,6 +171,7 @@ Core defines each storage role with its owner, lifetime, format, publication met
 | `plugin-registry` | `config` | `plugins/installed_plugins.json` | `plugins/installed_plugins.json` | `read-only` | Host plugin registrations, protected from exports. |
 | `marketplace-registry` | `config` | `plugins/known_marketplaces.json` | `plugins/known_marketplaces.json` | `read-only` | Host marketplace registrations, protected from exports. |
 | `binding` | `config` | `statusline_runtime/installation.json` | `claude-statusline/state/integration/binding.json` | `transaction` | Installation identity, backend binding and retained refresh intents. |
+| `statusline-takeover` | `config` | `statusline_runtime/statusline-takeover.json` | `claude-statusline/state/integration/statusline-takeover.json` | `transaction` | Active proof of a forced `statusLine` takeover and its original settings backup. |
 | `plugin-preferences` | `config` | `statusline_runtime/plugin-preferences.json` | `claude-statusline/state/integration/plugin-preferences.json` | `transaction` | Persistent records of explicit host plugin choices. |
 | `plugin-evidence` | `config` | `statusline_runtime/plugin-evidence.json` | `claude-statusline/state/integration/plugin-evidence.json` | `atomic` | Recent evidence of Native and Runtime plugin loading and use. |
 | `agent-route` | `config` | `statusline_runtime/agent-row-route.json` | `claude-statusline/state/integration/agent-row-route.json` | `transaction` | Selected AgentRow integration and routing preference. |
@@ -289,6 +295,14 @@ Unscoped `read` acquires the existing installation lock for a coherent snapshot 
 
 `diagnose_file` accepts `{draft,path,scope,width,observed_at?,include_local?}`. It reads the explicit path through the same UTF-8/BOM/32-MiB/strict-JSON validation as CLI diagnosis and returns `DiagnoseResult`; `include_local` defaults to false. Relative paths resolve against the backend working directory. Existing `diagnose` retains supplied JSON and its existing defaults. Scope mismatch, invalid input/time and unreadable files remain structured failures. No operation collects or writes display/runtime state.
 
+<a id="structured-diagnostic-reports"></a>
+
+### Structured CLI diagnostic reports
+
+The CLI's `doctor` and `diagnose` JSON reports include a `diagnostics` member defined in [core diagnostics](../../packages/core/src/diagnostics/report.ts). A finding includes `code`, `severity`, `target`, `evidence.state` and `next_action`. Use stable codes, states and actions for scripts. Local reports can include paths, IDs, evidence details and localized messages. A probe records its target, effect and outcome. Probe effects are `read_local`, `local_process`, `temporary_file` and `temporary_terminal_mode`. Outcomes are `completed`, `failed` and `skipped`.
+
+The diagnostic envelope accompanies command failures. Error findings in an otherwise completed `doctor` report use exit 1. Argument or command failures use exit 2 and provide the `error` member. `diagnose` success includes `presentation` for the saved configuration and supplied input. Editors label their draft and supplied-input views at the presentation layer. `--redact` always emits JSON and selects an allowlist of fields and built-in identifiers. Paths, IDs, raw evidence, localized error details with user inputs and rendered text are excluded. [Diagnostic syntax and version registry](../reference/cli.md#diagnosis-and-task-inspection)
+
 ### Appearance contract
 
 `ItemOptions` and the scoped visibility registry define the fields documented in [appearance](../APPEARANCE.md). Generated defaults, types and shared validation fixtures drive the Native editor. CLI and both editors reject unsupported scoped rules. Production and fixed previews use the same visibility, style and block composition with different observations.
@@ -384,6 +398,8 @@ Source registry v4 accepts `settings.branch: null` for GitHub sources, which use
 For long source histories, mutations under the configuration lock can maintain a [disposable ordering index](../../packages/cli/src/sources/job-directory.ts) in `statusline_runtime/sources/terminal-jobs.json`. Each scan lists the actual job files. A terminal entry can supply its identity and start time only while the file fingerprint matches. The scheduler reopens the selected result and reads each running job, including those shown as timed out. A missing or invalid index falls back to the normal job reader. A slow first scan can span multiple heartbeats. Each heartbeat preserves verified leases and checkpoints any newly verified terminal rows. The scheduler waits for a complete scan before acting on feedback or starting work. If a scan runs out of time, the Runtime can start a [one-shot index reader](../../packages/cli/src/sources/job-index-worker.ts). It checks for a live lease, takes a separate nonblocking lock and proposes only terminal hints. It takes the configuration lock for publication, without executing providers or changing leases. Diagnosis leaves the index untouched. Jobs, leases and current approvals remain authoritative.
 
 GitHub automatic lease and observation identities include the actual branch and commit. Each new applicable checkout has its own schedule. When an in-flight job discovers that its checkout moved, it settles as `context_changed` without publishing an observation or pausing that identity. Fixed-branch mismatches return `mismatch` with reason `branch_mismatch` and the two branch names in `view.fields`. This view is derived from the checkout and source definition before looking for a successful observation.
+
+The shared source summary distinguishes access and automatic permission, attempts, outcomes, usable values, value origin and freshness. Scope inspection checks the approved project before reporting a missing session or lease. CLI `source diagnose --redact` uses a separate projection with stable source states and reasons, omitting private contexts, precise times, values and process output. [Source diagnosis and sharing](../EXTENSIONS.md#readable-operations-and-saved-check-details)
 <a id="workflow-02-automatic-policy"></a>
 
 ### Automatic policy and lifecycle
@@ -396,7 +412,30 @@ Package review provides `package_status` (`prefix: string|null`, `offset: nonneg
 
 Status includes the current backend version, installed identity, compatibility reasons, pending operation and at most 16 history records per page. Jobs have version 1 and running/complete/failed/cancelled states. Their temporary files are separate from installation journals. Both editors read progress for a known job with `package_review_status`. After handoff, they use `package_execute_status` through the execution’s retained control entry. Cancellation is owner-bound, and identity or revision changes invalidate review results. Matching frontend/backend resources are required. Other interface versions are in the [CLI reference](../reference/cli.md#protocol-and-schema-versions).
 
+The only cross-version operation during the 36 to 37 transition is a read of `package_execute_status` through the original retained runner. If that runner explicitly rejects the current envelope with `unsupported_protocol`, the editor verifies the execution ID, configuration directory and control entry again before trying the preceding version once. A newer retained runner accepts a previous-version progress read only for its own execution. The ordinary backend rejects mismatched versions. No mutation is retried.
+
 Package execution records have independent version 1 and retained controls. Progress reads never rewrite records; verified process identity distinguishes stopped from unknown. Package-history/pending `running` is `true`, `false` or `null` (unverifiable). Unknown executors retain their records and block recovery/replacement until exit or a different identity is confirmed. Cleanup is revision-bound and conservative. Rollback review compares each stored format, including source registry v4, with the target package's read range before replacement. Use the reviewed configuration recovery flow to restore older bytes when needed.
+
+### Storage review and restore
+
+CLI and both editors share the storage services and result types. IDs identify entries within the resolved Claude directory. The optional prefix selects the installation for package cleanup. Ordinary backup restoration uses the configuration identity and current layout. See the [canonical storage result types](../../packages/core/src/contracts/storage.ts) and [storage command syntax](../reference/cli.md#storage-management).
+
+| Operation | Payload | Result |
+| --- | --- | --- |
+| `storage_inventory` | `{prefix,offset,id?}` | Inventory, known total and reclaimable logical bytes, pending recovery guidance and up to 16 rows. Prefix is a path or `null`. Offset is a nonnegative integer. With an ID, use offset 0 to read only that row. |
+| `backup_review` | `{id}` | Ordinary backup review with the target configuration directory, proposed file changes and a review revision. |
+| `backup_restore` | `{id,revision}` | Apply the explicit ordinary backup review and return the outcome and the path of any new backup. |
+| `storage_cleanup` | `{prefix,id,revision}` | Remove a reviewed eligible entry and verify removal. Use the row's revision. |
+
+Inventory and restore review are read-only. `incomplete` marks unknown or omitted data and `null` represents an unavailable per-item size. Known totals count overlapping paths once and measure file lengths. For cleanup, the row revision binds the selected item and its protection evidence. Package cleanup acquires the prefix lock before the configuration lock. Other cleanup uses the applicable configuration and publication locks. Recompute ownership and references under those locks immediately before removal. Unverified executors, attached controls, active or unresolved transactions, rollback material, required uninstall evidence and unknown files remain protected. The CLI reports a refusal or failed result if it cannot verify the requested removal.
+
+Inventory work is bounded. The estimate covers a deterministic set of verified entries, independent of the current page. A backup marked `review_required` needs a separate lookup by ID. Check its full contents and references before offering an action, then use the returned item revision for cleanup. Unknown data must never turn into a deletion candidate because a read budget ran out.
+
+Each ordinary backup records its action and original target paths in `metadata.json`. A private `.before` holds the exact preceding file bytes. A private, empty `.absent` marker records that the file was absent. New metadata keeps the historical artifact entries and adds a same-order evidence list with snapshot digests, captured file modes when available and optional post-change digests. Verified older backups are readable with their original evidence limits. Neither reading nor mapping a historical target rewrites its snapshot. Current backup metadata versions are in the [CLI reference](../reference/cli.md#protocol-and-schema-versions).
+
+Restore validates the original role and target, then resolves the approved roles to the writable active layout. It binds the review to the backup, the target's content, identity and mode, and relevant binding evidence. The locked commit checks the review again and backs up changed targets. Supported roles cover the user display, Profiles, sources, editor and collector preferences, interface language and shortcuts. Shared `settings.json` changes use a field merge for owned display options and recheck the applicable subagent binding. Source definitions may be restored with current authorization for identical definitions. Newly restored or changed definitions receive a fresh revision and need independent approval for execution and automatic refresh. Their readback fingerprints retain definition, binding, authorization and policy semantics while ignoring only the generated revision identifiers. Internal integration files require their own installation and recovery flows.
+
+An editor keeps storage effects outside display undo. Closing or cancelling a review leaves saved data alone. After a restore that affects the editing target, a clean editor can reload it, and a dirty editor retains its draft and compares against the saved revision. A missing apply response requires read-only reconciliation with the submitted ID and target. See [the editor storage workflow](task-version-review.md#review-and-failure-behavior).
 
 ### TypeScript backend binding
 
@@ -463,6 +502,8 @@ Recovery confirms official operation outcomes by observing the actual inventory,
 cache hashes and argv binding before advancing the journal.
 The binding's refresh intent covers interrupted replacement. The separate plugin preference record preserves explicit host choices across removal and reinstall. These journals are independent of display, UI and runtime wire schemas. For the prior behavior, see the [historical TS-04 candidate recovery evidence](typescript-migration/ts-04/recovery.md). The current recovery entry points are in the [CLI reference](../reference/cli.md#package-management-and-recovery).
 
+A forced takeover records the original main `settings.json` snapshot and binds the takeover proof to the owned `statusLine` in the file transaction. The proof and original backup remain linked when layout changes. A reviewed disconnection can restore only that field after verifying both the original and current binding evidence. A later foreign edit or an unverified snapshot blocks restoration. Normal disconnection and npm package removal follow their own scopes. See [install and uninstall options](../reference/cli.md#installation-and-diagnostics).
+
 <a id="feature-contract-evolution"></a>
 
 ## Protocol and schema history
@@ -490,6 +531,7 @@ These are introduction versions, rather than replacements for the current contra
 | 34 | 18 | [Component icon presets and adaptive decoration](#icon-presets) |
 | 35 | 18 | [Per-editor shortcut overrides](#ui-preference-and-message-operations) |
 | 36 | 19 | [Main session label style](#main-session-label-contract) |
+| 37 | 19 | [Backup and storage review](#storage-review-and-restore) and effective configuration targets |
 
 ### Historical v1.3.0 port
 
