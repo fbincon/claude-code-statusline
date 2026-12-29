@@ -67,8 +67,11 @@ export class ProfileService {
         const active = activeProject === undefined || activeProject === null ? null
             : target.kind === 'project' && target.path === activeProject ? selected.configuration
             : resolveProfile(loaded.display, loaded.collection, { kind: 'project', path: activeProject }).configuration;
+        // The directory behind a binding can move without changing the profile
+        // file. Bind a separately observed project's resolution to the save.
         return { ...effective, configuration: selected.configuration,
-            revision: revision({ revision: loaded.revision, target, configuration: selected.configuration }),
+            revision: revision({ revision: loaded.revision, target, configuration: selected.configuration,
+                ...(active && active !== selected.configuration && { active }) }),
             ...(activeProject !== undefined && { target_summary: configurationTargetSummary(this.service.context.configDir, effective, active, selected.configuration) }) };
     }
     readTarget(value?: unknown, activeProject?: string | null) {
@@ -112,7 +115,7 @@ export class ProfileService {
         const target = editingTarget(targetValue), candidate = validateDraft(value, true);
         return this.service.io.lock(this.service.context.configDir, () => {
             assertClear(this.service.context.configDir);
-            const loaded = this.load(), current = this.selection(loaded, target);
+            const loaded = this.load(), current = this.selection(loaded, target, activeProject);
             if (current.revision !== expected) profileError('conflict');
             let display = loaded.display;
             const collection = clone(loaded.collection);

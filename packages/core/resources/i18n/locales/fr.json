@@ -3537,6 +3537,7 @@
   "storage.reason.host_settings_preserved": "Les autres réglages et commandes Claude sont conservés.",
   "storage.reason.inactive_layout": "Structure inactive",
   "storage.reason.integration_preserved": "Les ressources d’installation sont conservées.",
+  "storage.reason.editor_reopen": "Rouvrez l’éditeur pour appliquer la langue ou les raccourcis clavier restaurés.",
   "storage.reason.integration_refresh": "Examinez l’installation et redémarrez Claude pour appliquer les changements d’intégration.",
   "storage.reason.legacy_backup": "Cette ancienne sauvegarde ne contient ni somme de contrôle indépendante, ni droits d’origine. Les règles de fichiers actuelles s’appliquent.",
   "storage.reason.lock_file": "Verrou partagé",

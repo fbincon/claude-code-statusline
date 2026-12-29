@@ -897,6 +897,8 @@ claude-statusline source cleanup-bindings BINDING_ID --review REVISION [--json]
 claude-statusline source release-draft OWNER [--json]
 ```
 
+指定 `--agent` 时还要传入对应的 `--session`。项目和会话标识不得含有控制字符。
+
 `source diagnose ID` 显示两种编辑器共用的可读摘要。用 `--json` 在本机查看已保存的检查详情，用 `--redact` 生成可分享的 JSON。分享版包含授权、适用的刷新与观测状态，并去除来源数值和私有标识。命令自动执行需单独审核，默认 300 秒，允许 60–86400 秒，与 TTL 独立。绑定清理会重新检查引用和修订。只释放明确放弃或已恢复的草稿 owner。参见[来源操作](../EXTENSIONS.zh-CN.md#操作与故障排查)及[包执行](../PACKAGE_MANAGEMENT.zh-CN.md)。
 
 ## 诊断与任务查看

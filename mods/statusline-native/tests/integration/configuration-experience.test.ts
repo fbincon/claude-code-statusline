@@ -155,12 +155,14 @@ test('quick setup previews the highlighted scheme and scrolls its data requireme
   await keys(ui, { key: 'v', ctrl: true }, browse, 'down');
   const selected = await waitForText(ui, 'CANDIDATE');
   expect(selected).toContain(t('presets.powerline-daily', 'en'));
-  expect(selected).toContain('Preset Main Warning 32c');
+  expect(selected).toContain('Demo Preset Main Warn… 32c p0');
+  expect(f.calls.filter(call => call.operation === 'preview').at(-1)!.payload.scenario).toBe('warning');
   expect(selected).toContain('PgUp/PgDn');
   expect(selected).toContain('User default');
   expect(selected).not.toContain('OPENING');
   await keys(ui, 'c');
-  expect(await waitForText(ui, 'OPENING')).toContain('Opening Main Warning 32c');
+  expect(await waitForText(ui, 'OPENING')).toContain('Demo Opening Main Warn 32c p0');
+  expect(f.calls.filter(call => call.operation === 'preview').at(-1)!.payload.scenario).toBe('warning');
   await keys(ui, 'c');
   expect(await waitForText(ui, 'CANDIDATE')).toContain(t('presets.powerline-daily', 'en'));
   const requirement = t('quick.requirements.powerline-daily', 'en');

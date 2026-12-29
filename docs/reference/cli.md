@@ -898,6 +898,8 @@ claude-statusline source cleanup-bindings BINDING_ID --review REVISION [--json]
 claude-statusline source release-draft OWNER [--json]
 ```
 
+If you specify `--agent`, also supply its `--session`. Project and session identifiers must not contain control characters.
+
 `source diagnose ID` displays the shared readable summary. Use `--json` for saved check details on your own machine and `--redact` for JSON to share. The latter includes authorization, applicable refresh and observation states without source values or private identities. Automatic commands require separate approval, default to 300 seconds and accept 60–86400 seconds independently of TTL. Binding cleanup rechecks references and revision. Release only an explicitly abandoned or recovered draft owner. [Source operations](../EXTENSIONS.md#operations-and-troubleshooting) · [Package execution](../PACKAGE_MANAGEMENT.md)
 
 ## Diagnosis and task inspection

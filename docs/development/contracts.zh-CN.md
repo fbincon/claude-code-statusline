@@ -129,7 +129,7 @@ apply 在取得共享安装锁之前校验完整草稿和 64 位小写十六进�
 
 `read` 与 `apply` 还接受可选 `target`：`{kind:"user"}`、`{kind:"profile",id}` 或 `{kind:"project",path}`。定向读取使用有界只读快照，并返回 `configuration` 选择信息；修订覆盖集合、目标、解析出的绑定及基础配置。写入在原有锁内重读，并保留渲染器归属检查。未指定目标的请求沿用原契约。两个编辑器默认打开当前项目，在草稿期间固定编辑目标。详见[方案与项目契约](profiles-projects-tasks.zh-CN.md)。
 
-`read` 和 `apply` 可传入 `active_project` 项目路径以获取 `target_summary`。显式传 `null` 时，摘要中的项目上下文为未知。`target` 决定编辑目标。`target_summary` 给出用户默认文件、编辑位置、项目解析结果、共享宿主字段和显示生效时机。编辑器协议使用所选编辑目标的 `revision`。
+`read` 和 `apply` 可传入 `active_project` 项目路径以获取 `target_summary`。显式传 `null` 时，摘要中的项目上下文为未知。`target` 决定编辑目标。`target_summary` 给出用户默认文件、编辑位置、项目解析结果、共享宿主字段和显示生效时机。保存时需传入同样的上下文和先前返回的 `revision`。修订覆盖所选编辑目标和另行观察的项目解析结果。即使配置文件字节不变，移动绑定目录也可能改变生效方案。省略 `active_project` 的请求沿用原有修订规则。
 
 CLI 的多步保存由 `config show --target-summary --json` 返回独立的 `review_revision`，绑定规范化的用户默认显示、相关的宿主与安装状态、配置目录以及包含方案和绑定的项目解析上下文。`config apply --expected-revision` 应用所选值前，在配置锁内复核这些审阅输入。设置向导用已审阅资源和配置的指纹，核对独立的显示与接入提交。参见 [CLI 审阅保存](../reference/cli.zh-CN.md#config-target-review)。
 

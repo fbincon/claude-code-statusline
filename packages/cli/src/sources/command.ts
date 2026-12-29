@@ -5,7 +5,7 @@ import type { Language } from '@fbincon/statusline-core/i18n/messages';
 import type { SourceJob } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { object, ConfigError } from '@fbincon/statusline-core/config/validation';
-import { sourceError, sourceId, SOURCE_TYPES } from '@fbincon/statusline-core/extensions/model';
+import { sourceContext, sourceError, sourceId, sourceScope, SOURCE_TYPES } from '@fbincon/statusline-core/extensions/model';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { readSourceFile } from '@fbincon/statusline-platform/source-files';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
@@ -66,12 +66,21 @@ export async function sourceCommand(args: readonly string[], configuration: Conf
     if (action === 'cancel')
         return pretty(service.cancel(id));
     if (action === 'refresh' || action === 'diagnose') {
-        const source = service.source(id), context = contextFor(typeof flags['--project'] === 'string' ? flags['--project'] : source.scope.project ?? process.cwd(), typeof flags['--session'] === 'string' ? flags['--session'] : null, typeof flags['--agent'] === 'string' ? flags['--agent'] : null);
+        const source = service.source(id);
+        const project = typeof flags['--project'] === 'string' ? flags['--project'] : source.scope.project ?? process.cwd();
+        const session = typeof flags['--session'] === 'string' ? flags['--session'] : null;
+        const agent = typeof flags['--agent'] === 'string' ? flags['--agent'] : null;
         if (action === 'diagnose') {
+            // Local diagnostic text includes these fields. Apply the same
+            // context constraints as the editor before reading a checkout.
+            if (agent !== null && session === null) sourceError('invalid');
+            const checked = sourceScope({ project, session, agent });
+            const context = sourceContext(contextFor(checked.project, checked.session, checked.agent));
             const report = service.inspect(id, context, Number(flags['--offset'] ?? 0));
             if (flags['--redact']) return pretty(redactedSourceReport(report, context));
             return flags['--json'] ? pretty(report) : sourceSummary(report, language, context).join('\n');
         }
+        const context = contextFor(project, session, agent);
         const owner=randomUUID();
         if (flags['--no-wait'])
             return pretty(service.start(id, context, owner));

@@ -102,7 +102,8 @@ export class ConfigurationProtocol {
     constructor(public readonly service: ConfigurationService, public readonly preview?: Preview, public readonly nextId: () => string = () => randomUUID().replaceAll('-', ''), public readonly diagnose?: Diagnose,
         private readonly readTask = taskAdapter(service.context.configDir)) { }
     readResult(effective: EffectiveConfig & { configuration?: contracts.ResolvedConfiguration }): Record<string, unknown> {
-        return { draft: draft(effective), revision: effective.revision, installed: effective.installed, installation: effective.installation, capabilities: capabilities(this.service.context.hostVersion()), backend_version: BACKEND_VERSION,
+        return { draft: draft(effective), revision: effective.review_revision ?? effective.revision,
+            installed: effective.installed, installation: effective.installation, capabilities: capabilities(this.service.context.hostVersion()), backend_version: BACKEND_VERSION,
             ...(effective.configuration ? { configuration: effective.configuration } : {}),
             ...(effective.target_summary ? { target_summary: effective.target_summary } : {}) };
     }

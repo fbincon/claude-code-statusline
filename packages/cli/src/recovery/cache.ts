@@ -3,7 +3,6 @@ import { basename, isAbsolute, join, relative, sep } from 'node:path';
 import { FILE_RULES, type FileRole } from '@fbincon/statusline-core/config/file-rules';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import type { StorageEntry, StorageKind } from '@fbincon/statusline-core/contracts/storage';
-import { normalizedPath } from '@fbincon/statusline-platform/commands';
 import { durableUnlink, fileIdentity, isLinkOrReparse, lock, ownedByCurrentUser } from '@fbincon/statusline-platform/files';
 import { inspectOwnedFile } from '@fbincon/statusline-platform/file-access';
 import { directoryIdentity } from '@fbincon/statusline-platform/layout';
@@ -58,8 +57,14 @@ function contents(location: RuntimeLocation, name: string, stat: BigIntStats): [
     return ['runtime', ['runtime_data']];
 }
 
-function unreadable(configDir: string, location: ScopedLocation, path: string): Row {
-    const id = 'cache-' + revision([configDir, normalizedPath(path)]);
+function cacheId(configDir: string, location: ScopedLocation, name: string): string {
+    // A directory may distinguish case even on Windows. Keep the spelling of
+    // the observed leaf, including when a replacement can no longer be read.
+    return 'cache-' + revision([configDir, name ? join(location.key, name) : location.key]);
+}
+
+function unreadable(configDir: string, location: ScopedLocation, path: string, name = ''): Row {
+    const id = cacheId(configDir, location, name);
     return { location, entry: {
         id, revision: revision([id, 'unreadable']), kind: 'unknown', name: basename(path),
         owner: configDir, path, bytes: null, created_at: null, references: [], reasons: ['unreadable'],
@@ -70,10 +75,10 @@ function unreadable(configDir: string, location: ScopedLocation, path: string): 
 function rowFor(context: RuntimeContext, location: ScopedLocation, path: string, name: string,
     stat: BigIntStats, overlaps: boolean): Row {
     const { configDir } = context;
-    const id = 'cache-' + revision([configDir, name ? join(location.key, name) : location.key]);
     if (isLinkOrReparse(path, stat) || !ownedByCurrentUser(stat) ||
         !(stat.isFile() && stat.nlink === 1n || stat.isDirectory()))
-        return unreadable(configDir, location, path);
+        return unreadable(configDir, location, path, name);
+    const id = cacheId(configDir, location, name);
     const size = Number(stat.size);
     const bytes = stat.isDirectory() ? storageFootprint(location.root, path)?.bytes ?? null
         : Number.isSafeInteger(size) && size >= 0 ? size : null;
@@ -133,7 +138,7 @@ function scanCaches(context: RuntimeContext): { items: Row[]; incomplete: boolea
             }
             locations.push({ ...location, key });
         } catch {
-            items.push(unreadable(context.configDir, { ...location, key: normalizedPath(location.path) }, location.path));
+            items.push(unreadable(context.configDir, { ...location, key: location.path }, location.path));
         }
     }
     const seen = new Set<string>();
@@ -151,7 +156,7 @@ function scanCaches(context: RuntimeContext): { items: Row[]; incomplete: boolea
                 const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
                 if (!stat) return; // A normal cache writer may already have retired it.
                 row = rowFor(context, location, path, name, stat, overlaps);
-            } catch { row = unreadable(context.configDir, location, path); }
+            } catch { row = unreadable(context.configDir, location, path, name); }
             items.push(row);
         };
         if (!tree) {

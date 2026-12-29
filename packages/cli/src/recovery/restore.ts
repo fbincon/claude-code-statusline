@@ -209,6 +209,8 @@ function buildPlan(service: ConfigurationService, id: string): RestorePlan {
         desired.set(role, entry.raw);
         if (role === 'shortcuts' && decodeEditorShortcuts(entry.raw).warning?.key === 'shortcuts.ignored-bindings')
             warnings.add('shortcut_compatibility');
+        if ((role === 'shortcuts' || role === 'ui-language') && !sameBytes(current.raw, entry.raw))
+            warnings.add('editor_reopen');
         if ((role === 'external-editor' || role === 'native-editor' || role === 'collection') && !sameBytes(current.raw, entry.raw))
             warnings.add('integration_refresh');
     }
@@ -353,7 +355,14 @@ export function restoreBackup(service: ConfigurationService, id: string, expecte
                 if (!change) throw error('changed', 'configuration_conflict');
                 change.desired = jsonBytes(applyRegistryRestore(sources));
             }
-            return restored(commit(configDir, 'backup-restore', plan.changes, service.io));
+            try {
+                return restored(commit(configDir, 'backup-restore', plan.changes, service.io));
+            } catch (cause) {
+                // Publication may have happened. Keep the editor's readback
+                // available until recovery confirms what was saved.
+                if (cause instanceof RecoveryRequired) throw error('pending', 'io_error');
+                throw cause;
+            }
         });
     });
 }

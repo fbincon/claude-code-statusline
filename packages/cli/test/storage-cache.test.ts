@@ -215,6 +215,31 @@ test('[storage-cache-layout] an external override uses reserved writer locks, re
     assert(find(selected.rows, defaultLayout.path).reasons.includes('inactive_layout'));
 });
 
+test('[storage-cache-case-identity] unreadable cache names retain distinct inventory IDs on directories that distinguish case', t => {
+    const f = fixture(t), git = seedGit(f.context());
+    const folder = dirname(git.path);
+    const upper = join(folder, 'Review.json'), lower = join(folder, 'review.json');
+    atomicWrite(upper, 'original');
+    const initial = find(f.review().rows, upper);
+    const sensitive = !fs.existsSync(lower);
+    if (sensitive) fs.linkSync(upper, lower);
+    else fs.linkSync(upper, join(folder, 'additional-link'));
+
+    const { rows, incomplete } = f.review();
+    assert(incomplete);
+    assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
+    const protectedRow = find(rows, upper);
+    assert.equal(protectedRow.id, initial.id, 'Readback must still identify the protected replacement');
+    assert.equal(protectedRow.bytes, null);
+    assert(!protectedRow.removable);
+    if (sensitive) {
+        const other = find(rows, lower);
+        assert.notEqual(other.id, protectedRow.id);
+        assert.equal(other.bytes, null);
+        assert(!other.removable);
+    }
+});
+
 test('[storage-cache-ownership] do not traverse links, collapse unknown bytes to zero, or select unowned hard links', t => {
     const f = fixture(t), git = seedGit(f.context());
     const unknownDirectory = join(dirname(git.path), '另一应用');

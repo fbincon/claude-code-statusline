@@ -31,6 +31,8 @@ claude-statusline diagnose --input subagent-input.json --scope subagent --width 
 
 退出码 `0` 表示已生成报告，包括证据不可用或陈旧的报告；参数、输入或文件读取错误返回 `2`。成功生成报告不代表安装健康或实时观测完整。
 
+保存配置期间，`diagnose` 可能报告 `configuration_conflict` 并返回退出码 `2`。请在保存完成后重试，避免报告混用不同修订的显示配置和宿主设置。
+
 <a id="diagnostic-report-and-sharing"></a>
 
 ## 诊断报告与分享

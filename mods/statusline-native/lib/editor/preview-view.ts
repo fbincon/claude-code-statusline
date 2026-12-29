@@ -69,11 +69,15 @@ export function previewCaption(preview: EditorPreview, language: Language, limit
         const scopeName = t(scope + '.short', language);
         const shortScope = preview.scope === 'both' ? scopeName :
             t('native.tabs.short.' + (preview.scope === 'main' ? 'main' : 'subagents'), language);
-        const scopeRoom = Math.max(1, labelRoom - nameGoal - scenarioGoal);
+        // Preserve the complete short scope on the quick comparison page.
+        // For longer localized labels use at least two cells each for the
+        // opening draft and scenario before falling back to the tab name.
+        const opening = preview.subject === 'opening-draft';
+        const scopeRoom = Math.max(1, labelRoom - (opening ? 4 : nameGoal + scenarioGoal));
         const region = displayWidth(scopeName) <= scopeRoom || displayWidth(shortScope) >= displayWidth(scopeName) ?
             clip(scopeName, Math.max(1, labelRoom - 4)) : clip(shortScope, Math.max(1, labelRoom - 4));
         const available = labelRoom - displayWidth(region);
-        const nameRoom = Math.min(available, Math.max(nameGoal, available - scenarioGoal));
+        const nameRoom = Math.min(opening ? available - 2 : available, Math.max(nameGoal, available - scenarioGoal));
         const compactName = displayWidth(name) > nameRoom &&
             (preview.subject === 'opening-draft' || preview.subject === 'whole-draft') ?
             t('preview.subject.draft.short', language) : name;

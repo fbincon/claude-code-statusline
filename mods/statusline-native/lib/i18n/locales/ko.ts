@@ -3377,6 +3377,7 @@ export const MESSAGES = {
   "storage.reason.cache_writer_unlocked": "캐시 쓰기 작업과 잠금을 공유할 수 없음",
   "storage.reason.cached_observation": "저장된 관측값을 다시 얻지 못할 수 있음",
   "storage.reason.current": "현재 설치 또는 활성 참조",
+  "storage.reason.editor_reopen": "복원된 표시 언어나 단축키를 적용하려면 편집기를 다시 여세요.",
   "storage.reason.host_settings_preserved": "다른 Claude 설정과 명령은 유지됩니다.",
   "storage.reason.inactive_layout": "사용하지 않는 레이아웃",
   "storage.reason.integration_preserved": "설치 연동 리소스는 유지됩니다.",

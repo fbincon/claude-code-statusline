@@ -3772,6 +3772,7 @@
   "storage.reason.host_settings_preserved": "保留其他 Claude 设置和命令。",
   "storage.reason.inactive_layout": "非当前布局",
   "storage.reason.integration_preserved": "保留当前安装资源。",
+  "storage.reason.editor_reopen": "重新打开编辑器后，还原的界面语言或快捷键才会生效。",
   "storage.reason.integration_refresh": "请检查安装并重启 Claude，使接入变更生效。",
   "storage.reason.legacy_backup": "旧备份没有独立校验摘要和原权限记录。还原时使用现行文件规则。",
   "storage.reason.lock_file": "共用锁",

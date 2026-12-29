@@ -16,11 +16,13 @@ import { globalPackageRoot, productIdentity } from '@fbincon/statusline-platform
 import { processToken } from '@fbincon/statusline-platform/processes';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { normalizedPath } from '@fbincon/statusline-platform/commands';
+import { ConfigurationService } from '../src/config/service.js';
 import { detachExecution, executionFolder, writeExecution, type ExecutionRecord } from '../src/management/execution.js';
-import { cleanupPackageStorage, reviewPackageStorage } from '../src/management/history.js';
+import { cleanupHistory, cleanupPackageStorage, reviewHistory, reviewPackageStorage } from '../src/management/history.js';
 import {
     editorReservationPath, finishOperation, operationPath, pendingPath, recordInstallation, saveOperation, startOperation,
 } from '../src/management/store.js';
+import { cleanupStorage, storageInventory } from '../src/recovery/inventory.js';
 
 const REGISTRY = 'https://registry.npmjs.org/';
 
@@ -93,6 +95,29 @@ function failedExecution(f: ReturnType<typeof fixture>, transaction: string, bac
     detachExecution(f.configDir, id, 'tester');
     return { id, folder, record, runnerBytes };
 }
+
+test('[storage-package-identity] only the recorded installation disambiguates duplicate transactions for the installed build', t => {
+    const f = fixture(t);
+    fakePackage(f.root, '3.18.0', 'same inventory');
+    const build = productIdentity(f.root, f.prefix);
+    assert(build?.inventory_sha256);
+    const old = f.complete(build);
+    const unknown = f.listed(old.id);
+    assert(unknown.reasons.includes('current'));
+    assert(!unknown.removable);
+    const previous = f.complete(f.identity('3.17.0', 'b'), null, true);
+    const current = f.complete(build, previous.after, true);
+    assert(f.listed(current.id).reasons.includes('current'));
+    assert(f.listed(previous.id).reasons.includes('previous'));
+    const duplicate = f.listed(old.id);
+    assert(duplicate.removable);
+    assert.throws(() => cleanupPackageStorage(f.context, f.prefix, old.id, unknown.revision), { code: 'conflict' });
+    cleanupPackageStorage(f.context, f.prefix, old.id, duplicate.revision);
+    assert(!fs.existsSync(dirname(operationPath(old))));
+    assert(fs.existsSync(operationPath(previous)));
+    assert(fs.existsSync(operationPath(current)));
+    assert.deepEqual(productIdentity(f.root, f.prefix), build);
+});
 
 test('[storage-package-protection] inventory counts historical archives and runners in both layouts and protects current, previous and referenced material', t => {
     const f = fixture(t);
@@ -255,6 +280,70 @@ test('tree removal refuses an item added after the locked review without deletin
         assert.throws(() => cleanupPackageStorage(f.context, f.prefix, operation.id, review.revision), { code: 'conflict' });
         assert.equal(fs.readFileSync(protectedPath, 'utf8'), 'keep');
         assert.deepEqual(fs.readFileSync(path), before);
+    } finally {
+        t.mock.restoreAll();
+        syncBuiltinESMExports();
+    }
+});
+
+test('[storage-package-partial] storage reports an unknown result if package cleanup removes reviewed material before a guard failure', t => {
+    const f = fixture(t), operation = f.complete(f.identity('3.17.0', 'a'));
+    const journal = operationPath(operation), folder = dirname(journal), bytes = Buffer.from('retained archive');
+    operation.target = { version: operation.version, registry: REGISTRY,
+        integrity: 'sha512-' + createHash('sha512').update(bytes).digest('base64'),
+        nodeEngine: '>=22', compatibility: PACKAGE_COMPATIBILITY, legacy: false };
+    operation.archive = 'target.tgz';
+    const archive = join(folder, operation.archive);
+    atomicWrite(archive, bytes);
+    saveOperation(operation);
+    const before = fs.readFileSync(journal), mode = fs.statSync(journal).mode;
+    const service = new ConfigurationService({ configDir: f.configDir,
+        launch: { executable: process.execPath, args: [f.entry] }, hostVersion: f.context.hostVersion });
+    const [review] = storageInventory(service, f.prefix, 0, operation.id).rows;
+    assert(review?.removable);
+
+    const protectedPath = join(folder, 'unreviewed.txt'), readdir = fs.readdirSync;
+    t.mock.method(fs, 'readdirSync', (...args: Parameters<typeof fs.readdirSync>) => {
+        if (args[0] !== folder) return readdir(...args);
+        atomicWrite(protectedPath, 'keep');
+        // Traversal uses a stack. Remove the reviewed archive before
+        // encountering the new file, and leave the journal behind it.
+        return [basename(journal), basename(protectedPath), basename(archive)];
+    });
+    syncBuiltinESMExports();
+    try {
+        assert.throws(() => cleanupStorage(service, f.prefix, operation.id, review.revision), { code: 'io_error' });
+        assert(!fs.existsSync(archive));
+        assert.equal(fs.readFileSync(protectedPath, 'utf8'), 'keep');
+        assert.deepEqual(fs.readFileSync(journal), before);
+        assert.equal(fs.statSync(journal).mode, mode);
+        const remaining = storageInventory(service, f.prefix, 0, operation.id);
+        assert.notEqual(remaining.absent_id, operation.id);
+        assert.equal(remaining.rows[0]?.removable, false);
+    } finally {
+        t.mock.restoreAll();
+        syncBuiltinESMExports();
+    }
+});
+
+test('[storage-package-batch] legacy batch cleanup reports an I/O failure if another reviewed item changes after the first removal', t => {
+    const f = fixture(t), first = f.complete(f.identity('3.16.0', 'a')), second = f.complete(f.identity('3.17.0', 'b'));
+    const firstFolder = dirname(operationPath(first)), secondJournal = operationPath(second);
+    const protectedPath = join(dirname(secondJournal), 'unreviewed.txt'), before = fs.readFileSync(secondJournal);
+    const review = reviewHistory(f.context, f.prefix);
+    assert(review.rows.some(row => row.id === first.id && row.removable));
+    assert(review.rows.some(row => row.id === second.id && row.removable));
+    const rmdir = fs.rmdirSync;
+    t.mock.method(fs, 'rmdirSync', (...args: Parameters<typeof fs.rmdirSync>) => {
+        rmdir(...args);
+        if (args[0] === firstFolder) atomicWrite(protectedPath, 'keep');
+    });
+    syncBuiltinESMExports();
+    try {
+        assert.throws(() => cleanupHistory(f.context, f.prefix, review.revision, [first.id, second.id]), { code: 'io_error' });
+        assert(!fs.existsSync(firstFolder));
+        assert.equal(fs.readFileSync(protectedPath, 'utf8'), 'keep');
+        assert.deepEqual(fs.readFileSync(secondJournal), before);
     } finally {
         t.mock.restoreAll();
         syncBuiltinESMExports();

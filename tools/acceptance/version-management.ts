@@ -7,7 +7,7 @@ import type { Writable } from 'node:stream';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { npmEntry, readTar } from '../build/files.js';
-import { PROTOCOL_VERSION } from '@fbincon/statusline-core/contracts/ui';
+import { PROTOCOL_VERSION, type PackageCleanupReview, type StorageInventory } from '@fbincon/statusline-core/contracts/ui';
 import { RETAINED_STATUS_PROTOCOL } from '@fbincon/statusline-core/editor/backend';
 import { LEGACY_DISPLAY_SCHEMA } from '@fbincon/statusline-core/config/display';
 import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
@@ -412,11 +412,10 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
                 while(job.state==='running'&&Date.now()<deadline){await new Promise(resolve=>setTimeout(resolve,250));job=await control('package_review_status',{id:job.id,owner});}
                 assert.equal(job.state,'complete',JSON.stringify(job));assert.equal(job.review.compatible,true,JSON.stringify(job.review));return job;
             };
-            const executions:any[]=[];
             const execute=async(job:any)=>{
                 let run=await control('package_execute_start',{id:job.id,owner});
                 assert(!run.control.args[0].startsWith(root+ (process.platform==='win32'?'\\':'/')),'Executor is inside replaced package');
-                controlEntry=run.control.args[0];executions.push(run);
+                controlEntry=run.control.args[0];
                 // Detaching immediately must leave the worker and transaction alive.
                 await control('package_execute_detach',{id:run.id,owner});
                 const deadline=Date.now()+VERSION_OPERATION_MS;
@@ -466,13 +465,39 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
             assert.deepEqual(fs.readFileSync(join(configDir,'claude-statusline-profiles.json')),profiles);
             assert.equal(JSON.parse(fs.readFileSync(settingsPath,'utf8')).env.KEEP,'unchanged');
             assert.deepEqual(fs.readFileSync(join(root,'candidate.json')),savedPackage);
-            const requests=registryRequests;
-            const cleanup=await control('package_cleanup_review',{prefix,offset:0});
-            assert.equal(cleanup.uncertain,false,JSON.stringify(cleanup));assert(cleanup.rows.some((row:any)=>!row.removable));
-            const removable=cleanup.rows.find((row:any)=>row.removable&&!executions.some(run=>run.id===row.id));assert(removable,JSON.stringify(cleanup));
-            await control('package_cleanup_apply',{prefix,revision:cleanup.revision,ids:[removable.id]});
-            const cleaned=await control('package_cleanup_review',{prefix,offset:0});assert(!cleaned.rows.some((row:any)=>row.id===removable.id));
-            assert.equal(registryRequests,requests);
+            const requests = registryRequests;
+            const cleanup: PackageCleanupReview = await control('package_cleanup_review', { prefix, offset: 0 });
+            assert.equal(cleanup.uncertain, false, JSON.stringify(cleanup));
+            const protectedRows = ['current', 'previous', 'attached'].map(reason => {
+                const row = cleanup.rows.find(item => item.reasons.includes(reason));
+                assert(row && !row.removable, reason + ' must remain protected');
+                return row;
+            });
+            const removable = cleanup.rows.find(row => row.removable && row.id.startsWith('pkg-'));
+            assert(removable, JSON.stringify(cleanup));
+            const item = async (id: string): Promise<StorageInventory> =>
+                control('storage_inventory', { prefix, id, offset: 0 });
+            const archived = (await item(removable.id)).rows[0];
+            assert(archived?.removable && archived.kind === 'package' && fs.existsSync(archived.path));
+            await control('package_cleanup_apply', { prefix, revision: cleanup.revision, ids: [removable.id] });
+            assert(!fs.existsSync(archived.path));
+            assert.equal((await item(removable.id)).absent_id, removable.id);
+
+            // The detached downgrade runner can be retired through the new
+            // storage view. The runner still serving this review must survive.
+            const runner = (await item(down.id)).rows[0];
+            assert(runner?.removable && runner.kind === 'execution' && runner.bytes && runner.bytes > 0);
+            assert.equal(runner.path, dirname(detachedPath));
+            assert.deepEqual(fs.readFileSync(detachedPath), detached);
+            const removed = await control('storage_cleanup', { prefix, id: down.id, revision: runner.revision });
+            assert.equal(removed.changed, true);
+            assert(!fs.existsSync(runner.path));
+            assert.equal((await item(down.id)).absent_id, down.id);
+            const cleaned: PackageCleanupReview = await control('package_cleanup_review', { prefix, offset: 0 });
+            assert(!cleaned.rows.some(row => row.id === removable.id || row.id === down.id));
+            for (const kept of protectedRows) assert(cleaned.rows.some(row => row.id === kept.id && !row.removable));
+            assert.deepEqual(fs.readFileSync(join(root, 'candidate.json')), savedPackage);
+            assert.equal(registryRequests, requests);
             editorExecution={verified_execution:true,retained_control:true,downgrade_roundtrip:true,old_protocol_rejected:true,detach_continues:true,progress_complete:true,package_recovery:true,separate_configuration_restore:true,protected_cleanup:true,configuration_preserved:true,real_npm:true,model_calls:0,operation_timings:timings.splice(executionTimingStart)};
         }
         const acceptance_phases = budget.finish();

@@ -3537,6 +3537,7 @@
   "storage.reason.host_settings_preserved": "その他の Claude 設定とコマンドは保持されます。",
   "storage.reason.inactive_layout": "使用していないレイアウト",
   "storage.reason.integration_preserved": "連携用のリソースは保持されます。",
+  "storage.reason.editor_reopen": "復元した表示言語やショートカットを反映するには、エディターを開き直してください。",
   "storage.reason.integration_refresh": "連携の変更を反映するには、インストール内容を確認して Claude を再起動してください。",
   "storage.reason.legacy_backup": "古いバックアップのため、独立したチェックサムと元のアクセス権限が記録されていません。現在のファイル規則を適用します。",
   "storage.reason.lock_file": "共有ロック",

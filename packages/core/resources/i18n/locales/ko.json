@@ -3537,6 +3537,7 @@
   "storage.reason.host_settings_preserved": "다른 Claude 설정과 명령은 유지됩니다.",
   "storage.reason.inactive_layout": "사용하지 않는 레이아웃",
   "storage.reason.integration_preserved": "설치 연동 리소스는 유지됩니다.",
+  "storage.reason.editor_reopen": "복원된 표시 언어나 단축키를 적용하려면 편집기를 다시 여세요.",
   "storage.reason.integration_refresh": "연동 변경 사항을 적용하려면 설치를 검토하고 Claude를 다시 시작하세요.",
   "storage.reason.legacy_backup": "이전 형식의 백업에는 독립적인 체크섬과 원래 권한이 기록되어 있지 않습니다. 현재 파일 규칙을 적용합니다.",
   "storage.reason.lock_file": "공유 잠금",

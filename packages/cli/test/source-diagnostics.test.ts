@@ -12,6 +12,7 @@ import { sourceReason } from '@fbincon/statusline-core/editor/source-summary';
 import { isSourceResult } from '@fbincon/statusline-core/editor/source-validation';
 import { emptyObservation } from '@fbincon/statusline-core/extensions/model';
 import { t as translate, type Language } from '@fbincon/statusline-core/i18n/messages';
+import { GitInvocation } from '@fbincon/statusline-platform/git';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { rolePath } from '../src/config/layout.js';
 import { ConfigurationService } from '../src/config/service.js';
@@ -313,6 +314,38 @@ test('shareable source diagnosis projects allowlisted evidence on success and fa
     assert.equal(invalidLanguage.stderr, '');
     assert.equal(JSON.parse(invalidLanguage.stdout).error.code, 'invalid_request');
     assert.equal(f.launches(), 2);
+    assert.deepEqual(snapshot(f.root), before);
+});
+
+test('source diagnose validates context before local lookup and omits invalid private identifiers from shared errors', async t => {
+    const f = fixture(t), id = 'reviewed-context';
+    f.change(id, 'add', { source: commandDefinition(f, { project: f.project, session: null, agent: null }) });
+    f.approve(id);
+    const before = snapshot(f.root);
+    const check = t.mock.method(GitInvocation.prototype, 'command');
+    for (const flags of [
+        ['--session', 'private\u0007session'],
+        ['--agent', 'private-agent-without-session'],
+        ['--session', 'reviewed', '--agent', 'private\r\nagent'],
+        ['--project', f.project + '\u0007private-path'],
+    ]) {
+        const shared = await f.diagnose(id, [...flags, '--redact']);
+        assert.equal(shared.status, 2);
+        assert.equal(shared.stderr, '');
+        assert.equal(JSON.parse(shared.stdout).error.code, 'invalid_request');
+        assert(!shared.stdout.includes('private') && !shared.stdout.includes(f.root));
+        const local = await f.diagnose(id, [...flags, '--json']);
+        assert.equal(local.status, 2);
+        assert.equal(local.stderr, '');
+        assert.equal(JSON.parse(local.stdout).error.code, 'invalid');
+    }
+    assert.equal(check.mock.callCount(), 0);
+    assert.equal(f.launches(), 0);
+    assert.deepEqual(snapshot(f.root), before);
+
+    const valid = await f.diagnose(id, ['--project', f.project, '--session', 'reviewed', '--agent', 'worker', '--json']);
+    assert.equal(valid.status, 0, valid.stderr);
+    assert.equal(JSON.parse(valid.stdout).view.reason, 'not_refreshed');
     assert.deepEqual(snapshot(f.root), before);
 });
 

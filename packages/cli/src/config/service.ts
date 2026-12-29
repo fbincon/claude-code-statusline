@@ -37,6 +37,7 @@ export interface EffectiveConfig {
     revision: string;
     installation: Record<string, Record<string, unknown>>;
     target_summary?: ConfigurationTargetSummary;
+    review_revision?: string;
 }
 export interface MutationResult {
     changed: boolean;
@@ -165,7 +166,7 @@ export class ConfigurationService {
             const [newDisplay, proposedSettings] = mutation(display, settings, host, installed);
             const profiles = collection ?? readProfiles(configDir, this.io)[0];
             const observed = (display: DisplayDraft, settings: Record<string, unknown>) => review
-                ? this.summarizeUser(display, settings, profiles, review.project)
+                ? this.reviewedUser(display, settings, profiles, review.project)
                 : this.snapshot(display, settings);
             const newSettings = newDisplay === UNCHANGED ? proposedSettings : reconcileAgentRowSettings(this,
                 proposedSettings === UNCHANGED ? settings : proposedSettings,
@@ -202,11 +203,11 @@ export class ConfigurationService {
         const parsed = validateDraft(value, true);
         return this.mutate('config-apply', (display, settings) => {
             beforeCommit?.();
-            const current = this.snapshot(display, settings);
-            if (expectedRevision !== undefined && current.revision !== expectedRevision)
+            if (activeProject === undefined && expectedRevision !== undefined &&
+                this.snapshot(display, settings).revision !== expectedRevision)
                 throw new ConfigError('errors.service.status_line_configuration_changed_while_the_editor', {}, 'configuration_conflict');
             return [parsed.display, settingsWithHost(settings, this.context.launch, parsed.host)];
-        }, false, activeProject === undefined ? undefined : { project: activeProject });
+        }, false, activeProject === undefined ? undefined : { project: activeProject, expected: expectedRevision });
     }
     reset(): MutationResult {
         return this.mutate('config-reset', (_display, settings, _host, installed) => [DELETE, installed ? settingsWithHost(settings, this.context.launch, DEFAULT_HOST) : UNCHANGED], true);

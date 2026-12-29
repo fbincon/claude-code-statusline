@@ -3537,6 +3537,7 @@
   "storage.reason.host_settings_preserved": "Andere Claude-Einstellungen und Befehle bleiben erhalten.",
   "storage.reason.inactive_layout": "Inaktives Layout",
   "storage.reason.integration_preserved": "Installationsressourcen bleiben erhalten.",
+  "storage.reason.editor_reopen": "Öffnen Sie den Editor erneut, um die wiederhergestellte Sprache oder die Tastenkürzel zu laden.",
   "storage.reason.integration_refresh": "Prüfen Sie die Installation und starten Sie Claude neu, damit Integrationsänderungen wirksam werden.",
   "storage.reason.legacy_backup": "Dieser älteren Sicherung fehlen eine unabhängige Prüfsumme und die ursprünglichen Berechtigungen. Die aktuellen Dateiregeln gelten.",
   "storage.reason.lock_file": "Gemeinsame Sperre",

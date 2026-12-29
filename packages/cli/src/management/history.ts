@@ -168,13 +168,21 @@ function scan(context: InspectionContext, requested: string | null, ownsPrefixLo
     try { assertClear(directory, true); } catch { pending = blockedResume = true; }
     try { pending = refreshIntents(directory).length > 0 || pending; } catch { uncertain = true; }
     let installed: PackageIdentity | null = null, recorded: PackageIdentity | null = null;
+    let identifiedCurrent = false;
     if (prefix) {
         try { invalidPrefix = !fs.lstatSync(prefix, { throwIfNoEntry: false })?.isDirectory(); }
         catch { invalidPrefix = true; }
         try {
             installed = installedPackage(prefix);
-            recorded = readInstallation(directory, prefix)?.current ?? null;
+            const installation = readInstallation(directory, prefix);
+            recorded = installation?.current ?? null;
             if (installed && recorded && !buildMatches(installed, recorded)) unverifiedInstall = true;
+            // A repeated install of the same build can have multiple completed
+            // transactions. Only an exact inventory match across all three
+            // records disambiguates the one that owns the current install.
+            const digest = installed?.inventory_sha256;
+            identifiedCurrent = !!digest && !!installation && recorded?.inventory_sha256 === digest &&
+                operations.get(installation.transaction)?.after?.inventory_sha256 === digest;
         } catch { unverifiedInstall = true; }
         if (!ownsPrefixLock && reservations.some(marker => marker.kind === 'package' && marker.id !== null)) {
             try { sharedLockIfPresent(join(prefix, FILE_RULES['prefix-lock'].path))?.(); }
@@ -273,7 +281,7 @@ function scan(context: InspectionContext, requested: string | null, ownsPrefixLo
                     needsRecovery = true;
                 }
                 if (alive.get(id) !== false) reasons.push('running');
-                if (buildMatches(record.value.after, installed) || current.has(id)) reasons.push('current');
+                if (current.has(id) || !identifiedCurrent && buildMatches(record.value.after, installed)) reasons.push('current');
                 else if (referenced.has(id)) reasons.push('referenced');
                 if (previous.has(id)) reasons.push('previous');
                 if (marker?.kind === 'package' && !prefixBlocked && alive.get(id) === false && material.safe &&
@@ -371,11 +379,23 @@ function removeReviewedMaterial(directory: string, entries: ReviewedEntry[]): vo
         if (material.stamp !== before || !material.safe) throw new PackageError('conflict');
         verifyHistoryMaterial(directory, row.path, material, record.kind === 'package-transaction' ? record.value : null, true);
     }
-    for (const { row, before } of entries) {
-        const current = historyMaterial(directory, row.path, { remaining: SCAN_ENTRIES });
-        if (current.stamp !== before || !current.safe) throw new PackageError('conflict');
-        removeTree(row.path, guardHistoryRemoval(directory, row.path, current));
-        if (fs.lstatSync(row.path, { throwIfNoEntry: false })) throw new PackageError('journal');
+    let removalAttempted = false;
+    try {
+        for (const { row, before } of entries) {
+            const current = historyMaterial(directory, row.path, { remaining: SCAN_ENTRIES });
+            if (current.stamp !== before || !current.safe) throw new PackageError('conflict');
+            const guard = guardHistoryRemoval(directory, row.path, current);
+            removeTree(row.path, (path, stat, removing) => {
+                guard(path, stat, removing);
+                if (removing) removalAttempted = true;
+            });
+            if (fs.lstatSync(row.path, { throwIfNoEntry: false })) throw new PackageError('journal');
+        }
+    } catch (error) {
+        // A guard exception after an unlink or rmdir was attempted cannot
+        // confirm that the original storage is intact.
+        if (removalAttempted) throw new PackageError('io_error');
+        throw error;
     }
 }
 
@@ -402,6 +422,7 @@ export function cleanupHistory(context: InspectionContext, prefix: string, expec
             if (!selected?.removable) throw new PackageError(selected?.reasons.includes('uncertain') ? 'journal' : 'conflict');
         }
         removeReviewedMaterial(directory, ids.map(id => review.entries.find(entry => entry.row.id === id)!));
-        return reviewHistory(context, prefix);
+        try { return reviewHistory(context, prefix); }
+        catch { throw new PackageError('io_error'); }
     });
 }

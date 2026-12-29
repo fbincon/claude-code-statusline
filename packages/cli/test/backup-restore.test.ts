@@ -59,6 +59,16 @@ function configError(key: string, code?: string): (cause: unknown) => boolean {
     return cause => cause instanceof ConfigError && cause.key === key && (code === undefined || cause.code === code);
 }
 
+test('restoring the UI language requests an editor reopen only while the saved preference would change', t => {
+    const f = fixture(t), language = jsonBytes({ schema_version: 1, ui_language: 'zh-CN' });
+    const { id } = f.backup([['ui-language', language]]);
+    const review = reviewBackup(f.service, id);
+    assert(review.warnings.includes('editor_reopen'));
+    assert.equal(restoreBackup(f.service, id, review.revision).changed, true);
+    assert.deepEqual(fs.readFileSync(f.path('ui-language')), language);
+    assert(!reviewBackup(f.service, id).warnings.includes('editor_reopen'));
+});
+
 test('[storage-restore-legacy] a legacy backup restores active-layout bytes and removes only a reviewed absent-role target', t => {
     const f = fixture(t), original = display(false), latest = display(true);
     const profiles = jsonBytes(emptyProfiles()), binding = jsonBytes({ evidence: 'historical integration metadata' });
@@ -75,6 +85,7 @@ test('[storage-restore-legacy] a legacy backup restores active-layout bytes and 
     assert.equal(review.preserved_count, 1);
     assert.ok(review.warnings.includes('integration_preserved'));
     assert.ok(review.warnings.includes('shortcut_compatibility'));
+    assert.ok(review.warnings.includes('editor_reopen'));
     assert.deepEqual(review.files.map(row => [row.role, row.path, row.state, row.action]), [
         ['display', f.path('display'), 'before', 'replace'],
         ['profiles', f.path('profiles'), 'absent', 'remove'],
@@ -95,6 +106,7 @@ test('[storage-restore-legacy] a legacy backup restores active-layout bytes and 
     assert.equal(fs.existsSync(join(f.directory, roleRelative('display', 'legacy'))), false);
     assert.equal(pending(f.directory).length, 0);
     const second = reviewBackup(f.service, id);
+    assert(!second.warnings.includes('editor_reopen'));
     assert.ok(second.files.every(row => row.action === 'unchanged'));
     assert.equal(restoreBackup(f.service, id, second.revision).backup_dir, null);
     const undoId = 'current:' + basename(result.backup_dir), undo = reviewBackup(f.service, undoId);

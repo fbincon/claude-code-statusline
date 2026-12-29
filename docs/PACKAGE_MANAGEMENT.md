@@ -159,6 +159,8 @@ Select the backup and choose **Review restore**. The review maps the backup's or
 
 Use the restore action only after checking the file and field changes. The confirmation starts on Cancel. A successful change makes a new backup of the replaced state. Restoring a source definition requires fresh approval if it is new or changed. Existing approval for an identical current source remains in effect. If the review calls for an integration refresh, review `install` separately.
 
+Reopen the editor to use restored interface language or shortcut preferences. The current session keeps its existing language and keys.
+
 If a restore affects an unsaved draft, you can keep the draft, export it or save it and review the restore again. Compare a retained draft with the current saved revision before saving it. If a response is lost after confirmation, choose **Check stored state** before repeating any action. See [editor save and recovery](EDITORS.md#save-cancel-and-recover).
 
 ### Free space
@@ -170,6 +172,8 @@ The inventory keeps active recovery materials, the current and previous rollback
 See the [storage command reference](reference/cli.md#storage-management) for scriptable inventory, previews and revision-confirmed actions. Use [separate configuration restoration](#separate-configuration-restoration) for a package snapshot. To restore a previous status line after a forced takeover, use the [reviewed uninstall](USER_GUIDE.md#uninstalling).
 
 ## Protected history cleanup
+
+Repeated installs of one build may leave multiple transactions. To identify an older copy, cleanup checks that the installed inventory digest matches both the installation record and its transaction. If the evidence is inconclusive, all possible current records stay protected. After an interrupted cleanup, check the stored state and review the remaining files. The tool keeps unrecognized remnants.
 
 The package history page still offers cleanup of completed, unreferenced records for the selected prefix. Its review and the storage inventory enforce the package history protections above. Package snapshot restoration has its own review.
 

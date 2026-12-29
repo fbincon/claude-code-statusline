@@ -3772,6 +3772,7 @@
   "storage.reason.host_settings_preserved": "Other Claude settings and commands stay in place.",
   "storage.reason.inactive_layout": "Inactive layout",
   "storage.reason.integration_preserved": "Installation resources stay in place.",
+  "storage.reason.editor_reopen": "Reopen the editor to load the restored language or keyboard shortcuts.",
   "storage.reason.integration_refresh": "Review the installation and restart Claude for integration changes to take effect.",
   "storage.reason.legacy_backup": "This older backup lacks an independent checksum and original permissions. Current file rules apply.",
   "storage.reason.lock_file": "Shared lock",

@@ -3377,6 +3377,7 @@ export const MESSAGES = {
   "storage.reason.cache_writer_unlocked": "Écriture du cache non coordonnable",
   "storage.reason.cached_observation": "Les observations enregistrées peuvent être irremplaçables",
   "storage.reason.current": "Installation actuelle ou référence active",
+  "storage.reason.editor_reopen": "Rouvrez l’éditeur pour appliquer la langue ou les raccourcis clavier restaurés.",
   "storage.reason.host_settings_preserved": "Les autres réglages et commandes Claude sont conservés.",
   "storage.reason.inactive_layout": "Structure inactive",
   "storage.reason.integration_preserved": "Les ressources d’installation sont conservées.",

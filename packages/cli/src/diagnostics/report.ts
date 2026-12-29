@@ -57,8 +57,11 @@ function failureResult(error: unknown, target: DiagnosticTarget): Failure {
     if (error instanceof ArgumentError || error instanceof ConfigError && error.code === 'invalid_request')
         return { code: 'invalid_request', state: 'invalid', action: 'check_arguments' };
     if (target.kind === 'input') return { code: 'input_unreadable', state: 'unreadable', action: 'check_input' };
-    if (target.kind === 'configuration')
+    if (target.kind === 'configuration') {
+        if (error instanceof ConfigError && error.code === 'configuration_conflict')
+            return { code: 'configuration_conflict', state: 'conflict', action: 'check_configuration' };
         return { code: 'configuration_unavailable', state: 'unreadable', action: 'check_configuration' };
+    }
     if (target.role === 'package')
         return { code: 'installation_identity_unavailable', state: 'unverified', action: 'review_package' };
     return { code: 'diagnostic_unavailable', state: 'unreadable', action: 'check_storage' };

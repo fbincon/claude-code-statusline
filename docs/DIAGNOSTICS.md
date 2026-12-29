@@ -31,6 +31,8 @@ The file must contain one JSON object. Only the root object shape is validated; 
 
 Exit code `0` means a report was produced, including reports with unavailable or stale evidence. Invalid arguments/input and unreadable files return `2`. A successful report does not certify a healthy installation or complete live observation.
 
+If a save is in progress, `diagnose` can return `configuration_conflict` with exit code `2`. Retry after the save finishes. This prevents a report from combining display and host settings from different revisions.
+
 <a id="diagnostic-report-and-sharing"></a>
 
 ## Diagnostic report and sharing

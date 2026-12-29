@@ -182,8 +182,9 @@ export async function storageRecoveryJourney(j: EditorJourney, fixture: StorageR
     await j.key(back, 'return to the draft after the installation change');
     await captureWhen(j, 'draft-comparison', tr('history.title'), tr('history.comparison.1'));
     await j.key(back, 'keep the draft and close the comparison');
-    await j.until(screen => !screen.includes(tr('history.title')) && screen.includes(title + ' *'),
-        'the editor accepts input again with the original draft');
+    // The settings footer also names the history shortcut after the panel closes.
+    await j.until(screen => focused(j, packageEntry) && screen.includes(title + ' *'),
+        'focus returned to Version and installation with the original draft');
     await captureWhen(j, 'draft-retained', title + ' *');
     assert.equal(j.requestCount('apply'), 0, 'Managing stored data cannot implicitly save the display draft');
 

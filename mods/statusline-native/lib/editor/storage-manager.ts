@@ -40,6 +40,7 @@ export interface StorageManager {
     restore: BackupRestoreReview | null;
     pending: StorageAction | null;
     receipt: StorageActionResult | null;
+    reopenEditor: boolean;
     dirtyDraft: boolean;
     saveLocked: boolean;
     reviewDraft: boolean;
@@ -49,7 +50,8 @@ export interface StorageManager {
 
 export function storageManager(): StorageManager {
     return { inventory: null, offset: 0, selection: null, restore: null, pending: null, receipt: null,
-        dirtyDraft: false, saveLocked: false, reviewDraft: false, missingProfile: false, exportPath: 'statusline-before-restore.json' };
+        reopenEditor: false, dirtyDraft: false, saveLocked: false, reviewDraft: false, missingProfile: false,
+        exportPath: 'statusline-before-restore.json' };
 }
 
 const pendingByEditor = new WeakMap<Editor, StorageAction>();

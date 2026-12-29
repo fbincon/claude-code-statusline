@@ -76,6 +76,7 @@ export function storageRows(view: PackageManager, language: Language): StorageLi
         const inventory = state.inventory;
         if (state.pending) command('storage-verify', tr('verify'), { kind: 'effect', effect: 'storage-verify' });
         if (state.reviewDraft) add('storage-retained-draft', tr('draft_retained'));
+        if (state.reopenEditor) add('storage-reopen-editor', storageReason('editor_reopen', language));
         if (state.receipt?.backup_dir)
             add('storage-receipt-backup', tr('receipt_backup', { path: state.receipt.backup_dir }));
         if (!inventory) return rows;

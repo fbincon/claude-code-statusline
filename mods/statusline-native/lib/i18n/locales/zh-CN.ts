@@ -3377,6 +3377,7 @@ export const MESSAGES = {
   "storage.reason.cache_writer_unlocked": "无法与缓存写入进程协调",
   "storage.reason.cached_observation": "已保存的观测可能无法重建",
   "storage.reason.current": "当前安装或有效引用",
+  "storage.reason.editor_reopen": "重新打开编辑器后，还原的界面语言或快捷键才会生效。",
   "storage.reason.host_settings_preserved": "保留其他 Claude 设置和命令。",
   "storage.reason.inactive_layout": "非当前布局",
   "storage.reason.integration_preserved": "保留当前安装资源。",

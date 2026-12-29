@@ -146,7 +146,7 @@ test('review of a fresh target leaves even its configuration directory absent', 
     assert.equal(fs.existsSync(directory), false);
 });
 
-test('editor protocol opts in to a validated target summary without changing the existing save revision', t => {
+test('editor protocol binds an additional active project only when requested', t => {
     const f = fixture(t);
     f.addBinding();
     const protocol = new ConfigurationProtocol(f.service), target = { kind: 'user' };
@@ -156,7 +156,8 @@ test('editor protocol opts in to a validated target summary without changing the
     }
     const legacy = send('read', { target });
     const current = send('read', { target, active_project: f.child });
-    assert.equal(legacy.revision, current.revision);
+    assert.equal(legacy.revision, f.profiles.readTarget(target).revision);
+    assert.notEqual(legacy.revision, current.revision);
     assert.equal(legacy.target_summary, undefined);
     assert.equal(current.target_summary?.project?.profile_name, '项目方案');
     assert.equal(current.target_summary?.editing.profile_id, null);
@@ -175,7 +176,38 @@ test('editor protocol opts in to a validated target summary without changing the
     assert.equal(saved.target_summary?.project?.profile_name, '项目方案');
     assert.equal(saved.changed, true);
     assert.equal(saved.draft.display.use_colors, false);
+    assert.equal(saved.revision, send('read', { target, active_project: f.child }).revision);
 });
+
+for (const scoped of [true, false]) {
+    test('a changed project resolution invalidates the ' + (scoped ? 'explicit' : 'implicit') + ' user-default review', t => {
+        const f = fixture(t);
+        f.addBinding();
+        const project = join(f.root, 'observed project');
+        fs.mkdirSync(project);
+        const protocol = new ConfigurationProtocol(f.service);
+        const context = { ...(scoped && { target: { kind: 'user' } }), active_project: project };
+        function send<O extends Operation>(operation: O, payload: object = {}): ResultFor<O> {
+            const result = protocol.handle(requestText(operation, { ...context, ...payload }), error => assert.fail(String(error)));
+            return parseResponse(operation, { stdout: JSON.stringify(result.response), stderr: '', exitCode: result.status });
+        }
+        const opening = send('read'), before = snapshot(f.configDir);
+        assert.equal(opening.target_summary?.project?.reason, 'unbound');
+        fs.renameSync(f.project, join(f.root, 'former binding'));
+        fs.symlinkSync(project, f.project, process.platform === 'win32' ? 'junction' : 'dir');
+        const current = send('read');
+        assert.equal(current.target_summary?.project?.profile_id, 'project-scheme');
+        assert.notEqual(opening.revision, current.revision);
+        const draft = { ...opening.draft, display: { ...opening.draft.display, use_colors: false } };
+        assert.throws(() => send('apply', { draft, expected_revision: opening.revision }), error =>
+            error instanceof BackendError && error.code === (scoped ? 'profile_conflict' : 'configuration_conflict'));
+        assert.deepEqual(snapshot(f.configDir), before);
+        const saved = send('apply', { draft, expected_revision: current.revision });
+        assert.equal(saved.changed, true);
+        assert.equal(saved.revision, send('read').revision);
+        assert.equal(saved.target_summary?.project?.profile_id, 'project-scheme');
+    });
+}
 
 for (const surface of ['native', 'terminal'] as const) test(`${surface} target summary reads current project evidence without changing the user's draft`, async t => {
     const f = fixture(t);

@@ -477,9 +477,12 @@ async function performStorageMutation(view: PackageManager, backend: PackageBack
         return;
     }
     manager.receipt = null;
+    manager.reopenEditor = false;
     setPendingStorage(manager, action, editor);
     try {
         manager.receipt = await applyStorage(backend, action);
+        manager.reopenEditor = manager.receipt.changed && action.action === 'restore' &&
+            action.review.warnings.includes('editor_reopen');
         setPendingStorage(manager, null, editor);
     } catch (error) {
         const refused = storageApplyRefused(error);
@@ -516,6 +519,8 @@ async function reconcileStorage(view: PackageManager, backend: PackageBackend, c
     }
     if (!current()) return;
     setPendingStorage(manager, null, editor);
+    manager.reopenEditor = verified === 'matches' && pending.action === 'restore' &&
+        pending.review.warnings.includes('editor_reopen');
     if (pending.action === 'restore') await refreshRestoredEditor(manager, backend, editor, current);
     if (!current()) return;
     view.message = text(verified === 'differs' ? 'storage.ui.readback_differs'

@@ -3377,6 +3377,7 @@ export const MESSAGES = {
   "storage.reason.cache_writer_unlocked": "Cannot coordinate with the cache writer",
   "storage.reason.cached_observation": "Saved observations may be irreplaceable",
   "storage.reason.current": "Current installation or active reference",
+  "storage.reason.editor_reopen": "Reopen the editor to load the restored language or keyboard shortcuts.",
   "storage.reason.host_settings_preserved": "Other Claude settings and commands stay in place.",
   "storage.reason.inactive_layout": "Inactive layout",
   "storage.reason.integration_preserved": "Installation resources stay in place.",

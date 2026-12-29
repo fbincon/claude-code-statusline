@@ -11,7 +11,7 @@ import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { readLimitedInput } from '@fbincon/statusline-platform/input';
 import { MAX_DIAGNOSTIC_BYTES } from '@fbincon/statusline-platform/diagnostic-files';
 import { configDirectoryArgument } from '../config/arguments.js';
-import { layoutOf, withLayout } from '../config/layout.js';
+import { withLayout } from '../config/layout.js';
 import type { ConfigurationService } from '../config/service.js';
 import type { RuntimeContext } from '../runtime/context.js';
 import { diagnosisAdapter, diagnosticSnapshot } from './service.js';
@@ -100,8 +100,8 @@ export async function diagnosticCommand(args: readonly string[], service: Config
         const { configDir } = service.context;
         const configTarget: DiagnosticTarget = { kind: 'configuration', role: 'configuration-root', path: configDir };
         target = configTarget;
-        const result = withLayout(configDir, layoutOf(configDir), () => {
-            const selected = runDiagnosticProbe(probes, 'read_local', configTarget, () => diagnosticSnapshot(service, input));
+        const selected = runDiagnosticProbe(probes, 'read_local', configTarget, () => diagnosticSnapshot(service, input));
+        const result = withLayout(configDir, selected.layout, () => {
             const includeLocal = values['--input-only'] !== true;
             const observe = () => adapter({ draft: selected.draft, input, scope: values['--scope'] ?? 'main', width: width === undefined ? 120 : Number(width),
                 source: inputTarget.path ?? 'stdin', observed_at: values['--observed-at'] ?? null, include_local: includeLocal });

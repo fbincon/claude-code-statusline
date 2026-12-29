@@ -276,6 +276,42 @@ test('a partial overview needs positive evidence of absence for the same selecti
     }
 });
 
+for (const action of ['restore', 'cleanup'] as const) {
+    test('a partial ' + action + ' keeps the reviewed action until readback can establish the result', async () => {
+        const editor = makeEditor();
+        const item = action === 'restore' ? backup : entry('backup-partially-removed', { restorable: false });
+        const mutation = action === 'restore' ? 'backup_restore' : 'storage_cleanup';
+        let interrupted = false;
+        const { backend, calls } = driver((operation, payload) => {
+            if (operation === 'storage_inventory') {
+                if (interrupted && (payload as { id?: string }).id) return { ...inventory([]), incomplete: true };
+                return inventory([item]);
+            }
+            if (operation === 'backup_review') {
+                if (interrupted) throw new BackendError('configuration_conflict', 'Recovery required');
+                return backupReview;
+            }
+            assert.equal(operation, mutation);
+            interrupted = true;
+            throw new BackendError('io_error', 'Publication could not be verified');
+        });
+        const view = await openStorage(backend, editor);
+        openItem(view, item, action);
+        if (action === 'restore') await performPackage(view, backend, editor);
+        assert.equal(press(view, 'enter', 'storage-confirm-' + action), 'packages');
+        await performPackage(view, backend, editor);
+        assert.equal(view.storage.pending?.action, action);
+        assert.equal(typeof view.message === 'object' && view.message?.key, 'storage.ui.unknown');
+        const pending = view.storage.pending;
+        assert.equal(press(view, 'enter', 'storage-verify'), 'packages');
+        await performPackage(view, backend, editor);
+        assert.equal(view.storage.pending, pending);
+        assert.equal(view.storage.receipt, null);
+        assert.equal(calls.filter(call => call.operation === mutation).length, 1);
+        assert.equal(calls.at(-1)?.operation, action === 'restore' ? 'backup_review' : 'storage_inventory');
+    });
+}
+
 test('a lost cleanup response remains visible across manager visits and is resolved with a read of the exact item', async () => {
     const editor = makeEditor();
     let removed = false, wrongRoot = true;
@@ -397,6 +433,36 @@ test('restore readback can verify a reviewed absent file without repeating the w
     assert.equal(await verifyStorage(backend, { action: 'restore', review: { ...backupReview, files: [file] } }), 'matches');
     assert.deepEqual(calls, [{ operation: 'backup_review', payload: { id: backup.id } }]);
 });
+
+for (const reply of ['received', 'lost']) {
+    test('restored editor preferences keep the reopen guidance after confirmation, response ' + reply, async () => {
+        const editor = makeEditor(), warning = t('storage.reason.editor_reopen', 'en');
+        const file = { ...backupReview.files[0]!, role: 'ui-language', path: directory + '/statusline-ui.json' };
+        let restored = false;
+        const { backend } = driver(operation => {
+            if (operation === 'storage_inventory') return inventory([backup]);
+            if (operation === 'backup_review') return { ...backupReview, warnings: restored ? [] : ['editor_reopen'],
+                files: [restored ? { ...file, action: 'unchanged', current: file.proposed } : file] };
+            if (operation === 'read') return editor.baseline;
+            assert.equal(operation, 'backup_restore');
+            restored = true;
+            if (reply === 'lost') throw new BackendError('backend_timeout', 'Timeout');
+            return result('restore', backup.id);
+        });
+        const view = await openStorage(backend, editor);
+        openItem(view, backup, 'restore');
+        await performPackage(view, backend, editor);
+        assert(layout(view, 150, 40).some(row => row.text.includes(warning)));
+        press(view, 'enter', 'storage-confirm-restore');
+        await performPackage(view, backend, editor);
+        if (reply === 'lost') {
+            assert(!view.storage.reopenEditor);
+            press(view, 'enter', 'storage-verify');
+            await performPackage(view, backend, editor);
+        }
+        assert(layout(view, 150, 40).some(row => row.text.includes(warning)));
+    });
+}
 
 test('an unconfirmed source restore checks refreshed semantic revisions and issues only one mutation', async () => {
     const editor = makeEditor(), sourceRevision = revision('e');

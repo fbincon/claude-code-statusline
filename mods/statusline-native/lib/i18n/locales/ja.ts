@@ -3377,6 +3377,7 @@ export const MESSAGES = {
   "storage.reason.cache_writer_unlocked": "キャッシュ書き込み側と排他できません",
   "storage.reason.cached_observation": "保存された観測値は再取得できない場合があります",
   "storage.reason.current": "現在のインストールまたは有効な参照",
+  "storage.reason.editor_reopen": "復元した表示言語やショートカットを反映するには、エディターを開き直してください。",
   "storage.reason.host_settings_preserved": "その他の Claude 設定とコマンドは保持されます。",
   "storage.reason.inactive_layout": "使用していないレイアウト",
   "storage.reason.integration_preserved": "連携用のリソースは保持されます。",

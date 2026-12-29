@@ -138056,6 +138056,183 @@
       },
       "review": "Rechecked Hong Kong vocabulary and the distinction between an unknown project and a known fallback target.",
       "validated_inputs_sha256": "ae8230cfccca44831320c423c744a0edcf8886845ceb6c1f169fe76d2a24ef56"
+    },
+    "e5afe908b13ed2665b1f291638d24bc3b63233fbd5d5435c199a625b0514d205": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "de": {
+          "storage.reason.editor_reopen": {
+            "source": "2d1b274e1c3363efe3ecc975d1f6f5df12a4c84ec5f96e36308f3b720ea724e9",
+            "translation": "f95ec8e304f837e63257e971d0e98fe768d665b03a04df752f11aa513634a53e"
+          }
+        },
+        "en": {
+          "storage.reason.editor_reopen": {
+            "source": "2d1b274e1c3363efe3ecc975d1f6f5df12a4c84ec5f96e36308f3b720ea724e9",
+            "translation": "90ed98dbbba84aa76c054b8a999747e122758fe8f04560871a4195fc6d48b360"
+          }
+        },
+        "es": {
+          "storage.reason.editor_reopen": {
+            "source": "2d1b274e1c3363efe3ecc975d1f6f5df12a4c84ec5f96e36308f3b720ea724e9",
+            "translation": "ee93d0badc0809dfcebd71ff116a2ae9aa76c27d38f3cee462d9cdc8f4b8e1a7"
+          }
+        },
+        "fr": {
+          "storage.reason.editor_reopen": {
+            "source": "2d1b274e1c3363efe3ecc975d1f6f5df12a4c84ec5f96e36308f3b720ea724e9",
+            "translation": "d5d6d755dc02d4c460cf4712f53a21210f86cfdedb8ac3fce9b00773999179dd"
+          }
+        },
+        "id": {
+          "storage.reason.editor_reopen": {
+            "source": "2d1b274e1c3363efe3ecc975d1f6f5df12a4c84ec5f96e36308f3b720ea724e9",
+            "translation": "7b29b0855a2a2ce48f7b4a3efd10eef641fbf8d89e7aa530983dd4c2779d8909"
+          }
+        },
+        "ja": {
+          "storage.reason.editor_reopen": {
+            "source": "2d1b274e1c3363efe3ecc975d1f6f5df12a4c84ec5f96e36308f3b720ea724e9",
+            "translation": "9c5b8699091f5060e761d159f86aead501a9d42d6452cb3deed503dbd7b2f661"
+          }
+        },
+        "ko": {
+          "storage.reason.editor_reopen": {
+            "source": "2d1b274e1c3363efe3ecc975d1f6f5df12a4c84ec5f96e36308f3b720ea724e9",
+            "translation": "70f6db4b1d34dab159a47b1bb6e67bc6632191e5d5d0ea54a85133ec1a9bf282"
+          }
+        },
+        "pt-BR": {
+          "storage.reason.editor_reopen": {
+            "source": "2d1b274e1c3363efe3ecc975d1f6f5df12a4c84ec5f96e36308f3b720ea724e9",
+            "translation": "b2e937725395f86f627e4fb852087e9b6bc96c04ab6bece1af84f2b946821183"
+          }
+        },
+        "ru": {
+          "storage.reason.editor_reopen": {
+            "source": "2d1b274e1c3363efe3ecc975d1f6f5df12a4c84ec5f96e36308f3b720ea724e9",
+            "translation": "81ab6a36f4eaa5fb0c39e5d149fcbe9ecf3e467a77de2e3a7c4bf67c74291b2a"
+          }
+        },
+        "zh-CN": {
+          "storage.reason.editor_reopen": {
+            "source": "2d1b274e1c3363efe3ecc975d1f6f5df12a4c84ec5f96e36308f3b720ea724e9",
+            "translation": "afaae2fc0b61328aac0a91d572f237a7dabb1b219a632dca6d6a82e4abb25be6"
+          }
+        },
+        "zh-HK": {
+          "storage.reason.editor_reopen": {
+            "source": "2d1b274e1c3363efe3ecc975d1f6f5df12a4c84ec5f96e36308f3b720ea724e9",
+            "translation": "70fc5311e26cdc55352a05c97536c52b90144af3d72a44da7cb6e4f434a76513"
+          }
+        },
+        "zh-TW": {
+          "storage.reason.editor_reopen": {
+            "source": "2d1b274e1c3363efe3ecc975d1f6f5df12a4c84ec5f96e36308f3b720ea724e9",
+            "translation": "70fc5311e26cdc55352a05c97536c52b90144af3d72a44da7cb6e4f434a76513"
+          }
+        }
+      },
+      "review": "Checked editor reopen guidance for restored language and shortcuts across all twelve locales",
+      "validated_inputs_sha256": "671b9c76b35aa28fb3821deb56b30348eb5263f8428f34ebc78e58ff5c6c21ba"
+    },
+    "9882279b30f3cdb5e5cf58cea3d2727918a4f188882ae74f0c21f322cabb41cc": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "ru": {
+          "preview.evidence.padding_short": {
+            "source": "f19bb0bcd96d1c5e6c891f98804b6797739250d4f8f60e21dedce3a12859a800",
+            "translation": "366ea6c0d1c90fbd35a7d2e5158fb3b17d681ce59f0c6244d725b5ed1165bed1"
+          }
+        },
+        "zh-HK": {
+          "preview.evidence.padding_short": {
+            "source": "f19bb0bcd96d1c5e6c891f98804b6797739250d4f8f60e21dedce3a12859a800",
+            "translation": "00d2cfb027cd006da4852366b0eea83635d7eb058eae81cf39eb784101cf4483"
+          }
+        },
+        "zh-TW": {
+          "preview.evidence.padding_short": {
+            "source": "f19bb0bcd96d1c5e6c891f98804b6797739250d4f8f60e21dedce3a12859a800",
+            "translation": "00d2cfb027cd006da4852366b0eea83635d7eb058eae81cf39eb784101cf4483"
+          }
+        }
+      },
+      "review": "Fit the localized padding and complete scope in a narrow preview without a space before the number",
+      "validated_inputs_sha256": "7cc02f65a6b3889b313c740e3805c2b8ee4740d8301babe8e9103da5a7215928"
+    },
+    "48e6219e33a70ccc3921980fe064776addb2aeaa4e4312b8d4a5a8c33c7f642a": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "es": {
+          "preview.evidence.sample_short": {
+            "source": "675887e7ec091963ce7a9e6e2312009f2d6d072d0fd6e6aabd0ab69c39438ef4",
+            "translation": "8a2cc0673b1c428315fe84c0138d95c3ddda30baf81e7d9aa821f1ca47098193"
+          }
+        },
+        "id": {
+          "preview.evidence.sample_short": {
+            "source": "675887e7ec091963ce7a9e6e2312009f2d6d072d0fd6e6aabd0ab69c39438ef4",
+            "translation": "8a2cc0673b1c428315fe84c0138d95c3ddda30baf81e7d9aa821f1ca47098193"
+          }
+        },
+        "pt-BR": {
+          "preview.evidence.sample_short": {
+            "source": "675887e7ec091963ce7a9e6e2312009f2d6d072d0fd6e6aabd0ab69c39438ef4",
+            "translation": "8a2cc0673b1c428315fe84c0138d95c3ddda30baf81e7d9aa821f1ca47098193"
+          }
+        },
+        "ru": {
+          "preview.evidence.sample_short": {
+            "source": "675887e7ec091963ce7a9e6e2312009f2d6d072d0fd6e6aabd0ab69c39438ef4",
+            "translation": "5d82e4d122eb11779e063de183799ea71f0e9eebb450b51fab37539f45494d5c"
+          }
+        }
+      },
+      "review": "Checked compact sample labels at the minimum preview width and retained a separate scope and padding label",
+      "validated_inputs_sha256": "9d3cb4abe3470cd16b9bc7b6366845a4c5d3a10b21f88201313955c8b4e712a2"
     }
   }
 }

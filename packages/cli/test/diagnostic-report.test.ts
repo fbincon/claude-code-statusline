@@ -1,6 +1,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { closeSync, ftruncateSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -11,6 +12,7 @@ import type { PresentationEvidence } from '@fbincon/statusline-core/editor/previ
 import { FILE_RULES, PRODUCT_ROOT, roleRelative } from '@fbincon/statusline-core/config/file-rules';
 import { t as translate } from '@fbincon/statusline-core/i18n/messages';
 import { MAX_DIAGNOSTIC_BYTES } from '@fbincon/statusline-platform/diagnostic-files';
+import { commandFor } from '@fbincon/statusline-platform/commands';
 import { claimLayoutRoot } from '@fbincon/statusline-platform/layout';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { main, type CliEnvironment } from '../src/main.js';
@@ -140,6 +142,78 @@ test('diagnose adds shared findings and exposes observed zero independently of m
     };
     await report(0);
     await report(undefined);
+});
+
+test('saved input diagnosis refuses a mixed snapshot during a real configuration transaction', async t => {
+    const { root, run } = fixture(t);
+    const entry = fileURLToPath(new URL('../src/entry.js', import.meta.url));
+    const journal = new URL('../src/recovery/journal.js', import.meta.url).href;
+    const display = join(root, FILE_RULES.display.path), settings = join(root, FILE_RULES.settings.path);
+    const gate = join(root, 'continue transaction'), input = join(root, 'private capture.json');
+    const oldDisplay = jsonBytes(config(['model']));
+    const oldSettings = jsonBytes({ statusLine: { type: 'command',
+        command: commandFor({ executable: process.execPath, args: [entry] }, 'render'), padding: 1 } });
+    writeFileSync(display, oldDisplay, { mode: 0o600 });
+    writeFileSync(settings, oldSettings, { mode: 0o600 });
+    writeFileSync(input, JSON.stringify({ model: { id: 'unshared-model' }, cwd: root }));
+    const init = `import { existsSync, writeSync } from 'node:fs';
+      import { observeTransactions } from ${JSON.stringify(journal)};
+      observeTransactions((point, current) => {
+        if (point !== 'applied:0' || current.action !== 'config-apply') return;
+        writeSync(1, 'ready\\n');
+        const deadline = Date.now() + 30000;
+        while (!existsSync(${JSON.stringify(gate)})) {
+          if (Date.now() >= deadline) throw new Error('Timed out waiting at the publication checkpoint');
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+        }
+      });`;
+    const preload = 'data:text/javascript;base64,' + Buffer.from(init).toString('base64');
+    const child = spawn(process.execPath, ['--import', preload, entry, 'config', '--config-dir', root, 'apply',
+        '--items', 'context-remaining', '--colors', 'off', '--palette', 'default', '--directory-style', 'full',
+        '--separator-style', 'classic', '--padding', '7', '--refresh-interval', 'event', '--hide-vim-mode-indicator', 'off'],
+        { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+    const closed = once(child, 'close');
+    const diagnostic = ['diagnose', '--input', input, '--input-only'];
+    try {
+        const firstOutput = await Promise.race([
+            once(child.stdout, 'data').then(([chunk]) => String(chunk)),
+            closed.then(([status]) => assert.fail('Writer exited before pausing (' + status + ') ' + stderr)),
+        ]);
+        assert.match(firstOutput, /^ready\r?\n/u);
+        const partialDisplay = readFileSync(display);
+        assert.notDeepEqual(partialDisplay, oldDisplay);
+        assert.deepEqual(readFileSync(settings), oldSettings);
+        const partialModes = [lstatSync(display).mode, lstatSync(settings).mode];
+        for (const flag of ['--json', '--redact']) {
+            const result = await run([...diagnostic, flag]);
+            assert.equal(result.exit, 2);
+            const report = parse(result, flag === '--redact');
+            assert.equal(report.error?.code, 'configuration_conflict');
+            assert.equal(report.diagnostics.checks[0]?.code, 'configuration_conflict');
+            assert.equal(report.diagnostics.checks[0]?.evidence.state, 'conflict');
+            assert.equal(report.diagnostics.checks[0]?.target.role, 'configuration-root');
+            assert(report.diagnostics.probes.some(probe => probe.target.role === 'configuration-root' && probe.outcome === 'failed'));
+            assert(!Object.hasOwn(report, 'presentation'));
+            if (flag === '--redact')
+                for (const value of [root, input, 'unshared-model']) assert(!result.stdout.includes(value));
+        }
+        assert.deepEqual(readFileSync(display), partialDisplay);
+        assert.deepEqual(readFileSync(settings), oldSettings);
+        assert.deepEqual([lstatSync(display).mode, lstatSync(settings).mode], partialModes);
+    } finally {
+        writeFileSync(gate, '');
+        await closed;
+    }
+    const [status] = await closed;
+    assert.equal(status, 0, stderr);
+    const saved = await run([...diagnostic, '--json']);
+    assert.equal(saved.exit, 0);
+    const report = JSON.parse(saved.stdout) as DiagnoseResult & { presentation: PresentationEvidence };
+    assert.equal(report.presentation.settings, 'saved');
+    assert.equal(report.presentation.padding, 7);
+    assert(report.instances.some(instance => instance.enabled && instance.type_id === 'context-remaining'));
 });
 
 test('machine diagnostics keep early and read failures on stdout with safe shareable errors', async t => {

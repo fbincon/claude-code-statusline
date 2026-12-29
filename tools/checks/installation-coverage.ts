@@ -30,6 +30,7 @@ const cases = {
         'storage-backup-takeover', 'storage-backup-unowned', 'storage-backup-delete-guard',
         'storage-backup-delete-retry', 'storage-backup-delete-recovery',
         'storage-backup-partial-rollback', 'storage-backup-sync-uncertain', 'storage-backup-crash-range',
+        'storage-backup-restore-outcome',
     ],
     'packages/cli/test/package-identity.test.ts': [
         'install-identity-conflict', 'install-identity-prefix', 'install-prefix-guard', 'install-shared-prefix',
@@ -38,7 +39,10 @@ const cases = {
         'package-layout-retained', 'package-layout-pending', 'package-layout-downgrade', 'package-layout-restore',
     ],
     'packages/cli/test/package-management.test.ts': ['package-runtime-refusal', 'package-probe-refusal'],
-    'packages/cli/test/package-storage.test.ts': ['storage-package-protection', 'storage-package-cleanup'],
+    'packages/cli/test/package-storage.test.ts': [
+        'storage-package-protection', 'storage-package-cleanup', 'storage-package-identity',
+        'storage-package-partial', 'storage-package-batch',
+    ],
     'packages/cli/test/plugin-migration.test.ts': [
         'plugin-layout-relocation', 'plugin-relocation-recovery', 'plugin-relocation-preserves-cache',
         'plugin-relocation-refusal', 'plugin-relocation-ambiguous',
@@ -54,7 +58,7 @@ const cases = {
     'packages/cli/test/statusline-takeover.test.ts': ['takeover-restore', 'takeover-conflict', 'takeover-migration'],
     'packages/cli/test/storage-cache.test.ts': [
         'storage-cache-refusal', 'storage-cache-cleanup', 'storage-cache-replay', 'storage-cache-layout', 'storage-cache-ownership',
-        'storage-cache-aliased-parent', 'storage-cache-case-alias',
+        'storage-cache-aliased-parent', 'storage-cache-case-alias', 'storage-cache-case-identity',
     ],
     'packages/cli/test/storage-command.test.ts': ['storage-cli-refusal', 'storage-editor-review'],
     'packages/cli/test/storage-inventory.test.ts': [

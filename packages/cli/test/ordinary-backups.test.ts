@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { FILE_RULES, roleRelative, type Layout } from '@fbincon/statusline-core/config/file-rules';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { inspectOwnedFile } from '@fbincon/statusline-platform/file-access';
@@ -12,12 +13,14 @@ import { sha256 } from '@fbincon/statusline-platform/hash';
 import { claimLayoutRoot } from '@fbincon/statusline-platform/layout';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { layoutPath } from '../src/config/layout.js';
+import { ConfigurationService } from '../src/config/service.js';
 import { artifact, createStorage, jsonBytes } from '../src/config/storage.js';
 import {
     backupEntries, inspectBackup, InvalidBackup, readBackup, takeoverBackupId,
 } from '../src/recovery/backups.js';
 import { commit, recoverFiles } from '../src/recovery/files.js';
 import { observeTransactions, pending, readJournal, RecoveryRequired } from '../src/recovery/journal.js';
+import { restoreBackup, reviewBackup } from '../src/recovery/restore.js';
 
 const isWindows = process.platform === 'win32';
 const localTime = new Date(2026, 11, 29, 7, 8, 9, 120);
@@ -388,6 +391,53 @@ test('[storage-backup-crash-range] v1 progress protects files beyond the unackno
         assert.equal(fs.lstatSync(second).mode & 0o777, 0o600);
     }
     assert.deepEqual(pending(configDir), []);
+});
+
+test('[storage-backup-restore-outcome] a published restore needing recovery retains a different result from a refusal', t => {
+    const { configDir, io } = fixture(t);
+    const path = layoutPath(configDir, FILE_RULES.display.path);
+    const saved = jsonBytes(storageDisplay({ ...defaultDisplay(), use_colors: false }));
+    const latest = jsonBytes(storageDisplay({ ...defaultDisplay(), use_colors: true, theme: 'dark' }));
+    const newer = jsonBytes(storageDisplay({ ...defaultDisplay(), use_colors: true, theme: 'light' }));
+    write(path, latest);
+    const directory = io.backup(configDir, 'config-apply', [artifact(path, saved)]);
+    const id = 'legacy:' + basename(directory);
+    const service = new ConfigurationService({ configDir, launch: { executable: process.execPath, args: [] },
+        hostVersion: () => null }, io);
+    const matches = (key: string, code: string) => (error: unknown) =>
+        error instanceof ConfigError && error.key === key && error.code === code;
+
+    const firstReview = reviewBackup(service, id);
+    write(path, newer);
+    const beforeRefusal = tree(configDir);
+    assert.throws(() => restoreBackup(service, id, firstReview.revision), matches('storage.restore.changed', 'configuration_conflict'));
+    assert.deepEqual(tree(configDir), beforeRefusal);
+    assert.deepEqual(pending(configDir), []);
+
+    const finalReview = reviewBackup(service, id);
+    const stop = observeTransactions((stage, journal) => {
+        if (stage === 'committed' && journal.action === 'backup-restore')
+            throw new Error('Interrupted before clearing the committed restore journal');
+    });
+    try {
+        assert.throws(() => restoreBackup(service, id, finalReview.revision), matches('storage.restore.pending', 'io_error'));
+    } finally { stop(); }
+    assert.deepEqual(fs.readFileSync(path), saved);
+    const journals = pending(configDir);
+    assert.equal(journals.length, 1);
+    const journal = readJournal(configDir, journals[0]!);
+    assert.equal(journal.kind, 'files');
+    if (journal.kind !== 'files') assert.fail('Expected the restore file journal');
+    assert.equal(journal.phase, 'committed');
+
+    const beforeRecovery = tree(configDir);
+    assert.throws(() => restoreBackup(service, id, finalReview.revision), matches('storage.restore.pending', 'configuration_conflict'));
+    assert.equal(recoverFiles(journal, io, true), 'committed');
+    assert.deepEqual(tree(configDir), beforeRecovery);
+    assert.equal(io.lock(configDir, () => recoverFiles(journal, io)), 'committed');
+    assert.deepEqual(pending(configDir), []);
+    assert.deepEqual(fs.readFileSync(path), saved);
+    assert.equal(restoreBackup(service, id, reviewBackup(service, id).revision).changed, false);
 });
 
 test('[storage-backup-links] reject linked folders and snapshots without modifying either copy', t => {

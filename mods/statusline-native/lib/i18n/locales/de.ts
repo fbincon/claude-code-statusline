@@ -3377,6 +3377,7 @@ export const MESSAGES = {
   "storage.reason.cache_writer_unlocked": "Cache-Schreibvorgang nicht koordinierbar",
   "storage.reason.cached_observation": "Gespeicherte Beobachtungen könnten unwiederbringlich sein",
   "storage.reason.current": "Aktuelle Installation oder aktiver Verweis",
+  "storage.reason.editor_reopen": "Öffnen Sie den Editor erneut, um die wiederhergestellte Sprache oder die Tastenkürzel zu laden.",
   "storage.reason.host_settings_preserved": "Andere Claude-Einstellungen und Befehle bleiben erhalten.",
   "storage.reason.inactive_layout": "Inaktives Layout",
   "storage.reason.integration_preserved": "Installationsressourcen bleiben erhalten.",
