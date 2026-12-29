@@ -15,11 +15,14 @@ import type { ConfigurationService } from './service.js';
 import { readProfiles, resolveProfile } from '../rendering/configuration.js';
 import { artifact, decodeUtf8, jsonBytes, readDisplay, readSettings } from './storage.js';
 import { settingsWithHost } from './host.js';
+import { continueStatusLineTakeover } from '../integration/statusline-takeover.js';
+import type { Change } from '../integration/transaction.js';
 import { commit } from '../recovery/files.js';
 import { assertClear } from '../recovery/journal.js';
 import { exportBytes } from './transfer.js';
 import { assertLegacyRowsWritable, configuredAgentRows, reconcileAgentRowSettings } from './agent-rows.js';
 import { layoutOf, rolePath, withLayout } from './layout.js';
+import { configurationTargetSummary, readTargetSnapshot } from './target-summary.js';
 
 function projectReview(raw: unknown, action: 'bind' | 'unbind', collection: ProfileCollection): ProfileProjectReview {
     if (typeof raw !== 'string' || !raw.trim() || /[\p{Cc}\p{Cs}]/u.test(raw)) return profileError('path');
@@ -30,6 +33,11 @@ function projectReview(raw: unknown, action: 'bind' | 'unbind', collection: Prof
         canonical !== null && projectPaths.canonical(binding.root) === canonical);
     const bindings = action === 'bind' ? matches.slice(0, 1) : matches;
     return { root, bindings, revision: revision({ root, bindings }) };
+}
+
+function editingTarget(value: unknown): ConfigTarget {
+    const target = configTarget(value);
+    return target.kind === 'project' ? { ...target, path: explicitProjectPath(target.path) } : target;
 }
 
 export class ProfileService {
@@ -52,15 +60,25 @@ export class ProfileService {
         const library = this.read();
         return { ...library, project_review: projectReview(path, action, library) };
     }
-    readTarget(value?: unknown) {
-        const parsed = configTarget(value), target = parsed.kind === 'project' ? { ...parsed, path: explicitProjectPath(parsed.path) } : parsed;
+    private selection(loaded: ReturnType<ProfileService['load']>, target: ConfigTarget, activeProject?: string | null) {
+        const selected = resolveProfile(loaded.display, loaded.collection, target);
+        if (target.kind === 'profile' && !selected.configuration.profile_id) profileError('missing', target.id);
+        const effective = this.service.snapshot(selected.display, loaded.settings, configuredAgentRows(loaded.display, loaded.collection));
+        const active = activeProject === undefined || activeProject === null ? null
+            : target.kind === 'project' && target.path === activeProject ? selected.configuration
+            : resolveProfile(loaded.display, loaded.collection, { kind: 'project', path: activeProject }).configuration;
+        // The directory behind a binding can move without changing the profile
+        // file. Bind a separately observed project's resolution to the save.
+        return { ...effective, configuration: selected.configuration,
+            revision: revision({ revision: loaded.revision, target, configuration: selected.configuration,
+                ...(active && active !== selected.configuration && { active }) }),
+            ...(activeProject !== undefined && { target_summary: configurationTargetSummary(this.service.context.configDir, effective, active, selected.configuration) }) };
+    }
+    readTarget(value?: unknown, activeProject?: string | null) {
+        const target = editingTarget(value);
         const { configDir } = this.service.context;
-        return withLayout(configDir, layoutOf(configDir), () => {
-            const loaded = this.load(), selected = resolveProfile(loaded.display, loaded.collection, target);
-            if (target.kind === 'profile' && !selected.configuration.profile_id) profileError('missing', target.id);
-            return { ...this.service.snapshot(selected.display, loaded.settings, configuredAgentRows(loaded.display, loaded.collection)), configuration: selected.configuration,
-                revision: revision({ revision: loaded.revision, target, configuration: selected.configuration }) };
-        });
+        const read = () => withLayout(configDir, layoutOf(configDir), () => this.selection(this.load(), target, activeProject));
+        return activeProject === undefined ? read() : readTargetSnapshot(configDir, read);
     }
     private publish(action: string, loaded: ReturnType<ProfileService['load']>, display: DisplayDraft, collection: ProfileCollection, requestedSettings = loaded.settings, materializeDefault = false): string | null {
         const { configDir } = this.service.context, io = this.service.io;
@@ -84,20 +102,21 @@ export class ProfileService {
             [...bound].some(id=>!equalSettings(collection.profiles.find(p=>p.id===id)?.display ?? null, loaded.collection.profiles.find(p=>p.id===id)?.display ?? null));
         const settings = affectsDisplay ? reconcileAgentRowSettings(this.service, requestedSettings, display, collection) : requestedSettings;
         const displayBytes = defaultChanged || materializeDefault ? jsonBytes(storageDisplay(display)) : null;
-        const changes = [
+        const changes: Change[] = [
             ...(displayBytes && !loaded.displayRaw?.equals(displayBytes) ? [{ ...artifact(rolePath(configDir, 'display'), loaded.displayRaw, CONFIG_FILENAME), desired: displayBytes }] : []),
             ...(libraryChanged ? [{ ...artifact(rolePath(configDir, 'profiles'), loaded.collectionRaw, PROFILES_FILENAME), desired: library }] : []),
             ...(!equalSettings(settings, loaded.settings) ? [{ ...artifact(join(configDir, 'settings.json'), loaded.settingsRaw), desired: jsonBytes(settings) }] : []),
         ];
+        const takeover = continueStatusLineTakeover(configDir, io, loaded.settings.statusLine, settings.statusLine);
+        if (takeover) changes.push(takeover);
         return commit(configDir, action, changes, io);
     }
-    applyTarget(value: unknown, expected: string, targetValue: unknown) {
-        const target = configTarget(targetValue), candidate = validateDraft(value, true);
+    applyTarget(value: unknown, expected: string, targetValue: unknown, activeProject?: string | null) {
+        const target = editingTarget(targetValue), candidate = validateDraft(value, true);
         return this.service.io.lock(this.service.context.configDir, () => {
             assertClear(this.service.context.configDir);
-            const current = this.readTarget(target);
+            const loaded = this.load(), current = this.selection(loaded, target, activeProject);
             if (current.revision !== expected) profileError('conflict');
-            const loaded = this.load();
             let display = loaded.display;
             const collection = clone(loaded.collection);
             if (current.configuration.profile_id) {
@@ -107,7 +126,7 @@ export class ProfileService {
             if (loaded.base.installation.subagentStatusLine!.state === 'foreign')
                 assertLegacyRowsWritable(settings, this.service.agentRowRoute(settings, configuredAgentRows(display, collection)));
             const backup = this.publish('profile-display', loaded, display, collection, settings, current.configuration.profile_id === null);
-            return { changed: backup !== null, effective: this.readTarget(target), backup_dir: backup };
+            return { changed: backup !== null, effective: this.selection(this.load(), target, activeProject), backup_dir: backup };
         });
     }
     mutate(payload: unknown): ProfilesResult {

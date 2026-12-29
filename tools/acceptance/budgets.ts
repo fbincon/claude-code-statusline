@@ -11,6 +11,18 @@ export const WORKER_START_MS = 30_000;
 export const WORKER_EXIT_MS = 30_000;
 export const FIXTURE_INSTALL_MS = 240_000; // verify/copy + offline npm's 180s + publication
 export const FIXTURE_CLEANUP_MS = 60_000;
+export const OFFICIAL_INSTALL_MS = 600_000;
+export const OFFICIAL_RESTART_MS = 40_000;
+
+/** Only the installed Agent Rows journey starts two fresh Claude sessions.
+ * The driver shares the outer command window with setup, reporting and cleanup. */
+export function officialDriverBudget(restarts: boolean, setupMs: number): number {
+    if (!Number.isFinite(setupMs) || setupMs < 0) throw new Error('Invalid official installation setup time');
+    const remaining = OFFICIAL_INSTALL_MS - Math.ceil(setupMs) - HANDOFF_MS - FIXTURE_CLEANUP_MS;
+    if (remaining <= 0) throw new Error('Official installation window exhausted during setup');
+    return Math.min(300_000 + (restarts ? 2 * OFFICIAL_RESTART_MS : 0), remaining);
+}
+
 export const FIRST_ENTRY_MS = 180_000 + 2 * 10_000 + FIXTURE_CLEANUP_MS;
 export const APPEARANCE_MS = 120_000;
 export const APPEARANCE_SCHEMES = ['powerline-daily', 'agent-workbench', 'quota-cost', 'narrow-terminal', 'light-readable'] as const;

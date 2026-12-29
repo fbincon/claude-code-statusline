@@ -11,6 +11,7 @@
 - [CLI 总览](#cli-总览)
 - [语言设置](#语言设置)
 - [安装与诊断](#安装与诊断)
+  - [存储管理](#storage-management)
   - [迁移安装布局](#migrate-layout)
   - [修复偏好文件](#repair-preferences)
 - [配置命令详解](#配置命令详解)
@@ -49,6 +50,7 @@ Windows PowerShell 使用 `claude-statusline.cmd`，命令参数和输出格式�
 | `setup / install / uninstall / configure` | [安装与诊断](#安装与诊断) | 安装、接入与编辑器入口 |
 | `migrate` | [迁移安装布局](#migrate-layout) | 预演并应用布局切换，或恢复中断的布局迁移 |
 | `update / rollback / recover` | [包管理与恢复](#包管理与恢复) | 包审阅、替换及恢复 |
+| `storage` | [存储管理](#storage-management) | 查看占用和待恢复操作，还原普通备份或清理符合条件的条目 |
 | `config show / list-items / set-items / enable / disable / order / subagents / set / apply / preset / reset` | [配置命令详解](#配置命令详解) | 用户默认显示及宿主设置 |
 | `config instance / group / layout / alignment / item` | [配置命令详解](#配置命令详解) | 实例、布局组合及逐项选项 |
 | `config shortcuts` | [编辑器快捷键命令](#shortcut-commands) | 检查、改绑和迁移快捷键 |
@@ -72,7 +74,7 @@ Windows PowerShell 使用 `claude-statusline.cmd`，命令参数和输出格式�
 | --- | --- |
 | `config`, `source` | 紧跟命令，位于动作之前 |
 | `configure` | 紧跟命令，位于目标选项之前 |
-| `setup`, `install`, `uninstall`, `migrate`, `doctor`, `update`, `rollback`, `recover`, `diagnose`, `task show/view` | 位于该命令的选项中 |
+| `setup`, `install`, `uninstall`, `migrate`, `doctor`, `update`, `rollback`, `recover`, `storage`, `diagnose`, `task show/view` | 位于该命令的选项中 |
 
 ```text
 claude-statusline config --config-dir "/path/to/claude config" show
@@ -86,7 +88,7 @@ claude-statusline configure --config-dir "/path/to/claude config" --user
 
 | 操作 | 目标与前置条件 |
 | --- | --- |
-| `config show / list-items` | 读取用户默认及安装身份，不解析项目实际选择的 Profile；支持 `--json`。 |
+| `config show / list-items` | 读取用户默认显示及安装归属。`config show` 可另行报告项目解析出的显示方案。 |
 | `config set-items / enable / disable / order / item / instance / group / layout / alignment / set` | 编辑用户默认。显示修改不要求主栏安装归属，宿主字段要求归属；项目绑定还可能协调归属本工具的子代理接入，保留对第三方渲染器的保护。 |
 | `config apply / preset / import` | 完整应用包含宿主设置并要求安装归属；受支持的 `--dry-run` 形式只预演，不保存。 |
 | `configure` | 要求交互终端、有效配置及安装归属；默认编辑工作目录解析出的方案，可用 `--user`、`--profile`、`--project` 选择目标。 |
@@ -123,6 +125,8 @@ claude-statusline install [--config-dir PATH] [--dry-run] [--expected-revision R
   [--native-timing | --no-native-timing] [--live-metrics | --no-live-metrics]
   [--enable-host-plugin native|runtime|agent-rows] ...
 claude-statusline uninstall [--config-dir PATH] [--dry-run] [--expected-revision REV]
+claude-statusline uninstall [--config-dir PATH] --restore-statusline
+  (--dry-run | --expected-revision REV)
 claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID | --project PATH]
 ```
 
@@ -135,7 +139,8 @@ claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID |
 | `install --subagent-renderer auto\|mod\|legacy` | 保存本机安装的渲染器偏好。`auto` 优先选择可用的 AgentRow Mod，也可选择已验证的命令回调。`mod` 和 `legacy` 要求使用指定接入。 |
 | `install --force` | 允许替换冲突的主栏命令或同名 skill。采用旧回调接入时也允许替换第三方子代理命令。插件身份发生冲突时需先解决归属。 |
 | `install --enable-host-plugin NAME` | 明确清除指定受管插件的 Claude 禁用选择 |
-| `uninstall [--dry-run]` | 移除或预览移除本工具接入，保留显示文件、偏好、状态和备份 |
+| `uninstall [--dry-run]` | 移除或预览移除本工具接入，保留显示文件、偏好、状态和备份。 |
+| `uninstall --restore-statusline` | 移除接入，并从已核验的强制接管备份中恢复已审阅的主栏 `statusLine`。先预演，再使用预演返回的修订值应用。 |
 | `doctor` | 检查安装、偏好文件权限及实际生效的状态目录，并报告临时写入探针 |
 | `configure` | 在当前终端打开 Node 终端编辑器，要求配置有效、接入归属正确、输入输出为 TTY、尺寸至少 64×18 |
 
@@ -153,6 +158,8 @@ claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID |
 应用安装或解除接入的预演时，沿用同样的选项，并用打印的 `--expected-revision REV` 替换 `--dry-run`。命令会在锁内复核目标后再提交。审核失效时以退出码 2 结束。文件已写入但宿主操作失败时，结果会报告已完成的阶段，供后续恢复。参见[安装前预演](../USER_GUIDE.zh-CN.md#安装前预览)。
 
 持久安装的预演会显示包版本、Node 和 CLI 路径、文件清单摘要以及已核实的登记来源。如果已存在同版本的构建冲突，`install` 会要求明确提供审核修订值。已有资源归属检查仍单独适用。
+
+此前的接入已记录强制接管主状态栏时，解除接入可使用 `--restore-statusline`。预演会报告原备份位置，并显示待还原值或较长内容的摘录。应用时保留该参数和相同的 `--config-dir`，并提供 `--expected-revision REV`。卸载程序会复核有效接管记录、备份和当前 `statusLine`。字段已变更或原值无法核验时，操作被拒绝。无关的 Claude 设置会保留。移除软件包需要单独运行 npm。参见[卸载](../USER_GUIDE.zh-CN.md#卸载)。
 
 <a id="plugin-enablement"></a>
 
@@ -224,6 +231,46 @@ claude-statusline recover --dry-run
 ```
 
 这一普通恢复预演报告保留的事务或“无未完成事务”，不应用恢复。包检查可能访问 registry／网络及普通 npm 缓存；预演不修改目标安装／配置。[完整审阅与恢复流程](../PACKAGE_MANAGEMENT.zh-CN.md)。
+
+<a id="storage-management"></a>
+
+### 存储管理
+
+```text
+claude-statusline storage [--config-dir PATH] [--prefix PATH] [--offset N | --id ID] [--json]
+claude-statusline storage restore BACKUP_ID [--config-dir PATH] --dry-run [--json]
+claude-statusline storage restore BACKUP_ID [--config-dir PATH] --apply --expected-revision REV [--json]
+claude-statusline storage cleanup ID [--config-dir PATH] [--prefix PATH] --dry-run [--json]
+claude-statusline storage cleanup ID [--config-dir PATH] [--prefix PATH] --apply --expected-revision REV [--json]
+```
+
+请使用清单返回的条目 ID，其中可能含有 `legacy:` 或 `current:` 等布局前缀。ID 用于选择指定 Claude 目录内的记录。默认偏移量为零，每页最多 16 条。`--id ID` 最多返回一条匹配记录，并同时保留全部容量汇总和恢复信息。预演与应用包记录清理时，传入相同的 `--prefix PATH`。普通备份还原和缓存清理可仅指定 Claude 目录。
+
+还原普通备份时，先选择 `restorable: true` 的条目，用其 `id` 替换 `BACKUP_ID`，再用还原预演的 `revision` 替换 `STORAGE_REVISION`。
+
+<!-- docs-example: cli-storage-restore -->
+```text
+claude-statusline storage --json
+claude-statusline storage restore BACKUP_ID --dry-run --json
+claude-statusline storage restore BACKUP_ID --apply --expected-revision STORAGE_REVISION --json
+```
+
+清理时，先用 `storage cleanup ID --dry-run` 预演并检查 `removable`，再用所选条目的修订值和 `--apply --expected-revision REV` 应用。清单顶层的修订值描述整体快照。审阅过期或条目受保护时拒绝操作。盘点与预演保留已保存的数据。
+
+| JSON 形式 | 结果 |
+| --- | --- |
+| 清单 | `version`、`config_dir`、`prefix`、`revision`、`offset`、`total`、`total_bytes`、`reclaimable_bytes`、`incomplete`、`recovery` 和 `rows`。容量为已知逻辑字节数，`incomplete` 表示有数据无法计入或未完成核验。只有核实指定条目不存在时，才可能返回 `absent_id`。 |
+| 清单条目或清理预演 | `id`、`revision`、`kind`、`name`、`owner`、`path`、`bytes`、`created_at`、`references`、`reasons`、`removable` 和 `restorable`。大小或时间不可用时为 `null`。 |
+| 还原预演 | `version`、`id`、`revision`、`config_dir`、`legacy`、`preserved_count`、`files` 和 `warnings`。文件条目包含目标、职责、备份状态、拟议动作、当前与拟议状态的指纹，以及待合并字段。 |
+| 已应用还原或清理 | `version`、`id`、`action`、`changed` 和 `backup_dir`。还原发生实际变更时返回新备份路径。 |
+
+使用 `--json` 时，已处理的错误以退出码 2 结束，返回包含 `code`、`message` 和 `localization` 的 `error`。
+
+清单分批核验大量备份。预计可释放容量仅包含已核实可删除的项目。遇到 `review_required` 时，运行 `storage --id ID --json` 对该条目做完整核验，然后按新的单项修订操作。
+
+未收到清理结果时，请用原配置目录与前缀执行 `storage --id ID --json`。结果完整且无匹配条目，或无匹配行且 `absent_id` 与选中 ID 完全相同时，可确认该项已不在清单中。还原结果未确认时，重新执行同一还原预演，并将返回的文件指纹 `current` 与原预演的 `proposed` 比较。结果不完整时，先进一步核对再决定是否提交写入。
+
+`recovery` 条目说明操作、原因及独立恢复预演的参数。包操作留下的显示和 Profile 快照使用 `recover --restore-config`。保护规则和编辑器流程见[备份与空间](../PACKAGE_MANAGEMENT.zh-CN.md#backups-and-storage)。
 
 <a id="migrate-layout"></a>
 
@@ -298,13 +345,13 @@ claude-statusline config set colors off
 
 ### `config show`
 
-显示当前**用户默认有效配置**，不表示项目实际采用的 Profile，包括显示配置、Claude Code 宿主配置、配置文件路径、当前 `statusLine.command` 是否属于这个可执行文件，以及子 Agent 行的 期望启用状态（enabled）、installed 和所有权状态。
+显示**用户默认显示**、Claude Code 宿主设置、配置路径、当前可执行文件是否拥有 `statusLine.command`，以及子代理行偏好和接入状态。文本输出还会显示当前工作目录解析出的已保存显示方案。目标摘要标明匹配的项目根、方案名称或回退原因，并说明共用宿主字段和显示修改的生效时间。
 
-```bash
-claude-statusline config show
+```text
+claude-statusline config show [--target-summary] [--project PATH] [--json]
 ```
 
-自定义五项显示、使用英文界面时的示例输出：
+以下为英文界面中配置了五个显示项时的用户默认字段。
 
 ```text
 Scope: user
@@ -336,6 +383,8 @@ claude-statusline config show --json
 ```
 
 JSON 顶层的 `installed` 表示当前调用的后端是否拥有主栏的 `statusLine.command`。`subagent_statusline` 下的 `enabled` 是显示偏好，`installed` 和 `state` 描述子代理行的接入状态。`owned`、`absent`、`foreign` 和 `unsupported` 表示旧命令的归属或宿主可用性。`standby` 表示迁移期间仍由旧命令绘制。对于 Mod，`mod-pending` 表示等待会话，`mod-loaded` 表示会话已加载，`mod-verified` 表示已验证一批行。如果无法读取会话证据，`state` 为 `mod-unverified`，`doctor` 将报告错误。诊断还会说明宿主限制，并对当前宿主和安装分别列出最近一次会话加载与最近一次会话首批行验证的时间。
+
+使用 `--target-summary` 或 `--project PATH` 时，JSON 快照附带 `target_summary` 和 `review_revision`。顶层显示字段对应用户默认，宿主字段在该配置目录内共用。`target_summary.project` 描述指定项目或当前工作目录解析出的已保存显示方案。根据快照做出选择后，可在提交时传入该修订值。参见[审阅并保存选择](#config-target-review)。
 
 ### `config list-items`
 
@@ -590,6 +639,18 @@ claude-statusline.cmd config apply `
 
 因为 `apply` 包含宿主设置，所以必须先运行 `claude-statusline install`。
 
+<a id="config-target-review"></a>
+
+分步选择后提交时，先读取目标摘要，再将其中的 `review_revision` 传给 `--expected-revision REV`。如果使用 `--project PATH`，读取与应用时须指定同一路径。省略时，请在同一工作目录运行两条命令，并始终使用同一 Claude 配置目录。应用时在配置锁内复核配置、项目解析结果和绑定。遇到冲突时，先把新的快照与原选项一起审阅，再决定是否提交。显示修改始终写入用户默认。已绑定命名方案的项目继续使用该方案。
+
+将 `/absolute/project` 换成已有项目目录，用第一条命令返回的值替换 `REVIEW_REVISION`。此例将用户默认主栏设为一个显示项，关闭颜色，并显示目录末级名称。
+
+<!-- docs-example: cli-config-target-review -->
+```text
+claude-statusline config show --target-summary --project /absolute/project --json
+claude-statusline config apply --project /absolute/project --expected-revision REVIEW_REVISION --items model-with-effort --colors off --palette default --directory-style basename --separator-style classic --padding 0 --refresh-interval 1 --hide-vim-mode-indicator off
+```
+
 ### `config preset NAME [--dry-run]`
 
 六种原有预设名为 `minimal`、`developer`、`monitoring`、`multi-agent`、`left-right`、`repeated-metrics`。它们会替换当前显示条目、布局、子代理默认条目和逐项覆盖，使用模型简称和紧凑数字，并按用途优先保留关键信息。颜色、调色板、主题、Powerline 字形、目录及分隔符、作用域标签、宿主设置和子代理启用状态继续沿用。`multi-agent` 隐藏已完成的子代理行，自定义子代理最多六行，任务标签宽度上限为 48 格。
@@ -708,6 +769,8 @@ claude-statusline config project resolve [PATH] [--json]
 
 预览只读，宽度默认 120，范围 2–10000。场景默认 `normal`，可选 `normal`、`warning`、`critical`、`zero`、`missing`、`source-stale`、`source-failed`、`long-content`、`git-clean`、`git-modified`、`git-conflicted`、`no-agents`、`few-agents`、`many-agents` 和 `completed-agents`。完整 Profile 导入创建命名副本，选择性、样式和分组导入按下文规则修改所选目标。
 
+命名方案预览 JSON 的 `presentation` 用 `input: "sample"` 标记合成样例，用 `settings: "saved"` 标记已保存的方案，同时给出排版宽度和 `padding: 0`。样例使用命名方案中的显示设置，宿主内边距按零列预演。
+
 在新的示例方案库中，将 `/absolute/project` 替换为已有项目目录。以下示例展示用户默认修改及重置不会改变绑定的 Profile：
 
 <!-- docs-example: cli-profile-target -->
@@ -812,7 +875,7 @@ claude-statusline source bind ID --instance INSTANCE --scope main|subagent [--pr
 claude-statusline source unbind ID --binding BINDING_ID [--json]
 claude-statusline source refresh ID [--project PATH] [--session ID] [--agent ID] [--no-wait] [--json]
 claude-statusline source status|cancel JOB_ID [--json]
-claude-statusline source diagnose ID [--offset N] [--project PATH] [--session ID] [--agent ID] [--json]
+claude-statusline source diagnose ID [--offset N] [--project PATH] [--session ID] [--agent ID] [--json] [--redact]
 ```
 
 所有数据源动作的 `--config-dir PATH` 均紧跟 `source`。绑定会保存所选用户／Profile／项目显示目标，并要求安装归属；注册及执行许可仍独立。`list`、`diagnose` 默认输出可读文本，传入 `--json` 时输出 JSON，其余动作返回结构化 JSON；`--json` 也要求已处理错误使用结构化结果。链接外观见[逐项实例选项](#逐项实例选项)。
@@ -834,25 +897,29 @@ claude-statusline source cleanup-bindings BINDING_ID --review REVISION [--json]
 claude-statusline source release-draft OWNER [--json]
 ```
 
-`source diagnose ID` 显示共享可读摘要；`--json` 提供高级已保存检查详情。命令自动执行单独审核，默认 300 秒，允许 60–86400 秒，与 TTL 独立。绑定清理重新检查引用和修订；仅释放明确放弃或已恢复的草稿 owner。参见[来源操作](../EXTENSIONS.zh-CN.md)及[包执行](../PACKAGE_MANAGEMENT.zh-CN.md)。
+指定 `--agent` 时还要传入对应的 `--session`。项目和会话标识不得含有控制字符。
+
+`source diagnose ID` 显示两种编辑器共用的可读摘要。用 `--json` 在本机查看已保存的检查详情，用 `--redact` 生成可分享的 JSON。分享版包含授权、适用的刷新与观测状态，并去除来源数值和私有标识。命令自动执行需单独审核，默认 300 秒，允许 60–86400 秒，与 TTL 独立。绑定清理会重新检查引用和修订。只释放明确放弃或已恢复的草稿 owner。参见[来源操作](../EXTENSIONS.zh-CN.md#操作与故障排查)及[包执行](../PACKAGE_MANAGEMENT.zh-CN.md)。
 
 ## 诊断与任务查看
 
 ### `doctor` / `diagnose`
 
 ```text
-claude-statusline doctor [--config-dir PATH]
+claude-statusline doctor [--config-dir PATH] [--json] [--redact]
 claude-statusline diagnose --input FILE|- [--scope main|subagent] [--width N]
-  [--observed-at ISO_TIME] [--input-only] [--json] [--config-dir PATH]
+  [--observed-at ISO_TIME] [--input-only] [--json] [--redact] [--config-dir PATH]
 ```
 
-`doctor` 检查安装及本地策略，输出文本诊断行，存在 ERROR 时退出 1。它会报告私有偏好文件的问题，并检查实际生效的运行和缓存目录。探测写入能力时，创建并删除一份私有临时文件。修复配置须[单独审阅](#repair-preferences)。
+`doctor` 检查所选安装、本地策略、私有偏好，以及实际生效的配置、运行和缓存目录。探测写入能力时，在已有目录创建并删除一份私有临时文件。普通文本报告出现 ERROR 时退出 1。JSON 报告出现错误诊断项时使用同一退出码，参数或命令失败时退出 2。修复配置须[单独审阅](#repair-preferences)。
 
 `diagnose` 必须明确提供状态栏 JSON（文件或表示 stdin 的 `-`）。作用域默认 `main`，宽度默认 120，范围 2–10000。`--observed-at` 必须是含时区的已知输入采集时间，不使用文件修改时间。输入接受 UTF-8／BOM，须为不超过 32 MiB 的单个对象，拒绝重复键及非有限常量。
 
-诊断使用输入项目解析出的已保存显示及匹配的已有本地观测；`--input-only` 排除本地观测存储及本机主机名，仍读取配置、接入及采集器选择。不启动采集、来源执行、网络查询、修复或缓存发布。`--json` 返回结构化证据／原因码，失败时返回 `error` 对象。退出 0 表示生成了报告，证据不可用或陈旧也可能成功；输入、参数或读取错误退出 2。
+诊断使用输入项目解析出的已保存显示及匹配的已有本地观测。使用 `--input-only` 时，观测只来自所提供的输入，诊断仍读取配置、接入及采集器选择。`--json` 的 `presentation` 标明输入类型、已保存设置、排版宽度和使用的内边距。退出 0 表示生成了报告，包括证据不可用或陈旧的报告。输入、参数或读取错误退出 2。
 
-将 `input.json` 替换为已捕获的输入文件：
+两条命令使用 `--json` 时输出单个 JSON 对象。`diagnostics.checks` 给出稳定的 `code`、`severity`、`target`、`evidence` 和 `next_action`。`diagnostics.probes` 记录执行或跳过的探针及其影响和结果。命令失败时报告包含 `error` 对象及诊断项。使用 `--redact` 生成可分享的 JSON，保留稳定的诊断项与探针信息，去除私有路径、标识、证据值和渲染内容。参见[诊断报告与分享](../DIAGNOSTICS.zh-CN.md#diagnostic-report-and-sharing)。
+
+将 `input.json` 替换为已捕获的输入文件。
 
 <!-- docs-example: cli-diagnose -->
 ```text
@@ -860,6 +927,15 @@ claude-statusline diagnose --input input.json --input-only --json
 ```
 
 [输入格式、报告解读及限制](../DIAGNOSTICS.zh-CN.md)。
+
+以下命令用于生成本机报告与分享版报告。将 `statusline-input.json` 替换为要诊断的文件。
+
+<!-- docs-example: cli-diagnostic-redaction -->
+```text
+claude-statusline doctor --json
+claude-statusline doctor --redact
+claude-statusline diagnose --input statusline-input.json --input-only --width 80 --redact
+```
 
 ### `task show`
 
@@ -1140,6 +1216,7 @@ claude-statusline config enable project-name hostname context-used
 | 会话内编辑器偏好 | `claude-statusline/config/native-editor.json` | `claude-statusline-native.json` |
 | 采集偏好 | `claude-statusline/config/collection.json` | `claude-statusline-runtime.json` |
 | 安装绑定 | `claude-statusline/state/integration/binding.json` | `statusline_runtime/installation.json` |
+| 强制接管状态栏的证据 | `claude-statusline/state/integration/statusline-takeover.json` | `statusline_runtime/statusline-takeover.json` |
 | Claude 插件禁用选择 | `claude-statusline/state/integration/plugin-preferences.json` | `statusline_runtime/plugin-preferences.json` |
 | 子代理渲染器偏好和接入方式 | `claude-statusline/state/integration/agent-row-route.json` | `statusline_runtime/agent-row-route.json` |
 | 子代理渲染器会话证据 | `claude-statusline/state/integration/agent-row-evidence.json` | `statusline_runtime/agent-row-evidence.json` |
@@ -1418,7 +1495,7 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 
 | 接口或格式 | 当前版本 | 读取与保存兼容性 | 规范 |
 | --- | --- | --- | --- |
-| 编辑器 UI 协议 | `编辑器协议 36` | 前后端资源必须来自同一软件包，不匹配时拒绝。 | [共享契约](../development/contracts.zh-CN.md#传输与操作) · `packages/core/src/contracts/ui.ts` |
+| 编辑器 UI 协议 | `编辑器协议 37` | 前后端资源必须来自同一软件包，不匹配时拒绝。 | [共享契约](../development/contracts.zh-CN.md#传输与操作) · `packages/core/src/contracts/ui.ts` |
 | 外部编辑器私有结果文件 | 1 和 2 | 启动器可读取两种格式。仅保存结果待核实时使用版本 2，并带有 `save_unconfirmed: true`。请求和启动回执仍使用版本 1。 | `packages/platform/src/terminal/bridge.ts` |
 | 显示配置 | `显示 schema 19` | 读取 1–19 时保留文件原样。显式保存会备份有改动的文件，有标签覆盖时写入 schema 19，其余按图标风格写入 schema 17 或 18。 | `packages/core/src/config/display.ts` · [显示配置](#显示配置) |
 | 运行时观测协议 | 3 | 保留 v1/v2 `observe`/`read`；`source_lifecycle` 要求版本 3。 | [实时采集](../development/live.zh-CN.md)；`packages/core/src/contracts/runtime.ts` |
@@ -1434,9 +1511,14 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 | 数据源注册表 | 默认 2，添加命令自动策略后为 3，保存跟随分支的 GitHub 来源后为 4 | 读取 1–4。读取保留已存字节，不授予新权限。 | `packages/core/src/extensions/model.ts`；[数据源管理](#数据源管理) |
 | 数据源任务 | 4 | 读取 1–3；缺失执行诊断视为未知。 | [数据源管理](#数据源管理) |
 | 数据源观测 | 1 | 可选 checks 与 execution 字段。 | [扩展指南](../EXTENSIONS.zh-CN.md#新鲜度分享与链接) |
+| 安装与输入诊断报告 | 1 | `doctor` 与 `diagnose` 在本机和脱敏 JSON 中使用同一 `diagnostics` 封装。 | [结构化 CLI 诊断](../development/contracts.zh-CN.md#structured-diagnostic-reports) |
+| 可分享的来源诊断 | 1 | `source diagnose --redact` 返回独立的分享版 JSON。 | [来源操作](../EXTENSIONS.zh-CN.md#可读状态与已保存检查详情) |
 | 命令源输出协议 | 1 | JSON 对象，状态为 `valid`、`missing`、`partial`、`error` 或 `unsupported`。 | [命令数据源](../EXTENSIONS.zh-CN.md#命令数据源) |
 | 包审核任务 | 1 | 资源匹配；取消绑定 owner。 | [版本管理](../PACKAGE_MANAGEMENT.zh-CN.md) |
 | 包执行记录 | 1 | 与显示、UI 和运行时 wire schema 独立。 | [版本管理](../PACKAGE_MANAGEMENT.zh-CN.md) |
+| 存储清单、还原审阅及操作结果 | 1 | 清理预演返回所选 ID 对应的清单条目。 | [存储管理](#storage-management) |
+| 普通备份元数据 | 1 | 也可读取归属与内容可核验且未声明 schema 的旧记录。Schema 1 保留原文件条目并补充完整性与权限证据。 | [存储契约](../development/contracts.zh-CN.md#storage-review-and-restore) |
+| 生效的状态栏接管记录 | 1 | 还原时需核对生效记录和首次接管备份中的证据。 | [安装与恢复](../development/contracts.zh-CN.md#候选安装与恢复) |
 | 包兼容记录 | 1 | 声明读取范围及要求的编辑器／运行时协议。 | `packages/core/src/management/compatibility.ts`；[包操作诊断](../PACKAGE_MANAGEMENT.zh-CN.md#包操作诊断) |
 
 调用 `package_status`、`package_execute_status` 或在 `package_review_start` 的请求对象中带上 `installation_details: true`，可读取补充的安装和审阅证据。执行已审核的构建替换时，`package_execute_start` 须包含 `confirm_replace_build: true`。沿用原请求结构的客户端会收到原有响应字段。参见[操作清单](../development/contracts.zh-CN.md#操作清单)。
@@ -1455,7 +1537,7 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 | 外部偏好（`external_preferences`） | `[1, 1]` |
 | UI 偏好（`ui_preferences`） | `[1, 1]` |
 
-该记录还声明 `editor_protocol` 36、`runtime_protocol` 3、`minimum_host` 2.1.205、支持的 Node 主版本及目标。包含 AgentRow Mod 的包声明 `agent_rows_protocol` 1。早期包记录省略该可选字段，仍使用各自原有的插件要求。协议值与上表当前版本一致。权威声明位于 `packages/core/src/management/compatibility.ts`。[包操作诊断](../PACKAGE_MANAGEMENT.zh-CN.md#包操作诊断)
+该记录还声明 `editor_protocol` 37、`runtime_protocol` 3、`minimum_host` 2.1.205、支持的 Node 主版本及目标。包含 AgentRow Mod 的包声明 `agent_rows_protocol` 1。早期包记录省略该可选字段，仍使用各自原有的插件要求。协议值与上表当前版本一致。权威声明位于 `packages/core/src/management/compatibility.ts`。[包操作诊断](../PACKAGE_MANAGEMENT.zh-CN.md#包操作诊断)
 
 `installation_layout` 2 表示软件包支持两种安装布局。省略该可选字段的包需要旧路径。替换软件包前会检查所选配置目录和已核实的共享绑定。参见[为旧版准备安装布局](../PACKAGE_MANAGEMENT.zh-CN.md#downgrade-layout)。
 

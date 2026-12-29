@@ -3,6 +3,7 @@ import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { join } from 'node:path';
 import type { AutomaticStatus, SourceContext, SourceDefinition, SourceJob } from '@fbincon/statusline-core/contracts/ui';
 import { observationContext, MAX_SOURCE_BYTES, githubBranch, matchesScope } from '@fbincon/statusline-core/extensions/model';
+import { sourceContextFields } from '@fbincon/statusline-core/editor/source-compatibility';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { revision } from '@fbincon/statusline-platform/hash';
 import { decodeRecord } from '@fbincon/statusline-core/json';
@@ -126,13 +127,20 @@ export function settlementTime(job: SourceJob, now: number): number {
 export function automaticStatus(directory: string, source: SourceDefinition, context: SourceContext, now: number, jobs: SourceJob[]): AutomaticStatus {
     const policy = sourceRegistry(directory).automatic.find(p => p.source_id === source.id);
     const base: AutomaticStatus = { state: 'off', reason: 'off', next_at: null, last_attempt: null, last_success: null, interval_seconds: policy?.interval_seconds ?? (source.kind === 'command' ? 300 : Math.max(60, Math.min(86400, source.ttl_seconds))) };
-    if (!policy?.enabled || !source.enabled) return base;
+    if (!policy?.enabled || !source.enabled || policy.review_revision !== source.revision) return base;
+    if (source.scope.project !== null && source.scope.project !== context.project)
+        return { ...base, state: 'paused', reason: 'scope' };
+    // Missing session identity can be temporary. A different known session
+    // or agent fails the reviewed scope check.
+    const sessionMissing = context.session === null && sourceContextFields(source).session;
+    if (!sessionMissing && !matchesScope(source.scope, context))
+        return { ...base, state: 'paused', reason: 'scope' };
     if (source.kind === 'github') {
-        if (!matchesScope(source.scope, context)) return { ...base, state: 'paused', reason: 'scope' };
         const lookup = githubBranch(source, context);
         if ('reason' in lookup) return { ...base, state: 'paused', reason: lookup.reason };
         if (policy.auth_revision !== authRevision()) return { ...base, state: 'paused', reason: 'identity' };
     }
+    if (sessionMissing) return { ...base, state: 'waiting', reason: 'no_session' };
     const identity = refreshIdentity(source, context), state = readAutomatic(directory), schedule = state.schedules.find(s => s.key === identity);
     const result = { ...base, last_attempt: schedule?.last_attempt ?? null, last_success: schedule?.last_success ?? null };
     if (schedule?.paused) return { ...result, state: 'paused', reason: schedule.paused };

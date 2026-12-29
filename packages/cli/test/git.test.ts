@@ -1,10 +1,16 @@
 import test, { type TestContext } from 'node:test';
 import { spawnSync } from 'node:child_process';
+import { basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setup, assert, fs, join, plain, pythonJson } from './runtime-support.js';
 import { GitCollector } from '../src/runtime/git.js';
 import { parsePorcelain, numstat, GIT_CACHE_TTL_NS, GIT_CACHE_VERSION } from '@fbincon/statusline-core/runtime/git';
 import { CommandTimeout, runCommand } from '@fbincon/statusline-platform/command';
+import { atomicWrite, lock } from '@fbincon/statusline-platform/files';
+import { createStorage } from '../src/config/storage.js';
+import { cleanupCache, reviewCaches } from '../src/recovery/cache.js';
+import { GIT_CACHE_MAINTENANCE_LOCK } from '../src/runtime/git-cache-entry.js';
+import { gitCacheLock } from '../src/runtime/git-display-snapshot.js';
 import { runtimeIO } from '../src/runtime/io.js';
 const OID = '0123456789abcdef0123456789abcdef01234567';
 const ok = (updates = {}) => ({ kind: 'ok', branch: 'main', oid: OID, upstream: null, ahead: 0, behind: 0, upstream_gone: false, staged: 0, unstaged: 0, conflicts: 0, untracked: 0, ...updates });
@@ -135,15 +141,64 @@ test('tests.rendering.test_statusline_git.GitCacheTests.test_pruning_removes_sta
     const f = setup(t), collector = new GitCollector(f.context), now = 1000000000;
     fs.mkdirSync(collector.directory(), { recursive: true });
     f.clock(BigInt(now) * 1000000000n);
-    fs.writeFileSync(join(collector.directory(), 'stale.json'), '{}');
-    fs.utimesSync(join(collector.directory(), 'stale.json'), now - 10, now - 10);
+    const seed = (session: string, version: number, at: number) => {
+        const path = collector.path(session);
+        atomicWrite(path, pythonJson({ version, cwd: f.root, checked_ns: BigInt(now) * 1000000000n, value: ok() }));
+        fs.utimesSync(path, at, at);
+        return path;
+    };
+    const oldVersion = seed('stale', 2, now - 10);
     for (let i = 0; i < 5; i++) {
-        const path = join(collector.directory(), `live-${i}.json`);
-        fs.writeFileSync(path, '{}');
-        fs.utimesSync(path, now - i / 10, now - i / 10);
+        seed('live-' + i, GIT_CACHE_VERSION, now - i / 10);
     }
+    const unexpected = join(collector.directory(), 'foreign.json');
+    atomicWrite(unexpected, '{}');
+    fs.utimesSync(unexpected, now - 10, now - 10);
+    const future = seed('future-format', GIT_CACHE_VERSION + 1, now - 10);
+    const before = [unexpected, future].map(path => ({ path, raw: fs.readFileSync(path), mode: fs.statSync(path).mode }));
     collector.prune(1000000000n, 3);
-    assert.deepEqual(fs.readdirSync(collector.directory()).sort(), ['live-0.json', 'live-1.json', 'live-2.json']);
+    assert(!fs.existsSync(oldVersion));
+    assert.deepEqual(fs.readdirSync(collector.directory()).sort(), [
+        GIT_CACHE_MAINTENANCE_LOCK, 'foreign.json', basename(future),
+        ...[0, 1, 2].map(i => basename(collector.path('live-' + i))),
+    ].sort());
+    for (const expected of before) {
+        assert.deepEqual(fs.readFileSync(expected.path), expected.raw);
+        assert.equal(fs.statSync(expected.path).mode, expected.mode);
+    }
+});
+
+test('[storage-cache-synchronous] actual Git status, branch and diff samples share reviewed cleanup and publication locks', t => {
+    const f = repository(t), { collector } = f;
+    fs.writeFileSync(join(f.path, 'text'), 'one\nnew\nextra\n');
+    f.commit();
+    assert.equal(collector.status(f.path, 'status').kind, 'ok');
+    assert.equal(collector.status(f.path, 'branch', true).kind, 'branch');
+    assert.deepEqual(plain(collector.branchDiff(f.path)).value, { files: 1, added: 2, removed: 1 });
+    const diff = fs.readdirSync(collector.directory()).find(name => name.startsWith('diff-') && name.endsWith('.json'));
+    assert(diff);
+    const paths = [collector.path('status'), collector.path('branch', true), join(collector.directory(), diff)];
+    const rows = reviewCaches(f.root, {}).rows;
+    const release = lock(gitCacheLock(f.context, GIT_CACHE_MAINTENANCE_LOCK).path, true);
+    const apply = (id: string, expected: string) => createStorage().lock(f.root, () => cleanupCache(f.root, id, expected, {}));
+    try {
+        const target = rows.find(row => row.path === paths[0]);
+        assert(target?.removable);
+        assert.throws(() => apply(target.id, target.revision), { code: 'configuration_conflict' });
+        assert(fs.existsSync(paths[0]!));
+        assert.equal(collector.status(f.path, 'during-review').kind, 'ok');
+        assert(!fs.existsSync(collector.path('during-review')));
+    } finally { release(); }
+    for (const path of paths) {
+        const row = rows.find(candidate => candidate.path === path);
+        assert(row?.removable, 'Expected a removable Git cache at ' + path);
+        assert(apply(row.id, row.revision));
+        assert(!fs.existsSync(path));
+    }
+    assert.equal(collector.status(f.path, 'status').kind, 'ok');
+    assert.equal(collector.status(f.path, 'branch', true).kind, 'branch');
+    assert.deepEqual(plain(collector.branchDiff(f.path)).value, { files: 1, added: 2, removed: 1 });
+    for (const path of paths) assert(fs.existsSync(path));
 });
 test('background Git publishers share the directory maintenance interval', t => {
     const f = setup(t), io = runtimeIO();

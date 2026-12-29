@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { CoveragePlan, CoverageProducer } from '../checks/ci-coverage.js';
-import { ACTIONS_PREPARATION_MS, ACTIONS_UPLOAD_MS, HANDOFF_MS, HOSTED_JOB_MS, PLATFORM_SOURCE_MS, RUNTIME_SOURCE_MS,
+import { ACTIONS_PREPARATION_MS, ACTIONS_UPLOAD_MS, HANDOFF_MS, HOSTED_JOB_MS, OFFICIAL_INSTALL_MS, PLATFORM_SOURCE_MS, RUNTIME_SOURCE_MS,
     officialHistoryProfilePhases, requireHostedBudget, supervisionBudget, type AcceptancePhase } from './budgets.js';
 import { installedPhases } from './installed-plan.js';
 
@@ -24,7 +24,7 @@ export function officialPhases(windows: boolean, depth: 'full' | 'short', stable
     const remaining = supervisionBudget(history) + (stable ? supervisionBudget([STABILITY_PHASE]) : 0);
     const overhead = supervisionBudget([{ name: 'official', budgetMs: 0 }]);
     const budgetMs = HOSTED_JOB_MS - ACTIONS_PREPARATION_MS - ACTIONS_UPLOAD_MS - remaining - overhead;
-    if (budgetMs < 600_000 + HANDOFF_MS) throw new Error('The official installed-binding command cannot fit; partition the work');
+    if (budgetMs < OFFICIAL_INSTALL_MS + HANDOFF_MS) throw new Error('The official installed-binding command cannot fit; partition the work');
     return { official: { name: 'official', budgetMs }, history };
 }
 export function admitOfficialCommand(started: number, budgetMs: number, commandMs: number, now = performance.now()): void {

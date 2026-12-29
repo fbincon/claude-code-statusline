@@ -1,8 +1,9 @@
 import * as fs from 'node:fs';
 import { dirname } from 'node:path';
-import type { Draft } from '@fbincon/statusline-core/contracts/ui';
+import type { ConfigurationTargetSummary, Draft } from '@fbincon/statusline-core/contracts/ui';
 import type { SetupConnection, SetupFacts } from '@fbincon/statusline-core/editor/setup';
 import { text, type LocalizedText } from '@fbincon/statusline-core/i18n/messages';
+import { configurationTargetFacts } from '@fbincon/statusline-core/editor/target-summary';
 import { supportedNode, NODE_RUNTIME_RANGE } from '@fbincon/statusline-core/node-runtime';
 import { CONFIG_FILENAME, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
@@ -21,6 +22,7 @@ import { doctor } from './doctor.js';
 import { owner } from './mod-ownership.js';
 import { fileFingerprint } from './install-review.js';
 import { cliCommandHint } from './command-hint.js';
+import { configurationTargetSummary, summaryProject } from '../config/target-summary.js';
 
 export interface SetupInspection extends SetupFacts {
     revision: string | null;
@@ -28,6 +30,7 @@ export interface SetupInspection extends SetupFacts {
     layout: Layout;
     preview: ChangeResult | null;
     installationRevision: string | null;
+    targetSummary: ConfigurationTargetSummary | null;
 }
 const message = (error: unknown): string | LocalizedText => error instanceof ConfigError ? localizedError(error) : error instanceof Error ? error.message : String(error);
 export function configurationService(context: InstallContext): ConfigurationService {
@@ -45,7 +48,7 @@ function inspectSetupPlan(context: InstallContext, project: string): SetupInspec
     const directory = context.configDir;
     const pathAt = (file: string, ...parts: string[]) => layoutPath(directory, file, ...parts);
     const facts: SetupInspection = { checks: [], resources: [], notes: [], draft: null, hasDisplay: false, connection: 'unknown', canSave: true,
-        canIntegrate: true, revision: null, fingerprints: {}, layout: layoutOf(directory), preview: null, installationRevision: null };
+        canIntegrate: true, revision: null, fingerprints: {}, layout: layoutOf(directory), preview: null, installationRevision: null, targetSummary: null };
     const ownedArtifacts: string[] = [];
     const check = (action: () => void, display = false) => {
         try { action(); }
@@ -81,9 +84,11 @@ function inspectSetupPlan(context: InstallContext, project: string): SetupInspec
         const effective = service.snapshot(display, settings);
         facts.draft = draft(effective); facts.revision = effective.revision; facts.hasDisplay = raw !== null;
         facts.connection = setupConnection(effective);
-        const selected = resolveProfile(display, profiles, { kind: 'project', path: project });
+        const path = summaryProject(project);
+        const active = path === null ? null : resolveProfile(display, profiles, { kind: 'project', path }).configuration;
+        facts.targetSummary = configurationTargetSummary(directory, effective, active);
         facts.notes.push(text('setup.target', { path: context.configDir, profiles: profiles.profiles.length, bindings: profiles.bindings.length }));
-        if (selected.configuration.profile_id) facts.notes.push(text('setup.bound_project', { name: selected.configuration.profile_name, path: selected.configuration.project_root }));
+        facts.notes.push(...configurationTargetFacts(facts.targetSummary, 'setup'));
         facts.checks.push({ level: 'OK', message: text(facts.hasDisplay ? 'setup.display_valid' : 'setup.display_defaults') });
     }, true);
     check(() => {
@@ -140,12 +145,21 @@ export function assertSetupUnchanged(context: InstallContext, inspection: SetupI
         if (displaySaved && path === layoutPath(context.configDir, CONFIG_FILENAME)) continue;
         if (fileFingerprint(context, path) !== before) throw new ConfigError('setup.conflict', {}, 'configuration_conflict');
     }
+    const project = inspection.targetSummary?.project;
+    if (project && inspection.draft) {
+        const [profiles] = readProfiles(context.configDir, context.io);
+        const resolved = resolveProfile(inspection.draft.display, profiles, { kind: 'project', path: project.path }).configuration;
+        if (resolved.profile_id !== project.profile_id || resolved.profile_name !== project.profile_name ||
+            resolved.project_root !== project.project_root || resolved.reason !== project.reason)
+            throw new ConfigError('setup.conflict', {}, 'configuration_conflict');
+    }
 }
 export interface SetupApplied {
     stage: 'review' | 'display' | 'integration' | 'verified';
     saved: MutationResult | null;
     installed: ChangeResult | null;
     error: string | LocalizedText | null;
+    errorCode?: string;
     checks: ReturnType<typeof doctor>;
 }
 /** Display and integration have separate durable commits; partial success is never called rollback. */
@@ -174,6 +188,9 @@ export function applySetup(context: InstallContext, inspection: SetupInspection,
             result.stage = 'verified';
             return result;
         });
-    } catch (error) { result.error = message(error); }
+    } catch (error) {
+        result.error = message(error);
+        if (error instanceof ConfigError) result.errorCode = error.code;
+    }
     return result;
 }

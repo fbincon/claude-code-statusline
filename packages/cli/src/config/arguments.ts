@@ -59,6 +59,11 @@ function applyChoices(flags: ConfigArguments['flags']): void {
     const choices: Record<string, readonly string[]> = { colors: ['on', 'off'], palette: PALETTE_VALUES, 'directory-style': DIRECTORYSTYLE_VALUES, 'separator-style': SEPARATORSTYLE_VALUES, 'scope-labels': SCOPELABELS_VALUES, 'statusline-language': STATUSLINELANGUAGE_VALUES, 'subagent-statusline': ['on', 'off'], 'hide-vim-mode-indicator': ['on', 'off'] };
     for (const [key, values] of Object.entries(choices)) if (flags[key] !== undefined && !values.includes(flags[key] as string))
         throw new ArgumentError(`invalid value for --${key}`, 'cli.invalid_option_value', { option: '--' + key, value: flags[key], choices: values.join(', ') });
+    const expected = flags['expected-revision'];
+    if (expected !== undefined && (typeof expected !== 'string' || !/^[a-f0-9]{64}$/u.test(expected)))
+        throw new ArgumentError('--expected-revision requires a review revision from config show --target-summary', 'configuration_target.invalid_revision', {});
+    if (flags.project !== undefined && expected === undefined)
+        throw new ArgumentError('--project requires --expected-revision for config apply', 'cli.required', { arguments: '--expected-revision' });
 }
 function commandToken(value: string | undefined): void {
     if (value !== undefined && optionToken(value)) throw new ArgumentError(`unrecognized option: ${value}`, 'cli.unrecognized', { arguments: value }, { unrecognizedOption: value });
@@ -201,7 +206,9 @@ export function parseConfig(argv: readonly string[]): ConfigArguments {
         else
             throw choiceError('unknown instance subcommand', selected, 'list, add, copy, remove, enable, disable, set, move');
     }
-    else if (selected === 'show' && action !== 'subagents' || selected === 'list-items')
+    else if (action === 'show')
+        allowed = { '--json': 'boolean', '--target-summary': 'boolean', '--project': 'one' };
+    else if (selected === 'list-items')
         allowed = { '--json': 'boolean' };
     else if (['set-items', 'enable', 'disable', 'order'].includes(selected ?? '')) {
         minimum = ['enable', 'disable'].includes(selected!) ? 1 : 0;
@@ -210,7 +217,7 @@ export function parseConfig(argv: readonly string[]): ConfigArguments {
     else if (action === 'set')
         minimum = maximum = 2;
     else if (action === 'apply') {
-        allowed = { '--items': 'many', '--colors': 'one', '--palette': 'one', '--directory-style': 'one', '--separator-style': 'one', '--padding': 'one', '--refresh-interval': 'one', '--hide-vim-mode-indicator': 'one', '--subagent-items': 'many', '--subagent-statusline': 'one', '--scope-labels': 'one', '--statusline-language': 'one' };
+        allowed = { '--items': 'many', '--colors': 'one', '--palette': 'one', '--directory-style': 'one', '--separator-style': 'one', '--padding': 'one', '--refresh-interval': 'one', '--hide-vim-mode-indicator': 'one', '--subagent-items': 'many', '--subagent-statusline': 'one', '--scope-labels': 'one', '--statusline-language': 'one', '--expected-revision': 'one', '--project': 'one' };
     }
     else if (['preset', 'import', 'export'].includes(action)) {
         minimum = maximum = 1;

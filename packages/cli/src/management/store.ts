@@ -211,6 +211,16 @@ function readInstallationFile(configDir: string, prefix: string, path: string): 
         throw new PackageError('journal');
     return value;
 }
+/** Inventory needs both retained records, including the predecessor that
+ * does not win the active installation lookup. */
+export function readRetainedInstallation(configDir: string, prefix: string, path: string): InstallationRecord {
+    const name = prefixKey(prefix) + '.json';
+    if (!packageStoreRoots(configDir).some(root => join(root, 'installations', name) === path))
+        throw new PackageError('journal');
+    const record = readInstallationFile(configDir, prefix, path);
+    if (!record) throw new PackageError('journal');
+    return record;
+}
 export function readInstallation(configDir: string, prefix: string): InstallationRecord | null {
     const name = prefixKey(prefix) + '.json';
     const [selected, retained] = packageStoreRoots(configDir).map(root =>

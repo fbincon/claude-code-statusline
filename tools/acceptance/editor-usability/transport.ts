@@ -16,6 +16,7 @@ export interface EditorRequest {
     status?: number;
     payload?: Record<string, any>;
     result?: any;
+    error_code?: string;
     sample?: { main: string[]; subagents: string[] };
 }
 
@@ -73,9 +74,13 @@ if (entry && configDir && (command === 'ui' || command === 'configure' || worker
     const handle = ConfigurationProtocol.prototype.handle;
     const auditPresets = process.env.STATUSLINE_EDITOR_PROBE_PRESETS === '1';
     const auditPreviews = auditPresets || process.env.STATUSLINE_EDITOR_PROBE_PREVIEWS === '1';
+    const auditStorage = process.env.STATUSLINE_EDITOR_PROBE_STORAGE === '1';
+    const auditDiagnosis = process.env.STATUSLINE_EDITOR_PROBE_DIAGNOSIS === '1';
     ConfigurationProtocol.prototype.handle = function (input: string, diagnostics?: (error: unknown) => void) {
         const { operation, payload } = JSON.parse(input);
-        const detailed = ['apply', 'read', 'profiles_apply', 'sources_apply', 'source_review', 'source_draft', 'source_context', 'task_details'].includes(operation);
+        const storage = auditStorage && ['storage_inventory', 'storage_cleanup', 'backup_review', 'backup_restore'].includes(operation);
+        const diagnosis = auditDiagnosis && operation === 'diagnose_file';
+        const detailed = storage || ['apply', 'read', 'profiles_apply', 'sources_apply', 'source_review', 'source_draft', 'source_context', 'task_details'].includes(operation);
         const preset = auditPresets && operation === 'preset', preview = auditPreviews && operation === 'preview';
         record({ operation, phase: 'request', ...((detailed || preset) && { payload }) });
         if (operation === 'read' && beforeProjectRead(configDir, bin, profiles, payload?.target, record)) {
@@ -94,8 +99,10 @@ if (entry && configDir && (command === 'ui' || command === 'configure' || worker
             const lines = (rows: PreviewResult['main']) => rows.map(row => row.map(span => span.text).join(''));
             sample = { main: lines(previewResult.main), subagents: lines(previewResult.subagents) };
         }
-        record({ operation, phase: 'complete', status: returned.status, ...((detailed || preset) && { result }),
-            ...((preview || preset) && { payload }), ...(sample && { sample }) });
+        record({ operation, phase: 'complete', status: returned.status, ...((detailed || preset || diagnosis) && { result }),
+            ...((preview || preset || storage && operation === 'storage_inventory') && { payload }), ...(sample && { sample }),
+            ...(diagnosis && { payload: { scope: payload?.scope, width: payload?.width } }),
+            ...(storage && returned.response?.error && { error_code: returned.response.error.code }) });
         if (operation === 'apply' && returned.status === 0 && consume(join(configDir, dropApplyReplyFile))) {
             record({ operation, phase: 'reply-dropped' });
             return { ...returned, response: null };

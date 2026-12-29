@@ -83,34 +83,48 @@ function decodeQueue(bytes: Buffer): Waiter[] {
     return data.requests;
 }
 
+export class ReplayStorageError extends Error {
+    constructor(readonly reason: 'active' | 'unreadable', readonly path: string, message: string, cause?: unknown) {
+        super(message, { cause });
+        this.name = 'ReplayStorageError';
+    }
+}
+
 /** Check reservations while holding the usage and queue writer locks. An
  * unexpired claim can still launch an earlier binary. Future timestamps
  * and unreadable state give no proof that the request has retired. */
 export function assertReplayDrained(root: string, directory: string, sharedRoot: string, now = Date.now()): void {
     const read = (name: string, maximum: number): Buffer | null => {
         const path = join(directory, name);
-        guardRuntimeArtifact(root, path, { sharedRoot });
-        try { return readPrivateState(path, maximum); }
+        try {
+            guardRuntimeArtifact(root, path, { sharedRoot });
+            return readPrivateState(path, maximum);
+        }
         catch (error) {
             if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-            throw error;
+            throw new ReplayStorageError('unreadable', path, 'Cannot read the transcript replay state: ' + path, error);
         }
     };
+    const pendingPath = join(directory, REPLAY_FILE), queuePath = join(directory, REPLAY_QUEUE_FILE);
     const pending = read(REPLAY_FILE, PENDING_BYTES);
     if (pending) {
         let at: number;
         try { at = decodeReplay(pending).at; }
-        catch { throw new Error('Cannot verify the pending transcript replay: ' + directory); }
+        catch (error) {
+            throw new ReplayStorageError('unreadable', pendingPath, 'Cannot verify the pending transcript replay: ' + directory, error);
+        }
         if (now - at < WORKER_START_MS)
-            throw new Error('Wait for the pending transcript replay before moving runtime files: ' + directory);
+            throw new ReplayStorageError('active', pendingPath, 'Wait for the pending transcript replay before moving runtime files: ' + directory);
     }
     const queue = read(REPLAY_QUEUE_FILE, QUEUE_BYTES);
     if (!queue) return;
     let requests: Waiter[];
     try { requests = decodeQueue(queue); }
-    catch { throw new Error('Cannot verify the transcript replay queue: ' + directory); }
+    catch (error) {
+        throw new ReplayStorageError('unreadable', queuePath, 'Cannot verify the transcript replay queue: ' + directory, error);
+    }
     if (requests.some(row => now - row.at < QUEUE_WAIT_MS))
-        throw new Error('Wait for queued transcript replays before moving runtime files: ' + directory);
+        throw new ReplayStorageError('active', queuePath, 'Wait for queued transcript replays before moving runtime files: ' + directory);
 }
 
 function readQueue(context: RuntimeContext, path: string): QueueRead {

@@ -11,7 +11,8 @@ import type { RuntimeContext } from './context.js';
 import { transcriptAtCursor, type RuntimeIO, type FileInfo } from './io.js';
 import { guardRuntimeArtifact, runtimePath, usageLedgerName } from './artifact.js';
 
-const MAX_BYTES = 64 * 1024, MAX_WATCHES = 32, MAX_AGE_MS = 30_000;
+export const USAGE_DISPLAY_BYTES = 64 * 1024;
+const MAX_WATCHES = 32, MAX_AGE_MS = 30_000;
 const stamp = (file: FileInfo) => [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs ?? file.mtimeNs, file.regular].map(String).join(':');
 
 type DisplayTotals = [string, string, string, unknown, Data];
@@ -37,7 +38,7 @@ export function usageLedgerPath(context: RuntimeContext): string {
     return runtimePath(context, 'usage', usageLedgerName(context));
 }
 
-function scope(context: RuntimeContext): string {
+export function usageDisplayScope(context: RuntimeContext): string {
     return sha256(JSON.stringify([context.configDir, context.runtimeRoot]));
 }
 
@@ -87,8 +88,8 @@ export class UsageDisplayWatch {
             const lifecycle = entry && { last_pt: entry.last_pt ?? null, last_prompt_id: entry.last_prompt_id ?? null,
                 last_local_command: entry.last_local_command ?? null, turn_file: entry.turn_file };
             const bytes = Buffer.from(dumpDataJson({ version: 1, turn: TURN_SCAN_VERSION, tokens: USAGE_SCAN_VERSION,
-                scope: scope(context), session, path, accounting, checked: context.nowMs(), files: [...this.files], lifecycle, usage: usage ?? null }));
-            if (bytes.length <= MAX_BYTES) this.io.write(target, bytes);
+                scope: usageDisplayScope(context), session, path, accounting, checked: context.nowMs(), files: [...this.files], lifecycle, usage: usage ?? null }));
+            if (bytes.length <= USAGE_DISPLAY_BYTES) this.io.write(target, bytes);
         } catch { /* This is an expendable projection of committed usage and task evidence. */ }
     }
 }
@@ -128,10 +129,10 @@ export function readUsageDisplay(context: RuntimeContext, io: RuntimeIO, data: u
     try {
         const target = usageDisplayPath(context, session);
         guardRuntimeArtifact(context.cacheRoot, target, { sharedRoot: context.configDir });
-        const raw = readDataJson(decodeUtf8(readPrivateState(target, MAX_BYTES)));
+        const raw = readDataJson(decodeUtf8(readPrivateState(target, USAGE_DISPLAY_BYTES)));
         const checked = object(raw) ? numeric(raw.checked) : null;
         if (!object(raw) || raw.version !== 1 || raw.turn !== TURN_SCAN_VERSION || raw.tokens !== USAGE_SCAN_VERSION ||
-            raw.scope !== scope(context) || raw.session !== session || raw.path !== path || (accounting && raw.accounting !== true) ||
+            raw.scope !== usageDisplayScope(context) || raw.session !== session || raw.path !== path || (accounting && raw.accounting !== true) ||
             checked === null || !Number.isSafeInteger(checked) || !recent(checked, context.nowMs(), MAX_AGE_MS) ||
             !Array.isArray(raw.files) || !raw.files.length || raw.files.length > MAX_WATCHES)
             return null;

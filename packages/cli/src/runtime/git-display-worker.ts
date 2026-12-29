@@ -8,7 +8,7 @@ import { monotonicMilliseconds } from '@fbincon/statusline-platform/command';
 import { runtimeContext } from './context.js';
 import { GitCollector } from './git.js';
 import { refreshGit } from './git-display.js';
-import { gitDisplayLocation, type GitQuery } from './git-display-snapshot.js';
+import { gitCacheContext, gitDisplayLocation, type GitQuery } from './git-display-snapshot.js';
 import { renderRuntimeIO } from './io.js';
 
 /** One reserved query. Never accept executable paths, Git arguments or
@@ -23,7 +23,7 @@ export function collectGitDisplay([configDir, raw, id, ...extra]: string[]): voi
         branchOnly: input.branchOnly };
     const context = runtimeContext(configDir);
     withWorkerCommands(runCommand => {
-        const collector = new GitCollector({ ...context, cacheRoot: gitDisplayLocation(context, query).root }, renderRuntimeIO(), runCommand);
+        const collector = new GitCollector(gitCacheContext(context, gitDisplayLocation(context, query).root), renderRuntimeIO(), runCommand);
         const published = refreshGit(context, query, id, () => {
             // A checkout can change both the index and the branch during
             // status. Retry a short overlap once inside the same reservation.

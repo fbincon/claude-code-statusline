@@ -65,7 +65,8 @@ export async function handlePayload(data: unknown, environment: CliEnvironment =
         let message: string | LocalizedText;
         try {
             const parsed = parseSlashArguments(commandArgs), service = new ConfigurationService({ configDir, launch: launch(), hostVersion: environment.hostVersion ?? detectClaudeVersion }, io);
-            message = executeConfig(parsed, service, language, environment.nextId);
+            const project = typeof data.cwd === 'string' && data.cwd.trim() && !/[\p{Cc}\p{Cs}]/u.test(data.cwd) ? data.cwd : undefined;
+            message = executeConfig(parsed, service, language, environment.nextId, project);
         }
         catch (error) {
             if (!(error instanceof ConfigError || error instanceof ArgumentError))

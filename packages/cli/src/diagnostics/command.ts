@@ -2,24 +2,36 @@ import { diagnosticInputFile, parseDiagnosticInput } from './input.js';
 import { resolve } from 'node:path';
 import type { DiagnoseResult } from '@fbincon/statusline-core/contracts/ui';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
+import { inputFindings, type DiagnosticProbe, type DiagnosticTarget } from '@fbincon/statusline-core/diagnostics/report';
+import { presentationDetails, presentationEvidence, type PresentationEvidence } from '@fbincon/statusline-core/editor/preview-evidence';
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { CACHE_CAUSES } from '@fbincon/statusline-core/rendering/host-fields';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { readLimitedInput } from '@fbincon/statusline-platform/input';
 import { MAX_DIAGNOSTIC_BYTES } from '@fbincon/statusline-platform/diagnostic-files';
-import { localizedError } from '../errors.js';
 import { configDirectoryArgument } from '../config/arguments.js';
-import { layoutOf, withLayout } from '../config/layout.js';
+import { withLayout } from '../config/layout.js';
 import type { ConfigurationService } from '../config/service.js';
 import type { RuntimeContext } from '../runtime/context.js';
 import { diagnosisAdapter, diagnosticSnapshot } from './service.js';
+import { diagnosticReport, reportDiagnosticFailure, requestTarget, runDiagnosticProbe } from './report.js';
+
+type DiagnosisReport = DiagnoseResult & { presentation?: PresentationEvidence };
+
+function diagnosticStdin(injected?: () => string): Record<string, unknown> {
+    if (injected) return parseDiagnosticInput(injected());
+    const bytes = readLimitedInput(MAX_DIAGNOSTIC_BYTES);
+    if (bytes.length > MAX_DIAGNOSTIC_BYTES)
+        throw new ConfigError('diagnose.error.size', {}, 'invalid_request');
+    return parseDiagnosticInput(decodeUtf8(bytes));
+}
 
 function argumentsFor(args: readonly string[]) {
     const values: Record<string, string | boolean> = {};
     for (let i = 0; i < args.length; i++) {
         const raw = args[i]!, eq = raw.indexOf('='), key = eq < 0 ? raw : raw.slice(0, eq);
-        if (Object.hasOwn(values, key) || !['--input', '--scope', '--width', '--observed-at', '--config-dir', '--json', '--input-only'].includes(key))
+        if (Object.hasOwn(values, key) || !['--input', '--scope', '--width', '--observed-at', '--config-dir', '--json', '--redact', '--input-only'].includes(key))
             throw new ConfigError('diagnose.error.argument', { value: raw }, 'invalid_request');
         if (key === '--config-dir') {
             try {
@@ -29,7 +41,7 @@ function argumentsFor(args: readonly string[]) {
             } catch {
                 throw new ConfigError('diagnose.error.argument', { value: raw }, 'invalid_request');
             }
-        } else if (key === '--json' || key === '--input-only') {
+        } else if (key === '--json' || key === '--redact' || key === '--input-only') {
             if (eq >= 0) throw new ConfigError('diagnose.error.argument', { value: raw }, 'invalid_request');
             values[key] = true;
         } else {
@@ -41,17 +53,10 @@ function argumentsFor(args: readonly string[]) {
     if (typeof values['--input'] !== 'string') throw new ConfigError('diagnose.error.required', {}, 'invalid_request');
     return values;
 }
-export function reportDiagnosticFailure(error: unknown, language: Language,
-    output: (text: string) => void, errors: (text: string) => void, json: boolean): number {
-    const localization = error instanceof ConfigError ? localizedError(error) : { key: 'diagnose.error.read', params: {}, fallback: t('diagnose.error.read', 'en') };
-    const message = t(localization.key, language, localization.params);
-    if (json) output(JSON.stringify({ error: { code: error instanceof ConfigError ? error.code : 'io_error', message, localization } }) + '\n');
-    else errors(t('cli.error', language, { detail: message }) + '\n');
-    return 2;
-}
-export function diagnosticText(result: DiagnoseResult, language: Language): string {
+export function diagnosticText(result: DiagnosisReport, language: Language): string {
     const tr = (key: string, params: Record<string, unknown> = {}) => t('diagnose.' + key, language, params);
-    const lines = [tr('title'), tr('source', { value: result.source }), tr('times', { input: result.observed_at ?? tr('unknown'), now: result.diagnosed_at }),
+    const lines = [tr('title'), ...presentationDetails(result.presentation, language),
+        tr('source', { value: result.source }), tr('times', { input: result.observed_at ?? tr('unknown'), now: result.diagnosed_at }),
         tr('identity', { session: result.session_id ?? tr('unknown'), prompt: result.prompt_id ?? tr('unknown') }), tr('output', { width: result.width }),
         ...result.output.map(row => row.spans.map(span => span.text).join(''))];
     if (result.scope_label_condition) lines.push(tr('scope.' + result.scope_label_condition));
@@ -77,23 +82,41 @@ export function diagnosticText(result: DiagnoseResult, language: Language): stri
 }
 export async function diagnosticCommand(args: readonly string[], service: ConfigurationService, language: Language,
     output: (text: string) => void, errors: (text: string) => void, options: { stdin?: () => string; runtime?: RuntimeContext; now?: () => number } = {}): Promise<number> {
-    const json = args.includes('--json');
+    const redacted = args.some(arg => arg === '--redact' || arg.startsWith('--redact='));
+    const json = redacted || args.some(arg => arg === '--json' || arg.startsWith('--json='));
+    const probes: DiagnosticProbe[] = [];
+    let target = requestTarget;
     try {
         const values = argumentsFor(args), path = values['--input'] as string;
-        const input = path === '-' ? parseDiagnosticInput(options.stdin?.() ?? decodeUtf8(readLimitedInput(MAX_DIAGNOSTIC_BYTES))) : diagnosticInputFile(path).input;
-        const adapter = await diagnosisAdapter(service, options);
         const width = values['--width'];
         if (typeof width === 'string' && !/^\d+$/u.test(width)) throw new ConfigError('errors.protocol.width_must_be_an_integer_from_2', {}, 'invalid_request');
+        const inputTarget: DiagnosticTarget = path === '-' ? { kind: 'input', role: 'stdin' }
+            : { kind: 'input', role: 'input-file', path: resolve(path) };
+        target = inputTarget;
+        const input = runDiagnosticProbe(probes, 'read_local', inputTarget, () => path === '-'
+            ? diagnosticStdin(options.stdin)
+            : diagnosticInputFile(path).input);
+        const adapter = await diagnosisAdapter(service, options);
         const { configDir } = service.context;
-        const result = withLayout(configDir, layoutOf(configDir), () => {
-            const selected = diagnosticSnapshot(service, input);
-            const result = adapter({ draft: selected.draft, input, scope: values['--scope'] ?? 'main', width: width === undefined ? 120 : Number(width),
-                source: path === '-' ? 'stdin' : resolve(path), observed_at: values['--observed-at'] ?? null, include_local: values['--input-only'] !== true });
-            return { ...result, configuration: selected.configuration };
+        const configTarget: DiagnosticTarget = { kind: 'configuration', role: 'configuration-root', path: configDir };
+        target = configTarget;
+        const selected = runDiagnosticProbe(probes, 'read_local', configTarget, () => diagnosticSnapshot(service, input));
+        const result = withLayout(configDir, selected.layout, () => {
+            const includeLocal = values['--input-only'] !== true;
+            const observe = () => adapter({ draft: selected.draft, input, scope: values['--scope'] ?? 'main', width: width === undefined ? 120 : Number(width),
+                source: inputTarget.path ?? 'stdin', observed_at: values['--observed-at'] ?? null, include_local: includeLocal });
+            const observations: DiagnosticTarget = { kind: 'input', role: 'observations' };
+            const result = includeLocal ? runDiagnosticProbe(probes, 'read_local', observations, observe) : observe();
+            if (!includeLocal) probes.push({ effect: 'read_local', outcome: 'skipped', target: observations });
+            return { ...result, configuration: selected.configuration,
+                presentation: presentationEvidence('supplied', 'saved', result.scope, result.width, selected.draft.host.padding) };
         });
-        output(json ? pythonJson(result, { ensureAscii: false, indent: 2 }) + '\n' : diagnosticText(result, language));
+        if (json) {
+            const diagnostics = diagnosticReport('diagnose', language, redacted, inputFindings(result, inputTarget, configDir), probes);
+            output(pythonJson(redacted ? { diagnostics } : { ...result, diagnostics }, { ensureAscii: false, indent: 2 }) + '\n');
+        } else output(diagnosticText(result, language));
         return 0;
     } catch (error) {
-        return reportDiagnosticFailure(error, language, output, errors, json);
+        return reportDiagnosticFailure(error, language, output, errors, json, { command: 'diagnose', target, redacted, probes });
     }
 }

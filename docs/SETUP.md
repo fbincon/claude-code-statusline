@@ -53,7 +53,7 @@ claude-statusline.cmd setup --config-dir 'C:\Users\Example\Claude Config'
 
 Replace the example path with your intended Claude configuration directory. `--config-dir` overrides `CLAUDE_CONFIG_DIR`; omit it to use the normal directory.
 
-The target is always the **user default**. The wizard reports the count of saved profiles and bindings plus the current project's binding name; it does not replace those bindings. Use `configure --profile NAME`, `configure --project PATH` or the editor's scheme manager to edit those targets afterward.
+Setup saves the **user default**. Check its configuration directory, display path and current project before confirming. The summary shows the saved Profile and matching root for a bound project, or explains the fallback. If the project uses a named Profile, open that Profile with `configure --profile NAME`, `configure --project PATH` or the scheme manager to edit its display. [Choose an editing target](PROFILES.md#choose-an-editing-target)
 
 On a new installation, setup saves product configuration under `claude-statusline/` in the selected directory. Existing installations keep their active layout. If the wizard offers a migration hint, use that separate command to preview the move. [Layout migration](USER_GUIDE.md#migrate-installation-layout)
 
@@ -65,7 +65,7 @@ If an editor or collector preference blocks integration, review the affected fil
 
 ## Apply and recovery
 
-The final review lists the available actions first. It offers **Save display and integrate with Claude** when the integration checks pass. If integration is blocked and the display can still be saved, **Save display only** is selected and the review shows the check that blocked integration. Use PgUp/PgDn to browse the display changes and resources for the selected action. Backspace returns to the previous step and Esc cancels.
+The final review lists the available actions first. It offers **Save display and integrate with Claude** when the integration checks pass. If integration is blocked and the display can still be saved, **Save display only** is selected and the review shows the check that blocked integration. Use PgUp/PgDn to read the effect on the selected destination, the shared padding, refresh interval and Vim indicator, and the resources for the action. Backspace returns to the previous step and Esc cancels.
 
 If a third-party status line is active, **Save display only** keeps it in place. To see what replacing it would change, run the preview command shown in the wizard. It uses the current installation and your selected Claude configuration directory. This example uses the CLI on your PATH and a directory with spaces.
 
@@ -76,11 +76,11 @@ claude-statusline install --force --dry-run --config-dir '/path with spaces/clau
 
 Review the files, affected settings and plugin actions. To apply that review, run the same command with `--expected-revision REV` in place of `--dry-run`, using the printed revision. If anything changes, preview it again.
 
-Display save and integration are separate durable commits with backups. Display-only save works before installation and does not apply Claude host preferences. Integration reuses the existing installer and plugin recovery journal. Selecting a scheme never enables native timing or live metrics; saved opt-outs survive.
+Display save and integration are separate durable commits with backups. **Save display only** can write the user-default display before installation. Integration uses the installer and plugin recovery journal to apply the reviewed connection. If you already approved automatic refresh for a source, the integration review can request the Runtime plugin with native timing and live metrics off. [Automatic source refresh](EXTENSIONS.md#automation-refresh-and-execution)
 
 After **Save display only**, the result confirms whether a display file was written or was already current. If Claude already uses this installation, the result points to continued editing and `doctor`. When no status line is configured, use `setup` when ready to connect it. A third-party status line keeps its configuration and the result shows the replacement preview command.
 
-Cancellation before Apply leaves display and integration unchanged. An explicitly saved UI language remains saved. If a later stage fails, the result states whether display save already completed, prints available backup locations and directs you to `doctor`/`recover`. It does not promise whole-flow rollback. Inspect pending transactions before repeating setup; concurrent changes require a fresh review.
+Cancellation before Apply leaves display and integration unchanged. An explicitly saved UI language remains saved. If the review changes before either stage commits, setup returns to confirmation with the retained display draft. Review the new settings before applying. If a later stage fails, the result states whether display save already completed, prints available backup locations and points to `doctor` or `recover` for the selected directory. Inspect pending transactions before repeating setup.
 
 Successful checks confirm written resources. Restart Claude and inspect the actual status line to verify session loading. A fixed preview does not establish live observations or successful restart. Continue editing with `/statusline-config` or `claude-statusline configure --user`; use `doctor` for installation diagnosis.
 

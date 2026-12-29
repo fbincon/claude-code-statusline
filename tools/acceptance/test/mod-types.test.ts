@@ -38,6 +38,9 @@ test('pinned hosts accept only their known runtime validation warnings before ex
         row.file = file;
         row.warnings[0]!.message = "error TS2307: Cannot find module './backend'.";
         assert.throws(validate);
+        row.file = join(dir, 'hooks/hooks.json');
+        row.warnings[0]!.message = 'not type-checked: statusline-native: its TypeScript files come to more than 8388608 bytes';
+        assert.throws(validate, /hooks\/hooks.json: not type-checked.*8388608 bytes/u);
         row.warnings = []; row.errors.push('invalid hook');
         assert.throws(validate);
         row.errors = []; report.manifest.warnings.push('unrecognized property');

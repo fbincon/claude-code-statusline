@@ -3,19 +3,22 @@ import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { baseRef as validateBaseRef } from '@fbincon/statusline-core/config/validation';
 import { object, int, truth, type Data } from '@fbincon/statusline-core/runtime/values';
 import { validGitResult, validGitBranch, validDiffCounts, parsePorcelain, numstat, GIT_CACHE_VERSION, GIT_CACHE_TTL_NS, GIT_CACHE_MAX_AGE_NS, GIT_CACHE_MAX_FILES } from '@fbincon/statusline-core/runtime/git';
+import { WORKER_START_MS } from '@fbincon/statusline-core/runtime/render-refresh';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { runCommand, CommandTimeout, monotonicMilliseconds, type CommandRunner } from '@fbincon/statusline-platform/command';
 import type { RuntimeContext } from './context.js';
-import { runtimeIO, type RuntimeIO } from './io.js';
+import { readRuntimeSnapshot, runtimeIO, type FileInfo, type RuntimeIO } from './io.js';
 import { guardRuntimeArtifact, readRuntimeArtifact } from './artifact.js';
 import { readDataJson } from './json-data.js';
 import { decodeJsonBytes, decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { GitInvocation, GitPolicyError } from '@fbincon/statusline-platform/git';
 import { resolvedPath } from '@fbincon/statusline-platform/commands';
-import { assertGitCacheWritable, gitSessionCachePath, gitCacheEnvironmentKey, gitCacheRoot, gitCachePath, gitCacheLock } from './git-display-snapshot.js';
+import { assertGitCacheWritable, GIT_DISPLAY_BYTES, gitSessionCachePath, gitCacheEnvironmentKey, gitCacheRoot,
+    gitCachePath, gitCacheLock, gitDisplayWriterLock } from './git-display-snapshot.js';
+import { GIT_CACHE_MAINTENANCE_LOCK, gitCacheFile, gitCacheRecord, type GitCacheFile } from './git-cache-entry.js';
 
 const BRANCH_PREFIX = 'refs/heads/';
 const COMMIT_ID = '[a-f0-9]{40}(?:[a-f0-9]{24})?';
@@ -24,6 +27,17 @@ const OBJECT_ID = new RegExp('^' + COMMIT_ID + '$');
 const COMMIT_LOOKUP_BYTES = 4096;
 const DISPLAY_PRUNE_INTERVAL_MS = 60_000;
 const CACHE = FILE_RULES['git-cache'];
+
+interface PruneCandidate {
+    path: string;
+    file: GitCacheFile;
+    stat: FileInfo;
+}
+
+function sameSnapshot(left: FileInfo, right: FileInfo): boolean {
+    return left.regular === right.regular && left.dev === right.dev && left.ino === right.ino &&
+        left.size === right.size && left.mtimeNs === right.mtimeNs && left.ctimeNs === right.ctimeNs;
+}
 
 function withoutLineEnd(raw: Buffer): Buffer {
     if (raw.at(-1) !== 10) return raw;
@@ -102,13 +116,55 @@ export class GitCollector {
         }
     }
     prune(maxAge = GIT_CACHE_MAX_AGE_NS, maxFiles = GIT_CACHE_MAX_FILES): void {
-        const now = this.context.sample().wall_ns, live: {
-            path: string;
-            stamp: bigint;
-        }[] = [];
+        try { this.withMaintenanceLock(() => this.pruneLocked(maxAge, maxFiles)); }
+        catch { /* A writer can retry maintenance on a later frame. */ }
+    }
+    private withMaintenanceLock<T>(action: () => T): T {
+        const target = gitCacheLock(this.context, GIT_CACHE_MAINTENANCE_LOCK);
+        guardRuntimeArtifact(target.root, target.path, { sharedRoot: this.context.configDir });
+        return this.io.lock(target.path, () => {
+            assertGitCacheWritable(this.context);
+            return action();
+        }, true);
+    }
+    private prunable(entry: PruneCandidate): boolean {
+        const { path, file, stat } = entry, root = gitCacheRoot(this.context);
+        try {
+            guardRuntimeArtifact(root, path, { sharedRoot: this.context.configDir });
+            if (!sameSnapshot(stat, this.io.stat(path, false))) return false;
+            const maximum = file.kind === 'display' ? GIT_DISPLAY_BYTES : CACHE.maxBytes;
+            const bytes = this.io.readPrivateSnapshot
+                ? this.io.readPrivateSnapshot(path, maximum) : readRuntimeSnapshot(path, maximum);
+            const record = bytes && gitCacheRecord(file, bytes);
+            return !!record && sameSnapshot(stat, this.io.stat(path, false)) &&
+                (!record.pending || this.context.nowMs() - record.pending.at >= WORKER_START_MS);
+        } catch { return false; }
+    }
+    private removePrunable(entry: PruneCandidate): void {
+        const checked = () => {
+            if (!this.prunable(entry)) return;
+            guardRuntimeArtifact(gitCacheRoot(this.context), entry.path, { sharedRoot: this.context.configDir });
+            this.io.remove(entry.path, () => {
+                guardRuntimeArtifact(gitCacheRoot(this.context), entry.path, { sharedRoot: this.context.configDir });
+                if (!sameSnapshot(entry.stat, this.io.stat(entry.path, false))) throw new Error('Git cache changed during pruning');
+            });
+        };
+        try {
+            if (entry.file.kind !== 'display') {
+                checked();
+                return;
+            }
+            const writer = gitDisplayWriterLock(this.context, entry.file.key);
+            guardRuntimeArtifact(writer.root, writer.path, { sharedRoot: this.context.configDir });
+            // A display worker may already hold this lock and need the
+            // maintenance lock to publish its synchronous diff.
+            this.io.lock(writer.path, checked, true);
+        } catch { /* A changed or busy sample stays available to its writer. */ }
+    }
+    private pruneLocked(maxAge = GIT_CACHE_MAX_AGE_NS, maxFiles = GIT_CACHE_MAX_FILES): void {
+        const now = this.context.sample().wall_ns, live: PruneCandidate[] = [];
         let entries;
         try {
-            assertGitCacheWritable(this.context);
             guardRuntimeArtifact(gitCacheRoot(this.context), this.directory(), { sharedRoot: this.context.configDir, directory: true });
             entries = this.io.entries(this.directory());
         }
@@ -116,26 +172,25 @@ export class GitCollector {
             return;
         }
         for (const entry of entries) {
-            if (!entry.file || entry.link || !entry.name.endsWith('.json'))
+            const file = gitCacheFile(entry.name);
+            if (!entry.file || entry.link || !file)
                 continue;
             try {
-                const stamp = this.io.stat(entry.path, false).mtimeNs, age = now - stamp;
-                if (age >= 0n && age > maxAge) {
-                    guardRuntimeArtifact(gitCacheRoot(this.context), entry.path, { sharedRoot: this.context.configDir });
-                    this.io.remove(entry.path);
-                } else
-                    live.push({ path: entry.path, stamp });
+                const stat = this.io.stat(entry.path, false), age = now - stat.mtimeNs;
+                const candidate = { path: entry.path, stat, file };
+                if (age >= 0n && age > maxAge) this.removePrunable(candidate);
+                else live.push(candidate);
             }
             catch { /* Ignore inaccessible cache entries. */ }
         }
-        if (live.length > maxFiles)
-            for (const entry of live.sort((a, b) => a.stamp < b.stamp ? -1 : a.stamp > b.stamp ? 1 : a.path < b.path ? -1 : 1).slice(0, live.length - maxFiles)) {
-                try {
-                    guardRuntimeArtifact(gitCacheRoot(this.context), entry.path, { sharedRoot: this.context.configDir });
-                    this.io.remove(entry.path);
-                }
-                catch { /* Retry on later pruning. */ }
-            }
+        if (live.length <= maxFiles) return;
+        // Check live payloads only when the filename count can exceed the
+        // retention limit. Unknown files cannot evict legitimate cache data.
+        const verified = live.filter(entry => this.prunable(entry));
+        verified.sort((a, b) => a.stat.mtimeNs < b.stat.mtimeNs ? -1 :
+            a.stat.mtimeNs > b.stat.mtimeNs ? 1 : a.path < b.path ? -1 : 1);
+        for (const entry of verified.slice(0, Math.max(0, verified.length - maxFiles)))
+            this.removePrunable(entry);
     }
     /** Detached publishers share maintenance for the cache directory. */
     pruneAfterDisplay(): void {
@@ -153,12 +208,9 @@ export class GitCollector {
         try {
             guardRuntimeArtifact(gitCacheRoot(this.context), marker, { sharedRoot: this.context.configDir });
             if (!due()) return;
-            const lock = gitCacheLock(this.context, '.display-pruned.lock');
-            guardRuntimeArtifact(lock.root, lock.path, { sharedRoot: this.context.configDir });
-            this.io.lock(lock.path, () => {
+            this.withMaintenanceLock(() => {
                 if (!due()) return;
-                assertGitCacheWritable(this.context);
-                this.prune();
+                this.pruneLocked();
                 guardRuntimeArtifact(gitCacheRoot(this.context), marker, { sharedRoot: this.context.configDir });
                 this.io.write(marker, Buffer.alloc(0));
             });
@@ -170,14 +222,16 @@ export class GitCollector {
         try {
             const path = this.path(session, branchOnly);
             guardRuntimeArtifact(gitCacheRoot(this.context), path, { sharedRoot: this.context.configDir });
-            this.io.privateDirectory(this.directory());
             const record = { version: GIT_CACHE_VERSION, checked_ns: this.context.sample().wall_ns, cwd: resolve(cwd), value,
                 ...(branchOnly ? { environment: gitCacheEnvironmentKey() } : {}) };
             const bytes = Buffer.from(pythonJson(record, { compact: true, allowNan: true }));
             if (bytes.length > CACHE.maxBytes) return;
-            assertGitCacheWritable(this.context);
-            this.io.write(path, bytes);
-            this.prune();
+            this.withMaintenanceLock(() => {
+                guardRuntimeArtifact(gitCacheRoot(this.context), path, { sharedRoot: this.context.configDir });
+                this.io.privateDirectory(this.directory());
+                this.io.write(path, bytes);
+                this.pruneLocked();
+            });
         }
         catch { /* Git collection remains useful without a cache. */ }
     }
@@ -249,11 +303,12 @@ export class GitCollector {
                 return { value: null, reason: 'source_unavailable' };
             const value = numstat(diff.stdout);
             try {
-                guardRuntimeArtifact(cacheRoot, target, { sharedRoot: this.context.configDir });
                 const bytes = Buffer.from(pythonJson(value));
-                assertGitCacheWritable(this.context);
-                if (bytes.length <= CACHE.maxBytes) this.io.write(target, bytes);
-                if (prune) this.prune();
+                this.withMaintenanceLock(() => {
+                    guardRuntimeArtifact(cacheRoot, target, { sharedRoot: this.context.configDir });
+                    if (bytes.length <= CACHE.maxBytes) this.io.write(target, bytes);
+                    if (prune) this.pruneLocked();
+                });
             }
             catch { /* A read result does not depend on cache publication. */ }
             return success(value);

@@ -1,4 +1,5 @@
 import { isPackageResult } from './package-validation.js';
+import { isStorageResult } from './storage-validation.js';
 import { isShortcutDocument, readShortcutBindings, shortcutSchema } from './shortcut-map.js';
 import { isScenario } from './preview-settings.js';
 import { validAlignments } from './alignments.js';
@@ -11,7 +12,7 @@ import { STYLE_REASONS, SAMPLE_REASONS, EXPLAIN_REASONS, LAYOUT_REASONS, EVIDENC
 import { text as localizedText } from '../i18n/messages.js';
 /** Protocol parsing only. Host calls stay in the hooks entry for static analysis. */
 import {
-  PROTOCOL_VERSION, OPERATIONS, EDITOR_SHORTCUTS_SCHEMA_VERSION,
+  PROTOCOL_VERSION, OPERATIONS, EDITOR_SHORTCUTS_SCHEMA_VERSION, SHARED_HOST_SETTING_FIELDS,
   MAIN_ITEM_IDS,
   SUBAGENT_ITEM_IDS,
   PALETTE_VALUES, THEME_VALUES, POWERLINEGLYPH_VALUES,
@@ -418,14 +419,57 @@ export function requestText(
   });
 }
 
+/** The retained package execution record still uses its version 1 result. */
+export const RETAINED_STATUS_PROTOCOL = 36;
+
+interface BackendOutput {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+  isStdoutTruncated?: boolean;
+}
+
 export function parseResponse<O extends Operation>(
   operation: O,
-  process: {
-    exitCode: number;
-    stdout: string;
-    stderr: string;
-    isStdoutTruncated?: boolean;
-  },
+  process: BackendOutput,
+): ResultFor<O> {
+  return parseVersionedResponse(operation, process, PROTOCOL_VERSION);
+}
+
+/** Only an explicitly rejected progress read can be repeated at a verified
+ * retained entry. Full editor traffic and mutations stay on their protocol. */
+export async function readRetainedExecutionStatus(
+  payload: unknown,
+  exchange: (stdin: string) => Promise<BackendOutput>,
+  verifyAgain: () => Promise<void>,
+): Promise<ResultFor<'package_execute_status'>> {
+  const operation = 'package_execute_status';
+  const response = await exchange(requestText(operation, payload));
+  try {
+    return parseResponse(operation, response);
+  } catch (error) {
+    if (!(error instanceof BackendError && error.code === 'protocol_mismatch') ||
+        !previousProtocolRefusal(response)) throw error;
+  }
+  await verifyAgain();
+  const previous = await exchange(JSON.stringify({ protocol_version: RETAINED_STATUS_PROTOCOL, operation, payload }));
+  return parseVersionedResponse(operation, previous, RETAINED_STATUS_PROTOCOL);
+}
+
+function previousProtocolRefusal(output: BackendOutput): boolean {
+  if (output.exitCode !== 2 || output.isStdoutTruncated) return false;
+  try {
+    parseVersionedResponse('package_execute_status', output, RETAINED_STATUS_PROTOCOL);
+  } catch (error) {
+    return error instanceof BackendError && error.code === 'unsupported_protocol';
+  }
+  return false;
+}
+
+function parseVersionedResponse<O extends Operation>(
+  operation: O,
+  process: BackendOutput,
+  protocol: number,
 ): ResultFor<O> {
   if (process.isStdoutTruncated) {
     throw new BackendError(
@@ -446,7 +490,7 @@ export function parseResponse<O extends Operation>(
       localizedText("native.lib.backend.check_the_bound_backend_executable_and_reinstall_matching", {message: message}),
     );
   }
-  if (!object(response) || response.protocol_version !== PROTOCOL_VERSION) {
+  if (!object(response) || response.protocol_version !== protocol) {
     throw new BackendError(
       'protocol_mismatch',
       localizedText("native.lib.backend.the_frontend_and_backend_protocol_versions_do_not"),
@@ -506,6 +550,7 @@ export function parseResponse<O extends Operation>(
     }
   } else if (operation === 'read' || operation === 'apply') {
     if (result.configuration !== undefined && !isConfiguration(result.configuration)) fail();
+    if (result.target_summary !== undefined && !isTargetSummary(result.target_summary, result.installed)) fail();
     if (
       !isDraft(result.draft) ||
       typeof result.revision !== 'string' ||
@@ -531,6 +576,8 @@ export function parseResponse<O extends Operation>(
     if (!exact(result, ['draft','changes']) || !isDraft(result.draft) || !Array.isArray(result.changes) || !result.changes.every(isImportChange)) fail();
   } else if (operation === 'import' || operation === 'preset') {
     if (!isDraft(result.draft)) fail();
+  } else if (operation.startsWith('storage_') || operation.startsWith('backup_')) {
+    if (!isStorageResult(operation, result)) fail();
   } else if (operation.startsWith('package_')) {
     if (!isPackageResult(operation,result)) fail();
   } else if (operation.startsWith('source')) {
@@ -590,12 +637,30 @@ export function parseResponse<O extends Operation>(
 function displayDraft(display: unknown): boolean {
   return isDraft({ display, host: { padding: 0, refresh_interval: 'event', hide_vim_mode_indicator: false } });
 }
+function isConfigTarget(target: unknown): boolean {
+  return object(target) && (target.kind === 'user' && exact(target, ['kind']) ||
+    target.kind === 'profile' && exact(target, ['kind', 'id']) && text(target.id) ||
+    target.kind === 'project' && exact(target, ['kind', 'path']) && text(target.path));
+}
+const selectionFields = ['profile_id', 'profile_name', 'project_root'] as const;
+function selectionInfo(value: Record<string, unknown>): boolean {
+  return selectionFields.every(k => value[k] === null || text(value[k]));
+}
 function isConfiguration(value: unknown): boolean {
-  if (!object(value) || !exact(value, ['target','profile_id','profile_name','project_root','reason','shared_projects']) || !object(value.target)) return false;
-  const target = value.target;
-  return (target.kind === 'user' && exact(target,['kind']) || target.kind === 'profile' && exact(target,['kind','id']) && text(target.id) ||
-    target.kind === 'project' && exact(target,['kind','path']) && text(target.path)) &&
-    ['profile_id','profile_name','project_root'].every(k => value[k] === null || text(value[k])) && text(value.reason) && strings(value.shared_projects);
+  return object(value) && exact(value, ['target', ...selectionFields, 'reason', 'shared_projects']) &&
+    isConfigTarget(value.target) && selectionInfo(value) && text(value.reason) && strings(value.shared_projects);
+}
+function isTargetSummary(value: unknown, installed: unknown): boolean {
+  if (!object(value) || !exact(value, ['config_dir', 'user_default_path', 'editing', 'project', 'shared_host_fields', 'display_effect']) ||
+    !text(value.config_dir) || !value.config_dir || !text(value.user_default_path) || !value.user_default_path ||
+    !object(value.editing) || !exact(value.editing, ['target', ...selectionFields]) || !isConfigTarget(value.editing.target) ||
+    !selectionInfo(value.editing) || !selection(value.shared_host_fields, SHARED_HOST_SETTING_FIELDS) ||
+    value.shared_host_fields.length !== SHARED_HOST_SETTING_FIELDS.length ||
+    value.display_effect !== (installed === true ? 'next_refresh' : 'after_integration')) return false;
+  const { project } = value;
+  return project === null || object(project) && exact(project, ['path', ...selectionFields, 'reason']) &&
+    text(project.path) && Boolean(project.path) && selectionInfo(project) &&
+    ['profile', 'unbound', 'path_unavailable', 'missing_profile', 'ambiguous_binding', 'invalid_collection'].includes(String(project.reason));
 }
 function isProfiles(value: Record<string, unknown>): boolean {
   if (value.version !== 1 || !text(value.revision) || !/^[a-f0-9]{64}$/u.test(value.revision) ||

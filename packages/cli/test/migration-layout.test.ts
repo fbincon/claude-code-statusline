@@ -6,6 +6,8 @@ import { basename, dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { defaultDisplay, storageDisplay } from '@fbincon/statusline-core/config/display';
+import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
+import type { StorageInventory } from '@fbincon/statusline-core/contracts/storage';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { PROTOCOL_VERSION, type ProfilesResult, type SourcesResult } from '@fbincon/statusline-core/contracts/ui';
 import { sessionTokenCounts } from '@fbincon/statusline-core/runtime/usage';
@@ -584,6 +586,26 @@ test('[migration-recovery] a process exit after publication permits reviewed res
         const preload = exitAfter(stage);
         const interrupted = f.apply(reviewed, [], { preload });
         assert.equal(interrupted.status, 77, interrupted.stderr + interrupted.stdout);
+        if (stage === 'published:0') {
+            const migration = () => {
+                const result = f.run('storage', ['--json']);
+                assert.equal(result.status, 0, result.stderr + result.stdout);
+                const report = JSON.parse(result.stdout) as StorageInventory;
+                const row = report.recovery.find(item => item.kind === 'migration');
+                assert(row);
+                return row;
+            };
+            const admin = f.path(roleRelative('admin-lock', 'legacy'));
+            const before = snapshot(f.config);
+            const active = withLock(admin, migration);
+            assert.equal(active.blocked, true);
+            assert.deepEqual(active.reasons, ['active_work']);
+            assert.deepEqual(active.args, []);
+            const ready = migration();
+            assert.equal(ready.blocked, false);
+            assert.deepEqual(ready.args, ['migrate', '--resume', '--config-dir', f.config, '--dry-run']);
+            assert.deepEqual(snapshot(f.config), before);
+        }
         const settings = '{ "permissions": { "allow": ["Read"] } }\r\n';
         write(f.path('settings.json'), settings);
         const pending = snapshot(f.config);

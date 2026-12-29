@@ -1,4 +1,4 @@
-import type { InstanceDraft, SourceContext, SourceDefinition } from '../contracts/ui.js';
+import type { InstanceDraft, SourceContext, SourceDefinition, SourceJob } from '../contracts/ui.js';
 
 export function sameContext(a: SourceContext, b: SourceContext): boolean {
   return (['project', 'session', 'agent', 'branch', 'head'] as const).every(key => a[key] === b[key]);
@@ -26,6 +26,20 @@ export function observationContext(source: SourceDefinition, actual: SourceConte
     branch: fields.branch ? actual.branch : null,
     head: fields.head ? actual.head : null,
   };
+}
+
+export function applicableJob(job: SourceJob, source: SourceDefinition, context: SourceContext): boolean {
+  return job.source_id === source.id && job.source_revision === source.revision &&
+    sameContext(job.context, observationContext(source, context));
+}
+
+export function latestSourceJob(jobs: readonly SourceJob[], source: SourceDefinition, context: SourceContext): SourceJob | null {
+  let latest: SourceJob | null = null;
+  for (const job of jobs) {
+    if (applicableJob(job, source, context) && (!latest || Date.parse(job.started_at) >= Date.parse(latest.started_at)))
+      latest = job;
+  }
+  return latest;
 }
 
 export function compatibleSourceType(node: InstanceDraft, source: SourceDefinition): boolean {

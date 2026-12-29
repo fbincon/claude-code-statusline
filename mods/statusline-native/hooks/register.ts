@@ -52,6 +52,11 @@ async function callBackend<O extends Operation>(
     }
     catch { /* Missing evidence must not interrupt the editor. */ }
   }
+  if ((operation === 'read' || operation === 'apply') && !Object.hasOwn((payload ?? {}) as object, 'active_project')) {
+    let project: string | null = null;
+    try { project = await $.session.cwd() || null; } catch { /* The summary can report unavailable project context. */ }
+    payload = { ...payload as object, active_project: project };
+  }
   return requestBackend({
     executableOverride: () => $.env.get('CLAUDE_STATUSLINE_NATIVE_EXECUTABLE'),
     configDirectory: () => $.env.get('CLAUDE_CONFIG_DIR'),
@@ -443,7 +448,8 @@ async function load(
   $.ui.invalidate('ui.render');
   try {
     const description = await callBackend($, options, 'describe');
-    const current = await callBackend($, options, 'read', { target: { kind: 'project', path: await $.session.cwd() } }, undefined, true);
+    const path = await $.session.cwd();
+    const current = await callBackend($, options, 'read', { target: { kind: 'project', path }, active_project: path }, undefined, true);
     if (state.epoch !== opening) return;
     if (description.backend_version !== current.backend_version) {
       throw new BackendError(

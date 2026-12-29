@@ -45168,6 +45168,2751 @@
         "terms": []
       },
       "terms": {}
+    },
+    "271871b2c8ff0a4ed297379d90de74d27d00f2591810c328c14bb32f079e7264": {
+      "key": "cli.help.storage",
+      "english": "review disk use, restore a backup or remove a selected item",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "cli.help.storage",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0903b87719b6d9b77a124ff4c4c58c00789c0408a304b11a7268c0db2502126b": {
+      "key": "configuration_target.after_integration",
+      "english": "Connect this installation to Claude to use its saved display.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.after_integration",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d78447891b8d396e2a66f876269ba56d4a21d011343378a3c3acb29a8e999027": {
+      "key": "configuration_target.conflict",
+      "english": "Saved configuration or the project binding changed. Read it again and review your selections before saving.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.conflict",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "515957ae64038f42c52859a63e21803e65bd9442ede979c11f6ed6669b3b08a3": {
+      "key": "configuration_target.directory",
+      "english": "Claude configuration directory {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.directory",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f26e5fdfbe669f88e49fdee2cc796f5992c60911cf000a0be3abdddad193ee40": {
+      "key": "configuration_target.editing",
+      "english": "Display edits save to {name}.",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.editing",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0b35584b9f66278f160663596527a426c610658d028539375585ada0fb3a8096": {
+      "key": "configuration_target.editing_root",
+      "english": "Editing project root {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.editing_root",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0b8f3528af2a5989ac1dc3ba196db1e3ad3879017f1527b85a76aeb73e4205f7": {
+      "key": "configuration_target.help",
+      "english": "Review the user-default display before applying. If you specify a project, use the same path for both commands.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.help",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "745619030902622866e84c3a6353bf6373561faf20d3eb83b5b92f90a156316b": {
+      "key": "configuration_target.invalid_project",
+      "english": "Provide a nonempty project path without control characters.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.invalid_project",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "631b6a3264ee2257fe986d6742106055da604ac0e775d20c364c8cc2887dc52c": {
+      "key": "configuration_target.invalid_revision",
+      "english": "Use the review revision returned by config show --target-summary.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.invalid_revision",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1e89bb727059e926a483bb7d964794c0e6d867de10f3256644448dd09c960a22": {
+      "key": "configuration_target.next_refresh",
+      "english": "Claude reads saved display changes on the next status line refresh.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.next_refresh",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a154dc339bfcad0a3adca7d373c789b70cb9bb12a8613ecaf80089a0c5c8e0e7": {
+      "key": "configuration_target.project_path",
+      "english": "Project directory {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.project_path",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "beec6b40822883cbb07317ebd6f089dc0b4bbb632953d900145c4b156853599f": {
+      "key": "configuration_target.project_profile",
+      "english": "The project binding selects {name}.",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.project_profile",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2a62ded6ef8a5c88496b8b09a828b95ea59775e00ed7bc85374c166bfd437778": {
+      "key": "configuration_target.project_unknown",
+      "english": "Project context is unavailable.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.project_unknown",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f99261a9698f807a87b8aa00cc2025b129fa3b4f3ab13ae9346cffe70c217091": {
+      "key": "configuration_target.review_revision",
+      "english": "Review revision {revision}",
+      "placeholders": [
+        "revision"
+      ],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.review_revision",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2aff37314e36c1ff5d2ef9a1b83ee5b01aab99d8e86b149962b343769650934b": {
+      "key": "configuration_target.revision_changed",
+      "english": "Saved configuration has changed. Compare it with your draft before saving.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.revision_changed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b549b2e8bcdca90b79c9d1af85392e979528fabb5ec5c535cfd6ebfb171a2a7d": {
+      "key": "configuration_target.separate_preferences",
+      "english": "Interface language saves immediately. Claude preferences have a separate Apply control where available.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.separate_preferences",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cf493bd816d554808c1c298abd2d8f7b910b1c914769c9a1dd0ebac6a9a85ba6": {
+      "key": "configuration_target.setup_host_fields",
+      "english": "Padding, refresh interval and the Vim indicator belong to shared Claude settings. Review integration separately from saving the display.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.setup_host_fields",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cd654cbfb53e20f74f1ba638e6dec348048ff06b5769bb27f65fb490d7f64a59": {
+      "key": "configuration_target.setup_review_changed",
+      "english": "The review changed. Your display draft is still available. Review the current settings before confirming again.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.setup_review_changed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a463a5990c845e886e4c9b09da254f450169dc907e39a2a6a514838413609741": {
+      "key": "configuration_target.shared_host_fields",
+      "english": "Padding, refresh interval and the Vim indicator save to Claude settings shared by all schemes.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.shared_host_fields",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "509c3b2e606d732dc93bdfd440fc314f30ab88b395071d6de497dd9f01bca852": {
+      "key": "configuration_target.title",
+      "english": "Configuration target",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.title",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "bd92f704b00a351978c59a517ceded407438e8d4392e5a681a559ef38573a664": {
+      "key": "configuration_target.unavailable",
+      "english": "The configuration target could not be verified.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.unavailable",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "19083d72c2a0eb4729a7ba18c08fe1158ec55dd8e5d87e44ebb02f68a45be5f3": {
+      "key": "configuration_target.user_default",
+      "english": "User-default display file {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "configuration_target.user_default",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d62c27d70cb1d8e75ef633ce9d3ff571a7a796bfbe240722645bb9303739b493": {
+      "key": "diagnosis.report_target",
+      "english": "Draft target at diagnosis · {target}",
+      "placeholders": [
+        "target"
+      ],
+      "context": {
+        "version": 1,
+        "description": "diagnosis.report_target",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ed1ac2b4cbf6e385058a3ad821834bef6b805ec8c08956a077e99b6fb54b27d1": {
+      "key": "diagnostics.action.capture_input",
+      "english": "Use a capture from the relevant Claude Code session and time.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.capture_input",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "841fbb87cc290c5218c12bfd2adc97e12d2bc22b31c2df5f2bad8f1db66df7be": {
+      "key": "diagnostics.action.check_arguments",
+      "english": "Run the command with --help to check its options.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.check_arguments",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ca38fdf157381af271ab0782ed17ca45efc008b431640e558dd6de2898d22b08": {
+      "key": "diagnostics.action.check_configuration",
+      "english": "Check the active configuration and saved choices for this target.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.check_configuration",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "655b25039fc8998e712a0a5a5d28f4ad55f9f95d0bbd08f5a5816339ac444b4e": {
+      "key": "diagnostics.action.check_git_policy",
+      "english": "Review the Git configuration of the selected worktree.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.check_git_policy",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a4ffdbfebec7876abaea3bb2814c76db326e40c1c0326d7d22aae7d0cfa9cbc0": {
+      "key": "diagnostics.action.check_input",
+      "english": "Check the supplied file or standard input and run the diagnosis again.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.check_input",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "80eda681fd63aaf61ae711a358e9023a489b0a9d8c38683d1ed0ff56452f6c43": {
+      "key": "diagnostics.action.check_observations",
+      "english": "Check the saved evidence for this session or repeat with --input-only.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.check_observations",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "41a027a9d568175c9cdffe4fc065da4eba4294db589c27935cc13f9d1148dfb6": {
+      "key": "diagnostics.action.check_storage",
+      "english": "Check the selected path, its owner and its permissions.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.check_storage",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "da0d6dc11fa2321b889ac74c94f11038548024c32fe2017e65d787e9a9392aed": {
+      "key": "diagnostics.action.check_terminal",
+      "english": "Check the terminal settings or try a supported terminal.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.check_terminal",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "89c36fb6d24c34c0b8dcaa75328a5d84aba53a0da50e0d243873ca8a01ddf282": {
+      "key": "diagnostics.action.restart_host",
+      "english": "Start a new Claude Code session and verify that it loads the plugin.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.restart_host",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "92057da9d96f0c0ae89da44a46a611da1fcba1d9f2a39786d5de2bdb7b9ccd8a": {
+      "key": "diagnostics.action.review_installation",
+      "english": "Use install --dry-run to review integration for the selected configuration directory.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.review_installation",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e63497df682b8640ce3b723201e9e38816dc26f145388c1f6acecb0210ad2987": {
+      "key": "diagnostics.action.review_package",
+      "english": "Check the selected npm installation and its recorded build.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.review_package",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c3e267fd4b3e2dd00064164d567fed21c47bc3fa4357f422dd6b809bfdd8dfab": {
+      "key": "diagnostics.action.review_preference",
+      "english": "Check the preference format. For damaged content or permissions, preview the repair with recover --repair-preference ROLE --dry-run.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.review_preference",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5edcfa0e124e7a13719d8cb06274429bbf2d70642157e171635e81a081b8a82b": {
+      "key": "diagnostics.action.review_recovery",
+      "english": "Use recover --dry-run to review the pending operation.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.review_recovery",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "77035989f436f413fe8bdafe279d9cc24a6e06120414c48c2e9947d972d55fdb": {
+      "key": "diagnostics.action.use_supported_version",
+      "english": "Check the supported versions for the indicated runtime or host.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.action.use_supported_version",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a63423a4eb319291735b9ff770e7c5b927233137363145f35b5046aa261d8b02": {
+      "key": "diagnostics.failure_detail",
+      "english": "Diagnosis stopped with this error: {detail}",
+      "placeholders": [
+        "detail"
+      ],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.failure_detail",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c4977b4c13d294e20a4eb505575bcdbed81956b499a4dce1c0ddba2748ee637d": {
+      "key": "diagnostics.help.json",
+      "english": "Print a single JSON report.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.help.json",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "95c20b48d4401e58922074b8cfda70eca75293a73e55ce00c10180dab261054b": {
+      "key": "diagnostics.help.redact",
+      "english": "Print JSON with shareable diagnostic fields only.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.help.redact",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "851153a5cf98c11d657774cd6661e5d13f717fd5f90e632280fd93c34f13dfb6": {
+      "key": "diagnostics.redacted_error",
+      "english": "The command could not produce a result. Check the reason and suggested action.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "diagnostics.redacted_error",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "98258f0adc5da84967da766408f7fc31c32fb78de07055b3ddae88a15cf23121": {
+      "key": "doctor.node_runtime",
+      "english": "Node runtime {version} on {platform}/{architecture} (supported {range}).",
+      "placeholders": [
+        "architecture",
+        "platform",
+        "range",
+        "version"
+      ],
+      "context": {
+        "version": 1,
+        "description": "doctor.node_runtime",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8d7850e89db04c62d262a780fa0048948e0e44f82b292a3cdaaf18226d7efe2d": {
+      "key": "doctor.storage_cache",
+      "english": "Selected cache base {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "doctor.storage_cache",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2562daa2bdd1b5ebdc0aca0e299be321d12b343ab09eb3d850c141df089993e4": {
+      "key": "doctor.storage_config",
+      "english": "Selected Claude configuration directory {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "doctor.storage_config",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "51448eb9a43ef9d37e588c915d9e17f7a743dfc46a8310869af0f19f01225732": {
+      "key": "doctor.storage_runtime",
+      "english": "Selected runtime base {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "doctor.storage_runtime",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b5d945189b862e369f8427908670f9d2b93b4f1b559e2a19d2a53495776577ba": {
+      "key": "install.takeover.arguments",
+      "english": "Use --restore-statusline with --dry-run to review the restore or with the --expected-revision REV from that preview to apply it.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.takeover.arguments",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "23a0000bde2a5e838a5b5f00412abc34c659ed4d3ff3cb20e659a45a92a86ccb": {
+      "key": "install.takeover.captured",
+      "english": "Saved the previous statusLine for a reviewed restore during uninstall.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.takeover.captured",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "89dc4819fb66d2e098647da3cf58b10bd397b3a49ceec9825cb23a93ff7773d6": {
+      "key": "install.takeover.conflict",
+      "english": "The current statusLine or its installation no longer matches the recorded takeover. Review the original backup for a manual restore.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.takeover.conflict",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "522fcb57ac74ad78ae145efdb168ca018245e54ed99c76119ba8155a6abed508": {
+      "key": "install.takeover.help",
+      "english": "restore the previous statusLine after reviewing a verified takeover backup",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.takeover.help",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d2e47cd8f6891c1f899dfe4609b0222d4fa2af7584fb1c4d18b6084ca3289c78": {
+      "key": "install.takeover.missing",
+      "english": "No active takeover record was found. Inspect the original settings backup if you need to restore the previous statusLine manually.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.takeover.missing",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "88fe44311a368cf72764cfb051fd9ba88bbb3f230ad5288ea00acb00a0c0b05c": {
+      "key": "install.takeover.preview",
+      "english": "Restore statusLine from {path} during disconnect. Keep the npm package and saved product data.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "install.takeover.preview",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "df815eec658c8d885d395423c8c16e94da7bd6b6e5fa0c9c2a2a19bc87422939": {
+      "key": "install.takeover.preview_excerpt",
+      "english": "Previous statusLine excerpt · {value}… The complete field is in settings.json.before in the indicated backup.",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "install.takeover.preview_excerpt",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "00cc6984cdff1ca1ddb8e7d8c598139149931fa4ae6ed88c0b9c87a7a45f7140": {
+      "key": "install.takeover.preview_value",
+      "english": "Previous statusLine · {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "install.takeover.preview_value",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c3d663d28c461e4ccb63dcf99368c696cd4a922993b946a28a64affe6852b786": {
+      "key": "install.takeover.restored",
+      "english": "Restored the reviewed statusLine and removed this tool’s Claude integration. The npm package and saved product data remain available.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.takeover.restored",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6fd530bce67c223e5f5de10c2dcab8a69223e084132f53d9620c420dd5f9c31f": {
+      "key": "install.takeover.unverified",
+      "english": "The takeover record or original settings backup could not be verified. Inspect the original backup before restoring manually.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "install.takeover.unverified",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "104350399adaccfe201a1aa45f3774687cff83aac3d72798f8f61c26999a0fd1": {
+      "key": "preview.evidence.geometry",
+      "english": "Width {width} columns · padding {padding}",
+      "placeholders": [
+        "padding",
+        "width"
+      ],
+      "context": {
+        "version": 1,
+        "description": "preview.evidence.geometry",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "12a5f83695193d764ac24baeb4154edb1f60411be0e399dcb9e2efa8dc24d414": {
+      "key": "preview.evidence.input.sample",
+      "english": "Sample data",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.evidence.input.sample",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "be100a1224ce8eab71fd81fd28d54f22a6b3dc767ee413eef59ea5f62e163c66": {
+      "key": "preview.evidence.input.supplied",
+      "english": "Supplied input snapshot",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.evidence.input.supplied",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cee19d3409ee1011408e41ed94aea5bb68a5d6a6f5a43c7b7745f676adce5d16": {
+      "key": "preview.evidence.main_padding_short",
+      "english": "main p{padding}",
+      "placeholders": [
+        "padding"
+      ],
+      "context": {
+        "version": 1,
+        "description": "preview.evidence.main_padding_short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f19bb0bcd96d1c5e6c891f98804b6797739250d4f8f60e21dedce3a12859a800": {
+      "key": "preview.evidence.padding_short",
+      "english": "p{padding}",
+      "placeholders": [
+        "padding"
+      ],
+      "context": {
+        "version": 1,
+        "description": "preview.evidence.padding_short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "675887e7ec091963ce7a9e6e2312009f2d6d072d0fd6e6aabd0ab69c39438ef4": {
+      "key": "preview.evidence.sample_short",
+      "english": "Demo",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.evidence.sample_short",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6e7e8f230d99849f8e28e918ab1468f93edb93e6c34bf087fc5ae60b575e452c": {
+      "key": "preview.evidence.settings.draft",
+      "english": "Editor draft",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.evidence.settings.draft",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "eb7bc8b165a6c79200c5f221c87a6f23b5a9c1dd9bf59df1927b8942c1bc8045": {
+      "key": "preview.evidence.settings.saved",
+      "english": "Saved settings",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "preview.evidence.settings.saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "58872d86f4b041ac5844a0c01c86b34aeccbfa45a835d335da483a2e6f572754": {
+      "key": "sources.automatic_permission_disabled",
+      "english": "Automatic refresh permission disabled.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.automatic_permission_disabled",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c560d1e00e4e64eb4cd5ef47c1601c73a68841077a65924236fd7d7a88014aa5": {
+      "key": "sources.automatic_permission_saved",
+      "english": "Automatic refresh permission granted.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.automatic_permission_saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "48bdd701c36ce7d02f7c8154672a55c02e81bbc6661cc8c4bbbb0749b71c1fff": {
+      "key": "sources.outside_editor_project",
+      "english": "The active editor project is outside this source’s scope.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.outside_editor_project",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "89f137cb8478ff176665e68922682c8a691175fd54701f579374d1a9cc5bc4ab": {
+      "key": "sources.permission_disabled",
+      "english": "Source access permission disabled.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.permission_disabled",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3a8e3f3ad08d351de052db250afb5ee0432a9106cd3c952c0ac5513a79db9d5e": {
+      "key": "sources.permission_saved",
+      "english": "Source access permission granted.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.permission_saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e068b08d624d7c3b1fab20e89faf2f0c7fba224dfd97235ac525b29d32d80c75": {
+      "key": "sources.runtime_required",
+      "english": "Automatic source refresh requires the Runtime plugin, even with native timing and live metrics off.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.runtime_required",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d253d9bf21ebdc94f67876ae9f0ff3f4c19c3fbb06bf28546ea5c9dcb30478e1": {
+      "key": "sources.summary_attempt",
+      "english": "Refresh attempt {time} · {trigger} · {id}",
+      "placeholders": [
+        "id",
+        "time",
+        "trigger"
+      ],
+      "context": {
+        "version": 1,
+        "description": "sources.summary_attempt",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "096675caa974539b28705ad4cd8bcb969be28173660b0fac858a72a1f0a9d18d": {
+      "key": "sources.summary_context",
+      "english": "Inspected project {project} · Session {session} · Agent {agent}",
+      "placeholders": [
+        "agent",
+        "project",
+        "session"
+      ],
+      "context": {
+        "version": 1,
+        "description": "sources.summary_context",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0fc355dcc408d24593beb0c603466de01a913181fa9735d815776a3f741893f8": {
+      "key": "sources.summary_history",
+      "english": "Other refresh records",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.summary_history",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d00d63ecd1561afdd159d576e6f91e94ab555b2700052e9a52403171f61763ea": {
+      "key": "sources.summary_no_attempt",
+      "english": "No matching refresh attempt in the report.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.summary_no_attempt",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c8effecdea57436c94541828fd1f838ab77a6d71327937cf5468a611f941be8a": {
+      "key": "sources.summary_scheduled_attempt",
+      "english": "Scheduler recorded a refresh attempt at {value}.",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "sources.summary_scheduled_attempt",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ad6140039b3e4c7b2a118b6cb857617bc411c1a8eb7df8183eb72486d01a55ce": {
+      "key": "sources.summary_value_origin",
+      "english": "Saved observation from {source}",
+      "placeholders": [
+        "source"
+      ],
+      "context": {
+        "version": 1,
+        "description": "sources.summary_value_origin",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1ad7774d1708d01bc2b12a5cfea72ee4f492dc588c66a4464646cf5bb42dfd5c": {
+      "key": "sources.trigger.automatic",
+      "english": "automatic",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.trigger.automatic",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "be1eaf76554ef32bb8360def2ed62cf80649c0be4dafcc026ad71d493ef78aa5": {
+      "key": "sources.trigger.manual",
+      "english": "manual",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "sources.trigger.manual",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "aa602354c557190071354a72665aefc6300b30fc98c754bcdd24724bb122c878": {
+      "key": "storage.action.merge",
+      "english": "Merge selected fields",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.action.merge",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "54e245f33df7bb02804100c3dac7a8212bbf6b433b2425e391fe9005e7821fe6": {
+      "key": "storage.action.preserve",
+      "english": "Keep current settings",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.action.preserve",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "57a901bb2ed0e8920df5bfde35c2fa08c2575d08c2ed29f0dc23fe4177cd9874": {
+      "key": "storage.action.remove",
+      "english": "Remove file",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.action.remove",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "462a0bcdce0f278f11ed6af2fefc1d449d9f587373d54cbbd3fb1a41a02c19df": {
+      "key": "storage.action.replace",
+      "english": "Write backup contents",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.action.replace",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "528a397394e408d0cca400eae8bc81f8e5fa625be752a643df7109e332f29a90": {
+      "key": "storage.action.unchanged",
+      "english": "Already matches",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.action.unchanged",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "89be8c92366014dd3535f8cfe5f824ee83ebc06c683089d49d9198113172ada4": {
+      "key": "storage.age.days",
+      "english": "{n} d",
+      "placeholders": [
+        "n"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.age.days",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ac32d6dcf34e74e39168fbdc4c8ea4c38e673f41d9b3a3d186ffcfa86b23a267": {
+      "key": "storage.age.hours",
+      "english": "{n} h",
+      "placeholders": [
+        "n"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.age.hours",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ba2d680758206a6c9a8770618f5b7f58afe644e6b4b507512428d1c066bbd24d": {
+      "key": "storage.age.minutes",
+      "english": "{n} min",
+      "placeholders": [
+        "n"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.age.minutes",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d9262d23965f372b0dfd67797d4edd9dede1d7525a0c764d54f12aab8aaccf72": {
+      "key": "storage.age.recent",
+      "english": "<1 min",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.age.recent",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cbb5d4360b914cc0644ee63365328307105fac6caeb709304d0934229a02ca6a": {
+      "key": "storage.backup_invalid",
+      "english": "The backup is missing, unreadable or could not be verified.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.backup_invalid",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a27b60c88c6970031dd288fc8c3aaa5436d8a52673bad241e7fff83df21815cc": {
+      "key": "storage.cli.absent",
+      "english": "Absent",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.absent",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "59dbdcf1d9e2103190ae5117965a61f64ac9d61a66d6e09c15abab311849a573": {
+      "key": "storage.cli.applied.cleanup",
+      "english": "Removed {id} and verified its absence.",
+      "placeholders": [
+        "id"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.applied.cleanup",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "326335eb9991a52e89dd43d028274bc5b2024454edb8c5d593a505bccf51449d": {
+      "key": "storage.cli.applied.restore",
+      "english": "Restored the reviewed settings from {id}.",
+      "placeholders": [
+        "id"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.applied.restore",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a190252ed53723d451d73f2d39dc87129b59706f7f059f2034d57554bbdbcb69": {
+      "key": "storage.cli.capacity",
+      "english": "Items {count} · Total {total} · Estimated reclaimable {available}",
+      "placeholders": [
+        "available",
+        "count",
+        "total"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.capacity",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "720faf8b8181ec0ca672cbe7b4ab6a4fcb83aed6d9d0e8f4b29fe53ee23b8732": {
+      "key": "storage.cli.cleanup",
+      "english": "Confirmation permanently removes {path}.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.cleanup",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b465bd8f56842068fabb26c3b3015ee7c152268674892f9c89b8ba5017fef49a": {
+      "key": "storage.cli.confirm",
+      "english": "After review, confirm with {command}",
+      "placeholders": [
+        "command"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.confirm",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b10318c6c3bc0f9b23da2add25879065792f7d92b9d46df1ab5bcf10e4a1e3dd": {
+      "key": "storage.cli.incomplete",
+      "english": "Inventory incomplete. Totals include only verified sizes.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.incomplete",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "90097f5a3b0e0eabf5c5a00a2038c60779ff4deea980bf2b3e973218eb817a76": {
+      "key": "storage.cli.location",
+      "english": "{path} · Owner {owner}",
+      "placeholders": [
+        "owner",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.location",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d34dcc8a0c9306fcd8828814edcaa5c6576d9a5ed2b9609692c080bedb47a730": {
+      "key": "storage.cli.next",
+      "english": "Next page · {command}",
+      "placeholders": [
+        "command"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.next",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4715a0a61d58ec9ee429e640d64de1d9980cff69b8909abb1c200cfd35c050c0": {
+      "key": "storage.cli.preserved",
+      "english": "Internal items left unchanged · {count}",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.preserved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "05a6317e568a84776004b1f3fc99e192301f0d2a7b9a83a2db269afc5f09e68d": {
+      "key": "storage.cli.protected",
+      "english": "Kept · {reasons}",
+      "placeholders": [
+        "reasons"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.protected",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "71f2da2985865bae7c0b14ced807801bd8797518e51bbe6e854fe6aff35529d6": {
+      "key": "storage.cli.recover",
+      "english": "Recovery · {kind} · {id} · {details}",
+      "placeholders": [
+        "details",
+        "id",
+        "kind"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.recover",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e56cbd0ce580b6cf8b590884a945c3b6bd6b5fba705856db6f0073e8f95cf950": {
+      "key": "storage.cli.references",
+      "english": "References · {items}",
+      "placeholders": [
+        "items"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.references",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "44a194fcefe6c9fdb9685aa757fd812ae81c377f85d76c0ab55ad239ff32efa0": {
+      "key": "storage.cli.removable",
+      "english": "Can remove",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.removable",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1df89e2f0099d219cb56b6d6f229971fd658265a1af456651dadeca81da76309": {
+      "key": "storage.cli.restorable",
+      "english": "Restore available",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.restorable",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d27661ce223860ecf493eb5f545fc74f2d046ee09f314059115eb86565b0da42": {
+      "key": "storage.cli.restore",
+      "english": "Restore review · {id} · {path}",
+      "placeholders": [
+        "id",
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.restore",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fe798b7ad00c4f28ec624d621247099ee6efb01486cbce51fb15b267151a6b14": {
+      "key": "storage.cli.revisions",
+      "english": "Current {current} → proposed {proposed}",
+      "placeholders": [
+        "current",
+        "proposed"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.revisions",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a4253279ce848d56009e4a9348e0fe48c2b380846364ececc0bf1df331b18027": {
+      "key": "storage.cli.root",
+      "english": "Storage for {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.root",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "24bf5e40ef857710d0acb639de4b96eea631e6ff52a8012e724e9abdcd659dab": {
+      "key": "storage.cli.unchanged",
+      "english": "No changes needed.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.unchanged",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "85b5169b32ccbab3171a40a0cc2c93007ce4b863f96cb7ec753ba6d2b95d3f00": {
+      "key": "storage.error.conflict",
+      "english": "The storage entry or its references changed. Refresh the list and review it again.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.error.conflict",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "bc5eaad65096133d3fac55780671a847ea92afff28b5442a22f196a9fb852e7c": {
+      "key": "storage.error.protected",
+      "english": "This entry is protected. Review its retention reasons before choosing another entry.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.error.protected",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f866eeb33ab2f5f8e378be879558ff422ef2f22fcb7a09aeaafffa2a82e8bd9d": {
+      "key": "storage.error.read",
+      "english": "Could not verify the selected storage directory or its contents.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.error.read",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0a5d431a72334361b97139b777e32bb135abde256313e045a70c1d3f36398d6c": {
+      "key": "storage.error.remove",
+      "english": "Cleanup could not be verified. Refresh the list to check what remains.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.error.remove",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "37c43dce8abff96bc2477d29a789bc83d0f2b6fbe2edaa08fdf59f0f8087dd4d": {
+      "key": "storage.error.selection",
+      "english": "Choose a valid storage entry, revision and installation target.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.error.selection",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "61007a06a5d079fc739d4ebd67366dcc34627ef4c6331893f9b167a04a8386d7": {
+      "key": "storage.help",
+      "english": "Preview with storage restore ID --dry-run or storage cleanup ID --dry-run. Confirm only the reviewed ID and revision.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.help",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5b4dec3dfc4c443a3630b22d218812440901001886c824ccf5f24bf1fee61660": {
+      "key": "storage.kind.backup",
+      "english": "Backup",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.kind.backup",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3891b6bd6a32bda63f3879391b0f77a2fbce50c04935cba97e0716934c505142": {
+      "key": "storage.kind.cache",
+      "english": "Cache",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.kind.cache",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0081e5bcdafea803683476adc249a9c64902ca9072374f20148ed576b2bfa163": {
+      "key": "storage.kind.execution",
+      "english": "Package execution",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.kind.execution",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1c974bec48e9742103d250e814218efb58e72dcd216c0b04cf55a6e1742544c5": {
+      "key": "storage.kind.file",
+      "english": "File transaction",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.kind.file",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "43eae77f689598da5338425a12f2aac0a0636e5b2e6641457acc318455ca46e9": {
+      "key": "storage.kind.migration",
+      "english": "Layout migration",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.kind.migration",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "21a61fa5ccfcd5d372d88839c8f7e8ec6bb1f4863a926e2a93fb2006557caff6": {
+      "key": "storage.kind.package",
+      "english": "Package",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.kind.package",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6d60122ce9129382a863bc102b5b690577ce693183e56f1bf908b5965c7d9711": {
+      "key": "storage.kind.plugin",
+      "english": "Plugin transaction",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.kind.plugin",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9e986347724ecf9bc113667a27f9ac5a4eda50fafdc3f249d3eb434538161209": {
+      "key": "storage.kind.runtime",
+      "english": "Runtime data",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.kind.runtime",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7b0c21d75876fbf52a8078137f65d7ed2f93ea08aaefc1a6ce67abb7d5a83776": {
+      "key": "storage.kind.unknown",
+      "english": "Unclassified",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.kind.unknown",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ce7b6f35bbc34ffa354234cc5bd806ffa7b202e4b103cdfd1e9a9e405e340934": {
+      "key": "storage.reason.active_work",
+      "english": "Work in progress",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.active_work",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "be599f333c2121553aa0af8f7ff118a5407405785dc3fde1828e7f5c39092df5": {
+      "key": "storage.reason.attached",
+      "english": "Control entry still attached",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.attached",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2f892298e1f7ce02c1f7751fe0d2cc002a514f79237473eea1df43b3a0a904b5": {
+      "key": "storage.reason.cache_writer_unlocked",
+      "english": "Cannot coordinate with the cache writer",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.cache_writer_unlocked",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4777c1edf2e6e3f59128b77909d5ec7a42cb352c87f72bc6c0a38b956b7659db": {
+      "key": "storage.reason.cached_observation",
+      "english": "Saved observations may be irreplaceable",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.cached_observation",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "abf17c872b765d2dbc35a014f6f99554ab80c0751d31ae05f112bbab012b3d09": {
+      "key": "storage.reason.current",
+      "english": "Current installation or active reference",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.current",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ae8714053d15276075d69c455d71deb6886787c2b2085e5aa6598b2a8253e938": {
+      "key": "storage.reason.host_settings_preserved",
+      "english": "Other Claude settings and commands stay in place.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.host_settings_preserved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "14565cd15ace6b690839ff84d14bbd93e997e02dc567b0904c5d67411b647068": {
+      "key": "storage.reason.inactive_layout",
+      "english": "Inactive layout",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.inactive_layout",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0afb7b0bb12f0ef375af94db476e9d19fa2757feac141bb16f18751f7b722f4a": {
+      "key": "storage.reason.integration_preserved",
+      "english": "Installation resources stay in place.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.integration_preserved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d0e0a5778d3a05c9308e7eff095578e0c1c2b165b49b57bdfc11b5c7c81fc921": {
+      "key": "storage.reason.integration_refresh",
+      "english": "Review the installation and restart Claude for integration changes to take effect.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.integration_refresh",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "066bbebcc9f9910dce62c16e3cdafbbcc2190a8e662444598e49cdd38f0bfae2": {
+      "key": "storage.reason.legacy_backup",
+      "english": "This older backup lacks an independent checksum and original permissions. Current file rules apply.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.legacy_backup",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cf33ee6b9328242f32e71508a04705e76239519ef7d59249ca84c84084bf1f66": {
+      "key": "storage.reason.lock_file",
+      "english": "Shared lock",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.lock_file",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a2971dc27fb031da3802244b340a9ad12a8a92303fa5dfbc0fafaf8cec287b2b": {
+      "key": "storage.reason.migration_baseline",
+      "english": "Required for migration or rollback",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.migration_baseline",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3c1ea4b7f621b62e3660321c861265ce65f3a3344264d26e717e625b4c2ffd89": {
+      "key": "storage.reason.missing_binding",
+      "english": "Installation binding unavailable",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.missing_binding",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "15850b3f2b196615b4baa4d92f50cb21ab26cdcf44f05b412b732d8a0a6d84c9": {
+      "key": "storage.reason.multiple_transactions",
+      "english": "Resolve conflicting journals first",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.multiple_transactions",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9c595f3196da3208b00b8118692645ec81b7d91cce49098a3bb765510217ef2c": {
+      "key": "storage.reason.other-prefix",
+      "english": "Select the matching npm prefix",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.other-prefix",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b079fabb40eb972ea2403a4c544b8a5d5a2dc55ad5e9aee9ea2484afe4f473b1": {
+      "key": "storage.reason.overlap",
+      "english": "Overlapping storage paths",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.overlap",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d09251fa48bed7b9a216b8752b52266af7f97a19a29222232e13220de87fcd99": {
+      "key": "storage.reason.package_recovery",
+      "english": "Verify the package prefix before recovery",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.package_recovery",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "dd2b224e906e3bcc742fcde54a4b872a5e3ed604f789fa4bb8227fad67bc9bd6": {
+      "key": "storage.reason.pending",
+      "english": "Unfinished transaction",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.pending",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f703429f9ff8ad42a992bef521781b4114ebc1451efb675e1c717b47de4d9abd": {
+      "key": "storage.reason.previous",
+      "english": "Previous rollback target",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.previous",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7699fa0e51ad5b80b956b20d907ce668fa26c0a4f73b69c3cc361ccd7dea7c54": {
+      "key": "storage.reason.profile_bindings_unavailable",
+      "english": "Some project bindings have no matching profile. Check them after restoring.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.profile_bindings_unavailable",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "cfecb00bbcef7e7fee77e3fc8553df2ddc889e0a848ed29970ac1f55f7f875db": {
+      "key": "storage.reason.recorded",
+      "english": "Installation record",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.recorded",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6159fc1182300ce81879a0aa809fb5e49e52284d3f9d43ad2a977fb54a5c725b": {
+      "key": "storage.reason.recovery_conflict",
+      "english": "Files no longer match the transaction",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.recovery_conflict",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fc200c3879c5d76ee5c94ca58e55416305eeae1f742b5c533db3c7c64a4dd6df": {
+      "key": "storage.reason.referenced",
+      "english": "Required by another record",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.referenced",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "27bbb35c4c82e4b6bce30c7664c1a3d676f1d2542ad253524a3e43106334b0aa": {
+      "key": "storage.reason.reservation",
+      "english": "Reserved for a package operation",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.reservation",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1bd37bc839ff6b06bf340e2e241252f93607aca2c1983eb94b810e02b2697fb8": {
+      "key": "storage.reason.retired_runtime",
+      "english": "Previous runtime location",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.retired_runtime",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a71169a223f88d4b592b5e61cd511465567531e7cb95c5104f95cf7f5b7a91df": {
+      "key": "storage.reason.running",
+      "english": "Executor active or exit unconfirmed",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.running",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3a89e0c5fad17a82e563476be911fc7d95014fca30c7b0edb77db9372686fa7c": {
+      "key": "storage.reason.runtime_data",
+      "english": "Persistent runtime state",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.runtime_data",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4b914ef09a62b93b515b3bdb6b03d8c65ceea0c16c621a4c277abc48524c7e1e": {
+      "key": "storage.reason.shortcut_compatibility",
+      "english": "The backup contains older shortcut bindings. The editor keeps the file and skips bindings it can no longer use.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.shortcut_compatibility",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2d982fc62103107d6c4c4fa8cd75228bfc0491ff3695a8351e8282a89217c561": {
+      "key": "storage.reason.source_bindings_unavailable",
+      "english": "Some source bindings are unavailable. Review sources after restoring.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.source_bindings_unavailable",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7e45ea5c76511da9948a30de26290967127ce1252cbbfe3715226dbe3fd67a52": {
+      "key": "storage.reason.source_permissions_review",
+      "english": "Review access and automatic refresh separately for new or changed sources.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.source_permissions_review",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "6f3062fbe1cbcb06414d5a69cfc44e936ec35bea7ce7081d60cfe20157f10f93": {
+      "key": "storage.reason.source_state",
+      "english": "Source state",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.source_state",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "39719429d201b760b98344bd75d8101fff7d111f5975c51f267ce7dd6e0b0a1f": {
+      "key": "storage.reason.takeover_evidence",
+      "english": "Original status line backup",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.takeover_evidence",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "18d958e22353e4832aead4017c85be911d2d6b9fdb5a3c544bd5472e8555f58f": {
+      "key": "storage.reason.takeover_evidence_retired",
+      "english": "The current status line no longer matches the recorded takeover. The original backup stays available for manual review.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.takeover_evidence_retired",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d002d4c09752763d3ed241b7bb251fb376d3ee0070a4fb917d83ecf9ac68a2a3": {
+      "key": "storage.reason.uncertain",
+      "english": "History cannot be verified",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.uncertain",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "15b4e85670efc79f1eb2e509baa815199585cb866bd792541ad2e6873e80779d": {
+      "key": "storage.reason.uninstall_evidence",
+      "english": "Proof of a previous installation",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.uninstall_evidence",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c7e4a605a1bff43956b7fb818d422b516087adbded8c6b50b7984f5d3779244a": {
+      "key": "storage.reason.unknown_executor",
+      "english": "Executor state unknown",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.unknown_executor",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "197c410a0fa353ffd3054eedfc2cf4f14576bf94a195f35773059df666543e48": {
+      "key": "storage.reason.unreadable",
+      "english": "Cannot verify ownership or references",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.unreadable",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "0a21fcc4349ac328969efdba7604bdf535c51ab23ecfc04b00f9bd57a1555602": {
+      "key": "storage.reason.unrecognized",
+      "english": "Unrecognized content",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.unrecognized",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3c82670f92cbaaf6fcdd2f2aca817bb2e7f9e62ce9a697fbb8f425999f9ddc41": {
+      "key": "storage.reason.unresolved",
+      "english": "Execution result needs review",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.unresolved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "1896ed1f24255b7471dad55f7b4b55b7ece0e340f25661e077c7ba4a7d023887": {
+      "key": "storage.reason.unverified_cache",
+      "english": "Cache cannot be verified",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.unverified_cache",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e343dfa1746fe820651721c08685072ff95dafcfe053a37487453dcb8e764e6f": {
+      "key": "storage.restore.binding_conflict",
+      "english": "A current binding or a retained reference could not be verified or would be affected. Review the bindings before restoring.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.restore.binding_conflict",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d1427341f05b32a346ad5e3968f259d23ba7fdbdf44700e8465d0b12811efceb": {
+      "key": "storage.restore.changed",
+      "english": "The backup or its target changed after review. Open a new restore review.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.restore.changed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "fcf916e4c0ba38a076071978703fac90692c2c382399ff74a101a8c2dc67562c": {
+      "key": "storage.restore.future_configuration",
+      "english": "The configuration at {path} requires a newer statusline version. Use a compatible version to review the restore.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.restore.future_configuration",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ee7262c4637d52e8487e11ce4cfce15853a58e0f2fcf5f4cf2109158992f85d0": {
+      "key": "storage.restore.invalid_review",
+      "english": "Open a backup restore review and use its revision to confirm.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.restore.invalid_review",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7fccfd348dfc1c5a0d453f27a669bff528c9d1259ed47e9bbb637d5c30724763": {
+      "key": "storage.restore.invalid_snapshot",
+      "english": "Could not validate the configuration needed to restore {path}.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.restore.invalid_snapshot",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e8ea815b7a70168b0cf6902bb356489764bce15f1fd72a327aa4dd2d22235c31": {
+      "key": "storage.restore.pending",
+      "english": "An installation operation needs recovery. Review Recovery and history before restoring a backup.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.restore.pending",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "84c0c7c06d880b760fa2512f9e16b64c9917cb21fab24348f39b23bd399ccdf8": {
+      "key": "storage.restore.target_unreadable",
+      "english": "Could not safely read the current configuration at {path}.",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.restore.target_unreadable",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "792db788a2989a0046ce42def517b10759f8816382a76dd91e18fb734db740a3": {
+      "key": "storage.restore.unverified",
+      "english": "Could not verify or finish restoring backup {id}. Check the backup and current configuration before trying again.",
+      "placeholders": [
+        "id"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.restore.unverified",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "080cfe7a2aeb9c145fa4221db750ec70f7da83f2a6328a4ed2de4a13b873a94a": {
+      "key": "storage.role.collection",
+      "english": "Collection preferences",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.role.collection",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "747ce4877f5ced77b9c3503f963fe8eaef75ed1b1c05afa6a788852dfe414ba1": {
+      "key": "storage.role.display",
+      "english": "Display",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.role.display",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d93cc6e107e90c3a365c281684bc6fc50054781466586cee79a1364d8615f1e5": {
+      "key": "storage.role.external-editor",
+      "english": "External editor preference",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.role.external-editor",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c81f8248d8c9cc27b02bf1a46a88a3aabc92ca768c2c5dcbd0b9f294550f3b82": {
+      "key": "storage.role.native-editor",
+      "english": "Native editor preference",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.role.native-editor",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "91db6b3801a9a01a3141cdf8211d49d62bf15ecee907a6c833c8d13b59559a74": {
+      "key": "storage.role.profiles",
+      "english": "Profiles and project bindings",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.role.profiles",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d30de9343a9ab82a1de54088eebc872b353a908ccd54ea7a9f6573585425773f": {
+      "key": "storage.role.settings",
+      "english": "Claude settings",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.role.settings",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2b6c1faabe71cd0a300718a4391d880251b928652eb6a1e8bca571d9e29189e3": {
+      "key": "storage.role.shortcuts",
+      "english": "Shortcuts",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.role.shortcuts",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8918440645bb8f2afb3a696ba7f9420f323bf82f89292e15d188cf4422b22f37": {
+      "key": "storage.role.sources",
+      "english": "Sources and bindings",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.role.sources",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b94ceb1d07a8134726181fe15e1fab6d080de3769d62043d436349ccdcec0cd9": {
+      "key": "storage.role.ui-language",
+      "english": "Interface language",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.role.ui-language",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "4eee37a4c715a9f28e7bfa5ce1c8de2f2954168ef48332a5015d1a0347bb11d5": {
+      "key": "storage.ui.absent",
+      "english": "absent",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.absent",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a8c8ae37d59dbc68e4ef66b4179defe68e1a26b31cd1f36214c0007786381b73": {
+      "key": "storage.ui.age",
+      "english": "Age {age}",
+      "placeholders": [
+        "age"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.age",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9a9856f2613131b67956fc6e309574cbfbbe8ea456b8cb6afb8c56a82b411fe3": {
+      "key": "storage.ui.capacity",
+      "english": "Total {total} · Can reclaim {reclaimable}",
+      "placeholders": [
+        "reclaimable",
+        "total"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.capacity",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2be596c08ee36e3dde77382c0b2196c0caf6e19c314900eab3351d2caf8bc442": {
+      "key": "storage.ui.changed",
+      "english": "Storage changed. Review again before applying.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.changed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "81757654451c163ed8a2e7e76c50581ec4a7b147292be5e5e945015358658d72": {
+      "key": "storage.ui.cleanup_scope",
+      "english": "Only this item will be removed. References and ownership are checked again before deletion.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.cleanup_scope",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "354067a8d9d57fb53f12ff17bc053874ccc6e7d0442162cd5ab0edf2d0feefd1": {
+      "key": "storage.ui.cleanup_title",
+      "english": "Review storage cleanup",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.cleanup_title",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2b1d5220bfffad9e7c1155af153e011be2cad631bc059884f066073c5483489d": {
+      "key": "storage.ui.config",
+      "english": "Claude directory {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.config",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "22cdaddabf0a349319bd57c596a8982a4398fb7fbbcac77c40b079d22ac9e796": {
+      "key": "storage.ui.confirm_cleanup",
+      "english": "Delete this item",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.confirm_cleanup",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "5a4c33007c8b24998ca050af01eaa880b7ada15ba9a2d58f32f247f24a03223d": {
+      "key": "storage.ui.confirm_keep_draft",
+      "english": "Keep draft and restore",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.confirm_keep_draft",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e305ad5d9d4940ce20b31efa7b38ddef9c51d9fb67cc60010d3a196e135855d1": {
+      "key": "storage.ui.confirm_restore",
+      "english": "Restore this backup",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.confirm_restore",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c8fcd3eae9f0e728cb047da91165bfacb9866722590563530d3343d1cb49d080": {
+      "key": "storage.ui.draft_decision",
+      "english": "Restoring may change the saved settings behind this draft. Choose what to do with the draft before applying.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.draft_decision",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8b0890b9d4c5e24cbe8fb8327cee878e9a475ad8d329a1628c63be8eb7840843": {
+      "key": "storage.ui.draft_exported",
+      "english": "Draft exported. Review then choose whether to restore.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.draft_exported",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "07f8964c2f005d50a16ee4055de28ef16c67abc52ffc5267ea0d81d363533d3a": {
+      "key": "storage.ui.draft_retained",
+      "english": "Draft kept. Leaving this manager opens the comparison with saved settings.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.draft_retained",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "3cb5a8e1758ed040278329a63140816531d6a863308a0d9681df59e8b556fa49": {
+      "key": "storage.ui.draft_saved",
+      "english": "Draft saved. Review the backup again before restoring.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.draft_saved",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2fe597230a6662781de5dbf3f2afe8db087b96b7bb4418bec8b256934905d3f2": {
+      "key": "storage.ui.empty",
+      "english": "There are no storage items in this view.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.empty",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "79774fe73635defe0ed502d91e755586d209516f955632ace200268276f94af1": {
+      "key": "storage.ui.export_draft",
+      "english": "Export draft",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.export_draft",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d55028741cb8f84e40a5211829a3f1efd81ac32b45a5a8fc5f56ff4530513b25": {
+      "key": "storage.ui.fields",
+      "english": "Reviewed fields {names}",
+      "placeholders": [
+        "names"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.fields",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "48d217c50756a640b40168d348fef148cf8524a4807dc7458d566210b053a4f5": {
+      "key": "storage.ui.incomplete",
+      "english": "Some data could not be counted. Totals cover verified sizes.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.incomplete",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c7d1b86360e7e170184314db7530f4d5d850a0b0169c9f99cb65d3904d34a91e": {
+      "key": "storage.ui.item",
+      "english": "{name} · {kind}",
+      "placeholders": [
+        "kind",
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.item",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2aae15d5bf8a2842bc033b99c012f808e3f2788c95fb136e6a5069ed1cb10bb4": {
+      "key": "storage.ui.item_size",
+      "english": "Size {size}",
+      "placeholders": [
+        "size"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.item_size",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9973146e95602051aeef4e2f950b568edeb3fa184ff271cadc43460557bd27b2": {
+      "key": "storage.ui.item_title",
+      "english": "Storage details",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.item_title",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "a7245d75a875f7184197c0648ef953d9f24069665c10a1a0513e6fd3bc49f454": {
+      "key": "storage.ui.next_page",
+      "english": "Next page",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.next_page",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "989e51feb1b87ff39604edf7cafc29469d30f5330195c1d2bcbf38851049d1a6": {
+      "key": "storage.ui.no_changes",
+      "english": "No changes were needed.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.no_changes",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "54eb2a84fb0bbef8e5e3616a093cfdb6f328ac80453b2956415aef21a10501e8": {
+      "key": "storage.ui.open",
+      "english": "Backups and storage",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.open",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f816bc45c87d70126d4878551c9d4f31f9b78a030f3669b9630d921da7f9a79e": {
+      "key": "storage.ui.owner",
+      "english": "Owner {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.owner",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ef404fd58e01787a422436198df5e3161e6a5cd74baf89e34df6036eae6ca09a": {
+      "key": "storage.ui.path",
+      "english": "Path {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.path",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7bb3304d9e7207e88b88d56eb6674000bff859979e59bda4c504fe826c8162fb": {
+      "key": "storage.ui.prefix",
+      "english": "Package prefix {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.prefix",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "88e1e5d8bc2d4763e2d09faaddc7e6511434bc8eb39de6cf71c930bd97d3f756": {
+      "key": "storage.ui.preserved_count",
+      "english": "Other protected entries kept {count}",
+      "placeholders": [
+        "count"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.preserved_count",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "192a80e50dca355b9a94456e428026e2e85c44211f9dd6ef51c4d8248d13c5e3": {
+      "key": "storage.ui.previous_page",
+      "english": "Previous page",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.previous_page",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "bd451001ed162db0742f923a781ae20e715211daa03d774bd6f3d68baaeebcda": {
+      "key": "storage.ui.protected",
+      "english": "Kept because {reason}",
+      "placeholders": [
+        "reason"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.protected",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "7d7ebc7baab505ff12b7f5852d04cb6eeaa284ce4581d1e69972cef77bcfb842": {
+      "key": "storage.ui.readback_differs",
+      "english": "Stored state differs from the review. Review it again before applying.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.readback_differs",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "aba4d9907e3ad2fd976b2e1f44b2b10023cd3c85607d4959177e189118ab677c": {
+      "key": "storage.ui.receipt_backup",
+      "english": "New backup saved at {path}",
+      "placeholders": [
+        "path"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.receipt_backup",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "8f556dc439421947f308afe417cf99058b9666e8e5ccdd167221e585cd50d5ff": {
+      "key": "storage.ui.recovery_blocked",
+      "english": "Recovery blocked for {id}",
+      "placeholders": [
+        "id"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.recovery_blocked",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "56cf8576d3031c1c01305edca2d918dd8726518a3fe96ffb51abec7277bd463b": {
+      "key": "storage.ui.recovery_pending",
+      "english": "Recovery pending for {id}",
+      "placeholders": [
+        "id"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.recovery_pending",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "92154bb628caef4cca7347a2797cc0f943ff9ab435f8901b6a0dec89ebab4a9f": {
+      "key": "storage.ui.reference",
+      "english": "Referenced by {value}",
+      "placeholders": [
+        "value"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.reference",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "9f96f140d65a4a6d9aa0c4ccde48756a8d6c90e8be4192dc257cba6de27fe2f8": {
+      "key": "storage.ui.removed",
+      "english": "Item removed",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.removed",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "53bffd752df76b85ef5ce508978bed3de17a621b531e5e131a13b3bf68e78389": {
+      "key": "storage.ui.restore_backup",
+      "english": "Selected backup {name}",
+      "placeholders": [
+        "name"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.restore_backup",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "dd603dea8ae0e8205c60d71958e27f68c2b3e0324e987b4ae98b21658c69a27a": {
+      "key": "storage.ui.restore_file",
+      "english": "{role} · {action} · {path}",
+      "placeholders": [
+        "action",
+        "path",
+        "role"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.restore_file",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "b017199c0eeb1311a1c99c9d49763364ff62f5c0d26c53bedcf8e339a6a9ef03": {
+      "key": "storage.ui.restore_title",
+      "english": "Review backup restoration",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.restore_title",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "daac393302c6b8371683ccad7a4a7551ae44d363b3e06dd8b5c0a3922ffabc23": {
+      "key": "storage.ui.restored",
+      "english": "Backup restored",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.restored",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2c5083457466f3cd9938d66248d37f80408a2980f046888cc71fa0f7212877e1": {
+      "key": "storage.ui.review_cleanup",
+      "english": "Review cleanup",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.review_cleanup",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "e3f3b2b44c689e592f4c51f38dc124ece2944382ab4e5518246b79bc077f0624": {
+      "key": "storage.ui.review_restore",
+      "english": "Review restore",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.review_restore",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "febc358072925f8ad7952f38d700cef148a8029052fb40b44661da2b385cd8ec": {
+      "key": "storage.ui.revisions",
+      "english": "File revisions {current} → {proposed}",
+      "placeholders": [
+        "current",
+        "proposed"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.revisions",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ce74809a5deee0dc4c0289850d9e26fc8129e8d7b885fc8cd000ea1693f735d2": {
+      "key": "storage.ui.save_draft",
+      "english": "Save and review again",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.save_draft",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "418cabc0c480d4ab6e9758892d46beb2e4fe3a94826eaea626b17621f7f000e2": {
+      "key": "storage.ui.unavailable",
+      "english": "This operation is unavailable. Check the selected directory and installed version.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.unavailable",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "c6500c4c93ebd6e9a1455aa8bd88e5d48b49d71a75480c74154a52754be81f6b": {
+      "key": "storage.ui.unknown",
+      "english": "Could not confirm the result. Check stored state before trying again.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.unknown",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "ecb12e705813047cf4df83920b22e9ed6f1d146fdd37e3e7228c9aed76f7b7de": {
+      "key": "storage.ui.verified_cleanup",
+      "english": "This item is no longer present in storage.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.verified_cleanup",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "58fb2d7f2accce7be5abde6bbbdf47668e2d618d6cc479456dd218f697b465b8": {
+      "key": "storage.ui.verified_restore",
+      "english": "Saved files match the reviewed restoration.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.verified_restore",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "f28f5255a1757061c1e1a4b81ea26300b7b95b11619ed6fa404c8d5802d79c71": {
+      "key": "storage.ui.verify",
+      "english": "Check stored state",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.verify",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "723a6ed2d50ec8a7549b8b0f7dcafd762533bbe27a1c0d316cd591efc9ac66ce": {
+      "key": "storage.unknown",
+      "english": "Unknown",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.unknown",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "27324232bf26919173252f414b7f9e37f9ae796025eb21a27690f3de3ccd8635": {
+      "key": "storage.usage",
+      "english": "Check storage --help. Use one ID and either --dry-run or --apply --expected-revision REV.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.usage",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d581852a9b17de62635c86dbd40811b32b32c8e316652b29ee0461905ef46bc7": {
+      "key": "storage.ui.restore_file",
+      "english": "{role} · {state} · {action} · {path}",
+      "placeholders": [
+        "action",
+        "path",
+        "role",
+        "state"
+      ],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.restore_file",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "324ce3fd350a363175b1b4d6eb2fe6126464951006afcff2e942d146501af5ff": {
+      "key": "storage.ui.state_absent",
+      "english": "Previously absent",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.state_absent",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "02b5b9bacb70f1da3cd939476efe5390289c14f698d135c8bcd1f028f5fa2a4c": {
+      "key": "storage.ui.state_before",
+      "english": "Previous copy",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.state_before",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d35e30fd93edf1809a712dd7d099bb2a57aba9cae20e4b2a5a8331740959ebec": {
+      "key": "storage.cli.incomplete",
+      "english": "Partial inventory. Totals include verified sizes and the estimate covers items already checked for removal.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.cli.incomplete",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "39194d96cf336db2ce4100bf6ae907d285df960f439cbd22cdaefe4c00b840db": {
+      "key": "storage.reason.review_required",
+      "english": "Select the item for full verification",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.review_required",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "d60ae1207f8fcb8f4352a41cb561bf30b669800cd86e5f984952a608400a18d6": {
+      "key": "storage.ui.incomplete",
+      "english": "Partial inventory. Totals include verified sizes and the estimate covers items already checked for removal.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.ui.incomplete",
+        "terms": []
+      },
+      "terms": {}
+    },
+    "2d1b274e1c3363efe3ecc975d1f6f5df12a4c84ec5f96e36308f3b720ea724e9": {
+      "key": "storage.reason.editor_reopen",
+      "english": "Reopen the editor to load the restored language or keyboard shortcuts.",
+      "placeholders": [],
+      "context": {
+        "version": 1,
+        "description": "storage.reason.editor_reopen",
+        "terms": []
+      },
+      "terms": {}
     }
   },
   "entries": {
@@ -47376,6 +50121,33 @@
           "validation_version": 1,
           "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
         }
+      ],
+      "storage.ui.restore_file": [
+        {
+          "source": "dd603dea8ae0e8205c60d71958e27f68c2b3e0324e987b4ae98b21658c69a27a",
+          "translation": "f0572528b60242ffbdbce2f309eb7b7f6c2f043ade8f667e0fec1fc4a9693aec",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "f33dd2a95a1360e851100347a7a79282638652c369b937a3a644e72eccd3f115"
+        }
+      ],
+      "storage.cli.incomplete": [
+        {
+          "source": "b10318c6c3bc0f9b23da2add25879065792f7d92b9d46df1ab5bcf10e4a1e3dd",
+          "translation": "012a0d1cf8152e87571d0d4d741b65dedfe1216c7daa988eb8de37d69991a468",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "f33dd2a95a1360e851100347a7a79282638652c369b937a3a644e72eccd3f115"
+        }
+      ],
+      "storage.ui.incomplete": [
+        {
+          "source": "48d217c50756a640b40168d348fef148cf8524a4807dc7458d566210b053a4f5",
+          "translation": "a0d46b1e6b609f0160255d6e97657a9287a1f17279416309ba508187ed9017eb",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "f33dd2a95a1360e851100347a7a79282638652c369b937a3a644e72eccd3f115"
+        }
       ]
     },
     "ja": {
@@ -49178,6 +51950,24 @@
           "validation_version": 1,
           "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
         }
+      ],
+      "storage.cli.incomplete": [
+        {
+          "source": "b10318c6c3bc0f9b23da2add25879065792f7d92b9d46df1ab5bcf10e4a1e3dd",
+          "translation": "bc47f1054bc145bbfaca74537b6ad13a27caf09cafc3cf7cbeaeaed53ce80c24",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "storage.ui.incomplete": [
+        {
+          "source": "48d217c50756a640b40168d348fef148cf8524a4807dc7458d566210b053a4f5",
+          "translation": "d04ced5cd8e5a41135989e5723d23c3063a122815bdd283aac9f72335d6e9c9b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
       ]
     },
     "ko": {
@@ -50961,6 +53751,24 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+        }
+      ],
+      "storage.cli.incomplete": [
+        {
+          "source": "b10318c6c3bc0f9b23da2add25879065792f7d92b9d46df1ab5bcf10e4a1e3dd",
+          "translation": "eeba19c88019c6ea670e0cc612958e7e05af94a7279b32862cf14f23306e6040",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "storage.ui.incomplete": [
+        {
+          "source": "48d217c50756a640b40168d348fef148cf8524a4807dc7458d566210b053a4f5",
+          "translation": "2483a5a906ad3208b561b231ca73321dfa859419c693665bbf73da05cb404183",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
         }
       ]
     },
@@ -53205,6 +56013,33 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+        }
+      ],
+      "storage.ui.restore_file": [
+        {
+          "source": "dd603dea8ae0e8205c60d71958e27f68c2b3e0324e987b4ae98b21658c69a27a",
+          "translation": "f0572528b60242ffbdbce2f309eb7b7f6c2f043ade8f667e0fec1fc4a9693aec",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "f33dd2a95a1360e851100347a7a79282638652c369b937a3a644e72eccd3f115"
+        }
+      ],
+      "storage.cli.incomplete": [
+        {
+          "source": "b10318c6c3bc0f9b23da2add25879065792f7d92b9d46df1ab5bcf10e4a1e3dd",
+          "translation": "bc02822afd7ef46a31163fbf34398a2ea5df19a6d020cafbba0c382079fbac9f",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "f33dd2a95a1360e851100347a7a79282638652c369b937a3a644e72eccd3f115"
+        }
+      ],
+      "storage.ui.incomplete": [
+        {
+          "source": "48d217c50756a640b40168d348fef148cf8524a4807dc7458d566210b053a4f5",
+          "translation": "91c5937174ea8583c96e4da0c5b63ea08ebdbd20e66cd3b56a978815d9cf4349",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "f33dd2a95a1360e851100347a7a79282638652c369b937a3a644e72eccd3f115"
         }
       ]
     },
@@ -55650,6 +58485,42 @@
           "validation_version": 1,
           "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
         }
+      ],
+      "storage.cli.incomplete": [
+        {
+          "source": "b10318c6c3bc0f9b23da2add25879065792f7d92b9d46df1ab5bcf10e4a1e3dd",
+          "translation": "ac71ec220f42a830ace17b1b9d880c33c7f77a936ea68b4c1051338ee7b226a0",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "storage.ui.incomplete": [
+        {
+          "source": "48d217c50756a640b40168d348fef148cf8524a4807dc7458d566210b053a4f5",
+          "translation": "0c4b801a63ccb38a6d916aeb0f780c0792385604953d474f2289c1972bc3ca5e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "configuration_target.project_unknown": [
+        {
+          "source": "2a62ded6ef8a5c88496b8b09a828b95ea59775e00ed7bc85374c166bfd437778",
+          "translation": "b145b6952b10be1c955d3dd6a9f31ae50e02acc0aaa8d64c9e2135feaf11ae23",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "preview.evidence.padding_short": [
+        {
+          "source": "f19bb0bcd96d1c5e6c891f98804b6797739250d4f8f60e21dedce3a12859a800",
+          "translation": "febf2798afb11eee829d3048f3f0effb03ad454fb46f9fabddbbbf7a8eae2cbe",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
       ]
     },
     "zh-TW": {
@@ -57471,6 +60342,33 @@
           "validation_version": 1,
           "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
         }
+      ],
+      "storage.cli.incomplete": [
+        {
+          "source": "b10318c6c3bc0f9b23da2add25879065792f7d92b9d46df1ab5bcf10e4a1e3dd",
+          "translation": "9bdbe200a53332699e3e88587e881eba3009755956f0e0ee06a2472e673ff062",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "storage.ui.incomplete": [
+        {
+          "source": "48d217c50756a640b40168d348fef148cf8524a4807dc7458d566210b053a4f5",
+          "translation": "3e61424be95b3ba387434f84febb5fab1458e0630002f1ec916b8f25580395c8",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "preview.evidence.padding_short": [
+        {
+          "source": "f19bb0bcd96d1c5e6c891f98804b6797739250d4f8f60e21dedce3a12859a800",
+          "translation": "febf2798afb11eee829d3048f3f0effb03ad454fb46f9fabddbbbf7a8eae2cbe",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
       ]
     },
     "es": {
@@ -59245,6 +62143,33 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+        }
+      ],
+      "storage.cli.incomplete": [
+        {
+          "source": "b10318c6c3bc0f9b23da2add25879065792f7d92b9d46df1ab5bcf10e4a1e3dd",
+          "translation": "249b54f09027b7805c6042614c00388b39484970e2e3f37e8927bc82c61d0402",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "storage.ui.incomplete": [
+        {
+          "source": "48d217c50756a640b40168d348fef148cf8524a4807dc7458d566210b053a4f5",
+          "translation": "3d6e86343173af6b7e36c2c854da964b2298af97d3541cc922a2407b4d71f282",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "preview.evidence.sample_short": [
+        {
+          "source": "675887e7ec091963ce7a9e6e2312009f2d6d072d0fd6e6aabd0ab69c39438ef4",
+          "translation": "0d8f10cf389e007f95f621c961bdc8f3a5e30acd41379857059dd8e66f4b29d7",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
         }
       ]
     },
@@ -61021,6 +63946,33 @@
           "validation_version": 1,
           "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
         }
+      ],
+      "storage.cli.incomplete": [
+        {
+          "source": "b10318c6c3bc0f9b23da2add25879065792f7d92b9d46df1ab5bcf10e4a1e3dd",
+          "translation": "0adc4efb08cb013aed8ebd812fb2e446f0d67b2b9617c925b5d6378bc0e4c335",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "storage.ui.incomplete": [
+        {
+          "source": "48d217c50756a640b40168d348fef148cf8524a4807dc7458d566210b053a4f5",
+          "translation": "09b762db7e7afa019ca6cc0942d5a854c34de517bc3638b7611f30bb86c1c3e2",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "preview.evidence.sample_short": [
+        {
+          "source": "675887e7ec091963ce7a9e6e2312009f2d6d072d0fd6e6aabd0ab69c39438ef4",
+          "translation": "6af3ef6ba0a16ed4ddc4ee69436b2029ac0ed2cf60d054bcbcda3cd46eea4016",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
       ]
     },
     "de": {
@@ -62777,6 +65729,24 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+        }
+      ],
+      "storage.cli.incomplete": [
+        {
+          "source": "b10318c6c3bc0f9b23da2add25879065792f7d92b9d46df1ab5bcf10e4a1e3dd",
+          "translation": "14aca8e12f3b1548ab15ca256a54da134f534ee78abf31630b5d28a4c3121e3e",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "storage.ui.incomplete": [
+        {
+          "source": "48d217c50756a640b40168d348fef148cf8524a4807dc7458d566210b053a4f5",
+          "translation": "66e427ea41ef4f46b5c803a48e15ebc658b7cdb53d8d5f1ad858a88d3623defd",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
         }
       ]
     },
@@ -64535,6 +67505,24 @@
           "validation_version": 1,
           "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
         }
+      ],
+      "storage.cli.incomplete": [
+        {
+          "source": "b10318c6c3bc0f9b23da2add25879065792f7d92b9d46df1ab5bcf10e4a1e3dd",
+          "translation": "9bae63f961f9b423d2c7f6113a79c0641464ac691a517ddf0f1a3ad53510eb3c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "storage.ui.incomplete": [
+        {
+          "source": "48d217c50756a640b40168d348fef148cf8524a4807dc7458d566210b053a4f5",
+          "translation": "8bc55f02a4661c60d072ed983886e4866da4e5e908e4865be6261d64d4087d7c",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
       ]
     },
     "id": {
@@ -66292,6 +69280,33 @@
           "validation_version": 1,
           "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
         }
+      ],
+      "storage.cli.incomplete": [
+        {
+          "source": "b10318c6c3bc0f9b23da2add25879065792f7d92b9d46df1ab5bcf10e4a1e3dd",
+          "translation": "2fd69ba7a356233d5b8c93c8d6b3ea06de777774d142b5538393adaefa439522",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "storage.ui.incomplete": [
+        {
+          "source": "48d217c50756a640b40168d348fef148cf8524a4807dc7458d566210b053a4f5",
+          "translation": "9565142f8cd2ebf9015e87910fb800afdee312a588430931d2592fdf104ea376",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "preview.evidence.sample_short": [
+        {
+          "source": "675887e7ec091963ce7a9e6e2312009f2d6d072d0fd6e6aabd0ab69c39438ef4",
+          "translation": "2fd3eecb763018d3572d6126a34f9e21e27126a14c38fb23f4cdc4976b0b56c4",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
       ]
     },
     "ru": {
@@ -68048,6 +71063,42 @@
           "method": "validated_accepted",
           "validation_version": 1,
           "evidence": "c1d411c43f133ca80c5f38ffdb68e4673350dacc2cd25edd3b7cb7ef19d46aba"
+        }
+      ],
+      "storage.cli.incomplete": [
+        {
+          "source": "b10318c6c3bc0f9b23da2add25879065792f7d92b9d46df1ab5bcf10e4a1e3dd",
+          "translation": "3cad62abb05a508626a6d44b3a057de018fa9919fe3f715758a4951d5f04a4ab",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "storage.ui.incomplete": [
+        {
+          "source": "48d217c50756a640b40168d348fef148cf8524a4807dc7458d566210b053a4f5",
+          "translation": "ad11dd8bafa614bcf48feffc4bb361746a2e6c53b2b080c88597dcfbeb0a73d4",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "preview.evidence.padding_short": [
+        {
+          "source": "f19bb0bcd96d1c5e6c891f98804b6797739250d4f8f60e21dedce3a12859a800",
+          "translation": "4980235f184fecc804044ec4fba64032dd3b4fec8013b2ae379a4d0a7d2d3c1b",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
+        }
+      ],
+      "preview.evidence.sample_short": [
+        {
+          "source": "675887e7ec091963ce7a9e6e2312009f2d6d072d0fd6e6aabd0ab69c39438ef4",
+          "translation": "fab313a94604a96150cd1eb009b7486a12b0c9fda83de27f0d9efb61f8b955a7",
+          "method": "validated_accepted",
+          "validation_version": 1,
+          "evidence": "0e4bdf67d0022669a37438925cb4ab871a726d6a1833aaab8237cd0dbff86df4"
         }
       ]
     }

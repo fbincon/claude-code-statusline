@@ -32,14 +32,14 @@
 
 <!-- docs-example: editor-read -->
 ```json
-{"protocol_version":36,"operation":"read","payload":{}}
+{"protocol_version":37,"operation":"read","payload":{}}
 ```
 
 响应带有相同的协议版本，以及 `result` 或 `error`。错误包含 `code`、`message` 和 `localization`。后端校验请求封装和 payload 字段，拒绝重复 JSON 键、非有限常量、错误版本或类型、未知操作及非法草稿。
 
 ## 操作清单
 
-以下清单覆盖当前 `OPERATIONS` 的全部 43 项。各功能域说明其事务和副作用边界；完整请求与结果类型以规范源码为准。
+以下清单覆盖当前 `OPERATIONS` 的全部 47 项。各功能域说明其事务和副作用边界。完整请求与结果类型以规范源码为准。
 
 | 功能域 | 操作 |
 | --- | --- |
@@ -52,15 +52,16 @@
 | 来源 | `sources_read`, `sources_apply`, `source_review`, `source_context`, `source_refresh`, `source_status`, `source_release`, `source_cancel`, `source_diagnose`, `source_inspect`, `source_bindings_review`, `source_bindings_cleanup`, `source_draft` |
 | 包审核 | `package_status`, `package_review_start`, `package_review_status`, `package_review_cancel` |
 | 包执行与清理 | `package_execute_start`, `package_execute_status`, `package_execute_detach`, `package_cleanup_review`, `package_cleanup_apply` |
+| 备份与存储管理 | `storage_inventory`, `storage_cleanup`, `backup_review`, `backup_restore` |
 
 ### 基本请求示例
 
 | 操作 | Payload | 结果 |
 | --- | --- | --- |
 | `describe` | `{}` | 目录、配置选项及范围、能力、后端版本和支持的操作 |
-| `read` | `{}` | `draft`、`revision`、`installed`、`installation`、能力及后端版本 |
+| `read` | `{target?,active_project?}` | `draft`、`revision`、`installed`、`installation`、能力及后端版本。传入 `active_project` 时附带 `target_summary`。 |
 | `preview` | `{"draft": {...}, "width": 80, "scenario": "normal"}` | `sample: true`，以及由可绘制 spans 组成的 `main` 和 `subagents` 行 |
-| `apply` | `{"draft": {...}, "expected_revision": "<read 返回的 revision>"}` | 保存后的读取快照、`changed` 和 `backup_dir`（路径或 `null`） |
+| `apply` | `{draft,expected_revision,target?,active_project?}` | 保存后的读取快照、`changed` 和 `backup_dir`（路径或 `null`）。传入 `active_project` 时附带 `target_summary`。 |
 | `read_ui_preferences` | `{}` | `{schema_version:1,ui_language,warning}` |
 | `set_ui_language` | `{ui_language}` | `{schema_version:1,ui_language,warning:null}` |
 | `preset` | `{draft,preset}` | 校验并展开后的 `{draft}` |
@@ -128,6 +129,10 @@ apply 在取得共享安装锁之前校验完整草稿和 64 位小写十六进�
 
 `read` 与 `apply` 还接受可选 `target`：`{kind:"user"}`、`{kind:"profile",id}` 或 `{kind:"project",path}`。定向读取使用有界只读快照，并返回 `configuration` 选择信息；修订覆盖集合、目标、解析出的绑定及基础配置。写入在原有锁内重读，并保留渲染器归属检查。未指定目标的请求沿用原契约。两个编辑器默认打开当前项目，在草稿期间固定编辑目标。详见[方案与项目契约](profiles-projects-tasks.zh-CN.md)。
 
+`read` 和 `apply` 可传入 `active_project` 项目路径以获取 `target_summary`。显式传 `null` 时，摘要中的项目上下文为未知。`target` 决定编辑目标。`target_summary` 给出用户默认文件、编辑位置、项目解析结果、共享宿主字段和显示生效时机。保存时需传入同样的上下文和先前返回的 `revision`。修订覆盖所选编辑目标和另行观察的项目解析结果。即使配置文件字节不变，移动绑定目录也可能改变生效方案。省略 `active_project` 的请求沿用原有修订规则。
+
+CLI 的多步保存由 `config show --target-summary --json` 返回独立的 `review_revision`，绑定规范化的用户默认显示、相关的宿主与安装状态、配置目录以及包含方案和绑定的项目解析上下文。`config apply --expected-revision` 应用所选值前，在配置锁内复核这些审阅输入。设置向导用已审阅资源和配置的指纹，核对独立的显示与接入提交。参见 [CLI 审阅保存](../reference/cli.zh-CN.md#config-target-review)。
+
 共享保存状态分类将 `profile_conflict` 与 `configuration_conflict` 都视为已知拒绝。双编辑器的普通 Save 使用明确编辑目标打开现有变更审阅。审阅读取失败时保留已知拒绝和草稿，不能生成未知写入结果。其他方案错误保留既有分类；方案切换和包管理中的保存继续使用各自管理器流程。
 
 <a id="file-responsibilities"></a>
@@ -163,6 +168,7 @@ core 定义每类文件的归属、生命周期、格式、写入方式和单文
 | `plugin-registry` | `config` | `plugins/installed_plugins.json` | `plugins/installed_plugins.json` | `read-only` | 宿主维护的插件登记文件，禁止导出覆盖。 |
 | `marketplace-registry` | `config` | `plugins/known_marketplaces.json` | `plugins/known_marketplaces.json` | `read-only` | 宿主维护的市场登记文件，禁止导出覆盖。 |
 | `binding` | `config` | `statusline_runtime/installation.json` | `claude-statusline/state/integration/binding.json` | `transaction` | 安装身份、后端绑定和保留的刷新意图。 |
+| `statusline-takeover` | `config` | `statusline_runtime/statusline-takeover.json` | `claude-statusline/state/integration/statusline-takeover.json` | `transaction` | 强制接管 `statusLine` 的生效证明与原设置备份引用。 |
 | `plugin-preferences` | `config` | `statusline_runtime/plugin-preferences.json` | `claude-statusline/state/integration/plugin-preferences.json` | `transaction` | 持久保存用户在宿主中明确作出的插件选择。 |
 | `plugin-evidence` | `config` | `statusline_runtime/plugin-evidence.json` | `claude-statusline/state/integration/plugin-evidence.json` | `atomic` | Native 和 Runtime 插件近期加载与使用的证据。 |
 | `agent-route` | `config` | `statusline_runtime/agent-row-route.json` | `claude-statusline/state/integration/agent-row-route.json` | `transaction` | 选定的 AgentRow 接入方式和路由偏好。 |
@@ -282,6 +288,14 @@ Claude 会话与转录文件是单独读取的输入，包括 `CLAUDE_STATUSLINE
 
 `diagnose_file` 接受 `{draft,path,scope,width,observed_at?,include_local?}`，通过与 CLI 相同的 UTF-8／BOM／32 MiB／严格 JSON 校验读取指定路径，返回 `DiagnoseResult`，默认 `include_local:false`。相对路径基于后端工作目录。现有 `diagnose` 保留输入 JSON 及原默认值。作用域不符、输入／时间无效及文件不可读均为结构化失败。操作不采集、不写显示或运行状态。
 
+<a id="structured-diagnostic-reports"></a>
+
+### 结构化 CLI 诊断报告
+
+CLI 的 `doctor` 和 `diagnose` JSON 报告包含 `diagnostics`，由 [core 诊断模型](../../packages/core/src/diagnostics/report.ts) 定义。诊断项包含 `code`、`severity`、`target`、`evidence.state` 和 `next_action`。脚本可使用稳定的代码、状态和操作值。本机报告可包含路径、ID、证据详情及本地化消息。探针记录目标、影响和结果。影响包括 `read_local`、`local_process`、`temporary_file` 和 `temporary_terminal_mode`，结果包括 `completed`、`failed` 和 `skipped`。
+
+命令失败时同样附带诊断封装。`doctor` 返回完整报告且含错误项时退出 1。参数或命令失败时退出 2，并提供 `error`。`diagnose` 成功时用 `presentation` 标记已保存设置及所提供的输入。编辑器在展示层标明草稿和输入来源。`--redact` 始终输出 JSON，仅取允许分享的字段与内置标识，去除路径、ID、原始证据、含用户输入的本地化错误详情和渲染文本。参见 [CLI 诊断语法与版本](../reference/cli.zh-CN.md#诊断与任务查看)。
+
 ### 外观契约
 
 `ItemOptions` 与作用域可见性表定义[外观指南](../APPEARANCE.zh-CN.md)中的字段。Native 编辑器使用生成的默认值、类型和共享验证样例。CLI 与两个编辑器拒绝不适用的作用域规则。生产渲染和固定预览使用相同的条件、样式及色块组合规则，观测来源各自独立。
@@ -363,6 +377,9 @@ A 将内存候选接受到草稿；取消保留原草稿。接受不重新读取
 当来源任务历史较长时，持有配置锁的写操作可在 `statusline_runtime/sources/terminal-jobs.json` 中维护[可重建的排序索引](../../packages/cli/src/sources/job-directory.ts)。每轮仍列出实际任务文件。只有文件指纹相符，才会复用终态任务的身份和启动时间。调度器重新打开选中的结果，逐条读取仍在运行的任务，包括已经对外显示超时的任务。索引缺失或无效时通过原有读取器恢复。较慢的首次扫描可分多次心跳完成。每次心跳都会保留已核验的租约，记录新核验的终态条目，等完整扫描结束后再处理反馈和启动任务。扫描超出本次时间预算时，Runtime 可启动[单次索引进程](../../packages/cli/src/sources/job-index-worker.ts)。该进程检查有效租约，使用独立的非阻塞锁，只整理终态提示。发布索引时才获取配置锁，不执行来源命令或更改租约。诊断不改动索引。授权和执行决策仍以任务、租约和当前许可为准。
 
 GitHub 自动刷新租约及观测身份包含实际分支和提交。每个适用的新检出身份拥有独立调度。在途任务发现检出已改变时，以 `context_changed` 结束，保留该身份原有观测和调度。固定来源遇到分支不符时返回 `mismatch`，原因为 `branch_mismatch`，两个分支名称位于 `view.fields`。检查缓存前即可从检出和来源定义得出该状态。
+
+共享来源摘要说明访问许可、自动刷新许可、尝试、完成结果、可用值、值的来源及新鲜度。检查范围时先核对批准的项目，再报告缺少会话或租约。CLI 的 `source diagnose --redact` 选取稳定的来源状态和原因，去除私有上下文、精确时间、数值及进程输出。参见[来源诊断与分享](../EXTENSIONS.zh-CN.md#可读状态与已保存检查详情)。
+
 <a id="workflow-02-automatic-policy"></a>
 
 ### 自动策略与生命周期
@@ -375,7 +392,32 @@ GitHub 自动刷新租约及观测身份包含实际分支和提交。每个适�
 
 状态返回当前后端版本、安装身份、兼容原因、未完成事务及每页最多 16 条历史记录。作业版本为 1，状态为 running／complete／failed／cancelled，临时文件与安装 journal 独立。两种编辑器都使用 `package_review_status` 读取已知审核作业的进度。交接后通过该执行保留的控制入口请求 `package_execute_status`。取消按所有者核对，身份或修订变化会使审核失效。前后端资源需匹配。其他接口版本见 [CLI 参考](../reference/cli.zh-CN.md#协议与-schema-版本)。
 
+从 36 过渡到 37 时，唯一可跨版本的操作是通过原保留执行器读取 `package_execute_status`。仅当该执行器明确以 `unsupported_protocol` 拒绝当前请求时，编辑器才会重新核验执行 ID、配置目录和控制入口，按前一版本再读一次。新版保留执行器仅接受对它自己负责的执行记录的旧版进度读取。普通后端拒绝版本不匹配的请求。写入操作不会重试。
+
 包执行记录独立版本为 1，持有保留控制入口。进度读取不改写记录，进程身份区分已停止与无法确认。包历史／未完成事务的 `running` 为 `true`、`false` 或 `null`（无法确认）；未知执行器保留记录，并阻止恢复／替换，直到确认退出或身份不同。清理绑定修订并保守保护。回退审核在替换前核对每个已存格式是否落在目标包的读取范围内，包括来源注册表 v4。需要恢复旧格式字节时，使用经审核的配置恢复流程。
+
+<a id="storage-review-and-restore"></a>
+
+### 存储审阅和还原
+
+CLI 与两个编辑器共用存储服务和结果类型。ID 选择所解析 Claude 目录中的记录，包记录清理使用可选的安装前缀。普通备份还原依据配置身份和当前布局。参见[规范存储结果类型](../../packages/core/src/contracts/storage.ts)及[存储命令语法](../reference/cli.zh-CN.md#storage-management)。
+
+| 操作 | Payload | 结果 |
+| --- | --- | --- |
+| `storage_inventory` | `{prefix,offset,id?}` | 清单、已知总逻辑字节数、可释放逻辑字节数、待恢复指引和每页最多 16 个条目。前缀为路径或 `null`，偏移为非负整数。指定 ID 时，偏移须为 0，仅查询该项。 |
+| `backup_review` | `{id}` | 普通备份审阅，包含目标配置目录、拟议文件变更与审阅修订。 |
+| `backup_restore` | `{id,revision}` | 应用明确审阅的普通备份还原，返回结果及新备份路径（若有）。 |
+| `storage_cleanup` | `{prefix,id,revision}` | 删除已审阅且符合条件的条目并核实结果。使用所选条目的修订。 |
+
+盘点和还原预演为只读。`incomplete` 表示存在未知或未计入的数据，单项大小不可用时为 `null`。已知容量按文件长度计算，重叠路径只计一次。清理时，条目修订绑定所选项和保护依据。包记录清理先获取前缀锁，再获取配置锁。其他清理使用相关配置和发布锁。删除前在锁内复核归属与引用。删除普通备份或包历史时，每次尝试都检查路径中的链接和重解析点，反向复核父目录，再核验待删条目的身份和元数据。无法核实状态的执行器、仍连接的控制入口、活动或结果未定的事务、回退材料、必要的卸载证据和未知文件会受到保护。无法验证实际删除时，CLI 会报告拒绝或失败。
+
+清单限制单次读取量。预计可释放容量只统计按固定规则核验过的条目，切换页面不改变估算范围。标记为 `review_required` 的备份需要按 ID 单独查询。先核对完整内容和引用，再开放操作。清理时使用该条目返回的修订。即使已达到读取上限，归属不明的内容仍受保护。
+
+普通备份的 `metadata.json` 记录操作及原目标路径。私有的 `.before` 文件保存变更前的原始字节，空的私有 `.absent` 标记表示原文件不存在。新元数据保留历史文件条目，另按同一顺序记录快照摘要、可获取的原权限，以及可选的变更后摘要。可核验的旧备份继续可读，证据以原记录为准。读取及映射历史目标时，快照字节原样保留。当前备份元数据版本见 [CLI 参考](../reference/cli.zh-CN.md#协议与-schema-版本)。
+
+还原时，先核对原文件职责和目标，再将支持还原的文件职责映射到可写的生效布局。审阅绑定备份、目标内容、文件身份与权限及相关绑定证据。提交时在锁内复核审阅，并备份发生变化的目标。支持的职责包括用户显示、Profile、数据源、编辑器与采集偏好、界面语言和快捷键。共用的 `settings.json` 仅合并自有显示选项字段，并复核适用的子代理行绑定。还原的来源定义与现行定义相同时沿用现行授权。重新引入或变更的定义使用新修订，执行与自动刷新须各自重新审阅授权。数据源的回读指纹保留定义、绑定、授权和策略语义，仅忽略生成的修订标识。内部接入文件仍使用对应的安装及恢复流程。
+
+编辑器中的存储操作独立于显示撤销。关闭或取消审阅会保留原有数据。如果还原影响编辑目标，无未保存修改时可重新读取，存在待保存修改时保留草稿并与已保存修订比较。未收到应用结果时，对提交的 ID 及目标进行只读核对。参见[编辑器存储流程](task-version-review.zh-CN.md#审核与失败行为)。
 
 ### TypeScript 后端绑定
 
@@ -439,6 +481,8 @@ Native 和 Runtime 的证据绑定到已核验的资源构建和后端启动方�
 全部目标，再还原字节／缺失状态／模式，或保留已确认提交的阶段。推进日志前，恢复流程读取实际登记清单、缓存哈希及 argv 绑定，确认宿主操作结果。绑定中的刷新意图用于处理替换中断。独立的插件偏好记录在解除接入及重装之间保留用户在宿主内作出的明确选择。这些日志独立于显示、UI 和 runtime 协议 schema。
 原有行为见 [TS-04 历史候选恢复证据](typescript-migration/ts-04/recovery.zh-CN.md)。当前恢复入口见 [CLI 参考](../reference/cli.zh-CN.md#包管理与恢复)。
 
+强制接管时，文件事务记录原主状态栏的 `settings.json` 快照，并将接管证明与自有 `statusLine` 绑定。布局变化后，接管证明仍指向原备份。经审阅解除接入时，先核对原始证据及当前绑定，再单独还原该字段。字段被第三方改动或快照无法核验时，拒绝还原。普通解除接入和移除 npm 包各按原有范围处理。参见[安装与卸载参数](../reference/cli.zh-CN.md#安装与诊断)。
+
 <a id="功能契约演进"></a>
 
 ## 协议与格式演进索引
@@ -466,6 +510,7 @@ Native 和 Runtime 的证据绑定到已核验的资源构建和后端启动方�
 | 34 | 18 | [组件图标预设与自适应装饰](#icon-presets) |
 | 35 | 18 | [分编辑器快捷键覆盖](#界面偏好与消息操作) |
 | 36 | 19 | [主会话标签样式](#main-session-label-contract) |
+| 37 | 19 | [备份与存储审阅](#storage-review-and-restore)及生效配置目标 |
 
 ### v1.3.0 历史端口
 

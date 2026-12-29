@@ -8,8 +8,8 @@ import {
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { normalizedPath, resolvedPath } from '@fbincon/statusline-platform/commands';
 import { guardArtifactPath } from '@fbincon/statusline-platform/file-access';
-import { sharedLockIfPresent } from '@fbincon/statusline-platform/files';
-import { claimLayoutRoot, directoryIdentity, inactiveStamp, readBaseline } from '@fbincon/statusline-platform/layout';
+import { fileIdentity, sharedLockIfPresent } from '@fbincon/statusline-platform/files';
+import { claimLayoutRoot, directoryIdentity, inactiveStamp, readBaseline, type RuntimeMove } from '@fbincon/statusline-platform/layout';
 import { layoutOf, layoutRecord, selectedLayout, withLayout } from '@fbincon/statusline-platform/layout-selection';
 export { layoutOf, layoutRecord, withLayout };
 export { contentStamp } from '@fbincon/statusline-platform/layout';
@@ -166,31 +166,79 @@ export function assertLayoutWritable(directory: string, name?: string): Layout {
 
 /** An explicit external runtime retains its internal file names on both
  * volumes. Its previous lock namespace remains shared after the move. */
+function runtimeRootIdentity(path: string): string | null {
+    let stat;
+    try { stat = lstatSync(path, { bigint: true, throwIfNoEntry: false }); }
+    catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOTDIR') return null;
+        throw error;
+    }
+    if (!stat?.isDirectory()) return null;
+    const { dev, ino } = fileIdentity(path, stat, 'directory');
+    return [dev, ino, stat.birthtimeNs].join('/');
+}
+
 export function sameRuntimeRoot(left: string, right: string): boolean {
-    return normalizedPath(resolvedPath(left)) === normalizedPath(resolvedPath(right));
+    if (left === right) return true;
+    const a = resolvedPath(left), b = resolvedPath(right);
+    if (a === b) return true;
+    const existingA = runtimeRootIdentity(a), existingB = runtimeRootIdentity(b);
+    if (existingA !== null || existingB !== null) return existingA === existingB;
+    // Preserve name matching for missing paths. Never merge two existing
+    // directories just because the platform commonly ignores casing.
+    return normalizedPath(a) === normalizedPath(b);
+}
+
+export interface RuntimeMoveRoot {
+    path: string;
+    identity: string;
+    retired: boolean;
+}
+
+export function matchRuntimeMoveRoot(move: RuntimeMove, override: string): RuntimeMoveRoot | null {
+    const retired = [...move.prior, move].map(item => ({
+        path: item.source, identity: item.sourceIdentity, retired: true,
+    }));
+    const roots = [...retired, { path: move.target, identity: move.targetIdentity, retired: false }];
+    let match = roots.find(root => root.path === override);
+    if (!match) {
+        // The same retired object may still exist after its recorded path has
+        // changed. Keep it protected and keep using the original lock anchor.
+        const actual = runtimeRootIdentity(resolvedPath(override));
+        match = roots.find(root => root.identity === actual) ??
+            roots.find(root => sameRuntimeRoot(root.path, override));
+    }
+    if (match && !match.retired)
+        return retired.find(root => root.identity === match.identity) ?? match;
+    return match ?? null;
+}
+
+function verifiedRuntimeAnchor(move: RuntimeMove, override: string): string {
+    const anchor = move.prior[0] ?? move;
+    try {
+        if (directoryIdentity(anchor.source) === anchor.sourceIdentity && directoryIdentity(move.target) === move.targetIdentity)
+            return anchor.source;
+    } catch { /* Missing or unreadable anchors cannot be replaced with a new lock. */ }
+    return ownership(override);
 }
 
 export function runtimeOverrideLockRoot(directory: string, override: string): string {
     const move = layoutRecord(directory)?.runtime;
-    if (!move || ![...move.prior.map(root => root.source), move.source, move.target].some(path => sameRuntimeRoot(override, path))) return override;
-    const anchor = move.prior[0] ?? move;
-    if (directoryIdentity(anchor.source) !== anchor.sourceIdentity || directoryIdentity(move.target) !== move.targetIdentity)
-        return ownership(override);
-    return anchor.source;
+    return move && matchRuntimeMoveRoot(move, override) ? verifiedRuntimeAnchor(move, override) : override;
 }
 
 export function assertRuntimeOverrideWritable(directory: string, override: string, name: string): void {
     assertNoMigration(directory);
     const move = layoutRecord(directory)?.runtime;
     if (!move || migrating.getStore() === directory) return;
+    const match = matchRuntimeMoveRoot(move, override);
+    if (!match) return;
     const retired = [...move.prior, move];
-    if (retired.some(root => sameRuntimeRoot(override, root.source)))
+    if (match.retired)
         throw new ConfigError('migration.runtime', { source: override, target: move.target }, 'configuration_conflict');
-    if (sameRuntimeRoot(override, move.target)) {
-        runtimeOverrideLockRoot(directory, override);
-        for (const previous of retired) {
-            if (directoryIdentity(previous.source) !== previous.sourceIdentity) ownership(previous.source);
-            checkInactive(previous.source, name, readBaseline(directory, previous.baseline).get('external/' + name));
-        }
+    verifiedRuntimeAnchor(move, override);
+    for (const previous of retired) {
+        if (directoryIdentity(previous.source) !== previous.sourceIdentity) ownership(previous.source);
+        checkInactive(previous.source, name, readBaseline(directory, previous.baseline).get('external/' + name));
     }
 }

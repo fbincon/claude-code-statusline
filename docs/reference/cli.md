@@ -11,6 +11,7 @@ With no subcommand, an interactive invocation opens the reviewed [persistent-ins
 - [CLI overview](#cli-overview)
 - [Languages](#languages)
 - [Installation and diagnostics](#installation-and-diagnostics)
+  - [Storage management](#storage-management)
   - [Migrate the installation layout](#migrate-layout)
   - [Repair a preference file](#repair-preferences)
 - [Configuration command reference](#configuration-command-reference)
@@ -51,6 +52,7 @@ In Windows PowerShell use `claude-statusline.cmd`; command arguments and output 
 | `setup / install / uninstall / configure` | [Installation and diagnostics](#installation-and-diagnostics) | Installation, integration and editor entry |
 | `migrate` | [Migrate the installation layout](#migrate-layout) | Preview a layout change, apply it or recover an interrupted migration |
 | `update / rollback / recover` | [Package management and recovery](#package-management-and-recovery) | Package review, replacement and recovery |
+| `storage` | [Storage management](#storage-management) | Inspect storage and pending recovery, restore an ordinary backup or clear an eligible item |
 | `config show / list-items / set-items / enable / disable / order / subagents / set / apply / preset / reset` | [Configuration command reference](#configuration-command-reference) | User-default display and host settings |
 | `config instance / group / layout / alignment / item` | [Configuration command reference](#configuration-command-reference) | Instances, composition and scoped options |
 | `config shortcuts` | [Editor shortcut commands](#shortcut-commands) | Inspect, customize and transfer keyboard bindings |
@@ -73,7 +75,7 @@ Place the option according to the command.
 | --- | --- |
 | `config`, `source` | Immediately after the command, before its action |
 | `configure` | Immediately after the command, before target options |
-| `setup`, `install`, `uninstall`, `migrate`, `doctor`, `update`, `rollback`, `recover`, `diagnose`, `task show/view` | Among that command's options |
+| `setup`, `install`, `uninstall`, `migrate`, `doctor`, `update`, `rollback`, `recover`, `storage`, `diagnose`, `task show/view` | Among that command's options |
 
 ```text
 claude-statusline config --config-dir "/path/to/claude config" show
@@ -87,7 +89,7 @@ claude-statusline configure --config-dir "/path/to/claude config" --user
 
 | Operations | Target and prerequisites |
 | --- | --- |
-| `config show / list-items` | Read the user default and installation identity, not the project-selected Profile; `--json` is available. |
+| `config show / list-items` | Read the user-default display and installation identity. `config show` can report the display resolved for a project separately. |
 | `config set-items / enable / disable / order / item / instance / group / layout / alignment / set` | Edit the user default. Display edits need no owned main installation; host fields require ownership. Project bindings can also coordinate owned subagent integration, protecting foreign renderers. |
 | `config apply / preset / import` | Full application includes host settings and requires owned installation. Supported `--dry-run` forms preview without saving. |
 | `configure` | Requires an interactive terminal, valid configuration and owned installation. Defaults to the working directory's resolved Profile; `--user`, `--profile` or `--project` selects the target. |
@@ -124,6 +126,8 @@ claude-statusline install [--config-dir PATH] [--dry-run] [--expected-revision R
   [--native-timing | --no-native-timing] [--live-metrics | --no-live-metrics]
   [--enable-host-plugin native|runtime|agent-rows] ...
 claude-statusline uninstall [--config-dir PATH] [--dry-run] [--expected-revision REV]
+claude-statusline uninstall [--config-dir PATH] --restore-statusline
+  (--dry-run | --expected-revision REV)
 claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID | --project PATH]
 ```
 
@@ -136,7 +140,8 @@ After installing the npm package, use `setup` to preview a display and review Cl
 | `install --subagent-renderer auto\|mod\|legacy` | Save the renderer preference for this installation. `auto` selects the AgentRow Mod where available or the verified command callback. `mod` and `legacy` require the requested integration. |
 | `install --force` | Permit replacement of a conflicting main command or same-name skill. With legacy row integration it also permits replacing a third-party subagent command. Plugin identity conflicts require resolving ownership. |
 | `install --enable-host-plugin NAME` | Explicitly clear the saved Claude disablement choice for a managed plugin |
-| `uninstall [--dry-run]` | Remove or preview removal of owned integration; retain display settings, preferences, state, and backups |
+| `uninstall [--dry-run]` | Remove or preview removal of owned integration. Retain display settings, preferences, state and backups. |
+| `uninstall --restore-statusline` | Remove the integration and restore the reviewed main `statusLine` from a verified forced-takeover backup. Preview first and apply with the printed revision. |
 | `doctor` | Check installation, preference permissions and the effective state directories. Report any temporary writability probes. |
 | `configure` | Open the Node terminal editor in the current terminal; requires valid settings, installation ownership, TTY input/output, and at least 64×18 |
 
@@ -154,6 +159,8 @@ Installation checks the saved external editor, native editor and collection pref
 To apply an installation or removal preview, keep the same options and replace `--dry-run` with `--expected-revision REV` using the printed revision. The command rechecks the target before committing under lock. A stale review exits 2. If a host operation fails after files were written, the result reports completed stages for recovery. [Installation preview workflow](../USER_GUIDE.md#preview-installation)
 
 For a persistent installation, preview reports the package version, Node and CLI paths, the inventory digest, and recorded source when verified. An existing same-version build conflict requires an explicit reviewed revision for `install`. The existing ownership checks apply separately.
+
+Use `--restore-statusline` only when disconnecting an integration that recorded a forced takeover of the main status line. The preview reports the original backup location and displays the selected value or an excerpt for long values. When applying, keep this flag and the same `--config-dir` and supply `--expected-revision REV`. The uninstaller rechecks the active record, backup and current `statusLine`. A changed field or unverifiable original blocks the operation. Unrelated Claude settings are preserved. Use npm separately to remove the package. See [uninstalling](../USER_GUIDE.md#uninstalling).
 
 <a id="plugin-enablement"></a>
 
@@ -225,6 +232,44 @@ claude-statusline recover --dry-run
 ```
 
 This ordinary recovery preview reports retained transactions, or that none exist, without applying recovery. Package checks may use registry/network access and normal npm caches; dry-run does not change the target installation/configuration. [Full review and recovery workflows](../PACKAGE_MANAGEMENT.md).
+
+### Storage management
+
+```text
+claude-statusline storage [--config-dir PATH] [--prefix PATH] [--offset N | --id ID] [--json]
+claude-statusline storage restore BACKUP_ID [--config-dir PATH] --dry-run [--json]
+claude-statusline storage restore BACKUP_ID [--config-dir PATH] --apply --expected-revision REV [--json]
+claude-statusline storage cleanup ID [--config-dir PATH] [--prefix PATH] --dry-run [--json]
+claude-statusline storage cleanup ID [--config-dir PATH] [--prefix PATH] --apply --expected-revision REV [--json]
+```
+
+Use the returned entry ID, which can include a layout prefix such as `legacy:` or `current:`. The ID selects a record within the chosen Claude directory. The default inventory offset is zero and each page contains up to 16 items. `--id ID` returns at most one matching row while retaining the overall capacity totals and recovery information. Supply the same `--prefix PATH` when reviewing and applying cleanup of a package record. Ordinary backup restoration and cache cleanup can use the selected Claude directory alone.
+
+To restore an ordinary backup, select a row with `restorable: true`. Substitute its `id` for `BACKUP_ID` and the preview's `revision` for `STORAGE_REVISION`.
+
+<!-- docs-example: cli-storage-restore -->
+```text
+claude-statusline storage --json
+claude-statusline storage restore BACKUP_ID --dry-run --json
+claude-statusline storage restore BACKUP_ID --apply --expected-revision STORAGE_REVISION --json
+```
+
+For cleanup, preview `storage cleanup ID --dry-run` and check `removable`. Apply with `--apply --expected-revision REV` using the selected row's revision. The inventory's top-level revision describes the whole snapshot. A stale review or a protection condition refuses the action. Inventory and previews preserve saved data.
+
+| JSON form | Result |
+| --- | --- |
+| Inventory | `version`, `config_dir`, `prefix`, `revision`, `offset`, `total`, `total_bytes`, `reclaimable_bytes`, `incomplete`, `recovery` and `rows`. Totals count known logical bytes. `incomplete` indicates missing sizes or unfinished verification. An exact lookup can return `absent_id` when the tool verifies that the requested item is absent. |
+| Inventory row or cleanup preview | `id`, `revision`, `kind`, `name`, `owner`, `path`, `bytes`, `created_at`, `references`, `reasons`, `removable` and `restorable`. Unavailable size or time is `null`. |
+| Restore preview | `version`, `id`, `revision`, `config_dir`, `legacy`, `preserved_count`, `files` and `warnings`. File rows show the target, role, backup state, proposed operation, current and proposed fingerprints, and fields to merge. |
+| Applied restore or cleanup | `version`, `id`, `action`, `changed` and `backup_dir`. A changed restore returns the new backup path. |
+
+Handled errors with `--json` exit 2 and return `error` with `code`, `message` and `localization`.
+
+For large collections the reclaimable estimate covers only verified items. When a row has the reason `review_required`, run `storage --id ID --json` for a full check and use the newly reviewed item revision.
+
+If a cleanup result is missing, query `storage --id ID --json` using the original configuration directory and prefix. A complete result with no match, or an empty result with an `absent_id` equal to the selected ID, confirms that the item is no longer listed. After an unconfirmed restore, run the same restore preview and compare its `current` file fingerprints with the previous preview's `proposed` file fingerprints. An incomplete result calls for further inspection before submitting another write.
+
+The `recovery` entries show the operation, reasons and arguments for a separate recovery preview. Use `recover --restore-config` for package display and Profile snapshots. See [backups and storage](../PACKAGE_MANAGEMENT.md#backups-and-storage) for protection rules and the editor workflow.
 
 <a id="migrate-layout"></a>
 
@@ -301,13 +346,13 @@ is equivalent to:
 
 ### `config show`
 
-Shows the **effective user-default configuration**, not the Profile selected for a project: display configuration, Claude Code host configuration, file paths, whether the current executable owns `statusLine.command`, and the desired enabled state, installed state, and ownership of subagent rows.
+Shows the **user-default display**, Claude Code host settings, the configuration path, whether the current executable owns `statusLine.command`, and subagent row preferences and integration. Text output also shows which saved display the working directory resolves to. The target summary names the matching project root and Profile or explains the fallback. It identifies the host fields shared across Profiles and when saved display changes take effect.
 
-```bash
-claude-statusline config show
+```text
+claude-statusline config show [--target-summary] [--project PATH] [--json]
 ```
 
-Example output for a customized five-item display with an English interface:
+The following excerpt shows the user-default fields for a five-item display with an English interface.
 
 ```text
 Scope: user
@@ -339,6 +384,8 @@ claude-statusline config show --json
 ```
 
 The top-level JSON `installed` indicates whether the invoked backend owns the main `statusLine.command`. Under `subagent_statusline`, `enabled` is the display preference, and `installed` and `state` describe row integration. `owned`, `absent`, `foreign` and `unsupported` describe legacy or host availability. `standby` means the old command still serves rows during migration. For the Mod, `mod-pending` awaits a session, `mod-loaded` records a session load and `mod-verified` records a successful batch. If the session evidence is unreadable, `state` is `mod-unverified` and `doctor` reports the error. The diagnostic also reports restrictions and the most recent session load and first-batch verification independently for this host and installation.
+
+Use `--target-summary` or `--project PATH` to include `target_summary` and `review_revision` in the JSON snapshot. The top-level display and host fields describe the user default and its shared host settings. `target_summary.project` describes the saved display resolved for the specified project or the current working directory. Use the opaque revision when applying decisions made from this snapshot. [Review and save answers](#config-target-review)
 
 ### `config list-items`
 
@@ -593,6 +640,18 @@ claude-statusline.cmd config apply `
 
 Because `apply` includes host settings, run `claude-statusline install` first.
 
+<a id="config-target-review"></a>
+
+For a save based on several decisions, read the target summary and pass its `review_revision` as `--expected-revision REV`. If you use `--project PATH`, supply the same path when reading and applying. Otherwise run both commands from the same working directory. Use the same Claude configuration directory for both. Apply checks the reviewed configuration, project resolution and bindings under the configuration lock. After a conflict, review the new snapshot and your choices together before retrying. The display write always targets the user default. A project bound to a named Profile keeps that display.
+
+Replace `/absolute/project` with an existing project directory and `REVIEW_REVISION` with the value from the first command. This example saves one main item, disables colors and uses the directory basename in the user default.
+
+<!-- docs-example: cli-config-target-review -->
+```text
+claude-statusline config show --target-summary --project /absolute/project --json
+claude-statusline config apply --project /absolute/project --expected-revision REVIEW_REVISION --items model-with-effort --colors off --palette default --directory-style basename --separator-style classic --padding 0 --refresh-interval 1 --hide-vim-mode-indicator off
+```
+
 ### `config preset NAME [--dry-run]`
 
 The six original presets are `minimal`, `developer`, `monitoring`, `multi-agent`, `left-right`, and `repeated-metrics`. They replace the selected items, layout, subagent item defaults and item overrides. They use short model names and compact numbers, and prioritize the information relevant to each preset's purpose. They preserve colors, palette, theme, Powerline glyph, directory and separator styles, scope labels, host settings and current subagent enablement. `multi-agent` hides completed rows, limits custom subagent rows to six and sets the task label width limit to 48 cells.
@@ -711,6 +770,8 @@ claude-statusline config project resolve [PATH] [--json]
 
 Preview is read-only. Width defaults to 120 and ranges from 2 to 10000. Scenario defaults to `normal`. Choices are `normal`, `warning`, `critical`, `zero`, `missing`, `source-stale`, `source-failed`, `long-content`, `git-clean`, `git-modified`, `git-conflicted`, `no-agents`, `few-agents`, `many-agents` and `completed-agents`. Full Profile import creates a named copy. Selective, style and group imports edit a selected target as described below.
 
+Profile preview JSON labels the synthetic input and saved scheme in `presentation` with `input: "sample"`, `settings: "saved"`, the render width and `padding: 0`. The named scheme supplies the display, and the sample uses neutral host padding.
+
 In a fresh example library, replace `/absolute/project` with an existing project directory. This demonstrates that user-default changes and reset do not change the bound Profile:
 
 <!-- docs-example: cli-profile-target -->
@@ -815,7 +876,7 @@ claude-statusline source bind ID --instance INSTANCE --scope main|subagent [--pr
 claude-statusline source unbind ID --binding BINDING_ID [--json]
 claude-statusline source refresh ID [--project PATH] [--session ID] [--agent ID] [--no-wait] [--json]
 claude-statusline source status|cancel JOB_ID [--json]
-claude-statusline source diagnose ID [--offset N] [--project PATH] [--session ID] [--agent ID] [--json]
+claude-statusline source diagnose ID [--offset N] [--project PATH] [--session ID] [--agent ID] [--json] [--redact]
 ```
 
 For every source action, put `--config-dir PATH` immediately after `source`. Binding saves the selected user/Profile/project display target and requires installation ownership; registration and execution permissions remain separate. `list` and `diagnose` use readable text unless `--json` is supplied; other actions return structured JSON. `--json` also requests structured handled errors. Link appearance is listed under [scoped instance options](#scoped-instance-options).
@@ -837,25 +898,29 @@ claude-statusline source cleanup-bindings BINDING_ID --review REVISION [--json]
 claude-statusline source release-draft OWNER [--json]
 ```
 
-`source diagnose ID` displays the shared readable summary; `--json` includes advanced saved check details. Automatic commands require separate approval, default to 300 seconds and accept 60–86400 seconds independently of TTL. Binding cleanup rechecks references and revision; release only an explicitly abandoned/recovered draft owner. See [source operations](../EXTENSIONS.md) and [package execution](../PACKAGE_MANAGEMENT.md).
+If you specify `--agent`, also supply its `--session`. Project and session identifiers must not contain control characters.
+
+`source diagnose ID` displays the shared readable summary. Use `--json` for saved check details on your own machine and `--redact` for JSON to share. The latter includes authorization, applicable refresh and observation states without source values or private identities. Automatic commands require separate approval, default to 300 seconds and accept 60–86400 seconds independently of TTL. Binding cleanup rechecks references and revision. Release only an explicitly abandoned or recovered draft owner. [Source operations](../EXTENSIONS.md#operations-and-troubleshooting) · [Package execution](../PACKAGE_MANAGEMENT.md)
 
 ## Diagnosis and task inspection
 
 ### `doctor` / `diagnose`
 
 ```text
-claude-statusline doctor [--config-dir PATH]
+claude-statusline doctor [--config-dir PATH] [--json] [--redact]
 claude-statusline diagnose --input FILE|- [--scope main|subagent] [--width N]
-  [--observed-at ISO_TIME] [--input-only] [--json] [--config-dir PATH]
+  [--observed-at ISO_TIME] [--input-only] [--json] [--redact] [--config-dir PATH]
 ```
 
-`doctor` checks installation and local policy, reports text rows and exits 1 if any row is ERROR. It reports private preference issues and checks the effective runtime and cache directories. Where it tests writability, it creates and removes a private temporary file. Configuration repairs require a [separate review](#repair-preferences).
+`doctor` checks the selected installation, local policy, private preferences and the effective configuration, runtime and cache directories. Where it tests writability, it creates and removes a private temporary file in an existing directory. Its normal text format exits 1 when a row is ERROR. JSON reports use the same exit status for error findings, and argument or command failures exit 2. Configuration repairs require a [separate review](#repair-preferences).
 
 `diagnose` requires supplied statusline JSON (a file or `-` for stdin). Scope defaults to `main`, width to 120 with range 2–10000. `--observed-at` must be a known input capture time including a timezone, never a file mtime. UTF-8/BOM is accepted. Input must be one object, at most 32 MiB, without duplicate keys or non-finite constants.
 
-Diagnosis uses the saved display resolved for the input project and matching existing local observations; `--input-only` excludes local observation stores and the local hostname but still reads configuration/installation/collector choices. No collection, source execution, network, repair or cache publication is started. `--json` returns structured evidence/reason codes, or an `error` object on failure. Exit 0 means a report was generated, including unavailable/stale evidence; malformed input, arguments and read failures exit 2.
+Diagnosis uses the saved display resolved for the input project and matching existing local observations. `--input-only` limits observations to the supplied input and still reads configuration, installation and collector choices. `--json` includes `presentation` with the input kind, saved-settings origin, render width and applied padding. Exit 0 means a report was generated, including reports with unavailable or stale evidence. Malformed input, invalid arguments and read failures exit 2.
 
-Replace `input.json` with your captured input file:
+Both commands output a single JSON object under `--json`. `diagnostics.checks` includes each finding's stable `code`, `severity`, `target`, `evidence` and `next_action`. `diagnostics.probes` records the effects and outcomes of the checks that ran or were skipped. On a handled command failure, the result includes an `error` object and diagnostic findings. Use `--redact` for a JSON report to share. It retains stable findings and probe metadata while removing private paths, identifiers, evidence values and rendered output. [Interpret reports and probe effects](../DIAGNOSTICS.md#diagnostic-report-and-sharing)
+
+Replace `input.json` with the captured input file.
 
 <!-- docs-example: cli-diagnose -->
 ```text
@@ -863,6 +928,15 @@ claude-statusline diagnose --input input.json --input-only --json
 ```
 
 [Input format, interpretation and limitations](../DIAGNOSTICS.md).
+
+The following commands produce local and shareable reports. Replace `statusline-input.json` with the file you want to diagnose.
+
+<!-- docs-example: cli-diagnostic-redaction -->
+```text
+claude-statusline doctor --json
+claude-statusline doctor --redact
+claude-statusline diagnose --input statusline-input.json --input-only --width 80 --redact
+```
 
 ### `task show`
 
@@ -1163,6 +1237,7 @@ Paths below are relative to the selected Claude configuration directory. New ins
 | In-session editor preference | `claude-statusline/config/native-editor.json` | `claude-statusline-native.json` |
 | Collector preferences | `claude-statusline/config/collection.json` | `claude-statusline-runtime.json` |
 | Installation binding | `claude-statusline/state/integration/binding.json` | `statusline_runtime/installation.json` |
+| Forced status line takeover evidence | `claude-statusline/state/integration/statusline-takeover.json` | `statusline_runtime/statusline-takeover.json` |
 | Claude plugin disablement choices | `claude-statusline/state/integration/plugin-preferences.json` | `statusline_runtime/plugin-preferences.json` |
 | Subagent renderer preference and route | `claude-statusline/state/integration/agent-row-route.json` | `statusline_runtime/agent-row-route.json` |
 | Subagent renderer session evidence | `claude-statusline/state/integration/agent-row-evidence.json` | `statusline_runtime/agent-row-evidence.json` |
@@ -1447,7 +1522,7 @@ This chapter is the current source of truth for interface and stored-format vers
 
 | Interface or format | Current version | Read and save compatibility | Specification |
 | --- | --- | --- | --- |
-| Editor UI protocol | `editor protocol 36` | Frontend and backend resources must come from the same package. Mismatches are refused. | [Shared contracts](../development/contracts.md#transport-and-response-envelopes) · `packages/core/src/contracts/ui.ts` |
+| Editor UI protocol | `editor protocol 37` | Frontend and backend resources must come from the same package. Mismatches are refused. | [Shared contracts](../development/contracts.md#transport-and-response-envelopes) · `packages/core/src/contracts/ui.ts` |
 | Private external editor result | 1 and 2 | The launcher accepts both formats. A result uses version 2 only when `save_unconfirmed: true` indicates the save still needs verification. Requests and startup receipts remain at version 1. | `packages/platform/src/terminal/bridge.ts` |
 | Display configuration | `display schema 19` | Reads schemas 1–19 without rewriting. An explicit save backs up changed files and writes schema 19 for label overrides, or schema 17 or 18 according to the saved icon styles. | `packages/core/src/config/display.ts` · [Display configuration](#display-configuration) |
 | Runtime observation protocol | 3 | Retains v1/v2 `observe`/`read`; `source_lifecycle` requires version 3. | [Live collection](../development/live.md); `packages/core/src/contracts/runtime.ts` |
@@ -1463,9 +1538,14 @@ This chapter is the current source of truth for interface and stored-format vers
 | Source registry | 2 by default, 3 after adding command automation, 4 after saving a following GitHub source | Reads registries 1–4. Reads preserve the stored bytes and grant no new permission. | `packages/core/src/extensions/model.ts`; [source management](#source-management) |
 | Source jobs | 4 | Reads jobs 1–3; missing execution diagnostics are unknown. | [Source management](#source-management) |
 | Source observations | 1 | Optional checks and execution fields. | [Extensions](../EXTENSIONS.md#freshness-sharing-and-links) |
+| Installation and input diagnostic reports | 1 | `doctor` and `diagnose` return the same `diagnostics` envelope in local and redacted JSON. | [Structured CLI diagnostics](../development/contracts.md#structured-diagnostic-reports) |
+| Shareable source diagnosis | 1 | `source diagnose --redact` returns a separate JSON report for sharing. | [Source operations](../EXTENSIONS.md#readable-operations-and-saved-check-details) |
 | Command source output protocol | 1 | JSON object with `valid`, `missing`, `partial`, `error` or `unsupported` states. | [Command sources](../EXTENSIONS.md#command-sources) |
 | Package review jobs | 1 | Matching resources; owner-bound cancellation. | [Package management](../PACKAGE_MANAGEMENT.md) |
 | Package execution records | 1 | Independent of display, UI and runtime wire schemas. | [Package management](../PACKAGE_MANAGEMENT.md) |
+| Storage inventory, restore review and action results | 1 | Cleanup previews return the inventory row for the selected ID. | [Storage management](#storage-management) |
+| Ordinary backup metadata | 1 | Also reads legacy records without a schema version if ownership and contents can be verified. Schema 1 retains the original artifact entries and adds integrity and permission evidence. | [Storage contracts](../development/contracts.md#storage-review-and-restore) |
+| Active status line takeover record | 1 | Restoration requires matching takeover evidence in the active record and the original installation backup. | [Installation and recovery](../development/contracts.md#candidate-installation-and-recovery) |
 | Package compatibility record | 1 | Declares read ranges and required editor/runtime protocols. | `packages/core/src/management/compatibility.ts`; [package operation diagnosis](../PACKAGE_MANAGEMENT.md#package-operation-diagnosis) |
 
 The package editor operations expose additional installation and review evidence when the caller supplies `installation_details: true` on `package_status`, on `package_execute_status` or in the `package_review_start` request object. A reviewed build replacement requires `confirm_replace_build: true` on `package_execute_start`. Clients using the earlier request shape retain the earlier response fields. [Shared operations](../development/contracts.md#operation-inventory)
@@ -1484,7 +1564,7 @@ The `statuslineCompatibility` record schema 1 declares these configuration read 
 | External preferences (`external_preferences`) | `[1, 1]` |
 | UI preferences (`ui_preferences`) | `[1, 1]` |
 
-The record also declares `editor_protocol` 36, `runtime_protocol` 3, `minimum_host` 2.1.205, supported Node majors and targets. Packages bundling the AgentRow Mod declare `agent_rows_protocol` 1. Earlier package records omit that optional field and retain their original plugin requirements. Protocol values match the current versions above. Canonical declarations are in `packages/core/src/management/compatibility.ts`. [Package operation diagnosis](../PACKAGE_MANAGEMENT.md#package-operation-diagnosis)
+The record also declares `editor_protocol` 37, `runtime_protocol` 3, `minimum_host` 2.1.205, supported Node majors and targets. Packages bundling the AgentRow Mod declare `agent_rows_protocol` 1. Earlier package records omit that optional field and retain their original plugin requirements. Protocol values match the current versions above. Canonical declarations are in `packages/core/src/management/compatibility.ts`. [Package operation diagnosis](../PACKAGE_MANAGEMENT.md#package-operation-diagnosis)
 
 `installation_layout` 2 declares support for both installation layouts. Packages without this optional field require legacy paths. The package review checks the selected configuration directory and any verified shared bindings before replacing the package. [Downgrade an installation using current paths](../PACKAGE_MANAGEMENT.md#downgrade-layout)
 

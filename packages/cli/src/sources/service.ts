@@ -1,5 +1,5 @@
 import { validSourceExecution } from '@fbincon/statusline-core/editor/source-validation';
-import { sourceContextFields } from '@fbincon/statusline-core/editor/source-compatibility';
+import { latestSourceJob, sourceContextFields } from '@fbincon/statusline-core/editor/source-compatibility';
 import { SourceBindings } from './bindings.js';
 import { safeLink } from '@fbincon/statusline-core/terminal/links';
 import { spawn } from 'node:child_process';
@@ -342,20 +342,34 @@ export class SourceService {
             context = observationContext(source, context);
         const data = applicable ? this.observations.stored(source, context) : null;
         let view = sourceView(source, context, data?.current ?? null, data?.good ?? null, this.now());
+        if (view.reason === 'scope' && source.scope.session !== null && context.session === null &&
+            (source.scope.project === null || source.scope.project === context.project))
+            view = { ...view, reason: 'no_session' };
         const identity = data?.current.identity ?? data?.good?.identity;
         if (source.kind === 'github' && identity && identity.auth_revision !== authRevision())
             view = { ...view, state: 'mismatch', reason: 'identity', value: null, value_origin: undefined, fields: undefined };
         const jobs = this.jobs().filter(job => job.source_id === source.id);
         return { source, view, jobs, automatic: automaticStatus(this.configuration.context.configDir, source, context, this.now(), jobs) };
     }
-    inspect(id:unknown,context:SourceContext,offsetValue:unknown=0): import('@fbincon/statusline-core/contracts/ui').SourceInspection {
-        const offset=integer(offsetValue,0,Number.MAX_SAFE_INTEGER,'offset'),diagnosis=this.diagnose(id,context);
-        const source=diagnosis.source,actual=observationContext(source,context),stored=matchesScope(source.scope,context)?this.observations.stored(source,actual):null;
-        const current=stored?.current,good=stored?.good;
-        const eligible=diagnosis.view.state!=='mismatch' && diagnosis.view.state!=='unbound' && source.enabled;
-        const observed=eligible?(current?.checks?current:good?.checks?good:null):null;
-        const checks=(observed?.checks??[]).filter(c=>c&&typeof c.name==='string'&&typeof c.state==='string'&&typeof c.bucket==='string').map(c=>({...c,name:executionSummary(c.name),state:executionSummary(c.state),bucket:executionSummary(c.bucket),url:c.url&&/^https?:/u.test(c.url)?safeLink(c.url):null}));
-        return {...diagnosis,jobs:diagnosis.jobs.filter(j=>j.source_revision===source.revision).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)).slice(0,16),last_success:eligible?good?.observed_at??null:null,checks:checks.slice(offset,offset+16),checks_observed_at:observed?.observed_at??null,checks_context:observed?.context??null,offset,total:checks.length};
+    inspect(id: unknown, context: SourceContext, offsetValue: unknown = 0): import('@fbincon/statusline-core/contracts/ui').SourceInspection {
+        const offset = integer(offsetValue, 0, Number.MAX_SAFE_INTEGER, 'offset'), diagnosis = this.diagnose(id, context);
+        const { source } = diagnosis, actual = observationContext(source, context), applicable = matchesScope(source.scope, context);
+        const stored = applicable ? this.observations.stored(source, actual) : null;
+        const current = stored?.current, good = stored?.good;
+        const eligible = diagnosis.view.state !== 'mismatch' && diagnosis.view.state !== 'unbound' && source.enabled;
+        const observed = eligible ? current?.checks ? current : good?.checks ? good : null : null;
+        const checks = (observed?.checks ?? [])
+            .filter(c => c && typeof c.name === 'string' && typeof c.state === 'string' && typeof c.bucket === 'string')
+            .map(c => ({ ...c, name: executionSummary(c.name), state: executionSummary(c.state), bucket: executionSummary(c.bucket),
+                url: c.url && /^https?:/u.test(c.url) ? safeLink(c.url) : null }));
+        const history = diagnosis.jobs.filter(job => job.source_revision === source.revision)
+            .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+        const jobs = history.slice(0, 16);
+        const latest = applicable ? latestSourceJob(history, source, context) : null;
+        if (latest && !jobs.includes(latest)) jobs.splice(15, 1, latest);
+        return { ...diagnosis, jobs, last_success: eligible ? good?.observed_at ?? null : null,
+            checks: checks.slice(offset, offset + 16), checks_observed_at: observed?.observed_at ?? null,
+            checks_context: observed?.context ?? null, offset, total: checks.length };
     }
     withAutomaticJobs<T>(update: (jobs: SourceJobDirectory) => T, deadline?: number, whileRuntimeBlocked?: () => T): T {
         const directory = this.configuration.context.configDir;

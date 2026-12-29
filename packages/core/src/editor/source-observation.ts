@@ -3,9 +3,10 @@ import { text, type LocalizedText } from '../i18n/messages.js';
 import { BackendError } from './backend.js';
 import type { Editor } from './draft.js';
 import { ACTIVE_REFRESH_MS, IDLE_REFRESH_MS, MAX_REFRESH_BACKOFF_MS } from './refresh-policy.js';
-import { observationContext, sameContext } from './source-compatibility.js';
+import { applicableJob, latestSourceJob, observationContext, sameContext } from './source-compatibility.js';
 import type { SourceManager } from './source-manager.js';
 
+export { applicableJob } from './source-compatibility.js';
 export const SOURCE_CHECKS_PAGE_SIZE = 16;
 
 type SourceReadOperation = Extract<Operation, 'source_status' | 'source_inspect'>;
@@ -36,11 +37,6 @@ export function sourceObservationPending(job: SourceJob): boolean {
     return job.state === 'running' || job.state === 'failed' && job.reason === 'timeout' && !job.result;
 }
 
-export function applicableJob(job: SourceJob, source: SourceDefinition, context: SourceContext): boolean {
-    return job.source_id === source.id && job.source_revision === source.revision &&
-        sameContext(job.context, observationContext(source, context));
-}
-
 export function firstSourceAction(source: SourceDefinition, pending: boolean, writable: boolean): 'review' | 'refresh' | 'diagnose' {
     if (!writable) return 'diagnose';
     if (!source.enabled) return 'review';
@@ -55,13 +51,8 @@ export function sourceObservationJob(editor: Editor): SourceJob | null {
     const definition = view.library?.sources.find(source => source.id === point.id);
     if (!definition || definition.revision !== point.revision) return null;
     // Newer work started by another consumer cannot replace an explicitly selected job.
-    const matches = (job: SourceJob) => applicableJob(job, definition, point.context);
-    if (point.job) return matches(point.job) ? point.job : null;
-    let latest: SourceJob | null = null;
-    for (const job of [...(view.inspection?.jobs ?? []), ...view.jobs]) {
-        if (matches(job) && (!latest || Date.parse(job.started_at) >= Date.parse(latest.started_at))) latest = job;
-    }
-    return latest;
+    if (point.job) return applicableJob(point.job, definition, point.context) ? point.job : null;
+    return latestSourceJob([...(view.inspection?.jobs ?? []), ...view.jobs], definition, point.context);
 }
 
 function sameJob(previous: SourceJob, next: SourceJob): boolean {

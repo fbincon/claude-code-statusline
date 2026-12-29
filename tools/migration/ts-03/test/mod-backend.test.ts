@@ -1,7 +1,8 @@
 import { VERSION } from '@fbincon/statusline-core/release';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import type { StorageInventory } from '@fbincon/statusline-core/contracts/storage';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -37,6 +38,24 @@ test('unmodified native Mod request/parser accepts every TS UI v11 operation wit
     assert.deepEqual(call('review_reuse',{draft:baseline.draft,path:null,profile:false,request:{kind:'style',scope:'main',from_scope:'main',from_id:baseline.draft.display.instances[0].id,to_ids:[baseline.draft.display.instances[0].id],fields:['foreground']}}).draft,baseline.draft);
     assert.equal(call('read_ui_preferences').ui_language, 'en');
     assert.equal(call('set_ui_language', { ui_language: 'zh-CN' }).ui_language, 'zh-CN');
+    assert.equal(call('set_ui_language', { ui_language: 'ja' }).ui_language, 'ja');
+    const list = (id?: string): StorageInventory =>
+        call('storage_inventory', { prefix: null, offset: 0, ...(id && { id }) });
+    const previous = list().rows.find(item => item.kind === 'backup' && item.name.startsWith('cli-ui-language-'));
+    assert(previous?.restorable);
+    const restore = call('backup_review', { id: previous.id });
+    assert.equal(restore.files[0].role, 'ui-language');
+    assert.equal(restore.files[0].action, 'replace');
+    const restored = call('backup_restore', { id: previous.id, revision: restore.revision });
+    assert.equal(restored.changed, true);
+    assert.equal(call('read_ui_preferences').ui_language, 'zh-CN');
+    const selected = list(previous.id).rows[0];
+    assert(selected?.removable);
+    const cleanup = call('storage_cleanup', { id: selected.id, prefix: null, revision: selected.revision });
+    assert.equal(cleanup.changed, true);
+    assert.equal(existsSync(previous.path), false);
+    assert.equal(list(previous.id).absent_id, previous.id);
+    assert(existsSync(restored.backup_dir));
     const shortcuts = call('read_editor_shortcuts');
     assert.deepEqual(shortcuts, { schema_version: 1, bindings: {}, revision: null, warning: null });
     const rebound = call('set_editor_shortcuts', { bindings: { save: 'Z' }, expected_revision: shortcuts.revision });

@@ -13,7 +13,8 @@ import { validateItems, validateDisplay } from '@fbincon/statusline-core/config/
 import { edit, legacyId, scoped } from '@fbincon/statusline-core/config/instances';
 import { editItem, editLayout } from '@fbincon/statusline-core/config/editor-fields';
 import { pythonJson } from '@fbincon/statusline-core/json-text';
-import { t, text, type Language } from '@fbincon/statusline-core/i18n/messages';
+import { t, text, renderMessage, type Language } from '@fbincon/statusline-core/i18n/messages';
+import { configurationProjectFacts, configurationTargetFacts } from '@fbincon/statusline-core/editor/target-summary';
 import { ConfigurationProtocol } from '../ui/protocol.js';
 import { ConfigurationService, UNCHANGED, draft, publicConfig, type EffectiveConfig, type MutationResult } from './service.js';
 import { displayOption, legacyIds, selectedItems, selection, setOption } from './operations.js';
@@ -22,6 +23,7 @@ import { readPreferences, setLanguage } from './preferences.js';
 import { parseConfig, type ConfigArguments } from './arguments.js';
 import { splitCommand } from '@fbincon/statusline-platform/commands';
 import { exportFile, preflightExport } from './transfer.js';
+import { summaryProject } from './target-summary.js';
 export function formatMutation(result: MutationResult, language: Language): string {
     return t('config.changed', language, { state: t(result.changed ? 'state.updated' : 'state.current', language) }) + (result.backup_dir ? t('config.backup', language, { path: result.backup_dir }) : '');
 }
@@ -52,13 +54,15 @@ export function itemListing(scope: Scope, config: EffectiveConfig): Record<strin
     });
 }
 function pretty(value: unknown): string { return pythonJson(value, { ensureAscii: false, indent: 2 }); }
-function applyFlags(service: ConfigurationService, flags: ConfigArguments['flags']): MutationResult {
+function applyFlags(service: ConfigurationService, flags: ConfigArguments['flags'], project: string): MutationResult {
     validateItems(flags.items, 'main');
     if (flags['subagent-items'] !== undefined)
         validateItems(flags['subagent-items'], 'subagent');
     let host = clone(DEFAULT_HOST);
     for (const name of ['padding', 'refresh-interval', 'hide-vim-mode-indicator'])
         host = hostOption(host, name, flags[name]);
+    const expected = flags['expected-revision'];
+    const review = typeof expected === 'string' ? { expected, project: summaryProject(flags.project ?? project) } : undefined;
     return service.mutate('config-apply', (current, settings) => {
         let display = selectedItems(current, 'main', 'set-items', flags.items as string[]);
         if (flags['subagent-items'] !== undefined)
@@ -67,9 +71,10 @@ function applyFlags(service: ConfigurationService, flags: ConfigArguments['flags
             if (flags[name] !== undefined)
                 display = displayOption(display, name, flags[name]);
         return [display, settingsWithHost(settings, service.context.launch, host)];
-    });
+    }, false, review);
 }
-export function executeConfig(args: ConfigArguments, service: ConfigurationService, language: Language = readPreferences(service.context.configDir, service.io).ui_language, nextId: () => string = () => randomUUID().replaceAll('-', '')): string {
+export function executeConfig(args: ConfigArguments, service: ConfigurationService, language: Language = readPreferences(service.context.configDir, service.io).ui_language,
+    nextId: () => string = () => randomUUID().replaceAll('-', ''), project = process.cwd()): string {
     const { action, flags } = args;
     if (action === 'language') {
         if (args.subaction === 'show') {
@@ -80,8 +85,12 @@ export function executeConfig(args: ConfigArguments, service: ConfigurationServi
         return t('cli.language_saved', language, { language: preference.ui_language });
     }
     if (action === 'show') {
-        const effective = service.read();
-        return flags.json ? pretty(publicConfig(effective)) : formatEffective(effective, language);
+        const includeSummary = flags['target-summary'] || flags.project !== undefined;
+        if (flags.json && !includeSummary) return pretty(publicConfig(service.read()));
+        const effective = service.readReviewedUser(summaryProject(flags.project ?? project));
+        if (flags.json) return pretty({ ...publicConfig(effective), target_summary: effective.target_summary, review_revision: effective.review_revision });
+        return [formatEffective(effective, language), ...configurationTargetFacts(effective.target_summary).map(message => renderMessage(message, language)),
+            ...(includeSummary ? [t('configuration_target.review_revision', language, { revision: effective.review_revision })] : [])].join('\n');
     }
     if (action === 'list-items' || action === 'subagents' && args.subaction === 'list-items') {
         const scope = action === 'subagents' ? 'subagent' : 'main', listing = itemListing(scope, service.read());
@@ -147,8 +156,11 @@ export function executeConfig(args: ConfigArguments, service: ConfigurationServi
         return formatMutation(selection(service, action === 'subagents' ? 'subagent' : 'main', args.subaction ?? action, args.items), language);
     if (action === 'set')
         return formatMutation(setOption(service, args.option!, args.value), language);
-    if (action === 'apply')
-        return formatMutation(applyFlags(service, flags), language);
+    if (action === 'apply') {
+        const result = applyFlags(service, flags, project);
+        return [formatMutation(result, language), ...(result.effective.target_summary ? configurationProjectFacts(result.effective.target_summary)
+            .map(message => renderMessage(message, language)) : [])].join('\n');
+    }
     if (action === 'export') {
         const { configDir } = service.context;
         const path = args.path!, overwrite = flags.overwrite === true;

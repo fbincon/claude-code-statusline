@@ -29,7 +29,7 @@ Only the YAML `description` varies with this preference. Changing languages leav
 
 ## Guided question contract
 
-The guided path reads interface-language preferences, the current configuration and both live catalogs before asking questions. Saved values define current selection; catalog `default_enabled` values do not replace them. Display language remains independent of interface language.
+Before asking questions, the guided path reads the interface language, `config show --target-summary --json` and both live catalogs. Saved values define the initial choices. The summary identifies the user-default edit target, the project-resolved display and the shared host fields. The skill retains `review_revision` and `target_summary.project.path` for its final write.
 
 Preflight checks both instance lists and group lists, plus main-layout alignments. Duplicate metric types, text/spacers, groups or alignments stop the type-based form before any write, with pointers to the instance-aware editor or explicit structural commands. Simplifying the structure to fit the form is not allowed.
 
@@ -39,7 +39,7 @@ Generated metric pages contain at most three metric IDs each. Add one localized,
 
 Language selection uses consecutive pages of at most three language codes, followed by the selected page's native language names and an explicit “Keep current” choice. Twelve languages therefore fit a four-page chooser. Scalar options likewise start from their saved values. Theme choices are generated from the canonical theme registry; the guided save preserves themes and other appearance settings that are outside the form.
 
-No configuration is saved after cancellation or while an answer remains unresolved. Once every answer is resolved, reread `config show --json` and compare display, host, installed state and subagent ownership with the initial snapshot. A change stops the flow and requires an explicit restart; do not restart or overwrite automatically. This is best effort, because `config apply` has no revision argument and cannot atomically compare the original snapshot. If the recheck matches, submit one `config apply`, then read `config show --json` to verify its result. Report apply or verification failures without retrying separate or reduced writes. [User workflow](../USER_GUIDE.md#statusline-config-wizard) · [CLI support](../reference/cli.md#slash-command-support)
+Submit once all answers are resolved and the user has continued through the questions. Pass the original project path and `review_revision` as `config apply --project PROJECT_PATH --expected-revision REV` together with the selected options. The CLI checks the reviewed inputs under the configuration lock. On a conflict, retain the choices for a fresh review. After a successful apply, read `config show --target-summary --project PROJECT_PATH --json` to verify the saved result. Report apply or verification failures directly and wait for a fresh review before another write. [User workflow](../USER_GUIDE.md#statusline-config-wizard) · [CLI review](../reference/cli.md#config-target-review)
 
 <a id="canonical-resource-skeleton"></a>
 

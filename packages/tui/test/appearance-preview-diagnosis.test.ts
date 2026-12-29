@@ -9,7 +9,8 @@ import type { DiagnoseResult } from '@fbincon/statusline-core/contracts/ui';
 import { BackendError } from '@fbincon/statusline-core/editor/backend';
 import { openColors, colorsKey, colorDraft } from '@fbincon/statusline-core/editor/color-manager';
 import { receivePreset } from '@fbincon/statusline-core/editor/quick-setup';
-import { openDiagnosis, diagnosisKey, diagnosisRequest, receiveDiagnosis, diagnosisControls, diagnosisOutput } from '@fbincon/statusline-core/editor/diagnosis-view';
+import { openDiagnosis, diagnosisKey, diagnosisPage, diagnosisRequest, receiveDiagnosis, receiveDiagnosisFailure,
+    diagnosisControls, diagnosisOutput } from '@fbincon/statusline-core/editor/diagnosis-view';
 import { THEME_IDS } from '@fbincon/statusline-core/editor/themes';
 import { SetupState } from '@fbincon/statusline-core/editor/setup';
 import { frame } from '../src/drawing.js';
@@ -107,8 +108,16 @@ test('file diagnosis starts at the first output row and both panes scroll by the
     s.preview = { sample: true, main: [[paint('First sample row')], [paint('Second sample row')]], subagents: [] };
     s.key({ key: 'n', ctrl: true }, 64, 18);
     openDiagnosis(s.editor);
-    receiveDiagnosis(s.editor.diagnosis!, diagnosticReport('test file', Array.from({ length: 40 }, (_, i) => 'report line ' + i)));
-    assert(plain(s, 64, 18).some(row => row.includes('report line 0')));
+    const view = s.editor.diagnosis!;
+    view.path = 'test file';
+    s.editor.draft.host.padding = 3;
+    const request = diagnosisRequest(s.editor, dimensions(64, 18).preview.innerWidth);
+    const report = diagnosticReport(request.path, Array.from({ length: 40 }, (_, i) => 'report line ' + i));
+    receiveDiagnosis(view, { ...report, width: request.width });
+    const compact = plain(s, 64, 18).join('\n');
+    assert(compact.includes('report line 0'));
+    assert(compact.includes(t('preview.evidence.input.supplied', 'en')));
+    assert(compact.includes(t('preview.evidence.geometry', 'en', { width: request.width, padding: 3 })));
     const window = (rows: number) => {
         const summary = plain(s, 80, rows).join('\n').match(/(\d+)–(\d+)\/(\d+)/u);
         assert(summary, 'missing page position');
@@ -117,6 +126,7 @@ test('file diagnosis starts at the first output row and both panes scroll by the
     s.key({ key: 'end' }, 80, 24);
     const [first, last, total] = window(24);
     assert.equal(last, total);
+    assert(first! > 1, 'the fixture must span multiple pages of report details');
     s.key({ key: 'up' }, 80, 24);
     assert.deepEqual(window(24), [first! - 1, total! - 1, total]);
     const [resized] = window(18);
@@ -135,6 +145,41 @@ test('file diagnosis starts at the first output row and both panes scroll by the
     s.key({ key: 'g', ctrl: true }, 64, 18);
     s.key({ key: 'g', ctrl: true }, 64, 18);
     assert(plain(s, 64, 18).some(row => row.includes('Second sample row')));
+});
+
+test('file diagnosis retains the original draft, target and fitting evidence across refresh and failure', () => {
+    for (const language of ['en', 'zh-CN'] as const) {
+        const state = fixture(language), e = state.editor;
+        e.baseline = { ...e.baseline, configuration: { target: { kind: 'profile', id: 'old-profile' },
+            profile_id: 'old-profile', profile_name: 'Original scheme', project_root: null, reason: 'named', shared_projects: [] } };
+        e.draft.host.padding = 11;
+        openDiagnosis(e);
+        const view = e.diagnosis!;
+        view.path = 'capture.json';
+        const initial = diagnosisRequest(e, 16);
+        assert(!Object.hasOwn(initial, 'target'));
+        assert.equal(initial.draft.host.padding, 11);
+        receiveDiagnosis(view, { ...diagnosticReport('/fixture/capture.json', ['saved output']), width: 16 });
+        e.baseline = { ...e.baseline, configuration: { ...e.baseline.configuration!, profile_name: 'Other scheme' } };
+        e.draft.host.padding = 5;
+        const details = () => diagnosisPage(e, language, 64, 20).lines.map(row => row.text).join('\n');
+        assert(details().includes(t('preview.evidence.input.supplied', language)));
+        assert(details().includes(t('preview.evidence.settings.draft', language)));
+        assert(details().includes(t('preview.evidence.geometry', language, { width: 16, padding: 11 })));
+        assert(details().includes('Original scheme'));
+        assert(!details().includes('Other scheme'));
+        const replay = diagnosisRequest(e, 8);
+        assert.equal(replay.path, '/fixture/capture.json');
+        assert.deepEqual(replay.draft, initial.draft);
+        receiveDiagnosisFailure(view, text('diagnose.error.read'));
+        assert(details().includes(t('preview.evidence.geometry', language, { width: 16, padding: 11 })));
+        assert.equal(diagnosisRequest(e, 8).width, 8);
+        receiveDiagnosis(view, { ...diagnosticReport(replay.path, ['new fitting']), width: 8 });
+        assert(details().includes(t('preview.evidence.geometry', language, { width: 8, padding: 6 })));
+        assert(details().includes('Original scheme'));
+        assert.equal(e.draft.host.padding, 5);
+        assert.equal(e.history.undo.length, 0);
+    }
 });
 
 test('diagnosis counts and pages just visible callback rows while retaining each task ID', () => {

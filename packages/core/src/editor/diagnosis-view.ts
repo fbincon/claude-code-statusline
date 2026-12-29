@@ -4,11 +4,13 @@ import { copyDraft } from './draft.js';
 import { inputKey, prefixedInputView, textInput, type TextInput, type TextKey } from './text-input.js';
 import { renderMessage, t, text, type Language, type LocalizedText } from '../i18n/messages.js';
 import { clip, displayWidth } from '../unicode/index.js';
-import { targetLabel } from './profile-manager.js';
+import { targetDescription, targetLabel } from './profile-manager.js';
+import { presentationDetails, presentationEvidence } from './preview-evidence.js';
 import type { EditorLine } from './hints.js';
 import { itemDetailBullet, itemDetailSection, itemDetailWindow, wrapItemDetailRows, type ItemDetailBlock, type ItemDetailRow } from './item-detail.js';
 
-type DiagnosisSelection = { draft: Draft; path: string; scope: Scope; observed_at: string | null; include_local: boolean };
+type DiagnosisPayload = { draft: Draft; path: string; scope: Scope; observed_at: string | null; include_local: boolean };
+type DiagnosisSelection = { payload: DiagnosisPayload; target: LocalizedText };
 
 export interface DiagnosisView {
     path: string;
@@ -40,13 +42,14 @@ export function openDiagnosis(e: Editor): void {
 
 export function receiveDiagnosis(view: DiagnosisView, result: DiagnoseResult): void {
     const previous = view.result;
-    const reread = !!previous && view.report && !!view.request && view.request === view.reportRequest;
-    if (reread && (result.source !== previous.source || result.scope !== previous.scope ||
-        result.include_local !== previous.include_local || result.observed_at !== previous.observed_at)) {
+    const request = view.request;
+    const reread = !!previous && view.report && !!request && request === view.reportRequest;
+    if ((request && result.scope !== request.payload.scope) || (reread && (result.source !== previous.source ||
+        result.include_local !== previous.include_local || result.observed_at !== previous.observed_at))) {
         receiveDiagnosisFailure(view, text('diagnose.error.read'));
         return;
     }
-    if (view.request && !reread) view.reportRequest = { ...view.request, path: result.source };
+    if (!reread) view.reportRequest = request ? { ...request, payload: { ...request.payload, path: result.source } } : null;
     view.request = null;
     view.result = result;
     // The callback retains an empty record for each hidden task. Only painted
@@ -100,9 +103,11 @@ export function diagnosisControls(view: DiagnosisView) {
 
 export function diagnosisRequest(e: Editor, width: number) {
     const v = e.diagnosis!;
-    v.request = v.report && v.reportRequest ? v.reportRequest
-        : { draft: copyDraft(e.draft), path: v.path, scope: v.scope, observed_at: v.observedAt || null, include_local: v.includeLocal };
-    return { ...v.request, width };
+    v.request = v.report && v.reportRequest ? v.reportRequest : {
+        payload: { draft: copyDraft(e.draft), path: v.path, scope: v.scope, observed_at: v.observedAt || null, include_local: v.includeLocal },
+        target: targetDescription(e),
+    };
+    return { ...v.request.payload, width };
 }
 export function diagnosisKey(e: Editor, event: TextKey, language: Language = 'en', width = 80, capacity = 8, outputCapacity = 2): 'diagnoseFile' | null {
     const v = e.diagnosis!, key = event.key;
@@ -209,13 +214,16 @@ export function diagnosisKey(e: Editor, event: TextKey, language: Language = 'en
 }
 function reportLines(e: Editor, language: Language, width: number): ItemDetailRow[] {
     const view = e.diagnosis!, r = view.result!;
+    const request = view.reportRequest;
+    const presentation = request && presentationEvidence('supplied', 'draft', r.scope, r.width, request.payload.draft.host.padding);
     const tr = (key: string, params: Record<string, unknown> = {}) => t('diagnose.' + key, language, params);
     const lines: ItemDetailBlock[] = [
         { kind: 'heading', text: t('diagnosis.visible_rows', language, { rows: view.visibleOutput.length, width: r.width }) },
         ...(view.reportError ? [{ kind: 'note' as const, text: t('task.viewer.retained', language, { time: r.diagnosed_at }) }] : []),
         { kind: 'body', text: t(r.include_local ? 'diagnosis.with_local' : 'diagnosis.input_only', language) },
+        ...presentationDetails(presentation ?? undefined, language).map(text => ({ kind: 'body' as const, text })),
         { kind: 'body', text: tr('source', { value: r.source }) },
-        { kind: 'body', text: t('diagnosis.target', language, { target: targetLabel(e, language) }) },
+        ...(request ? [{ kind: 'body' as const, text: t('diagnosis.report_target', language, { target: request.target }) }] : []),
         { kind: 'body', text: t('diagnosis.scope', language) + ' · ' + t('review.sections.' + r.scope, language) },
         { kind: 'body', text: tr('times', { input: r.observed_at ?? tr('unknown'), now: r.diagnosed_at }) },
         { kind: 'body', text: tr('identity', { session: r.session_id ?? tr('unknown'), prompt: r.prompt_id ?? tr('unknown') }) },

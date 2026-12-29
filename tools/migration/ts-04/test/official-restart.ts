@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { runSourceProcess } from '@fbincon/statusline-platform/source-process';
 import { openProvider } from '../../../acceptance/agent-rows/provider.js';
+import { OFFICIAL_RESTART_MS } from '../../../acceptance/budgets.js';
 
 const FIXTURE_KEY = 'local-test-key-for-installation-restart';
 
@@ -35,7 +36,7 @@ export async function officialRestart(host: LaunchSpec, config: string, stage: s
             args: [...host.args, '--print', '--verbose', '--output-format', 'stream-json',
                 '--session-id', session, '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
                 '--tools', ''],
-            cwd, input: 'Reply with OK.\n', timeoutMs: 40_000,
+            cwd, input: 'Reply with OK.\n', timeoutMs: OFFICIAL_RESTART_MS,
             environment: { ...process.env, CLAUDE_CONFIG_DIR: config, ANTHROPIC_API_KEY: FIXTURE_KEY,
                 ANTHROPIC_BASE_URL: provider.url },
             captureStderr: value => { stderr = value; },

@@ -1,5 +1,5 @@
 import type { EngineInterface, PluginOptions } from 'claude-code';
-import { BackendError, parseResponse, processFailure, requestText } from '../lib/backend.ts';
+import { BackendError, parseResponse, processFailure, readRetainedExecutionStatus, requestText } from '../lib/backend.ts';
 import { PROTOCOL_VERSION, type Operation, type PackageControl, type ResultFor } from '../lib/generated-contracts.ts';
 import { text as localizedText, t, type Language } from '../lib/i18n/index.ts';
 import { binding, nonBlankPath } from '../lib/launch.ts';
@@ -19,6 +19,11 @@ interface BackendHost {
   run: EngineInterface['process']['run'];
 }
 
+function sameControl(left: PackageControl, right: PackageControl): boolean {
+  return left.executable === right.executable && left.config_dir === right.config_dir &&
+    left.args.length === 1 && right.args.length === 1 && left.args[0] === right.args[0];
+}
+
 export async function requestBackend<O extends Operation>(
   host: BackendHost,
   options: PluginOptions,
@@ -33,11 +38,20 @@ export async function requestBackend<O extends Operation>(
     const argv = directory
       ? [launch.executable, ...launch.args, 'ui', '--config-dir', directory]
       : [launch.executable, ...launch.args, 'ui'];
-    const output = await host.run(argv, {
-      stdin: evidence ? JSON.stringify({ protocol_version: PROTOCOL_VERSION, operation, payload, plugin_evidence: evidence })
-        : requestText(operation, payload),
-      timeoutMs: 30000,
-    });
+    const exchange = (stdin: string) => host.run(argv, { stdin, timeoutMs: 30000 });
+    if (control && operation === 'package_execute_status' && !evidence) {
+      const verify = async () => {
+        const mismatch = () => new BackendError('identity', localizedText('package.reason_identity'));
+        if (typeof payload !== 'object' || payload === null || !('id' in payload) || typeof payload.id !== 'string')
+          throw mismatch();
+        const found = await requestBackend(host, options, 'package_execute_status',
+          { id: payload.id, verify_retained_control: true });
+        if (found.id !== payload.id || !sameControl(control, found.control)) throw mismatch();
+      };
+      return await readRetainedExecutionStatus(payload, exchange, verify) as ResultFor<O>;
+    }
+    const output = await exchange(evidence ? JSON.stringify({ protocol_version: PROTOCOL_VERSION, operation, payload, plugin_evidence: evidence })
+      : requestText(operation, payload));
     const result = parseResponse(operation, output);
     if (
       'backend_version' in result &&

@@ -9,6 +9,7 @@ import type { RuntimeContext } from './runtime/context.js';
 import type { EditorLauncher } from './integration/editor.js';
 import type { RenderEnvironment } from '@fbincon/statusline-core/rendering/context';
 import type { Language } from '@fbincon/statusline-core/i18n/messages';
+import type { DiagnosticProbe, DiagnosticTarget } from '@fbincon/statusline-core/diagnostics/report';
 export interface CliEnvironment {
     configDir?: string;
     launch?: LaunchSpec;
@@ -90,6 +91,18 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
     const { localizedError } = await import('./errors.js');
     let selectedLanguage: string | undefined;
     let language: Language = 'en';
+    const commandIndex = args[0] === '--language' ? 2 : args[0]?.startsWith('--language=') ? 1 : 0;
+    const storageJson = args[commandIndex] === 'storage' && args.slice(commandIndex + 1).includes('--json');
+    const diagnosticName = args[commandIndex] === 'doctor' ? 'doctor' : args[commandIndex] === 'diagnose' ? 'diagnose' : null;
+    const sourceInvocation = args[commandIndex] === 'source';
+    const reportFlags = diagnosticName || sourceInvocation ? args.slice(commandIndex + 1) : [];
+    const separator = reportFlags.indexOf('--'), reportOptions = separator === -1 ? reportFlags : reportFlags.slice(0, separator);
+    const redactDiagnostic = reportOptions.some(flag => flag === '--redact' || flag.startsWith('--redact='));
+    const redactedSource = sourceInvocation && redactDiagnostic;
+    const machineDiagnostic = diagnosticName !== null &&
+        (redactDiagnostic || reportOptions.some(flag => flag === '--json' || flag.startsWith('--json=')));
+    const diagnosticProbes: DiagnosticProbe[] = [];
+    let diagnosticTarget: DiagnosticTarget | undefined;
     function taskFailure(error: unknown): number {
         const localization = error instanceof ConfigError ? localizedError(error) : null;
         const message = localization ? t(localization.key, language, localization.params) : errorDescription(error);
@@ -112,7 +125,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
         const literal = args.indexOf('--'), optionArgs = literal < 0 ? args : args.slice(0, literal);
         const first = !args.length || ['--prefix','--config-dir','--dry-run'].some(flag=>args[0]===flag || args[0]?.startsWith(flag+'='));
         const administrative = first || ['setup', 'install', 'uninstall', 'doctor', 'recover', 'migrate'].includes(args[0] ?? '');
-        const directoryAnywhere = administrative || ['diagnose', 'task', 'update', 'rollback'].includes(args[0] ?? '');
+        const directoryAnywhere = administrative || ['diagnose', 'task', 'storage', 'update', 'rollback'].includes(args[0] ?? '');
         // Bare host callbacks do not own --config-dir. Their help must still
         // work when preceded by an unrecognized argument.
         const directoryIndex = directoryAnywhere ? optionArgs.findIndex(isConfigDirectoryOption)
@@ -129,12 +142,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
                     return migrationFailure(error, language, stdout, stderr, true);
                 }
                 if (args[0] === 'task') return taskFailure(error);
-                if (args[0] === 'diagnose') {
-                    const { reportDiagnosticFailure } = await import('./diagnostics/command.js');
-                    return reportDiagnosticFailure(new ConfigError('diagnose.error.argument', { value: optionArgs[directoryIndex] }, 'invalid_request'),
-                        language, stdout, stderr, true);
-                }
             }
+            if (diagnosticName === 'diagnose' && error instanceof ArgumentError && !help && machineDiagnostic)
+                throw new ConfigError('diagnose.error.argument', { value: optionArgs[directoryIndex] }, 'invalid_request');
             throw error;
         }
         const configOffset = 1 + (directory?.count ?? 0);
@@ -143,7 +153,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             parseAdministration(args[0], args.slice(1));
             const { resolveConfigDirectory } = await import('@fbincon/statusline-platform/commands');
             const { handoffPersistent } = await import('./management/first-entry.js');
+            if (diagnosticName) diagnosticTarget = { kind: 'configuration', role: 'configuration-root', path: directory?.value };
             const root = resolveConfigDirectory(directory?.value, process.env.CLAUDE_CONFIG_DIR);
+            if (diagnosticName) diagnosticTarget = { kind: 'installation', role: 'package', path: root };
             const code = await handoffPersistent(argv, root, args[0]);
             if (code !== null) return code;
         }
@@ -157,12 +169,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
         const [{ resolveConfigDirectory, detectClaudeVersion }, { ConfigurationService }, { createStorage }, { readPreferences }] =
             await Promise.all([import('@fbincon/statusline-platform/commands'), import('./config/service.js'),
                 import('./config/storage.js'), import('./config/preferences.js')]);
+        if (diagnosticName) diagnosticTarget = { kind: 'configuration', role: 'configuration-root', path: directory?.value ?? environment.configDir };
         const configDir = resolveConfigDirectory(directory?.value ?? environment.configDir, process.env.CLAUDE_CONFIG_DIR);
         const preferences = readPreferences(configDir, createStorage(environment.now));
         language = (selectedLanguage ?? preferences.ui_language) as Language;
         if (help) {
             const command = args[0];
-            if (command && !command.startsWith('-') && !['update', 'rollback', 'setup', 'install', 'uninstall', 'doctor', 'recover', 'migrate', 'config', 'ui', 'runtime', 'configure', 'diagnose', 'task', 'source', 'hook', 'render', 'render-subagents', 'slash-hook'].includes(command)) throw new ArgumentError(`unknown command: ${command}`);
+            if (command && !command.startsWith('-') && !['update', 'rollback', 'setup', 'install', 'uninstall', 'doctor', 'recover', 'migrate', 'storage', 'config', 'ui', 'runtime', 'configure', 'diagnose', 'task', 'source', 'hook', 'render', 'render-subagents', 'slash-hook'].includes(command)) throw new ArgumentError(`unknown command: ${command}`);
             if (command === 'config') {
                 if (args[configOffset] === 'shortcuts') {
                     const [{ validateShortcutHelp }, { shortcutHelpText }] = await Promise.all([
@@ -179,6 +192,14 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             return 0;
         }
         if(first){const {firstEntry}=await import('./management/first-entry.js');return firstEntry(args,{configDir,language,stdout,stderr});}
+        if (args[0] === 'storage') {
+            const { storageCommand } = await import('./recovery/storage-command.js');
+            const launch = environment.launch ?? { executable: process.execPath, args: [fileURLToPath(new URL('./entry.js', import.meta.url))] };
+            const service = new ConfigurationService({ configDir, launch, hostVersion: environment.hostVersion ?? detectClaudeVersion },
+                createStorage(environment.now));
+            stdout(storageCommand(service, args.slice(1), language) + '\n');
+            return 0;
+        }
         const command = args.shift();
         if (command === 'migrate') {
             // Even read-only Claude commands can create host state. The migration
@@ -197,22 +218,36 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
             const { installContext, install, uninstall } = await import('./integration/install.js');
             const { renderMessage } = await import('@fbincon/statusline-core/i18n/messages');
             const launch = environment.launch ?? { executable: process.execPath, args: [fileURLToPath(new URL('./entry.js', import.meta.url))] };
-            const version = options.repair ? null : (environment.hostVersion ?? detectClaudeVersion)();
+            if (command === 'doctor') {
+                const [{ doctorCommand }, { directInstallationReview }, { runDiagnosticProbe }] = await Promise.all([
+                    import('./integration/doctor-command.js'), import('./management/direct-installation.js'), import('./diagnostics/report.js'),
+                ]);
+                diagnosticTarget = { kind: 'installation', role: 'claude-host' };
+                const version = environment.hostVersion ? environment.hostVersion()
+                    : runDiagnosticProbe(diagnosticProbes, 'local_process', diagnosticTarget, detectClaudeVersion);
+                const context = installContext(configDir, launch, version, environment.installation?.io, environment.installation?.host);
+                const entry = launch.args.length === 1 ? launch.args[0] : launch.executable;
+                diagnosticTarget = { kind: 'installation', role: 'package', path: entry };
+                const identity = environment.installation ? null : runDiagnosticProbe(diagnosticProbes, 'local_process', diagnosticTarget,
+                    () => directInstallationReview(configDir, launch)?.() ?? null);
+                return doctorCommand(context, identity, language, stdout, options, diagnosticProbes);
+            }
+            // Restoring a takeover reviews files. Official plugin removal
+            // will inspect its host on apply, independent of version detection.
+            const version = options.repair || options.restoreStatusLine ? null : (environment.hostVersion ?? detectClaudeVersion)();
             const context = installContext(configDir, launch, version, environment.installation?.io, environment.installation?.host);
             // A package replacement has a separate, pre-verified runner. The
             // ordinary user-facing commands must inspect their own entry.
-            let identityConflict = false;
-            if (!environment.installation && (command === 'install' || command === 'setup' || command === 'doctor')) {
+            if (!environment.installation && (command === 'install' || command === 'setup')) {
                 const { directInstallationReview, describeDirectInstallation } = await import('./management/direct-installation.js');
                 const readIdentity = directInstallationReview(configDir, launch);
                 if (readIdentity) {
                     context.installationIdentity = readIdentity;
                     const identity = readIdentity();
-                    identityConflict = identity.requiresReview || identity.evidence.state === 'conflict';
-                    if (command === 'doctor' || options.dryRun || identityConflict) {
-                        const level = identityConflict ? 'ERROR' : identity.evidence.state === 'verified' ? 'OK' : 'WARN';
+                    const identityConflict = identity.requiresReview || identity.evidence.state === 'conflict';
+                    if (options.dryRun || identityConflict) {
                         for (const line of describeDirectInstallation(identity, language))
-                            stdout((command === 'doctor' ? '[' + level + '] ' : '') + line + '\n');
+                            stdout(line + '\n');
                     }
                 }
             }
@@ -250,12 +285,6 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
                     stdout(message + '\n');
                 }
                 return 0;
-            }
-            if (command === 'doctor') {
-                const { doctor } = await import('./integration/doctor.js');
-                const diagnostics = doctor(context);
-                for (const row of diagnostics) stdout(`[${row.level}] ${renderMessage(row.message, language)}\n`);
-                return identityConflict || diagnostics.some(row => row.level === 'ERROR') ? 1 : 0;
             }
             const result = command === 'install' ? install(context, options) : uninstall(context, options);
             const path = result.changedPaths.length === 1 ? result.changedPaths[0] : result.review.configDir;
@@ -321,7 +350,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
                 const job = ['refresh','status','cancel'].includes(args[0] ?? '') && result ? JSON.parse(result) : null;
                 return job && ['failed','cancelled'].includes(job.state) ? 2 : 0; }
             catch(error) {
-                if (!args.includes('--json')) throw error;
+                if (redactedSource || !args.includes('--json')) throw error;
                 stdout(JSON.stringify({error:{code:error instanceof ConfigError ? error.code : 'io_error',message:error instanceof ConfigError ? t(error.key,language,error.params) : 'Source operation failed'}})+'\n');return 2;
             }
         }
@@ -372,6 +401,21 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
         }
     }
     catch (error) {
+        if (redactedSource) {
+            const { redactedSourceFailure } = await import('./sources/diagnostic-report.js');
+            stdout(JSON.stringify(redactedSourceFailure(error, language)) + '\n');
+            return 2;
+        }
+        if (diagnosticName && machineDiagnostic && !reportOptions.some(flag => flag === '--help' || flag === '-h')) {
+            const { reportDiagnosticFailure } = await import('./diagnostics/report.js');
+            return reportDiagnosticFailure(error, language, stdout, stderr, true,
+                { command: diagnosticName, redacted: redactDiagnostic, target: diagnosticTarget, probes: diagnosticProbes });
+        }
+        if (storageJson) {
+            const { storageFailure } = await import('./recovery/storage-command.js');
+            stdout(storageFailure(error, language) + '\n');
+            return 2;
+        }
         if (error instanceof ArgumentError) {
             stderr(t('cli.parser_error', language, { prog: 'claude-statusline', detail: language === 'en' ? error.message : t(error.key, language, error.params) }));
             return 2;

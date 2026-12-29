@@ -34,6 +34,14 @@ Long reviews use private temporary jobs and, for installed packages, an independ
 
 Damaged history and snapshots are reported without repair. History presentation reads at most 16 records per page; a pending operation is shown separately. Reviews never save an editor draft or restore source grants.
 
+## Backup and storage review
+
+Both editors open the shared storage list from **Version and installation**. It can read ordinary backups without a selected npm prefix. Opening the list or item details only reads storage. The item review binds the action to the selected ID and its revision. Confirmation starts on Cancel. If a cleanup or restore receipt is missing, the storage manager checks the reviewed item's current state before the user considers another write. A changed installation or target calls for a new review. See [storage contracts](contracts.md#storage-review-and-restore).
+
+If the restore affects the current draft, the user can keep it and restore, export it, or explicitly save and review again. Keeping the draft preserves its baseline so the shared comparison can show the restored state when the manager closes. Cleanup leaves the draft and undo history available. Native keeps the full list, review and readback state in the host. The visible data uses the same bounded rows and paging as other management views.
+
+On a supported POSIX PTY, use `--editor-usability storage-recovery` with the installed PTY collector to exercise both editor entries. The journey cancels a preview, changes the target in a separate CLI process, checks refusal of the stale review and verifies the confirmed change on disk. It also exercises cleanup and return focus. Record the candidate identity and host using the [installed PTY capture procedure](native-capacity.md).
+
 The full [delivery record](history/deliveries/task-version-review.md#task-browsing-and-version-review) is in the development history. The links below open its moved sections.
 
 - <a id="validation-and-delivery"></a>[Validation and delivery](history/deliveries/task-version-review.md#validation-and-delivery)

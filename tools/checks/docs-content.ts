@@ -38,6 +38,7 @@ import { candidateCasesForNode } from './release-ci-policy.js';
 import { AGENT_ROWS_MANIFEST } from './runtime-inputs.js';
 import { SCOPED_HOSTED_JOB_MS } from './impact-budget.js';
 import { checkFileResponsibilityTable } from './file-responsibilities.js';
+import { checkGuidedConfigRevision } from './skill-resources.js';
 
 export type Documents = ReadonlyMap<string, string>;
 export function contentDocuments(root: string): Documents {
@@ -61,9 +62,19 @@ export function setupReplacementPreview(markdown: string): string[] {
     return tokens.slice(1);
 }
 
+export function storageRestoreExample(markdown: string): string[] {
+    const lines = example(markdown, 'cli-storage-restore', 'text').split('\n');
+    assert.deepEqual(lines.map(splitCommand), [
+        ['claude-statusline', 'storage', '--json'],
+        ['claude-statusline', 'storage', 'restore', 'BACKUP_ID', '--dry-run', '--json'],
+        ['claude-statusline', 'storage', 'restore', 'BACKUP_ID', '--apply', '--expected-revision', 'STORAGE_REVISION', '--json'],
+    ], 'Ordinary backup restoration must preview and apply the reviewed revision');
+    return lines;
+}
+
 const configurationFileRoles = [
     'display', 'profiles', 'sources', 'ui-language', 'shortcuts', 'external-editor', 'native-editor',
-    'collection', 'binding', 'plugin-preferences', 'agent-route', 'agent-evidence', 'settings',
+    'collection', 'binding', 'statusline-takeover', 'plugin-preferences', 'agent-route', 'agent-evidence', 'settings',
 ] as const satisfies readonly FileRole[];
 
 function installationLayoutReference(body: string, zh: boolean): void {
@@ -159,8 +170,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
     const complete = new Set<string>(COMPLETE_SCHEMES);
     const originals = PRESET_PRESENTATION.filter(preset => !complete.has(preset.id));
     const scripts = new Set(Object.keys(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts as Record<string, string>));
-    const skillActions = readFileSync(join(root, 'packages/cli/resources/statusline-config/SKILL.md'), 'utf8')
-        .match(/argument-hint: "\[([^\]]+)\]"/u)?.[1]?.split('|') ?? [];
+    const configureSkill = readSource('packages/cli/resources/statusline-config/SKILL.md');
+    const skillActions = configureSkill.match(/argument-hint: "\[([^\]]+)\]"/u)?.[1]?.split('|') ?? [];
     const toolDirs = readdirSync(join(root, 'tools'), { withFileTypes: true })
         .filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
     const facts = developmentFacts(root, readSource);
@@ -432,6 +443,8 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             assert.equal(iconRow?.[3]?.trim(), '`' + defaults.formatting.icons + '`', 'Icon fallback differs from core');
             for (const id of ['cli-order', 'cli-layout', 'cli-icons', 'cli-semantic-separators', 'cli-profile-target', 'cli-recover', 'cli-repair-preference', 'cli-style-reuse', 'cli-group-reuse', 'cli-diagnose', 'cli-task'])
                 example(body, id, 'text');
+            for (const id of ['cli-config-target-review', 'cli-diagnostic-redaction']) example(body, id, 'text');
+            storageRestoreExample(body);
         });
     }
     const [mainTypeCount, subagentTypeCount] = ['main', 'subagent'].map(scope => ITEMS.filter(item => item.scope === scope).length);
@@ -498,6 +511,9 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                     checkFileResponsibilityTable(body);
                     numeric(zh ? '全部 ' + NUMBER + ' 项' : 'all ' + NUMBER + ' current OPERATIONS', [OPERATIONS.length], 'Operation count differs from core');
                     for (const operation of OPERATIONS.filter(name => name.endsWith('_editor_shortcuts'))) expected('`' + operation + '`', 'Missing shortcut operation ' + operation);
+                    for (const operation of OPERATIONS.filter(name => /^(?:storage|backup)_/u.test(name))) {
+                        expected('`' + operation + '`', 'Missing storage operation ' + operation);
+                    }
                     numeric(NUMBER + (zh ? ' 个主栏类型和 ' : ' main and ') + NUMBER + (zh ? ' 个子代理类型' : ' subagent types'),
                         [mainTypeCount!, subagentTypeCount!], 'Catalog type count differs from core');
                     const request = exampleJson(body, 'editor-read');
@@ -556,11 +572,14 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                     for (const name of toolDirs) expected(name + '/', 'Missing tools directory ' + name);
                     break;
                 case 'docs/development/skill-workflows': {
+                    checkGuidedConfigRevision(configureSkill);
                     const segment = zh ? body.match(/顶层动作：(.+?)。/u)?.[1] : body.match(/top-level actions are (.+?)\./u)?.[1];
                     assert(segment, 'Missing skill action list');
                     assert.deepEqual([...segment.matchAll(/`([^`]+)`/gu)].map(match => match[1]), skillActions, 'Skill actions differ from the canonical template');
                     for (const [command, key] of [['config', 'config_description'], ['configure', 'tui_description']] as const)
                         expected('`/statusline-' + command + '` — ' + t('slash.' + key, zh ? 'zh-CN' : 'en'), 'Skill menu description differs from the installed language');
+                    expected('`config show --target-summary --json`', 'Missing the guided target read');
+                    expected('--expected-revision', 'Missing the guided apply revision');
                     break;
                 }
                 case 'docs/development/source-command-package-management':

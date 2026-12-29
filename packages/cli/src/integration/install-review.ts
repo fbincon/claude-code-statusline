@@ -16,6 +16,7 @@ import { AGENT_ROWS, EXTERNAL, HOST_PLUGINS, NATIVE, OWNER_FILE, RUNTIME, SKILL,
     type InstallReview, type InstallReviewFile, type PluginReview } from './model.js';
 import { agentRowPluginRequest, planPluginReview } from './plugin-review.js';
 import { safeTarget, type Change } from './transaction.js';
+import type { StatusLineTakeoverPlan } from './statusline-takeover.js';
 
 const sortedUnique = (items: readonly string[]) => [...new Set(items)].sort();
 
@@ -52,6 +53,7 @@ interface Input {
     preferences: InstallPreferencePlan | null;
     routing: AgentRowInstallPlan | null;
     disabled: ReadonlySet<string>;
+    statusLineTakeover: StatusLineTakeoverPlan;
 }
 
 export function buildInstallReview(context: InstallContext, options: InstallOptions, input: Input): InstallReview {
@@ -88,12 +90,14 @@ export function buildInstallReview(context: InstallContext, options: InstallOpti
     const restartRequired = files.some(file => file.path === join(configDir, 'settings.json') ||
         file.owner === 'plugin' || file.path.startsWith(join(configDir, 'skills'))) ||
         plans.some(plan => plan.review.actions.some(action => action !== 'validate' && action !== 'verify'));
+    const statusLineRestoration = input.statusLineTakeover.restore?.review;
     const preview = {
         configDir, layout: layoutOf(configDir), migrationAvailable: needsMigration(configDir),
         packageReviewRequired: packageIdentity?.requiresReview ?? false,
         files, backupRoot: layoutPath(configDir, FILE_RULES.backups.path),
         backupPaths,
         settingsFields: sortedUnique(fields), restartRequired,
+        ...(statusLineRestoration ? { statusLineRestoration } : {}),
         preferences: preferences && {
             external: preferences.external, native: preferences.native, nativeTiming: preferences.nativeTiming,
             liveMetrics: preferences.liveMetrics, automaticRefresh: preferences.automaticRefresh,
@@ -113,14 +117,17 @@ export function buildInstallReview(context: InstallContext, options: InstallOpti
         try { return [path, fileFingerprint(context, path)]; }
         catch { return [path, 'unverified']; }
     });
-    const prepared = [...input.changes, ...plans.flatMap(plan => plan.changes)].map(change => [
-        change.path, hash(change.raw),
-        // A new route gets its own generation at publication. That random ID
-        // cannot change the reviewed resources or authorize a different route.
-        change.name === AGENT_ROW_ROUTE_FILE ? { mode: routing?.mode ?? null, preference: routing?.preference ?? null,
-            reason: routing?.reason ?? null, desired: change.desired === null ? 'remove' : 'write' }
-            : hash(change.desired),
-    ]);
+    const prepared = [...input.changes, ...plans.flatMap(plan => plan.changes)].map(change => {
+        const existing = hash(change.raw);
+        // Review the intended route or takeover without binding the random
+        // generation and archive UUID, which are chosen on publication.
+        if (change.name === AGENT_ROW_ROUTE_FILE)
+            return [change.path, existing, { mode: routing?.mode ?? null, preference: routing?.preference ?? null,
+                reason: routing?.reason ?? null, desired: change.desired === null ? 'remove' : 'write' }];
+        if (change.name === FILE_RULES['statusline-takeover'].path && input.statusLineTakeover.captureRevision)
+            return [change.path, existing, input.statusLineTakeover.captureRevision];
+        return [change.path, existing, hash(change.desired)];
+    });
     const expected = revision({
         ...preview, plugins: preview.plugins.map(({ loadedAt: _loaded, usedAt: _used, ...plugin }) => plugin),
         action: uninstall ? 'uninstall' : 'install', launch: context.launch, host: context.version,
@@ -167,6 +174,12 @@ export function installationReviewMessages(result: ChangeResult, launch: LaunchS
         messages.push(text('install.review.revision', { revision: review.revision }));
         if (review.settingsFields.length)
             messages.push(text('install.review.settings', { fields: review.settingsFields.join(', ') }));
+        if (review.statusLineRestoration) {
+            const restored = review.statusLineRestoration;
+            messages.push(text('install.takeover.preview', { path: restored.backup }));
+            messages.push(text(restored.truncated ? 'install.takeover.preview_excerpt' : 'install.takeover.preview_value',
+                { value: restored.value }));
+        }
         if (includeFiles) for (const file of review.files)
             messages.push(text('install.review.file', { action: text('install.review.file_' + file.change), path: file.path }));
         if (review.backupPaths.length) messages.push(text('install.review.backup',
@@ -177,6 +190,7 @@ export function installationReviewMessages(result: ChangeResult, launch: LaunchS
                 external: state(external), native: state(native), timing: state(nativeTiming),
                 metrics: state(liveMetrics), refresh: state(automaticRefresh),
             }));
+            if (automaticRefresh && !nativeTiming && !liveMetrics) messages.push(text('sources.runtime_required'));
             if (linkedLegacySwitch) messages.push(text('install.review.linked_switch'));
         }
         for (const plan of review.plugins) {

@@ -41,12 +41,19 @@ Cleanup regressions use isolated temporary directories to verify previews, compl
 
 The [file rules](contracts.md#file-responsibilities) own the storage inventory. When adding a role, update the two contract tables and the affected readers, writers, watches and recovery checks. The document content tests verify the legacy and current paths in each guide against core.
 
-The [maintenance tests](../../tools/checks/test/installation-coverage.test.ts) audit direct file effects, including owned tree removal, in CLI persistence and in the platform layout, migration and editor handoff modules. Each registered refusal, compatibility and migration scenario needs an active test. Add the case ID in brackets at the beginning of the test title and register its file in the [installation coverage inventory](../../tools/checks/installation-coverage.ts). The audit detects missing registrations. Test execution verifies the behavior.
+The [maintenance tests](../../tools/checks/test/installation-coverage.test.ts) audit direct file effects in CLI persistence and in the platform layout, migration, storage measurement and editor handoff modules. Register both owned tree removal and calls to the shared configuration commit. Storage measurement stays read-only. Each registered refusal, compatibility and migration scenario needs an active test. Add the case ID in brackets at the beginning of the test title and register its file in the [installation coverage inventory](../../tools/checks/installation-coverage.ts). The audit detects missing registrations. Test execution verifies the behavior.
 
-After building, run the [export](../../packages/cli/test/export-target.test.ts) and [observation](../../packages/cli/test/source-observation-storage.test.ts) tests on both kinds of storage. Set `STATUSLINE_TEST_STORAGE_ROOT` to a writable, isolated fixture directory. Set `STATUSLINE_TEST_STORAGE_CASE` to `sensitive` or `insensitive` to require the corresponding lookup behavior. Both tests check their actual directories. Without those variables they use the temporary directory and report the observed behavior.
+[Ordinary backup](../../packages/cli/test/ordinary-backups.test.ts) and [restore](../../packages/cli/test/backup-restore.test.ts) tests cover older formats, original directory identity, absence markers, permissions, source grants, deletion retries and interrupted publication. [Takeover tests](../../packages/cli/test/statusline-takeover.test.ts) distinguish third-party changes from product edits to shared fields. After migration, reinstallation or recovery, verify that a restore changes only the reviewed fields.
+
+[Inventory](../../packages/cli/test/storage-inventory.test.ts), [package history](../../packages/cli/test/package-storage.test.ts) and [cache](../../packages/cli/test/storage-cache.test.ts) tests compare the actual directories before and after cleanup. Add a reference, an executor whose exit is unconfirmed or a foreign file and confirm that protected items survive. Remove rebuildable data and exercise its original writer. [CLI and editor protocol tests](../../packages/cli/test/storage-command.test.ts) use the same review to prove that both reject a stale revision.
+
+[Target](../../packages/cli/test/configuration-target-summary.test.ts), [report](../../packages/cli/test/diagnostic-report.test.ts) and [source](../../packages/cli/test/source-diagnostics.test.ts) checks cover editing user defaults under a bound profile, an invalid runtime root, missing versus zero values, project scope and session waits. Check both successful and failed shareable reports against the allowed fields.
+
+After building, run the [export](../../packages/cli/test/export-target.test.ts), [observation](../../packages/cli/test/source-observation-storage.test.ts), [backup root](../../packages/cli/test/ordinary-backups.test.ts) and [runtime alias](../../packages/cli/test/storage-cache.test.ts) tests on both kinds of storage. Set `STATUSLINE_TEST_STORAGE_ROOT` to a writable, isolated fixture directory. Set `STATUSLINE_TEST_STORAGE_CASE` to `sensitive` or `insensitive` to require the corresponding lookup behavior. The tests check their actual directories. Without those variables they use the temporary directory and report the observed behavior.
 
 ```bash
-node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/source-observation-storage.test.js
+node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/source-observation-storage.test.js \
+  packages/cli/dist/test/ordinary-backups.test.js packages/cli/dist/test/storage-cache.test.js
 ```
 
 The [repair tests](../../packages/cli/test/preference-repair.test.ts) exercise the review token, concurrent edits, process exit and recovery. Compare raw bytes, permissions and file presence as well as status and reason. Include lock files, probes and backup directories in refusal checks. The installed suite repeats the main refusal and repair paths and checks protection of the actual npm launcher.
@@ -141,6 +148,15 @@ The main session label style journey checks text and both colors in the installe
 ```bash
 npm run capture:native-capacity -- --editor-usability scope-label-style --artifact "$CANDIDATE_TGZ" \
   --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/scope-label-style"
+```
+
+Run the installed restore and cleanup journey and the input diagnosis journey separately. On Linux use the same candidate and real Claude host for Native and external TUI sessions in English and Simplified Chinese. Cancel, modify the target with a second process, review again, apply and read the files back. Check the input source, draft and padding against the capture.
+
+```bash
+for journey in storage-recovery diagnosis; do
+  npm run capture:native-capacity -- --editor-usability "$journey" --artifact "$CANDIDATE_TGZ" \
+    --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/$journey"
+done
 ```
 
 Use the [source-bound CI rules](ci-maintenance.md#candidate-promotion-across-pr-main-and-tag) for matrix selection and evidence reuse. Record actual checks, platform and runtime identity, package hash, limitations and any intentional skips. A local candidate report provides evidence for its own execution.

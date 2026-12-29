@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { canonical, decode, isLosslessNumber } from '@fbincon/statusline-core/json';
+import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { sha256 } from '@fbincon/statusline-platform/hash';
 import { checkBaseline, fixtures, repoRoot } from './common.js';
 import { VERSION } from '@fbincon/statusline-core/release';
@@ -114,6 +115,30 @@ export function iconModeDifference(id: string, path: string, before: unknown, af
   return canonical(before) === canonical([...prefix, 'legacy', 'unicode', 'ascii', 'off']) &&
     canonical(after) === canonical([...prefix, ...FORMAT_CHOICES.icons]);
 }
+
+/** Derive the extra evidence from the frozen originals and expected display
+ * upgrade. No field, digest or filename comes from the candidate response. */
+export function backupEvidenceBaseline(id: string, path: string, value: unknown): unknown {
+  if (id !== 'transaction-save-conflict-backup' || !['/value/after_first_save', '/files_after'].includes(path) ||
+      !value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const files = value as Record<string, unknown>;
+  const root = 'config/backups/statusline/cli-config-apply-20330518-033320/';
+  const filename = root + 'metadata.json';
+  const metadata = files[filename], original = files[root + 'settings.json.before'];
+  const display = appearanceBaseline(id, path + '/config~1claude-statusline.json', files['config/claude-statusline.json']);
+  const settings = files['config/settings.json'];
+  if (typeof metadata !== 'string' || typeof original !== 'string' || typeof display !== 'string' ||
+      typeof settings !== 'string' || files[root + 'claude-statusline.json.absent'] !== '') return value;
+  const { settings_path, ...saved } = JSON.parse(metadata);
+  if (Object.hasOwn(saved, 'evidence')) return value;
+  const evidence = [
+    { sha256: null, mode: null, after_sha256: sha256(display) },
+    { sha256: sha256(original), mode: process.platform === 'win32' ? null : 0o600, after_sha256: sha256(settings) },
+  ];
+  const result = pythonJson({ ...saved, schema_version: 1, evidence, settings_path }, { indent: 2, ensureAscii: false });
+  return { ...files, [filename]: result + '\n' };
+}
+
 export function compare(expected: unknown, actual: unknown, differences: readonly Difference[] = []): string[] {
   const errors: string[] = [], used = new Set<Difference>();
   const permitted = new Map<string, string>([['cli-help', '/value/stdout'], ['cli-unknown-command', '/value/stderr'], ['cli-config-refused', '/value/stderr']]);
@@ -122,6 +147,7 @@ export function compare(expected: unknown, actual: unknown, differences: readonl
     if (differences.filter(x => x.case === d.case && x.path === d.path).length !== 1) throw new Error('Duplicate comparison exemption');
   }
   function walk(a: unknown, b: unknown, path: string, id: string) {
+    a = backupEvidenceBaseline(id, path, a);
     if (canonical(a) === canonical(b)) return;
     const migrated = appearanceBaseline(id, path, a);
     if (migrated !== a) { walk(migrated, b, path, id); return; }

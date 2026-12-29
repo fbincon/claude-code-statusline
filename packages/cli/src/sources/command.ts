@@ -5,7 +5,7 @@ import type { Language } from '@fbincon/statusline-core/i18n/messages';
 import type { SourceJob } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { object, ConfigError } from '@fbincon/statusline-core/config/validation';
-import { sourceError, SOURCE_TYPES } from '@fbincon/statusline-core/extensions/model';
+import { sourceContext, sourceError, sourceId, sourceScope, SOURCE_TYPES } from '@fbincon/statusline-core/extensions/model';
 import { readJson } from '@fbincon/statusline-core/json-read';
 import { readSourceFile } from '@fbincon/statusline-platform/source-files';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
@@ -16,10 +16,11 @@ import { ProfileService } from '../config/profiles.js';
 import { findProfile } from '@fbincon/statusline-core/config/profiles';
 import { SourceService } from './service.js';
 import { contextFor } from './context.js';
+import { redactedSourceReport } from './diagnostic-report.js';
 export async function sourceCommand(args: readonly string[], configuration: ConfigurationService, language: Language): Promise<string> {
     const service = new SourceService(configuration), [action, ...rest] = args;
     if (action === '_worker' && rest.length === 1) {
-        await service.work(rest[0]!);
+        await service.work(sourceId(rest[0]));
         return '';
     }
     const p: string[] = [], flags: Record<string, string | boolean> = {};
@@ -40,7 +41,7 @@ export async function sourceCommand(args: readonly string[], configuration: Conf
                     sourceError('invalid');
                 flags[token] = value;
             }
-            else if (['--json', '--no-wait', '--user'].includes(token))
+            else if (['--json', '--no-wait', '--user', '--redact'].includes(token))
                 flags[token] = true;
             else
                 sourceError('invalid');
@@ -49,6 +50,8 @@ export async function sourceCommand(args: readonly string[], configuration: Conf
             p.push(token);
     }
     if (!['list', 'add', 'edit', 'review', 'enable', 'disable', 'remove', 'bind', 'unbind', 'refresh', 'status', 'cancel', 'diagnose', 'auto-on', 'auto-off', 'bindings', 'cleanup-bindings', 'release-draft'].includes(action ?? '') || p.length !== (['list','bindings'].includes(action??'') ? 0 : 1))
+        sourceError('invalid');
+    if (flags['--redact'] && action !== 'diagnose')
         sourceError('invalid');
     const id = p[0], pretty = (value: unknown) => JSON.stringify(value, null, 2), current = service.read();
     if (action === 'list')
@@ -63,9 +66,21 @@ export async function sourceCommand(args: readonly string[], configuration: Conf
     if (action === 'cancel')
         return pretty(service.cancel(id));
     if (action === 'refresh' || action === 'diagnose') {
-        const source = service.source(id), context = contextFor(typeof flags['--project'] === 'string' ? flags['--project'] : source.scope.project ?? process.cwd(), typeof flags['--session'] === 'string' ? flags['--session'] : null, typeof flags['--agent'] === 'string' ? flags['--agent'] : null);
-        if (action === 'diagnose')
-            return flags['--json']?pretty(service.inspect(id,context,Number(flags['--offset']??0))):sourceSummary(service.inspect(id,context,Number(flags['--offset']??0)),language).join('\n');
+        const source = service.source(id);
+        const project = typeof flags['--project'] === 'string' ? flags['--project'] : source.scope.project ?? process.cwd();
+        const session = typeof flags['--session'] === 'string' ? flags['--session'] : null;
+        const agent = typeof flags['--agent'] === 'string' ? flags['--agent'] : null;
+        if (action === 'diagnose') {
+            // Local diagnostic text includes these fields. Apply the same
+            // context constraints as the editor before reading a checkout.
+            if (agent !== null && session === null) sourceError('invalid');
+            const checked = sourceScope({ project, session, agent });
+            const context = sourceContext(contextFor(checked.project, checked.session, checked.agent));
+            const report = service.inspect(id, context, Number(flags['--offset'] ?? 0));
+            if (flags['--redact']) return pretty(redactedSourceReport(report, context));
+            return flags['--json'] ? pretty(report) : sourceSummary(report, language, context).join('\n');
+        }
+        const context = contextFor(project, session, agent);
         const owner=randomUUID();
         if (flags['--no-wait'])
             return pretty(service.start(id, context, owner));

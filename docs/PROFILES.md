@@ -16,6 +16,8 @@ The editor opens the scheme selected for its working directory, or the user defa
 
 Both editors read the profile list when you open it, return to it or request a reload. A profile that still exists stays selected by its ID even if another editor renames it. The external editor prompts you to reload if it detects changes while the list is open. Forms and confirmation screens keep the values you are reviewing. Saving checks the revision you started from.
 
+Choose **Configuration target** below **User default** in the schemes list to compare the draft's save destination with the saved display used by the current project. For example, after choosing **User default** in a project bound to **Development**, Save updates the default display and that project still uses **Development**. Scroll with the arrow keys or Page Up/Down. Use the displayed refresh key to recheck the saved selection and Ctrl+G to return to your draft. The terminal editor also accepts Esc. [Save and compare concurrent changes](EDITORS.md#save-cancel-and-recover)
+
 When a project path is clipped, select the binding and press Tab, or open its actions and choose **View full project path**. Scroll to read the complete path and use Ctrl+G to return.
 
 ```sh
@@ -115,7 +117,7 @@ Unselected settings and local source bindings are preserved. Imported scopes los
 
 ## Sample scenarios
 
-`config profile preview NAME --scenario warning --width 80` previews a saved scheme with the selected deterministic observations. Omit `--scenario` for the normal sample. JSON includes its scenario identity; neither preview path writes display settings.
+`config profile preview NAME --scenario warning --width 80` previews a saved scheme using fixed sample observations. Omit `--scenario` for the normal sample. JSON includes the scenario, settings origin, width and applied padding. [Profile preview options](reference/cli.md#profiles-and-projects)
 
 ## Adaptive indicators and continuous backgrounds
 

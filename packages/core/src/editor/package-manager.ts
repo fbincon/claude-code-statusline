@@ -13,13 +13,19 @@ import { ACTIVE_REFRESH_MS, IDLE_REFRESH_MS } from './refresh-policy.js';
 import type { EditorShortcuts } from './shortcut-settings.js';
 import { inputKey, textInput, type TextInput, type TextKey } from './text-input.js';
 import type { PackageRow } from './package-view.js';
+import {
+    actionableStorage, applyStorage, readStorage, readStorageBackup, receiveStorage, refreshRestoredEditor, restoreAffectsDraft,
+    restorePendingStorage, reviewRestoredDraft, reviewStorageItem, selectStorage, setPendingStorage, storageAction, storageApplyRefused,
+    storageChanged, storageManager, storageNeedsReview, verifyStorage,
+    type StorageEffect, type StorageManager, type StoragePage,
+} from './storage-manager.js';
 
 export type PackagePage = 'status' | 'installation' | 'channel' | 'history' | 'review' | 'execution' |
-    'draft' | 'execute-confirm' | 'cleanup' | 'cleanup-confirm';
+    'draft' | 'execute-confirm' | 'cleanup' | 'cleanup-confirm' | StoragePage;
 export type PackageChannel = PackageReviewRequest['channel'];
 type Field = 'prefix' | 'target' | 'export_path';
 type Effect = 'load' | 'start' | 'status' | 'cancel' | 'close' | 'execute' | 'save-draft' | 'discard-draft' |
-    'export-draft' | 'reconcile-draft' | 'cleanup-review' | 'cleanup-apply';
+    'export-draft' | 'reconcile-draft' | 'cleanup-review' | 'cleanup-apply' | StorageEffect;
 
 export type PackageCommand =
     | { kind: 'open'; page: 'installation' | 'channel' | 'history' | 'review' | 'execution' }
@@ -27,8 +33,10 @@ export type PackageCommand =
     | { kind: 'channel'; value: PackageChannel }
     | { kind: 'review'; action: PackageReviewRequest['action']; backup?: string }
     | { kind: 'cleanup'; id: string }
+    | { kind: 'storage-item'; id: string }
     | { kind: 'page'; offset: number }
-    | { kind: 'effect'; effect: 'cleanup-review' | 'cleanup-apply' | 'execute' | 'save-draft' | 'discard-draft' | 'reconcile-draft' }
+    | { kind: 'effect'; effect: 'cleanup-review' | 'cleanup-apply' | 'execute' | 'save-draft' | 'discard-draft' |
+        'reconcile-draft' | StorageEffect }
     | { kind: 'back' };
 
 interface PagePosition {
@@ -48,6 +56,7 @@ export interface PackageManager extends PagePosition {
     reviewAttempt: { request: PackageReviewRequest; state: 'starting' | 'failed' | 'cancelled' } | null;
     execution: PackageExecution | null;
     cleanup: PackageCleanupReview | null;
+    storage: StorageManager;
     prefix: string;
     inferredPrefix: string | null;
     target: string;
@@ -81,7 +90,7 @@ export const PACKAGE_CHANNELS = [null, 'latest', 'beta'] as const;
 export function packageManager(): PackageManager {
     return {
         owner: 'viewer-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2),
-        status: null, job: null, reviewAttempt: null, execution: null, cleanup: null,
+        status: null, job: null, reviewAttempt: null, execution: null, cleanup: null, storage: storageManager(),
         prefix: '', inferredPrefix: null, target: '', channel: null, historyOffset: 0, cleanupOffset: 0,
         mode: 'status', selected: 'target', part: 0, rowIndex: 0, scroll: 0, detailScroll: 0, parents: [], rows: [], capacity: 1,
         detailLength: 0, detailCapacity: 1,
@@ -155,6 +164,8 @@ function leavePage(view: PackageManager) {
     view.paused = false;
     const parent = view.parents.pop();
     if (view.mode === 'cleanup-confirm') view.cleanupId = null;
+    if (view.mode === 'storage-item') view.storage.selection = null;
+    if (view.mode === 'storage-restore') view.storage.restore = null;
     if (view.mode === 'draft' || view.mode === 'execute-confirm') view.draftPrepared = false;
     if (parent) Object.assign(view, parent, { rows: [] });
     else showPage(view, 'status');
@@ -170,6 +181,10 @@ function showExecution(view: PackageManager, execution: PackageExecution, editor
 
 export function packageCanReview(view: PackageManager): boolean {
     return !!view.status?.prefix && (!view.execution || view.execution.running === false);
+}
+
+export function packageCanChangeStorage(view: PackageManager): boolean {
+    return !view.storage.pending && (!view.execution || view.execution.running === false);
 }
 
 export function packageCanRecover(view: PackageManager): boolean {
@@ -233,13 +248,16 @@ export function packageControls(view: PackageManager) {
         scroll: view.editing === 'export_path' && !!view.message };
     const command = selectedPackageCommand(view);
     const pick = !!command;
-    const pickLabel = command?.kind === 'back' ? 'cancel' : command?.kind === 'cleanup' ? 'review'
-        : command?.kind === 'page' ? 'page' : command?.kind === 'effect' && command.effect === 'execute' ? 'confirm'
-        : command?.kind === 'effect' && command.effect === 'cleanup-apply' ? 'delete' : 'select';
+    const effect = command?.kind === 'effect' ? command.effect : null;
+    const pickLabel = command?.kind === 'back' ? 'cancel'
+        : command?.kind === 'cleanup' || effect === 'storage-review-restore' || effect === 'storage-cleanup' && view.mode === 'storage-item' ? 'review'
+        : command?.kind === 'page' ? 'page'
+        : effect === 'execute' || effect === 'storage-restore' || effect === 'storage-restore-keep-draft' ? 'confirm'
+        : effect === 'cleanup-apply' || effect === 'storage-cleanup' ? 'delete' : 'select';
     const reload = view.mode === 'status' || view.mode === 'installation' || view.mode === 'history' || view.mode === 'review';
     const cancel = (view.mode === 'status' || view.mode === 'review') && !!view.job && view.job.state !== 'cancelled' &&
         (!view.execution || view.execution.running === false);
-    return { pick, pickLabel, reload, cancel, refresh: reload || view.mode === 'execution' || view.mode === 'cleanup',
+    return { pick, pickLabel, reload, cancel, refresh: reload || view.mode === 'execution' || view.mode === 'cleanup' || view.mode === 'storage',
         scroll: view.mode !== 'cleanup' || !!view.cleanup?.rows.length || !!view.cleanup?.offset || pick };
 }
 
@@ -419,12 +437,104 @@ function receiveCleanup(view: PackageManager, snapshot: PackageCleanupReview) {
     view.cleanupOffset = snapshot.offset;
 }
 
+function showStorageInventory(view: PackageManager): void {
+    while (view.mode === 'storage-item' || view.mode === 'storage-restore' || view.mode === 'storage-cleanup')
+        leavePage(view);
+    view.storage.selection = null;
+    view.storage.restore = null;
+}
+
+async function reloadStorage(view: PackageManager, backend: PackageBackend, current: () => boolean): Promise<void> {
+    const inventory = await readStorage(backend, view.prefix || null, view.storage.offset);
+    if (current()) receiveStorage(view.storage, inventory);
+}
+
+async function refreshAfterStorageChange(view: PackageManager, backend: PackageBackend, current: () => boolean) {
+    if (view.job) {
+        view.reviewInvalidated = true;
+        view.draftPrepared = false;
+    }
+    view.cleanup = null;
+    view.storage.inventory = null;
+    try {
+        await reloadStorage(view, backend, current);
+    } catch {
+        // Keep the result notice if reading the next inventory fails.
+    }
+}
+
+async function performStorageMutation(view: PackageManager, backend: PackageBackend, current: () => boolean,
+    effect: 'storage-restore' | 'storage-restore-keep-draft' | 'storage-cleanup', editor?: Editor): Promise<void> {
+    const manager = view.storage, restoring = effect !== 'storage-cleanup';
+    if (!packageCanChangeStorage(view) || view.mode !== (restoring ? 'storage-restore' : 'storage-cleanup'))
+        throw storageChanged();
+    if (restoring && editor && (editor.saveState !== 'idle' || editor.packageLocked))
+        throw new BackendError('configuration_conflict', text(editor.packageLocked ? 'package.ui.editor_locked' : 'editor.save_locked'));
+    const action = storageAction(manager, restoring ? 'restore' : 'cleanup');
+    if (action.action === 'restore' && restoreAffectsDraft(action.review, editor) && effect !== 'storage-restore-keep-draft') {
+        manager.dirtyDraft = true;
+        view.message = text('storage.ui.draft_decision');
+        return;
+    }
+    manager.receipt = null;
+    manager.reopenEditor = false;
+    setPendingStorage(manager, action, editor);
+    try {
+        manager.receipt = await applyStorage(backend, action);
+        manager.reopenEditor = manager.receipt.changed && action.action === 'restore' &&
+            action.review.warnings.includes('editor_reopen');
+        setPendingStorage(manager, null, editor);
+    } catch (error) {
+        const refused = storageApplyRefused(error);
+        if (refused) setPendingStorage(manager, null, editor);
+        if (!current()) return;
+        showStorageInventory(view);
+        if (refused) {
+            view.message = error instanceof BackendError && ['configuration_conflict', 'conflict'].includes(error.code)
+                ? text('storage.ui.changed') : text('storage.ui.unavailable');
+        } else {
+            if (restoring) manager.reviewDraft = true;
+            focus(view, 'storage-verify');
+            view.message = text('storage.ui.unknown');
+        }
+        await refreshAfterStorageChange(view, backend, current);
+        return;
+    }
+    if (!current()) return;
+    if (restoring && manager.receipt.changed) await refreshRestoredEditor(manager, backend, editor, current);
+    if (!current()) return;
+    showStorageInventory(view);
+    view.message = text(manager.receipt.changed
+        ? restoring ? 'storage.ui.restored' : 'storage.ui.removed' : 'storage.ui.no_changes');
+    await refreshAfterStorageChange(view, backend, current);
+}
+
+async function reconcileStorage(view: PackageManager, backend: PackageBackend, current: () => boolean, editor?: Editor) {
+    const manager = view.storage, pending = manager.pending;
+    if (!pending) return;
+    const verified = await verifyStorage(backend, pending);
+    if (verified === 'unknown') {
+        if (current()) view.message = text('storage.ui.unknown');
+        return;
+    }
+    if (!current()) return;
+    setPendingStorage(manager, null, editor);
+    manager.reopenEditor = verified === 'matches' && pending.action === 'restore' &&
+        pending.review.warnings.includes('editor_reopen');
+    if (pending.action === 'restore') await refreshRestoredEditor(manager, backend, editor, current);
+    if (!current()) return;
+    view.message = text(verified === 'differs' ? 'storage.ui.readback_differs'
+        : pending.action === 'restore' ? 'storage.ui.verified_restore' : 'storage.ui.verified_cleanup');
+    await refreshAfterStorageChange(view, backend, current);
+}
+
 export async function performPackage(view: PackageManager, backend: PackageBackend, editor?: Editor, onReviewStart?: () => void | Promise<void>): Promise<void> {
     const effect = view.effect;
     if (!effect || view.closed) return;
     if (effect === 'close') {
         view.effect = null;
         await closePackage(view, backend);
+        await reviewRestoredDraft(view.storage, backend, editor);
         return;
     }
     if (view.busy) return;
@@ -448,8 +558,11 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
                 editor.replaceDraft(editor.baseline.draft);
                 confirmExecution(view);
                 break;
+            case 'storage-save-draft':
             case 'save-draft': {
                 if (!editor || editor.saveState !== 'idle') throw new BackendError('configuration_conflict', text('editor.save_locked'));
+                if (effect === 'storage-save-draft' && (view.mode !== 'storage-restore' || !packageCanChangeStorage(view)))
+                    throw storageChanged();
                 if (editor.profileDecision) {
                     await closePackage(view, backend);
                     await chooseProfileSaveTarget(editor, backend);
@@ -475,18 +588,26 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
                     throw error;
                 }
                 invalidateSavedReview(view);
+                if (effect === 'storage-save-draft') {
+                    showStorageInventory(view);
+                    view.message = text('storage.ui.draft_saved');
+                    if (current()) await refreshAfterStorageChange(view, backend, current);
+                    break;
+                }
                 view.message = text('package.ui.review_again');
                 if (current()) await loadStatus(view, backend, current, editor);
                 break;
             }
             case 'export-draft':
                 if (!editor || editor.saveState !== 'idle') throw new BackendError('configuration_conflict', text('editor.save_locked'));
-                await backend.request('export', { draft: editor.draft, path: view.export_path, overwrite: false });
+                await backend.request('export', { draft: editor.draft,
+                    path: view.mode === 'storage-restore' ? view.storage.exportPath : view.export_path, overwrite: false });
                 if (current()) {
                     view.input = null;
                     view.editing = null;
-                    confirmExecution(view);
-                    view.message = text('package.ui.exported');
+                    if (view.mode === 'storage-restore') focus(view, 'confirm-cancel');
+                    else confirmExecution(view);
+                    view.message = text(view.mode === 'storage-restore' ? 'storage.ui.draft_exported' : 'package.ui.exported');
                 }
                 break;
             case 'reconcile-draft': {
@@ -539,6 +660,32 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
                 }
                 break;
             }
+            case 'storage-read':
+                restorePendingStorage(view.storage, editor);
+                if (view.storage.pending && view.message === null) view.message = text('storage.ui.unknown');
+                await reloadStorage(view, backend, current);
+                break;
+            case 'storage-read-item':
+                await reviewStorageItem(view.storage, backend, () => current() && view.mode === 'storage-item');
+                break;
+            case 'storage-review-restore': {
+                const restore = await readStorageBackup(view.storage, backend);
+                if (!current()) break;
+                view.storage.restore = restore;
+                view.storage.dirtyDraft = restoreAffectsDraft(restore, editor);
+                view.storage.saveLocked = !!editor && (editor.saveState !== 'idle' || editor.packageLocked);
+                if (view.storage.saveLocked)
+                    view.message = text(editor?.packageLocked ? 'package.ui.editor_locked' : 'editor.save_locked');
+                break;
+            }
+            case 'storage-restore':
+            case 'storage-restore-keep-draft':
+            case 'storage-cleanup':
+                await performStorageMutation(view, backend, current, effect, editor);
+                break;
+            case 'storage-verify':
+                await reconcileStorage(view, backend, current, editor);
+                break;
             case 'cancel': {
                 const request = view.job?.request;
                 if (await cancelReview(view, backend, current) && current()) {
@@ -571,6 +718,11 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
             'permissions', 'configuration', 'journal'].includes(refusal)))
             editor.packageLocked = false;
         if (current()) {
+            if (effect === 'storage-review-restore' && view.mode === 'storage-restore') leavePage(view);
+            if (effect === 'storage-verify') {
+                view.message = text('storage.ui.unknown');
+                return;
+            }
             if (effect === 'start' && view.reviewAttempt?.state === 'starting')
                 view.reviewAttempt = { ...view.reviewAttempt, state: 'failed' };
             if (effect === 'cleanup-apply' && view.mode === 'cleanup-confirm') {
@@ -581,6 +733,8 @@ export async function performPackage(view: PackageManager, backend: PackageBacke
                 if (view.mode === 'execute-confirm') leavePage(view);
                 invalidateReview(view);
             } else view.message = effect === 'export-draft' ? fileActionFailure(error)
+                : effect === 'storage-read' && error instanceof BackendError && error.code === 'unsupported_operation'
+                    ? text('storage.ui.unavailable')
                 : error instanceof BackendError && error.localization ? error.localization : text('package.reason_io_error');
             view.detailScroll = 0;
         }
@@ -604,7 +758,8 @@ function editField(view: PackageManager, event: TextKey, key: string, commandKey
                 view.message = text('ui.forms.enter_a_file_path');
                 return null;
             }
-            view.export_path = input.value;
+            if (view.mode === 'storage-restore') view.storage.exportPath = input.value;
+            else view.export_path = input.value;
             view.effect = 'export-draft';
             return 'packages';
         }
@@ -619,6 +774,8 @@ function editField(view: PackageManager, event: TextKey, key: string, commandKey
             view.inferredPrefix = null;
             view.status = null;
             view.cleanup = null;
+            view.storage.inventory = null;
+            view.storage.offset = 0;
             view.historyOffset = view.cleanupOffset = 0;
             view.effect = 'load';
             return 'packages';
@@ -653,7 +810,8 @@ function activate(view: PackageManager, command: PackageCommand): 'packages' | n
             return null;
         case 'input':
             view.editing = command.field;
-            view.input = textInput(view[command.field]);
+            view.input = textInput(command.field === 'export_path' && view.mode === 'storage-restore'
+                ? view.storage.exportPath : view[command.field]);
             view.message = null;
             view.detailScroll = 0;
             return null;
@@ -676,10 +834,26 @@ function activate(view: PackageManager, command: PackageCommand): 'packages' | n
             view.cleanupId = command.id;
             openPage(view, 'cleanup-confirm', 'confirm-cancel');
             return null;
+        case 'storage-item': {
+            const item = view.mode === 'storage' ? selectStorage(view.storage, command.id) : null;
+            if (!item) return null;
+            view.message = null;
+            openPage(view, 'storage-item', 'storage-back');
+            if (storageNeedsReview(item)) {
+                view.effect = 'storage-read-item';
+                return 'packages';
+            }
+            return null;
+        }
         case 'page':
             if (view.mode === 'cleanup') {
                 view.cleanupOffset = command.offset;
                 view.effect = 'cleanup-review';
+            } else if (view.mode === 'storage') {
+                view.storage.offset = command.offset;
+                view.effect = 'storage-read';
+                view.rowIndex = view.scroll = 0;
+                focus(view, 'storage-summary');
             } else {
                 view.historyOffset = command.offset;
                 view.effect = 'load';
@@ -689,6 +863,21 @@ function activate(view: PackageManager, command: PackageCommand): 'packages' | n
             if (command.effect === 'cleanup-review') {
                 if (!packageCanReview(view)) return null;
                 openPage(view, 'cleanup', 'cleanup-message');
+            }
+            if (command.effect === 'storage-read' && view.mode === 'status') {
+                view.message = null;
+                openPage(view, 'storage', view.storage.pending ? 'storage-verify' : 'storage-summary');
+            }
+            if (command.effect === 'storage-review-restore') {
+                if (!packageCanChangeStorage(view) || !actionableStorage(view.storage)?.restorable) return null;
+                view.message = null;
+                openPage(view, 'storage-restore', 'confirm-cancel');
+            }
+            if (command.effect === 'storage-cleanup' && view.mode === 'storage-item') {
+                if (!packageCanChangeStorage(view) || !actionableStorage(view.storage)?.removable) return null;
+                view.message = null;
+                openPage(view, 'storage-cleanup', 'confirm-cancel');
+                return null;
             }
             if (command.effect === 'execute') view.draftPrepared = view.mode === 'execute-confirm';
             view.effect = command.effect;
@@ -709,6 +898,9 @@ export function packageRowCanFocus(view: PackageManager, row: PackageRow): boole
         case 'draft':
         case 'execute-confirm':
         case 'cleanup-confirm':
+        case 'storage-item':
+        case 'storage-restore':
+        case 'storage-cleanup':
             return !!row.command && row.part === 0;
         default:
             return true;
@@ -747,6 +939,12 @@ export function packageKey(view: PackageManager, event: TextKey, shortcuts?: Edi
     const action = shortcuts ? shortcuts.action('packages', event) : resolveShortcut('native', 'packages', event, {});
     if (back || action === 'close-packages') {
         if (view.mode !== 'status') {
+            // A selection may be abandoned while its read-only review is in flight.
+            if (view.mode === 'storage-item' && (view.busy || view.effect === 'storage-read-item')) {
+                view.generation++;
+                view.effect = null;
+                view.busy = false;
+            }
             if (!view.busy) leavePage(view);
             return null;
         }
@@ -760,7 +958,8 @@ export function packageKey(view: PackageManager, event: TextKey, shortcuts?: Edi
         return null;
     }
     if (action === 'refresh-package' && controls.refresh) {
-        view.effect = view.mode === 'cleanup' ? 'cleanup-review' : packageProgress(view) ? 'status' : 'load';
+        view.effect = view.mode === 'storage' ? 'storage-read'
+            : view.mode === 'cleanup' ? 'cleanup-review' : packageProgress(view) ? 'status' : 'load';
         return 'packages';
     }
     if (action === 'reload-packages' && controls.reload) {
@@ -777,7 +976,8 @@ export function packageKey(view: PackageManager, event: TextKey, shortcuts?: Edi
         const command = selectedPackageCommand(view);
         return command ? activate(view, command) : null;
     }
-    if ((view.mode === 'execute-confirm' || view.mode === 'cleanup-confirm') && ['pageup', 'pagedown', 'home', 'end'].includes(key)) {
+    if ((view.mode === 'execute-confirm' || view.mode === 'cleanup-confirm' || view.mode === 'storage-item' ||
+        view.mode === 'storage-restore' || view.mode === 'storage-cleanup') && ['pageup', 'pagedown', 'home', 'end'].includes(key)) {
         view.detailScroll = detailOffset(view.detailLength, view.detailScroll, view.detailCapacity, key);
         return null;
     }

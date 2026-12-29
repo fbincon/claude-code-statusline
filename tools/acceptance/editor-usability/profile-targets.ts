@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { storageDisplay } from '@fbincon/statusline-core/config/display';
-import { PROFILE_FORMAT, PROFILE_VERSION } from '@fbincon/statusline-core/config/profiles';
+import { PROFILE_FORMAT, PROFILE_VERSION, validateProfiles } from '@fbincon/statusline-core/config/profiles';
 import type { ConfigTarget, DisplayDraft, DisplayProfile, ProfileCollection, ReadResult } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
 import { sha256 } from '../../build/files.js';
@@ -296,8 +296,13 @@ export async function profileTargetsJourney(j: EditorJourney): Promise<void> {
     await deleteTarget(j, true);
     assert.equal(statSync(profileFile(j)).mode, mode);
     assert.deepEqual(unrelated(j), files);
+    const stored = library(j), beforeList = snapshot(profileFile(j));
     const final = JSON.parse(j.cli(['config', '--config-dir', j.config, 'profile', 'list', '--json'])) as ProfileCollection;
-    assert.deepEqual(final.profiles, library(j).profiles);
-    assert.deepEqual(final.bindings, library(j).bindings);
+    // The CLI returns normalized drafts. Disk files retain the oldest
+    // compatible display schema when a newer style is unused.
+    assert.deepEqual(final.profiles, validateProfiles(stored).profiles);
+    assert.deepEqual(final.profiles.map(profile => ({ ...profile, display: storageDisplay(profile.display) })), stored.profiles);
+    assert.deepEqual(final.bindings, stored.bindings);
+    assert.deepEqual(snapshot(profileFile(j)), beforeList);
     j.evidence('profile-files', { profileMode: mode, userFiles: files.map(file => file && { mode: file.mode, sha256: sha256(file.bytes) }), writes: writes(j) });
 }

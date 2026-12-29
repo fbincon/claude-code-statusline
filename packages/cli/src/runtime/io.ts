@@ -34,9 +34,9 @@ export interface RuntimeIO {
     readPrivateSnapshot?(path: string, maximum?: number): Buffer | null;
     readRegistry?(path: string): Buffer | null;
     write(path: string, raw: Buffer): void;
-    remove(path: string): void;
+    remove(path: string, beforeRemove?: () => void): void;
     privateDirectory(path: string): void;
-    lock<T>(path: string, callback: () => T): T;
+    lock<T>(path: string, callback: () => T, nonBlocking?: boolean): T;
     stat(path: string, follow?: boolean): FileInfo;
     entries(path: string): Entry[];
     isLink(path: string): boolean;

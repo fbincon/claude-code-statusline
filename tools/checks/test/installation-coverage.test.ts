@@ -16,9 +16,10 @@ const cases = installationCaseSources(process.cwd());
 
 test('installation writers and acceptance cases are classified in the current source', () => {
     const sources = installationSources(process.cwd());
-    for (const path of ['sources/observations.ts', 'runtime/live/store.ts', 'management/store.ts', 'migration/service.ts'])
+    for (const path of ['sources/observations.ts', 'runtime/live/store.ts', 'management/store.ts', 'migration/service.ts',
+        'recovery/cache.ts', 'recovery/inventory.ts', 'recovery/restore.ts'])
         assert(sources.includes('packages/cli/src/' + path), 'Missing writer audit input ' + path);
-    for (const path of ['layout.ts', 'migration.ts', 'terminal/bridge.ts'])
+    for (const path of ['layout.ts', 'migration.ts', 'remove-tree.ts', 'storage-footprint.ts', 'terminal/bridge.ts'])
         assert(sources.includes('packages/platform/src/' + path), 'Missing writer audit input ' + path);
     assert.deepEqual(installationWriterErrors(sources, read), []);
     checkInstallationCases(read, cases);
@@ -89,6 +90,22 @@ test('direct migration writes and owned tree removal require classification', ()
     ]);
 });
 
+test('new recovery writes need classification even if they delegate to the shared transaction or deletion adapters', () => {
+    for (const [module, name, effect] of [
+        ['restore', 'restoreBackup', 'commit'],
+        ['inventory', 'cleanupStorage', 'removeTree'],
+    ]) {
+        const path = `packages/cli/src/recovery/${module}.ts`;
+        const original = read(path);
+        const declaration = 'export function ' + name + '(';
+        assert(original.includes(declaration));
+        const changed = original.replace(declaration, 'export function unregistered(');
+        assert.deepEqual(installationWriterErrors([path], input => input === path ? changed : read(input)), [
+            `Unclassified installation writer recovery/${module}.ts#unregistered (${effect})`,
+        ]);
+    }
+});
+
 test('a missing or disabled refusal case fails even when the ID is present in the source', () => {
     const fixture = 'packages/cli/test/export-target.test.ts';
     const source = read(fixture);
@@ -119,6 +136,21 @@ test('the review rejects a missing refusal or compatibility scenario in each per
         ['layout-recovery.test.ts', 'layout-recovery-target'],
         ['package-identity.test.ts', 'install-identity-conflict'],
         ['package-layout.test.ts', 'package-layout-downgrade'],
+        ['backup-restore.test.ts', 'storage-restore-refusal'],
+        ['backup-restore.test.ts', 'storage-restore-legacy'],
+        ['ordinary-backups.test.ts', 'storage-backup-integrity'],
+        ['ordinary-backups.test.ts', 'storage-backup-delete-guard'],
+        ['ordinary-backups.test.ts', 'storage-backup-restore-outcome'],
+        ['package-storage.test.ts', 'storage-package-protection'],
+        ['package-storage.test.ts', 'storage-package-partial'],
+        ['package-storage.test.ts', 'storage-package-batch'],
+        ['package-storage.test.ts', 'storage-package-identity'],
+        ['storage-cache.test.ts', 'storage-cache-refusal'],
+        ['storage-cache.test.ts', 'storage-cache-case-identity'],
+        ['storage-inventory.test.ts', 'storage-cleanup-refusal'],
+        ['storage-inventory.test.ts', 'storage-cleanup-legacy'],
+        ['statusline-takeover.test.ts', 'takeover-conflict'],
+        ['statusline-takeover.test.ts', 'takeover-migration'],
     ]) {
         const path = 'packages/cli/test/' + file, source = read(path);
         const title = new RegExp(`^test\\((['"])\\[${id}\\]`, 'mu');

@@ -41,12 +41,19 @@
 
 [文件职责规则](contracts.zh-CN.md#file-responsibilities)维护存储清单。新增职责时，同步更新两版契约表格和受影响的读取、写入、监控与恢复检查。文档内容测试将两版指南的旧布局与当前布局路径同 core 核对。
 
-[维护测试](../../tools/checks/test/installation-coverage.test.ts)检查 CLI 持久化模块，以及 platform 布局、迁移和编辑器交接模块中的直接文件操作，包括删除自有目录树。每个已登记的拒绝、兼容和迁移场景都须有实际参与执行的测试。在测试标题开头用方括号标出用例 ID，并将其文件登记到[安装覆盖清单](../../tools/checks/installation-coverage.ts)。维护检查发现漏登记的用例，产品行为由测试实际执行后核验。
+[维护测试](../../tools/checks/test/installation-coverage.test.ts)检查 CLI 持久化模块和 platform 布局、迁移、容量统计与编辑器交接模块中的直接文件操作。删除自有目录树和调用共用配置提交事务都要登记。容量统计只读。每个已登记的拒绝、兼容和迁移场景都须有实际参与执行的测试。在测试标题开头用方括号标出用例 ID，并将其文件登记到[安装覆盖清单](../../tools/checks/installation-coverage.ts)。维护检查发现漏登记的用例，产品行为由测试实际执行后核验。
 
-构建后，在两类存储上分别运行[导出](../../packages/cli/test/export-target.test.ts)和[观测](../../packages/cli/test/source-observation-storage.test.ts)测试。将 `STATUSLINE_TEST_STORAGE_ROOT` 指向隔离的可写测试目录。将 `STATUSLINE_TEST_STORAGE_CASE` 设为 `sensitive` 或 `insensitive`，要求文件查找分别区分或不区分大小写。两项测试都会核实各自目录的真实行为。省略这两个变量时使用临时目录并报告实际结果。
+[普通备份](../../packages/cli/test/ordinary-backups.test.ts)和[还原](../../packages/cli/test/backup-restore.test.ts)检查覆盖旧格式、原目录身份、缺失标记、权限、来源授权、删除重试和发布中断。[接管测试](../../packages/cli/test/statusline-takeover.test.ts)区分第三方改动与本产品保存的共享字段。迁移、重装或接续后，核对还原操作仅改动经审阅的字段。
+
+[空间清单](../../packages/cli/test/storage-inventory.test.ts)、[软件包历史](../../packages/cli/test/package-storage.test.ts)与[缓存](../../packages/cli/test/storage-cache.test.ts)测试需核对清理前后的实际目录。加入新引用、无法确认退出的执行器或陌生文件，确认受保护内容仍在。对可重建数据执行清理，再用原写入入口重建。[CLI 和编辑器协议测试](../../packages/cli/test/storage-command.test.ts)使用同一审阅验证两个入口都拒绝过期的修订。
+
+[生效目标](../../packages/cli/test/configuration-target-summary.test.ts)、[诊断报告](../../packages/cli/test/diagnostic-report.test.ts)和[数据源](../../packages/cli/test/source-diagnostics.test.ts)检查覆盖绑定方案后编辑用户默认、运行目录无效、缺值与零值、超出项目范围和等待会话。对成功和失败的分享报告分别验证只包含允许公开的字段。
+
+构建后，在两类存储上分别运行[导出](../../packages/cli/test/export-target.test.ts)、[观测](../../packages/cli/test/source-observation-storage.test.ts)、[备份根](../../packages/cli/test/ordinary-backups.test.ts)和[运行目录别名](../../packages/cli/test/storage-cache.test.ts)测试。将 `STATUSLINE_TEST_STORAGE_ROOT` 指向隔离的可写测试目录。将 `STATUSLINE_TEST_STORAGE_CASE` 设为 `sensitive` 或 `insensitive`，要求文件查找分别区分或不区分大小写。测试会核实各自目录的真实行为。省略这两个变量时使用临时目录并报告实际结果。
 
 ```bash
-node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/source-observation-storage.test.js
+node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/source-observation-storage.test.js \
+  packages/cli/dist/test/ordinary-backups.test.js packages/cli/dist/test/storage-cache.test.js
 ```
 
 [修复测试](../../packages/cli/test/preference-repair.test.ts)覆盖审阅修订、并发编辑、进程退出与恢复。除状态和原因外，还要比较原始字节、权限及文件是否存在。拒绝检查应纳入锁文件、探针和备份目录。安装套件会使用候选包复测主要拒绝与修复流程，并检查实际安装的 npm 启动脚本是否受保护。
@@ -141,6 +148,15 @@ npm run capture:native-capacity -- --editor-usability icon-presets --artifact "$
 ```bash
 npm run capture:native-capacity -- --editor-usability scope-label-style --artifact "$CANDIDATE_TGZ" \
   --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/scope-label-style"
+```
+
+分别运行备份还原与清理、输入诊断两套已安装编辑器流程。Linux 上使用同一候选包和真实 Claude 宿主，分别检查 Native 和外部 TUI 的英文与简中界面。先取消，用第二个进程更改目标，重新审阅后执行并核对文件。按捕获内容核对输入来源、草稿和内边距。
+
+```bash
+for journey in storage-recovery diagnosis; do
+  npm run capture:native-capacity -- --editor-usability "$journey" --artifact "$CANDIDATE_TGZ" \
+    --commit "$SOURCE_COMMIT" --claude "$CLAUDE_HOST" --output "$CHECK_ROOT/$journey"
+done
 ```
 
 按[绑定源码的 CI 规则](ci-maintenance.zh-CN.md#候选包在-prmain-与-tag-之间晋级)选择矩阵和复用证据。记录实际检查、平台与运行时身份、软件包摘要、限制及有意跳过的项目。本地候选报告证明其自身的执行结果。

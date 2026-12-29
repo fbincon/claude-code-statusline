@@ -171,7 +171,7 @@ Windows 使用 `claude-statusline.cmd`，或明确的 Node/JavaScript 入口。�
 
 ### 处理已有 statusline 或同名 skill
 
-第三方状态栏设置或同名 skill 冲突会在写入前阻止安装。先检查具体冲突；确实要替换这些资源时才使用 `claude-statusline install --force`。Native 命令及插件身份冲突需要解决归属，不能强制接管。
+第三方状态栏设置或同名 skill 冲突会在写入前阻止安装。请先检查具体冲突，确实要替换这些资源时才使用 `claude-statusline install --force`。Native 命令及插件身份冲突需要解决归属。强制接管时登记的原主状态栏可以在解除接入时另行审阅还原。参见[卸载](#卸载)。
 
 保留第三方子代理 renderer 时，先运行 `claude-statusline config set subagent-statusline off`，再运行普通 `install`。安装参数与归属规则见 [CLI 参考](reference/cli.zh-CN.md#安装与诊断)。
 
@@ -414,13 +414,13 @@ Windows 使用 `claude-statusline.cmd`，也可用 Node 调用安装后 JavaScri
 
 无参数运行 `/statusline-config`，按问答选择主栏、子代理条目和显示选项。向导使用 Claude 模型回合，保留仍启用条目的相对顺序，将新条目追加到末尾；全部选择完成后调用一次原子 `config apply`，中途取消不保存。
 
-下文的问答分页与保存前重读从软件包 v3.16.3 起适用。升级后重新运行 `claude-statusline install`，再重启 Claude Code 以加载匹配的技能。[v3.16.3 发布说明](releases/v3.16.3.zh-CN.md)
+升级后，请针对所选 Claude 配置目录重新运行 `claude-statusline install`，再重启 Claude Code 加载匹配的技能。
 
 向导修改所选 Claude 配置目录中的用户默认配置。绑定命名方案的项目继续使用各自显示配置，宿主设置仍在该目录内共用。管理方案及项目绑定时，使用编辑器的目标选择器或终端 `config profile`／`config project` 命令。向导先读取已保存的界面语言、当前设置和两份条目目录，以当前值为起点，将较多选项拆成有界问答页，并在翻页时保留已有答案。某页的“本页全不选”仅清空该页条目，明确的“保留当前值”选项保留已保存值；取消或仍有未解决答案时不执行最终保存。
 
 重复指标、text／spacer 实例、分组或主行对齐规则需要使用支持实例的编辑器，或明确的 instance／group／alignment 命令。向导在提问前检测这些结构，停止且不修改它们；接入尚未安装或其他工具拥有子代理 renderer 时也停止。向导表单以外的外观设置保持不变；当前主题及高级外观选项以命令帮助或编辑器为准。
 
-保存前，向导重新读取显示、宿主及归属状态。若这些状态在问答期间变化，先检查变更，再重新运行向导。这是尽力而为的复核：最终 `config apply` 不接受修订号参数，因此读取与写入之间仍可能发生变化。
+提问前，向导读取目标摘要，并为最后一次 `config apply` 保留审阅修订。后端在锁内复核该修订，检查已保存显示、共用宿主字段、安装归属和项目绑定。审阅过期时，原选择仍可在对话中查看，便于和新快照核对。保存成功后，向导读回设置，报告已保存的显示及当前项目采用的方案。参见 [CLI 审阅与保存](reference/cli.zh-CN.md#config-target-review)。
 
 支持的带参数操作为 `show`、`list-items`、`set-items`、`enable`、`disable`、`order`、`subagents`、`set`、`apply`、`item`、`instance`、`group`、`alignment`、`layout`、`preset`、`import`、`export`、`language`、`reset`：
 
@@ -647,6 +647,8 @@ Doctor 检查 Node、PATH、命令和资源归属、Hooks、宿主兼容性、�
 检查受管插件时，请分别查看产品偏好、Claude 内的禁用选择、兼容性、注册及资源核验。注册和缓存说明磁盘上的安装情况，会话加载和使用则需要实际 Claude 会话的证据。
 
 Doctor 会报告私有偏好文件的权限问题，并检查实际生效的运行和缓存目录，包括外置位置。探测写入能力时，在已有目录中创建并删除私有临时文件。缺失的目录只报告，原有设置和偏好文件保持原样。请在实际 Claude 会话中打开编辑器，检查 GUI 焦点和交互。
+
+脚本可使用 `claude-statusline doctor --json`。分享故障报告时使用 `claude-statusline doctor --redact`。报告给出每项诊断的原因、下一步操作与探针影响。若已有需要检查的状态栏输入，请运行 `diagnose`。参见[诊断报告与分享](DIAGNOSTICS.zh-CN.md#diagnostic-report-and-sharing)。
 
 `[OK]` 表示通过，`[WARN]` 仍可能返回 0，存在 `[ERROR]` 时返回 1。接入过时先运行 `install`，再运行 `doctor` 并重启 Claude Code。归属冲突先检查具体目标，再决定是否使用 `--force`。偏好问题请按[独立修复流程](#repair-installation-preferences)处理。
 
@@ -944,17 +946,33 @@ node ./statusline-node/node_modules/@fbincon/claude-code-statusline/bin/claude-s
 
 ## 卸载
 
-在 CLI 仍可用时先移除接入：
+请在 CLI 仍可用时先解除 Claude 接入。如果接入的是独立 Claude 目录，应在预演与解除接入时传入相同的 `--config-dir PATH`。
 
 ```text
 claude-statusline uninstall --dry-run
 claude-statusline uninstall
+```
+
+曾强制接管主状态栏时，可按以下步骤审阅解除接入并恢复原状态栏。请用预演返回的修订值替换 `REV`。
+
+```text
+claude-statusline uninstall --restore-statusline --dry-run
+claude-statusline uninstall --restore-statusline --expected-revision REV
+```
+
+还原时仅合并原接管备份中已审阅的 `statusLine` 字段。缺少接管证据、备份变动或之后有第三方改写该字段时，工具会阻止自动还原。旧备份没有接管证明时，可人工核对原设置与当前设置，再单独恢复 `statusLine` 字段。请保留当前文件的其他设置。参见[安装与卸载参数](reference/cli.zh-CN.md#安装与诊断)。
+
+如果还要移除 npm 软件包，请在解除接入后使用 npm，并选中安装该包的同一 npm 前缀。
+
+```text
 npm uninstall --global @fbincon/claude-code-statusline
 ```
 
-Windows 使用 `claude-statusline.cmd`，也可用 Node 调用安装后 JavaScript 入口的绝对路径。卸载移除本工具拥有的接入，保留第三方设置。显示文件、编辑器与采集偏好、已记录的 Claude 插件禁用选择、缓存、任务状态和备份会保留供重装复用。
+Windows 使用 `claude-statusline.cmd`，也可用 Node 调用安装后 JavaScript 入口的绝对路径。解除接入会保留第三方设置、显示文件、编辑器与采集偏好、已记录的 Claude 插件禁用选择、缓存、任务状态和备份，以便重装复用。清理空间需单独审阅，请在 CLI 可用时进行。参见[备份与空间](PACKAGE_MANAGEMENT.zh-CN.md#backups-and-storage)。
 
 ## 备份与回滚
+
+查看普通备份可运行 `claude-statusline storage`，或在任一编辑器中打开**设置 → 版本与安装 → 备份与空间**。选择备份后，先核对将应用的变化，再确认还原。同一界面可查看占用情况并审阅清理符合条件的条目。参见[备份与空间](PACKAGE_MANAGEMENT.zh-CN.md#backups-and-storage)。
 
 安装、解除接入、偏好修复及其他配置写入会报告备份位置。当前布局使用 `<CLAUDE_CONFIG_DIR>/claude-statusline/recovery/backups/`，旧布局使用 `<CLAUDE_CONFIG_DIR>/backups/statusline/`。迁移后仍可使用历史备份的原路径。
 
@@ -962,9 +980,9 @@ Windows 使用 `claude-statusline.cmd`，也可用 Node 调用安装后 JavaScri
 cli-<action>-<timestamp>/
 ```
 
-`metadata.json` 记录操作、时间、原绝对路径及原文件是否存在。`.before` 保存修改前的字节，`.absent` 标明原文件不存在。
+`metadata.json` 记录操作、时间、原绝对路径及原文件是否存在。`.before` 保存修改前的字节，`.absent` 标明原文件不存在。新备份还记录核验快照所需的证据。强制接管备份的目录名含有标识符，审阅解除接入时可由此定位原设置。
 
-手动恢复文件前请退出受影响的 Claude 会话和编辑器，并核对记录的目标是否仍属于当前布局。若路径已停用，请审阅向当前布局的还原操作，或先准备兼容布局。普通备份只恢复到已核验的目标。布局迁移中断时，请按迁移日志使用恢复命令。参见[布局恢复](#migrate-installation-layout)和[还原包备份](PACKAGE_MANAGEMENT.zh-CN.md#单独恢复配置)。
+布局迁移中断时，请按迁移日志使用恢复命令。包操作留下的显示和 Profile 快照需单独审阅还原。参见[布局恢复](#migrate-installation-layout)和[单独恢复包配置](PACKAGE_MANAGEMENT.zh-CN.md#单独恢复配置)。
 
 ## 相关文档
 

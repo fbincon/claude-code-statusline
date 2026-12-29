@@ -4,7 +4,7 @@ import { packageNotice, packageTitle, packageView } from '../../lib/editor/packa
 import { packageCanPause } from '../../lib/editor/package-manager.ts';
 import { packageRefreshError } from '../../lib/editor/package-observation.ts';
 import { diagnosisOutput, diagnosisPage } from '../../lib/editor/diagnosis-view.ts';
-import { editorPreview, previewCaption, previewRowHint, samplePreview } from '../../lib/editor/preview-view.ts';
+import { editorPreview, previewCaption, previewRowHint, samplePreview, secondaryPreviewCaption } from '../../lib/editor/preview-view.ts';
 import { colorResultNotice, colorsTitle, colorsView, isColorResult } from '../../lib/editor/color-manager.ts';
 import { iconPickerView } from '../../lib/editor/icon-picker.ts';
 import { EDITOR_PAGES } from '../../lib/editor/draft.ts';
@@ -410,7 +410,7 @@ export function draw(
     const overflow = !diagnostic && layout.previewRows > 1 && sample.rows.length > layout.previewRows;
     const next = !diagnostic && !view.input && !view.busy && sample.rows.length
       ? previewRowHint(e, preview, language, shortcutContext(view)) : '';
-    const caption = diagnostic?.title ?? previewCaption(previewRequest, language, titleColumns,
+    const caption = diagnostic?.title ?? previewCaption(previewRequest, language, sectionTitleColumns(columns, 'preview-region', layout.framed),
       [overflow ? '' : next, ...previewAppearance(display, background, language, !!e.quick)]);
     const shown = sample.rows.slice(0, overflow ? layout.previewRows - 1 : layout.previewRows);
     const lines = shown.map(row =>
@@ -423,7 +423,7 @@ export function draw(
     else if (e.quick && layout.previewRows === 3 && columns >= 96 && sample.rows.length === 1) {
       const scope = e.quick.previewScope === 'main' ? 'subagent' : 'main';
       const other = samplePreview(e, display, preview, language, { ...previewStatus, scope });
-      lines.push(previewText(ui, tr('preview.scope.' + scope), inner, background));
+      lines.push(previewText(ui, secondaryPreviewCaption(previewRequest, scope, language), inner, background));
       lines.push(other.rows[0] ? previewLine(ui, other.rows[0], inner, background) : previewText(ui, other.empty, inner, background));
     } else if (next && !overflow && lines.length < layout.previewRows && !caption.includes(next)) {
       lines.push(previewText(ui, next, inner, background));

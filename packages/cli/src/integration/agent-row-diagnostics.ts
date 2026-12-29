@@ -1,8 +1,8 @@
-import type { DisplayDraft } from '@fbincon/statusline-core/contracts/ui';
+import type { DisplayDraft, ProfileCollection } from '@fbincon/statusline-core/contracts/ui';
 import { object } from '@fbincon/statusline-core/config/validation';
 import { text } from '@fbincon/statusline-core/i18n/messages';
 import { PrivateStateError } from '@fbincon/statusline-platform/private-state';
-import { layoutPath } from '../config/layout.js';
+import { layoutPath, rolePath } from '../config/layout.js';
 import { configuredAgentRows } from '../config/agent-rows.js';
 import { readProfiles } from '../rendering/configuration.js';
 import { agentRowCapabilities, inspectAgentRowRoute } from './agent-row-route.js';
@@ -13,6 +13,7 @@ import { cacheOwned, owner, registered } from './mod-ownership.js';
 import { bindingMatches, bindingValues } from './mods.js';
 import { bundledFiles, digest } from './resources.js';
 import { UnsafeArtifactPath } from './paths.js';
+import { doctorRow, doctorTarget, onTarget, type DoctorDiagnostic } from './doctor-findings.js';
 
 type DiskState = 'absent' | 'disabled' | 'mismatch' | 'suspended' | 'verified';
 
@@ -39,26 +40,45 @@ function agentRowDisk(context: InstallContext, settings: Record<string, unknown>
 }
 
 export function agentRowDiagnostics(context: InstallContext, settings: Record<string, unknown>, display: DisplayDraft, rows: Diagnostic[]): void {
-    const requested = configuredAgentRows(display, readProfiles(context.configDir, context.io)[0]);
+    const checks: DoctorDiagnostic[] = [];
+    try { inspectAgentRowDiagnostics(context, settings, display, readProfiles(context.configDir, context.io)[0], checks); }
+    finally { rows.push(...checks.map(({ level, message }) => ({ level, message }))); }
+}
+
+export function inspectAgentRowDiagnostics(context: InstallContext, settings: Record<string, unknown>, display: DisplayDraft,
+    profiles: ProfileCollection, rows: DoctorDiagnostic[]): void {
+    const requested = configuredAgentRows(display, profiles);
     const route = inspectAgentRowRoute(context, settings, requested, {evidence: false});
     const legacy = route.legacyOwner ? 'owned' : settings.subagentStatusLine == null ? 'absent' : 'foreign';
     const invalidLegacy = route.legacy === 'write' && legacy !== 'owned' || route.legacy === 'remove' && legacy === 'owned';
     const warning = requested && !['legacy', 'mod-selected'].includes(route.reason);
-    rows.push({level: invalidLegacy ? 'ERROR' : warning ? 'WARN' : 'OK', message: text('agent_rows.doctor.route', {
+    const routeTarget = doctorTarget('installation', 'agent-route', rolePath(context.configDir, 'agent-route'));
+    onTarget(rows, routeTarget)(invalidLegacy ? 'ERROR' : warning ? 'WARN' : 'OK',
+        invalidLegacy ? 'agent_row_route_conflict' : warning ? 'agent_row_route_unavailable' : 'agent_row_route_selected',
+        invalidLegacy ? 'conflict' : warning ? 'unverified' : 'selected', 'agent_rows.doctor.route', {
         preference: route.preference, mode: route.mode, legacy, reason: text('agent_rows.reason.' + route.reason),
-    })});
+    }, invalidLegacy || warning ? 'review_installation' : null, { preference: route.preference, mode: route.mode, legacy, reason: route.reason });
+    const path = layoutPath(context.configDir, AGENT_ROW_EVIDENCE_FILE), target = doctorTarget('installation', 'agent-evidence', path);
+    const observe = onTarget(rows, target);
     try {
         const evidence = latestAgentRowEvidence(context.configDir, route.installationId, context.version?.join('.') ?? '');
         const when = (stamp: number | null) => stamp !== null ? new Date(stamp).toISOString() : text('diagnose.status.not_observed');
-        rows.push({level: 'OK', message: text('agent_rows.doctor.evidence', {loaded: when(evidence.loadedAt), verified: when(evidence.verifiedAt)})});
+        const observed = evidence.loadedAt !== null || evidence.verifiedAt !== null;
+        observe('OK', observed ? 'agent_row_session_observed' : 'agent_row_session_unobserved', observed ? 'observed' : 'not_observed',
+            'agent_rows.doctor.evidence', { loaded: when(evidence.loadedAt), verified: when(evidence.verifiedAt) },
+            route.mode === 'mod' && !observed ? 'restart_host' : null,
+            { loaded_at: evidence.loadedAt, verified_at: evidence.verifiedAt });
     } catch (error) {
         const problem = error instanceof PrivateStateError ? error.reason : error instanceof UnsafeArtifactPath ? 'target' : 'invalid';
         const key = problem === 'permissions' ? 'evidence_permissions' :
             problem === 'target' || problem === 'owner' ? 'evidence_target' : 'evidence_invalid';
-        rows.push({level: 'ERROR', message: text('agent_rows.doctor.' + key, { path: layoutPath(context.configDir, AGENT_ROW_EVIDENCE_FILE) })});
+        observe('ERROR', 'agent_row_' + key, key === 'evidence_permissions' ? 'denied' : key === 'evidence_target' ? 'unsafe_target' : 'invalid',
+            'agent_rows.doctor.' + key, { path }, 'check_storage');
     }
     const disk = agentRowDisk(context, settings, route.installationId);
     const wantsMod = route.mode === 'mod' || route.mode === 'standby';
     const level = disk === 'mismatch' ? 'ERROR' : wantsMod && disk !== 'verified' ? 'WARN' : 'OK';
-    rows.push({level, message: text('agent_rows.doctor.disk', {state: text('agent_rows.disk.' + disk)})});
+    rows.push(doctorRow(level, 'agent_row_plugin_' + disk, doctorTarget('installation', 'agent-rows-mod', rolePath(context.configDir, 'agent-rows-mod')),
+        disk === 'mismatch' ? 'different' : disk, text('agent_rows.doctor.disk', { state: text('agent_rows.disk.' + disk) }),
+        level === 'OK' ? null : 'review_installation'));
 }

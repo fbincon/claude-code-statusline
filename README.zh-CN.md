@@ -146,6 +146,8 @@ claude-statusline doctor
 
 升级沿用现有安装布局。要将旧安装迁入 `claude-statusline/` 目录，先执行 `claude-statusline migrate --dry-run`。参见[布局迁移](docs/USER_GUIDE.zh-CN.md#migrate-installation-layout)和[版本管理](docs/PACKAGE_MANAGEMENT.zh-CN.md)。
 
+运行 `claude-statusline storage` 可查看备份、待恢复操作和预计可释放空间。在任一编辑器中打开**设置 → 版本与安装 → [备份与空间](docs/PACKAGE_MANAGEMENT.zh-CN.md#backups-and-storage)**，可审阅还原或清理选中项。
+
 卸载软件包前先移除 Claude 接入。
 
 ```text

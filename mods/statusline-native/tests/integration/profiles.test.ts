@@ -1,5 +1,6 @@
 import {expect,test} from 'claude-code/testing';
 import {setup,START,RUN,PANE,BASE,readResult,reply,keys,selectSetting,visibleText,previewDraft,presentation} from '../fixtures.ts';
+import { SHARED_HOST_SETTING_FIELDS } from '../../lib/generated-contracts.ts';
 import type {ProfilesResult,ResolvedConfiguration} from '../../lib/generated-contracts.ts';
 import {LANGUAGES,t} from '../../lib/i18n/index.ts';
 import { semantic } from '../../lib/editor/history.ts';
@@ -37,6 +38,41 @@ test('native scheme manager previews, changes target and saves the shared scheme
   expect(await visibleText(ui)).toContain(t('native.save.display_saved_to', 'en', { name }));
   await keys(ui, 's');
   expect(await visibleText(ui)).toContain(t('native.save.display_already_current', 'en', { name }));
+  await ui.unmount();
+});
+
+test('native target summary distinguishes user-default editing from the active project scheme', async ($, on) => {
+  const f = setup(on), name = 'Bound project scheme';
+  const library: ProfilesResult = { version: 1, revision: '2'.repeat(64),
+    profiles: [{ id: 'scheme', name, display: BASE.display }], bindings: [{ root: START.cwd, profile_id: 'scheme' }] };
+  f.behavior.process = (request, next) => {
+    if (request.operation === 'profiles_read') return { value: reply(library) };
+    if (request.operation !== 'read') return next();
+    expect(request.payload.active_project).toBe(START.cwd);
+    const target = request.payload.target, user = target.kind === 'user';
+    const selection = user ? { profile_id: null, profile_name: null, project_root: null }
+      : { profile_id: 'scheme', profile_name: name, project_root: START.cwd };
+    return { value: reply({ ...readResult(BASE), configuration: { target, ...selection,
+      reason: user ? 'user_default' : 'profile', shared_projects: user ? [] : [START.cwd] },
+      target_summary: { config_dir: '/fixture/claude', user_default_path: '/fixture/claude/claude-statusline.json',
+        editing: { target, ...selection }, project: { path: START.cwd, profile_id: 'scheme', profile_name: name,
+          project_root: START.cwd, reason: 'profile' }, shared_host_fields: SHARED_HOST_SETTING_FIELDS, display_effect: 'next_refresh' },
+    }) };
+  };
+  await $.session.start(START);
+  await $.command.run(RUN);
+  const ui = await $.ui.mount(PANE), profiles = { key: 'o', ctrl: true } as const;
+  await keys(ui, profiles, 'home', 'return');
+  await keys(ui, 'd');
+  const before = JSON.stringify(previewDraft(f));
+  await keys(ui, profiles, 'home', 'down', 'return');
+  const shown = await visibleText(ui);
+  expect(shown).toContain(t('configuration_target.title', 'en'));
+  expect(shown).toContain(t('configuration_target.editing', 'en', { name: t('profiles.user', 'en') }));
+  expect(shown).toContain(t('configuration_target.project_profile', 'en', { name }));
+  await keys(ui, { key: 'g', ctrl: true }, { key: 'g', ctrl: true });
+  expect(JSON.stringify(previewDraft(f))).toBe(before);
+  expect(f.calls.some(call => call.operation === 'apply' || call.operation === 'profiles_apply')).toBe(false);
   await ui.unmount();
 });
 

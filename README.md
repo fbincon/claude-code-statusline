@@ -158,6 +158,8 @@ claude-statusline doctor
 
 Upgrading keeps the selected installation layout. To move an existing installation to the `claude-statusline/` directory, start with `claude-statusline migrate --dry-run`. [Layout migration](docs/USER_GUIDE.md#migrate-installation-layout) · [Package management](docs/PACKAGE_MANAGEMENT.md)
 
+Run `claude-statusline storage` to see backups, pending recovery and estimated reclaimable space. In either editor, open **Settings → Version and installation → [Backups and storage](docs/PACKAGE_MANAGEMENT.md#backups-and-storage)** to review a restore or remove a selected item.
+
 Remove Claude integration before uninstalling the package.
 
 ```text

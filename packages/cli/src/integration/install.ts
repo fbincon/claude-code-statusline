@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { PluginHost } from '@fbincon/statusline-platform/plugin-host';
+import { inspectOwnedFile } from '@fbincon/statusline-platform/file-access';
 import { revision } from '@fbincon/statusline-platform/hash';
 import { equalSettings } from '@fbincon/statusline-core/json-equality';
 import { readJson } from '@fbincon/statusline-core/json-read';
@@ -33,6 +34,7 @@ import { readPluginPreferences, mergePluginChoices, settingsPluginChoice } from 
 import { assertInstallReview, buildInstallReview } from './install-review.js';
 import { agentRowPluginRequest } from './plugin-review.js';
 import { reviewPackageBinding, withPackageBinding } from '../management/prefix-integration.js';
+import { planStatusLineDisconnection, planStatusLineTakeover, type StatusLineTakeoverPlan } from './statusline-takeover.js';
 export const FIRST_INSTALL_ICONS = 'featured' as const;
 export function installContext(configDir: string, launch: LaunchSpec, version: readonly number[] | null, io: Storage = createStorage(), host: (spec: ModSpec) => Host = () => new PluginHost(configDir)): InstallContext {
     return { configDir, launch, version, io, host };
@@ -48,6 +50,7 @@ interface PreparedFiles {
     updatedSettings: Record<string, unknown>;
     disabled: ReadonlySet<string>;
     pluginChoice: Change | null;
+    statusLineTakeover: StatusLineTakeoverPlan;
 }
 interface FileResult extends PreparedFiles { result: ChangeResult }
 
@@ -124,13 +127,13 @@ function prepare(context: InstallContext, options: InstallOptions, uninstall: bo
     const pluginChoice = mergePluginChoices(context, observations, saved);
     const active = preferences?.external === true && atLeast(version, [2, 1, 258]);
     const changes: Change[] = [];
-    function add(name: string, desired: Buffer | null, knownRaw?: Buffer | null): void {
+    function add(name: string, desired: Buffer | null, knownRaw?: Buffer | null, reviewed?: Change['reviewed']): void {
         const path = layoutPath(configDir, name);
         safeTarget(configDir, path);
         const raw = knownRaw === undefined ? io.read(path) : knownRaw;
         const equal = raw === null ? desired === null : desired !== null && raw.equals(desired);
         if (!equal)
-            changes.push({ name, path, raw, desired });
+            changes.push({ name, path, raw, desired, ...(reviewed ? { reviewed } : {}) });
     }
     if (active) {
         const collision = join(configDir, 'commands', EXTERNAL + '.md');
@@ -153,8 +156,18 @@ function prepare(context: InstallContext, options: InstallOptions, uninstall: bo
     if (reviewedLegacyRevision !== undefined && reviewedLegacyRevision !== revision(settings.subagentStatusLine ?? null))
         legacyOwner = null;
     const updated = settingsPlan(settings, { directory: configDir, launch, previous, force: options.force ?? false, fast: atLeast(version, [2, 1, 258]), external: active, subagentLifecycle: atLeast(version, [2, 1, 205]), legacyRows: routing?.legacy ?? 'remove', legacyOwner }, uninstall);
+    const statusLineTakeover = uninstall
+        ? planStatusLineDisconnection(context, settings, settingsRaw, options.restoreStatusLine === true)
+        : planStatusLineTakeover(context, settings, settingsRaw, updated, options.force === true, previous);
+    let reviewedSettings: Change['reviewed'];
+    if (statusLineTakeover.restore) {
+        updated.statusLine = statusLineTakeover.restore.value;
+        const observed = inspectOwnedFile(join(configDir, 'settings.json'), FILE_RULES.settings.maxBytes);
+        if (!observed) throw new ConfigError('install.takeover.conflict', {}, 'configuration_conflict');
+        reviewedSettings = observed;
+    }
     if (!equalSettings(settings, updated))
-        add('settings.json', jsonBytes(updated), settingsRaw);
+        add('settings.json', jsonBytes(updated), settingsRaw, reviewedSettings);
     const menuLanguage = uninstall ? 'en' : readPreferences(configDir, io).ui_language;
     let hasOwnedSkill = false;
     for (const name of [SKILL, EXTERNAL]) {
@@ -199,8 +212,10 @@ function prepare(context: InstallContext, options: InstallOptions, uninstall: bo
         ? deactivateAgentRowRoute(configDir, disabled.has(AGENT_ROWS.name) || preserveHostChoice) : routing?.change;
     if (routeChange) changes.push(routeChange);
     if (pluginChoice) changes.push(pluginChoice);
+    if (statusLineTakeover.change) changes.push(statusLineTakeover.change);
     return { changes, preferences, routing, legacyOwner, previousLegacy: settings.subagentStatusLine,
-        plannedLegacy: updated.subagentStatusLine, settings, updatedSettings: updated, disabled, pluginChoice };
+        plannedLegacy: updated.subagentStatusLine, settings, updatedSettings: updated, disabled, pluginChoice,
+        statusLineTakeover };
 }
 
 function reviewFiles(context: InstallContext, options: InstallOptions, uninstall: boolean, display?: DisplayDraft) {
@@ -214,7 +229,11 @@ function changeFiles(context: InstallContext, options: InstallOptions, uninstall
         if (verify && !options.dryRun) options.beforeCommit?.();
         const prepared = prepare(context, options, uninstall, reviewedLegacyRevision), { changes } = prepared;
         if (verify) assertInstallReview(buildInstallReview(context, options, prepared), review.revision);
-        const backupDir = commit(configDir, action, changes, io);
+        if (options.restoreStatusLine && (!review.statusLineRestoration ||
+            prepared.statusLineTakeover.restore?.review.revision !== review.statusLineRestoration.revision))
+            throw new ConfigError('install.takeover.conflict', {}, 'configuration_conflict');
+        const evidence = prepared.statusLineTakeover.evidence;
+        const backupDir = commit(configDir, action, changes, io, true, evidence ? { statusline_takeover: evidence } : undefined);
         for (const name of [SKILL, EXTERNAL]) {
             try { fs.rmdirSync(join(configDir, 'skills', name)); }
             catch { /* Owned files only; preserve unknown files. */ }
@@ -321,6 +340,7 @@ function installImpl(context: InstallContext, options: InstallOptions, reviewed:
     const externalMessage = text(!external ? 'install.external_disabled' : atLeast(version, [2, 1, 258]) ? 'install.external_enabled' : 'install.external_suspended', { fallback: text('install.external_fallback') });
     const initialDisplay = prepared.changes.some(change => change.name === CONFIG_FILENAME && change.raw === null)
         ? [text('install.initial_icons_saved')] : [];
+    const takeover = prepared.statusLineTakeover.evidence ? [text('install.takeover.captured')] : [];
     if (restored) result.changed = true;
     const native = integrate(context, NATIVE, requested, false, undefined, explicitlyEnable(options, NATIVE));
     const live = pending(configDir).length ? null : integrate(context, RUNTIME, runtime, false, undefined, explicitlyEnable(options, RUNTIME));
@@ -330,7 +350,7 @@ function installImpl(context: InstallContext, options: InstallOptions, reviewed:
     const routeMessage = agentFailed && selected.preference === 'mod'
         ? text('agent_rows.install.unavailable', { preference: selected.preference, reason: text('agent_rows.reason.mod-failed') }) : routeNotice(selected);
     return { ...result, review: reviewed, changed: result.changed || native.changed || Boolean(live?.changed) || Boolean(agent?.changed), nativeState: native.state,
-        messages: [...initialDisplay, externalMessage, ...native.messages, ...(live?.messages ?? []), ...(agent?.messages ?? []), routeMessage],
+        messages: [...initialDisplay, ...takeover, externalMessage, ...native.messages, ...(live?.messages ?? []), ...(agent?.messages ?? []), routeMessage],
         pluginStages: [pluginStage(NATIVE, native), pluginStage(RUNTIME, live), pluginStage(AGENT_ROWS, agent)],
         failed: native.state === 'blocked' || live?.state === 'blocked' || agentFailed ||
             options.native === true && !native.active && native.state !== 'plugin-disabled' && !(native.state === 'suspended' && !compatible) ||
@@ -354,27 +374,38 @@ function uninstallImpl(context: InstallContext, options: InstallOptions, reviewe
     });
     const mods: ModResult[] = [];
     const order = [AGENT_ROWS, RUNTIME, NATIVE];
+    const incomplete = (notice?: ReturnType<typeof text>): ChangeResult => ({
+        action: 'uninstall', settingsPath: join(configDir, 'settings.json'), backupDir: choicesBackup,
+        review: reviewed, changed: choicesBackup !== null || mods.some(item => item.changed),
+        changedPaths: prepared.pluginChoice ? [prepared.pluginChoice.path] : [],
+        messages: [...mods.flatMap(item => item.messages), ...(notice ? [notice] : [])], failed: true,
+        pluginStages: order.map((item, index) => pluginStage(item, mods[index] ?? null)),
+    });
     for (const spec of order) {
         const mod = integrate(context, spec, false, true);
         mods.push(mod);
-        if (mod.state === 'blocked')
-            return {
-                action: 'uninstall', settingsPath: join(configDir, 'settings.json'), backupDir: choicesBackup,
-                review: reviewed, changed: choicesBackup !== null || mods.some(item => item.changed),
-                changedPaths: prepared.pluginChoice ? [prepared.pluginChoice.path] : [],
-                messages: mods.flatMap(item => item.messages), failed: true,
-                pluginStages: order.map((item, index) => pluginStage(item, mods[index] ?? null)),
-            };
+        if (mod.state === 'blocked') return incomplete();
     }
     // The official uninstaller can rewrite settings. Recheck the callback under
     // the file lock without granting ownership to a value that was foreign at review.
     const reviewedLegacyRevision = prepared.legacyOwner ? revision(prepared.previousLegacy) : null;
-    const { result } = changeFiles(context, options, true, reviewed, false, reviewedLegacyRevision);
+    let result: ChangeResult;
+    try { ({ result } = changeFiles(context, options, true, reviewed, false, reviewedLegacyRevision)); }
+    catch (error) {
+        if (options.restoreStatusLine && error instanceof ConfigError && error.code === 'configuration_conflict') {
+            const known = error.key.startsWith('install.takeover.');
+            return incomplete(known ? text(error.key, error.params) : text('install.takeover.conflict'));
+        }
+        throw error;
+    }
     const pluginStages = order.map((item, index) => pluginStage(item, mods[index]!));
+    const nativeState = mods.at(-1)!.state;
+    const messages = mods.reverse().flatMap(item => item.messages);
+    if (options.restoreStatusLine) messages.push(text('install.takeover.restored'));
     return { ...result, changed: result.changed || choicesBackup !== null || mods.some(item => item.changed),
         backupDir: result.backupDir ?? choicesBackup,
         changedPaths: [...new Set([...result.changedPaths, ...(prepared.pluginChoice ? [prepared.pluginChoice.path] : [])])],
-        nativeState: mods.at(-1)!.state, messages: mods.reverse().flatMap(item => item.messages), pluginStages };
+        nativeState, messages, pluginStages };
 }
 
 function preview(context: InstallContext, review: InstallReview, prepared: PreparedFiles): ChangeResult {
@@ -430,6 +461,8 @@ export function install(context: InstallContext, options: InstallOptions = {}): 
     });
 }
 export function uninstall(context: InstallContext, options: InstallOptions = {}): ChangeResult {
+    if (options.restoreStatusLine && Boolean(options.dryRun) === Boolean(options.expectedRevision))
+        throw new ConfigError('install.takeover.arguments', {}, 'invalid_request');
     const { review, prepared } = administration(context, true, () => reviewFiles(context, options, true));
     assertInstallReview(review, options.expectedRevision);
     if (options.dryRun) return preview(context, review, prepared);

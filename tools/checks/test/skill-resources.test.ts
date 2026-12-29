@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { checkSkillResources } from '../skill-resources.js';
+import { removeTree } from '@fbincon/statusline-platform/remove-tree';
+import { checkGuidedConfigRevision, checkSkillResources } from '../skill-resources.js';
 
 function fixture(t: TestContext) {
     const root = fs.mkdtempSync(join(tmpdir(), 'skill resources '));
-    t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+    t.after(() => { removeTree(root); assert(!fs.existsSync(root)); });
     const write = (name: string, body: string) => {
         const path = join(root, name);
         fs.mkdirSync(dirname(path), { recursive: true });
@@ -62,4 +63,19 @@ test('canonical skill resources require consistent frontmatter and body structur
     assert.deepEqual(checkSkillResources(process.cwd()), []);
     assert.ok(fs.existsSync(join(process.cwd(), 'packages/cli/resources/statusline-config/SKILL.md')));
     assert.ok(fs.existsSync(join(process.cwd(), 'packages/cli/resources/statusline-configure/SKILL.md')));
+});
+
+test('the bundled guided flow applies the revision read before asking questions', () => {
+    const canonical = fs.readFileSync(file, 'utf8');
+    checkGuidedConfigRevision(canonical);
+    for (const [before, after, error] of [
+        ['config show --target-summary --json', 'config show --json', /must read the target and revision/u],
+        ['--expected-revision REV ', '', /must carry the reviewed --expected-revision/u],
+        ['REV --project PROJECT_PATH', 'REV --project OTHER_PATH', /must carry the reviewed --project/u],
+        ['config show --target-summary --project PROJECT_PATH --json',
+            'config show --target-summary --project OTHER_PATH --json', /must verify the same project/u],
+    ] as const) {
+        assert(canonical.includes(before));
+        assert.throws(() => checkGuidedConfigRevision(canonical.replace(before, after)), error);
+    }
 });

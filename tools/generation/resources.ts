@@ -168,6 +168,7 @@ export function outputs(root = ROOT): Map<string, string> {
       .replaceAll('../i18n/messages.js', backend ? './i18n/index.ts' : '../i18n/index.ts')
       .replaceAll('../unicode/index.js', text ? '../lib/unicode.ts' : '../unicode.ts');
     if (backend) body = body.replaceAll('./package-validation.js','./editor/package-validation.ts').replaceAll('./shortcut-map.js','./editor/shortcut-map.ts').replaceAll('./preview-settings.js','./editor/preview-settings.ts').replaceAll('./alignments.js', './editor/alignments.ts').replaceAll('./gradients.js', './editor/gradients.ts').replaceAll('./appearance.js', './editor/appearance.ts').replaceAll('./source-validation.js','./editor/source-validation.ts').replaceAll('./indicators.js','./editor/indicators.ts').replaceAll('./groups.js','./editor/groups.ts').replaceAll('./cost-rate.js','./editor/cost-rate.ts').replaceAll('./effort-fallback.js','./editor/effort-fallback.ts');
+    if (backend) body = body.replaceAll('./storage-validation.js', './editor/storage-validation.ts');
     if (!backend && !text) body = body.replaceAll('./backend.js', '../backend.ts').replaceAll('./text.js', '../../ui/text.ts');
     body = body.replace(/(from ['"][^'"]+)\.js(['"])/gu, '$1.ts$2');
     result.set(destination, header + body);
@@ -194,6 +195,11 @@ export function outputs(root = ROOT): Map<string, string> {
   result.set('packages/core/src/contracts/generated-catalog.ts', header + Object.entries(generatedCatalog).map(([name, value]) => 'export const ' + name + ' = ' + json(value) + ' as const;\n').join(''));
   for (const [source, destination] of [['ui', 'mods/statusline-native/lib/generated-contracts.ts'], ['runtime', 'mods/statusline-runtime/lib/generated-contracts.ts']]) {
     let body = utf8(join(root, 'packages/core/src/contracts/' + source + '.ts')).split('\n').slice(1).filter(line => !line.startsWith('import ') || !['"../i18n/registry.js";', '"./generated-catalog.js";', '"../editor/themes.js";'].some(suffix => line.endsWith(suffix))).join('\n');
+    if (source === 'ui') {
+      // Native loads one self-contained protocol descriptor, including its storage wire types.
+      body = body.replace(/^import type \{[^\n]*\} from '\.\/storage\.js';\n/mu, '')
+        .replace("export * from './storage.js';", () => utf8(join(root, 'packages/core/src/contracts/storage.ts')));
+    }
     if (/^import /mu.test(body)) throw new Error('A Mod contract acquired an unsupported module dependency');
     if (source === 'ui') {
       body = body.replaceAll('THEME_IDS', '(' + json(THEME_IDS) + ' as const)').replaceAll('LANGUAGES', json(codes))
@@ -258,6 +264,29 @@ export function obsoleteOutputs(values: ReadonlyMap<string, string>, root = ROOT
   return obsolete;
 }
 
+/** Claude Code applies both an import limit and a plugin-wide type-check
+ * limit. Include the source tests, skip local declarations and dependencies. */
+export function checkNativeSourceSize(root: string): number {
+  const plugin = join(root, 'mods/statusline-native');
+  const declarations = join(plugin, '.claude-plugin/types'), unit = 1024 * 1024;
+  let total = 0;
+  function count(directory: string) {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules' && path !== declarations) count(path);
+      } else if (entry.isFile() && /\.[cm]?tsx?$/u.test(entry.name)) {
+        const size = fs.statSync(path).size;
+        if (size >= unit) throw new Error('Native TypeScript module reaches the 1 MiB import limit: ' + path);
+        total += size;
+      }
+    }
+  }
+  count(plugin);
+  if (total > 8 * unit) throw new Error('Native TypeScript source exceeds the 8 MiB validator limit: ' + total + ' bytes');
+  return total;
+}
+
 /** Explicit language bootstrap never rewrites contracts, capacity data or other resources. */
 export function generateResources(root = ROOT, options: { check?: boolean; languagesOnly?: boolean } = {}) {
   const check = options.check ?? false, languagesOnly = options.languagesOnly ?? false;
@@ -270,6 +299,7 @@ export function generateResources(root = ROOT, options: { check?: boolean; langu
     else { fs.mkdirSync(resolve(path, '..'), { recursive: true }); fs.writeFileSync(path, value, 'utf8'); }
   }
   if (!check) for (const name of obsolete) fs.unlinkSync(join(root, name));
+  if (!languagesOnly) checkNativeSourceSize(root);
   return { generated_resources: values.size, check, languages_only: languagesOnly };
 }
 

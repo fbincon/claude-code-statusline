@@ -1,7 +1,7 @@
 import { test, expect, mock } from 'claude-code/testing';
-import { setup, START, RUN, PANE, keys, selectSetting, reply, visibleText, previewDraft, presentation } from '../fixtures.ts';
+import { setup, START, RUN, PANE, keys, selectSetting, output, reply, visibleText, previewDraft, presentation } from '../fixtures.ts';
 import { LANGUAGES, t } from '../../lib/i18n/index.ts';
-import type { PackageExecution, PackageStatus, PackageReviewJob } from '../../lib/generated-contracts.ts';
+import { PROTOCOL_VERSION, type PackageExecution, type PackageStatus, type PackageReviewJob } from '../../lib/generated-contracts.ts';
 import { IDLE_REFRESH_MS } from '../../lib/editor/refresh-policy.ts';
 const status: PackageStatus = { version: 1, backend_version: 'test', captured_at: '2026-10-28T00:00:00Z', revision: 'a'.repeat(64), prefix: '/prefix', entry: '/prefix/entry', config_dir: '/config', current: '3.10.0', previous: '3.9.2', channel: 'latest', node_version: '24.21.0', host: '2.1.310', compatible: true, reasons: [], pending: null, history: [], offset: 0, total: 0 };
 for (const language of LANGUAGES)
@@ -117,6 +117,55 @@ test('native execution tracks retained progress, backs off on identity mismatch 
     await clock.advance(3 * IDLE_REFRESH_MS);
     expect(reads().map(call => call.argv)).toEqual(Array.from({ length: 3 }, () => [control.executable, ...control.args, 'ui', '--config-dir', control.config_dir]));
     expect(f.calls.some(call => ['package_review_start', 'package_execute_start', 'apply'].includes(call.operation))).toBe(false);
+    await ui.unmount();
+});
+
+test('native reconnects to previous protocol progress only after verifying the same retained entry', { timeoutMs: 20000 }, async ($, on) => {
+    const f = setup(on, '/installed/claude-statusline', { mockClock: true, configuredDirectory: '/config' });
+    const clock = mock.clock(on);
+    f.behavior.panes = () => [{ id: PANE.requestId, title: 'Editor', isPlaced: true, isShown: true, isFocused: false }];
+    const id = 'execution-00000000-0000-4000-8000-000000000009';
+    const control = { executable: '/node', args: ['/config/recovery/executions/' + id + '/runner/bin/claude-statusline.js'], config_dir: '/config' };
+    const execution: PackageExecution = {
+        version: 1, id, transaction_id: null, action: 'rollback', prefix: '/prefix',
+        state: 'running', stage: 'installing', started_at: status.captured_at, updated_at: status.captured_at, finished_at: null,
+        error: null, running: true, results: { package: null, integration: null, configuration: null }, control,
+    };
+    const mismatch = output(JSON.stringify({ protocol_version: 36, error: { code: 'unsupported_protocol', message: 'Expected 36' } }), 2);
+    const reads: { protocol: number; verify: boolean }[] = [];
+    let original = false;
+    f.behavior.process = (request, next) => {
+        if (request.operation === 'package_status') return { value: reply({ ...status, execution }) };
+        if (request.operation === 'package_execute_detach') return { value: mismatch };
+        if (request.operation !== 'package_execute_status') return next();
+        const verify = request.payload.verify_retained_control === true;
+        reads.push({ protocol: request.protocol_version, verify });
+        if (verify) return { value: reply(original ? execution : { ...execution, control: { ...control, args: ['/changed'] } }) };
+        if (request.protocol_version !== 36) return { value: mismatch };
+        return { value: output(JSON.stringify({ protocol_version: 36,
+            result: { ...execution, state: 'complete', stage: 'complete', running: false } })) };
+    };
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount({ ...PANE, viewport: { columns: 142, rows: 28 }, props: { ...PANE.props, bodyColumns: 130 } });
+    await keys(ui, '4');
+    await selectSetting(ui, 'package-management');
+    await keys(ui, 'return');
+    await keys(ui, 'u');
+    expect(reads).toEqual([]);
+    await keys(ui, 'r');
+    await clock.settle();
+    const initial = [{ protocol: PROTOCOL_VERSION, verify: false }, { protocol: PROTOCOL_VERSION, verify: true }];
+    expect(reads).toEqual(initial);
+    expect((await visibleText(ui)).replace(/\s+/gu, ' ')).toContain(t('package.reason_identity', 'en'));
+    original = true;
+    await keys(ui, 'r');
+    await clock.settle();
+    expect(reads).toEqual([...initial, ...initial, { protocol: 36, verify: false }]);
+    expect((await visibleText(ui)).replace(/\s+/gu, ' ')).toContain(t('package.ui.execution_state_complete', 'en'));
+    expect(f.calls.filter(call => call.operation === 'package_execute_status').map(call => call.argv[0])).toEqual([
+        control.executable, '/installed/claude-statusline', control.executable, '/installed/claude-statusline', control.executable,
+    ]);
     await ui.unmount();
 });
 

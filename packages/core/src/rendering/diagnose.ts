@@ -1,6 +1,7 @@
 import type { Draft, Scope, DiagnoseResult, DiagnosticEvidence, ItemOptionsDraft } from '../contracts/ui.js';
 import { BY_SCOPE } from '../config/catalog.js';
 import { effortFallback, supportsEffortFallback } from '../editor/effort-fallback.js';
+import { previewPadding } from '../editor/preview-settings.js';
 import { object, numeric, type Data } from '../runtime/values.js';
 import { sanitizePayloadText } from './formatters.js';
 import { configurationReasons, type ExplanationFacts } from './explain.js';
@@ -110,7 +111,7 @@ function effortEvidence(tasks: ReadonlyMap<string, Data>, input: Data, enabled: 
 export function diagnose(draft: Draft, scope: Scope, width: number, input: Data, env: RenderEnvironment,
     facts: ExplanationFacts, local: ReadonlyMap<string, DiagnosticEvidence[]>, options: DiagnosisOptions): DiagnoseResult {
     const trace = new RenderTrace(draft.display), rendering = { ...env, trace };
-    const padding = Math.min(draft.host.padding, width - 2);
+    const padding = previewPadding(width, draft.host.padding);
     const at = Date.parse(options.observedAt ?? options.diagnosedAt);
     const effortTasks = new Map<string, Data>();
     let output: DiagnoseResult['output'];

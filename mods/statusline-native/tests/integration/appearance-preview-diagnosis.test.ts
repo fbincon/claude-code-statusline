@@ -4,7 +4,7 @@ import { setup, START, RUN, PANE, keys, selectSetting, previewDraft, clientKey, 
 import { withinBudget } from '../../ui/frame.ts';
 import { Editor } from '../../lib/editor/draft.ts';
 import { openColors, colorsKey, colorDraft } from '../../lib/editor/color-manager.ts';
-import { openDiagnosis, receiveDiagnosis } from '../../lib/editor/diagnosis-view.ts';
+import { diagnosisRequest, openDiagnosis, receiveDiagnosis } from '../../lib/editor/diagnosis-view.ts';
 import { description, readResult } from '../fixtures.ts';
 import { LANGUAGES } from '../../lib/i18n/index.ts';
 import { clientProps } from '../../lib/session.ts';
@@ -67,6 +67,10 @@ test('native explicit file diagnosis retains a large report in the host and retu
     const output = (index: number) => ui.find({ in: body, type: 'Text', text: new RegExp('^Actual input ' + index + '\\b') });
     const client = await ui.find({ key: body });
     expect(await output(0)).toBeDefined();
+    const origin = t('preview.evidence.input.supplied', 'en') + ' · ' + t('preview.evidence.settings.draft', 'en');
+    expect(await ui.find({ in: body, type: 'Text', text: origin })).toBeDefined();
+    const geometry = t('preview.evidence.geometry', 'en', { width: call.payload.width, padding: 0 });
+    expect(await ui.find({ in: body, type: 'Text', text: geometry })).toBeDefined();
     expect(withinBudget(client!.props.props)).toBe(true);
     expect(JSON.stringify(client!.props.props).includes('style_reasons')).toBe(false);
     const position = async () => {
@@ -169,9 +173,13 @@ test('native diagnosis at 32x12 shows the visible row count for hidden and mixed
     for (const language of ['en', 'zh-CN'] as const) {
         const editor = new Editor(description(), readResult());
         openDiagnosis(editor);
+        editor.draft.host.padding = 12;
+        editor.diagnosis!.scope = 'subagent';
+        editor.diagnosis!.path = 'agent-file';
         const view: View = { editor, language, input: null, preview: null, preferences: [], preferencesError: '',
             error: '', previewError: '', previewBusy: false, message: '', busy: '', uncertain: false };
         for (const visible of [false, true]) {
+            diagnosisRequest(editor, 28);
             receiveDiagnosis(editor.diagnosis!, { sample: false, scope: 'subagent', width: 28, source: 'agent-file',
                 observed_at: null, diagnosed_at: '2026-11-29T00:00:00Z', session_id: null, prompt_id: null, host_version: null,
                 include_local: false, instances: [], output: [{ id: 'hidden', spans: [] }, { id: 'second',

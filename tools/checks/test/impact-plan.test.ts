@@ -91,6 +91,8 @@ test('maintenance categories form a union; product source and bundled instructio
         ['docs/images/example.png', 'pixel fixture', 'maintenance', 'assets'],
         ['mods/statusline-native/README.md', '# Mod guide', 'maintenance', 'docs'],
         ['packages/core/test/new.test.ts', 'test fixture', 'maintenance', 'core'],
+        ['packages/cli/test/storage-inventory.test.ts', 'test fixture', 'maintenance', 'cli'],
+        ['tools/checks/installation-coverage.ts', 'export {};', 'maintenance', 'checks'],
         ['tools/benchmarks/new.ts', 'tool fixture', 'maintenance', 'benchmarks'],
         ['.github/workflows/new.yml', 'name: fixture', 'maintenance', 'checks'],
         ['docs/releases/approvals/v9.0.0.json', '{}', 'maintenance', 'approval'],
@@ -98,6 +100,7 @@ test('maintenance categories form a union; product source and bundled instructio
         ['.github/ISSUE_TEMPLATE/feature_request.yml', 'name: Feature', 'maintenance', 'docs'],
         ['.github/ISSUE_TEMPLATE/feedback.yaml', 'name: Feedback', 'maintenance', 'docs'],
         ['packages/cli/resources/statusline-configure/SKILL.md', 'Run the command', 'product', 'actions'],
+        ['packages/cli/src/recovery/inventory.ts', 'export const storageInventory = () => [];', 'product', 'actions'],
         ['packages/tui/src/state.ts', 'export const state = 1;', 'product', 'actions'],
     ]) {
         const base = git('rev-parse', 'HEAD'); write(path!, content!); const plan = createImpactPlan(base, commit());

@@ -3,9 +3,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { rolePath } from '@fbincon/statusline-cli/config/layout';
 import { defaultItem } from '@fbincon/statusline-core/config/display';
-import type { Draft } from '@fbincon/statusline-core/contracts/ui';
+import type { DiagnoseResult, Draft } from '@fbincon/statusline-core/contracts/ui';
 import { t } from '@fbincon/statusline-core/i18n/messages';
-import { back, captureWhen, clear, end, enter, open, snapshot, up, type EditorJourney } from './terminal.js';
+import { back, captureWhen, clear, down, end, enter, home, open, snapshot, up, type EditorJourney } from './terminal.js';
 
 const first = 'DIAG-01', last = 'DIAG-06', input = 'audit-input.json', empty = 'audit-empty-agents.json';
 const hidden = 'audit-hidden.json', mixed = 'audit-mixed.json';
@@ -35,6 +35,34 @@ export async function diagnosisJourney(j: EditorJourney): Promise<void> {
     const sampleTitle = tr('preview.subject.draft') + ' · ' + tr('preview.scope.main');
     const sample = (text: string) => sectionOutput(text, sampleTitle);
     const output = (text: string) => sectionOutput(text, tr('diagnosis.output'));
+    const reported = () => {
+        const event = j.requests().findLast(row => row.operation === 'diagnose_file' && row.phase === 'complete' && row.status === 0);
+        const result = event?.result as DiagnoseResult | undefined;
+        assert(result && event?.payload, 'The installed backend completed the file diagnosis');
+        assert.equal(result.width, event.payload.width);
+        assert.equal(result.scope, event.payload.scope);
+        return result;
+    };
+    const origin = tr('preview.evidence.input.supplied') + ' · ' + tr('preview.evidence.settings.draft');
+    const readGeometry = async (name: string, report: DiagnoseResult, padding: number) => {
+        const geometry = tr('preview.evidence.geometry', { width: report.width, padding });
+        const remaining = new Set([origin, geometry]);
+        for (let step = 0; step < 5; step++) {
+            const screen = j.read();
+            for (const label of remaining) if (screen.includes(label)) remaining.delete(label);
+            if (!remaining.size) break;
+            await j.key(down, 'read the diagnosis input, draft and geometry');
+        }
+        assert.deepEqual([...remaining], [], 'The report shows its input origin, draft, width and padding');
+        j.frame(name);
+        await j.key(home, 'return the diagnosis details to the beginning');
+    };
+    await j.until(text => {
+        const width = j.requests().findLast(event => event.operation === 'preview' && event.phase === 'complete' &&
+            event.status === 0)?.payload?.width;
+        return typeof width === 'number' && text.includes(width + 'c ' + tr('preview.evidence.padding_short', { padding: 3 }));
+    }, 'the sample heading shows its effective width and padding');
+    j.frame('sample-geometry');
     if (j.external) j.resize(64, 18);
     await j.until(text => sample(text).includes(first), 'the sample starts at its first row');
     await j.key('\x0e', 'advance the sample output');
@@ -67,6 +95,9 @@ export async function diagnosisJourney(j: EditorJourney): Promise<void> {
     await path(join(j.project, input));
     await run();
     await j.until(text => output(text).includes(first) && text.includes(tr('diagnosis.input_only')), 'diagnosis output is at the first real row');
+    const main = reported();
+    assert(main.scope === 'main' && main.source === join(j.project, input));
+    await readGeometry('diagnosis-geometry', main, 3);
     j.frame('diagnosis-first-output');
     assert(!j.read().includes(failure));
     await j.key('\t', 'Tab focuses diagnostic output');
@@ -99,13 +130,15 @@ export async function diagnosisJourney(j: EditorJourney): Promise<void> {
         j.frame(file === empty ? 'diagnosis-empty-output' : file === mixed ? 'diagnosis-mixed-output' : 'diagnosis-hidden-output');
         assert(!output(j.read()).includes(first));
         assert(!j.read().includes(failure));
+        if (file === mixed) await readGeometry('diagnosis-agent-geometry', reported(), 0);
         await j.key(back, 'return to the diagnosed inputs');
     }
     await j.key(back, 'return to the retained editor');
     assert.deepEqual(snapshot(display), saved);
     assert.deepEqual(inputs.map(name => snapshot(join(j.project, name))), files);
     assert.equal(j.requestCount('apply'), writes);
-    j.evidence('diagnostic-output', { cases: callbackResults, display_and_input_bytes_and_modes_unchanged: true, display_writes: 0 });
+    j.evidence('diagnostic-output', { cases: callbackResults, display_and_input_bytes_and_modes_unchanged: true, display_writes: 0,
+        presentation: { input: 'supplied', settings: 'draft', width: main.width, main_padding: 3, subagent_padding: 0 } });
 }
 
 function sectionOutput(screen: string, heading: string): string {

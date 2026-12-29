@@ -270,7 +270,8 @@ for (const [columns, rows] of [[32, 12], [72, 26]] as const) test(`Claude prefer
 
   await keys(ui, 'h', 'y', 'h', 'down');
   expect(await screen()).toContain('Pending on');
-  expect(read().map(call => call.payload)).toEqual([{ target }, { target }]);
+  const readTarget = { target, active_project: target.path };
+  expect(read().map(call => call.payload)).toEqual([readTarget, readTarget]);
   expect(fixture.configReads).toBe(4);
   await keys(ui, 'y', 'down', 'return', 'up', 'left', 'b');
   expect(fixture.configCalls).toEqual([{ key: 'theme', value: 'light' }]);

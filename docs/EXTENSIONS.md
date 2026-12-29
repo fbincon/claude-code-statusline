@@ -330,7 +330,7 @@ separate, and obsolete source revisions or context identities cannot publish res
 
 ## Automation: refresh and execution
 
-Manual refresh is always explicit. Automatic refresh is reviewed separately for each source, defaults off, and requires the runtime integration described below. The source-specific subsections keep their own prerequisites and limits; [shared leases and failure handling](#shared-leases-and-failure-handling) applies to both.
+Manual refresh is always explicit. Automatic refresh is reviewed separately for each source and defaults off. When you enable it, use the Runtime plugin even if native timing and live metrics are off. Setup, the installation preview and `doctor` show this requirement. [Shared leases and failure handling](#shared-leases-and-failure-handling)
 
 ### Automatic GitHub refresh
 
@@ -423,12 +423,13 @@ also depends on Claude Code and the terminal, as explained in the
 
 ### Readable operations and saved check details
 
-**Inspect observations** shows the outcome of the latest refresh for the
-selected context. If an attempt cannot read a new value, check its reason and
-finish time. A retained value is labeled with the previous successful
-observation's time and freshness. A JSON value without an observation timestamp
-has unknown freshness. **Advanced JSON details** and
-`source diagnose ID --json` expose the structured report.
+**Inspect observations** and `source diagnose ID` show access permission, automatic policy, the context inspected, the last relevant refresh attempt and its outcome. In the source library, inspection checks the editor's active project and known session context. When you explicitly refresh, review the scope that applies to the source. The job view follows that job's verified context.
+
+A refresh can finish with no new value. If an older successful value remains available, check its observation time and freshness. A JSON value with no observation time has unknown freshness. A recorded zero is a usable value.
+
+To diagnose a specific context from the CLI, pass `--project PATH` and any applicable `--session ID` or `--agent ID`. If you omit the project, the CLI uses the configured source project or the working directory. **Advanced JSON details** and `source diagnose ID --json` include saved details for local troubleshooting. For a shareable summary, run `source diagnose ID --redact`. It includes permission, attempt, completion, value availability, origin and freshness, with private values and the identifiers they refer to removed. [Source diagnostic options](reference/cli.md#source-management)
+
+The shareable report sets `automatic.attempt_recorded` to `true` when a saved automatic job matches the inspected context. It uses `null` when the report has no such evidence, including when a manual refresh supplied the scheduler's timing.
 
 GitHub check details retain observed names, state and validated HTTP(S) links, repository, branch, HEAD and capture time. Arrow keys paginate saved observations in groups of sixteen. Opening a page never queries GitHub. Unknown, missing, cancelled, skipped and expired checks keep their meanings; retained details from an earlier success retain their original time.
 
@@ -444,7 +445,8 @@ releases automatic interest while keeping applicable manual consumers.
 | `not_refreshed` | No successful observation exists yet. Review the source, run an explicit refresh, then inspect diagnosis. |
 | `branch_mismatch` | The fixed PR head branch differs from the checkout. `view.fields` includes `configured_branch` and `current_branch`. Check out the fixed branch or edit the source to follow the checkout. |
 | `detached` / `not_repository` | The checkout has no attached branch or usable HEAD. Switch to a branch with a commit, then refresh. |
-| `waiting` (`scheduled` / `no_session`) | `scheduled` means the next automatic attempt is pending and is normal; `no_session` means no eligible active session holds a lease or runtime integration is missing. For `no_session`, install and restart the runtime Mod, then check project/session scope. |
+| `paused/scope` | The inspected context falls outside the approved project, session or agent scope. Confirm the context and review the registered source scope. |
+| `waiting` (`scheduled` / `no_session`) | `scheduled` means the next automatic attempt is due later. `no_session` indicates a missing required session or a missing active lease in the applicable context. Check the session and Runtime integration. |
 | `backoff` / `paused` | A temporary failure is retrying with backoff, or an authentication/identity failure paused automatic work. Retry manually or renew the automatic review. |
 | Stale or hidden value | An expired value is marked stale, an error marker retains the last value with an error, and an identity mismatch suppresses the old value. Check freshness and context identity in diagnosis. |
 | Command timeout, nonzero exit or invalid output | The job failed rather than producing zero. Inspect the bounded job summary and the published error observation. |
