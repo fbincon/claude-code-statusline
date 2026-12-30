@@ -8,9 +8,9 @@ import { supportedNode, NODE_RUNTIME_RANGE } from '@fbincon/statusline-core/node
 import { CONFIG_FILENAME, storageDisplay } from '@fbincon/statusline-core/config/display';
 import { FILE_RULES } from '@fbincon/statusline-core/config/file-rules';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
-import { readDisplay, readSettings, jsonBytes } from '../config/storage.js';
+import { readDisplaySnapshot, readSettings, jsonBytes } from '../config/storage.js';
 import { ensureLayout, layoutOf, layoutPath, needsMigration, withInstallationLayout, type Layout } from '../config/layout.js';
-import { loadFeature, loadNative, loadRuntime } from '../config/backend-preferences.js';
+import { resolveExternalEditorEnabled, resolveNativeEditorEnabled, loadRuntime } from '../config/backend-preferences.js';
 import { ConfigurationService, atLeast, draft, type EffectiveConfig, type MutationResult } from '../config/service.js';
 import { readProfiles, resolveProfile } from '../rendering/configuration.js';
 import { localizedError } from '../errors.js';
@@ -79,7 +79,8 @@ function inspectSetupPlan(context: InstallContext, project: string): SetupInspec
         facts.checks.push({ level: 'OK', message: text('setup.directory', { path: context.configDir }) });
     }, true);
     check(() => {
-        const [display, raw] = readDisplay(context.configDir, context.io), [settings] = readSettings(context.configDir, context.io);
+        const [display, raw] = readDisplaySnapshot(context.configDir, context.io);
+        const [settings] = readSettings(context.configDir, context.io);
         const [profiles] = readProfiles(context.configDir, context.io), service = configurationService(context);
         const effective = service.snapshot(display, settings);
         facts.draft = draft(effective); facts.revision = effective.revision; facts.hasDisplay = raw !== null;
@@ -92,9 +93,15 @@ function inspectSetupPlan(context: InstallContext, project: string): SetupInspec
         facts.checks.push({ level: 'OK', message: text(facts.hasDisplay ? 'setup.display_valid' : 'setup.display_defaults') });
     }, true);
     check(() => {
-        const modes = loadRuntime(context.configDir, context.io);
-        facts.notes.push(text('setup.preferences', { native: text('values.' + (loadNative(context.configDir, undefined, undefined, context.io) ? 'on' : 'off')),
-            external: text('values.' + (loadFeature(context.configDir, undefined, context.io) ? 'on' : 'off')), timing: text('values.' + (modes.native_timing ? 'on' : 'off')), live: text('values.' + (modes.live_metrics ? 'on' : 'off')) }));
+        const { configDir, io } = context;
+        const modes = loadRuntime(configDir, io);
+        const enabledText = (enabled: boolean) => text(enabled ? 'values.on' : 'values.off');
+        facts.notes.push(text('setup.preferences', {
+            native: enabledText(resolveNativeEditorEnabled(configDir, undefined, undefined, io)),
+            external: enabledText(resolveExternalEditorEnabled(configDir, undefined, io)),
+            timing: enabledText(modes.native_timing),
+            live: enabledText(modes.live_metrics),
+        }));
     });
     check(() => {
         for (const spec of [NATIVE, RUNTIME, AGENT_ROWS]) {

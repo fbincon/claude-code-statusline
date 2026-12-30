@@ -7,10 +7,10 @@ import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { ConfigurationService, draft } from '@fbincon/statusline-cli/config/service';
 import { ConfigurationProtocol } from '@fbincon/statusline-cli/ui/protocol';
-import { createStorage, jsonBytes, readDisplay } from '@fbincon/statusline-cli/config/storage';
+import { createStorage, jsonBytes, readDisplaySnapshot } from '@fbincon/statusline-cli/config/storage';
 import { previewAdapter } from '@fbincon/statusline-cli/rendering/preview';
 import { commandFor } from '@fbincon/statusline-platform/commands';
-export { assert, join, resolve, writeFileSync, existsSync, readdirSync, readFileSync, jsonBytes, readDisplay, draft };
+export { assert, join, resolve, writeFileSync, existsSync, readdirSync, readFileSync, jsonBytes, readDisplaySnapshot, draft };
 export const repo = resolve(process.cwd());
 const preview = await previewAdapter('/test/home');
 export function setup(t: TestContext, installed = false) {
@@ -25,7 +25,7 @@ export function setup(t: TestContext, installed = false) {
     const read = () => { const result = call('read'); assert.equal(result.status, 0); return result.response.result; };
     return { root, launch, context, io, service, protocol, settingsPath, displayPath, call, read,
         save: (current: any) => call('apply', { draft: current.draft, expected_revision: current.revision }),
-        display: () => readDisplay(root, io)[0] };
+        display: () => readDisplaySnapshot(root, io)[0] };
 }
 export const selected = (value: {
     instances: {

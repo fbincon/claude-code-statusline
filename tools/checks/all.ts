@@ -9,6 +9,7 @@ const env = { ...process.env, NODE_OPTIONS: '--import=' + pathToFileURL(join(rep
 const platform = process.argv.includes('--platform');
 for (const args of platform ? [['tools/typescript/test.mjs']] : [
     ['dist/typescript/tools/checks/actions.js'],
+    ['dist/typescript/tools/checks/naming.js'],
     ['tools/typescript/test.mjs'],
     ['dist/typescript/tools/generation/resources.js', '--check'],
     ['dist/typescript/tools/checks/docs.js'],

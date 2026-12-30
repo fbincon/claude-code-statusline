@@ -1,6 +1,6 @@
 import test from 'node:test';
 import { chmodSync, statSync } from 'node:fs';
-import { setup, assert, join, writeFileSync, readFileSync, existsSync, readdirSync, jsonBytes, readDisplay, selected, legacy } from './final-support.js';
+import { setup, assert, join, writeFileSync, readFileSync, existsSync, readdirSync, jsonBytes, readDisplaySnapshot, selected, legacy } from './final-support.js';
 import { config, env, rendered, updateDisplay } from './render-support.js';
 import { SCHEMA_VERSION, defaultDisplay, defaultItem, validateDisplay, validateItems } from '@fbincon/statusline-core/config/display';
 import { DEFAULT_FORMATTING } from '@fbincon/statusline-core/config/defaults';
@@ -17,7 +17,7 @@ import { setOption } from '@fbincon/statusline-cli/config/operations';
 import { ConfigurationService } from '@fbincon/statusline-cli/config/service';
 import { importFile, exportFile } from '@fbincon/statusline-cli/config/transfer';
 test('tests.config.test_display_config.DisplayConfigTests.test_missing_file_uses_legacy_compatible_defaults', t => {
-    const f = setup(t), [value, raw] = readDisplay(f.root, f.io);
+    const f = setup(t), [value, raw] = readDisplaySnapshot(f.root, f.io);
     assert.equal(raw, null);
     assert.deepEqual(value, defaultDisplay());
     assert.equal(value.scope_labels, 'when-subagents');

@@ -1,6 +1,51 @@
 {
   "schema_version": 1,
   "entries": {
+    "cli.help.guided_setup": {
+      "version": 1,
+      "description": "Root help for the setup wizard. The user can preview the display and review the integration before applying it.",
+      "terms": []
+    },
+    "cli.help.view_or_change_status_line_display_settings": {
+      "version": 1,
+      "description": "Root help for config. It uses subcommands to inspect and change settings.",
+      "terms": []
+    },
+    "cli.help.open_the_interactive_status_line_configuration_editor": {
+      "version": 1,
+      "description": "Root help for configure. This opens the interactive editor in the current terminal, outside the in-session Client panel.",
+      "terms": []
+    },
+    "cli.help.set_one_scoped_item_format_priority_width": {
+      "version": 1,
+      "description": "The item command addresses a component type. A repeated type is ambiguous. Keep the command name instance literal.",
+      "terms": []
+    },
+    "cli.help.manage_component_instances": {
+      "version": 1,
+      "description": "The instance command can list and add components. It addresses a specific copy by instance ID for edits, moves, copies and removal.",
+      "terms": []
+    },
+    "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
+      "version": 1,
+      "description": "The external editor is stable despite the historical flag name. Preserve the slash command /statusline-configure.",
+      "terms": []
+    },
+    "cli.help.enable_the_in_session_client_tui_stable_default": {
+      "version": 1,
+      "description": "The Native editor uses the in-session Client panel. Preserve the panel name and minimum Claude Code version.",
+      "terms": []
+    },
+    "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
+      "version": 1,
+      "description": "The live metrics switch also enables native timing unless overridden. Preserve --no-native-timing and the minimum Claude Code version.",
+      "terms": []
+    },
+    "cli.help.persistently_disable_independent_runtime_collection": {
+      "version": 1,
+      "description": "Disabling live metrics also disables native timing unless the same command includes --native-timing. Preserve this option literally.",
+      "terms": []
+    },
     "ui.drawing.type_to_search": {
       "version": 2,
       "description": "Short placeholder in the empty component search field. The field label and shortcut are supplied separately.",

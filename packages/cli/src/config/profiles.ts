@@ -13,7 +13,7 @@ import { projectPaths, explicitProjectPath } from '@fbincon/statusline-platform/
 import { readDiagnosticFile } from '@fbincon/statusline-platform/diagnostic-files';
 import type { ConfigurationService } from './service.js';
 import { readProfiles, resolveProfile } from '../rendering/configuration.js';
-import { artifact, decodeUtf8, jsonBytes, readDisplay, readSettings } from './storage.js';
+import { artifact, decodeUtf8, jsonBytes, readDisplaySnapshot, readSettings } from './storage.js';
 import { settingsWithHost } from './host.js';
 import { continueStatusLineTakeover } from '../integration/statusline-takeover.js';
 import type { Change } from '../integration/transaction.js';
@@ -45,7 +45,7 @@ export class ProfileService {
     private load() {
         const { configDir } = this.service.context, io = this.service.io;
         return withLayout(configDir, layoutOf(configDir), () => {
-            const [display, displayRaw] = readDisplay(configDir, io), [settings, settingsRaw] = readSettings(configDir, io);
+            const [display, displayRaw] = readDisplaySnapshot(configDir, io), [settings, settingsRaw] = readSettings(configDir, io);
             const [collection, collectionRaw] = readProfiles(configDir, io);
             const base = this.service.snapshot(display, settings, configuredAgentRows(display, collection));
             return { display, displayRaw, settings, settingsRaw, collection, collectionRaw, base,

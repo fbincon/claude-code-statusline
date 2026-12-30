@@ -4,7 +4,7 @@ import { commandFor, splitCommand, detectClaudeVersion, expandUser } from '@fbin
 import { atomicWrite } from '@fbincon/statusline-platform/files';
 import { HOOK_TIMEOUT_SECONDS } from '@fbincon/statusline-platform/terminal/bridge';
 import { owns } from '@fbincon/statusline-cli/integration/ownership';
-import { loadFeature } from '@fbincon/statusline-cli/config/backend-preferences';
+import { resolveExternalEditorEnabled } from '@fbincon/statusline-cli/config/backend-preferences';
 import { FEATURE_FILENAME, NATIVE_FILENAME, RUNTIME_FILENAME, parseFeature } from '@fbincon/statusline-core/config/backend-preferences';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { CONFIG_FILENAME, defaultDisplay, LEGACY_DISPLAY_SCHEMA } from '@fbincon/statusline-core/config/display';
@@ -116,12 +116,12 @@ test('tests.integration.test_installer.ExperimentalInstallTests.test_reinstall_p
 test('tests.integration.test_installer.ExperimentalInstallTests.test_explicit_enable_suspends_old_or_unknown_version_and_keeps_preference', t => { for (const version of [null, [2, 1, 257]]) {
     const f = fresh(t, version);
     f.install({ external: true });
-    assert.equal(loadFeature(f.root), true);
+    assert.equal(resolveExternalEditorEnabled(f.root), true);
     assert.equal(fs.existsSync(join(f.root, external)), false);
     assert.equal(f.host.calls.length, 0);
 } });
-test('tests.integration.test_installer.ExperimentalInstallTests.test_enabled_preference_suspends_on_downgrade_and_restores_on_upgrade', t => { const f = fresh(t); f.install({ ...simple, external: true }); f.context.version = [2, 1, 257]; f.install(); assert.equal(fs.existsSync(join(f.root, external)), false); assert.equal(loadFeature(f.root), true); f.context.version = [2, 1, 288]; f.install(); assert.ok(f.read(external)); });
-test('tests.integration.test_installer.ExperimentalInstallTests.test_explicit_disable_persists_false_and_removes_only_owned_active_artifacts', t => { const f = fresh(t); f.install({ ...simple, external: true }); f.put('skills/statusline-configure/user-note', Buffer.from('keep')); f.install({ external: false }); assert.equal(loadFeature(f.root), false); assert.equal(fs.existsSync(join(f.root, external)), false); assert.equal(f.read('skills/statusline-configure/user-note').toString(), 'keep'); assert.ok(f.read(skill)); });
+test('tests.integration.test_installer.ExperimentalInstallTests.test_enabled_preference_suspends_on_downgrade_and_restores_on_upgrade', t => { const f = fresh(t); f.install({ ...simple, external: true }); f.context.version = [2, 1, 257]; f.install(); assert.equal(fs.existsSync(join(f.root, external)), false); assert.equal(resolveExternalEditorEnabled(f.root), true); f.context.version = [2, 1, 288]; f.install(); assert.ok(f.read(external)); });
+test('tests.integration.test_installer.ExperimentalInstallTests.test_explicit_disable_persists_false_and_removes_only_owned_active_artifacts', t => { const f = fresh(t); f.install({ ...simple, external: true }); f.put('skills/statusline-configure/user-note', Buffer.from('keep')); f.install({ external: false }); assert.equal(resolveExternalEditorEnabled(f.root), false); assert.equal(fs.existsSync(join(f.root, external)), false); assert.equal(f.read('skills/statusline-configure/user-note').toString(), 'keep'); assert.ok(f.read(skill)); });
 // The migration ledger retains these historical identifiers. Reviewed repair
 // now owns content replacement and chmod for all three preferences.
 test('tests.integration.test_installer.ExperimentalInstallTests.test_corrupt_preference_requires_explicit_repair_or_disablement', t => {
@@ -258,12 +258,12 @@ test('tests.integration.test_installer.ResolutionAndDoctorTests.test_doctor_repo
 test('tests.integration.test_installer.ResolutionAndDoctorTests.test_rendered_skill_has_no_placeholders_and_lists_every_item', t => { const f = fresh(t), value = renderSkill(f.launch).toString(); assert.equal(value.includes('__CLAUDE_STATUSLINE_'), false); for (const item of ITEMS.filter(row => !['text', 'spacer'].includes(row.id)))
     assert.ok(value.includes('`' + item.id + '`')); assert.ok(value.includes('config apply --items')); });
 test('tests.integration.test_installer.ResolutionAndDoctorTests.test_version_detection_parses_claude_output', () => { const version = detectClaudeVersion(); assert.ok(version === null || version.length === 3 && version.every(Number.isSafeInteger)); });
-test('tests.config.test_feature_config.FeatureConfigTests.test_missing_file_follows_release_default_without_writes', t => { const f = fresh(t); assert.equal(loadFeature(f.root, '2.0.0'), true); assert.equal(loadFeature(f.root, '2.0.0a1'), false); assert.equal(fs.existsSync(f.root), false); });
-test('tests.config.test_feature_config.FeatureConfigTests.test_explicit_false_boolean_is_valid_and_disabled', t => { const f = fresh(t); f.put(FEATURE_FILENAME, { schema_version: 1, experimental_slash_tui: false }); assert.equal(loadFeature(f.root), false); });
+test('tests.config.test_feature_config.FeatureConfigTests.test_missing_file_follows_release_default_without_writes', t => { const f = fresh(t); assert.equal(resolveExternalEditorEnabled(f.root, '2.0.0'), true); assert.equal(resolveExternalEditorEnabled(f.root, '2.0.0a1'), false); assert.equal(fs.existsSync(f.root), false); });
+test('tests.config.test_feature_config.FeatureConfigTests.test_explicit_false_boolean_is_valid_and_disabled', t => { const f = fresh(t); f.put(FEATURE_FILENAME, { schema_version: 1, experimental_slash_tui: false }); assert.equal(resolveExternalEditorEnabled(f.root), false); });
 test('tests.config.test_feature_config.FeatureConfigTests.test_enabled_round_trip_is_canonical_private_and_atomic', t => {
     const f = fresh(t), result = f.install({ ...simple, external: true });
     assert.equal(result.failed, false);
-    assert.equal(loadFeature(f.root), true);
+    assert.equal(resolveExternalEditorEnabled(f.root), true);
     assert.deepEqual(f.json(FEATURE_FILENAME), { schema_version: 1, experimental_slash_tui: true });
     if (process.platform !== 'win32') assert.equal(fs.statSync(join(f.root, FEATURE_FILENAME)).mode & 0o777, 0o600);
     assert.ok(result.changedPaths.includes(join(f.root, FEATURE_FILENAME)));

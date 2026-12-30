@@ -22,6 +22,8 @@ The [development guide](docs/development/README.md) describes the workspace and 
 npm ci --ignore-scripts --no-audit --no-fund
 ```
 
+Follow the [naming conventions](docs/development/naming.md) for source, test and interface names. Check the listed consumers before renaming existing code or files.
+
 Ordinary PRs start zero project CI jobs by default. Run focused checks during development and complete the applicable local checks on the final reviewed commit.
 
 Run the documentation and whitespace checks for maintained documentation and community templates.

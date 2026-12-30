@@ -157,7 +157,7 @@ A fresh installation keeps product files under `claude-statusline/` in the selec
 
 Direct installation saves the **Featured** icon style when the selected directory has no display file, Profile library, installation binding, owned skill marker, verified uninstall backup or Claude status-line command for the main or subagent scope. A directory with all traces removed can look like a first installation. Reinstallation and upgrades preserve existing icon choices, including the implicit traditional display of earlier installations without a display file. To try a different style in an established installation, open **Settings → Formatting → Icons** or use `claude-statusline config set icons featured`. [Component icons](APPEARANCE.md#component-icons)
 
-The two editor entries default on when there is no saved preference. Explicit parameters override saved preferences; saved preferences override defaults. Unsupported integrations suspend without losing the preference. Native timing and advanced collection have independent preferences; fresh installs default to both collectors off. Enable timing explicitly with `install --native-timing` or complete collection with `install --live-metrics`. Existing valid padding, refresh, and Vim-indicator choices remain; a new installation refreshes once per second.
+The two editor entries default on when there is no saved preference. Explicit parameters override saved preferences, which override defaults. Unsupported integrations suspend without losing the preference. Native timing and advanced collection default off on fresh installs. Use `install --native-timing` to enable timing separately or `install --live-metrics` to enable both by default. Existing valid padding, refresh and Vim-indicator choices remain. A new installation refreshes once per second. [Collection options](#opt-in-live-state)
 
 ### Preview installation
 
@@ -408,7 +408,7 @@ Without recorded preferences, `claude-statusline install` defaults both entries 
 | Terminal editor only | `claude-statusline install --no-native-editor --experimental-slash-tui` |
 | Basic integration without either editor entry | `claude-statusline install --no-native-editor --no-experimental-slash-tui` |
 
-On Windows use `claude-statusline.cmd`. The two flag pairs are independent. Explicit flags override recorded product preferences, which override defaults. If you disabled the native plugin in Claude, that choice stays in effect across reinstall. Use the separate host plugin option if you want to change it. [Plugin enablement](reference/cli.md#plugin-enablement)
+The stable `/statusline-configure` entry retains the `--experimental-slash-tui` flag name for compatibility. On Windows use `claude-statusline.cmd`. Each editor has its own preference. Explicit editor flags override recorded preferences, which override defaults. If you disabled the native plugin in Claude, that choice stays in effect across reinstall. Use the separate host plugin option to change it. [Plugin enablement](reference/cli.md#plugin-enablement)
 
 | Claude Code version | External `/statusline-configure` | In-session `/statusline-configure-native` |
 | --- | --- | --- |
@@ -475,7 +475,7 @@ Risk colors default off, with warning 70% and critical 90%. Colors use actual ut
 
 ### Explicit layout and subagent visibility
 
-`config layout auto` wraps at the available width. Give `config layout explicit` comma-separated rows in component order. Reordering keeps a break with its instance or group, and explicit layout fits content within the assigned rows. `config item main|subagent ID OPTION VALUE` changes labels, icons, priority (0–100), maximum width (2–10000 or `none`), or formatting. Enter `inherit` to clear a text or format override. [Row boundaries and CLI layout](COMPOSITION.md#explicit-row-boundaries)
+`config layout auto` wraps at the available width. Give `config layout explicit` comma-separated rows in component order. Reordering keeps a break with its instance or group, and explicit layout fits content within the assigned rows. Use `config item main|subagent TYPE_ID OPTION VALUE` to set options by display item type. Use `config instance main|subagent set ID OPTION VALUE` to select a specific copy. Options include labels, icons, priority (0–100), maximum width (2–10000 or `none`) and formatting. Enter `inherit` to clear a text or format override. [Row boundaries and CLI layout](COMPOSITION.md#explicit-row-boundaries)
 
 ```bash
 claude-statusline config set-items model current-dir context-used
@@ -627,7 +627,7 @@ Subagent `model-with-effort` and `effort` show a qualifying session observation 
 
 ### Opt-in live state
 
-Collection and display selection are separate steps. Enable the independent collector, then select the fields you want:
+Collection and display selection are separate steps. Enable advanced live collection and native timing, then select the fields you want.
 
 ```text
 claude-statusline install --live-metrics
@@ -637,7 +637,7 @@ claude-statusline doctor
 
 Restart Claude Code to load collection. Additional collected items are `ttft`, `output-rate`, `prompt-input-tokens`, `prompt-output-tokens`, and `prompt-cost`. Use either editor or `config enable` to select them. They are all off in the default item selection; live collection requires Claude Code 2.1.289+ and does not turn on with an editor alone.
 
-`claude-statusline install --no-live-metrics` preserves the legacy choice to disable both timing and advanced collection. Add `--native-timing` to retain timing metadata. Ordinary reinstall preserves saved choices. Missing live observations show `—`; limited coverage or recent observations can carry `*`. [Metric definitions](DISPLAY_ITEMS.md#live-state-items) explain per-field collection and request coverage; [runtime diagnostics](development/live.md) cover collection problems.
+`install --live-metrics` enables advanced collection and native timing by default. Add `--no-native-timing` to leave timing off. `install --no-live-metrics` disables both by default. Add `--native-timing` to keep timing on. Ordinary reinstall preserves saved choices. Missing live observations show `—`, and limited coverage or recent observations can carry `*`. See [metric definitions](DISPLAY_ITEMS.md#live-state-items) for per-field collection and request coverage, and [runtime diagnostics](development/live.md) for collection problems.
 
 `branch-diff` is a separate default-off item backed by local Git and works without the native collector. Select it with `claude-statusline config enable branch-diff`, and configure committed branch comparison with `claude-statusline config set branch-diff-base auto` or a safe local Git ref. It excludes uncommitted worktree edits and does not fetch remotes. [Branch and ended-agent definitions](DISPLAY_ITEMS.md#branch-base-and-ended-agents).
 
@@ -686,7 +686,7 @@ This warning does not migrate the file: diagnosis and reads preserve its bytes; 
 
 Run `claude --version` and `claude-statusline doctor`. On Claude Code 2.1.323–2.1.325 the panel uses its built-in rows even when `settings.json` contains an old command. From 2.1.326 the terminal provides the `AgentRow` render site. The command callback returned for a deprecation period and has been verified through 2.1.332. [Claude Code 2.1.323 release notes](https://github.com/anthropics/claude-code/releases/tag/v2.1.323) · [Official Mod render sites](https://code.claude.com/docs/en/plugins/mods/reference#render-sites)
 
-The default installation preference, `auto`, prefers the Mod on compatible hosts. To restore automatic selection after pinning a renderer, run `claude-statusline install --subagent-renderer auto`. Use `legacy` to request the command on a compatible host or `mod` to require the Mod. The editor, timing and live-metrics switches are independent.
+The default installation preference, `auto`, prefers the Mod on compatible hosts. To restore automatic selection after pinning a renderer, run `claude-statusline install --subagent-renderer auto`. Use `legacy` to request the command on a compatible host or `mod` to require the Mod. The renderer preference is separate from editor and collection settings.
 
 Enable custom rows with `config set subagent-statusline on` or by saving the display setting in either editor. An existing installation can write the legacy callback when the host and chosen renderer support it. If custom rows were off in every active configuration during installation, run `install` after enabling them to set up the Mod.
 

@@ -1,5 +1,7 @@
 import { t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import type { CONFIG_ACTIONS } from './config/arguments.js';
+import { SOURCE_ACTIONS } from './sources/actions.js';
+
 const COMMANDS: Readonly<Record<string, string>> = {
     update: 'update_package',
     rollback: 'rollback_package',
@@ -22,6 +24,11 @@ const COMMANDS: Readonly<Record<string, string>> = {
     hook: 'record_a_claude_lifecycle_hook_received_on_stdin',
     'slash-hook': 'handle_claude_statusline_slash_command_hooks',
 };
+
+export function hasCommandHelp(command: string): boolean {
+    return Object.hasOwn(COMMANDS, command);
+}
+
 const CONFIG = {
     show: 'show_effective_configuration',
     'list-items': 'list_supported_display_items',
@@ -37,7 +44,7 @@ const CONFIG = {
     export: 'export_portable_tool_configuration',
     item: 'set_one_scoped_item_format_priority_width',
     layout: 'select_auto_layout_or_explicit_comma_separated_rows',
-    instance: 'set_one_scoped_item_format_priority_width',
+    instance: 'manage_component_instances',
     group: 'component_groups',
     alignment: 'row_alignment',
     reset: 'restore_display_and_host_defaults',
@@ -66,15 +73,21 @@ export function shortcutHelpText(language: Language): string {
 /** Human help is localized; command and option identifiers remain stable. */
 export function helpText(command: string | undefined, language: Language): string {
     const config = command === 'config';
+    const source = command === 'source';
+    const usage = config ? 'config [--config-dir PATH] COMMAND'
+        : source ? 'source [--config-dir PATH] ACTION' : 'COMMAND';
+    const positionals = source
+        ? Object.entries(SOURCE_ACTIONS).map(([name, { syntax }]) => '  ' + name + ' ' + syntax)
+        : Object.entries(config ? CONFIG : COMMANDS).map(([name, key]) => '  ' + name.padEnd(18) + t('cli.help.' + key, language));
     const lines = [
-        t('cli.usage', language) + 'claude-statusline [--language LANGUAGE] ' + (config ? 'config [--config-dir PATH] COMMAND' : 'COMMAND'),
-        '', t('cli.description', language), '', t('cli.positionals', language) + ':',
-        ...Object.entries(config ? CONFIG : COMMANDS).map(([name, key]) => '  ' + name.padEnd(18) + t('cli.help.' + key, language)),
+        t('cli.usage', language) + 'claude-statusline [--language LANGUAGE] ' + usage,
+        '', t(source ? 'sources.help' : 'cli.description', language), '', t('cli.positionals', language) + ':',
+        ...positionals,
         '', t('cli.options', language) + ':',
         '  -h, --help          ' + t('cli.help.help', language),
         '  --language LANGUAGE ' + t('cli.help.language_override', language),
     ];
-    if (config || ['setup', 'ui', 'runtime', 'configure', 'install', 'uninstall', 'doctor', 'recover', 'diagnose', 'migrate', 'storage'].includes(command ?? ''))
+    if (config || source || ['setup', 'ui', 'runtime', 'configure', 'install', 'uninstall', 'doctor', 'recover', 'diagnose', 'migrate', 'storage'].includes(command ?? ''))
         lines.push('  --config-dir PATH   ' + t('cli.help.claude_configuration_directory_default_claude_config_dir_or', language));
     if (config) lines.push('  import PATH --select FIELD,... [--user | --profile NAME | --project PATH] [--dry-run]',
         '  profile import PATH --select FIELD,... [--user | --profile NAME | --project PATH] [--dry-run]',
@@ -96,7 +109,9 @@ export function helpText(command: string | undefined, language: Language): strin
             'native-timing': 'enable_native_task_timing_opt_in',
             'no-native-timing': 'disable_native_timing_while_retaining_hook_transcript_timing',
         };
-        for (const [flag, key] of Object.entries(options)) lines.push('  --' + flag.padEnd(25) + t('cli.help.' + key, language));
+        const flagWidth = Math.max(...Object.keys(options).map(flag => flag.length)) + 2;
+        for (const [flag, key] of Object.entries(options))
+            lines.push('  --' + flag.padEnd(flagWidth) + t('cli.help.' + key, language));
         lines.push('  --subagent-renderer auto|mod|legacy  ' + t('agent_rows.help', language));
         lines.push('  --enable-host-plugin native|runtime|agent-rows');
     }
@@ -115,13 +130,7 @@ export function helpText(command: string | undefined, language: Language): strin
         '  --json              ' + t('diagnostics.help.json', language),
         '  --redact            ' + t('diagnostics.help.redact', language),
     );
-    if (command === 'source') lines.push('',
-        '  list|add|edit|review|enable|disable|remove|bind|unbind|refresh|status|cancel|diagnose|auto-on|auto-off',
-        '  --json --file FILE --review REVISION --project PATH --session ID --agent ID',
-        '  --instance ID --scope main|subagent --profile NAME --no-wait --interval SECONDS',
-        '  diagnose ID [--offset N] [--json] [--redact]',
-        '  --redact            ' + t('diagnostics.help.redact', language),
-        '  ' + t('sources.help', language));
+    if (source) lines.push('  diagnose --redact   ' + t('diagnostics.help.redact', language));
     if (command === 'task') lines.push('', '  show --session-id ID [--prompt-id ID] [--json] [--config-dir PATH]', '  view --session-id ID [--prompt-id ID] [--config-dir PATH]', '  ' + t('task.help',language));
     if (command === 'configure') lines.push('', '  [--user | --profile NAME | --project PATH]', '  Ctrl+O  ' + t('profiles.title',language));
     if (command === 'setup') lines.push('', '  ' + t('setup.steps', language));

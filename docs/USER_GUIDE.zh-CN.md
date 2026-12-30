@@ -157,7 +157,7 @@ Windows 使用 `claude-statusline.cmd`，或明确的 Node/JavaScript 入口。�
 
 所选目录没有显示文件、Profile 库、安装绑定、本工具的技能归属标记或可核验的卸载备份，且 Claude 的主栏和子代理行均未设置状态栏命令时，直接安装会保存**精选**图标风格。清除全部接入痕迹后，该目录可能会被视为首次安装。重装和升级会保留已有图标设置，包括没有显示文件的老安装所用的传统风格。已有安装可以在**设置 → 格式 → 图标**中试用其他风格，也可以运行 `claude-statusline config set icons featured`。[组件图标](APPEARANCE.zh-CN.md#component-icons)
 
-没有保存偏好时，两个编辑器入口默认启用。显式参数优先于已保存偏好，已保存偏好优先于默认值；不兼容的接入暂挂，但保留偏好。原生计时和高级实时采集分别管理偏好；新安装默认关闭两种采集；用 `install --native-timing` 显式启用计时，或用 `install --live-metrics` 启用完整采集。现有有效的 padding、刷新间隔和 Vim 指示器选项保留；首次安装默认每秒刷新。
+没有保存偏好时，两个编辑器入口默认启用。显式参数优先于已保存偏好，已保存偏好优先于默认值。不兼容的接入会暂挂，保留偏好。全新安装默认关闭原生计时和高级实时采集。用 `install --native-timing` 单独开启原生计时，或用 `install --live-metrics` 默认同时开启两项。已有的有效内边距、刷新间隔和 Vim 指示器选项会保留。首次安装默认每秒刷新。[采集选项](#可选实时状态)
 
 ### 安装前预览
 
@@ -400,7 +400,7 @@ Client 跟随 Claude 已应用主题，预览底色是独立界面偏好。详�
 | 仅终端编辑器 | `claude-statusline install --no-native-editor --experimental-slash-tui` |
 | 基础接入，不安装两个 TUI 入口 | `claude-statusline install --no-native-editor --no-experimental-slash-tui` |
 
-Windows 使用 `claude-statusline.cmd`，也可用 Node 调用安装后 JavaScript 入口的绝对路径。两组参数相互独立。显式参数优先于已保存的产品偏好，已保存偏好优先于默认值。在 Claude 中主动禁用的原生插件在重装后继续保持禁用。要更改该决定，请使用单独的宿主插件选项。参见[插件启用设置](reference/cli.zh-CN.md#plugin-enablement)。
+稳定入口 `/statusline-configure` 为兼容已有脚本保留 `--experimental-slash-tui` 参数名。Windows 使用 `claude-statusline.cmd`，也可用 Node 调用安装后 JavaScript 入口的绝对路径。两个编辑器各有独立偏好。显式编辑器参数优先于已保存的偏好，已保存偏好优先于默认值。在 Claude 中主动禁用的原生插件在重装后继续保持禁用。需要更改时，使用单独的宿主插件选项。参见[插件启用设置](reference/cli.zh-CN.md#plugin-enablement)。
 
 | Claude Code 版本 | 外部 `/statusline-configure` | 会话内 `/statusline-configure-native` |
 | --- | --- | --- |
@@ -471,7 +471,7 @@ claude-statusline config set threshold-colors on
 
 ### 显式布局与子代理显示条件
 
-`config layout auto` 按可用宽度折行。`config layout explicit` 按组件顺序接收以逗号分隔的行。排序时换行随原实例或分组保留，显式布局在已分配的行内适配内容。`config item main|subagent ID OPTION VALUE` 可修改标签、图标、优先级（0–100）、最大宽度（2–10000 或 `none`）和格式。输入 `inherit` 可清除文字或格式覆盖。[换行与 CLI 布局](COMPOSITION.zh-CN.md#explicit-row-boundaries)
+`config layout auto` 按可用宽度折行。`config layout explicit` 按组件顺序接收以逗号分隔的行。排序时换行随原实例或分组保留，显式布局在已分配的行内适配内容。用 `config item main|subagent TYPE_ID OPTION VALUE` 按显示项类型设置。要修改指定副本，用 `config instance main|subagent set ID OPTION VALUE`。可设置标签、图标、优先级（0–100）、最大宽度（2–10000 或 `none`）和格式。输入 `inherit` 可清除文字或格式覆盖。[换行与 CLI 布局](COMPOSITION.zh-CN.md#explicit-row-boundaries)
 
 ```bash
 claude-statusline config set-items model current-dir context-used
@@ -622,7 +622,7 @@ claude-statusline doctor
 
 ### 可选实时状态
 
-采集与显示选择是两个步骤。先启用独立采集器，再选择需要的字段：
+采集与显示选择是两个步骤。先开启高级实时采集和原生计时，再选择需要的字段。
 
 ```text
 claude-statusline install --live-metrics
@@ -632,7 +632,7 @@ claude-statusline doctor
 
 重启 Claude Code 加载采集器。其他采集条目为 `ttft`、`output-rate`、`prompt-input-tokens`、`prompt-output-tokens`、`prompt-cost`，通过任一编辑器或 `config enable` 选择。它们都不在默认启用集合中，实时采集需 Claude Code 2.1.289+，只启用编辑器不会开启采集。
 
-`claude-statusline install --no-live-metrics` 保留原先同时关闭计时和高级采集的选择；加上 `--native-timing` 可保留计时元数据。普通重装保留已保存选择。缺失实时观测显示 `—`，有限覆盖或最近观测可附 `*`。采集口径和请求覆盖见[指标定义](DISPLAY_ITEMS.zh-CN.md#实时状态项)，采集问题见[运行诊断](development/live.zh-CN.md)。
+`install --live-metrics` 默认同时开启高级实时采集和原生计时。加上 `--no-native-timing` 可关闭计时。`install --no-live-metrics` 默认同时关闭两项。加上 `--native-timing` 可保持计时开启。普通重装保留已保存的选择。缺失实时观测时显示 `—`，有限覆盖或最近观测可附 `*`。采集口径和请求覆盖见[指标定义](DISPLAY_ITEMS.zh-CN.md#实时状态项)，采集问题见[运行诊断](development/live.zh-CN.md)。
 
 `branch-diff` 是独立的默认未选中项，数据来自本地 Git，无需原生采集器。使用 `claude-statusline config enable branch-diff` 选择，再通过 `claude-statusline config set branch-diff-base auto` 或安全的本地 Git ref 设置已提交分支比较。它不包含未提交工作树修改，也不 fetch 远程，详见[分支与已结束代理定义](DISPLAY_ITEMS.zh-CN.md#分支基准与已结束代理)。
 
@@ -677,7 +677,7 @@ Doctor 会报告私有偏好文件的权限问题，并检查实际生效的运�
 
 先运行 `claude --version` 和 `claude-statusline doctor`。Claude Code 2.1.323–2.1.325 的面板始终显示内置行，即使 `settings.json` 还保留着旧命令。从 2.1.326 起，终端提供 `AgentRow` 绘制接口。命令回调也在弃用宽限期内恢复，已验证到 2.1.332。[Claude Code 2.1.323 发布说明](https://github.com/anthropics/claude-code/releases/tag/v2.1.323) · [官方 Mod 绘制接口](https://code.claude.com/docs/en/plugins/mods/reference#render-sites)
 
-默认安装偏好 `auto` 在兼容宿主上优先使用 Mod。手动指定过接入方式后，运行 `claude-statusline install --subagent-renderer auto` 可恢复自动选择。设置 `legacy` 可在兼容宿主上指定命令回调，`mod` 则要求使用 Mod。编辑器、计时和实时指标仍可独立开关。
+默认安装偏好 `auto` 在兼容宿主上优先使用 Mod。手动指定过接入方式后，运行 `claude-statusline install --subagent-renderer auto` 可恢复自动选择。设置 `legacy` 可在兼容宿主上指定命令回调，`mod` 则要求使用 Mod。渲染器偏好与编辑器及采集设置分别管理。
 
 可运行 `config set subagent-statusline on` 或在任一编辑器保存显示设置来开启自定义行。如果宿主和所选接入方式支持 legacy，已安装的状态栏可以写入旧回调。如果安装时所有生效的配置都关闭了自定义行，开启后请运行 `install` 配置 Mod。
 

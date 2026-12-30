@@ -188,8 +188,22 @@ test('tests.config.test_catalog.CatalogTests.test_wire_display_fields_and_genera
     const keys = [...body.matchAll(/^\s+(\w+):/gm)].map(match => match[1]).sort();
     assert.deepEqual(keys, Object.keys(value).sort());
   }
-  const expected = outputs().get('mods/statusline-native/lib/generated-contracts.ts');
-  assert.equal(fs.readFileSync(join(ROOT, 'mods/statusline-native/lib/generated-contracts.ts'), 'utf8').replaceAll('\r\n', '\n'), expected);
+  const nativePath = 'mods/statusline-native/lib/generated-contracts.ts';
+  const nativeSource = fs.readFileSync(join(ROOT, nativePath), 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(nativeSource, outputs().get(nativePath));
+  const nativeContract = ts.createSourceFile(nativePath, nativeSource, ts.ScriptTarget.Latest);
+  const languageValues = nativeContract.statements.filter(ts.isVariableStatement)
+    .flatMap(statement => [...statement.declarationList.declarations])
+    .find(declaration => ts.isIdentifier(declaration.name) && declaration.name.text === 'STATUSLINE_LANGUAGE_VALUES');
+  const initializer = languageValues?.initializer;
+  assert(initializer, 'The Native contract must declare the supported statusline languages');
+  const tuple = ts.isParenthesizedExpression(initializer) ? initializer.expression : initializer;
+  assert(ts.isAsExpression(tuple) && ts.isConstTypeReference(tuple.type) && ts.isArrayLiteralExpression(tuple.expression),
+    'The Native contract must keep the statusline languages as a readonly tuple');
+  assert.deepEqual(tuple.expression.elements.map(element => {
+    assert(ts.isStringLiteral(element));
+    return element.text;
+  }), LANGUAGES);
 });
 
 test('tests.i18n.test_registry.LanguageRegistryTests.test_order_autonyms_coverage_and_real_translations', () => {

@@ -22,6 +22,8 @@
 npm ci --ignore-scripts --no-audit --no-fund
 ```
 
+源码、测试和接口遵循[命名规范](docs/development/naming.zh-CN.md)。重命名已有代码或文件前，按指南核对使用方。
+
 普通 PR 默认启动零个项目 CI 作业。开发中先做定向检查，在最终审核提交上完成适用的本地检查。
 
 对维护中的文档和社区模板运行文档检查与空白检查。

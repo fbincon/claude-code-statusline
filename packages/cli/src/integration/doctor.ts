@@ -18,7 +18,7 @@ import { FILE_RULES, PRIVATE_DIRECTORY_MODE, PRIVATE_FILE_MODE, type FileRole } 
 import { atLeast } from '../config/service.js';
 import { hostFromSettings } from '../config/host.js';
 import { storageRoots } from '../config/file-locations.js';
-import { readDisplay, readSettings, decodeUtf8 } from '../config/storage.js';
+import { readDisplaySnapshot, readSettings, decodeUtf8 } from '../config/storage.js';
 import { readPreferences } from '../config/preferences.js';
 import { layoutPath, rolePath } from '../config/layout.js';
 import { installablePreference } from './install-preferences.js';
@@ -231,7 +231,7 @@ export function inspectDoctor(context: InstallContext, findLauncher = chooseLaun
     }
     const displayTarget = file('display');
     const display = capture(displayTarget, 'display_unavailable', 'check_configuration', () => {
-        const [display, raw] = readDisplay(configDir, io);
+        const [display, raw] = readDisplaySnapshot(configDir, io);
         if (raw === null)
             onTarget(rows, displayTarget)('OK', 'display_defaults', 'absent', 'doctor.doctor.display_config_built_in_defaults');
         else {

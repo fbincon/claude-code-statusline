@@ -577,7 +577,7 @@ test('[storage-backup-takeover] keep new takeover evidence and possible historic
     ], io, true, { statusline_takeover: takeover }));
     assert.equal(basename(retained!), 'cli-install-' + id);
     const row = readBackup(configDir, takeoverBackupId('current', id));
-    assert.deepEqual(row.statuslineTakeover, takeover);
+    assert.deepEqual(row.statusLineTakeover, takeover);
     assert.deepEqual(row.protectedReasons, ['takeover_evidence']);
     assert.deepEqual(row.artifacts[0]?.raw, old);
     assert.equal(indexedUninstallEvidence(configDir, io), true);

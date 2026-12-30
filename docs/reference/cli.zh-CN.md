@@ -47,12 +47,14 @@ Windows PowerShell 使用 `claude-statusline.cmd`，命令参数和输出格式�
 
 | 命令 | 参考 | 用途 |
 | --- | --- | --- |
-| `setup / install / uninstall / configure` | [安装与诊断](#安装与诊断) | 安装、接入与编辑器入口 |
+| `setup` | [首次设置](#首次设置与完整方案) | 按向导预览显示并审阅 Claude Code 接入 |
+| `install / uninstall` | [安装与诊断](#安装与诊断) | 配置或移除 Claude Code 接入 |
+| `configure` | [安装与诊断](#安装与诊断) | 在当前终端打开交互式编辑器 |
 | `migrate` | [迁移安装布局](#migrate-layout) | 预演并应用布局切换，或恢复中断的布局迁移 |
 | `update / rollback / recover` | [包管理与恢复](#包管理与恢复) | 包审阅、替换及恢复 |
 | `storage` | [存储管理](#storage-management) | 查看占用和待恢复操作，还原普通备份或清理符合条件的条目 |
 | `config show / list-items / set-items / enable / disable / order / subagents / set / apply / preset / reset` | [配置命令详解](#配置命令详解) | 用户默认显示及宿主设置 |
-| `config instance / group / layout / alignment / item` | [配置命令详解](#配置命令详解) | 实例、布局组合及逐项选项 |
+| `config item / instance / group / layout / alignment` | [配置命令详解](#配置命令详解) | 按类型设置、管理实例及布局 |
 | `config shortcuts` | [编辑器快捷键命令](#shortcut-commands) | 检查、改绑和迁移快捷键 |
 | `config profile / project` | [方案与项目](#方案与项目) | 命名显示方案及项目绑定 |
 | `config import / export` | [导入导出与复用](#导入导出与复用) | 完整／选择性传输、样式及分组复用 |
@@ -82,7 +84,7 @@ claude-statusline source --config-dir "/path/to/claude config" list
 claude-statusline configure --config-dir "/path/to/claude config" --user
 ```
 
-`config shortcuts --help` 会显示快捷键子命令。`config set --help` 会打开共享的 `config` 总览。完整语法见本页对应章节。
+`config --help` 和 `config set --help` 都会打开配置动作总览。`config shortcuts --help` 显示快捷键子命令。用 `source --help` 查看数据源及绑定维护动作。完整语法见本页对应章节。
 
 ### 操作目标、前置条件与效果
 
@@ -144,14 +146,14 @@ claude-statusline configure [--config-dir PATH] [--user | --profile NAME_OR_ID |
 | `doctor` | 检查安装、偏好文件权限及实际生效的状态目录，并报告临时写入探针 |
 | `configure` | 在当前终端打开 Node 终端编辑器，要求配置有效、接入归属正确、输入输出为 TTY、尺寸至少 64×18 |
 
-各命令均可在命令名后使用 `--config-dir PATH`。`install` 的四组独立偏好参数为：
+本节各命令均可在命令名后使用 `--config-dir PATH`。`install` 的每组正反开关互斥。
 
-- `--native-editor` / `--no-native-editor`：会话内 Client，需 Claude Code 2.1.287+。
-- `--experimental-slash-tui` / `--no-experimental-slash-tui`：外部入口，需 2.1.258+。
-- `--native-timing` / `--no-native-timing`：原生计时元数据，需 2.1.289+。
-- `--live-metrics` / `--no-live-metrics`：高级实时采集，需 2.1.289+。
+- `--native-editor` 和 `--no-native-editor` 控制会话内 Client，需 Claude Code 2.1.287+。
+- `--experimental-slash-tui` 和 `--no-experimental-slash-tui` 控制外部终端编辑器的稳定入口 `/statusline-configure`，需 2.1.258+。为兼容已有脚本，继续使用原参数名。
+- `--native-timing` 和 `--no-native-timing` 显式控制原生计时元数据，需 2.1.289+。
+- `--live-metrics` 同时开启高级实时采集和原生计时，需 2.1.289+。`--no-live-metrics` 同时关闭两者。同一命令中的显式计时选项优先。例如 `install --live-metrics --no-native-timing` 开启高级采集并关闭原生计时。
 
-每组参数互斥。显式参数优先于已保存值，已保存值优先于默认值；编辑器默认启用，原生计时和高级实时指标默认关闭。`--no-live-metrics` 保留同时关闭计时和高级采集的旧语义，同一命令中的显式计时参数可单独决定计时部分。不兼容或未知宿主暂挂请求的接入并保留偏好，宿主中主动禁用的插件保持禁用。接入变化后重启 Claude Code。详见[安装](../USER_GUIDE.zh-CN.md#安装与接入)、[备份](../USER_GUIDE.zh-CN.md#备份与回滚)和[卸载](../USER_GUIDE.zh-CN.md#卸载)。
+显式参数优先于已保存值，已保存值优先于默认值。编辑器默认启用，原生计时和高级实时采集默认关闭。不兼容或未知宿主会暂挂请求的接入，保留偏好。宿主中主动禁用的插件保持禁用。接入变化后重启 Claude Code。详见[安装](../USER_GUIDE.zh-CN.md#安装与接入)、[备份](../USER_GUIDE.zh-CN.md#备份与回滚)和[卸载](../USER_GUIDE.zh-CN.md#卸载)。
 
 安装器会先检查已保存的外部编辑器、原生编辑器和采集偏好，再应用参数或修改接入。文件损坏或权限不符时，需单独预览修复。较新的 schema 须用能够读取该版本的程序处理。使用 `--dry-run`、显式开关或 `--force` 也会执行这些检查。参见[修复偏好文件](#repair-preferences)。
 
@@ -516,7 +518,7 @@ claude-statusline config instance subagent set model-with-effort effort-fallback
 
 用 `config instance subagent list` 查询独立 `effort` 或复制实例的 ID。按实例设置 `off` 关闭回退，设置 `session` 可重新启用。[强度来源及有效期](../DISPLAY_ITEMS.zh-CN.md#会话强度回退)
 
-旧 `item`／启禁用命令仅在类型唯一时解析；旧批量选择、排序及布局操作遇到重复类型、文本或留白时拒绝，不选择首个匹配项，不删除实例。类型目录 JSON 增加 `instance_ids`、`enabled_instance_ids`、`instance_only`。完整示例见[组件与布局](../COMPOSITION.zh-CN.md)。
+用实例 ID 指定某个副本、文本或留白实例。按类型操作的 `item`、`enable` 和 `disable` 会拒绝存在多个匹配实例的类型。旧批量选择、排序及布局操作会拒绝重复类型、文本和留白。类型目录 JSON 包含 `instance_ids`、`enabled_instance_ids` 和 `instance_only`。完整示例见[组件与布局](../COMPOSITION.zh-CN.md)。
 
 在显式布局或组件组合中切换唯一指标时，保留其位置及留白左右关系。简单自动布局的旧类型选择仍保留启用时追加到末尾的行为；使用 `config instance ... enable|disable` 可始终保留位置。
 
@@ -580,9 +582,11 @@ claude-statusline config set statusline-language zh-CN
 
 所有 `set` 的合法值见[显示与宿主选项](#显示与宿主选项)。
 
-### `config item main|subagent ID OPTION VALUE`
+<a id="config-item-mainsubagent-id-option-value"></a>
 
-修改已知作用域内的条目，包括当前未启用的条目：
+### `config item main|subagent TYPE_ID OPTION VALUE`
+
+传入所选作用域的显示项类型 ID。已知类型若尚无实例，命令会创建一个未启用的实例。同一类型有多个实例时，先运行 `config instance main|subagent list` 查找要操作的实例，再用 `config instance main|subagent set ID OPTION VALUE` 修改。
 
 ```text
 claude-statusline config item main model label Model
@@ -863,27 +867,34 @@ claude-statusline config import source.json --groups main:context --references e
 
 详细示例见[扩展指南](../EXTENSIONS.zh-CN.md)。
 
+<!-- docs-example: cli-source-actions -->
 ```text
-claude-statusline source [--config-dir PATH] list [--json]
-claude-statusline source add|edit ID --file DEFINITION.json [--json]
+claude-statusline source list [--json]
+claude-statusline source add ID --file DEFINITION.json [--json]
+claude-statusline source edit ID --file DEFINITION.json [--json]
 claude-statusline source review ID [--json]
-claude-statusline source enable ID --review REVIEW_REVISION [--json]
-claude-statusline source disable|remove ID [--json]
-claude-statusline source auto-on ID --review REVIEW_REVISION [--interval SECONDS] [--json]
-claude-statusline source auto-off ID [--json]
-claude-statusline source bind ID --instance INSTANCE --scope main|subagent [--profile NAME | --project PATH] [--json]
+claude-statusline source enable ID --review REVISION [--json]
+claude-statusline source disable ID [--json]
+claude-statusline source remove ID [--json]
+claude-statusline source bind ID --instance INSTANCE_ID [--scope main|subagent] [--user | --profile NAME_OR_ID | --project PATH] [--json]
 claude-statusline source unbind ID --binding BINDING_ID [--json]
-claude-statusline source refresh ID [--project PATH] [--session ID] [--agent ID] [--no-wait] [--json]
-claude-statusline source status|cancel JOB_ID [--json]
-claude-statusline source diagnose ID [--offset N] [--project PATH] [--session ID] [--agent ID] [--json] [--redact]
+claude-statusline source refresh ID [--project PATH] [--session ID [--agent ID]] [--no-wait] [--json]
+claude-statusline source status JOB_ID [--json]
+claude-statusline source cancel JOB_ID [--json]
+claude-statusline source diagnose ID [--offset N] [--json] [--redact] [--project PATH] [--session ID [--agent ID]]
+claude-statusline source auto-on ID --review REVISION [--interval SECONDS] [--json]
+claude-statusline source auto-off ID [--json]
 ```
 
-所有数据源动作的 `--config-dir PATH` 均紧跟 `source`。绑定会保存所选用户／Profile／项目显示目标，并要求安装归属；注册及执行许可仍独立。`list`、`diagnose` 默认输出可读文本，传入 `--json` 时输出 JSON，其余动作返回结构化 JSON；`--json` 也要求已处理错误使用结构化结果。链接外观见[逐项实例选项](#逐项实例选项)。
-
+所有数据源动作的 `--config-dir PATH` 均紧跟 `source`。`bind` 默认作用于主栏的用户默认显示。用 `--user`、`--profile` 或 `--project` 可显式选择显示目标。绑定要求安装归属。数据源注册与执行许可分别管理。`list` 和 `diagnose` 默认输出可读文本，也可用 `--json` 输出 JSON。其余动作默认返回 JSON。`--json` 也要求已处理错误使用结构化结果。链接外观见[逐项实例选项](#逐项实例选项)。
 
 刷新等待被中断时仅释放该 CLI 的消费者，其他消费者／适用自动租约继续执行。`--no-wait` 保留需求到完成或原 deadline；`source cancel JOB_ID` 明确取消整项任务。
 
 创建与编辑均保存为停用状态；启用需要所审查的精确修订。刷新默认等待，失败或取消返回退出码 2。导入不能授权或自动绑定本机数据源。
+
+`refresh` 和 `diagnose` 中使用 `--agent` 时，同时传入对应的 `--session`。项目和会话标识不得含有控制字符。
+
+`source diagnose ID` 显示两种编辑器共用的摘要。用 `--json` 在本机查看检查详情，用 `--redact` 生成可分享的 JSON。分享版包含授权、适用的刷新及观测状态，并去除数据源值和私有标识。自动执行命令需要单独审阅。执行间隔默认 300 秒，允许 60–86400 秒，与 TTL 独立。[数据源操作](../EXTENSIONS.zh-CN.md#操作与故障排查) · [包执行](../PACKAGE_MANAGEMENT.zh-CN.md)
 
 `source bind` 允许 `external-value` 绑定 JSON 或命令来源，允许 `github-pr` 和 `github-ci` 绑定 GitHub 来源。修复已有不兼容引用时，可在显示编辑器中解除组件绑定，或改绑兼容来源。[配置与修复来源](../EXTENSIONS.zh-CN.md#使用两个编辑器配置)
 
@@ -891,15 +902,16 @@ GitHub 定义中的 `settings.branch: null` 表示跟随指定工作树的当前
 
 ### 来源绑定维护
 
+<!-- docs-example: cli-source-bindings -->
 ```text
 claude-statusline source bindings [--offset N] [--json]
 claude-statusline source cleanup-bindings BINDING_ID --review REVISION [--json]
 claude-statusline source release-draft OWNER [--json]
 ```
 
-指定 `--agent` 时还要传入对应的 `--session`。项目和会话标识不得含有控制字符。
+用 `bindings` 查看绑定 ID、引用及当前修订值。`cleanup-bindings` 使用清单返回的修订值，在移除符合条件的绑定前再次检查引用。
 
-`source diagnose ID` 显示两种编辑器共用的可读摘要。用 `--json` 在本机查看已保存的检查详情，用 `--redact` 生成可分享的 JSON。分享版包含授权、适用的刷新与观测状态，并去除来源数值和私有标识。命令自动执行需单独审核，默认 300 秒，允许 60–86400 秒，与 TTL 独立。绑定清理会重新检查引用和修订。只释放明确放弃或已恢复的草稿 owner。参见[来源操作](../EXTENSIONS.zh-CN.md#操作与故障排查)及[包执行](../PACKAGE_MANAGEMENT.zh-CN.md)。
+确认草稿已放弃或恢复后，用 `release-draft` 释放该草稿持有的绑定引用。引用显示为 `draft:OWNER` 时，只传入 `draft:` 后面的部分。
 
 ## 诊断与任务查看
 
@@ -1470,7 +1482,7 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 {"schema_version": 2, "native_timing": false, "live_metrics": false}
 ```
 
-文件缺失时原生计时和高级实时指标均默认关闭。`install --native-timing`／`--no-native-timing` 独立控制计时；`install --live-metrics` 开启完整采集，`--no-live-metrics` 保留旧全部关闭语义，明确的计时选项可覆盖计时部分；重装保留偏好，不兼容宿主保留偏好但暂挂采集。详见[启用采集与显示](../USER_GUIDE.zh-CN.md#可选实时状态)。
+文件缺失时原生计时和高级实时采集均默认关闭。两个偏好分别保存，开关的联动和优先级见[安装选项](#安装与诊断)。重装保留已保存的偏好。不兼容宿主会暂挂采集，保留偏好。详见[启用采集与显示](../USER_GUIDE.zh-CN.md#可选实时状态)。
 
 旧版单开关格式仍可读取。读取时用 `live_metrics` 的值设置内存中的两项选项，原文件保持原样。显式安装可以在备份后保存为当前格式。
 

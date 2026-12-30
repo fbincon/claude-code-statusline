@@ -20,8 +20,8 @@ type BridgeLayout = typeof BRIDGE_LAYOUTS[number];
 const INVOCATION_NAME = /^invocation-[A-Za-z0-9_.-]+$/u;
 const NONCE = /^[0-9a-f-]{36}$/u;
 const bridgeRoot = (configDir: string, layout: BridgeLayout) => join(configDir, roleRelative('editor-bridge', layout));
-export const LAUNCH_TIMEOUT = STARTUP_TIMEOUT_MS + DEADLINE_SECONDS * 1000 + EXIT_GRACE_MS;
-export const HOOK_TIMEOUT_SECONDS = (LAUNCH_TIMEOUT + EXIT_GRACE_MS) / 1000;
+export const LAUNCH_TIMEOUT_MS = STARTUP_TIMEOUT_MS + DEADLINE_SECONDS * 1000 + EXIT_GRACE_MS;
+export const HOOK_TIMEOUT_SECONDS = (LAUNCH_TIMEOUT_MS + EXIT_GRACE_MS) / 1000;
 export type BridgeResult = EditorOutcome & (
     { schema_version: 1; save_unconfirmed?: never } |
     { schema_version: 2; save_unconfirmed: true }
@@ -140,7 +140,15 @@ export function prepare(configDir: string, backend: LaunchSpec, cwd: string, now
     const directory = fs.mkdtempSync(join(base, 'invocation-'));
     if (process.platform !== 'win32')
         fs.chmodSync(directory, 0o700);
-    const request: Request = { schema_version: 1, nonce: randomUUID(), parent: process.pid, parent_token: token, startup: now + STARTUP_TIMEOUT_MS, expires: now + LAUNCH_TIMEOUT, configDir, backend, cwd };
+    const request: Request = {
+        schema_version: 1,
+        nonce: randomUUID(),
+        parent: process.pid,
+        parent_token: token,
+        startup: now + STARTUP_TIMEOUT_MS,
+        expires: now + LAUNCH_TIMEOUT_MS,
+        configDir, backend, cwd,
+    };
     const path = join(directory, 'request.json');
     atomicWrite(path, json(request));
     return { directory, path, request, result: join(directory, 'result.json') };
@@ -168,7 +176,7 @@ export function requestGuard(configDir: string, path: string, nonce: string, bac
     if (basename(path) !== 'request.json' || !validNonce(nonce))
         throw new Error('Invalid editor request');
     const original = readPrivate(path, configDir), value = requestRecord(original, configDir);
-    if (value.nonce !== nonce || value.startup < now || value.expires < now || value.expires - now > LAUNCH_TIMEOUT ||
+    if (value.nonce !== nonce || value.startup < now || value.expires < now || value.expires - now > LAUNCH_TIMEOUT_MS ||
         value.backend.executable !== backend.executable || JSON.stringify(value.backend.args) !== JSON.stringify(backend.args))
         throw new Error('Expired or mismatched editor request');
     const parent = value.parent, token = value.parent_token;

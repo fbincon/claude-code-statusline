@@ -10,7 +10,7 @@ import { readJson } from '@fbincon/statusline-core/json-read';
 import { readBoundedRegularFile } from '@fbincon/statusline-platform/regular-file';
 import { readPackageManifest } from '@fbincon/statusline-platform/npm';
 import { atLeast } from '../config/service.js';
-import { decodeUtf8, readDisplay, readSettings } from '../config/storage.js';
+import { decodeUtf8, readDisplaySnapshot, readSettings } from '../config/storage.js';
 import { configuredAgentRows } from '../config/agent-rows.js';
 import { layoutPath } from '../config/layout.js';
 import { readProfiles } from '../rendering/configuration.js';
@@ -185,7 +185,7 @@ export function planPluginReview(context: InstallContext, spec: ModSpec, setting
 /** Package status consumes the same evidence as install without invoking the host. */
 export function inspectPluginReviews(context: InstallContext, target?: { root: string; version: string }): PluginReview[] {
     const { configDir, io } = context, [settings] = readSettings(configDir, io);
-    const [display] = readDisplay(configDir, io), [profiles] = readProfiles(configDir, io);
+    const [display] = readDisplaySnapshot(configDir, io), [profiles] = readProfiles(configDir, io);
     const saved = readPluginPreferences(context).disabled, refreshing = refreshIntents(configDir);
     const collection = planInstallationPreferences(context, {});
     const rows = inspectAgentRowRoute(context, settings, configuredAgentRows(display, profiles), { evidence: false });

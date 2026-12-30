@@ -62,9 +62,9 @@ export function capabilities(version: readonly number[] | null): contracts.Capab
 export function configurationOptions(): contracts.ConfigurationOptions {
     return {
         colors: { choices: [true, false] }, palette: { choices: [...contracts.PALETTE_VALUES] }, theme: { choices: [...contracts.THEME_VALUES] },
-        'powerline-glyph': { choices: [...contracts.POWERLINEGLYPH_VALUES] }, 'directory-style': { choices: [...contracts.DIRECTORYSTYLE_VALUES] },
-        'separator-style': { choices: [...contracts.SEPARATORSTYLE_VALUES] }, 'scope-labels': { choices: [...contracts.SCOPELABELS_VALUES] },
-        'statusline-language': { choices: [...contracts.STATUSLINELANGUAGE_VALUES] }, 'subagent-statusline': { choices: [true, false] },
+        'powerline-glyph': { choices: [...contracts.POWERLINE_GLYPH_VALUES] }, 'directory-style': { choices: [...contracts.DIRECTORY_STYLE_VALUES] },
+        'separator-style': { choices: [...contracts.SEPARATOR_STYLE_VALUES] }, 'scope-labels': { choices: [...contracts.SCOPE_LABELS_VALUES] },
+        'statusline-language': { choices: [...contracts.STATUSLINE_LANGUAGE_VALUES] }, 'subagent-statusline': { choices: [true, false] },
         ...contracts.POWERLINE_OPTIONS,
         padding: { minimum: 0, maximum: 32 }, 'refresh-interval': { minimum: 1, maximum: 3600, special: 'event' }, 'hide-vim-mode-indicator': { choices: [true, false] },
     };
