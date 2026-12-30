@@ -8,7 +8,7 @@ import { pythonJson } from '@fbincon/statusline-core/json-text';
 import { revision } from '@fbincon/statusline-platform/hash';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { hostFromSettings, installationIdentity, settingsWithHost } from './host.js';
-import { artifact, createStorage, errorDetail, jsonBytes, readDisplay, readSettings, readWithConfigurationLock, type Storage } from './storage.js';
+import { artifact, createStorage, errorDetail, jsonBytes, readDisplaySnapshot, readSettings, readWithConfigurationLock, type Storage } from './storage.js';
 import { commit } from '../recovery/files.js';
 import { assertClear } from '../recovery/journal.js';
 import { readProfiles, resolveProfile } from '../rendering/configuration.js';
@@ -103,7 +103,7 @@ export class ConfigurationService {
     }
     read(): EffectiveConfig {
         return this.io.lock(this.context.configDir, () => {
-            const [display] = readDisplay(this.context.configDir, this.io);
+            const [display] = readDisplaySnapshot(this.context.configDir, this.io);
             const [settings] = readSettings(this.context.configDir, this.io);
             return this.snapshot(display, settings);
         });
@@ -122,7 +122,7 @@ export class ConfigurationService {
     readReviewedUser(project: string | null) {
         const { configDir } = this.context;
         return readTargetSnapshot(configDir, () => withLayout(configDir, layoutOf(configDir), () => {
-            const [display] = readDisplay(configDir, this.io), [settings] = readSettings(configDir, this.io);
+            const [display] = readDisplaySnapshot(configDir, this.io), [settings] = readSettings(configDir, this.io);
             const [collection] = readProfiles(configDir, this.io);
             return this.reviewedUser(display, settings, collection, project);
         }));
@@ -131,7 +131,7 @@ export class ConfigurationService {
     readDraftForExport(): Draft {
         const { configDir, launch } = this.context;
         return readWithConfigurationLock(configDir, () => {
-            const [display] = readDisplay(configDir, this.io);
+            const [display] = readDisplaySnapshot(configDir, this.io);
             const [settings] = readSettings(configDir, this.io);
             return { display, host: hostFromSettings(settings, launch).host };
         });
@@ -141,7 +141,7 @@ export class ConfigurationService {
         const parsed = validateDisplay(value), { configDir } = this.context;
         return this.io.lock(configDir, () => {
             assertClear(configDir);
-            const [display, raw] = readDisplay(configDir, this.io), [settings] = readSettings(configDir, this.io);
+            const [display, raw] = readDisplaySnapshot(configDir, this.io), [settings] = readSettings(configDir, this.io);
             if (this.snapshot(display, settings).revision !== expectedRevision)
                 throw new ConfigError('errors.service.status_line_configuration_changed_while_the_editor', {}, 'configuration_conflict');
             beforeCommit();
@@ -154,7 +154,7 @@ export class ConfigurationService {
         const { configDir, launch } = this.context;
         return this.io.lock(configDir, () => {
             assertClear(configDir);
-            const [display, displayRaw] = readDisplay(configDir, this.io, tolerateInvalidDisplay);
+            const [display, displayRaw] = readDisplaySnapshot(configDir, this.io, tolerateInvalidDisplay);
             const [settings, settingsRaw] = readSettings(configDir, this.io);
             const { host, installed } = hostFromSettings(settings, launch);
             let collection: ProfileCollection | undefined;

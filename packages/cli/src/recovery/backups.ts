@@ -14,7 +14,7 @@ import { directoryIdentity } from '@fbincon/statusline-platform/layout';
 import type { TreeRemovalGuard } from '@fbincon/statusline-platform/remove-tree';
 import { decodeUtf8 } from '@fbincon/statusline-platform/utf8';
 import { layoutRecord } from '../config/layout.js';
-import { validTakeoverId, type StatuslineTakeoverEvidence } from '../config/storage.js';
+import { validTakeoverId, type StatusLineTakeoverEvidence } from '../config/storage.js';
 import { safeTarget } from '../integration/paths.js';
 import { allowedArtifact } from './journal.js';
 
@@ -67,7 +67,7 @@ interface BackupInfo {
     revision: string;
     bytes: number;
     protectedReasons: string[];
-    statuslineTakeover: StatuslineTakeoverEvidence | null;
+    statusLineTakeover: StatusLineTakeoverEvidence | null;
 }
 
 export interface BackupInspection extends BackupInfo {
@@ -255,7 +255,7 @@ function readArtifactInfo(root: ConfigurationRoot, layout: Layout, entry: unknow
         afterSha256: typeof afterSha256 === 'string' ? afterSha256 : null, afterKnown };
 }
 
-function takeoverEvidence(value: unknown, id: string | null, files: ArtifactInfo[]): StatuslineTakeoverEvidence | null {
+function takeoverEvidence(value: unknown, id: string | null, files: ArtifactInfo[]): StatusLineTakeoverEvidence | null {
     if (id === null && value === undefined) return null;
     if (id === null || !object(value) || !keys(value, ['id', 'before', 'after']) || value.id !== id ||
         !isHash(value.before) || !isHash(value.after) ||
@@ -317,7 +317,7 @@ function memberCheck(directories: ReadonlyMap<string, DirectoryStamp>,
     };
 }
 
-function previousStatusline(raw: Buffer | null): boolean {
+function mayHavePreviousStatusLine(raw: Buffer | null): boolean {
     if (raw === null) return false;
     try {
         const settings = decodeRecord(decodeUtf8(raw));
@@ -361,7 +361,7 @@ function readRecord<T>(directory: string, id: string, artifact: (info: ArtifactI
         if (new Set(files.map(item => item.name)).size !== files.length ||
             (Object.hasOwn(value, 'settings_path') && !files.some(file => file.role === 'settings' && file.originalPath === value.settings_path)))
             return invalidBackup();
-        const statuslineTakeover = takeoverEvidence(value.statusline_takeover, entry.takeoverId, files);
+        const statusLineTakeover = takeoverEvidence(value.statusline_takeover, entry.takeoverId, files);
         const snapshots = files.map(file => file.name + '.' + file.state);
         const stamps = inspectTree(configDir, backupDir, ['metadata.json', ...snapshots]);
         if (stamps.get(backupDir)?.version !== backupBefore.version) return invalidBackup();
@@ -371,7 +371,7 @@ function readRecord<T>(directory: string, id: string, artifact: (info: ArtifactI
         const protectedReasons: string[] = [];
         if (entry.action === 'uninstall' && files.some(file => file.state === 'before'))
             protectedReasons.push('uninstall_evidence');
-        if (statuslineTakeover) protectedReasons.push('takeover_evidence');
+        if (statusLineTakeover) protectedReasons.push('takeover_evidence');
         let bytes = metadata.bytes.length;
         const artifacts = files.map((file, index) => {
             const path = join(backupDir, snapshots[index]!);
@@ -382,7 +382,7 @@ function readRecord<T>(directory: string, id: string, artifact: (info: ArtifactI
             const raw = file.state === 'before' ? snapshot.bytes : null;
             const digest = raw === null ? null : sha256(raw);
             if (!legacy && digest !== file.sha256) return invalidBackup();
-            if (legacy && entry.action === 'install' && file.role === 'settings' && previousStatusline(raw))
+            if (legacy && entry.action === 'install' && file.role === 'settings' && mayHavePreviousStatusLine(raw))
                 protectedReasons.push('takeover_evidence');
             const stamp = fileStamp(snapshot.identity, snapshot.stat);
             fileStamps.set(path, stamp);
@@ -407,7 +407,7 @@ function readRecord<T>(directory: string, id: string, artifact: (info: ArtifactI
             checkMember(path, stat, removing);
         };
         return { id, layout, directory: backupDir, action: entry.action, createdAt, artifacts, bytes, protectedReasons,
-            statuslineTakeover, removalGuard,
+            statusLineTakeover, removalGuard,
             revision: revision([selected.realRoot, selected.identity, id, [...stamps.values()].map(stamp => stamp.version), inputs]),
             verification: legacy ? 'legacy' : 'verified' };
     } catch {

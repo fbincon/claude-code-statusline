@@ -11,7 +11,7 @@ import { revision, sha256 } from '@fbincon/statusline-platform/hash';
 import { directoryIdentity } from '@fbincon/statusline-platform/layout';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
 import { layoutOf, rolePath } from '../config/layout.js';
-import { decodeUtf8, jsonBytes, validTakeoverId, type StatuslineTakeoverEvidence, type Storage } from '../config/storage.js';
+import { decodeUtf8, jsonBytes, validTakeoverId, type StatusLineTakeoverEvidence, type Storage } from '../config/storage.js';
 import { backupEntries, inspectBackup, readBackup, takeoverBackupId } from '../recovery/backups.js';
 import { safeTarget } from './paths.js';
 import { bindingRecord, legacy, owns } from './ownership.js';
@@ -50,7 +50,7 @@ interface RestorePlan {
 
 export interface StatusLineTakeoverPlan {
     change?: Change;
-    evidence?: StatuslineTakeoverEvidence;
+    evidence?: StatusLineTakeoverEvidence;
     captureRevision?: string;
     restore?: RestorePlan;
 }
@@ -206,7 +206,7 @@ export function planStatusLineDisconnection(context: InstallContext, settings: R
 
     try {
         const backup = readBackup(configDir, takeoverBackupId(record.backup_layout, record.id));
-        const evidence = backup.statuslineTakeover;
+        const evidence = backup.statusLineTakeover;
         const original = backup.artifacts.find(artifact => artifact.role === 'settings');
         if (backup.action !== 'install' || backup.verification !== 'verified' ||
             evidence?.id !== record.id || evidence.before !== record.before || evidence.after !== record.installed ||

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { prepare, readResult, resultPath, started, cleanup, LAUNCH_TIMEOUT, STARTUP_TIMEOUT_MS } from '@fbincon/statusline-platform/terminal/bridge';
+import { prepare, readResult, resultPath, started, cleanup, LAUNCH_TIMEOUT_MS, STARTUP_TIMEOUT_MS } from '@fbincon/statusline-platform/terminal/bridge';
 import { chooseLauncher, bridgeEnvironment, workingDirectory, launcherArguments, start, startWindows, type Launcher, type Running } from '@fbincon/statusline-platform/terminal/launchers';
 import { processMatches } from '@fbincon/statusline-platform/processes';
 import { durableUnlink } from '@fbincon/statusline-platform/files';
@@ -55,7 +55,7 @@ export async function launchEditor(request: EditorRequest, environment: Launcher
         const argv = launcherArguments(launcher, invocation.request, invocation.directory, env);
         running = (environment.run ?? (launcher.kind === 'windows-console' ? startWindows : start))(argv, cwd, bridgeEnvironment(invocation.request, invocation.directory, env));
         const began = now();
-        const expires = began + (environment.timeoutMs ?? LAUNCH_TIMEOUT), startup = began + STARTUP_TIMEOUT_MS;
+        const expires = began + (environment.timeoutMs ?? LAUNCH_TIMEOUT_MS), startup = began + STARTUP_TIMEOUT_MS;
         for (;;) {
             const error = running.error();
             if (error)

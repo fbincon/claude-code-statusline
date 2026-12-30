@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadFeature, loadNative, loadRuntime } from '../src/config/backend-preferences.js';
+import { resolveExternalEditorEnabled, resolveNativeEditorEnabled, loadRuntime } from '../src/config/backend-preferences.js';
 import { createStorage, jsonBytes } from '../src/config/storage.js';
 import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import { FEATURE_FILENAME, NATIVE_FILENAME, RUNTIME_FILENAME, classifyInstallationPreference, parseRuntime, parseNative, parseFeature } from '@fbincon/statusline-core/config/backend-preferences';
@@ -29,15 +29,15 @@ test('native and external editor preferences remain independent, strict, private
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const directory = join(root, 'absent');
     for (const version of ['1.3.0', '1.3.0a2', '1.3.0b1', '1.3.0rc1', '1.3.0.dev1']) {
-        assert.equal(loadFeature(directory, version), version === '1.3.0');
-        assert.equal(loadNative(directory, undefined, version), version === '1.3.0');
+        assert.equal(resolveExternalEditorEnabled(directory, version), version === '1.3.0');
+        assert.equal(resolveNativeEditorEnabled(directory, undefined, version), version === '1.3.0');
     }
     assert.equal(fs.existsSync(directory), false);
     fs.mkdirSync(directory, { mode: 0o700 });
     const path = join(directory, FEATURE_FILENAME);
     fs.writeFileSync(path, jsonBytes({ schema_version: 1, experimental_slash_tui: false }), { mode: 0o600 });
-    assert.equal(loadFeature(directory), false);
-    assert.equal(loadNative(directory), true);
+    assert.equal(resolveExternalEditorEnabled(directory), false);
+    assert.equal(resolveNativeEditorEnabled(directory), true);
     if (process.platform !== 'win32')
         assert.equal(fs.statSync(path).mode & 0o777, 0o600);
     for (const raw of ['[]', '{"schema_version":1}', '{"schema_version":1,"experimental_slash_tui":true,"extra":1}', '{"schema_version":true,"experimental_slash_tui":true}', '{"schema_version":2,"experimental_slash_tui":true}', '{"schema_version":1,"experimental_slash_tui":"true"}', '{"schema_version":1,"experimental_slash_tui":0}', '{"schema_version":1,"schema_version":1,"experimental_slash_tui":true}'])

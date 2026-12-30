@@ -24,13 +24,13 @@ interface ArchivedArtifact extends Artifact {
     originalMode?: number | null;
     desired?: Buffer | null;
 }
-export interface StatuslineTakeoverEvidence {
+export interface StatusLineTakeoverEvidence {
     id: string;
     before: string;
     after: string;
 }
 export interface BackupOptions {
-    statusline_takeover?: StatuslineTakeoverEvidence;
+    statusline_takeover?: StatusLineTakeoverEvidence;
 }
 const takeoverIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 export function validTakeoverId(id: unknown): id is string {
@@ -151,7 +151,7 @@ export function createStorage(now: () => Date = () => new Date()): Storage {
         },
     };
 }
-export function readDisplay(directory: string, io: Storage, tolerateInvalid = false): [
+export function readDisplaySnapshot(directory: string, io: Storage, tolerateInvalid = false): [
     DisplayDraft,
     Buffer | null
 ] {

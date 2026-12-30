@@ -10,7 +10,7 @@ import { diagnosticFiles, type DiagnosticFiles } from '@fbincon/statusline-platf
 import { baseEnvironment, presentation } from '../rendering/environment.js';
 import { explanationFacts } from '../ui/explain.js';
 import { ConfigurationService } from '../config/service.js';
-import { readDisplay, readSettings } from '../config/storage.js';
+import { readDisplaySnapshot, readSettings } from '../config/storage.js';
 import { readTargetSnapshot } from '../config/target-summary.js';
 import { layoutOf, withLayout } from '../config/layout.js';
 import { hostFromSettings } from '../config/host.js';
@@ -40,7 +40,7 @@ export function diagnosticSnapshot(service: ConfigurationService, input: unknown
     return readTargetSnapshot(configDir, () => {
         const layout = layoutOf(configDir);
         return withLayout(configDir, layout, () => {
-            const [fallback] = readDisplay(configDir, service.io), directory = liveDirectory(input);
+            const [fallback] = readDisplaySnapshot(configDir, service.io), directory = liveDirectory(input);
             const { display, configuration } = resolvedDisplay(configDir, service.io, fallback,
                 directory ? { kind: 'project', path: directory } : { kind: 'user' });
             const [settings] = readSettings(configDir, service.io);

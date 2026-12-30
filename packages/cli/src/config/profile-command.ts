@@ -11,7 +11,7 @@ import { explicitProjectPath } from '@fbincon/statusline-platform/project-paths'
 import type { ConfigurationService } from './service.js';
 import { ProfileService } from './profiles.js';
 import { ArgumentError, REUSE_OPTIONS } from './arguments.js';
-import { readDisplay } from './storage.js';
+import { readDisplaySnapshot } from './storage.js';
 import { previewAdapter } from '../rendering/preview.js';
 
 export function profileArguments(args: readonly string[]) {
@@ -79,7 +79,10 @@ export async function profileCommand(args: readonly string[], service: Configura
         return flags['--json'] ? pretty(result) : result.path;
     }
     const payload: Record<string, unknown> = { action, expected_revision: library.revision, overwrite: flags['--overwrite'] === true };
-    if (action === 'save') Object.assign(payload, { name: p[0], display: readDisplay(service.context.configDir, service.io)[0], ...(flags['--bind'] ? { bind_path: flags['--bind'] } : {}) });
+    if (action === 'save') {
+        const [display] = readDisplaySnapshot(service.context.configDir, service.io);
+        Object.assign(payload, { name: p[0], display, ...(flags['--bind'] ? { bind_path: flags['--bind'] } : {}) });
+    }
     else if (action === 'import') {
         const candidate = profiles.import(p[0]!);
         if (flags['--dry-run']) return pretty(candidate);

@@ -29,8 +29,8 @@ import { reviewedLegacyLaunch } from '../integration/agent-row-ownership.js';
 import { commit, type Change } from '../integration/transaction.js';
 import { administration } from '../recovery/service.js';
 import { hash, refreshIntents } from '../recovery/journal.js';
-import { loadNative, loadRuntime } from '../config/backend-preferences.js';
-import { jsonBytes, readDisplay, readSettings } from '../config/storage.js';
+import { resolveNativeEditorEnabled, loadRuntime } from '../config/backend-preferences.js';
+import { jsonBytes, readDisplaySnapshot, readSettings } from '../config/storage.js';
 import { configuredAgentRows } from '../config/agent-rows.js';
 import { readProfiles } from '../rendering/configuration.js';
 import { automaticRequested } from '../sources/automatic-state.js';
@@ -93,7 +93,7 @@ function retireAgentRows(context: InstallContext, intents: string[]): AgentRowRe
     if (retirement) changes.push(retirement);
     const reviewed = reviewedLegacyLaunch(settings.subagentStatusLine, route);
     if ((marker || route?.installationId) && settings.disableAllHooks !== true && agentRowCapabilities(context.version).legacy &&
-        (reviewed || settings.subagentStatusLine == null && configuredAgentRows(readDisplay(configDir, io)[0], readProfiles(configDir, io)[0]))) {
+        (reviewed || settings.subagentStatusLine == null && configuredAgentRows(readDisplaySnapshot(configDir, io)[0], readProfiles(configDir, io)[0]))) {
         const callback = { type: 'command', command: commandFor(context.launch, 'render-subagents') };
         if (!equalSettings(settings.subagentStatusLine, callback))
             changes.push({ name: 'settings.json', path: join(configDir, 'settings.json'), raw, desired: jsonBytes({ ...settings, subagentStatusLine: callback }) });
@@ -182,7 +182,7 @@ function plannedTransition(context: InstallContext, root: string, version: strin
         const marker = original.name === AGENT_ROWS.name ? ownedRows(context, !!agentRoute?.installationId || intents.includes(original.name)) :
             owner(context.configDir, original, context.io, true);
         let requested = !!agentRoute?.installationId;
-        if (original.name === NATIVE.name) requested = loadNative(context.configDir, undefined, version, context.io);
+        if (original.name === NATIVE.name) requested = resolveNativeEditorEnabled(context.configDir, undefined, version, context.io);
         if (original.name === RUNTIME.name) requested = modes.native_timing || modes.live_metrics || automatic;
         const spec = { ...original, protocol };
         let supplied: Bundle | undefined;

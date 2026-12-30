@@ -73,7 +73,7 @@ function fixture(t: TestContext, layout: Layout = 'current') {
         const backup = readBackup(configDir, takeoverBackupId(layout, record.id));
         assert.equal(backup.directory, result.backupDir);
         assert(backup.protectedReasons.includes('takeover_evidence'));
-        assert.equal(backup.statuslineTakeover?.id, record.id);
+        assert.equal(backup.statusLineTakeover?.id, record.id);
         return backup.directory;
     };
     const review = () => {

@@ -36,7 +36,7 @@ function parseRenderDisplay(read: () => Buffer | null, cache?: RenderConfigurati
         return defaultDisplay();
     }
 }
-export function readDisplay(directory: string, cache?: RenderConfigurationCache) {
+export function readRenderDisplayOrDefault(directory: string, cache?: RenderConfigurationCache) {
     return parseRenderDisplay(() => readRenderFile(directory, renderFilePath(directory, 'display'), FILE_RULES.display.maxBytes), cache);
 }
 export function renderInput(read: () => string | Uint8Array): unknown {
@@ -106,7 +106,7 @@ export function displayForRender(configDir: string, data: unknown, files?: Rende
     try {
         return withLayout(configDir, layoutOf(configDir), () =>
             resolveRenderDisplay(configDir, { read: path => files ? files.profiles : readRenderFile(configDir, path, FILE_RULES.profiles.maxBytes) },
-                files ? parseRenderDisplay(() => files.display) : readDisplay(configDir, cache), liveDirectory(data), cache));
+                files ? parseRenderDisplay(() => files.display) : readRenderDisplayOrDefault(configDir, cache), liveDirectory(data), cache));
     } catch { return defaultDisplay(); }
 }
 interface RenderOptions extends EnvironmentOptions {

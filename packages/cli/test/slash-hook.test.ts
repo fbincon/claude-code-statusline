@@ -12,7 +12,7 @@ import { ConfigError } from '@fbincon/statusline-core/config/validation';
 import type { CliEnvironment } from '../src/main.js';
 import { FEATURE_FILENAME } from '@fbincon/statusline-core/config/backend-preferences';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
-import { readDisplay } from '../src/rendering/main.js';
+import { readRenderDisplayOrDefault } from '../src/rendering/main.js';
 import { CONFIG_FILENAME } from '@fbincon/statusline-core/config/display';
 import { CONFIG_ACTIONS } from '../src/config/arguments.js';
 import { UI_FILENAME } from '../src/config/preferences.js';
@@ -84,12 +84,12 @@ test('tests.integration.test_slash_hook.SlashHookTests.test_direct_arguments_upd
     let result = JSON.parse((await handlePayload(payload('set-items git tokens'), f))!);
     assert.equal(result.decision, 'block');
     assert.ok(result.reason.includes('updated'));
-    assert.deepEqual(readDisplay(f.configDir).instances.filter(n => n.enabled).map(n => n.id), ['git', 'tokens']);
+    assert.deepEqual(readRenderDisplayOrDefault(f.configDir).instances.filter(n => n.enabled).map(n => n.id), ['git', 'tokens']);
     result = JSON.parse((await handlePayload(payload('subagents set-items status name tokens'), f))!);
     assert.equal(result.decision, 'block');
-    assert.deepEqual(readDisplay(f.configDir).subagents.instances.filter(n => n.enabled).map(n => n.id), ['status', 'name', 'tokens']);
+    assert.deepEqual(readRenderDisplayOrDefault(f.configDir).subagents.instances.filter(n => n.enabled).map(n => n.id), ['status', 'name', 'tokens']);
     assert.equal(JSON.parse((await handlePayload(payload('set scope-labels always'), f))!).decision, 'block');
-    assert.equal(readDisplay(f.configDir).scope_labels, 'always');
+    assert.equal(readRenderDisplayOrDefault(f.configDir).scope_labels, 'always');
 });
 test('an I/O failure keeps the transaction diagnostic without promising an unchanged configuration', async t => {
     const f = setup(t);

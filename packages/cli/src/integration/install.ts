@@ -11,7 +11,7 @@ import { ConfigError, fail, object } from '@fbincon/statusline-core/config/valid
 import { text } from '@fbincon/statusline-core/i18n/messages';
 import { atLeast } from '../config/service.js';
 import { configuredAgentRows } from '../config/agent-rows.js';
-import { createStorage, decodeUtf8, jsonBytes, readSettings, readDisplay, type Storage } from '../config/storage.js';
+import { createStorage, decodeUtf8, jsonBytes, readSettings, readDisplaySnapshot, type Storage } from '../config/storage.js';
 import { readPreferences } from '../config/preferences.js';
 import { ensureLayout, layoutPath, withInstallationLayout } from '../config/layout.js';
 import type { LaunchSpec } from '@fbincon/statusline-platform/launch';
@@ -99,7 +99,7 @@ function prepare(context: InstallContext, options: InstallOptions, uninstall: bo
     const preferences = uninstall ? null : planInstallationPreferences(context, options);
     const { configDir, launch, version, io } = context, previous = previousBinding(configDir, io);
     safeTarget(configDir, join(configDir, 'settings.json'));
-    const [settings, settingsRaw] = readSettings(configDir, io), [storedDisplay, displayRaw] = readDisplay(configDir, io, uninstall);
+    const [settings, settingsRaw] = readSettings(configDir, io), [storedDisplay, displayRaw] = readDisplaySnapshot(configDir, io, uninstall);
     const display = displayCandidate ?? storedDisplay;
     const saved = readPluginPreferences(context), disabled = new Set(saved.disabled), refreshing = refreshIntents(configDir);
     const observations = new Map<string, boolean>();
@@ -255,7 +255,7 @@ function settleAgentRowRefresh(context: InstallContext, dryRun: boolean, beforeC
     settleDisabledAgentRowPlugin(context, dryRun, () => io.lock(configDir, () => {
         beforeCommit?.();
         const [settings, raw] = readSettings(configDir, io), updated = { ...settings };
-        const [display] = readDisplay(configDir, io), [profiles] = readProfiles(configDir, io);
+        const [display] = readDisplaySnapshot(configDir, io), [profiles] = readProfiles(configDir, io);
         const plan = agentRowPlan(context, settings, configuredAgentRows(display, profiles), {}, 'disabled');
         const route = plan.reason === 'mod-disabled' && !plan.unsupported ? plan.change : deactivateAgentRowRoute(configDir, true);
         const changes = route ? [route] : [];
@@ -292,7 +292,7 @@ function recoverAgentRowRoute(context: InstallContext, options: InstallOptions, 
         const changes: Change[] = [];
         let selected = route;
         if (route.preference === 'auto') {
-            const [display] = readDisplay(configDir, io), [profiles] = readProfiles(configDir, io);
+            const [display] = readDisplaySnapshot(configDir, io), [profiles] = readProfiles(configDir, io);
             selected = agentRowPlan(context, settings, configuredAgentRows(display, profiles), options, mod.state === 'plugin-disabled' ? 'disabled' : 'failed');
             if (selected.change) changes.push(selected.change);
             setLegacyRows(updated, { launch: context.launch, legacyOwner: selected.legacyOwner, force: false }, selected.legacy);
