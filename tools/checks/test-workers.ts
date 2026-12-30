@@ -1,0 +1,61 @@
+/** Live worker grants and per-file isolation shared by local test runners. */
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import { join } from 'node:path';
+
+interface Grant { generation: number; workers: number }
+
+export function readGrant(path: string, initial: Grant): Grant {
+    let fd: number;
+    try {
+        fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return initial;
+        throw error;
+    }
+    try {
+        const info = fs.fstatSync(fd);
+        assert(info.isFile() && info.size <= 128 && (process.getuid === undefined || info.uid === process.getuid()),
+            'Invalid worker grant file');
+        const grant: Grant = JSON.parse(fs.readFileSync(fd, 'utf8'));
+        assert(Number.isSafeInteger(grant.generation) && grant.generation >= 0 &&
+            Number.isSafeInteger(grant.workers) && grant.workers > 0, 'Invalid worker grant');
+        return { generation: grant.generation, workers: grant.workers };
+    } finally {
+        fs.closeSync(fd);
+    }
+}
+
+export function progressWriter(path: string) {
+    let last = '';
+    return (grant: Grant, running: number, remaining: number) => {
+        const record = JSON.stringify({ ...grant, running, remaining }) + '\n';
+        if (record === last) return;
+        const draft = path + '.' + process.pid + '.tmp';
+        fs.writeFileSync(draft, record, { flag: 'wx', mode: 0o600 });
+        try {
+            fs.renameSync(draft, path);
+            last = record;
+        } finally {
+            fs.rmSync(draft, { force: true });
+        }
+    };
+}
+
+export function fileEnvironment(base: NodeJS.ProcessEnv, workspace: string, workers = 1): NodeJS.ProcessEnv {
+    const home = join(workspace, 'h'), scratch = join(workspace, 't');
+    fs.mkdirSync(workspace, { mode: 0o700 });
+    fs.mkdirSync(home, { mode: 0o700 });
+    fs.mkdirSync(scratch, { mode: 0o700 });
+    const env: NodeJS.ProcessEnv = {
+        ...base, HOME: home, USERPROFILE: home, TMPDIR: scratch, TMP: scratch, TEMP: scratch,
+        XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache'),
+        XDG_DATA_HOME: join(home, '.local', 'share'), XDG_STATE_HOME: join(home, '.local', 'state'),
+        XDG_RUNTIME_DIR: scratch, CLAUDE_CONFIG_DIR: join(home, '.claude'),
+        GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: base.GIT_CONFIG_GLOBAL === '/dev/null' ? '/dev/null' : join(home, '.gitconfig'), npm_config_cache: join(home, '.npm'),
+        STATUSLINE_TEST_WORKERS: String(workers), NODE_DISABLE_COLORS: '1',
+    };
+    for (const key of ['STATUSLINE_CI_GRANT', 'STATUSLINE_PRODUCT_GRANT', 'NODE_TEST_CONTEXT', 'FORCE_COLOR',
+        'CLAUDE_STATUSLINE_RUNTIME_DIR', 'CLAUDE_STATUSLINE_SESSIONS_DIR']) delete env[key];
+    return env;
+}

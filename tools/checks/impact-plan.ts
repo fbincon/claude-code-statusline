@@ -185,7 +185,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     let plan = createImpactPlan(git('rev-parse', values.base + '^{commit}'), git('rev-parse', values.head + '^{commit}'));
     if (values.compare && needsPackageComparison(plan)) {
         assert(values.output, 'Package comparison requires --output FILE');
-        const { resolveComparison } = await import('./impact-comparison.ts'); await resolveComparison(plan, resolve(values.output) + '.package');
+        const { resolveComparison } = await import('./impact-comparison.ts');
+        await resolveComparison(plan, resolve(values.output) + '.package', { local: values.local });
     }
     plan = scheduleMaintenance(plan);
     if (plan.route === 'maintenance') checkScopedSchedule(plan, [...tree(plan.head).keys()]);

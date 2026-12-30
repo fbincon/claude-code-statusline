@@ -92,6 +92,8 @@ Local receipts identify executed tasks, actual platform, commit and plan digest.
 
 For a newly scheduled scoped task the planner budgets the test files in the immutable head tree. Execution checks that the compiled file list matches. A serial family can start files for 15 minutes plus five seconds per file. Each admitted file gets its own 15-minute limit. Each task reserves build, setup, upload and cleanup time within the hosted job limit of 360 minutes.
 
+With a live grant from the local scheduler, Linux maintenance checks can build the base and head packages concurrently. Each parallel test file has a separate supervisor, home and temporary directory. The family admission window and individual file deadlines still apply. Hosted acceptance retains the original phase order.
+
 The maintenance planner splits oversized tasks at check-family boundaries in the plan's original order. The first part keeps its task ID. Later parts get numbered suffixes such as `linux-2`. Every part keeps the original platform and host, with a receipt for its own checks. A check that exceeds the limit on its own blocks the plan. The immutable head selects the scheduling policy, so earlier sources retain their original task lists and receipt identities.
 
 For changes to the installed acceptance runner, exercise the affected candidate in addition to the planned tool-family checks. Use the Windows ARM host with an x64 process when investigating emulation or shell startup. Record the actual package SHA-256 separately from the revision of the harness used for a comparison. [Installed language combinations](testing.md#installed-language-combinations).

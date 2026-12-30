@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import {
-  closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync,
+  closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, statSync,
 } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileEnvironment, progressWriter, readGrant } from '../../dist/typescript/tools/checks/test-workers.js';
 import { removeTree } from '../../packages/platform/dist/src/remove-tree.js';
 
 const replayFile = 'dist/typescript/tools/migration/ts-03/test/replay.test.js';
@@ -28,61 +29,6 @@ const runFirst = new Map([
 function workerCount(value) {
   assert(/^[1-9]\d*$/u.test(value) && Number.isSafeInteger(Number(value)), 'Invalid product worker grant');
   return Number(value);
-}
-
-function readGrant(path, initial) {
-  let fd;
-  try {
-    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  } catch (error) {
-    if (error.code === 'ENOENT') return { workers: initial, generation: 0 };
-    throw error;
-  }
-  try {
-    const info = fstatSync(fd);
-    assert(info.isFile() && info.size <= 128 && (process.getuid === undefined || info.uid === process.getuid()),
-      'Invalid product worker grant file');
-    const { generation, workers } = JSON.parse(readFileSync(fd, 'utf8'));
-    assert(Number.isSafeInteger(generation) && generation >= 0 && Number.isSafeInteger(workers) && workers > 0,
-      'Invalid product worker grant');
-    return { generation, workers };
-  } finally {
-    closeSync(fd);
-  }
-}
-
-function progressWriter(path) {
-  let last;
-  return state => {
-    const line = JSON.stringify(state) + '\n';
-    if (line === last) return;
-    const draft = path + '.' + process.pid + '.tmp';
-    writeFileSync(draft, line, { flag: 'wx', mode: 0o600 });
-    try {
-      renameSync(draft, path);
-      last = line;
-    } finally {
-      rmSync(draft, { force: true });
-    }
-  };
-}
-
-function fileEnvironment(base, workspace, workers) {
-  const home = join(workspace, 'h'), temp = join(workspace, 't');
-  mkdirSync(workspace, { mode: 0o700 });
-  for (const path of [home, temp]) mkdirSync(path, { mode: 0o700 });
-  const env = { ...base, HOME: home, USERPROFILE: home, TMPDIR: temp, TMP: temp, TEMP: temp,
-    XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache'), XDG_DATA_HOME: join(home, '.local', 'share'),
-    XDG_STATE_HOME: join(home, '.local', 'state'), XDG_RUNTIME_DIR: temp, CLAUDE_CONFIG_DIR: join(home, '.claude'),
-    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: base.GIT_CONFIG_GLOBAL === '/dev/null' ? '/dev/null' : join(home, '.gitconfig'),
-    npm_config_cache: join(home, '.npm'),
-    STATUSLINE_TEST_WORKERS: String(workers), NODE_DISABLE_COLORS: '1',
-  };
-  delete env.CLAUDE_STATUSLINE_RUNTIME_DIR;
-  delete env.CLAUDE_STATUSLINE_SESSIONS_DIR;
-  delete env.NODE_TEST_CONTEXT;
-  delete env.FORCE_COLOR;
-  return env;
 }
 
 export function parseSourceFileSummary(text) {
@@ -154,7 +100,7 @@ export async function runParallelSourceTests(files, env, grantPath) {
       function fill() {
         try {
           if (!fatal) {
-            const grant = readGrant(grantPath, initial);
+            const grant = readGrant(grantPath, { generation: 0, workers: initial });
             maximumGrant = Math.max(maximumGrant, grant.workers);
             while (running < grant.workers && jobs.length) {
               const room = grant.workers - running;
@@ -186,7 +132,7 @@ export async function runParallelSourceTests(files, env, grantPath) {
                 .catch(error => { failed.push(new Error(`Source test process did not pass: ${file}`, { cause: error })); })
                 .finally(() => { running -= workers; fill(); });
             }
-            publish({ ...grant, running, remaining: jobs.length });
+            publish(grant, running, jobs.length);
           }
         } catch (error) {
           fatal = error;

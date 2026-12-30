@@ -167,18 +167,27 @@ async function executeChecks<Receipt extends ScopedReceipt | LocalSupplementRece
     const { task } = receipt;
     const checks = receipt.kind === 'local-supplement' ? receipt.selected : task.checks;
     const sources = receipt.kind === 'scoped-checks' ? [...tree(plan.head).keys()] : undefined;
+    const environment = { ...process.env };
+    const grant = environment.GITHUB_ACTIONS === undefined ? environment.STATUSLINE_CI_GRANT : undefined;
+    delete environment.STATUSLINE_CI_GRANT;
     if (sources) console.log(JSON.stringify({ scoped_task: task.id, hosted_budget_ms: scopedTaskBudget(task, sources) }));
     assert.equal(process.platform, taskPlatform(task), 'Task must execute on its declared platform');
-    const run = (args: string[], env = process.env) => {
+    const run = (args: string[], env = environment) => {
         const result = spawnSync(process.execPath, args, { env, stdio: 'inherit', timeout: SCOPED_COMMAND_MS, killSignal: 'SIGKILL' });
         assert.equal(result.error, undefined); assert.equal(result.status, 0, 'Scoped check failed: ' + args.join(' '));
     };
-    const runFamily = (check: Check) => {
+    const runFamily = async (check: Check) => {
         assert(sources, 'Source test families require the full scoped task');
         const files = scopedTests(check);
         assert.deepEqual(files.map(file => file.split(sep).join('/')).sort(), scopedSourceFiles(check, sources),
             'Scoped compiled test inventory differs from the planned source: ' + check);
-        return runScopedTestFiles(files, reportPath + '.' + check);
+        const report = reportPath + '.' + check;
+        if (grant) {
+            const path = pathToFileURL(resolve('dist/typescript/tools/checks/impact-local-files.js')).href;
+            const { runLocalScopedTestFiles } = await import(path) as typeof import('./impact-local-files.js');
+            return runLocalScopedTestFiles(files, report, grant, environment);
+        }
+        return runScopedTestFiles(files, report, environment);
     };
     const root = process.cwd();
     let galleryErrors: string[] | undefined;
@@ -247,7 +256,7 @@ async function executeChecks<Receipt extends ScopedReceipt | LocalSupplementRece
                 const { removeTree } = await import('@fbincon/statusline-platform/remove-tree');
                 const host = claudeLaunch('claude'), temporary = fs.mkdtempSync(join(tmpdir(), 'impact-host-'));
                 try {
-                    const env = isolatedHostEnvironment(process.env, temporary), plugin = 'mods/statusline-' + check;
+                    const env = isolatedHostEnvironment(environment, temporary), plugin = 'mods/statusline-' + check;
                     const version = spawnSync(host.executable, [...host.args, '--version'], { env, encoding: 'utf8', timeout: 10000 });
                     assert.equal(version.status, 0);
                     assert.equal(version.stdout.match(/\d+\.\d+\.\d+/u)?.[0], task.host, 'Scoped Mod host identity differs');

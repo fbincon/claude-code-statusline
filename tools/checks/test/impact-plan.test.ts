@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fsForMock, * as fs from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { createImpactPlan, tasksFor, assertPlan, impactPolicy, localCheckList, scheduleMaintenance } from '../impact-plan.js';
@@ -69,6 +70,76 @@ function repository(t: any) {
     t.after(() => { process.chdir(previous); removeTree(root); assert(!fs.existsSync(root)); });
     return { root, git, write, commit };
 }
+
+test('a scheduled local package comparison starts both isolated builds and drains after either fails', { timeout: 30_000 }, async t => {
+    const { git, write, commit } = repository(t);
+    const base = git('rev-parse', 'HEAD');
+    write('tools/build/fixture.ts', '// Trigger a package comparison.\n');
+    const head = commit();
+    write('fixture-npm.mjs', `
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+const { commit } = JSON.parse(fs.readFileSync('.candidate-source.json', 'utf8'));
+const fixture = process.env.COMPARISON_FIXTURE_DIRECTORY;
+const cache = process.env.npm_config_cache;
+assert.deepEqual(process.argv.slice(2), ['ci', '--cache', cache, '--ignore-scripts', '--no-audit', '--no-fund']);
+assert.equal(basename(cache), 'cache');
+assert.equal(fs.realpathSync(dirname(cache)), fs.realpathSync(dirname(process.cwd())));
+assert(!fs.existsSync(cache));
+const info = join(fixture, commit + '.json');
+fs.writeFileSync(info + '.tmp', JSON.stringify({ checkout: process.cwd(), cache }));
+fs.renameSync(info + '.tmp', info);
+const release = join(fixture, commit === process.env.COMPARISON_FIXTURE_BASE ? process.env.COMPARISON_FIXTURE_HEAD + '.json' : 'release-head');
+const deadline = Date.now() + 15_000;
+while (!fs.existsSync(release) && Date.now() < deadline) await delay(10);
+assert(fs.existsSync(release), 'Comparison build did not overlap its sibling');
+assert(fs.existsSync('.candidate-source.json'), 'Source removed before the comparison build finished');
+console.error('Fixture comparison build failed for ' + commit);
+process.exitCode = 1;
+`);
+    const output = join(process.cwd(), 'comparison-plan.json');
+    const directory = output + '.package';
+    const release = join(process.cwd(), 'release-head');
+    const cli = fileURLToPath(new URL('../impact-plan.js', import.meta.url));
+    const env = { ...process.env, npm_execpath: join(process.cwd(), 'fixture-npm.mjs'),
+        STATUSLINE_CI_GRANT: join(process.cwd(), 'assumed-workers'), STATUSLINE_TEST_WORKERS: '2',
+        COMPARISON_FIXTURE_BASE: base, COMPARISON_FIXTURE_HEAD: head, COMPARISON_FIXTURE_DIRECTORY: process.cwd(),
+    };
+    const child = execFile(process.execPath, [cli, '--base', base, '--head', head, '--compare', '--local',
+        '--output', output], { env, timeout: 25_000 });
+    const done = new Promise<number | null>(resolve => child.once('close', resolve));
+    let stderr = '';
+    child.stderr?.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+    async function waitFor(condition: () => boolean) {
+        const deadline = Date.now() + 8000;
+        while (!condition() && child.exitCode === null && Date.now() < deadline) await delay(10);
+        assert(condition(), stderr);
+    }
+    try {
+        await waitFor(() => [base, head].every(revision => fs.existsSync(revision + '.json')));
+        const read = (revision: string) => JSON.parse(fs.readFileSync(revision + '.json', 'utf8')) as { checkout: string; cache: string };
+        const baseBuild = read(base), headBuild = read(head);
+        assert.notEqual(baseBuild.checkout, headBuild.checkout);
+        assert.notEqual(baseBuild.cache, headBuild.cache);
+        await waitFor(() => !fs.existsSync(baseBuild.checkout));
+        assert.equal(child.exitCode, null);
+        assert(fs.existsSync(headBuild.checkout));
+        fs.writeFileSync(release, '');
+        assert.equal(await done, 1);
+        assert.match(stderr, /Comparison package build failed/u);
+        assert(stderr.includes('Fixture comparison build failed for ' + base));
+        assert(stderr.includes('Fixture comparison build failed for ' + head));
+        assert(!fs.existsSync(headBuild.checkout));
+        assert(!fs.existsSync(output));
+        assert(!fs.existsSync(join(directory, 'comparison.json')));
+    } finally {
+        fs.writeFileSync(release, '');
+        await done;
+    }
+});
+
 test('source-backed documentation selects its consuming checks on additions, deletions and renames', t => {
     const { git, write, commit } = repository(t);
     write('tools/checks/impact-documentation.ts', '// Source-backed documentation suite registration\n'); commit();

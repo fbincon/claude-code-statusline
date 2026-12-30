@@ -80,7 +80,7 @@ function logTail(path: string, stream: Writable): () => boolean {
     };
 }
 /** Event files are private to this invocation. Keep completed/failed diagnostics outside the fixture cleanup. */
-export async function superviseInstalled(args: string[], phases: AcceptancePhase[], env: NodeJS.ProcessEnv, report: string, options: { signal?: AbortSignal; executable?: string; cwd?: string; overhead?: typeof WORKER_OVERHEAD; maxBudgetMs?: number; fixture?: string; output?: { stdout: Writable; stderr: Writable } } = {}): Promise<void> {
+export async function superviseInstalled(args: string[], phases: AcceptancePhase[], env: NodeJS.ProcessEnv, report: string, options: { signal?: AbortSignal; processSignals?: boolean; executable?: string; cwd?: string; overhead?: typeof WORKER_OVERHEAD; maxBudgetMs?: number; fixture?: string; output?: { stdout: Writable; stderr: Writable } } = {}): Promise<void> {
     const serialBudget = supervisionBudget(phases, options.overhead);
     const budgetMs = Math.min(serialBudget, options.maxBudgetMs ?? serialBudget);
     assert(Number.isSafeInteger(budgetMs) && budgetMs > 0, 'Invalid supervision budget');
@@ -123,7 +123,9 @@ export async function superviseInstalled(args: string[], phases: AcceptancePhase
         try { out(); err(); drain(); } catch (error) { failure = error; stop(); }
     };
     const cancel = () => { failure ??= new Error('Installed acceptance cancelled at ' + watchdog.current); stop(); };
-    process.once('SIGINT', cancel); process.once('SIGTERM', cancel);
+    if (options.processSignals !== false) {
+        process.once('SIGINT', cancel); process.once('SIGTERM', cancel);
+    }
     options.signal?.addEventListener('abort', cancel, { once: true });
     if (options.signal?.aborted) cancel();
     const timer = setInterval(tick, 100);
@@ -157,7 +159,11 @@ export async function superviseInstalled(args: string[], phases: AcceptancePhase
         status = 'pass';
     } catch (error) { failure ??= error; throw error; }
     finally {
-        clearInterval(timer); process.off('SIGINT', cancel); process.off('SIGTERM', cancel); options.signal?.removeEventListener('abort', cancel);
+        clearInterval(timer);
+        if (options.processSignals !== false) {
+            process.off('SIGINT', cancel); process.off('SIGTERM', cancel);
+        }
+        options.signal?.removeEventListener('abort', cancel);
         try {
             if (options.fixture) {
                 if (!cleanupError && fs.existsSync(options.fixture)) removeTree(options.fixture);
