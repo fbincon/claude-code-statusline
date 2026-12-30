@@ -37,8 +37,21 @@ test('source tests acquire new slots and publish isolated file coverage while th
         import test from 'node:test';
         import { setTimeout as delay } from 'node:timers/promises';
         test('isolated fixture', async () => {
-            assert.equal(process.env.CLAUDE_CONFIG_DIR, join(homedir(), '.claude'));
-            for (const path of [homedir(), tmpdir()]) writeFileSync(join(path, 'private'), '', { flag: 'wx' });
+            const home = homedir(), privateDirectories = [home, tmpdir()];
+            assert.equal(process.env.CLAUDE_CONFIG_DIR, join(home, '.claude'));
+            assert.equal(process.env.npm_config_cache, join(home, '.npm'));
+            assert.equal(process.env.PATH, ${JSON.stringify(process.env.PATH)});
+            if (process.platform === 'win32') {
+                const prefix = join(home, 'npm-prefix');
+                assert.equal(process.env.npm_config_prefix, prefix);
+                assert.equal(process.env.npm_config_userconfig, join(home, '.npmrc'));
+                assert.equal(process.env.npm_config_globalconfig, join(prefix, 'etc', 'npmrc'));
+                assert.equal(process.env.APPDATA, join(home, 'AppData', 'Roaming'));
+                assert.equal(process.env.LOCALAPPDATA, join(home, 'AppData', 'Local'));
+                assert.equal(process.env.HOMEDRIVE + process.env.HOMEPATH, home);
+                privateDirectories.push(process.env.APPDATA, process.env.LOCALAPPDATA);
+            }
+            for (const path of privateDirectories) writeFileSync(join(path, 'private'), '', { flag: 'wx' });
             while (!existsSync(${JSON.stringify(release)})) await delay(10);
         });
     `;
@@ -70,10 +83,13 @@ test('source tests acquire new slots and publish isolated file coverage while th
     const installed = join(root, 'dist/typescript/tools/migration/ts-04/test/installed.test.js');
     mkdirSync(dirname(installed), { recursive: true });
     writeFileSync(installed, 'throw new Error("Separately supervised installed tests must not run here");');
+    const parentNpm = process.platform === 'win32'
+        ? Object.fromEntries(['CACHE', 'PREFIX', 'USERCONFIG', 'GLOBALCONFIG'].map(key => ['NPM_CONFIG_' + key, join(root, key)]))
+        : {};
     const run = new Promise<string>((resolve, reject) => {
         execFile(process.execPath, [runner], {
             cwd: root, timeout: 25_000,
-            env: { ...process.env, NODE_TEST_CONTEXT: undefined, STATUSLINE_TEST_WORKERS: '1',
+            env: { ...process.env, ...parentNpm, NODE_TEST_CONTEXT: undefined, STATUSLINE_TEST_WORKERS: '1',
                 STATUSLINE_PRODUCT_GRANT: path, TS05_SOURCE_GROUP_REPORT: reportPath },
         }, (error, stdout) => { if (error) reject(error); else resolve(stdout); });
     });

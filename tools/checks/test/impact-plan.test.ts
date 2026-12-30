@@ -103,7 +103,9 @@ process.exitCode = 1;
     const directory = output + '.package';
     const release = join(process.cwd(), 'release-head');
     const cli = fileURLToPath(new URL('../impact-plan.js', import.meta.url));
-    const env = { ...process.env, npm_execpath: join(process.cwd(), 'fixture-npm.mjs'),
+    // The Windows supervisor may have converted npm_execpath to upper case.
+    const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'npm_execpath'));
+    const env = { ...inherited, npm_execpath: join(process.cwd(), 'fixture-npm.mjs'),
         STATUSLINE_CI_GRANT: join(process.cwd(), 'assumed-workers'), STATUSLINE_TEST_WORKERS: '2',
         COMPARISON_FIXTURE_BASE: base, COMPARISON_FIXTURE_HEAD: head, COMPARISON_FIXTURE_DIRECTORY: process.cwd(),
     };
