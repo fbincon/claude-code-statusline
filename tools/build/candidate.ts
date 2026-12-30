@@ -1,16 +1,19 @@
 import * as fs from 'node:fs';
-import { join, resolve, basename } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { parseArgs } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import * as tar from 'tar';
+import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { repoRoot } from '../migration/ts-03/common.js';
 import { buildInputs, files, sha256, npmEntry, readTar, extractFiles } from './files.js';
 import { identity, sourceFilename, channel, type Channel } from './model.js';
 import { verifyCandidate } from './verify.js';
+
+const execute = promisify(execFile);
 
 /** Check exported bytes against Git's independent blob identities before making a manifest. */
 export function verifyGitSource(entries: ReadonlyMap<string, Buffer>, tree: string): void {
@@ -34,10 +37,15 @@ export function verifyGitSource(entries: ReadonlyMap<string, Buffer>, tree: stri
 export async function buildCandidate(commit: string, output: string, sourceArchive?: string, kind: Channel = 'candidate') {
     const product = identity(commit, kind);
     if (!/^[a-f0-9]{40}$/u.test(commit)) throw new Error('Use an immutable full 40-character commit SHA');
-    if (fs.existsSync(output)) throw new Error('Candidate output directory must be new');
+    fs.mkdirSync(dirname(output), { recursive: true });
+    try { fs.mkdirSync(output); }
+    catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST')
+            throw new Error('Candidate output directory must be new', { cause: error });
+        throw error;
+    }
     const temporary = fs.mkdtempSync(join(tmpdir(), 'ts05 independent builds '));
-    fs.mkdirSync(output, { recursive: true });
-    const started = new Date().toISOString(), builds: any[] = [];
+    const started = new Date().toISOString();
     try {
         let original: Map<string, Buffer>;
         if (sourceArchive) original = readTar(sourceArchive, 'statusline-source/');
@@ -56,28 +64,60 @@ export async function buildCandidate(commit: string, output: string, sourceArchi
         const sourceName = sourceFilename(commit, kind), sourceRoot = join(temporary, 'source');
         fs.mkdirSync(sourceRoot); extractFiles(original, sourceRoot);
         tar.createSync({ cwd: sourceRoot, file: join(output, sourceName), gzip: true, portable: true, noMtime: true, prefix: 'statusline-source', noDirRecurse: true }, files(sourceRoot));
-        for (const round of [1, 2]) {
-            const root = join(temporary, 'clean-' + round), artifacts = join(temporary, 'artifacts-' + round), cache = join(temporary, 'empty-npm-cache-' + round);
-            fs.mkdirSync(root); fs.mkdirSync(artifacts); extractFiles(original, root);
+        const artifact = product.name.replace('@', '').replace('/', '-') + '-' + product.version + '.tgz';
+        const buildRound = async (round: number) => {
+            const root = join(temporary, 'clean-' + round);
+            const artifacts = join(temporary, 'artifacts-' + round);
+            const cache = join(temporary, 'empty-npm-cache-' + round);
+            const log = join(output, `build-${round}.log`);
+            fs.mkdirSync(root);
+            fs.mkdirSync(artifacts);
+            extractFiles(original, root);
             const { env, install } = buildInputs(cache);
-            const run = (args: string[]) => execFileSync(process.execPath, args, { cwd: root, env, encoding: 'utf8', timeout: 600000, maxBuffer: 16 * 1024 * 1024 });
-            const log = run(install) + run([npmEntry(), 'run', 'build']) + run(['dist/typescript/tools/generation/resources.js', '--check']);
-            fs.writeFileSync(join(output, `build-${round}.log`), log);
-            const result = JSON.parse(run(['dist/typescript/tools/build/pack.js', '--output', artifacts, '--commit', commit, '--channel', kind]).trim());
-            const bytes = fs.readFileSync(result.tarball);
-            if (round === 1) fs.copyFileSync(result.tarball, join(output, basename(result.tarball)));
-            else if (!bytes.equals(fs.readFileSync(join(output, basename(result.tarball))))) throw new Error('Independent builds differ byte for byte');
-            builds.push({ round, sha256: sha256(bytes), bytes: bytes.length, node_sha256: sha256(fs.readFileSync(process.execPath)) });
-        }
-        const artifact = fs.readdirSync(output).find(name => name === product.name.replace('@', '').replace('/', '-') + '-' + product.version + '.tgz' && name.endsWith('.tgz'))!;
-        const manifest = { schema_version: 1, commit, channel: kind, candidate_version: product.version, candidate: { file: artifact, sha256: builds[0].sha256 }, source: { file: sourceName, sha256: sha256(fs.readFileSync(join(output, sourceName))) }, byte_identical: true, builds };
+            const run = async (args: string[]) => {
+                const result = await execute(process.execPath, args, {
+                    cwd: root, env, encoding: 'utf8', timeout: 600000, maxBuffer: 16 * 1024 * 1024,
+                }).catch((error: Error & { stdout?: string; stderr?: string }) => {
+                    fs.appendFileSync(log, (error.stdout ?? '') + (error.stderr ?? ''));
+                    throw error;
+                });
+                fs.appendFileSync(log, result.stdout + result.stderr);
+                return result.stdout;
+            };
+            const started = new Date().toISOString();
+            await run(install);
+            await run([npmEntry(), 'run', 'build']);
+            await run(['dist/typescript/tools/generation/resources.js', '--check']);
+            const { tarball } = JSON.parse(await run([
+                'dist/typescript/tools/build/pack.js', '--output', artifacts, '--commit', commit, '--channel', kind,
+            ]));
+            assert.equal(tarball, join(artifacts, artifact), 'Unexpected build artifact path');
+            return { tarball, timing: { round, started, finished: new Date().toISOString() } };
+        };
+        // Keep both build directories until all child processes have exited.
+        const [first, second] = await Promise.allSettled([buildRound(1), buildRound(2)]);
+        if (first.status === 'rejected' && second.status === 'rejected')
+            throw new AggregateError([first.reason, second.reason], 'Both independent builds failed');
+        if (first.status === 'rejected') throw first.reason;
+        if (second.status === 'rejected') throw second.reason;
+
+        const bytes = fs.readFileSync(first.value.tarball);
+        if (!bytes.equals(fs.readFileSync(second.value.tarball))) throw new Error('Independent builds differ byte for byte');
+        fs.writeFileSync(join(output, artifact), bytes, { flag: 'wx' });
+        const hash = sha256(bytes), nodeSha256 = sha256(fs.readFileSync(process.execPath));
+        const buildRounds = [first.value.timing, second.value.timing];
+        const builds = buildRounds.map(({ round }) => ({ round, sha256: hash, bytes: bytes.length, node_sha256: nodeSha256 }));
+        const manifest = { schema_version: 1, commit, channel: kind, candidate_version: product.version, candidate: { file: artifact, sha256: hash }, source: { file: sourceName, sha256: sha256(fs.readFileSync(join(output, sourceName))) }, byte_identical: true, builds };
         fs.writeFileSync(join(output, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
         const named = [artifact, sourceName, 'build-manifest.json'];
         fs.writeFileSync(join(output, 'SHA256SUMS'), named.map(name => sha256(fs.readFileSync(join(output, name))) + '  ' + name).join('\n') + '\n');
         verifyCandidate(join(output, artifact), commit);
-        fs.writeFileSync(join(output, 'build-report.json'), JSON.stringify({ status: 'pass', started, finished: new Date().toISOString(), source_directory: repoRoot, temporary_directory: temporary, node_path: process.execPath, ...manifest }, null, 2) + '\n');
+        fs.writeFileSync(join(output, 'build-report.json'), JSON.stringify({ status: 'pass', started, finished: new Date().toISOString(), source_directory: repoRoot, temporary_directory: temporary, node_path: process.execPath, build_rounds: buildRounds, ...manifest }, null, 2) + '\n');
         return manifest;
-    } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
+    } finally {
+        removeTree(temporary);
+        assert(!fs.existsSync(temporary), 'Candidate build scratch directory remained');
+    }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
     const { values } = parseArgs({ options: { commit: { type: 'string' }, output: { type: 'string' }, source: { type: 'string' }, channel: { type: 'string', default: 'candidate' } } });

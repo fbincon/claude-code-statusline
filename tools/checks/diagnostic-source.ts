@@ -137,6 +137,8 @@ export async function runSourceDiagnostic(kind: SourceDiagnostic, output: string
     delete env.NODE_TEST_CONTEXT;
     delete env.TS05_PHASE_EVENTS;
     delete env.TS05_SOURCE_GROUP_REPORT;
+    // This supervisor owns its phase deadlines and source-group receipt.
+    delete env.STATUSLINE_PRODUCT_GRANT;
     if (kind === 'macos-process') assert.equal(process.platform, 'darwin', 'macOS process diagnostic requires Darwin');
     if (kind === 'windows-source' || kind === 'windows-supervisor') {
         assert.equal(process.platform, 'win32', 'Windows diagnostic requires Windows');

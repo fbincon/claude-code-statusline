@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { removeTree } from '@fbincon/statusline-platform/remove-tree';
+
+const execute = promisify(execFile);
+
+test('source tests acquire new slots and publish isolated file coverage while the suite is running', { timeout: 30_000 }, async () => {
+    const root = mkdtempSync(join(tmpdir(), 'statusline-source-workers-'));
+    const files = ['a', 'b', 'c'].map(name => join(root, name + '.mjs'));
+    const path = join(root, 'workers'), progress = join(root, 'workers-state.json');
+    const release = join(root, 'release');
+    const runner = pathToFileURL(resolve('tools/typescript/parallel-source-tests.mjs')).href;
+    const fixture = `
+        import assert from 'node:assert/strict';
+        import { existsSync, writeFileSync } from 'node:fs';
+        import { homedir, tmpdir } from 'node:os';
+        import { join } from 'node:path';
+        import test from 'node:test';
+        import { setTimeout as delay } from 'node:timers/promises';
+        test('isolated fixture', async () => {
+            assert.equal(process.env.CLAUDE_CONFIG_DIR, join(homedir(), '.claude'));
+            for (const path of [homedir(), tmpdir()]) writeFileSync(join(path, 'private'), '', { flag: 'wx' });
+            while (!existsSync(${JSON.stringify(release)})) await delay(10);
+        });
+    `;
+    function grant(generation: number, workers: number) {
+        const draft = path + '.draft';
+        writeFileSync(draft, JSON.stringify({ generation, workers }), { flag: 'wx', mode: 0o600 });
+        renameSync(draft, path);
+    }
+    async function reached(expected: { generation: number; workers: number; running: number; remaining: number }) {
+        const deadline = Date.now() + 6000;
+        while (Date.now() < deadline) {
+            if (existsSync(progress)) {
+                // Grant generation and state are published as one atomic record.
+                const current = JSON.parse(readFileSync(progress, 'utf8'));
+                if (current.generation === expected.generation) {
+                    assert.deepEqual(current, expected);
+                    return;
+                }
+            }
+            await delay(20);
+        }
+        assert.fail('Source tests did not publish worker state');
+    }
+    for (const file of files) writeFileSync(file, fixture);
+    const run = execute(process.execPath, ['--input-type=module', '-e', `
+        import { runParallelSourceTests } from ${JSON.stringify(runner)};
+        const report = await runParallelSourceTests(${JSON.stringify(files)}, process.env, ${JSON.stringify(path)});
+        console.log(JSON.stringify({ report }));
+    `], {
+        env: { ...process.env, NODE_TEST_CONTEXT: undefined, STATUSLINE_TEST_WORKERS: '1' }, timeout: 25_000,
+    });
+    void run.catch(() => {});
+    try {
+        await reached({ generation: 0, workers: 1, running: 1, remaining: 2 });
+        grant(1, 2);
+        await reached({ generation: 1, workers: 2, running: 2, remaining: 1 });
+        grant(2, 1);
+        await reached({ generation: 2, workers: 1, running: 2, remaining: 1 });
+        writeFileSync(release, '');
+        const { stdout } = await run;
+        assert.match(stdout, /^ℹ tests 3$/mu);
+        assert.match(stdout, /^ℹ pass 3$/mu);
+        const { report } = JSON.parse(stdout.trimEnd().split('\n').at(-1)!);
+        assert.equal(report.max_running, 2);
+        assert.equal(report.maximum_grant_seen, 2);
+        assert.deepEqual(report.test_files, files);
+        assert.deepEqual(Object.keys(report.file_durations_ms), files);
+        assert.deepEqual(JSON.parse(readFileSync(progress, 'utf8')), { generation: 2, workers: 1, running: 0, remaining: 0 });
+    } finally {
+        writeFileSync(release, '');
+        await run.catch(() => {});
+        removeTree(root);
+        assert(!existsSync(root));
+    }
+});

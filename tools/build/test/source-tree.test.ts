@@ -1,12 +1,88 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import * as tar from 'tar';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { verifyGitSource } from '../candidate.js';
 import { buildInputs, npmEntry } from '../files.js';
+
+test('independent candidate builds overlap and drain before removing their scratch directories', { timeout: 30_000 }, async t => {
+    const root = fs.mkdtempSync(join(tmpdir(), 'candidate-rounds-'));
+    const source = join(root, 'source'), archive = join(root, 'source.tgz'), output = join(root, 'output');
+    const firstReady = join(root, 'clean-1.json'), secondReady = join(root, 'clean-2.json');
+    const release = join(root, 'finish-second');
+    const commit = '0'.repeat(40);
+    fs.mkdirSync(source);
+    fs.writeFileSync(join(source, '.candidate-source.json'), JSON.stringify({ schema_version: 1, commit, files: {} }));
+    tar.createSync({ cwd: source, file: archive, prefix: 'statusline-source' }, ['.candidate-source.json']);
+    const fakeNpm = join(root, 'fixture-npm.mjs');
+    fs.writeFileSync(fakeNpm, `
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
+const root = process.env.STATUSLINE_CANDIDATE_TEST_DIRECTORY;
+const path = process.cwd();
+const first = basename(path) === 'clean-1';
+const cache = process.env.npm_config_cache;
+assert.deepEqual(process.argv.slice(2), ['ci', '--cache', cache, '--ignore-scripts', '--no-audit', '--no-fund']);
+assert.equal(cache, join(dirname(path), first ? 'empty-npm-cache-1' : 'empty-npm-cache-2'));
+assert(!fs.existsSync(cache));
+fs.mkdirSync(cache);
+const ready = join(root, basename(path) + '.json');
+fs.writeFileSync(ready + '.tmp', JSON.stringify({ path, cache }));
+fs.renameSync(ready + '.tmp', ready);
+const gate = join(root, first ? 'clean-2.json' : 'finish-second');
+const deadline = Date.now() + 20_000;
+while (!fs.existsSync(gate) && Date.now() < deadline) await setTimeout(10);
+assert(fs.existsSync(gate), 'Fixture timed out');
+assert(fs.existsSync('.candidate-source.json') && fs.existsSync(cache), 'Build scratch was removed early');
+console.error(first ? 'first fixture failure' : 'second fixture failure after draining');
+process.exitCode = 1;
+`);
+    const entry = fileURLToPath(new URL('../candidate.js', import.meta.url));
+    const child = spawn(process.execPath, [entry, '--commit', commit, '--output', output, '--source', archive], {
+        env: { ...process.env, npm_execpath: fakeNpm, STATUSLINE_CANDIDATE_TEST_DIRECTORY: root },
+        stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+    const completed = new Promise<number | null>((res, reject) => {
+        child.once('error', reject);
+        child.once('close', res);
+    });
+    t.after(async () => {
+        fs.writeFileSync(release, '');
+        try { await completed; }
+        finally { removeTree(root); assert(!fs.existsSync(root)); }
+    });
+    const firstLog = join(output, 'build-1.log');
+    const secondLog = join(output, 'build-2.log');
+    const deadline = Date.now() + 15_000;
+    // Opening an append-only build log makes the path visible before its first write.
+    while (child.exitCode === null && Date.now() < deadline) {
+        if (fs.existsSync(firstLog) && fs.readFileSync(firstLog, 'utf8').includes('first fixture failure')) break;
+        await delay(10);
+    }
+    assert(fs.existsSync(firstReady) && fs.existsSync(secondReady), stderr);
+    assert.match(fs.readFileSync(firstLog, 'utf8'), /first fixture failure/u);
+    const first = JSON.parse(fs.readFileSync(firstReady, 'utf8'));
+    const second = JSON.parse(fs.readFileSync(secondReady, 'utf8'));
+    assert.notEqual(first.path, second.path);
+    assert.notEqual(first.cache, second.cache);
+    assert.equal(child.exitCode, null);
+    assert(fs.existsSync(second.path) && fs.existsSync(second.cache));
+    fs.writeFileSync(release, '');
+    assert.equal(await completed, 1);
+    assert.match(fs.readFileSync(secondLog, 'utf8'), /second fixture failure after draining/u);
+    assert(!fs.existsSync(dirname(first.path)) && !fs.existsSync(dirname(second.path)));
+    assert(!fs.existsSync(join(output, 'build-manifest.json')));
+});
 
 test('each exported build overrides every spelling of the inherited npm cache', t => {
     const root = fs.mkdtempSync(join(tmpdir(), 'build caches 中文 '));

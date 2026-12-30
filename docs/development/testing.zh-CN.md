@@ -34,7 +34,9 @@ Linux 上的 AgentRow PTY 探针包含 2.1.332 的五代理刷新场景。可使
 
 维护改动执行 `npm run ci:plan`，再运行适用的本地 `ci:check` 任务。核心改动执行 `npm run check`，并验证受影响的已安装或宿主行为。记录实际测试的环境和用例。[影响检查](impact-checks.zh-CN.md)
 
-源码测试默认使用两个 worker 执行独立测试文件。`STATUSLINE_TEST_WORKERS` 可设为正整数，上限由 Node 可用的 CPU 并行度决定。Node 只有一个可用 CPU 时也可设为 2。串行组每次执行一个文件，两组均完整执行各自选中的用例。[源码测试入口](../../tools/typescript/test.mjs) · [测试分组](../../tools/checks/test-responsibilities.ts)
+手动源码检查和受监督的验收使用两个测试组。独立组默认使用两个 worker。`STATUSLINE_TEST_WORKERS` 可设为正整数，上限由 Node 可用的 CPU 并行度决定。Node 只有一个可用 CPU 时也可设为 2。串行组每次执行一个文件，两组均完整执行各自选中的用例。[源码测试入口](../../tools/typescript/test.mjs) · [测试分组](../../tools/checks/test-responsibilities.ts)
+
+本机调度器为 `full-product` 提供实时 worker 配额时，源码运行器可在有可用资源时从完整测试清单中启动独立文件。每个文件使用独立的进程、主目录和临时目录。调度器会对照选定源码核对已执行的文件清单。
 
 默认流程不启动 Python；固定参考保留全部 161 案例和原有三项文本差异，真实 Node 并发、原子写入、终止与终端恢复仍执行。2.1.296 类型声明不可用不计为类型通过。完整 D06 测量归 PERF-01，历史 FAIL 保留。
 
@@ -63,7 +65,7 @@ node --test packages/cli/dist/test/export-target.test.js packages/cli/dist/test/
 
 [修复测试](../../packages/cli/test/preference-repair.test.ts)覆盖审阅修订、并发编辑、进程退出与恢复。除状态和原因外，还要比较原始字节、权限及文件是否存在。拒绝检查应纳入锁文件、探针和备份目录。安装套件会使用候选包复测主要拒绝与修复流程，并检查实际安装的 npm 启动脚本是否受保护。
 
-[布局测试](../../packages/cli/test/migration-layout.test.ts)覆盖新旧副本冲突、中断恢复、重复迁移和切回旧布局。该文件启动 CLI 子进程并在检查点中断它们，因此在源码套件中串行运行。核对预演与拒绝操作是否保留选定配置和外置运行目录。比较原始字节、权限和文件缺失状态，并在接续或回退后确认生效布局和日志状态。重放同一份转录后，核对保留的用量账本与去重分页是否一致。[日志测试](../../packages/cli/test/layout-recovery.test.ts)核验新旧事务，并根据实际观察到的状态确认宿主操作结果。
+[布局测试](../../packages/cli/test/migration-layout.test.ts)覆盖新旧副本冲突、中断恢复、重复迁移和切回旧布局。该文件启动 CLI 子进程并在检查点中断它们。手动源码检查和受监督的验收将该文件归入串行组。核对预演与拒绝操作是否保留选定配置和外置运行目录。比较原始字节、权限和文件缺失状态，并在接续或回退后确认生效布局和日志状态。重放同一份转录后，核对保留的用量账本与去重分页是否一致。[日志测试](../../packages/cli/test/layout-recovery.test.ts)核验新旧事务，并根据实际观察到的状态确认宿主操作结果。
 
 在首个插件市场目录或外置运行目录的子目录刚创建、尚未创建暂存文件时中断。回退后须保留源文件，目标目录可再次使用。插入无关文件，确认恢复不会删除它。
 

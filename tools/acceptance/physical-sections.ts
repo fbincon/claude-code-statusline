@@ -21,7 +21,10 @@ const entry = (name: string) => fileURLToPath(new URL(name + '.js', import.meta.
 /** Keep the original runtime suite's guard on every installed harness and
  * source process, including actors that discharge a shared development row. */
 export function installedHarnessEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-    return { ...env, NODE_OPTIONS: '--import=' + pathToFileURL(join(repoRoot, 'tools/testing/no-python.mjs')).href };
+    const environment: NodeJS.ProcessEnv = { ...env, NODE_OPTIONS: '--import=' + pathToFileURL(join(repoRoot, 'tools/testing/no-python.mjs')).href };
+    // The installed source run has an independent supervisor and receipt.
+    delete environment.STATUSLINE_PRODUCT_GRANT;
+    return environment;
 }
 
 async function officialSections(spec: PhysicalWork, artifact: string, commit: string, output: string, claude: string, env: NodeJS.ProcessEnv): Promise<Report> {

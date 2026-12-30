@@ -36,6 +36,7 @@ test('source group diagnostics invoke Node with the selected suite and require b
         import { appendFileSync, writeFileSync } from 'node:fs';
         import { basename, dirname } from 'node:path';
         assert.equal(process.env.STATUSLINE_SOURCE_DIAGNOSTIC_PRELOAD, 'loaded');
+        assert.equal(process.env.STATUSLINE_PRODUCT_GRANT, undefined);
         const runtime = process.argv.includes('--runtime');
         const groups = [
             { name: 'isolated', files: runtime ? 2 : 3, exit_code: 0 },
@@ -54,7 +55,7 @@ test('source group diagnostics invoke Node with the selected suite and require b
 
     for (const [kind, files] of [['runtime', 2], ['platform', 3]] as const) {
         const directory = output(kind);
-        await runSourceDiagnostic(kind, directory);
+        await runSourceDiagnostic(kind, directory, { ...process.env, STATUSLINE_PRODUCT_GRANT: join(directory, 'outer-workers') });
         const groups = JSON.parse(readFileSync(join(directory, 'source-groups.json'), 'utf8'));
         assert.deepEqual(groups, [
             { name: 'isolated', files, exit_code: 0 },
