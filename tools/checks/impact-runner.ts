@@ -163,6 +163,13 @@ async function executeChecks<Receipt extends ScopedReceipt | LocalSupplementRece
         const sourceOnly = receipt.kind === 'local-supplement' ? ['assets', 'approval'] : ['actions', 'docs', 'assets'];
         if (checks.some(check => !sourceOnly.includes(check))) {
             const { npmEntry } = await import('../build/files.ts'); run([npmEntry(), 'run', 'build']);
+            // A scoped test-only change can bypass the checks family. Catch
+            // undiscoverable names before filtering by the .test.js suffix.
+            if (sources && !checks.includes('checks')) {
+                const { checkNaming } = await import('./naming.ts');
+                const namingErrors = checkNaming(root);
+                assert.deepEqual(namingErrors, [], namingErrors.join('\n'));
+            }
         }
         for (const check of checks) {
             if (check === 'actions') run(['tools/checks/actions.ts']);
