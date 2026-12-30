@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
 
@@ -10,6 +11,8 @@ const SOURCE_SUFFIX = /^(?:\.[cm]?ts|\.tsx|\.d\.[cm]?ts|\.test\.ts)$/u;
 const TEST_SUFFIX = /\.(?:test|spec)(?:\.d)?\.(?:[cm]?ts|tsx)$/iu;
 const CAMEL_CASE = /^[a-z][a-zA-Z0-9]*$/u;
 const PASCAL_CASE = /^[A-Z][a-zA-Z0-9]*$/u;
+const CONSTANT_NAME = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/u;
+const UNIT_NAMES = new Set(['KiB', 'MiB', 'GiB']);
 const LOCALE_DIRECTORIES = new Set(['packages/core/src/i18n/statusline', 'mods/statusline-native/lib/i18n/locales']);
 const LANGUAGE_TESTS = 'mods/statusline-native/tests/integration';
 const LANGUAGE_CODES = new Set<string>(LANGUAGES);
@@ -65,6 +68,37 @@ function registersModuleTests(source: ts.SourceFile): boolean {
     return source.statements.some(registers);
 }
 
+function checkDeclarations(path: string, tree: ts.SourceFile, errors: string[]): void {
+    for (const statement of tree.statements) {
+        if (ts.isVariableStatement(statement)) {
+            const list = statement.declarationList;
+            for (const declaration of list.declarations) {
+                // A destructured binding can retain a field from another contract.
+                if (!ts.isIdentifier(declaration.name)) continue;
+                const name = declaration.name.text;
+                if (CAMEL_CASE.test(name)) continue;
+                const value = declaration.initializer;
+                if (value && (ts.isArrowFunction(value) || ts.isFunctionExpression(value))) {
+                    errors.push(`${path}: function ${name} must use camelCase`);
+                } else if (!(list.flags & ts.NodeFlags.Const)) {
+                    errors.push(`${path}: variable ${name} must use camelCase`);
+                } else if (!CONSTANT_NAME.test(name) && !UNIT_NAMES.has(name)) {
+                    errors.push(`${path}: constant ${name} must use camelCase or UPPER_SNAKE_CASE`);
+                }
+            }
+        } else if (ts.isFunctionDeclaration(statement) && statement.name) {
+            const name = statement.name.text;
+            const nativeComponent = path === 'mods/statusline-native/ui/client/surface.ts' && name === 'StatuslineClient' &&
+                statement.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.DefaultKeyword);
+            if (!nativeComponent && !CAMEL_CASE.test(name)) errors.push(`${path}: function ${name} must use camelCase`);
+        } else if ((ts.isClassDeclaration(statement) || ts.isInterfaceDeclaration(statement) ||
+            ts.isTypeAliasDeclaration(statement) || ts.isEnumDeclaration(statement)) && statement.name &&
+            !PASCAL_CASE.test(statement.name.text)) {
+            errors.push(`${path}: type or class ${statement.name.text} must use PascalCase`);
+        }
+    }
+}
+
 /** Check repository-relative TypeScript paths without needing a Git baseline. */
 export function sourceNamingErrors(paths: readonly string[], read: (path: string) => string): string[] {
     const errors: string[] = [];
@@ -116,18 +150,7 @@ export function sourceNamingErrors(paths: readonly string[], read: (path: string
         if (!testFile && !TEST_SUFFIX.test(filename) && registersModuleTests(tree)) {
             errors.push(`${path}: file registers tests and must end in .test.ts`);
         }
-        for (const statement of tree.statements) {
-            if (ts.isFunctionDeclaration(statement) && statement.name) {
-                const name = statement.name.text;
-                const nativeComponent = path === 'mods/statusline-native/ui/client/surface.ts' && name === 'StatuslineClient' &&
-                    statement.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.DefaultKeyword);
-                if (!nativeComponent && !CAMEL_CASE.test(name)) errors.push(`${path}: function ${name} must use camelCase`);
-            } else if ((ts.isClassDeclaration(statement) || ts.isInterfaceDeclaration(statement) ||
-                ts.isTypeAliasDeclaration(statement) || ts.isEnumDeclaration(statement)) && statement.name &&
-                !PASCAL_CASE.test(statement.name.text)) {
-                errors.push(`${path}: type or class ${statement.name.text} must use PascalCase`);
-            }
-        }
+        checkDeclarations(path, tree, errors);
     }
     return errors;
 }
@@ -137,8 +160,7 @@ function ignoredDirectory(path: string, name: string) {
     return /^mods\/[^/]+\/\.claude-plugin\/types$/u.test(path);
 }
 
-/** Verify a built checkout. Mods run their TypeScript directly in the host. */
-export function checkNaming(root: string): string[] {
+function workspacePaths(root: string): string[] {
     const paths: string[] = [];
     function walk(directory: string) {
         for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {
@@ -148,8 +170,18 @@ export function checkNaming(root: string): string[] {
         }
     }
     for (const directory of NAMING_SOURCE_ROOTS) walk(directory);
+    return paths;
+}
+
+/** Scoped tasks already have the exact Git paths. A full build also checks local additions. */
+export function checkNaming(root: string, tracked?: readonly string[]): string[] {
+    const paths = tracked
+        ? tracked.filter(path => TYPESCRIPT_EXTENSION.test(path) &&
+            NAMING_SOURCE_ROOTS.some(directory => path.startsWith(directory + '/')))
+        : workspacePaths(root);
     const errors = sourceNamingErrors(paths, path => readFileSync(join(root, path), 'utf8'));
     for (const path of paths) {
+        // Mod tests run directly from TypeScript in the host.
         if (!path.endsWith('.test.ts') || path.startsWith('mods/')) continue;
         // A well-named test can still sit outside the compiler's include paths.
         const js = path.slice(0, -3) + '.js';
@@ -158,4 +190,12 @@ export function checkNaming(root: string): string[] {
             errors.push(`${path}: missing compiled test ${compiled}`);
     }
     return errors;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    const errors = checkNaming(process.cwd());
+    if (errors.length) {
+        console.error(errors.join('\n'));
+        process.exitCode = 1;
+    }
 }

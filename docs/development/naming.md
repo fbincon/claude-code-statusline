@@ -55,8 +55,10 @@ Use `config` for command-line configuration actions and `configure` for the inte
 
 ## Automated checks
 
-The [naming test](../../tools/checks/test/naming.test.ts) checks TypeScript paths and the names of handwritten top-level function, class, interface, enum and type alias declarations in `packages/`, `mods/` and `tools/`. It also checks public config and source action names, display option and catalog IDs, and editor operation names.
+The [source scan](../../tools/checks/naming.ts) checks TypeScript paths in `packages/`, `mods/` and `tools/`. It checks handwritten top-level functions, classes, interfaces, enums, type aliases and simple variable declarations. Destructured bindings can keep the spelling of the original field.
 
-The full `npm run check` suite and the `checks` family run that test. Other scoped maintenance tasks that build the workspace also run the [source scan](../../tools/checks/naming.ts) after building. It catches direct test registrations with the wrong suffix and verifies the compiled path for package and tool tests. The host runs Mod tests from source.
+The scan catches direct test registrations with the wrong suffix and verifies the compiled path for package and tool tests. The host runs Mod tests from source.
+
+`npm run check` scans the workspace before discovering tests, including local additions. Scoped maintenance tasks that build the workspace scan the planned commit's paths. The full suite and the `checks` family also run the [naming tests](../../tools/checks/test/naming.test.ts) for these rules, public config and source actions, display option and catalog IDs, and editor operation names.
 
 Reviewers check meaning, side effects and compatibility. Use the impact plan and the actual verification results to confirm coverage of a change. [Impact checks](impact-checks.md) · [Testing and acceptance](testing.md)

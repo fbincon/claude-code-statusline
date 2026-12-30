@@ -17,10 +17,6 @@ function errorsFor(files: Readonly<Record<string, string>>): string[] {
     return sourceNamingErrors(Object.keys(files), path => files[path]!);
 }
 
-test('workspace TypeScript follows the source naming conventions', () => {
-    assert.deepEqual(checkNaming(process.cwd()), []);
-});
-
 test('public config and source names, catalog IDs and editor operations follow their own formats', () => {
     for (const name of [...CONFIG_ACTIONS, ...OPTIONS, ...Object.keys(SOURCE_ACTIONS), ...ITEMS.map(item => item.id)]) {
         assert.match(name, /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u);
@@ -40,6 +36,26 @@ test('module-level loops and namespace registrations require discoverable test f
     }), [
         'mods/statusline-runtime/tests/automatic.ts: file registers tests and must end in .test.ts',
         'tools/checks/test/conditional.ts: file registers tests and must end in .test.ts',
+    ]);
+});
+
+test('top-level bindings distinguish ordinary values, functions, constants and binary units', () => {
+    const path = 'packages/core/src/limits.ts';
+    assert.deepEqual(errorsFor({ [path]: [
+        'const MiB = 1024 * 1024, MAX_BYTES = 2 * MiB;',
+        'const { schema_version } = payload;',
+        'const isAllowed = (size: number) => size < MAX_BYTES;',
+        'let lastSize = 0;',
+    ].join('\n') }), []);
+    assert.deepEqual(errorsFor({ [path]: [
+        'const timeout_ms = 3, EXPIRE__MS = 4;',
+        'let REQUEST_COUNT = 0;',
+        'export const ReadRecord = () => 42;',
+    ].join('\n') }), [
+        `${path}: constant timeout_ms must use camelCase or UPPER_SNAKE_CASE`,
+        `${path}: constant EXPIRE__MS must use camelCase or UPPER_SNAKE_CASE`,
+        `${path}: variable REQUEST_COUNT must use camelCase`,
+        `${path}: function ReadRecord must use camelCase`,
     ]);
 });
 
@@ -133,6 +149,9 @@ test('finds active sources without Git and excludes local outputs and host decla
     assert(!existsSync(join(root, '.git')));
     assert.deepEqual(checkNaming(root), [
         'packages/core/src/build/new-module.ts: function InvalidFunction must use camelCase',
+        'tools/build/new-module.ts: function InvalidFunction must use camelCase',
+    ]);
+    assert.deepEqual(checkNaming(root, ['tools/build/new-module.ts', 'archive/python/WrongPath.ts', 'LICENSE']), [
         'tools/build/new-module.ts: function InvalidFunction must use camelCase',
     ]);
 });
