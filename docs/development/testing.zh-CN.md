@@ -34,6 +34,8 @@ Linux 上的 AgentRow PTY 探针包含 2.1.332 的五代理刷新场景。可使
 
 维护改动执行 `npm run ci:plan`，再运行适用的本地 `ci:check` 任务。核心改动执行 `npm run check`，并验证受影响的已安装或宿主行为。记录实际测试的环境和用例。[影响检查](impact-checks.zh-CN.md)
 
+源码测试默认使用两个 worker 执行独立测试文件。`STATUSLINE_TEST_WORKERS` 可设为正整数，上限由 Node 可用的 CPU 并行度决定。Node 只有一个可用 CPU 时也可设为 2。串行组每次执行一个文件，两组均完整执行各自选中的用例。[源码测试入口](../../tools/typescript/test.mjs) · [测试分组](../../tools/checks/test-responsibilities.ts)
+
 默认流程不启动 Python；固定参考保留全部 161 案例和原有三项文本差异，真实 Node 并发、原子写入、终止与终端恢复仍执行。2.1.296 类型声明不可用不计为类型通过。完整 D06 测量归 PERF-01，历史 FAIL 保留。
 
 清理命令的回归测试在隔离临时目录中验证预览、完整删除、重复执行、符号链接边界，以及源码和历史资料的保留。重建检查前可运行 `npm run clean -- --dry-run` 和 `npm run clean`；命令范围见[开发指南](README.zh-CN.md#清理编译输出)。

@@ -20,6 +20,7 @@
 
 | 领域 | 交付记录 |
 | --- | --- |
+| 源码测试 | [源码测试并行度](deliveries/source-test-workers.zh-CN.md) |
 | 命名与命令帮助 | [命名规范与命令帮助](deliveries/naming-and-cli-help.zh-CN.md) |
 | 安装与运行管理 | [安装文件保护与偏好修复](deliveries/installation-file-protection.zh-CN.md) · [安装迁移与软件包身份核验](deliveries/installation-layout-and-identity.zh-CN.md) · [备份还原、空间清理与诊断](deliveries/installation-recovery-and-diagnostics.zh-CN.md) · [安装预演中的插件登记](deliveries/plugin-registry-review.zh-CN.md) |
 | 主会话标签与快捷键 | [主会话标签与快捷键详情](deliveries/session-labels-and-shortcuts.zh-CN.md) |

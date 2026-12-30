@@ -34,6 +34,8 @@ AgentRow uses strict plugin validation on 2.1.326 and 2.1.332. Their runtime val
 
 For maintenance, run `npm run ci:plan` and the applicable local `ci:check` tasks. For core changes, run `npm run check` and verify the relevant installed or host behavior. Record the environments and cases actually tested. [Impact checks](impact-checks.md)
 
+The source runner defaults to two workers for independent test files. Set `STATUSLINE_TEST_WORKERS` to a positive integer up to the CPU parallelism available to Node. A setting of two also works when Node has one available CPU. The serial group runs one file at a time, and both groups run their full selected coverage. [Source runner](../../tools/typescript/test.mjs) · [Test grouping](../../tools/checks/test-responsibilities.ts)
+
 Normal workflows do not launch Python. All 161 frozen cases and the three approved text differences remain; real Node contention, atomic writes, process termination and terminal restoration still run. Missing 2.1.296 declarations are not a typecheck pass. Full D06 measurement belongs to PERF-01; its historical FAIL remains.
 
 Cleanup regressions use isolated temporary directories to verify previews, complete removal, repeated execution, symbolic-link boundaries, and preservation of source and historical records. Before a clean rebuild, use `npm run clean -- --dry-run` and `npm run clean`; see the [development guide](README.md#clean-compiled-outputs) for their scope.
