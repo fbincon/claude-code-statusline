@@ -23,6 +23,8 @@ test('implemented frozen cases replay independently with three approved CLI word
   assert.equal(receipt.pending.length, 0);
   const expected = decode(readFileSync(join(fixtures, 'expected.json'), 'utf8')) as Record<string, unknown>;
   const actual = decode(readFileSync(join(output, 'results.json'), 'utf8')) as Record<string, unknown>;
+  const corpus = decode(readFileSync(join(fixtures, 'cases.json'), 'utf8')) as { cases: { id: string }[] };
+  assert.deepEqual(Object.keys(actual), corpus.cases.map(fixture => fixture.id));
   const differences = JSON.parse(readFileSync(join(repoRoot, 'tools/migration/ts-03/differences.json'), 'utf8')) as Difference[];
   assert.equal(differences.length, 3);
   const selected = Object.fromEntries(Object.keys(actual).map(id => [id, expected[id]]));
