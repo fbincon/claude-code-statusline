@@ -3,12 +3,11 @@ import { execFile } from 'node:child_process';
 import {
   closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, statSync,
 } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileEnvironment, progressWriter, readGrant } from '../../dist/typescript/tools/checks/test-workers.js';
+import { fileEnvironment, progressWriter, readGrant, takeTestFile } from '../../dist/typescript/tools/checks/test-workers.js';
 import { removeTree } from '../../packages/platform/dist/src/remove-tree.js';
 
-const replayFile = 'dist/typescript/tools/migration/ts-03/test/replay.test.js';
 const countFields = ['tests', 'suites', 'pass', 'fail', 'cancelled', 'skipped', 'todo'];
 const summary = new RegExp(countFields.map(field => `^ℹ ${field} ([0-9]+)\\r?$`).join('\\n') +
   '\\n^ℹ duration_ms ([0-9]+(?:\\.[0-9]+)?)\\r?$', 'gmu');
@@ -16,7 +15,6 @@ const summary = new RegExp(countFields.map(field => `^ℹ ${field} ([0-9]+)\\r?$
 // Long process and terminal fixtures from full-suite timings. These estimates
 // affect launch order only. File size ranks unmeasured files.
 const runFirst = new Map([
-  [replayFile, 32],
   ['dist/typescript/tools/migration/ts-04/test/task-refresh-pty.test.js', 30],
   ['dist/typescript/tools/migration/ts-03/test/mod-backend.test.js', 23],
   ['dist/typescript/tools/migration/ts-04/test/install-review.test.js', 22],
@@ -103,18 +101,9 @@ export async function runParallelSourceTests(files, env, grantPath) {
             const grant = readGrant(grantPath, { generation: 0, workers: initial });
             maximumGrant = Math.max(maximumGrant, grant.workers);
             while (running < grant.workers && jobs.length) {
-              const room = grant.workers - running;
-              // Use an open slot for another file while replay awaits a second
-              // slot. A one-worker grant can still finish the suite.
-              const index = room === 1 && (running > 0 || jobs.length > 1)
-                ? jobs.findIndex(job => job.file !== replayFile) : 0;
-              if (index === -1) break;
-              const [{ file }] = jobs.splice(index, 1);
-              // The replay file runs 161 subprocesses. Allocate some of
-              // the open slots to it and leave slots for the other ready files.
-              const workers = file === replayFile
-                ? Math.min(availableParallelism(), jobs.length ? Math.max(Math.min(2, room), Math.ceil(room / 2)) : room)
-                : 1;
+              const allocation = takeTestFile(jobs, grant.workers - running, running);
+              if (!allocation) break;
+              const { job: { file }, workers } = allocation;
               const directory = join(base, (nextIndex++).toString(36));
               running += workers;
               maxRunning = Math.max(maxRunning, running);

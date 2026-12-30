@@ -1,6 +1,7 @@
 /** Live worker grants and per-file isolation shared by local test runners. */
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 
 interface Grant { generation: number; workers: number }
@@ -58,4 +59,25 @@ export function fileEnvironment(base: NodeJS.ProcessEnv, workspace: string, work
     for (const key of ['STATUSLINE_CI_GRANT', 'STATUSLINE_PRODUCT_GRANT', 'NODE_TEST_CONTEXT', 'FORCE_COLOR',
         'CLAUDE_STATUSLINE_RUNTIME_DIR', 'CLAUDE_STATUSLINE_SESSIONS_DIR']) delete env[key];
     return env;
+}
+
+export const frozenReplayFile = 'dist/typescript/tools/migration/ts-03/test/replay.test.js';
+
+/** Charge the nested replay pool to the same grant used for sibling files. */
+export function takeTestFile<T extends { file: string }>(pending: T[], room: number, running: number) {
+    if (room <= 0 || !pending.length) return;
+    const replay = pending.findIndex(job => job.file === frozenReplayFile);
+    let index = 0;
+    if (replay >= 0) {
+        if (room > 1) index = replay;
+        else if (replay === 0 && (running || pending.length > 1)) {
+            if (pending.length === 1) return;
+            index = 1;
+        }
+    }
+    const job = pending.splice(index, 1)[0]!;
+    const workers = job.file === frozenReplayFile
+        ? Math.min(availableParallelism(), pending.length ? Math.max(2, Math.ceil(room / 2)) : room)
+        : 1;
+    return { job, workers };
 }

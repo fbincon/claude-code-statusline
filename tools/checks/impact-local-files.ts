@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { superviseInstalled } from '../acceptance/installed-supervisor.js';
 import { familyAdmissionMs, familyEnvelopeMs, SCOPED_COMMAND_MS } from './impact-budget.js';
-import { fileEnvironment, progressWriter, readGrant } from './test-workers.js';
+import { fileEnvironment, progressWriter, readGrant, takeTestFile } from './test-workers.js';
 
 interface FileRun {
     name: string;
@@ -26,7 +26,7 @@ export async function runLocalScopedTestFiles(files: string[], reportPath: strin
     const output = reportPath + '.files';
     fs.mkdirSync(dirname(output), { recursive: true });
     fs.mkdirSync(output, { mode: 0o700 });
-    const ordered = files.map((name, index) => ({ index, weight: fs.statSync(name).size }))
+    const ordered = files.map((name, index) => ({ index, file: name, weight: fs.statSync(name).size }))
         .sort((a, b) => b.weight - a.weight);
     const scratch = fs.mkdtempSync(join(tmpdir(), 'sc-'));
     const child = fileURLToPath(new URL('../acceptance/scoped-test-files.js', import.meta.url));
@@ -39,15 +39,15 @@ export async function runLocalScopedTestFiles(files: string[], reportPath: strin
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
     const results: (FileRun | null)[] = Array(files.length).fill(null);
-    let grant = initial, next = 0, running = 0, peak = 0, maximumGrant = initial.workers;
+    let grant = initial, running = 0, peak = 0, maximumGrant = initial.workers;
     let failure: unknown, status = 'fail';
-    async function runFile(index: number): Promise<void> {
+    async function runFile(index: number, workers: number): Promise<void> {
         const name = files[index]!, label = (index + 1).toString().padStart(4, '0');
         const fixture = join(scratch, label), report = join(output, label);
         const began = elapsed();
         try {
             await superviseInstalled([child, String(SCOPED_COMMAND_MS), String(admission), name],
-                [{ name, budgetMs: SCOPED_COMMAND_MS }], fileEnvironment(env, fixture), report, {
+                [{ name, budgetMs: SCOPED_COMMAND_MS }], fileEnvironment(env, fixture, workers), report, {
                     signal: controller.signal, processSignals: false, fixture, maxBudgetMs: budget - began,
                 });
             results[index] = { name, status: 'pass', started_ms: began, finished_ms: elapsed(), report: label + '.phases.json', error: null };
@@ -64,23 +64,25 @@ export async function runLocalScopedTestFiles(files: string[], reportPath: strin
                     if (!failure && !controller.signal.aborted) {
                         grant = readGrant(grantPath, initial);
                         maximumGrant = Math.max(maximumGrant, grant.workers);
-                        while (running < grant.workers && next < ordered.length) {
+                        while (running < grant.workers && ordered.length) {
                             if (elapsed() >= admission) {
                                 failure = new Error('Scoped family admission expired before all files could start');
                                 break;
                             }
-                            const { index } = ordered[next++]!;
-                            running++;
+                            const allocation = takeTestFile(ordered, grant.workers - running, running);
+                            if (!allocation) break;
+                            const { job: { index }, workers } = allocation;
+                            running += workers;
                             peak = Math.max(peak, running);
-                            void runFile(index).finally(() => { running--; fill(); });
+                            void runFile(index, workers).finally(() => { running -= workers; fill(); });
                         }
                     }
-                    publish(grant, running, failure || controller.signal.aborted ? 0 : ordered.length - next);
+                    publish(grant, running, failure || controller.signal.aborted ? 0 : ordered.length);
                 } catch (error) {
                     failure ??= error;
                     stop();
                 }
-                if (!running && (failure || controller.signal.aborted || next === ordered.length)) {
+                if (!running && (failure || controller.signal.aborted || !ordered.length)) {
                     clearInterval(timer);
                     resolve();
                 }

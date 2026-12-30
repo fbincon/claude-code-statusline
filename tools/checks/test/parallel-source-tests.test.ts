@@ -1,12 +1,25 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
+import { frozenReplayFile, takeTestFile } from '../test-workers.js';
+
+test('nested replay consumes only available slots and remains runnable on one CPU', () => {
+    const replay = { file: frozenReplayFile }, other = { file: 'other.test.js' };
+    const jobs = [other, replay];
+    assert.deepEqual(takeTestFile(jobs, 10, 0), { job: replay, workers: Math.min(5, availableParallelism()) });
+    assert.deepEqual(jobs, [other]);
+    jobs.unshift(replay);
+    assert.deepEqual(takeTestFile(jobs, 1, 1), { job: other, workers: 1 });
+    assert.equal(takeTestFile(jobs, 1, 1), undefined);
+    assert.deepEqual(takeTestFile(jobs, 1, 0), { job: replay, workers: 1 });
+    assert.deepEqual(jobs, []);
+});
 
 test('source tests acquire new slots and publish isolated file coverage while the suite is running', { timeout: 30_000 }, async () => {
     const root = mkdtempSync(join(tmpdir(), 'statusline-source-workers-'));
