@@ -175,20 +175,19 @@ export async function main(argv: readonly string[] = process.argv.slice(2), envi
         language = (selectedLanguage ?? preferences.ui_language) as Language;
         if (help) {
             const command = args[0];
-            if (command && !command.startsWith('-') && !['update', 'rollback', 'setup', 'install', 'uninstall', 'doctor', 'recover', 'migrate', 'storage', 'config', 'ui', 'runtime', 'configure', 'diagnose', 'task', 'source', 'hook', 'render', 'render-subagents', 'slash-hook'].includes(command)) throw new ArgumentError(`unknown command: ${command}`);
+            const { hasCommandHelp, helpText, shortcutHelpText } = await import('./help.js');
+            if (command && !command.startsWith('-') && !hasCommandHelp(command))
+                throw new ArgumentError(`unknown command: ${command}`);
             if (command === 'config') {
                 if (args[configOffset] === 'shortcuts') {
-                    const [{ validateShortcutHelp }, { shortcutHelpText }] = await Promise.all([
-                        import('./config/shortcut-command.js'), import('./help.js'),
-                    ]);
+                    const { validateShortcutHelp } = await import('./config/shortcut-command.js');
                     validateShortcutHelp(args.slice(configOffset + 1));
                     stdout(shortcutHelpText(language));
                     return 0;
                 }
                 if (!['profile','project'].includes(args[configOffset] ?? '')) validateConfigHelp(args.slice(configOffset));
             }
-            const { helpText } = await import('./help.js');
-            stdout(helpText(args[0], language));
+            stdout(helpText(command, language));
             return 0;
         }
         if(first){const {firstEntry}=await import('./management/first-entry.js');return firstEntry(args,{configDir,language,stdout,stderr});}

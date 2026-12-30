@@ -423,18 +423,18 @@
       "evidence": "v3.14.0-verified-pr"
     },
     "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
-      "source": "89cf421c4d58168ca03151bb7502c4ce75afb1fcda8e6d1d1f172f6ed02bb619",
-      "translation": "dbc4f4d2c786069677955a2800501969ddb9e545131c93cfd022351cfb187ede",
-      "method": "baseline_accepted",
+      "source": "bb90f5d8b6ede2186bedb1e8dc4922ab2272944bfe002674df1da6f12f2c703c",
+      "translation": "406fe035ecd5f08d162190f4e2d692d6bf38793205bc6ecf8e6c1f79c5f17ebd",
+      "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "v3.14.0-verified-pr"
+      "evidence": "a4e76a3aa6b83fac2c7b943c41a06aae147dc56d80ad6f468dff7bf1887b5725"
     },
     "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
-      "source": "6067c6e967e65fb02efe9f416f2862bdba47b6d4caca75c93e1d747a2a3f4863",
-      "translation": "34d16982db84d208c3b77184ba5410b64c33245359286f5cad835a7262dc3330",
-      "method": "baseline_accepted",
+      "source": "dbbc38ffa95f1284953c0a8e46cc1a6731bb20e84029e9f8135e9789035c2889",
+      "translation": "cfdfe6d49515b55ad66cf7c7227e0ac7d0f2c4e57e1bce32a3f1251678b9208a",
+      "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "v3.14.0-verified-pr"
+      "evidence": "a4e76a3aa6b83fac2c7b943c41a06aae147dc56d80ad6f468dff7bf1887b5725"
     },
     "cli.help.enable_native_task_timing_opt_in": {
       "source": "990b53618b1fbe436aec0e6e67716d3b6e78e0f0fecbb196e20079992602cd0b",
@@ -444,11 +444,11 @@
       "evidence": "v3.14.0-verified-pr"
     },
     "cli.help.enable_the_in_session_client_tui_stable_default": {
-      "source": "00a751416ab91f0d8314427f493d54510e66156c9b1efe1ca4d3efd3b35b6e3b",
-      "translation": "3507163658ca83919e81405f90e3b165747b349ab7c9a2b520506856c5508a84",
-      "method": "baseline_accepted",
+      "source": "e23bd9cab1866340f7a0bd254d6c5d37dc45fcfb71d6f36ae42dbed9e0562d8e",
+      "translation": "9bdb59674589e27ac0498976f35ca7122128bda751a2d88dbde7fd86d7fe3cb7",
+      "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "v3.14.0-verified-pr"
+      "evidence": "a4e76a3aa6b83fac2c7b943c41a06aae147dc56d80ad6f468dff7bf1887b5725"
     },
     "cli.help.export_portable_tool_configuration": {
       "source": "bb90711c0e8ffb721b6422a10beae0d384193019904fc443f12c987aac1ec60b",
@@ -458,11 +458,11 @@
       "evidence": "v3.14.0-verified-pr"
     },
     "cli.help.guided_setup": {
-      "source": "2aff342a2a485a4923a3cdee6de538816f865f0127336bd892214281f791b89e",
-      "translation": "a0b0403797181af70124d8abc2a4839311064d5697517b921e3bd0bf230e064d",
-      "method": "baseline_accepted",
+      "source": "c674391b700f2232d4024ee15f876b451ebd519c8b7aca7230e8c72fa161bd58",
+      "translation": "1c5afe139832c583da434e88e8ab0ca34f1e68f785cb4eb09c05594e42f7d99b",
+      "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "v3.14.0-verified-pr"
+      "evidence": "a4e76a3aa6b83fac2c7b943c41a06aae147dc56d80ad6f468dff7bf1887b5725"
     },
     "cli.help.handle_claude_statusline_slash_command_hooks": {
       "source": "ed25d4948732d203eb53e85cada1c38800d04facff3b0e9c8e3c6b449026511d",
@@ -528,11 +528,11 @@
       "evidence": "v3.14.0-verified-pr"
     },
     "cli.help.open_the_interactive_status_line_configuration_editor": {
-      "source": "700bc99c0c94ec687ecacd1d5e72f8340f07c4756b0ea527304d9285af0435ed",
-      "translation": "fbdaf9fdfca03f0f1bb862242a5b36d69287a2e0ade860bfe8dc95ef01716083",
-      "method": "baseline_accepted",
+      "source": "7949a6cb9ef6b482134edee1ed8a6aa742d644ad60fb585eaf805bd53b0a1b31",
+      "translation": "e2115d95f3c17933d2842f21a84641fcca0d68001bdd5e1489616ec3f9a0af0c",
+      "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "v3.14.0-verified-pr"
+      "evidence": "a4e76a3aa6b83fac2c7b943c41a06aae147dc56d80ad6f468dff7bf1887b5725"
     },
     "cli.help.persistently_disable_and_remove_owned_native_editor_integration": {
       "source": "021d07b872852b6d0fc69b24d6db73b8f0e9bf88266db86024541a81020071eb",
@@ -542,11 +542,11 @@
       "evidence": "v3.14.0-verified-pr"
     },
     "cli.help.persistently_disable_independent_runtime_collection": {
-      "source": "156f59348bfc5dca2a72834c838f892ac098fb2ecc769d91183988280b1e3a41",
-      "translation": "df757387a27f6d25a8e1ba6515119723e855d3d2be0f41d0b2a6c1a4021fe3b8",
-      "method": "baseline_accepted",
+      "source": "f84183600c97edb1415af89d94151940898e775ee56c5313102badcdb5ea48ca",
+      "translation": "1961e2116d02dbd38ff8c7fe3eb244c49961cf2be6e7f79d4428eafc9df60d98",
+      "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "v3.14.0-verified-pr"
+      "evidence": "a4e76a3aa6b83fac2c7b943c41a06aae147dc56d80ad6f468dff7bf1887b5725"
     },
     "cli.help.persistently_disable_the_external_statusline_configure_entry": {
       "source": "ca2ab05fa2567d26d0c315ca060af68c6953cbc6392f2466cfabf2f644004c9d",
@@ -717,11 +717,11 @@
       "evidence": "v3.14.0-verified-pr"
     },
     "cli.help.set_one_scoped_item_format_priority_width": {
-      "source": "e31748f3c0d3e7775f186b7dc85a92b7305b81a682ff164c55f205a6dd17af1e",
-      "translation": "0970e3a5c71e327d86ec7af59e51bfda98feb04d313145a54b9ada6aad71ce57",
-      "method": "baseline_accepted",
+      "source": "b7b0805c812d4a35e3089125614f6ea49bc32e1203b010a9bbc88cf88c9b6737",
+      "translation": "f6e5063466fe7362c31bf5b0d1970583b40220058bc85957a524273a35615ccf",
+      "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "v3.14.0-verified-pr"
+      "evidence": "a4e76a3aa6b83fac2c7b943c41a06aae147dc56d80ad6f468dff7bf1887b5725"
     },
     "cli.help.show_effective_configuration": {
       "source": "1faa8b1e4cd148784e6f60f853bf2ccbb151f4947dec2192e80ed0d9330fa265",
@@ -766,11 +766,11 @@
       "evidence": "v3.14.0-verified-pr"
     },
     "cli.help.view_or_change_status_line_display_settings": {
-      "source": "9fcb236a1d7e50f4142b75db861054c2906239a922bb4cc85e64b09574b18c18",
-      "translation": "71860dedda6214526d6c320131adf6795d008ef0b22a2281d93e985c99e2149c",
-      "method": "baseline_accepted",
+      "source": "441a88f26f6151db03c982d0d54c5f9ec46f8aa059dd1be5dc392b044bcbc824",
+      "translation": "65a423e8ca703a1685325710934ceb9354b390711706dfa1c0221339774beae7",
+      "method": "validated_accepted",
       "validation_version": 1,
-      "evidence": "v3.14.0-verified-pr"
+      "evidence": "a4e76a3aa6b83fac2c7b943c41a06aae147dc56d80ad6f468dff7bf1887b5725"
     },
     "cli.help.view_or_change_subagent_row_items": {
       "source": "d115c9f7bb2daef580689a568fac156370e97e8ed1e1213dffa3a015fe4e78d4",
@@ -25523,6 +25523,13 @@
       "method": "validated_accepted",
       "validation_version": 1,
       "evidence": "e5afe908b13ed2665b1f291638d24bc3b63233fbd5d5435c199a625b0514d205"
+    },
+    "cli.help.manage_component_instances": {
+      "source": "e601566141af24da47665356f85d7ceb31ef4f23116e705e152341568fe165b7",
+      "translation": "bcb52aaaf3a8734eed3c2a0c691435fc4756a59dea12d3f854adf402f5bcf2fd",
+      "method": "validated_accepted",
+      "validation_version": 1,
+      "evidence": "a4e76a3aa6b83fac2c7b943c41a06aae147dc56d80ad6f468dff7bf1887b5725"
     }
   }
 }

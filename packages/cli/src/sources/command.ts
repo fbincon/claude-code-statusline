@@ -17,13 +17,16 @@ import { findProfile } from '@fbincon/statusline-core/config/profiles';
 import { SourceService } from './service.js';
 import { contextFor } from './context.js';
 import { redactedSourceReport } from './diagnostic-report.js';
+import { isSourceAction, SOURCE_ACTIONS } from './actions.js';
+
 export async function sourceCommand(args: readonly string[], configuration: ConfigurationService, language: Language): Promise<string> {
     const service = new SourceService(configuration), [action, ...rest] = args;
     if (action === '_worker' && rest.length === 1) {
         await service.work(sourceId(rest[0]));
         return '';
     }
-    const p: string[] = [], flags: Record<string, string | boolean> = {};
+    const operands: string[] = [];
+    const flags: Record<string, string | boolean> = {};
     const values = ['--file', '--review', '--project', '--session', '--agent', '--instance', '--scope', '--profile', '--binding', '--interval', '--offset'];
     let literal = false;
     for (let i = 0; i < rest.length; i++) {
@@ -47,18 +50,23 @@ export async function sourceCommand(args: readonly string[], configuration: Conf
                 sourceError('invalid');
         }
         else
-            p.push(token);
+            operands.push(token);
     }
-    if (!['list', 'add', 'edit', 'review', 'enable', 'disable', 'remove', 'bind', 'unbind', 'refresh', 'status', 'cancel', 'diagnose', 'auto-on', 'auto-off', 'bindings', 'cleanup-bindings', 'release-draft'].includes(action ?? '') || p.length !== (['list','bindings'].includes(action??'') ? 0 : 1))
+    if (!isSourceAction(action) || operands.length !== SOURCE_ACTIONS[action].operands)
         sourceError('invalid');
     if (flags['--redact'] && action !== 'diagnose')
         sourceError('invalid');
-    const id = p[0], pretty = (value: unknown) => JSON.stringify(value, null, 2), current = service.read();
+    const id = operands[0];
+    const pretty = (value: unknown) => JSON.stringify(value, null, 2);
+    const current = service.read();
     if (action === 'list')
         return flags['--json'] ? pretty(current) : current.sources.map(source => `${source.id}  ${source.name}  ${source.kind}  ${t('sources.' + (source.enabled ? 'enabled' : 'disabled'), language)}`).join('\n') || t('sources.empty', language);
-    if(action==='bindings')return pretty(service.bindings().review(Number(flags['--offset']??0)));
-    if(action==='cleanup-bindings')return pretty(service.bindings().cleanup(flags['--review'],[id]));
-    if(action==='release-draft')return pretty(service.bindings().pin(id,[],true));
+    if (action === 'bindings')
+        return pretty(service.bindings().review(Number(flags['--offset'] ?? 0)));
+    if (action === 'cleanup-bindings')
+        return pretty(service.bindings().cleanup(flags['--review'], [id]));
+    if (action === 'release-draft')
+        return pretty(service.bindings().pin(id, [], true));
     if (action === 'review')
         return pretty(service.review(id));
     if (action === 'status')

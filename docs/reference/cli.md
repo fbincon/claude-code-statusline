@@ -49,12 +49,14 @@ In Windows PowerShell use `claude-statusline.cmd`; command arguments and output 
 
 | Commands | Reference | Purpose |
 | --- | --- | --- |
-| `setup / install / uninstall / configure` | [Installation and diagnostics](#installation-and-diagnostics) | Installation, integration and editor entry |
+| `setup` | [First-use setup](#first-use-setup-and-complete-schemes) | Preview a display and review Claude Code integration in a guided flow |
+| `install / uninstall` | [Installation and diagnostics](#installation-and-diagnostics) | Set up or remove Claude Code integration |
+| `configure` | [Installation and diagnostics](#installation-and-diagnostics) | Open the interactive editor in the current terminal |
 | `migrate` | [Migrate the installation layout](#migrate-layout) | Preview a layout change, apply it or recover an interrupted migration |
 | `update / rollback / recover` | [Package management and recovery](#package-management-and-recovery) | Package review, replacement and recovery |
 | `storage` | [Storage management](#storage-management) | Inspect storage and pending recovery, restore an ordinary backup or clear an eligible item |
 | `config show / list-items / set-items / enable / disable / order / subagents / set / apply / preset / reset` | [Configuration command reference](#configuration-command-reference) | User-default display and host settings |
-| `config instance / group / layout / alignment / item` | [Configuration command reference](#configuration-command-reference) | Instances, composition and scoped options |
+| `config item / instance / group / layout / alignment` | [Configuration command reference](#configuration-command-reference) | Type-based options, instance management and layout |
 | `config shortcuts` | [Editor shortcut commands](#shortcut-commands) | Inspect, customize and transfer keyboard bindings |
 | `config profile / project` | [Profiles and projects](#profiles-and-projects) | Named displays and project bindings |
 | `config import / export` | [Import, export and reuse](#import-export-and-reuse) | Full/selective transfer, styles and groups |
@@ -83,7 +85,7 @@ claude-statusline source --config-dir "/path/to/claude config" list
 claude-statusline configure --config-dir "/path/to/claude config" --user
 ```
 
-`config shortcuts --help` describes the shortcut subcommands. `config set --help` opens the shared `config` overview. The command reference below gives the full syntax.
+`config --help` lists configuration actions. `config set --help` opens that same overview, and `config shortcuts --help` describes the shortcut subcommands. Use `source --help` to find source and binding maintenance actions. The command reference below gives the full syntax.
 
 ### Targets, prerequisites and effects
 
@@ -145,14 +147,14 @@ After installing the npm package, use `setup` to preview a display and review Cl
 | `doctor` | Check installation, preference permissions and the effective state directories. Report any temporary writability probes. |
 | `configure` | Open the Node terminal editor in the current terminal; requires valid settings, installation ownership, TTY input/output, and at least 64×18 |
 
-All commands accept `--config-dir PATH` after the command name. The four independent `install` preference pairs are:
+All commands in this section accept `--config-dir PATH` after the command name. Each pair of `install` preference flags is mutually exclusive.
 
-- `--native-editor` / `--no-native-editor`: in-session Client, Claude Code 2.1.287+.
-- `--experimental-slash-tui` / `--no-experimental-slash-tui`: external entry, 2.1.258+.
-- `--native-timing` / `--no-native-timing`: native timing metadata, 2.1.289+.
-- `--live-metrics` / `--no-live-metrics`: advanced live collection, 2.1.289+.
+- `--native-editor` and `--no-native-editor` control the in-session Client on Claude Code 2.1.287+.
+- `--experimental-slash-tui` and `--no-experimental-slash-tui` control the stable `/statusline-configure` entry for the external terminal editor on 2.1.258+. The flag names are retained for compatibility.
+- `--native-timing` and `--no-native-timing` explicitly control native timing metadata on 2.1.289+.
+- `--live-metrics` enables advanced live collection and native timing on 2.1.289+. `--no-live-metrics` turns both off. An explicit timing flag in the same command overrides the timing setting. For example, `install --live-metrics --no-native-timing` enables advanced collection with native timing off.
 
-Each pair is mutually exclusive. Explicit flags override saved values, which override defaults. Editors default on; native timing and advanced live metrics default off. `--no-live-metrics` retains the legacy choice to disable both timing and advanced collection; an explicit timing flag in the same command controls timing separately. Incompatible or unknown hosts suspend requested integration without discarding its preference. Host-disabled plugins remain disabled. Restart Claude Code after changing integration. See [installation](../USER_GUIDE.md#installation-and-integration), [backups](../USER_GUIDE.md#backups-and-rollback), and [uninstalling](../USER_GUIDE.md#uninstalling).
+Explicit flags override saved values, which override defaults. Editors default on. Native timing and advanced live metrics default off. Incompatible or unknown hosts suspend requested integration without discarding its preference. Host-disabled plugins remain disabled. Restart Claude Code after changing integration. See [installation](../USER_GUIDE.md#installation-and-integration), [backups](../USER_GUIDE.md#backups-and-rollback), and [uninstalling](../USER_GUIDE.md#uninstalling).
 
 Installation checks the saved external editor, native editor and collection preferences before applying flags or changing integration. Damaged content or a permission mismatch needs a separate review. A future schema must be read by a compatible version before it can be changed. This applies to `install` with `--dry-run`, explicit switches or `--force`. See [preference repair](#repair-preferences).
 
@@ -517,7 +519,7 @@ claude-statusline config instance subagent set model-with-effort effort-fallback
 
 Use `config instance subagent list` to find the ID of a standalone `effort` instance or a copy. Set that instance's value to `off` to disable fallback or `session` to enable it again. [Effort sources and time limits](../DISPLAY_ITEMS.md#session-effort-fallback)
 
-Legacy item/enable/disable commands resolve a type only when unique. Legacy bulk selection/order/layout operations reject repeated types, text and spacers without choosing the first match or deleting instances. Type-catalog JSON adds `instance_ids`, `enabled_instance_ids`, and `instance_only`. See [composition](../COMPOSITION.md) for complete examples.
+Use instance IDs to address a specific copy or a text or spacer instance. Type-based `item`, `enable` and `disable` reject ambiguous types. Legacy bulk selection, order and layout operations reject repeated types, text and spacers. The type catalog JSON includes `instance_ids`, `enabled_instance_ids` and `instance_only`. See [composition](../COMPOSITION.md) for complete examples.
 
 When a unique metric is toggled in an explicit layout or a composition, its position and spacer side are retained. Historical append-on-enable order applies to simple automatic type selections. Use `config instance ... enable|disable` to preserve positions consistently.
 
@@ -583,7 +585,7 @@ See [display and host options](#display-and-host-options) for all valid `set` va
 
 ### `config item main|subagent ID OPTION VALUE`
 
-Edit one known scoped item, including a currently disabled item:
+Pass a display item type ID for the chosen scope. If the known type has no instance yet, the command creates it disabled. When a type has multiple instances, find the intended instance with `config instance main|subagent list` and edit it with `config instance main|subagent set ID OPTION VALUE`.
 
 ```text
 claude-statusline config item main model label Model
@@ -864,27 +866,34 @@ Group reuse appends new instance/group identities and clears imported local sour
 
 See the [extensions guide](../EXTENSIONS.md) for complete examples.
 
+<!-- docs-example: cli-source-actions -->
 ```text
-claude-statusline source [--config-dir PATH] list [--json]
-claude-statusline source add|edit ID --file DEFINITION.json [--json]
+claude-statusline source list [--json]
+claude-statusline source add ID --file DEFINITION.json [--json]
+claude-statusline source edit ID --file DEFINITION.json [--json]
 claude-statusline source review ID [--json]
-claude-statusline source enable ID --review REVIEW_REVISION [--json]
-claude-statusline source disable|remove ID [--json]
-claude-statusline source auto-on ID --review REVIEW_REVISION [--interval SECONDS] [--json]
-claude-statusline source auto-off ID [--json]
-claude-statusline source bind ID --instance INSTANCE --scope main|subagent [--profile NAME | --project PATH] [--json]
+claude-statusline source enable ID --review REVISION [--json]
+claude-statusline source disable ID [--json]
+claude-statusline source remove ID [--json]
+claude-statusline source bind ID --instance INSTANCE_ID [--scope main|subagent] [--user | --profile NAME_OR_ID | --project PATH] [--json]
 claude-statusline source unbind ID --binding BINDING_ID [--json]
-claude-statusline source refresh ID [--project PATH] [--session ID] [--agent ID] [--no-wait] [--json]
-claude-statusline source status|cancel JOB_ID [--json]
-claude-statusline source diagnose ID [--offset N] [--project PATH] [--session ID] [--agent ID] [--json] [--redact]
+claude-statusline source refresh ID [--project PATH] [--session ID [--agent ID]] [--no-wait] [--json]
+claude-statusline source status JOB_ID [--json]
+claude-statusline source cancel JOB_ID [--json]
+claude-statusline source diagnose ID [--offset N] [--json] [--redact] [--project PATH] [--session ID [--agent ID]]
+claude-statusline source auto-on ID --review REVISION [--interval SECONDS] [--json]
+claude-statusline source auto-off ID [--json]
 ```
 
-For every source action, put `--config-dir PATH` immediately after `source`. Binding saves the selected user/Profile/project display target and requires installation ownership; registration and execution permissions remain separate. `list` and `diagnose` use readable text unless `--json` is supplied; other actions return structured JSON. `--json` also requests structured handled errors. Link appearance is listed under [scoped instance options](#scoped-instance-options).
-
+For every source action, put `--config-dir PATH` immediately after `source`. `bind` defaults to the `main` scope and user-default display. Use `--user`, `--profile` or `--project` to select a display target explicitly. Binding requires installation ownership. Source registration and execution permissions are handled separately. `list` and `diagnose` default to readable text and support `--json`. Other actions return JSON by default. `--json` also requests structured handled errors. Link appearance is listed under [scoped instance options](#scoped-instance-options).
 
 Interrupting a waiting refresh releases only that CLI consumer; other consumers/applicable automatic leases continue. `--no-wait` retains interest until completion or the original deadline. `source cancel JOB_ID` explicitly cancels the whole job.
 
 Add/edit save a disabled source; enable requires the exact reviewed revision. Refresh waits by default; failed or cancelled jobs return exit code 2. Imports cannot authorize or automatically bind local sources.
+
+For `refresh` and `diagnose`, supply the corresponding `--session` when using `--agent`. Project and session identifiers must exclude control characters.
+
+`source diagnose ID` displays the summary shared by both editors. Use `--json` for saved check details on your machine. `--redact` produces shareable JSON with authorization, applicable refresh and observation states, while omitting source values and private identifiers. Automatic command execution requires separate approval. Its interval defaults to 300 seconds and accepts 60–86400 seconds independently of TTL. [Source operations](../EXTENSIONS.md#operations-and-troubleshooting) · [Package execution](../PACKAGE_MANAGEMENT.md)
 
 `source bind` accepts JSON or command sources for `external-value` and GitHub sources for `github-pr` or `github-ci`. Use the display editor to clear an incompatible saved component reference, or bind it to a compatible source. [Source setup and repair](../EXTENSIONS.md#configure-with-either-editor)
 
@@ -892,15 +901,14 @@ For GitHub definitions, `settings.branch: null` follows the checked-out branch o
 
 ### Source binding maintenance
 
+<!-- docs-example: cli-source-bindings -->
 ```text
 claude-statusline source bindings [--offset N] [--json]
 claude-statusline source cleanup-bindings BINDING_ID --review REVISION [--json]
 claude-statusline source release-draft OWNER [--json]
 ```
 
-If you specify `--agent`, also supply its `--session`. Project and session identifiers must not contain control characters.
-
-`source diagnose ID` displays the shared readable summary. Use `--json` for saved check details on your own machine and `--redact` for JSON to share. The latter includes authorization, applicable refresh and observation states without source values or private identities. Automatic commands require separate approval, default to 300 seconds and accept 60–86400 seconds independently of TTL. Binding cleanup rechecks references and revision. Release only an explicitly abandoned or recovered draft owner. [Source operations](../EXTENSIONS.md#operations-and-troubleshooting) · [Package execution](../PACKAGE_MANAGEMENT.md)
+Use `bindings` to review binding IDs, their references and the current revision. `cleanup-bindings` uses the revision returned by that review and rechecks references before removing an eligible binding. Use `release-draft` to free the binding references held by a draft after you have confirmed that the draft was abandoned or recovered.
 
 ## Diagnosis and task inspection
 
@@ -1495,7 +1503,7 @@ The live-collection preference has a separate schema.
 {"schema_version": 2, "native_timing": false, "live_metrics": false}
 ```
 
-A missing file defaults to both native timing and advanced metrics off. `install --native-timing` / `install --no-native-timing` controls timing independently; `--live-metrics` enables complete collection and `--no-live-metrics` retains the legacy all-off choice. An explicit timing flag overrides the timing part. Reinstall preserves saved preferences; unsupported hosts retain them but suspend collection. [Enabling collection and display](../USER_GUIDE.md#opt-in-live-state).
+A missing file defaults to both native timing and advanced metrics off. The preferences are stored separately. See [installation flags](#installation-and-diagnostics) for how the live-metrics and timing flags combine. Reinstall preserves saved preferences. Unsupported hosts retain them and suspend collection. [Enabling collection and display](../USER_GUIDE.md#opt-in-live-state)
 
 The older single-switch format remains readable. Its `live_metrics` value sets both options in memory. Reading leaves the file unchanged. An explicit installation can save it in the current format after backing it up.
 

@@ -138233,6 +138233,483 @@
       },
       "review": "Checked compact sample labels at the minimum preview width and retained a separate scope and padding label",
       "validated_inputs_sha256": "9d3cb4abe3470cd16b9bc7b6366845a4c5d3a10b21f88201313955c8b4e712a2"
+    },
+    "a4e76a3aa6b83fac2c7b943c41a06aae147dc56d80ad6f468dff7bf1887b5725": {
+      "method": "validated_accepted",
+      "checks": [
+        "registry",
+        "duplicate-keys",
+        "text-safety",
+        "templates",
+        "source-signatures",
+        "translation-hashes",
+        "acceptance-provenance",
+        "historical-contracts",
+        "recorded-contextual-review"
+      ],
+      "limitations": [
+        "Structural validation and the recorded contextual review only; no native-speaker, physical or paid-model acceptance is inferred"
+      ],
+      "entries": {
+        "de": {
+          "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
+            "source": "bb90f5d8b6ede2186bedb1e8dc4922ab2272944bfe002674df1da6f12f2c703c",
+            "translation": "0ac0f04d45f4ac4037fbcc440652716b12c0c1c8a970ac4cf8c86215afee640b"
+          },
+          "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
+            "source": "dbbc38ffa95f1284953c0a8e46cc1a6731bb20e84029e9f8135e9789035c2889",
+            "translation": "072aca5331b4fa0fc0671bd89cfb9a38fbdc3458f0f527d81b0ad6afad5a5e54"
+          },
+          "cli.help.enable_the_in_session_client_tui_stable_default": {
+            "source": "e23bd9cab1866340f7a0bd254d6c5d37dc45fcfb71d6f36ae42dbed9e0562d8e",
+            "translation": "7d40e8525976f05d64a7163586f878e14c3798d71c915853ebc1e0b8c0f69462"
+          },
+          "cli.help.guided_setup": {
+            "source": "c674391b700f2232d4024ee15f876b451ebd519c8b7aca7230e8c72fa161bd58",
+            "translation": "737df5e6570b30638b8401b52460dfc2ff14bff139de0cdaabc66e9e8b7e830e"
+          },
+          "cli.help.manage_component_instances": {
+            "source": "e601566141af24da47665356f85d7ceb31ef4f23116e705e152341568fe165b7",
+            "translation": "852f837d0a2034f589b5ed7a2c20899c2676cb68871f156943ef581c0d87a74f"
+          },
+          "cli.help.open_the_interactive_status_line_configuration_editor": {
+            "source": "7949a6cb9ef6b482134edee1ed8a6aa742d644ad60fb585eaf805bd53b0a1b31",
+            "translation": "4ead7899beaed1b005357cf253821062b088f942dbaad5e8e161081b22283669"
+          },
+          "cli.help.persistently_disable_independent_runtime_collection": {
+            "source": "f84183600c97edb1415af89d94151940898e775ee56c5313102badcdb5ea48ca",
+            "translation": "5e134e4a384d7e66d1a51460f74a29044a6635b7ced57132642fd26752444268"
+          },
+          "cli.help.set_one_scoped_item_format_priority_width": {
+            "source": "b7b0805c812d4a35e3089125614f6ea49bc32e1203b010a9bbc88cf88c9b6737",
+            "translation": "e74b7a295bc19fb0d75cb430ae198beb348f4ff5affa7f65fd0a9940b37eec9e"
+          },
+          "cli.help.view_or_change_status_line_display_settings": {
+            "source": "441a88f26f6151db03c982d0d54c5f9ec46f8aa059dd1be5dc392b044bcbc824",
+            "translation": "549dfe30875a0b51daa30eefe77b8f169e164b2d05f210f1952811bd249886eb"
+          }
+        },
+        "en": {
+          "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
+            "source": "bb90f5d8b6ede2186bedb1e8dc4922ab2272944bfe002674df1da6f12f2c703c",
+            "translation": "f050ea982b29a2f6664215a39ceff1017001ee0cdcf100fa315bd9042b367b83"
+          },
+          "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
+            "source": "dbbc38ffa95f1284953c0a8e46cc1a6731bb20e84029e9f8135e9789035c2889",
+            "translation": "0d483cc2f7237b6ceb15ce25913ed97ba979409815fa9c430180557f57557e47"
+          },
+          "cli.help.enable_the_in_session_client_tui_stable_default": {
+            "source": "e23bd9cab1866340f7a0bd254d6c5d37dc45fcfb71d6f36ae42dbed9e0562d8e",
+            "translation": "2357073468483e497777dc34c49e28b3db80921a5feab3de25d694d371c8b42c"
+          },
+          "cli.help.guided_setup": {
+            "source": "c674391b700f2232d4024ee15f876b451ebd519c8b7aca7230e8c72fa161bd58",
+            "translation": "1a220524c0fa20908a4faf02ceb9e259a2010dfcb3b67a8275399fd1cebe60d6"
+          },
+          "cli.help.manage_component_instances": {
+            "source": "e601566141af24da47665356f85d7ceb31ef4f23116e705e152341568fe165b7",
+            "translation": "64939d1b8b46a99f204407659cd19e7636e2a56ad8c2004aa0d8a3dc49c94f70"
+          },
+          "cli.help.open_the_interactive_status_line_configuration_editor": {
+            "source": "7949a6cb9ef6b482134edee1ed8a6aa742d644ad60fb585eaf805bd53b0a1b31",
+            "translation": "de81368fc2e8011e61c34cef8819b006f81062f308c4bc9d6d57b262fc5023d6"
+          },
+          "cli.help.persistently_disable_independent_runtime_collection": {
+            "source": "f84183600c97edb1415af89d94151940898e775ee56c5313102badcdb5ea48ca",
+            "translation": "1e8420c2dc709278283d21e80288b2975ab783d7d34646911cd1d947a62819c5"
+          },
+          "cli.help.set_one_scoped_item_format_priority_width": {
+            "source": "b7b0805c812d4a35e3089125614f6ea49bc32e1203b010a9bbc88cf88c9b6737",
+            "translation": "3848f0d1dd0d4008a599429e27c0a63448505ae90c0c2c9cb3fb21c24a228064"
+          },
+          "cli.help.view_or_change_status_line_display_settings": {
+            "source": "441a88f26f6151db03c982d0d54c5f9ec46f8aa059dd1be5dc392b044bcbc824",
+            "translation": "ba9557489c7e1f6b742cf69764794a302ab4d40c46383e5422e778e0fd11be6a"
+          }
+        },
+        "es": {
+          "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
+            "source": "bb90f5d8b6ede2186bedb1e8dc4922ab2272944bfe002674df1da6f12f2c703c",
+            "translation": "60d062d12f4fb0873ce1cacae976c6ea8ce684b0524365b98a414cd3656b8984"
+          },
+          "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
+            "source": "dbbc38ffa95f1284953c0a8e46cc1a6731bb20e84029e9f8135e9789035c2889",
+            "translation": "02c60f3f661fe6051e43e3ef9b1d1e555d8c844f7886953014d9eb5d2bd065fe"
+          },
+          "cli.help.enable_the_in_session_client_tui_stable_default": {
+            "source": "e23bd9cab1866340f7a0bd254d6c5d37dc45fcfb71d6f36ae42dbed9e0562d8e",
+            "translation": "00bf54d542b9c44924550052c4e2b548b99df16ade515871b2cd0a71ca009ec9"
+          },
+          "cli.help.guided_setup": {
+            "source": "c674391b700f2232d4024ee15f876b451ebd519c8b7aca7230e8c72fa161bd58",
+            "translation": "e4217834df212984e80b7f86f04841d2d8a6955dc0f50a00843c9ad0129e4851"
+          },
+          "cli.help.manage_component_instances": {
+            "source": "e601566141af24da47665356f85d7ceb31ef4f23116e705e152341568fe165b7",
+            "translation": "b685b3e626fa5961bd0c1b26dcf9880b168450c10e11ef6a7bf81a974f3efcee"
+          },
+          "cli.help.open_the_interactive_status_line_configuration_editor": {
+            "source": "7949a6cb9ef6b482134edee1ed8a6aa742d644ad60fb585eaf805bd53b0a1b31",
+            "translation": "28491464978b5f6912221a68add8c02d0856cdfeef75c2cd5670d090080718ba"
+          },
+          "cli.help.persistently_disable_independent_runtime_collection": {
+            "source": "f84183600c97edb1415af89d94151940898e775ee56c5313102badcdb5ea48ca",
+            "translation": "d394e23f5e04ad50e5cba4512394fb478fc30b237e4dcd74c3a598c4083b018e"
+          },
+          "cli.help.set_one_scoped_item_format_priority_width": {
+            "source": "b7b0805c812d4a35e3089125614f6ea49bc32e1203b010a9bbc88cf88c9b6737",
+            "translation": "39c90547bc779405803fef2bd75770bc32797cbb9648e7db54ac93d4395f484f"
+          },
+          "cli.help.view_or_change_status_line_display_settings": {
+            "source": "441a88f26f6151db03c982d0d54c5f9ec46f8aa059dd1be5dc392b044bcbc824",
+            "translation": "556afdaf1a9e408d0c26ae2123e95060acab4de621d3334ebf6d52768e85a1ca"
+          }
+        },
+        "fr": {
+          "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
+            "source": "bb90f5d8b6ede2186bedb1e8dc4922ab2272944bfe002674df1da6f12f2c703c",
+            "translation": "4670a851aed86533eb557d3a54a358ba2189c31f9742f03919582013ad65b78c"
+          },
+          "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
+            "source": "dbbc38ffa95f1284953c0a8e46cc1a6731bb20e84029e9f8135e9789035c2889",
+            "translation": "476613580a116ade00ea28e353adbd923395c0b9e1e9104ea9373e48d00af017"
+          },
+          "cli.help.enable_the_in_session_client_tui_stable_default": {
+            "source": "e23bd9cab1866340f7a0bd254d6c5d37dc45fcfb71d6f36ae42dbed9e0562d8e",
+            "translation": "cf5d8e69e0bfc81646d221dc337de780125fe2cf5163ecd50b114b7b4d5ddf32"
+          },
+          "cli.help.guided_setup": {
+            "source": "c674391b700f2232d4024ee15f876b451ebd519c8b7aca7230e8c72fa161bd58",
+            "translation": "c3f65ae3a3e41c9aa3f569733f10d4e74378df41345237c411a8e1070c190278"
+          },
+          "cli.help.manage_component_instances": {
+            "source": "e601566141af24da47665356f85d7ceb31ef4f23116e705e152341568fe165b7",
+            "translation": "29ce11223486e2c8714d47d50b654c901d5c42a6f4e441fb6cf51f125478f193"
+          },
+          "cli.help.open_the_interactive_status_line_configuration_editor": {
+            "source": "7949a6cb9ef6b482134edee1ed8a6aa742d644ad60fb585eaf805bd53b0a1b31",
+            "translation": "eedeb5f8e59b1d65cd7e1d37b80ef39c84fe1c139e35e5e82fdbdcc5b0ec8e35"
+          },
+          "cli.help.persistently_disable_independent_runtime_collection": {
+            "source": "f84183600c97edb1415af89d94151940898e775ee56c5313102badcdb5ea48ca",
+            "translation": "66b621779cb86a9aa839af85eefdcd3eb2f029cdd361af8db44aafd077378139"
+          },
+          "cli.help.set_one_scoped_item_format_priority_width": {
+            "source": "b7b0805c812d4a35e3089125614f6ea49bc32e1203b010a9bbc88cf88c9b6737",
+            "translation": "606258be1752b993ca35c1152d31dab62fe2b9e20e7d0da5f528129edcb9b584"
+          },
+          "cli.help.view_or_change_status_line_display_settings": {
+            "source": "441a88f26f6151db03c982d0d54c5f9ec46f8aa059dd1be5dc392b044bcbc824",
+            "translation": "319564730582a9104237f574dc69b1a1ece3755e1a6010c432292fb5b2049769"
+          }
+        },
+        "id": {
+          "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
+            "source": "bb90f5d8b6ede2186bedb1e8dc4922ab2272944bfe002674df1da6f12f2c703c",
+            "translation": "a6c2a9a223384104f43da5f5d924ac03a11630ed64c401745e2413d21ffb9e2d"
+          },
+          "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
+            "source": "dbbc38ffa95f1284953c0a8e46cc1a6731bb20e84029e9f8135e9789035c2889",
+            "translation": "16aab3c2c26721c9a94bed74990fc0a2b25e902ac2ac32433c5baea97e33dd73"
+          },
+          "cli.help.enable_the_in_session_client_tui_stable_default": {
+            "source": "e23bd9cab1866340f7a0bd254d6c5d37dc45fcfb71d6f36ae42dbed9e0562d8e",
+            "translation": "d7cbf542d225aeaf0a79a71df94f8df7a2fa7c3c32cdcc8093da731a45c45918"
+          },
+          "cli.help.guided_setup": {
+            "source": "c674391b700f2232d4024ee15f876b451ebd519c8b7aca7230e8c72fa161bd58",
+            "translation": "057ff87663922148a6dcde28e19664014ac51b7156163369594beaa5a16e717d"
+          },
+          "cli.help.manage_component_instances": {
+            "source": "e601566141af24da47665356f85d7ceb31ef4f23116e705e152341568fe165b7",
+            "translation": "85f3714b526d5ccc0236a3edeaeefa6b575ba388c2867df8d189eb93f4a1c887"
+          },
+          "cli.help.open_the_interactive_status_line_configuration_editor": {
+            "source": "7949a6cb9ef6b482134edee1ed8a6aa742d644ad60fb585eaf805bd53b0a1b31",
+            "translation": "a1552cf7cf8d2a8f43a9204a1d64f3c9911a55fb4413a3eb15434635efbb3003"
+          },
+          "cli.help.persistently_disable_independent_runtime_collection": {
+            "source": "f84183600c97edb1415af89d94151940898e775ee56c5313102badcdb5ea48ca",
+            "translation": "3d5fc7f8d9637e827e01394619fc7cdba1191a5ec025acbe956027ad99177676"
+          },
+          "cli.help.set_one_scoped_item_format_priority_width": {
+            "source": "b7b0805c812d4a35e3089125614f6ea49bc32e1203b010a9bbc88cf88c9b6737",
+            "translation": "b1b4b1ce4563602e2ff94eb7908b3b110c5a837110ce1300c600765d64021295"
+          },
+          "cli.help.view_or_change_status_line_display_settings": {
+            "source": "441a88f26f6151db03c982d0d54c5f9ec46f8aa059dd1be5dc392b044bcbc824",
+            "translation": "a8edc80a6614994e6abf451c1db91b7126e8f314d8bd7050d1067e177ee97098"
+          }
+        },
+        "ja": {
+          "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
+            "source": "bb90f5d8b6ede2186bedb1e8dc4922ab2272944bfe002674df1da6f12f2c703c",
+            "translation": "65eb5aac8fb7ee9ce4589c4030fcdaa65f4988f3b67c25f4e620ef643bb0e7ca"
+          },
+          "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
+            "source": "dbbc38ffa95f1284953c0a8e46cc1a6731bb20e84029e9f8135e9789035c2889",
+            "translation": "5efb5c4bd803a0a1949461efd195ecfe59edd04936849be70ba6376ea8740b6c"
+          },
+          "cli.help.enable_the_in_session_client_tui_stable_default": {
+            "source": "e23bd9cab1866340f7a0bd254d6c5d37dc45fcfb71d6f36ae42dbed9e0562d8e",
+            "translation": "6a81b2f986a8b9d0e2c2cafd67275e813cd6aa312318fe1262a3eae83de27ff3"
+          },
+          "cli.help.guided_setup": {
+            "source": "c674391b700f2232d4024ee15f876b451ebd519c8b7aca7230e8c72fa161bd58",
+            "translation": "ac7d37d527ab115badda1f53e1dba64b01f2d3010052ca1d5612e830e7258335"
+          },
+          "cli.help.manage_component_instances": {
+            "source": "e601566141af24da47665356f85d7ceb31ef4f23116e705e152341568fe165b7",
+            "translation": "5104e63398d82490c2ce9d18396977f3655f84601569b7fbb5c1ac129e0787b4"
+          },
+          "cli.help.open_the_interactive_status_line_configuration_editor": {
+            "source": "7949a6cb9ef6b482134edee1ed8a6aa742d644ad60fb585eaf805bd53b0a1b31",
+            "translation": "0c8d11de17e3975f5eeca93b13aca2ef0f3e2f32e2bc1d37ad3caa4f407e126f"
+          },
+          "cli.help.persistently_disable_independent_runtime_collection": {
+            "source": "f84183600c97edb1415af89d94151940898e775ee56c5313102badcdb5ea48ca",
+            "translation": "b66bae074be23c7c30e640f7cd03dc481d222c03e9d085428e9b982fef70caee"
+          },
+          "cli.help.set_one_scoped_item_format_priority_width": {
+            "source": "b7b0805c812d4a35e3089125614f6ea49bc32e1203b010a9bbc88cf88c9b6737",
+            "translation": "1e98984cd66730ec7e3aef5618ff0f6dd92e9f8b9cbe4cfeafc6a0d05a67cd7b"
+          },
+          "cli.help.view_or_change_status_line_display_settings": {
+            "source": "441a88f26f6151db03c982d0d54c5f9ec46f8aa059dd1be5dc392b044bcbc824",
+            "translation": "a3b448499d188548c8076382251e1c15152a68e37dd96358d5b9c61d5172eb8d"
+          }
+        },
+        "ko": {
+          "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
+            "source": "bb90f5d8b6ede2186bedb1e8dc4922ab2272944bfe002674df1da6f12f2c703c",
+            "translation": "406fe035ecd5f08d162190f4e2d692d6bf38793205bc6ecf8e6c1f79c5f17ebd"
+          },
+          "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
+            "source": "dbbc38ffa95f1284953c0a8e46cc1a6731bb20e84029e9f8135e9789035c2889",
+            "translation": "cfdfe6d49515b55ad66cf7c7227e0ac7d0f2c4e57e1bce32a3f1251678b9208a"
+          },
+          "cli.help.enable_the_in_session_client_tui_stable_default": {
+            "source": "e23bd9cab1866340f7a0bd254d6c5d37dc45fcfb71d6f36ae42dbed9e0562d8e",
+            "translation": "9bdb59674589e27ac0498976f35ca7122128bda751a2d88dbde7fd86d7fe3cb7"
+          },
+          "cli.help.guided_setup": {
+            "source": "c674391b700f2232d4024ee15f876b451ebd519c8b7aca7230e8c72fa161bd58",
+            "translation": "1c5afe139832c583da434e88e8ab0ca34f1e68f785cb4eb09c05594e42f7d99b"
+          },
+          "cli.help.manage_component_instances": {
+            "source": "e601566141af24da47665356f85d7ceb31ef4f23116e705e152341568fe165b7",
+            "translation": "bcb52aaaf3a8734eed3c2a0c691435fc4756a59dea12d3f854adf402f5bcf2fd"
+          },
+          "cli.help.open_the_interactive_status_line_configuration_editor": {
+            "source": "7949a6cb9ef6b482134edee1ed8a6aa742d644ad60fb585eaf805bd53b0a1b31",
+            "translation": "e2115d95f3c17933d2842f21a84641fcca0d68001bdd5e1489616ec3f9a0af0c"
+          },
+          "cli.help.persistently_disable_independent_runtime_collection": {
+            "source": "f84183600c97edb1415af89d94151940898e775ee56c5313102badcdb5ea48ca",
+            "translation": "1961e2116d02dbd38ff8c7fe3eb244c49961cf2be6e7f79d4428eafc9df60d98"
+          },
+          "cli.help.set_one_scoped_item_format_priority_width": {
+            "source": "b7b0805c812d4a35e3089125614f6ea49bc32e1203b010a9bbc88cf88c9b6737",
+            "translation": "f6e5063466fe7362c31bf5b0d1970583b40220058bc85957a524273a35615ccf"
+          },
+          "cli.help.view_or_change_status_line_display_settings": {
+            "source": "441a88f26f6151db03c982d0d54c5f9ec46f8aa059dd1be5dc392b044bcbc824",
+            "translation": "65a423e8ca703a1685325710934ceb9354b390711706dfa1c0221339774beae7"
+          }
+        },
+        "pt-BR": {
+          "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
+            "source": "bb90f5d8b6ede2186bedb1e8dc4922ab2272944bfe002674df1da6f12f2c703c",
+            "translation": "e68ccf24d4d0b825bff53612aa10e425b7e411055747ac83fc1dc94807a9cdd7"
+          },
+          "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
+            "source": "dbbc38ffa95f1284953c0a8e46cc1a6731bb20e84029e9f8135e9789035c2889",
+            "translation": "62d676e3c56faeae27b62533a01251529b61ddf73d3eb5b6b3e96b9cae5ae59f"
+          },
+          "cli.help.enable_the_in_session_client_tui_stable_default": {
+            "source": "e23bd9cab1866340f7a0bd254d6c5d37dc45fcfb71d6f36ae42dbed9e0562d8e",
+            "translation": "1b2769524ace48998537957cf563bdbd574559f177e2a97e42b087dc0a6ac22e"
+          },
+          "cli.help.guided_setup": {
+            "source": "c674391b700f2232d4024ee15f876b451ebd519c8b7aca7230e8c72fa161bd58",
+            "translation": "f9dca716f18a8531a0e339d765ee51f770fa51ad8c41544295ae917b4484d9a1"
+          },
+          "cli.help.manage_component_instances": {
+            "source": "e601566141af24da47665356f85d7ceb31ef4f23116e705e152341568fe165b7",
+            "translation": "77f11e583a806a9ac27bd0c002d39b83d2cfc6505f5d21ee710d2fa3b39b96e5"
+          },
+          "cli.help.open_the_interactive_status_line_configuration_editor": {
+            "source": "7949a6cb9ef6b482134edee1ed8a6aa742d644ad60fb585eaf805bd53b0a1b31",
+            "translation": "dea51b2d5b9650210dd103153c3055555ae4d248b443a3e1a0930f86bb97652a"
+          },
+          "cli.help.persistently_disable_independent_runtime_collection": {
+            "source": "f84183600c97edb1415af89d94151940898e775ee56c5313102badcdb5ea48ca",
+            "translation": "0e3cbfd74837a773800a3329eb3d88b3767032f9b5faaa95269087f44f7d2a6b"
+          },
+          "cli.help.set_one_scoped_item_format_priority_width": {
+            "source": "b7b0805c812d4a35e3089125614f6ea49bc32e1203b010a9bbc88cf88c9b6737",
+            "translation": "4138c55b769749ef6865cd06aa1fab87816199940a7173dbbc6da95261a783be"
+          },
+          "cli.help.view_or_change_status_line_display_settings": {
+            "source": "441a88f26f6151db03c982d0d54c5f9ec46f8aa059dd1be5dc392b044bcbc824",
+            "translation": "9e61ee3aa0893290e72073163aceb39407082ce2e1f7b6fb862034c4fdd6af4f"
+          }
+        },
+        "ru": {
+          "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
+            "source": "bb90f5d8b6ede2186bedb1e8dc4922ab2272944bfe002674df1da6f12f2c703c",
+            "translation": "8413da998e13a80dbc192b0a99049c459e2a3e21ffa035d345d4a38ac30792a0"
+          },
+          "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
+            "source": "dbbc38ffa95f1284953c0a8e46cc1a6731bb20e84029e9f8135e9789035c2889",
+            "translation": "40512d09cfa96510c54b0103c3afc9c84054af89386049a32a1bcfff55be1967"
+          },
+          "cli.help.enable_the_in_session_client_tui_stable_default": {
+            "source": "e23bd9cab1866340f7a0bd254d6c5d37dc45fcfb71d6f36ae42dbed9e0562d8e",
+            "translation": "2b783a0d47ceb61b413cda4d8a57e3b1dc8dbea5f5ce7ec91dff4ad8ba7a75d1"
+          },
+          "cli.help.guided_setup": {
+            "source": "c674391b700f2232d4024ee15f876b451ebd519c8b7aca7230e8c72fa161bd58",
+            "translation": "2348841b62db1b24e1c91bd2ab3d754b8ba93ea9581124425e2ef7b1a6b2f14f"
+          },
+          "cli.help.manage_component_instances": {
+            "source": "e601566141af24da47665356f85d7ceb31ef4f23116e705e152341568fe165b7",
+            "translation": "e7bd85a44688305158ee3eb3f3bb687207b6ee63ccca6682ee244d9f30abf260"
+          },
+          "cli.help.open_the_interactive_status_line_configuration_editor": {
+            "source": "7949a6cb9ef6b482134edee1ed8a6aa742d644ad60fb585eaf805bd53b0a1b31",
+            "translation": "7d7505c168b4e0fbd1b4641600790cbb3c6f93b69c26deef5b120643ee6f57d0"
+          },
+          "cli.help.persistently_disable_independent_runtime_collection": {
+            "source": "f84183600c97edb1415af89d94151940898e775ee56c5313102badcdb5ea48ca",
+            "translation": "cbcad74c9dd15a55a6544dca3372507cb8716ef886522a572da0e53551704203"
+          },
+          "cli.help.set_one_scoped_item_format_priority_width": {
+            "source": "b7b0805c812d4a35e3089125614f6ea49bc32e1203b010a9bbc88cf88c9b6737",
+            "translation": "7bbd5830884aa33cb66f7f3c97ac749041df502348b97c84a7f32fb0d98a45b2"
+          },
+          "cli.help.view_or_change_status_line_display_settings": {
+            "source": "441a88f26f6151db03c982d0d54c5f9ec46f8aa059dd1be5dc392b044bcbc824",
+            "translation": "61aca00902d1f4d35d04c9112aa4a0870bc4b2105924daf231a664c5d5ecf506"
+          }
+        },
+        "zh-CN": {
+          "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
+            "source": "bb90f5d8b6ede2186bedb1e8dc4922ab2272944bfe002674df1da6f12f2c703c",
+            "translation": "f92e5c318d054407e2249a9188012b2ae506cbcdbcc4f0be6c2200f6ef95573e"
+          },
+          "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
+            "source": "dbbc38ffa95f1284953c0a8e46cc1a6731bb20e84029e9f8135e9789035c2889",
+            "translation": "fbb18939db819bc4a1e6b157cc16c8df0c998b7a5567a938892bc60482b1f969"
+          },
+          "cli.help.enable_the_in_session_client_tui_stable_default": {
+            "source": "e23bd9cab1866340f7a0bd254d6c5d37dc45fcfb71d6f36ae42dbed9e0562d8e",
+            "translation": "c61c483a517f2761d6ac9a8f80c743e1a8cb12bfff8248a27744991289687705"
+          },
+          "cli.help.guided_setup": {
+            "source": "c674391b700f2232d4024ee15f876b451ebd519c8b7aca7230e8c72fa161bd58",
+            "translation": "6ceae132f6add770495356d51f4dca104665b7414b7b8ce0bba9a114ed3a0a68"
+          },
+          "cli.help.manage_component_instances": {
+            "source": "e601566141af24da47665356f85d7ceb31ef4f23116e705e152341568fe165b7",
+            "translation": "821c79f79788a968ef12e9c37989228f3dbd181cce73a8b692677c1f3848c0b3"
+          },
+          "cli.help.open_the_interactive_status_line_configuration_editor": {
+            "source": "7949a6cb9ef6b482134edee1ed8a6aa742d644ad60fb585eaf805bd53b0a1b31",
+            "translation": "0ea6ef792181c2abef65f8b84b3a7aa3deb989cc705c4bfaa16c8f5b9d2e4056"
+          },
+          "cli.help.persistently_disable_independent_runtime_collection": {
+            "source": "f84183600c97edb1415af89d94151940898e775ee56c5313102badcdb5ea48ca",
+            "translation": "f8a059eb7e027b41d04d683d0ca1c755bbfa56d86f3344c59bbe5c6044d2f9d7"
+          },
+          "cli.help.set_one_scoped_item_format_priority_width": {
+            "source": "b7b0805c812d4a35e3089125614f6ea49bc32e1203b010a9bbc88cf88c9b6737",
+            "translation": "c799cd8e147ec12d516c87a27535cae10c38d715a363e004f5fb82fe5a55b09e"
+          },
+          "cli.help.view_or_change_status_line_display_settings": {
+            "source": "441a88f26f6151db03c982d0d54c5f9ec46f8aa059dd1be5dc392b044bcbc824",
+            "translation": "024bae52344fda46c8563f78fe779de10b92904539aadddaaae28f7f449338e7"
+          }
+        },
+        "zh-HK": {
+          "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
+            "source": "bb90f5d8b6ede2186bedb1e8dc4922ab2272944bfe002674df1da6f12f2c703c",
+            "translation": "7cbd71530cbdfb811e11a2e5ff6456acc2f29a5d6b940abe329ba8ef769dc1b1"
+          },
+          "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
+            "source": "dbbc38ffa95f1284953c0a8e46cc1a6731bb20e84029e9f8135e9789035c2889",
+            "translation": "3f9ad36ea10236dce3c131c9ac81a14f05fd730d2448310b94e4d00a094f2a88"
+          },
+          "cli.help.enable_the_in_session_client_tui_stable_default": {
+            "source": "e23bd9cab1866340f7a0bd254d6c5d37dc45fcfb71d6f36ae42dbed9e0562d8e",
+            "translation": "b049d9f7d8d699c2cdb06d400044794400b38d889ce97b4f91386aa2f960f934"
+          },
+          "cli.help.guided_setup": {
+            "source": "c674391b700f2232d4024ee15f876b451ebd519c8b7aca7230e8c72fa161bd58",
+            "translation": "466c6b0fb2d9f5a56cd62000a7ed9080a034a56ecd20a013fa9dc1e0a7a6651c"
+          },
+          "cli.help.manage_component_instances": {
+            "source": "e601566141af24da47665356f85d7ceb31ef4f23116e705e152341568fe165b7",
+            "translation": "cfbf750b4446499c00a1ae3e5bbb07e469a6d833c441e88b5ff72b4a4f08f101"
+          },
+          "cli.help.open_the_interactive_status_line_configuration_editor": {
+            "source": "7949a6cb9ef6b482134edee1ed8a6aa742d644ad60fb585eaf805bd53b0a1b31",
+            "translation": "3af34e7fb4134fce775dd506d2a2ef940f3f7c2f61cbfbe60463f530120c4b58"
+          },
+          "cli.help.persistently_disable_independent_runtime_collection": {
+            "source": "f84183600c97edb1415af89d94151940898e775ee56c5313102badcdb5ea48ca",
+            "translation": "d142128948e96f2e164797d54a1aa0b25e11cb0e8c929a240b0a2bf0b60e495b"
+          },
+          "cli.help.set_one_scoped_item_format_priority_width": {
+            "source": "b7b0805c812d4a35e3089125614f6ea49bc32e1203b010a9bbc88cf88c9b6737",
+            "translation": "3e9c6cf62e98698350fc8ce003caceacbede773e99eefc3cf29e8f631fc4daa5"
+          },
+          "cli.help.view_or_change_status_line_display_settings": {
+            "source": "441a88f26f6151db03c982d0d54c5f9ec46f8aa059dd1be5dc392b044bcbc824",
+            "translation": "912c5607c7422f94a20695c07209e2b008d65d9e0129eee4af51028fa0f81d88"
+          }
+        },
+        "zh-TW": {
+          "cli.help.enable_external_statusline_configure_stable_default_suspend_on": {
+            "source": "bb90f5d8b6ede2186bedb1e8dc4922ab2272944bfe002674df1da6f12f2c703c",
+            "translation": "7cbd71530cbdfb811e11a2e5ff6456acc2f29a5d6b940abe329ba8ef769dc1b1"
+          },
+          "cli.help.enable_independent_runtime_collection_opt_in_claude_code": {
+            "source": "dbbc38ffa95f1284953c0a8e46cc1a6731bb20e84029e9f8135e9789035c2889",
+            "translation": "e5d1b5156b8f6a1b9176673072dcf8c257461e0f1dd29f032c10fb59b17310bb"
+          },
+          "cli.help.enable_the_in_session_client_tui_stable_default": {
+            "source": "e23bd9cab1866340f7a0bd254d6c5d37dc45fcfb71d6f36ae42dbed9e0562d8e",
+            "translation": "b049d9f7d8d699c2cdb06d400044794400b38d889ce97b4f91386aa2f960f934"
+          },
+          "cli.help.guided_setup": {
+            "source": "c674391b700f2232d4024ee15f876b451ebd519c8b7aca7230e8c72fa161bd58",
+            "translation": "0afecd6577121f5c8d16af1926e8e3b0777a5eb1cf880a1ea426a52de9f031a2"
+          },
+          "cli.help.manage_component_instances": {
+            "source": "e601566141af24da47665356f85d7ceb31ef4f23116e705e152341568fe165b7",
+            "translation": "73168fad0ccf4994de4efcb1f63a0d1bec024daadce68219826a263acc8edee0"
+          },
+          "cli.help.open_the_interactive_status_line_configuration_editor": {
+            "source": "7949a6cb9ef6b482134edee1ed8a6aa742d644ad60fb585eaf805bd53b0a1b31",
+            "translation": "3af34e7fb4134fce775dd506d2a2ef940f3f7c2f61cbfbe60463f530120c4b58"
+          },
+          "cli.help.persistently_disable_independent_runtime_collection": {
+            "source": "f84183600c97edb1415af89d94151940898e775ee56c5313102badcdb5ea48ca",
+            "translation": "25bc6fedb17aba72f6276cd65201931b6dc17604ceab145527786fa7c7d353c7"
+          },
+          "cli.help.set_one_scoped_item_format_priority_width": {
+            "source": "b7b0805c812d4a35e3089125614f6ea49bc32e1203b010a9bbc88cf88c9b6737",
+            "translation": "b364800d478424b6057c40c90c8b1049bd15d7f8f8f1548af8e6d3d5ac309d84"
+          },
+          "cli.help.view_or_change_status_line_display_settings": {
+            "source": "441a88f26f6151db03c982d0d54c5f9ec46f8aa059dd1be5dc392b044bcbc824",
+            "translation": "868e953a1ad804ae8746d54e1303da20f047c29f290ef5f57335209ef96bb68c"
+          }
+        }
+      },
+      "review": "Reviewed all 12 CLI help translations against the terminal and Client entry points, the legacy editor flag, component type ambiguity, instance ID actions and explicit native timing overrides. Checked language-specific terminology and command spelling.",
+      "validated_inputs_sha256": "37d8b518aee2273f366e04fa765a90a0f631c6d74dd2d3e67a737cece22057a7"
     }
   }
 }
