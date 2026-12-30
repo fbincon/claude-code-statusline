@@ -12,7 +12,7 @@ import { layoutOf } from '@fbincon/statusline-cli/config/layout';
 import { claudeLaunch } from '@fbincon/statusline-platform/commands';
 import { globalPackageRoot, productIdentity } from '@fbincon/statusline-platform/npm';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
-import { npmEntry, npmEnvironment, readTar, sha256 } from '../../build/files.js';
+import { npmEntry, readTar, sha256 } from '../../build/files.js';
 import { officialEnvironment, type installCandidate } from '../install.js';
 import { verifyHistorical } from '../historical-inputs.js';
 
@@ -64,9 +64,8 @@ export async function pluginRecovery(installed: ReturnType<typeof installCandida
         const userconfig = join(root, 'user.npmrc'), globalconfig = join(root, 'global.npmrc');
         fs.writeFileSync(userconfig, '');
         fs.writeFileSync(globalconfig, '');
-        const environment = npmEnvironment({ npm_execpath: npm, npm_config_registry: registry,
-            npm_config_userconfig: userconfig, npm_config_globalconfig: globalconfig,
-            npm_config_ignore_scripts: 'true' }, officialEnvironment(installed));
+        const environment: NodeJS.ProcessEnv = { ...officialEnvironment(installed), npm_execpath: npm, npm_config_registry: registry,
+            npm_config_userconfig: userconfig, npm_config_globalconfig: globalconfig, npm_config_ignore_scripts: 'true' };
         const hostEnv = async (executable: string, version: string): Promise<NodeJS.ProcessEnv> => {
             const host = claudeLaunch(executable), directory = join(root, 'host-' + version);
             fs.mkdirSync(directory);

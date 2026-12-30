@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { verifyDelivery } from '../build/verify.js';
-import { sha256, npmEntry, npmEnvironment, readTar } from '../build/files.js';
+import { sha256, npmEntry, readTar } from '../build/files.js';
 import { TARGETS } from '../build/model.js';
 import { repoRoot } from '../migration/ts-03/common.js';
 import { installCandidate } from './install.js';
@@ -212,9 +212,9 @@ export async function showcaseOperations(options: OperationsOptions) {
             fs.mkdirSync(prefix); fs.mkdirSync(versionConfig);
             const userconfig = join(installed.temporary, 'tutorial-user.npmrc'), globalconfig = join(installed.temporary, 'tutorial-global.npmrc');
             fs.writeFileSync(userconfig, ''); fs.writeFileSync(globalconfig, '');
-            const versionEnv = npmEnvironment({ CLAUDE_CONFIG_DIR: versionConfig, npm_execpath: npmEntry(),
+            const versionEnv: NodeJS.ProcessEnv = { ...env, CLAUDE_CONFIG_DIR: versionConfig, npm_execpath: npmEntry(),
                 npm_config_registry: 'https://registry.npmjs.org/', npm_config_userconfig: userconfig, npm_config_globalconfig: globalconfig,
-                npm_config_cache: join(installed.temporary, 'tutorial-cache'), npm_config_prefer_online: 'true' }, env);
+                npm_config_cache: join(installed.temporary, 'tutorial-cache'), npm_config_prefer_online: 'true' };
             for (const key of ['HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY', 'NO_PROXY']) if (process.env[key] !== undefined) versionEnv[key] = process.env[key];
             const bootstrap = spawnSync(installed.node, [npmEntry(), 'install', '--global', '--prefix', prefix, '--offline', '--ignore-scripts', '--no-audit', '--no-fund', previous],
                 { cwd: project, env: versionEnv, encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });

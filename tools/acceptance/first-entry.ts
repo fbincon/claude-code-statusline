@@ -16,7 +16,7 @@ import { library } from '@fbincon/statusline-platform/native';
 import { copyPackage } from '@fbincon/statusline-platform/package-copy';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { startWindows } from '@fbincon/statusline-platform/terminal/launchers';
-import { npmEntry, npmEnvironment } from '../build/files.js';
+import { npmEntry } from '../build/files.js';
 import { openPty } from '../migration/ts-04/test/pty.js';
 import { POWERSHELL_BOOTSTRAP, powershellEnvironment, powershellIsolation } from '../migration/ts-04/shell.js';
 import { prepareWindowsPowerShell } from './windows-shell.js';
@@ -96,8 +96,7 @@ export async function firstEntryChild(input: Input): Promise<{
         const configDir = join(input.temporary, 'first-entry-config'), prefix = join(input.temporary, 'global prefix 中文'), empty = join(input.temporary, 'empty-npmrc'), globalConfig=join(input.temporary,'empty-global-npmrc');
         fs.writeFileSync(empty, '');
         fs.writeFileSync(globalConfig,'');
-        const env = npmEnvironment({ npm_execpath: input.npm, npm_config_registry: registry, npm_config_userconfig: empty,
-            npm_config_globalconfig: globalConfig, npm_config_cache: cacheRoot }, input.env);
+        const env = { ...input.env, npm_execpath: input.npm, npm_config_registry: registry, npm_config_userconfig: empty, npm_config_globalconfig: globalConfig, npm_config_cache: cacheRoot };
         const failures:unknown[]=[];
         const runner=async (request:any)=>{
             trace('npm-start',request.args.slice(1));
@@ -192,13 +191,13 @@ async function npxFirstEntry(installed: ReturnType<typeof installCandidate>, dir
     fs.mkdirSync(globalModules, { recursive: true });
     assert(!fs.existsSync(cache) && fs.readdirSync(globalModules).length === 0);
     const systemPath = process.platform === 'win32' ? [join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')] : ['/usr/bin', '/bin'];
-    const env = npmEnvironment({ CLAUDE_CONFIG_DIR: config, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8',
+    const env = { ...installed.env, CLAUDE_CONFIG_DIR: config, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8',
         PATH: [dirname(process.execPath), ...systemPath].join(delimiter),
         npm_execpath: npmEntry(), npm_config_cache: cache, npm_config_prefix: prefix, npm_config_userconfig: user,
         npm_config_globalconfig: global, npm_config_ignore_scripts: 'false', npm_config_foreground_scripts: 'true',
-        npm_config_progress: 'false' }, installed.env);
+        npm_config_progress: 'false' };
     const log = await withRegistry(manifest, installed.packed.tarball, async registry => {
-        const childEnv = npmEnvironment({ npm_config_registry: registry }, env);
+        const childEnv = { ...env, npm_config_registry: registry };
         if (process.platform === 'win32') return windowsNpxFirstEntry(directory, childEnv, logDirectory);
         const pty = openPty(config, 120, 32, childEnv, 'en', { executable: process.execPath,
             args: [join(dirname(env.npm_execpath), 'npx-cli.js'), '--yes', PACKAGE_NAME], cwd: directory });
