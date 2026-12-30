@@ -53,6 +53,8 @@ Use `config` for command-line configuration actions and `configure` for the inte
 2. Update the canonical source and affected consumers together. Regenerate owned copies, follow the translation workflow for a new or changed key, and keep historical records on their original names. If a file moves, check its import paths, registrations and links. Clean obsolete compiled output before rebuilding. [Translation workflow](i18n.md#incremental-authoring) · [Compiled-output cleanup](README.md#clean-compiled-outputs)
 3. For test file or title changes, compare the files or cases selected before and after, including serial groups, targeted diagnostics, scenario IDs and installed checks. For example, removing `agent-row` from a test filename can drop that file from Agent Rows diagnostics. Verify any fixed execution entry points used by the selected test environment. [Test grouping](../../tools/checks/test-responsibilities.ts) · [Diagnostic selection](../../tools/checks/diagnostic-source.ts) · [Installation file checks](testing.md#installation-file-checks)
 
+For root CLI help, compare the old and new English output line by line. The [migration replay](../../tools/migration/ts-03/test/replay.test.ts) checks the exact output. For an approved wording change, update only the candidate digest and reason for `cli-help` in [the comparison file](../../tools/migration/ts-03/differences.json). Keep the frozen input and the other comparisons intact.
+
 ## Automated checks
 
 The [source scan](../../tools/checks/naming.ts) checks TypeScript paths in `packages/`, `mods/` and `tools/`. It checks handwritten top-level functions, classes, interfaces, enums, type aliases and simple variable declarations. Destructured bindings can keep the spelling of the original field.

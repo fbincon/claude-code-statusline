@@ -3,8 +3,8 @@
     "case": "cli-help",
     "path": "/value/stdout",
     "before_sha256": "0b0a5acd2ab97f4f7bb0a8a59de0ed0311edbda3e281b33a755667cce6fff1ea",
-    "after_sha256": "25ba3e3909e9e54c0c4ed50ba1c26aff75626021d58206831c3606796c029825",
-    "reason": "Human help retains the first-entry, package, doctor and migration guidance and lists the INSTALL-05 storage command. Only this exact stdout hash differs from the frozen help."
+    "after_sha256": "0a20fc21a9f73cad0672a7b90a46b9f86091ec909139d6023ca5079fb93b8780",
+    "reason": "Root help distinguishes setup, configure and config while retaining the first-entry, package, doctor, migration and storage guidance. Only this exact stdout hash differs from the frozen help."
   },
   {
     "case": "cli-config-refused",

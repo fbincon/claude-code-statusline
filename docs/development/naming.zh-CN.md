@@ -61,6 +61,8 @@
 2. 同步更新规范来源和受影响的使用方。重新生成由其维护的副本，新增或改变翻译键时执行翻译流程，历史记录保留原始命名。移动文件时检查导入、登记项和链接，并在重新构建前清理过时产物。[翻译流程](i18n.zh-CN.md#增量维护) · [清理编译输出](README.zh-CN.md#清理编译输出)
 3. 改动测试文件名或标题时，对照前后选中的文件或用例，包括串行分组、定向诊断、场景 ID 和安装版检查。例如，移除文件名中的 `agent-row` 可能使子代理行诊断漏掉该文件。核对所选测试环境使用的固定执行入口。[测试分组](../../tools/checks/test-responsibilities.ts) · [诊断选择](../../tools/checks/diagnostic-source.ts) · [安装文件检查](testing.zh-CN.md#installation-file-checks)
 
+改动根命令帮助时，逐行对比新旧英文输出。[迁移回放](../../tools/migration/ts-03/test/replay.test.ts)会核验完整输出。文案调整获准后，只更新[比对文件](../../tools/migration/ts-03/differences.json)中 `cli-help` 的候选摘要和原因，保留冻结输入及其余比对项。
+
 <a id="automated-checks"></a>
 
 ## 自动检查
