@@ -6,11 +6,14 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
+import type { OfficialTestOptions, OfficialTestReceipt } from '../acceptance/official-tests.js';
 import { assertPlan, needsPackageComparison, supplementalChecks, taskPlatform, type ImpactPlan, type ImpactTask, type Check } from './impact-plan.ts';
 import { canonical, git, hash, tree } from './impact-content.ts';
 import { AGENT_ROW_HOSTS } from './runtime-inputs.ts';
 import { familyAdmissionMs, familyEnvelopeMs, scopedSourceFiles, scopedTaskBudget, SCOPED_COMMAND_MS } from './impact-budget.ts';
 import { checkAssets, checkImageGalleries } from './impact-assets.ts';
+
+const MOD_TEST_TIMEOUT_MS = 600_000;
 
 interface CheckReceipt {
     schema_version: 1;
@@ -37,6 +40,7 @@ export interface LocalSupplementReceipt extends CheckReceipt {
     omitted: Check[];
     process_arch: string;
     diff_check: 'not-selected' | 'pass' | 'fail';
+    native_test_batches?: OfficialTestReceipt;
 }
 
 export function scopedTests(check: Check, root = '.'): string[] {
@@ -58,6 +62,29 @@ export async function runScopedTestFiles(files: string[], reportPath: string, en
     await superviseInstalled([worker, String(SCOPED_COMMAND_MS), String(admission), ...files], phases, env, reportPath,
         { maxBudgetMs: familyEnvelopeMs(files.length) });
 }
+
+/** Limit peak memory by starting a fresh Native host per file. Keep the
+ * original time limit across all batches and retain logs beside the report. */
+export async function runLocalNativeTests(
+    options: Pick<OfficialTestOptions, 'source' | 'temporary' | 'host' | 'env'>,
+    expectedFiles: readonly string[],
+    reportPath: string,
+): Promise<OfficialTestReceipt> {
+    const harness = pathToFileURL(resolve('dist/typescript/tools/acceptance/official-tests.js')).href;
+    const { officialTestInventory, runOfficialTestBatches } = await import(harness) as typeof import('../acceptance/official-tests.js');
+    const inventory = officialTestInventory(options.source);
+    assert.deepEqual(inventory.test_files, expectedFiles, 'Native test inventory differs from the planned source');
+    const deadline = performance.now() + MOD_TEST_TIMEOUT_MS;
+    const result = runOfficialTestBatches({ ...options, cwd: process.cwd(), logs: reportPath + '.native-logs' },
+        (executable, args, command) => {
+            const remainingMs = Math.floor(deadline - performance.now());
+            assert(remainingMs > 0, 'Local Native test budget exhausted');
+            return spawnSync(executable, args, { ...command, timeout: Math.min(remainingMs, command.timeout) });
+        });
+    assert.deepEqual(result.test_files, expectedFiles, 'Native test inventory changed during execution');
+    return result;
+}
+
 function verifiedTask(plan: ImpactPlan, taskId: string): ImpactTask {
     assertPlan(plan);
     assert(!needsPackageComparison(plan), 'Resolve packaging with ci:plan --compare before running scoped checks');
@@ -228,8 +255,18 @@ async function executeChecks<Receipt extends ScopedReceipt | LocalSupplementRece
                         { env, encoding: 'utf8', timeout: 600000, maxBuffer: 8 * 1024 * 1024 });
                     assert.ifError(validation.error); assert.equal(validation.status, 0, validation.stderr + validation.stdout);
                     if (checkedJson) checkModValidation(validation.stdout, plugin, task.host);
-                    const result = spawnSync(host.executable, [...host.args, 'plugin', 'test', plugin], { env, stdio: 'inherit', timeout: 600000 });
-                    assert.ifError(result.error); assert.equal(result.status, 0, 'Scoped Mod tests failed');
+                    if (receipt.kind === 'local-supplement' && check === 'native') {
+                        const expectedFiles = git('ls-tree', '-r', '-z', '--name-only', plan.head + ':' + plugin)
+                            .split('\0').filter(file => file.endsWith('.test.ts')).sort();
+                        receipt.native_test_batches = await runLocalNativeTests({
+                            source: plugin, temporary: join(temporary, 'native-tests'), host, env,
+                        }, expectedFiles, reportPath);
+                    } else {
+                        const result = spawnSync(host.executable, [...host.args, 'plugin', 'test', plugin],
+                            { env, stdio: 'inherit', timeout: MOD_TEST_TIMEOUT_MS });
+                        assert.ifError(result.error);
+                        assert.equal(result.status, 0, 'Scoped Mod tests failed');
+                    }
                     if (task.host !== '2.1.296') {
                         assert.equal(await prepareModTypes(plugin), task.host);
                         run(['node_modules/typescript/bin/tsc', '--noEmit', '--project', plugin + '/tsconfig.json']);

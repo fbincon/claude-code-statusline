@@ -13,7 +13,7 @@ import { emitted, productInputs, runtimeLock, canonical, hash, tree } from '../i
 import { checkAssets, pngDimensions } from '../impact-assets.js';
 import { validateScopedReceipt, maintenanceSourceKind } from '../impact-evidence.js';
 import { assessImpactNeeds, selectImpact } from '../impact-workflow.js';
-import { runLocalSupplement, runScoped, runScopedTestFiles, scopedTests } from '../impact-runner.js';
+import { runLocalNativeTests, runLocalSupplement, runScoped, runScopedTestFiles, scopedTests } from '../impact-runner.js';
 import { checkScopedSchedule, familyEnvelopeMs, scopedSourceFiles, scopedTaskBudget } from '../impact-budget.js';
 import { partitionScopedTasks } from '../impact-schedule.js';
 import { productResponsibilities, runProductChecks, supplementPlan, validateProductChecks, type ProductCheckReceipt } from '../impact-product.js';
@@ -454,6 +454,50 @@ function localExecution(t: TestContext): void {
         else process.env.GITHUB_ACTIONS = previous;
     });
 }
+
+test('local Native supplements retain one verified log per test file and reject omitted cases', async t => {
+    const directory = fs.mkdtempSync(join(tmpdir(), 'impact native '));
+    t.after(() => {
+        removeTree(directory);
+        assert(!fs.existsSync(directory));
+    });
+    const source = join(directory, 'statusline-native');
+    const temporary = join(directory, 'batches');
+    const script = join(directory, 'host.mjs');
+    const report = join(directory, 'report.json');
+    const files = ['tests/first.test.ts', 'tests/second.test.ts'];
+    fs.mkdirSync(join(source, 'tests'), { recursive: true });
+    for (const file of files) fs.writeFileSync(join(source, file), '// ' + file);
+    fs.writeFileSync(script, `
+        import assert from 'node:assert/strict';
+        import { readdirSync } from 'node:fs';
+        import { join } from 'node:path';
+        assert.deepEqual(process.argv.slice(2, 4), ['plugin', 'test']);
+        const tests = readdirSync(join(process.argv[4], 'tests'));
+        assert.equal(tests.length, 1);
+        if (tests[0] !== process.env.OMIT_TEST) {
+            console.log('tests/' + tests[0] + ':');
+            console.log('(pass) scoped test [1ms]');
+            console.log('1 pass');
+            console.log('0 fail');
+            console.log('Ran 1 test across 1 file. [1ms]');
+        }
+    `);
+    const options = { source, temporary, host: { executable: process.execPath, args: [script] } };
+    const env = { ...process.env, OMIT_TEST: '' };
+    await assert.rejects(runLocalNativeTests({ ...options, env }, files.slice(1), report), /inventory differs/u);
+    const receipt = await runLocalNativeTests({ ...options, env }, files, report);
+    assert.deepEqual(receipt.test_files, files);
+    assert.deepEqual(receipt.totals, { files: 2, tests: 2, pass: 2, fail: 0, skip: 0 });
+    for (const batch of receipt.batches)
+        assert.equal(hash(fs.readFileSync(join(report + '.native-logs', batch.log))), batch.log_sha256);
+    assert(!fs.existsSync(temporary));
+    await assert.rejects(runLocalNativeTests({
+        ...options, env: { ...process.env, OMIT_TEST: 'second.test.ts' },
+    }, files, join(directory, 'incomplete.json')), /Missing or duplicate official pass summary/u);
+    assert(!fs.existsSync(temporary));
+    assert(files.every(file => fs.existsSync(join(source, file))));
+});
 
 test('a mixed product change runs only its supplemental checks through ci:check', { skip: process.platform !== 'linux' }, t => {
     localExecution(t);
