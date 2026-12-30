@@ -67,13 +67,14 @@ export async function runScopedTestFiles(files: string[], reportPath: string, en
  * original time limit across all batches and retain logs beside the report. */
 export async function runLocalNativeTests(
     options: Pick<OfficialTestOptions, 'source' | 'temporary' | 'host' | 'env'>,
-    expectedFiles: readonly string[],
+    expectedSource: Readonly<Record<string, string>>,
     reportPath: string,
 ): Promise<OfficialTestReceipt> {
     const harness = pathToFileURL(resolve('dist/typescript/tools/acceptance/official-tests.js')).href;
-    const { officialTestInventory, runOfficialTestBatches } = await import(harness) as typeof import('../acceptance/official-tests.js');
+    const { officialTestInventory, runOfficialTestBatches, verifyOfficialTestBatches } =
+        await import(harness) as typeof import('../acceptance/official-tests.js');
     const inventory = officialTestInventory(options.source);
-    assert.deepEqual(inventory.test_files, expectedFiles, 'Native test inventory differs from the planned source');
+    assert.deepEqual(inventory.source_files, expectedSource, 'Native test inventory differs from the planned source');
     const deadline = performance.now() + MOD_TEST_TIMEOUT_MS;
     const result = runOfficialTestBatches({ ...options, cwd: process.cwd(), logs: reportPath + '.native-logs' },
         (executable, args, command) => {
@@ -81,7 +82,8 @@ export async function runLocalNativeTests(
             assert(remainingMs > 0, 'Local Native test budget exhausted');
             return spawnSync(executable, args, { ...command, timeout: Math.min(remainingMs, command.timeout) });
         });
-    assert.deepEqual(result.test_files, expectedFiles, 'Native test inventory changed during execution');
+    verifyOfficialTestBatches(result, expectedSource);
+    assert(performance.now() <= deadline, 'Local Native test budget exhausted');
     return result;
 }
 
@@ -256,11 +258,13 @@ async function executeChecks<Receipt extends ScopedReceipt | LocalSupplementRece
                     assert.ifError(validation.error); assert.equal(validation.status, 0, validation.stderr + validation.stdout);
                     if (checkedJson) checkModValidation(validation.stdout, plugin, task.host);
                     if (receipt.kind === 'local-supplement' && check === 'native') {
-                        const expectedFiles = git('ls-tree', '-r', '-z', '--name-only', plan.head + ':' + plugin)
-                            .split('\0').filter(file => file.endsWith('.test.ts')).sort();
+                        const prefix = plugin + '/';
+                        const expectedSource = Object.fromEntries([...tree(plan.head)]
+                            .filter(([path]) => path.startsWith(prefix))
+                            .map(([path, blob]) => [path.slice(prefix.length), hash(blob.bytes())]));
                         receipt.native_test_batches = await runLocalNativeTests({
                             source: plugin, temporary: join(temporary, 'native-tests'), host, env,
-                        }, expectedFiles, reportPath);
+                        }, expectedSource, reportPath);
                     } else {
                         const result = spawnSync(host.executable, [...host.args, 'plugin', 'test', plugin],
                             { env, stdio: 'inherit', timeout: MOD_TEST_TIMEOUT_MS });

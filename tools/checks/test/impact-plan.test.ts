@@ -466,6 +466,7 @@ test('local Native supplements retain one verified log per test file and reject 
     const script = join(directory, 'host.mjs');
     const report = join(directory, 'report.json');
     const files = ['tests/first.test.ts', 'tests/second.test.ts'];
+    const expectedSource = Object.fromEntries(files.map(file => [file, hash('// ' + file)]));
     fs.mkdirSync(join(source, 'tests'), { recursive: true });
     for (const file of files) fs.writeFileSync(join(source, file), '// ' + file);
     fs.writeFileSync(script, `
@@ -485,8 +486,11 @@ test('local Native supplements retain one verified log per test file and reject 
     `);
     const options = { source, temporary, host: { executable: process.execPath, args: [script] } };
     const env = { ...process.env, OMIT_TEST: '' };
-    await assert.rejects(runLocalNativeTests({ ...options, env }, files.slice(1), report), /inventory differs/u);
-    const receipt = await runLocalNativeTests({ ...options, env }, files, report);
+    fs.writeFileSync(join(source, 'stray.ts'), '// untracked helper');
+    await assert.rejects(runLocalNativeTests({ ...options, env }, expectedSource, report), /inventory differs/u);
+    removeTree(join(source, 'stray.ts'));
+    assert(!fs.existsSync(join(source, 'stray.ts')));
+    const receipt = await runLocalNativeTests({ ...options, env }, expectedSource, report);
     assert.deepEqual(receipt.test_files, files);
     assert.deepEqual(receipt.totals, { files: 2, tests: 2, pass: 2, fail: 0, skip: 0 });
     for (const batch of receipt.batches)
@@ -494,7 +498,7 @@ test('local Native supplements retain one verified log per test file and reject 
     assert(!fs.existsSync(temporary));
     await assert.rejects(runLocalNativeTests({
         ...options, env: { ...process.env, OMIT_TEST: 'second.test.ts' },
-    }, files, join(directory, 'incomplete.json')), /Missing or duplicate official pass summary/u);
+    }, expectedSource, join(directory, 'incomplete.json')), /Missing or duplicate official pass summary/u);
     assert(!fs.existsSync(temporary));
     assert(files.every(file => fs.existsSync(join(source, file))));
 });
