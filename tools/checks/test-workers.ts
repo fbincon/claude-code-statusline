@@ -63,10 +63,15 @@ export function fileEnvironment(base: NodeJS.ProcessEnv, workspace: string, work
 
 export const frozenReplayFile = 'dist/typescript/tools/migration/ts-03/test/replay.test.js';
 
+/** Match the slash-separated keys in Git and compiled test inventories. */
+export function repositoryTestPath(path: string): string {
+    return path.replaceAll('\\', '/');
+}
+
 /** Charge the nested replay pool to the same grant used for sibling files. */
 export function takeTestFile<T extends { file: string }>(pending: T[], room: number, running: number) {
     if (room <= 0 || !pending.length) return;
-    const replay = pending.findIndex(job => job.file === frozenReplayFile);
+    const replay = pending.findIndex(job => repositoryTestPath(job.file) === frozenReplayFile);
     let index = 0;
     if (replay >= 0) {
         if (room > 1) index = replay;
@@ -76,7 +81,7 @@ export function takeTestFile<T extends { file: string }>(pending: T[], room: num
         }
     }
     const job = pending.splice(index, 1)[0]!;
-    const workers = job.file === frozenReplayFile
+    const workers = index === replay
         ? Math.min(availableParallelism(), pending.length ? Math.max(2, Math.ceil(room / 2)) : room)
         : 1;
     return { job, workers };

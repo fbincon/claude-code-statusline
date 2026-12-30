@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
@@ -12,6 +12,7 @@ import { canonical, git, hash, tree } from './impact-content.ts';
 import { AGENT_ROW_HOSTS } from './runtime-inputs.ts';
 import { familyAdmissionMs, familyEnvelopeMs, scopedSourceFiles, scopedTaskBudget, SCOPED_COMMAND_MS } from './impact-budget.ts';
 import { checkAssets, checkImageGalleries } from './impact-assets.ts';
+import { repositoryTestPath } from './test-workers.ts';
 
 const MOD_TEST_TIMEOUT_MS = 600_000;
 
@@ -179,13 +180,14 @@ async function executeChecks<Receipt extends ScopedReceipt | LocalSupplementRece
     const runFamily = async (check: Check) => {
         assert(sources, 'Source test families require the full scoped task');
         const files = scopedTests(check);
-        assert.deepEqual(files.map(file => file.split(sep).join('/')).sort(), scopedSourceFiles(check, sources),
+        const inventory = files.map(repositoryTestPath).sort();
+        assert.deepEqual(inventory, scopedSourceFiles(check, sources),
             'Scoped compiled test inventory differs from the planned source: ' + check);
         const report = reportPath + '.' + check;
         if (grant) {
             const path = pathToFileURL(resolve('dist/typescript/tools/checks/impact-local-files.js')).href;
             const { runLocalScopedTestFiles } = await import(path) as typeof import('./impact-local-files.js');
-            return runLocalScopedTestFiles(files, report, grant, environment);
+            return runLocalScopedTestFiles(inventory, report, grant, environment);
         }
         return runScopedTestFiles(files, report, environment);
     };

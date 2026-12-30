@@ -1,32 +1,34 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { frozenReplayFile, takeTestFile } from '../test-workers.js';
 
 test('nested replay consumes only available slots and remains runnable on one CPU', () => {
-    const replay = { file: frozenReplayFile }, other = { file: 'other.test.js' };
-    const jobs = [other, replay];
-    assert.deepEqual(takeTestFile(jobs, 10, 0), { job: replay, workers: Math.min(5, availableParallelism()) });
-    assert.deepEqual(jobs, [other]);
-    jobs.unshift(replay);
-    assert.deepEqual(takeTestFile(jobs, 1, 1), { job: other, workers: 1 });
-    assert.equal(takeTestFile(jobs, 1, 1), undefined);
-    assert.deepEqual(takeTestFile(jobs, 1, 0), { job: replay, workers: 1 });
-    assert.deepEqual(jobs, []);
+    for (const file of [frozenReplayFile, frozenReplayFile.replaceAll('/', '\\')]) {
+        const replay = { file }, other = { file: 'other.test.js' };
+        const jobs = [other, replay];
+        assert.deepEqual(takeTestFile(jobs, 10, 0), { job: replay, workers: Math.min(5, availableParallelism()) });
+        assert.deepEqual(jobs, [other]);
+        jobs.unshift(replay);
+        assert.deepEqual(takeTestFile(jobs, 1, 1), { job: other, workers: 1 });
+        assert.equal(takeTestFile(jobs, 1, 1), undefined);
+        assert.deepEqual(takeTestFile(jobs, 1, 0), { job: replay, workers: 1 });
+        assert.deepEqual(jobs, []);
+    }
 });
 
 test('source tests acquire new slots and publish isolated file coverage while the suite is running', { timeout: 30_000 }, async () => {
     const root = mkdtempSync(join(tmpdir(), 'statusline-source-workers-'));
-    const files = ['a', 'b', 'c'].map(name => join(root, name + '.mjs'));
+    const files = ['a', 'b', 'c'].map(name => 'packages/core/dist/' + name + '.test.js');
     const path = join(root, 'workers'), progress = join(root, 'workers-state.json');
+    const reportPath = join(root, 'source-groups.json');
     const release = join(root, 'release');
-    const runner = pathToFileURL(resolve('tools/typescript/parallel-source-tests.mjs')).href;
+    const runner = resolve('tools/typescript/test.mjs');
     const fixture = `
         import assert from 'node:assert/strict';
         import { existsSync, writeFileSync } from 'node:fs';
@@ -60,15 +62,19 @@ test('source tests acquire new slots and publish isolated file coverage while th
         }
         assert.fail('Source tests did not publish worker state');
     }
-    for (const file of files) writeFileSync(file, fixture);
-    const args = ['--input-type=module', '-e', `
-        import { runParallelSourceTests } from ${JSON.stringify(runner)};
-        const report = await runParallelSourceTests(${JSON.stringify(files)}, process.env, ${JSON.stringify(path)});
-        console.log(JSON.stringify({ report }));
-    `];
+    for (const directory of ['packages/core/dist', 'packages/platform/dist', 'packages/cli/dist', 'packages/tui/dist']) {
+        mkdirSync(join(root, directory), { recursive: true });
+    }
+    writeFileSync(join(root, 'package.json'), '{"type":"module"}');
+    for (const file of files) writeFileSync(join(root, file), fixture);
+    const installed = join(root, 'dist/typescript/tools/migration/ts-04/test/installed.test.js');
+    mkdirSync(dirname(installed), { recursive: true });
+    writeFileSync(installed, 'throw new Error("Separately supervised installed tests must not run here");');
     const run = new Promise<string>((resolve, reject) => {
-        execFile(process.execPath, args, {
-            env: { ...process.env, NODE_TEST_CONTEXT: undefined, STATUSLINE_TEST_WORKERS: '1' }, timeout: 25_000,
+        execFile(process.execPath, [runner], {
+            cwd: root, timeout: 25_000,
+            env: { ...process.env, NODE_TEST_CONTEXT: undefined, STATUSLINE_TEST_WORKERS: '1',
+                STATUSLINE_PRODUCT_GRANT: path, TS05_SOURCE_GROUP_REPORT: reportPath },
         }, (error, stdout) => { if (error) reject(error); else resolve(stdout); });
     });
     void run.catch(() => {});
@@ -82,7 +88,7 @@ test('source tests acquire new slots and publish isolated file coverage while th
         const stdout = await run;
         assert.match(stdout, /^ℹ tests 3$/mu);
         assert.match(stdout, /^ℹ pass 3$/mu);
-        const { report } = JSON.parse(stdout.trimEnd().split('\n').at(-1)!);
+        const [report] = JSON.parse(readFileSync(reportPath, 'utf8'));
         assert.equal(report.max_running, 2);
         assert.equal(report.maximum_grant_seen, 2);
         assert.deepEqual(report.test_files, files);
