@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import type { Writable } from 'node:stream';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { npmEntry, readTar } from '../build/files.js';
+import { npmEntry, npmEnvironment, readTar } from '../build/files.js';
 import { PROTOCOL_VERSION, type PackageCleanupReview, type PackageReviewJob, type StorageInventory } from '@fbincon/statusline-core/contracts/ui';
 import { RETAINED_STATUS_PROTOCOL } from '@fbincon/statusline-core/editor/backend';
 import { LEGACY_DISPLAY_SCHEMA } from '@fbincon/statusline-core/config/display';
@@ -194,7 +194,10 @@ export async function versionManagementChild(input: Input): Promise<Record<strin
     const userconfig = join(input.temporary, 'update-user-npmrc'), globalconfig = join(input.temporary, 'update-global-npmrc');
     fs.writeFileSync(userconfig, '');
     fs.writeFileSync(globalconfig, '');
-    const env = { ...input.env, PATH: hostBin + delimiter + input.env.PATH, npm_execpath: input.npm, npm_config_registry: registry, npm_config_userconfig: userconfig, npm_config_globalconfig: globalconfig, npm_config_cache: join(input.temporary, 'update-cache'), npm_config_prefer_online: 'true', CLAUDE_CONFIG_DIR: configDir, ...(input.depth === 'short' ? { npm_config_ignore_scripts: 'true' } : {}) };
+    const env = npmEnvironment({ PATH: hostBin + delimiter + input.env.PATH, npm_execpath: input.npm, npm_config_registry: registry,
+        npm_config_userconfig: userconfig, npm_config_globalconfig: globalconfig, npm_config_cache: join(input.temporary, 'update-cache'),
+        npm_config_prefer_online: 'true', CLAUDE_CONFIG_DIR: configDir,
+        ...(input.depth === 'short' ? { npm_config_ignore_scripts: 'true' } : {}) }, input.env);
     if (process.env.TS06_PROFILE_MANAGEMENT === '1') Object.assign(env, {
         NODE_OPTIONS: '--import=' + new URL('./trace-process.js', import.meta.url).href,
         STATUSLINE_ACCEPTANCE_TIMINGS: input.trace + '.phases.jsonl',

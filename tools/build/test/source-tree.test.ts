@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import * as tar from 'tar';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { verifyGitSource } from '../candidate.js';
-import { buildInputs, npmEntry } from '../files.js';
+import { buildInputs, npmEntry, npmEnvironment } from '../files.js';
 
 test('independent candidate builds overlap and drain before removing their scratch directories', { timeout: 30_000 }, async t => {
     const root = fs.mkdtempSync(join(tmpdir(), 'candidate-rounds-'));
@@ -46,8 +46,13 @@ console.error(first ? 'first fixture failure' : 'second fixture failure after dr
 process.exitCode = 1;
 `);
     const entry = fileURLToPath(new URL('../candidate.js', import.meta.url));
+    const inheritedNpm = join(root, 'inherited-npm.mjs');
+    fs.writeFileSync(inheritedNpm, 'throw new Error("Candidate invoked the inherited npm entry");');
+    const env = npmEnvironment({ npm_execpath: fakeNpm, STATUSLINE_CANDIDATE_TEST_DIRECTORY: root },
+        { ...process.env, NPM_EXECPATH: inheritedNpm, Npm_ExecPath: inheritedNpm, npm_execpath: inheritedNpm });
+    assert.deepEqual(Object.entries(env).filter(([name]) => /^npm_execpath$/iu.test(name)), [['npm_execpath', fakeNpm]]);
     const child = spawn(process.execPath, [entry, '--commit', commit, '--output', output, '--source', archive], {
-        env: { ...process.env, npm_execpath: fakeNpm, STATUSLINE_CANDIDATE_TEST_DIRECTORY: root },
+        env,
         stdio: ['ignore', 'ignore', 'pipe'],
     });
     let stderr = '';

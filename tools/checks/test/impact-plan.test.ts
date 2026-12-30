@@ -8,6 +8,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
+import { npmEnvironment } from '../../build/files.js';
 import { createImpactPlan, tasksFor, assertPlan, impactPolicy, localCheckList, scheduleMaintenance } from '../impact-plan.js';
 import { DOCUMENT_CONTENT_PATHS } from '../impact-documentation.js';
 import { emitted, productInputs, runtimeLock, canonical, hash, tree } from '../impact-content.js';
@@ -103,12 +104,10 @@ process.exitCode = 1;
     const directory = output + '.package';
     const release = join(process.cwd(), 'release-head');
     const cli = fileURLToPath(new URL('../impact-plan.js', import.meta.url));
-    // The Windows supervisor may have converted npm_execpath to upper case.
-    const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'npm_execpath'));
-    const env = { ...inherited, npm_execpath: join(process.cwd(), 'fixture-npm.mjs'),
+    const env = npmEnvironment({ npm_execpath: join(process.cwd(), 'fixture-npm.mjs'),
         STATUSLINE_CI_GRANT: join(process.cwd(), 'assumed-workers'), STATUSLINE_TEST_WORKERS: '2',
         COMPARISON_FIXTURE_BASE: base, COMPARISON_FIXTURE_HEAD: head, COMPARISON_FIXTURE_DIRECTORY: process.cwd(),
-    };
+    });
     const child = execFile(process.execPath, [cli, '--base', base, '--head', head, '--compare', '--local',
         '--output', output], { env, timeout: 25_000 });
     const done = new Promise<number | null>(resolve => child.once('close', resolve));
