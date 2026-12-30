@@ -29,3 +29,10 @@ export const SOURCE_ACTIONS = {
 export function isSourceAction(value: string | undefined): value is keyof typeof SOURCE_ACTIONS {
     return value !== undefined && Object.hasOwn(SOURCE_ACTIONS, value);
 }
+
+// The parent CLI handles --config-dir before dispatching a source action.
+export const SOURCE_VALUE_OPTIONS: readonly string[] = [
+    '--file', '--review', '--project', '--session', '--agent', '--instance',
+    '--scope', '--profile', '--binding', '--interval', '--offset',
+];
+export const SOURCE_SWITCHES: readonly string[] = ['--json', '--no-wait', '--user', '--redact'];

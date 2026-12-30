@@ -12,6 +12,20 @@ import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
 import { developmentFacts, sourceReader, type SourceReader } from '../docs-source-facts.js';
 
 const pages = contentDocuments(process.cwd());
+test('source command reference rejects missing actions and wrong option names in either language', () => {
+    for (const suffix of ['', '.zh-CN']) {
+        const path = `docs/reference/cli${suffix}.md`;
+        const original = pages.get(path)!;
+        for (const modified of [
+            original.replace(/^claude-statusline source release-draft OWNER \[--json\]\r?\n/mu, ''),
+            original.replace('source unbind ID --binding', 'source unbind ID --binding-id'),
+        ]) {
+            const errors = contentErrors(new Map(pages).set(path, modified));
+            assert(errors.some(error => error.startsWith(path + ': Source command syntax differs')), path);
+        }
+    }
+});
+
 test('the naming guide covers the checked source directories and test routes in both languages', () => {
     for (const suffix of ['', '.zh-CN']) {
         const path = `docs/development/naming${suffix}.md`;

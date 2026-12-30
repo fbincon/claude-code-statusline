@@ -6,6 +6,7 @@ import test, { type TestContext } from 'node:test';
 import { LANGUAGES, messageOrigin, t, type Language } from '@fbincon/statusline-core/i18n/messages';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { CONFIG_ACTIONS } from '../src/config/arguments.js';
+import { SOURCE_SWITCHES, SOURCE_VALUE_OPTIONS } from '../src/sources/actions.js';
 import { invoke, traced } from './final-cli-support.js';
 
 function fixture(testContext: TestContext) {
@@ -93,6 +94,9 @@ test('source help exposes all public actions and their binding maintenance argum
         const output = await f.help(['source', '--config-dir', f.configDir], language);
         const entries = positionals(output, language);
         assert.deepEqual([...entries.keys()].sort(), expected);
+        const actions = output.split(t('cli.positionals', language) + ':')[1]!.split(t('cli.options', language) + ':')[0]!;
+        const options = new Set(actions.match(/--[\w-]+/gu));
+        assert.deepEqual([...options].sort(), [...SOURCE_VALUE_OPTIONS, ...SOURCE_SWITCHES].sort());
         assert.match(output, /source \[--config-dir PATH\] ACTION/u);
         assert.doesNotMatch(output, /\b_worker\b/u);
         assert.equal(entries.get('bindings'), '[--offset N] [--json]');
@@ -140,6 +144,7 @@ test('install help names the legacy external editor flag and the explicit timing
     for (const language of LANGUAGES) {
         const output = await f.help(['install'], language);
         assert.match(output, /^  --experimental-slash-tui\s+\S/mu);
+        assert.match(output, /^  --no-experimental-slash-tui +\S/mu);
         assert.match(output, /^  --live-metrics\s+.*--no-native-timing/mu);
         assert.match(output, /^  --no-live-metrics\s+.*--native-timing/mu);
     }

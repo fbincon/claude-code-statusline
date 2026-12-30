@@ -28,6 +28,7 @@ import { checkInterfaceVersions, checkNpmScripts, documentationProse, NUMBER, nu
 import { OPTIONS } from '@fbincon/statusline-cli/config/operations';
 import { EDITOR_SHORTCUTS_MAX_BYTES, parseShortcutDocument } from '@fbincon/statusline-cli/config/shortcut-document';
 import { shortcutHelpText } from '@fbincon/statusline-cli/help';
+import { SOURCE_ACTIONS } from '@fbincon/statusline-cli/sources/actions';
 import { parseAdministration } from '@fbincon/statusline-cli/integration/arguments';
 import { AGENT_ROWS, NATIVE } from '@fbincon/statusline-cli/integration/model';
 import { splitCommand } from '@fbincon/statusline-platform/commands';
@@ -439,6 +440,11 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
             const shortcutForms = shortcutHelpText(suffix ? 'zh-CN' : 'en').split('\n')
                 .filter(line => line.startsWith('  ')).map(line => 'claude-statusline config shortcuts ' + line.trim());
             assert.deepEqual(example(body, 'cli-shortcuts-syntax', 'text').split('\n'), shortcutForms, 'Shortcut command syntax differs from CLI help');
+            const sourceForms = ['cli-source-actions', 'cli-source-bindings']
+                .flatMap(id => example(body, id, 'text').split('\n'));
+            const sourceHelp = Object.entries(SOURCE_ACTIONS).map(([action, { syntax }]) =>
+                'claude-statusline source ' + action + ' ' + syntax.replace(/\n +/gu, ' '));
+            assert.deepEqual(sourceForms.sort(), sourceHelp.sort(), 'Source command syntax differs from CLI help');
             for (const id of ['cli-shortcuts-edit', 'cli-shortcuts-transfer']) example(body, id, 'text');
             const lines = body.split(/\r?\n/u);
             const displayRow = lines.filter(line => line.startsWith(suffix ? '| 显示配置 |' : '| Display configuration |') &&

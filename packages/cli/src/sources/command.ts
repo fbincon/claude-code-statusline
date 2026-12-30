@@ -17,7 +17,7 @@ import { findProfile } from '@fbincon/statusline-core/config/profiles';
 import { SourceService } from './service.js';
 import { contextFor } from './context.js';
 import { redactedSourceReport } from './diagnostic-report.js';
-import { isSourceAction, SOURCE_ACTIONS } from './actions.js';
+import { isSourceAction, SOURCE_ACTIONS, SOURCE_SWITCHES, SOURCE_VALUE_OPTIONS } from './actions.js';
 
 export async function sourceCommand(args: readonly string[], configuration: ConfigurationService, language: Language): Promise<string> {
     const service = new SourceService(configuration), [action, ...rest] = args;
@@ -27,7 +27,6 @@ export async function sourceCommand(args: readonly string[], configuration: Conf
     }
     const operands: string[] = [];
     const flags: Record<string, string | boolean> = {};
-    const values = ['--file', '--review', '--project', '--session', '--agent', '--instance', '--scope', '--profile', '--binding', '--interval', '--offset'];
     let literal = false;
     for (let i = 0; i < rest.length; i++) {
         const token = rest[i]!;
@@ -38,13 +37,13 @@ export async function sourceCommand(args: readonly string[], configuration: Conf
         if (!literal && token.startsWith('--')) {
             if (Object.hasOwn(flags, token))
                 sourceError('invalid');
-            if (values.includes(token)) {
+            if (SOURCE_VALUE_OPTIONS.includes(token)) {
                 const value = rest[++i];
                 if (value === undefined || value.startsWith('--'))
                     sourceError('invalid');
                 flags[token] = value;
             }
-            else if (['--json', '--no-wait', '--user', '--redact'].includes(token))
+            else if (SOURCE_SWITCHES.includes(token))
                 flags[token] = true;
             else
                 sourceError('invalid');

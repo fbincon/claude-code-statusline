@@ -109,8 +109,9 @@ export function helpText(command: string | undefined, language: Language): strin
             'native-timing': 'enable_native_task_timing_opt_in',
             'no-native-timing': 'disable_native_timing_while_retaining_hook_transcript_timing',
         };
+        const flagWidth = Math.max(...Object.keys(options).map(flag => flag.length)) + 2;
         for (const [flag, key] of Object.entries(options))
-            lines.push('  --' + flag.padEnd(25) + t('cli.help.' + key, language));
+            lines.push('  --' + flag.padEnd(flagWidth) + t('cli.help.' + key, language));
         lines.push('  --subagent-renderer auto|mod|legacy  ' + t('agent_rows.help', language));
         lines.push('  --enable-host-plugin native|runtime|agent-rows');
     }
