@@ -421,17 +421,46 @@ function inputRows(view: PackageManager, language: Language, width: number): Pac
         }));
 }
 
-function confirmationView(view: PackageManager, rows: readonly LogicalRow[], columns: number, nativeStorage: boolean): PackageRow[] {
+function confirmationDetails(rows: readonly LogicalRow[], columns: number): LogicalRow[] {
+    return [...confirmationFacts(rows.filter(row => row.fact), columns), ...rows.filter(row => !row.fact && !row.command)
+        .flatMap(row => wrapEditorLine(row, columns).map(line => ({ ...row, ...line })))];
+}
+
+type DetailText = Readonly<Pick<LogicalRow, 'key' | 'text' | 'fact'>>;
+const storageDetailLayouts = new WeakMap<PackageManager['storage'], {
+    mode: PackagePage;
+    language: Language;
+    columns: number;
+    source: readonly DetailText[];
+    details: readonly DetailText[];
+}>();
+
+function storageConfirmationDetails(view: PackageManager, rows: readonly LogicalRow[], language: Language, columns: number) {
+    // The body and shortcut footer read shallow copies of the view. Share only
+    // detached text by storage manager, with one layout for its active page.
+    const source = rows.filter(row => !row.command).map(({ key, text, fact }) => fact ? { key, text, fact } : { key, text });
+    const previous = storageDetailLayouts.get(view.storage);
+    if (previous?.mode === view.mode && previous.language === language && previous.columns === columns &&
+        source.length === previous.source.length && source.every((row, index) => {
+            const old = previous.source[index]!;
+            return row.key === old.key && row.text === old.text && row.fact === old.fact;
+        })) return previous.details;
+
+    const details = confirmationDetails(source, columns)
+        .flatMap(row => nativeStorageLines(row).map(line => ({ ...row, ...line })));
+    storageDetailLayouts.set(view.storage, { mode: view.mode, language, columns, source, details });
+    return details;
+}
+
+function confirmationView(view: PackageManager, rows: readonly LogicalRow[], language: Language, columns: number,
+    nativeStorage: boolean): PackageRow[] {
     const choices = rows.filter(row => row.command).map(row => ({ ...row, part: 0 }));
     const selection = findSelection(view, choices);
     view.rows = choices;
     view.rowIndex = selection;
     view.selected = choices[selection]?.key ?? '';
     view.part = 0;
-    const confirmed = confirmationFacts(rows.filter(row => row.fact), columns);
-    const unbounded = [...confirmed, ...rows.filter(row => !row.fact && !row.command)
-        .flatMap(row => wrapEditorLine(row, columns).map(line => ({ ...row, ...line })))];
-    const details = nativeStorage ? unbounded.flatMap(row => nativeStorageLines(row).map(line => ({ ...row, ...line }))) : unbounded;
+    const details = nativeStorage ? storageConfirmationDetails(view, rows, language, columns) : confirmationDetails(rows, columns);
     const storage = view.mode === 'storage-item' || view.mode === 'storage-restore' || view.mode === 'storage-cleanup';
     const choiceCapacity = storage ? Math.max(1, view.capacity - 1) : choices.length;
     const choiceStart = Math.max(0, Math.min(selection, choices.length - choiceCapacity));
@@ -472,11 +501,13 @@ export function packageView(view: PackageManager, language: Language, width: num
     const nativeStorage = !automatic && isStoragePage(view.mode);
     view.capacity = Math.max(1, nativeStorage ? Math.min(height, STORAGE_NATIVE_ROWS) : height);
     const columns = Math.max(1, width - 2);
+    const confirmation = view.mode === 'execute-confirm' || view.mode === 'cleanup-confirm' ||
+        view.mode === 'storage-item' || view.mode === 'storage-restore' || view.mode === 'storage-cleanup';
+    if (!nativeStorage || !confirmation) storageDetailLayouts.delete(view.storage);
     // The underlying page keeps its scroll and selected field throughout editing.
     if (view.input && view.editing) return inputRows(view, language, columns).slice(-view.capacity);
     const logical = packageRows(view, language, shortcuts, automatic);
-    if (view.mode === 'execute-confirm' || view.mode === 'cleanup-confirm' || view.mode === 'storage-item' ||
-        view.mode === 'storage-restore' || view.mode === 'storage-cleanup') return confirmationView(view, logical, columns, nativeStorage);
+    if (confirmation) return confirmationView(view, logical, language, columns, nativeStorage);
     const rows = logical
         .flatMap(({ text, keys, ...row }) => {
             if (row.heading) return [{ ...row, text: sectionDivider(text, width), part: 0 }];
