@@ -1,7 +1,7 @@
 import { appendFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { testResponsibility } from '../../dist/typescript/tools/checks/test-responsibilities.js';
+import { resolveTestWorkers, testResponsibility } from '../../dist/typescript/tools/checks/test-responsibilities.js';
 
 function tests(root) {
   return readdirSync(root, { withFileTypes: true }).flatMap(entry => {
@@ -18,8 +18,7 @@ if (runtime) for (const name of ['platform', 'transactions', 'json-boundaries', 
 if (runtime) files.push('dist/typescript/tools/acceptance/test/version-command-input.test.js');
 if (!files.length) throw new Error('No compiled tests found');
 const groups = [files.filter(file => !testResponsibility(file).serial), files.filter(file => testResponsibility(file).serial)];
-const concurrency = Number(process.env.STATUSLINE_TEST_WORKERS ?? 2);
-if (![1, 2].includes(concurrency)) throw new Error('Test workers must be 1 or 2');
+const concurrency = resolveTestWorkers(process.env.STATUSLINE_TEST_WORKERS);
 const completed = [];
 const report = process.env.TS05_SOURCE_GROUP_REPORT;
 const childEnv = { ...process.env };

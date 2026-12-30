@@ -1,3 +1,14 @@
+import { availableParallelism } from 'node:os';
+
+export function resolveTestWorkers(value: string | undefined, cpuCount = availableParallelism()): number {
+    const workers = Number(value ?? 2);
+    // Preserve the two-worker default and explicit setting on one-CPU hosts.
+    const limit = Math.max(2, cpuCount);
+    if (!Number.isSafeInteger(workers) || workers < 1 || workers > limit)
+        throw new Error(`STATUSLINE_TEST_WORKERS must be an integer from 1 through ${limit}`);
+    return workers;
+}
+
 /** Coverage classification changes scheduling, never the selected assertion set. */
 export function testResponsibility(path: string): { responsibility: string; serial: boolean } {
     const file = path.replaceAll('\\', '/');
