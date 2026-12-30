@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { library, nativeApi } from '@fbincon/statusline-platform/native';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { frozenReplayFile, takeTestFile } from '../test-workers.js';
 
@@ -21,6 +22,14 @@ test('nested replay consumes only available slots and remains runnable on one CP
         assert.deepEqual(jobs, []);
     }
 });
+
+function holdWindowsRead(path: string): () => void {
+    const kernel = library('kernel32.dll');
+    const open = kernel.func('void *CreateFileW(const char16_t *path, uint32_t access, uint32_t share, void *security, uint32_t disposition, uint32_t flags, void *template)');
+    const handle = open(path, 0x80000000, 1, null, 3, 0x80, null); // Read sharing only.
+    assert(handle && nativeApi().address(handle) !== 0xffffffffffffffffn);
+    return () => { assert(kernel.func('bool CloseHandle(void *handle)')(handle)); };
+}
 
 test('source tests acquire new slots and publish isolated file coverage while the suite is running', { timeout: 30_000 }, async () => {
     const root = mkdtempSync(join(tmpdir(), 'statusline-source-workers-'));
@@ -95,8 +104,21 @@ test('source tests acquire new slots and publish isolated file coverage while th
     });
     void run.catch(() => {});
     try {
-        await reached({ generation: 0, workers: 1, running: 1, remaining: 2 });
-        grant(1, 2);
+        const initial = { generation: 0, workers: 1, running: 1, remaining: 2 };
+        await reached(initial);
+        const closeProgress = process.platform === 'win32' ? holdWindowsRead(progress) : undefined;
+        const draftExists = () => readdirSync(root).some(name => /^workers-state\.json\.\d+\.tmp$/u.test(name));
+        try {
+            grant(1, 2);
+            if (closeProgress) {
+                const deadline = Date.now() + 6000;
+                while (!draftExists() && Date.now() < deadline) await delay(20);
+                assert(draftExists(), 'Worker did not stage a replacement while the old snapshot was open');
+                assert.deepEqual(JSON.parse(readFileSync(progress, 'utf8')), initial);
+            }
+        } finally {
+            closeProgress?.();
+        }
         await reached({ generation: 1, workers: 2, running: 2, remaining: 1 });
         grant(2, 1);
         await reached({ generation: 2, workers: 1, running: 2, remaining: 1 });
@@ -110,6 +132,7 @@ test('source tests acquire new slots and publish isolated file coverage while th
         assert.deepEqual(report.test_files, files);
         assert.deepEqual(Object.keys(report.file_durations_ms), files);
         assert.deepEqual(JSON.parse(readFileSync(progress, 'utf8')), { generation: 2, workers: 1, running: 0, remaining: 0 });
+        assert(!draftExists(), 'Worker retained a progress draft');
     } finally {
         writeFileSync(release, '');
         await run.catch(() => {});

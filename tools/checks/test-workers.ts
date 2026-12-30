@@ -29,17 +29,38 @@ export function readGrant(path: string, initial: Grant): Grant {
 
 export function progressWriter(path: string) {
     let last = '';
+    let staged: string | undefined;
+    let sharingFailure: { since: number; error: unknown } | undefined;
+    const draft = path + '.' + process.pid + '.tmp';
     return (grant: Grant, running: number, remaining: number) => {
         const record = JSON.stringify({ ...grant, running, remaining }) + '\n';
-        if (record === last) return;
-        const draft = path + '.' + process.pid + '.tmp';
-        fs.writeFileSync(draft, record, { flag: 'wx', mode: 0o600 });
+        if (record === last && staged === undefined) return true;
+        if (staged !== record) {
+            if (staged !== undefined) fs.rmSync(draft, { force: true });
+            staged = undefined;
+            fs.writeFileSync(draft, record, { flag: 'wx', mode: 0o600 });
+            staged = record;
+        }
         try {
             fs.renameSync(draft, path);
-            last = record;
-        } finally {
-            fs.rmSync(draft, { force: true });
+        } catch (error) {
+            const code = (error as NodeJS.ErrnoException).code ?? '';
+            if (process.platform === 'win32' && ['EACCES', 'EBUSY', 'EPERM'].includes(code)) {
+                // Retry replacement on the normal worker poll while the old
+                // snapshot is open. Use the scheduler's per-file I/O budget.
+                const now = performance.now();
+                sharingFailure ??= { since: now, error };
+                if (now - sharingFailure.since < 2000) return false;
+                error = sharingFailure.error;
+            }
+            try { fs.rmSync(draft, { force: true }); }
+            catch (cleanup) { throw new AggregateError([error, cleanup], 'Worker progress publication and cleanup failed'); }
+            throw error;
         }
+        sharingFailure = undefined;
+        staged = undefined;
+        last = record;
+        return true;
     };
 }
 
