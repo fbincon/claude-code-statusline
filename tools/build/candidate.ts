@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { parseArgs, promisify } from 'node:util';
+import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import * as tar from 'tar';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
@@ -12,8 +12,6 @@ import { repoRoot } from '../migration/ts-03/common.js';
 import { buildInputs, files, sha256, npmEntry, readTar, extractFiles } from './files.js';
 import { identity, sourceFilename, channel, type Channel } from './model.js';
 import { verifyCandidate } from './verify.js';
-
-const execute = promisify(execFile);
 
 /** Check exported bytes against Git's independent blob identities before making a manifest. */
 export function verifyGitSource(entries: ReadonlyMap<string, Buffer>, tree: string): void {
@@ -75,14 +73,16 @@ export async function buildCandidate(commit: string, output: string, sourceArchi
             extractFiles(original, root);
             const { env, install } = buildInputs(cache);
             const run = async (args: string[]) => {
-                const result = await execute(process.execPath, args, {
-                    cwd: root, env, encoding: 'utf8', timeout: 600000, maxBuffer: 16 * 1024 * 1024,
-                }).catch((error: Error & { stdout?: string; stderr?: string }) => {
-                    fs.appendFileSync(log, (error.stdout ?? '') + (error.stderr ?? ''));
-                    throw error;
+                const { error, stdout, stderr } = await new Promise<{
+                    error: Error | null; stdout: string; stderr: string;
+                }>(resolve => {
+                    execFile(process.execPath, args, {
+                        cwd: root, env, encoding: 'utf8', timeout: 600000, maxBuffer: 16 * 1024 * 1024,
+                    }, (error, stdout, stderr) => resolve({ error, stdout, stderr }));
                 });
-                fs.appendFileSync(log, result.stdout + result.stderr);
-                return result.stdout;
+                fs.appendFileSync(log, stdout + stderr);
+                if (error) throw error;
+                return stdout;
             };
             const started = new Date().toISOString();
             await run(install);

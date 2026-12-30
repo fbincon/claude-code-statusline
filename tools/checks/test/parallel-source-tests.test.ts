@@ -6,10 +6,7 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
-
-const execute = promisify(execFile);
 
 test('source tests acquire new slots and publish isolated file coverage while the suite is running', { timeout: 30_000 }, async () => {
     const root = mkdtempSync(join(tmpdir(), 'statusline-source-workers-'));
@@ -51,12 +48,15 @@ test('source tests acquire new slots and publish isolated file coverage while th
         assert.fail('Source tests did not publish worker state');
     }
     for (const file of files) writeFileSync(file, fixture);
-    const run = execute(process.execPath, ['--input-type=module', '-e', `
+    const args = ['--input-type=module', '-e', `
         import { runParallelSourceTests } from ${JSON.stringify(runner)};
         const report = await runParallelSourceTests(${JSON.stringify(files)}, process.env, ${JSON.stringify(path)});
         console.log(JSON.stringify({ report }));
-    `], {
-        env: { ...process.env, NODE_TEST_CONTEXT: undefined, STATUSLINE_TEST_WORKERS: '1' }, timeout: 25_000,
+    `];
+    const run = new Promise<string>((resolve, reject) => {
+        execFile(process.execPath, args, {
+            env: { ...process.env, NODE_TEST_CONTEXT: undefined, STATUSLINE_TEST_WORKERS: '1' }, timeout: 25_000,
+        }, (error, stdout) => { if (error) reject(error); else resolve(stdout); });
     });
     void run.catch(() => {});
     try {
@@ -66,7 +66,7 @@ test('source tests acquire new slots and publish isolated file coverage while th
         grant(2, 1);
         await reached({ generation: 2, workers: 1, running: 2, remaining: 1 });
         writeFileSync(release, '');
-        const { stdout } = await run;
+        const stdout = await run;
         assert.match(stdout, /^ℹ tests 3$/mu);
         assert.match(stdout, /^ℹ pass 3$/mu);
         const { report } = JSON.parse(stdout.trimEnd().split('\n').at(-1)!);
