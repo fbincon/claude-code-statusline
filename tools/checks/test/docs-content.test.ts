@@ -12,6 +12,21 @@ import { roleRelative } from '@fbincon/statusline-core/config/file-rules';
 import { developmentFacts, sourceReader, type SourceReader } from '../docs-source-facts.js';
 
 const pages = contentDocuments(process.cwd());
+test('the naming guide covers the checked source directories and test routes in both languages', () => {
+    for (const suffix of ['', '.zh-CN']) {
+        const path = `docs/development/naming${suffix}.md`;
+        const original = pages.get(path)!;
+        for (const [before, after, message] of [
+            ['`mods/`', '`mod/`', 'Missing naming check root mods'],
+            ['`checks`', '`naming`', 'Missing scoped naming check route'],
+        ] as const) {
+            const changed = new Map(pages);
+            changed.set(path, original.replaceAll(before, after));
+            assert(contentErrors(changed).some(error => error.startsWith(path + ':') && error.includes(message)), path);
+        }
+    }
+});
+
 test('manual diagnostic examples and both job limits agree with the selector in both languages', () => {
     const path = (guide: string, zh: boolean) => 'docs/development/' + guide + (zh ? '.zh-CN' : '') + '.md';
     for (const [before, replacement, reason] of [

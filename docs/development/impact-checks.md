@@ -17,7 +17,7 @@ The classifier reads both immutable Git trees, including additions, deletions, m
 | Maintained documentation and community templates | Links, anchors, bilingual counterparts, template structure and whitespace. Registered current guides also select source-backed content and example tests. |
 | Documentation media and JSON records | Referenced files, media framing, PNG integrity, decompression and dimensions, and verifiable capture hashes |
 | Translation values, human-help value slots and registered theme colors | Message keys/placeholders, exact resource generation, relevant core/CLI/TUI tests, applicable Native host tests and package/installation checks |
-| Tests and shared fixtures | Registered consuming test families and applicable platform/host combinations |
+| Tests and shared fixtures | Registered consuming test families and applicable platform/host combinations. Scoped maintenance builds also check [source names and compiled test paths](naming.md#automated-checks). |
 | Check, workflow, Action and release policy | Workflow identities and check/release contract tests, including failure cases |
 | Benchmarks, acceptance and development tools | Tool-family tests and relevant system checks |
 | Build/generation inputs, development dependencies and export settings | Actual package comparison, generation/build tests and local installation smoke. Check other systems when the change affects their installation behavior. |

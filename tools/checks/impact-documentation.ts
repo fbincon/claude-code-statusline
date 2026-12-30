@@ -9,7 +9,7 @@ export const DEVELOPMENT_CONTENT_PATHS = [
     'docs/development/README', 'docs/development/architecture', 'docs/development/ci-efficiency',
     'docs/development/ci-maintenance', 'docs/development/contracts', 'docs/development/development-plan',
     'docs/development/i18n', 'docs/development/i18n-workflow', 'docs/development/impact-checks',
-    'docs/development/live', 'docs/development/native', 'docs/development/native-capacity',
+    'docs/development/live', 'docs/development/naming', 'docs/development/native', 'docs/development/native-capacity',
     'docs/development/rendering', 'docs/development/repository-governance', 'docs/development/roadmap',
     'docs/development/testing', 'docs/development/timer', 'docs/development/adaptive-row-scenarios',
     'docs/development/appearance-preview-diagnosis', 'docs/development/configuration-experience',

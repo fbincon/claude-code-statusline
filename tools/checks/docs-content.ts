@@ -40,6 +40,7 @@ import { AGENT_ROWS_MANIFEST } from './runtime-inputs.js';
 import { SCOPED_HOSTED_JOB_MS } from './impact-budget.js';
 import { checkFileResponsibilityTable } from './file-responsibilities.js';
 import { checkGuidedConfigRevision } from './skill-resources.js';
+import { NAMING_SOURCE_ROOTS } from './naming.js';
 
 export type Documents = ReadonlyMap<string, string>;
 export function contentDocuments(root: string): Documents {
@@ -580,6 +581,13 @@ export function contentErrors(pages: Documents, root = process.cwd(), readSource
                     for (const [unit, bound] of [[zh ? ' 个 turn' : ' turns', MAX_TURNS], [zh ? ' 个工具' : ' tools', MAX_TOOLS],
                         [zh ? ' 个任务' : ' tasks', MAX_TASKS], [zh ? ' 个请求' : ' requests', MAX_REQUESTS]] as const)
                         numeric(NUMBER + unit, [bound], 'Runtime bound differs from core: ' + unit);
+                    break;
+                case 'docs/development/naming':
+                    for (const root of NAMING_SOURCE_ROOTS)
+                        expected('`' + root + '/`', 'Missing naming check root ' + root);
+                    expected('../../tools/checks/test/naming.test.ts', 'Missing naming test entry point');
+                    expected('`npm run check`', 'Missing full naming check route');
+                    expected('`checks`', 'Missing scoped naming check route');
                     break;
                 case 'docs/development/native':
                     storage('native-mod');
