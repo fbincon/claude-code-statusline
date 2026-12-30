@@ -582,7 +582,9 @@ claude-statusline config set statusline-language zh-CN
 
 所有 `set` 的合法值见[显示与宿主选项](#显示与宿主选项)。
 
-### `config item main|subagent ID OPTION VALUE`
+<a id="config-item-mainsubagent-id-option-value"></a>
+
+### `config item main|subagent TYPE_ID OPTION VALUE`
 
 传入所选作用域的显示项类型 ID。已知类型若尚无实例，命令会创建一个未启用的实例。同一类型有多个实例时，先运行 `config instance main|subagent list` 查找要操作的实例，再用 `config instance main|subagent set ID OPTION VALUE` 修改。
 
@@ -907,7 +909,9 @@ claude-statusline source cleanup-bindings BINDING_ID --review REVISION [--json]
 claude-statusline source release-draft OWNER [--json]
 ```
 
-用 `bindings` 查看绑定 ID、引用及当前修订值。`cleanup-bindings` 使用清单返回的修订值，在移除符合条件的绑定前再次检查引用。确认草稿已放弃或恢复后，用 `release-draft` 释放该草稿持有的绑定引用。
+用 `bindings` 查看绑定 ID、引用及当前修订值。`cleanup-bindings` 使用清单返回的修订值，在移除符合条件的绑定前再次检查引用。
+
+确认草稿已放弃或恢复后，用 `release-draft` 释放该草稿持有的绑定引用。引用显示为 `draft:OWNER` 时，只传入 `draft:` 后面的部分。
 
 ## 诊断与任务查看
 

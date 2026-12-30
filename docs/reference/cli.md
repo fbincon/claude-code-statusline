@@ -583,7 +583,9 @@ Display options can be configured before installing the status line. Host option
 
 See [display and host options](#display-and-host-options) for all valid `set` values.
 
-### `config item main|subagent ID OPTION VALUE`
+<a id="config-item-mainsubagent-id-option-value"></a>
+
+### `config item main|subagent TYPE_ID OPTION VALUE`
 
 Pass a display item type ID for the chosen scope. If the known type has no instance yet, the command creates it disabled. When a type has multiple instances, find the intended instance with `config instance main|subagent list` and edit it with `config instance main|subagent set ID OPTION VALUE`.
 
@@ -908,7 +910,9 @@ claude-statusline source cleanup-bindings BINDING_ID --review REVISION [--json]
 claude-statusline source release-draft OWNER [--json]
 ```
 
-Use `bindings` to review binding IDs, their references and the current revision. `cleanup-bindings` uses the revision returned by that review and rechecks references before removing an eligible binding. Use `release-draft` to free the binding references held by a draft after you have confirmed that the draft was abandoned or recovered.
+Use `bindings` to review binding IDs, their references and the current revision. `cleanup-bindings` uses the revision returned by that review and rechecks references before removing an eligible binding.
+
+After confirming that a draft was abandoned or recovered, use `release-draft` to free its binding references. For a reference shown as `draft:OWNER`, pass only the part after `draft:`.
 
 ## Diagnosis and task inspection
 

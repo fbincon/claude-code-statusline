@@ -130,7 +130,7 @@ export function helpText(command: string | undefined, language: Language): strin
         '  --json              ' + t('diagnostics.help.json', language),
         '  --redact            ' + t('diagnostics.help.redact', language),
     );
-    if (source) lines.push('  --redact            ' + t('diagnostics.help.redact', language));
+    if (source) lines.push('  diagnose --redact   ' + t('diagnostics.help.redact', language));
     if (command === 'task') lines.push('', '  show --session-id ID [--prompt-id ID] [--json] [--config-dir PATH]', '  view --session-id ID [--prompt-id ID] [--config-dir PATH]', '  ' + t('task.help',language));
     if (command === 'configure') lines.push('', '  [--user | --profile NAME | --project PATH]', '  Ctrl+O  ' + t('profiles.title',language));
     if (command === 'setup') lines.push('', '  ' + t('setup.steps', language));

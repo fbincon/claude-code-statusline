@@ -104,6 +104,7 @@ test('source help exposes all public actions and their binding maintenance argum
         assert.equal(entries.get('release-draft'), 'OWNER [--json]');
         assert.match(entries.get('unbind')!, /--binding BINDING_ID/u);
         assert.match(entries.get('diagnose')!, /--redact/u);
+        assert.match(output, /^  diagnose --redact +\S/mu);
         assert.match(entries.get('refresh')!, /--session ID.*--agent ID/u);
     }
     const trace = traced(f.configDir, ['source', '--help'], '');
@@ -131,7 +132,7 @@ test('source binding maintenance accepts its advertised arguments and preserves 
     assert.equal(release.stderr, '');
     assert.match(JSON.parse(release.stdout).revision, /^[a-f0-9]{64}$/u);
 
-    for (const args of [['constructor', 'value'], ['bindings', 'extra'], ['release-draft']]) {
+    for (const args of [['constructor', 'value'], ['bindings', 'extra'], ['release-draft'], ['release-draft', 'draft:owner']]) {
         const invalid = await source(...args);
         assert.equal(invalid.status, 2);
         assert.equal(invalid.stderr, '');
