@@ -1,18 +1,52 @@
 /** Resolve a package-sensitive plan without coupling the local CLI to Actions. */
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import { hash } from './impact-content.ts';
 import { buildComparisonPackage, comparePackages, type PackageComparison } from '../build/impact-package.ts';
 import type { ImpactPlan } from './impact-plan.ts';
 
-export async function resolveComparison(plan: ImpactPlan, output: string): Promise<{ file: string; comparison_sha256: string }> {
+function buildComparisonInWorker(revision: string, output: string): Promise<string> {
+    const extension = extname(fileURLToPath(import.meta.url));
+    const entry = new URL('../build/impact-package-worker' + extension, import.meta.url);
+    return new Promise((resolve, reject) => {
+        const worker = new Worker(entry, { workerData: { revision, output } });
+        let artifact: string | undefined;
+        let failure: Error | undefined;
+        worker.once('message', (result: unknown) => { if (typeof result === 'string') artifact = result; });
+        worker.once('error', (error: Error) => { failure = error; });
+        worker.once('exit', code => {
+            if (code === 0 && artifact && !failure) resolve(artifact);
+            else reject(new Error(`Comparison build for ${revision} exited with status ${code}`, { cause: failure }));
+        });
+    });
+}
+
+export async function resolveComparison(
+    plan: ImpactPlan, output: string, { local = false } = {},
+): Promise<{ file: string; comparison_sha256: string }> {
     assert(plan.route !== 'blocked' && plan.route !== 'product');
     fs.mkdirSync(output);
     const base = join(output, 'base.tgz');
     const head = join(output, 'head.tgz');
-    fs.copyFileSync(buildComparisonPackage(plan.base, join(output, 'base')), base, fs.constants.COPYFILE_EXCL);
-    fs.copyFileSync(buildComparisonPackage(plan.head, join(output, 'head')), head, fs.constants.COPYFILE_EXCL);
+    const workers = Number(process.env.STATUSLINE_TEST_WORKERS);
+    if (local && process.env.STATUSLINE_CI_GRANT && Number.isSafeInteger(workers) && workers > 1) {
+        const [baseBuild, headBuild] = await Promise.allSettled([
+            buildComparisonInWorker(plan.base, join(output, 'base')),
+            buildComparisonInWorker(plan.head, join(output, 'head')),
+        ]);
+        if (baseBuild.status === 'rejected' || headBuild.status === 'rejected') {
+            const failures = [baseBuild, headBuild].flatMap(build => build.status === 'rejected' ? [build.reason] : []);
+            throw new AggregateError(failures, 'Comparison package build failed');
+        }
+        fs.copyFileSync(baseBuild.value, base, fs.constants.COPYFILE_EXCL);
+        fs.copyFileSync(headBuild.value, head, fs.constants.COPYFILE_EXCL);
+    } else {
+        fs.copyFileSync(buildComparisonPackage(plan.base, join(output, 'base')), base, fs.constants.COPYFILE_EXCL);
+        fs.copyFileSync(buildComparisonPackage(plan.head, join(output, 'head')), head, fs.constants.COPYFILE_EXCL);
+    }
 
     const comparison = comparePackages(plan.base, plan.head, base, head);
     const bytes = JSON.stringify(comparison, null, 2) + '\n';

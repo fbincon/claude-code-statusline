@@ -62,12 +62,13 @@ test('official installation keeps a silent exit, timeout and last checkpoint dis
     assert.equal(officialDriverResult(stopped, path, 100, 99).status, 'fail');
 });
 
-test('the installed harness and its source children inherit the Python and compiler guard', () => {
+test('installed source children inherit the Python and compiler guard and use their own runner', () => {
     const child = `const {execFileSync}=require('node:child_process'),assert=require('node:assert/strict');
+        assert.equal(process.env.STATUSLINE_PRODUCT_GRANT,undefined);
         for(const tool of ['python','gcc']) assert.throws(()=>execFileSync('/missing-fixture/'+tool), /Python-free validation rejected/);`;
     const parent = `require('node:child_process').execFileSync(process.execPath,['-e',process.argv[1]],{stdio:'inherit'});`;
     const result = spawnSync(process.execPath, ['-e', parent, child], {
-        env: installedHarnessEnvironment(process.env), encoding: 'utf8', timeout: 10_000,
+        env: installedHarnessEnvironment({ ...process.env, STATUSLINE_PRODUCT_GRANT: 'outer-workers' }), encoding: 'utf8', timeout: 10_000,
     });
     assert.ifError(result.error); assert.equal(result.status, 0, result.stderr);
 });
