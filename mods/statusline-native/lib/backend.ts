@@ -16,12 +16,12 @@ import {
   PROTOCOL_VERSION, OPERATIONS, EDITOR_SHORTCUTS_SCHEMA_VERSION, SHARED_HOST_SETTING_FIELDS,
   MAIN_ITEM_IDS,
   SUBAGENT_ITEM_IDS,
-  PALETTE_VALUES, THEME_VALUES, POWERLINEGLYPH_VALUES,
-  DIRECTORYSTYLE_VALUES,
-  SEPARATORSTYLE_VALUES,
-  SCOPELABELS_VALUES, isScopeLabelText,
-  STATUSLINELANGUAGE_VALUES,
-  UNAVAILABLEREASON_VALUES,
+  PALETTE_VALUES, THEME_VALUES, POWERLINE_GLYPH_VALUES,
+  DIRECTORY_STYLE_VALUES,
+  SEPARATOR_STYLE_VALUES,
+  SCOPE_LABELS_VALUES, isScopeLabelText,
+  STATUSLINE_LANGUAGE_VALUES,
+  UNAVAILABLE_REASON_VALUES,
   FORMAT_CHOICES, PRESETS, EDITOR_FIELDS, POWERLINE_FIELDS, GUIDANCE_KEYS, ITEM_DEFAULTS,
 } from './generated-contracts.ts';
 import type {
@@ -212,8 +212,8 @@ export function isDraft(value: unknown): value is Draft {
     !object(d.powerline) || !exact(d.powerline, POWERLINE_FIELDS.filter(f => f.key !== 'powerline.row_background_gradient' || Object.hasOwn(d.powerline as object, 'row_background_gradient')).map(f => f.key.slice(10))) ||
     !POWERLINE_FIELDS.every(f => f.kind === 'text' ? validGradient((d.powerline as Record<string, unknown>)[f.key.slice(10)] ?? null) : f.kind === 'boolean' ? typeof (d.powerline as Record<string, unknown>)[f.key.slice(10)] === 'boolean' :
       (f.choices as readonly unknown[]).includes((d.powerline as Record<string, unknown>)[f.key.slice(10)])) ||
-    !THEME_VALUES.some(x => x === d.theme) || !POWERLINEGLYPH_VALUES.some(x => x === d.powerline_glyph) ||
-    !STATUSLINELANGUAGE_VALUES.some((x) => x === d.statusline_language) ||
+    !THEME_VALUES.some(x => x === d.theme) || !POWERLINE_GLYPH_VALUES.some(x => x === d.powerline_glyph) ||
+    !STATUSLINE_LANGUAGE_VALUES.some((x) => x === d.statusline_language) ||
     !object(d.metrics) || !exact(d.metrics, ['branch_diff_base_ref']) ||
     !(d.metrics.branch_diff_base_ref === null || (text(d.metrics.branch_diff_base_ref) && [...d.metrics.branch_diff_base_ref].length <= 256 &&
       d.metrics.branch_diff_base_ref.length > 0 && !/[\s]|^-/.test(d.metrics.branch_diff_base_ref))) ||
@@ -221,9 +221,9 @@ export function isDraft(value: unknown): value is Draft {
     typeof d.use_colors !== 'boolean' ||
     !instanceList(d.instances, MAIN_ITEM_IDS, "main") ||
     !PALETTE_VALUES.some((x) => x === d.palette) ||
-    !DIRECTORYSTYLE_VALUES.some((x) => x === d.directory_style) ||
-    !SEPARATORSTYLE_VALUES.some((x) => x === d.separator_style) ||
-    !SCOPELABELS_VALUES.some((x) => x === d.scope_labels)
+    !DIRECTORY_STYLE_VALUES.some((x) => x === d.directory_style) ||
+    !SEPARATOR_STYLE_VALUES.some((x) => x === d.separator_style) ||
+    !SCOPE_LABELS_VALUES.some((x) => x === d.scope_labels)
   )
     return false;
   const sub = d.subagents;
@@ -362,7 +362,7 @@ function isCatalog(value: unknown): value is CatalogItem[] {
       return false;
     seen.add(key);
     return item.unavailable_reasons.every((reason) =>
-      UNAVAILABLEREASON_VALUES.some((known) => known === reason),
+      UNAVAILABLE_REASON_VALUES.some((known) => known === reason),
     );
   });
 }
@@ -373,12 +373,12 @@ function isOptions(value: unknown): value is ConfigurationOptions {
     colors: [true, false],
     palette: PALETTE_VALUES,
     theme: THEME_VALUES,
-    "powerline-glyph": POWERLINEGLYPH_VALUES,
+    "powerline-glyph": POWERLINE_GLYPH_VALUES,
     ...Object.fromEntries(POWERLINE_FIELDS.map(f => [f.key.replaceAll('.', '-').replaceAll('_', '-'), f.kind === 'boolean' ? [true, false] : f.choices])),
-    'directory-style': DIRECTORYSTYLE_VALUES,
-    'separator-style': SEPARATORSTYLE_VALUES,
-    'scope-labels': SCOPELABELS_VALUES,
-    'statusline-language': STATUSLINELANGUAGE_VALUES,
+    'directory-style': DIRECTORY_STYLE_VALUES,
+    'separator-style': SEPARATOR_STYLE_VALUES,
+    'scope-labels': SCOPE_LABELS_VALUES,
+    'statusline-language': STATUSLINE_LANGUAGE_VALUES,
     'subagent-statusline': [true, false],
     'hide-vim-mode-indicator': [true, false],
   };
@@ -526,7 +526,7 @@ function parseVersionedResponse<O extends Operation>(
   if (!object(result)) fail();
   if (operation === 'read_ui_preferences' || operation === 'set_ui_language') {
     if (!exact(result, ['schema_version', 'ui_language', 'warning']) || result.schema_version !== 1 ||
-        !STATUSLINELANGUAGE_VALUES.some(language => language === result.ui_language) ||
+        !STATUSLINE_LANGUAGE_VALUES.some(language => language === result.ui_language) ||
         !(result.warning === null || isLocalizedText(result.warning))) fail();
   } else if (operation === 'read_editor_shortcuts' || operation === 'set_editor_shortcuts') {
     const bindings = result.bindings;

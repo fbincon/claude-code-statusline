@@ -202,11 +202,11 @@ export function outputs(root = ROOT): Map<string, string> {
     }
     if (/^import /mu.test(body)) throw new Error('A Mod contract acquired an unsupported module dependency');
     if (source === 'ui') {
-      body = body.replaceAll('THEME_IDS', '(' + json(THEME_IDS) + ' as const)').replaceAll('LANGUAGES', json(codes))
+      body = body.replaceAll('THEME_IDS', '(' + json(THEME_IDS) + ' as const)')
+        .replace(/\bLANGUAGES\b/gu, '(' + json(codes) + ' as const)')
         .replace('export type StatuslineLanguage = Language;', 'export type StatuslineLanguage = ' + codes.map(code => json(code)).join(' | ') + ';')
         .replace('export type MainItemId = typeof MAIN_ITEM_IDS[number];', 'export type MainItemId = ' + mainIds.map(id => json(id)).join(' | ') + ';')
-        .replace('export type SubagentItemId = typeof SUBAGENT_ITEM_IDS[number];', 'export type SubagentItemId = ' + subagentIds.map(id => json(id)).join(' | ') + ';')
-        .replace(/^(export const STATUSLINELANGUAGE_VALUES = .+);$/mu, '$1 as const;');
+        .replace('export type SubagentItemId = typeof SUBAGENT_ITEM_IDS[number];', 'export type SubagentItemId = ' + subagentIds.map(id => json(id)).join(' | ') + ';');
       for (const [name, value] of Object.entries(generatedCatalog)) body = body.replace('export const ' + name + ' = generated' + name + ';', 'export const ' + name + ' = ' + json(value) + ' as const;');
     }
     result.set(destination!, header + body);

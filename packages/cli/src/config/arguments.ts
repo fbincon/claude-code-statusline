@@ -1,6 +1,6 @@
 import type { Scope } from '@fbincon/statusline-core/contracts/ui';
 import { OPTIONS } from './operations.js';
-import { PALETTE_VALUES, DIRECTORYSTYLE_VALUES, SEPARATORSTYLE_VALUES, SCOPELABELS_VALUES, STATUSLINELANGUAGE_VALUES } from '@fbincon/statusline-core/contracts/ui';
+import { PALETTE_VALUES, DIRECTORY_STYLE_VALUES, SEPARATOR_STYLE_VALUES, SCOPE_LABELS_VALUES, STATUSLINE_LANGUAGE_VALUES } from '@fbincon/statusline-core/contracts/ui';
 import { ROWS } from '@fbincon/statusline-core/config/presets';
 import { resolveLanguage } from '@fbincon/statusline-core/i18n/registry';
 import { nonBlankPath } from '@fbincon/statusline-core/integration/binding';
@@ -56,7 +56,7 @@ function positionalChoices(action: string, selected: string | undefined, values:
 }
 function applyChoices(flags: ConfigArguments['flags']): void {
     if (flags['statusline-language'] !== undefined) flags['statusline-language'] = resolveLanguage(flags['statusline-language']) ?? flags['statusline-language'];
-    const choices: Record<string, readonly string[]> = { colors: ['on', 'off'], palette: PALETTE_VALUES, 'directory-style': DIRECTORYSTYLE_VALUES, 'separator-style': SEPARATORSTYLE_VALUES, 'scope-labels': SCOPELABELS_VALUES, 'statusline-language': STATUSLINELANGUAGE_VALUES, 'subagent-statusline': ['on', 'off'], 'hide-vim-mode-indicator': ['on', 'off'] };
+    const choices: Record<string, readonly string[]> = { colors: ['on', 'off'], palette: PALETTE_VALUES, 'directory-style': DIRECTORY_STYLE_VALUES, 'separator-style': SEPARATOR_STYLE_VALUES, 'scope-labels': SCOPE_LABELS_VALUES, 'statusline-language': STATUSLINE_LANGUAGE_VALUES, 'subagent-statusline': ['on', 'off'], 'hide-vim-mode-indicator': ['on', 'off'] };
     for (const [key, values] of Object.entries(choices)) if (flags[key] !== undefined && !values.includes(flags[key] as string))
         throw new ArgumentError(`invalid value for --${key}`, 'cli.invalid_option_value', { option: '--' + key, value: flags[key], choices: values.join(', ') });
     const expected = flags['expected-revision'];
