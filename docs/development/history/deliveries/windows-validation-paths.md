@@ -15,6 +15,7 @@ This 2026-12-31 delivery aligns Windows validation with the Git file inventory, 
 | Worker progress | Both runners retry transient Windows file-sharing errors on the normal polling interval within the existing file I/O budget. Progress still publishes through atomic replacement. A persistent error surfaces in the test result. [Progress writer](../../../../tools/checks/test-workers.ts) |
 | Package verification | Verified build commands give each selected npm setting one environment entry. Windows uses two independent child processes to compare packages, avoiding the inherited capture-pipe handles that can delay EOF when builds start from threads in one process. The parent waits for both children to exit before cleaning up. [Build environment](../../../../tools/build/files.ts) · [Package comparison](../../../../tools/checks/impact-comparison.ts) |
 | Native storage confirmations | The body and shortcut footer reuse the wrapped details, including long paths, for the active storage page. The layout is rebuilt when the page, language, width or detail content changes. Selection and available shortcuts are computed on each render. [Shared layout](../../../../packages/core/src/editor/package-view.ts) |
+| Windows paths | The PTY diagnostic recognizes escaped TAP separators and rejects a passing file with no assertions. The Windows file adapter reads ordinary attributes once per component and still rejects redirection and invalid inputs. |
 
 ## Source identities
 
@@ -22,6 +23,7 @@ This 2026-12-31 delivery aligns Windows validation with the Git file inventory, 
 - Path normalization `01cb6fa1f2b59ef44d702f8e31d03ec6ce61325a` and Windows worker isolation `fd8e51d7ecd2480d3ecbd792a7ca7da68483092c`.
 - npm environment correction `bee4cca384bd738bad81db27c7295d8ca96a84f8`, scoped to verified builds in `06c05010dca60ae064d2f80e3e3d195dcd47c16e`. Package comparison processes `7d61df664a96962dd1f0ba769b48c2afbd6876fa` and worker progress retry `ff5f262bcd56761ad995ad07d66f08b242979e04`.
 - Native confirmation layout `46ac2fcd6c5aefe3ca8f13c7e505592f382f5487`. [PR #364](https://github.com/fbincon/claude-code-statusline/pull/364) records the final reviewed head and its verification.
+- PTY diagnostics `cdada4b475b735040fb136b89f259ea98c367999` and Windows file checks `f61fc2862ba78fc27324d4849eba0895bb9ef690`.
 
 ## Validation and limits
 
@@ -47,3 +49,5 @@ The follow-up plan on `78ca165974b35e6cd81f5484a8914872ec28dd0a` used candidate 
 The two passing Native timings were collected under different loads and are diagnostic samples. The PR records the complete Windows validation for the final reviewed head.
 
 The Windows regression for the frozen replay checks worker allocation for both path forms. Execution of the 161 historical fixtures remains on Linux with the original time limits. [Replay record](parallel-fixture-replay.md)
+
+The plan on `7fac2351` passed installed ConPTY and the Windows package smoke check. The source suite reported Git identity, command and recovery timeouts under load and accepted an empty PTY fixture. Native storage passed and a drawing test reached its deadline. All three PTY diagnostic cases passed after the fix. File and recovery checks `f788923417fe491c8245487c87b4f505` and `8ecec132ac6e4c23bab7fea3035912d9` exercised junctions, invalid inputs, cache installation and the four previously timed-out recovery cases with the original deadlines.

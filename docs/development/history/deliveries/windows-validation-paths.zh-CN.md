@@ -15,6 +15,7 @@
 | Worker 进度 | 两个运行器遇到 Windows 暂时性文件共享冲突时，在现有文件 I/O 时限内按常规轮询间隔重试。进度仍通过原子替换发布，持续失败会反映在测试结果中。[进度写入](../../../../tools/checks/test-workers.ts) |
 | 软件包核验 | 已验证的构建命令为每项选定的 npm 设置传入唯一的环境变量。Windows 使用两个独立子进程比较软件包，避免在同一进程的不同线程中启动构建时，因继承输出管道句柄而延迟抵达 EOF。父进程等两个子进程均退出后再清理。[构建环境](../../../../tools/build/files.ts) · [软件包比较](../../../../tools/checks/impact-comparison.ts) |
 | Native 存储确认页 | 正文和快捷键栏复用当前存储页已经换行的详情，包含过长路径。页面、语言、宽度或详情内容变化后重新布局。每次渲染仍计算当前选择和可用快捷键。[共享布局](../../../../packages/core/src/editor/package-view.ts) |
+| Windows 路径 | PTY 诊断能识别 TAP 文件名中转义的分隔符，并拒绝没有实际断言的文件级成功。Windows 文件检查对普通路径只查询一次当前属性，仍检查每个路径分量，拒绝重定向和非法输入。 |
 
 ## 源码身份
 
@@ -22,6 +23,7 @@
 - 路径统一提交 `01cb6fa1f2b59ef44d702f8e31d03ec6ce61325a`，Windows worker 隔离提交 `fd8e51d7ecd2480d3ecbd792a7ca7da68483092c`。
 - npm 环境修复 `bee4cca384bd738bad81db27c7295d8ca96a84f8`，由 `06c05010dca60ae064d2f80e3e3d195dcd47c16e` 将适用范围限定为已验证的构建。软件包比较进程为 `7d61df664a96962dd1f0ba769b48c2afbd6876fa`，worker 进度重试为 `ff5f262bcd56761ad995ad07d66f08b242979e04`。
 - Native 确认页布局为 `46ac2fcd6c5aefe3ca8f13c7e505592f382f5487`。[PR #364](https://github.com/fbincon/claude-code-statusline/pull/364) 记录最终审核提交及验证结果。
+- PTY 诊断为 `cdada4b475b735040fb136b89f259ea98c367999`，Windows 文件检查为 `f61fc2862ba78fc27324d4849eba0895bb9ef690`。
 
 ## 验证与限制
 
@@ -47,3 +49,5 @@
 两次 Native 通过样本处于不同负载，用于诊断。最终审核提交的完整 Windows 验证由 PR 记录。
 
 Windows 冻结回放回归验证两种路径格式下的 worker 分配。161 项历史用例继续在 Linux 上按原有时限执行。[回放交付记录](parallel-fixture-replay.zh-CN.md)
+
+`7fac2351` 的安装版 ConPTY 和 Windows 软件包冒烟检查通过。并发下，源码套件出现 Git 身份读取、命令和恢复超时，以及 PTY 空输入误报。Native 存储检查通过，绘图测试达到时限。修复后的 PTY 定向诊断 3 项通过。文件与恢复检查 `f788923417fe491c8245487c87b4f505` 和 `8ecec132ac6e4c23bab7fea3035912d9` 覆盖目录联接、非法输入、缓存安装及原先超时的 4 个恢复用例，沿用原时限。
