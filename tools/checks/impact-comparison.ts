@@ -1,5 +1,6 @@
 /** Resolve a package-sensitive plan without coupling the local CLI to Actions. */
 import assert from 'node:assert/strict';
+import { fork } from 'node:child_process';
 import * as fs from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,9 +9,28 @@ import { hash } from './impact-content.ts';
 import { buildComparisonPackage, comparePackages, type PackageComparison } from '../build/impact-package.ts';
 import type { ImpactPlan } from './impact-plan.ts';
 
+function buildComparisonInProcess(entry: URL, revision: string, output: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const child = fork(fileURLToPath(entry), [revision, output], {
+            stdio: ['ignore', 'inherit', 'inherit', 'ipc'], windowsHide: true,
+        });
+        let artifact: string | undefined;
+        let failure: Error | undefined;
+        child.once('message', (result: unknown) => { if (typeof result === 'string') artifact = result; });
+        child.once('error', error => { failure = error; });
+        child.once('close', (code, signal) => {
+            if (code === 0 && artifact && !failure) resolve(artifact);
+            else reject(new Error('Comparison build for ' + revision + ' exited with status ' + (code ?? signal), { cause: failure }));
+        });
+    });
+}
+
 function buildComparisonInWorker(revision: string, output: string): Promise<string> {
     const extension = extname(fileURLToPath(import.meta.url));
     const entry = new URL('../build/impact-package-worker' + extension, import.meta.url);
+    // Synchronous Windows subprocesses launched by threads in the same
+    // process can inherit each other's capture pipes and postpone EOF.
+    if (process.platform === 'win32') return buildComparisonInProcess(entry, revision, output);
     return new Promise((resolve, reject) => {
         const worker = new Worker(entry, { workerData: { revision, output } });
         let artifact: string | undefined;

@@ -121,9 +121,10 @@ export async function runParallelSourceTests(files, env, grantPath) {
                 .catch(error => { failed.push(new Error(`Source test process did not pass: ${file}`, { cause: error })); })
                 .finally(() => { running -= workers; fill(); });
             }
-            publish(grant, running, jobs.length);
+            if (!publish(grant, running, jobs.length)) return;
           }
         } catch (error) {
+          console.error('Cannot update product test workers', error);
           fatal = error;
         }
         if (running || (!fatal && jobs.length)) return;

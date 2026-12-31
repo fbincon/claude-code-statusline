@@ -8,7 +8,7 @@ import {
     guardArtifactPath, inspectOwnedDirectory, inspectOwnedFile, OwnedFileError, probeDirectory,
     readOwnedFile, readOwnedFileSnapshot, restoreFileMode, UnsafeArtifactPath,
 } from '../src/file-access.js';
-import { atomicWrite, durableUnlink, FileChangedError, lock, privateDirectory, readWithExistingLock } from '../src/files.js';
+import { atomicWrite, durableUnlink, FileChangedError, isLinkOrReparse, lock, privateDirectory, readWithExistingLock } from '../src/files.js';
 import { readPackageManifest } from '../src/npm.js';
 import { PrivateStateError, readPrivateState } from '../src/private-state.js';
 import { removeTree } from '../src/remove-tree.js';
@@ -127,6 +127,39 @@ test('managed path checks reject links and preserve the contents of their target
     assert.equal(fs.readFileSync(file, 'utf8'), 'original');
     assert.equal(fs.statSync(file).mode, fileMode);
     assert.equal(fs.statSync(outside).mode, outsideMode);
+});
+
+test('Windows attributes detect dangling junctions and retain lookup errors and stale observations', { skip: !windows }, t => {
+    const folder = directory(t), ordinary = join(folder, 'ordinary.json'), missing = join(folder, 'missing.json');
+    const denied = join(folder, 'denied.json'), outside = join(folder, 'outside'), alias = join(folder, 'junction');
+    fs.writeFileSync(ordinary, '{}');
+    privateDirectory(outside);
+    fs.symlinkSync(outside, alias, 'junction');
+    const observed = fs.lstatSync(ordinary), link = fs.lstatSync(alias);
+    removeTree(outside);
+    assert.equal(fs.existsSync(outside), false);
+
+    const lstat = fs.lstatSync;
+    const error = Object.assign(new Error('metadata access denied'), { code: 'EPERM' });
+    const checked: string[] = [];
+    const stat = t.mock.method(fs, 'lstatSync', (...args: Parameters<typeof lstat>) => {
+        checked.push(String(args[0]));
+        if (args[0] === denied) throw error;
+        return lstat(...args);
+    });
+    syncBuiltinESMExports();
+    try {
+        assert.equal(isLinkOrReparse(ordinary), false);
+        assert.equal(isLinkOrReparse(alias), true);
+        assert.equal(isLinkOrReparse(alias, observed), true);
+        assert.equal(isLinkOrReparse(alias, link), true);
+        assert.equal(isLinkOrReparse(missing, observed), true);
+        assert.equal(isLinkOrReparse(missing), false);
+        assert.throws(() => isLinkOrReparse(denied), failure => failure === error);
+        const invalid = ordinary + '\0suffix';
+        assert.throws(() => isLinkOrReparse(invalid), { code: 'ERR_INVALID_ARG_VALUE' });
+        assert.deepEqual(checked, [missing, denied, invalid]);
+    } finally { stat.mock.restore(); syncBuiltinESMExports(); }
 });
 
 test('private directory and lock creation leaves existing permissions for review', t => {

@@ -91,7 +91,11 @@ test('PTY diagnostics select the native suite and reject exit-zero runs without 
     assert.match(readFileSync(join(incomplete, 'pty.log'), 'utf8'), /# skipped 1/u);
 
     write(file, '// The file exits successfully without registering any tests.\n');
-    await assert.rejects(runSourceDiagnostic('pty', output('empty')), /PTY diagnostic did not run all selected assertions/u);
+    const empty = output('empty');
+    await assert.rejects(runSourceDiagnostic('pty', empty), /PTY diagnostic did not run all selected assertions/u);
+    const fileOnly = readFileSync(join(empty, 'pty.log'), 'utf8');
+    assert.match(fileOnly, /^ok 1 - [^\r\n]+-pty\.test\.js\r?$/mu);
+    assert.match(fileOnly, /^# pass 1\r?$/mu);
 });
 
 test('platform-specific diagnostics refuse a runner that would skip their native assertions', async () => {

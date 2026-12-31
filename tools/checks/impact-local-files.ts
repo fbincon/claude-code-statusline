@@ -77,8 +77,10 @@ export async function runLocalScopedTestFiles(files: string[], reportPath: strin
                             void runFile(index, workers).finally(() => { running -= workers; fill(); });
                         }
                     }
-                    publish(grant, running, failure || controller.signal.aborted ? 0 : ordered.length);
+                    const published = publish(grant, running, failure || controller.signal.aborted ? 0 : ordered.length);
+                    if (!published && !failure && !controller.signal.aborted) return;
                 } catch (error) {
+                    if (!failure) console.error('Cannot update scoped test workers', error);
                     failure ??= error;
                     stop();
                 }

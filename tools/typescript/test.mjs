@@ -2,6 +2,7 @@ import { appendFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { resolveTestWorkers, testResponsibility } from '../../dist/typescript/tools/checks/test-responsibilities.js';
+import { repositoryTestPath } from '../../dist/typescript/tools/checks/test-workers.js';
 import { runParallelSourceTests } from './parallel-source-tests.mjs';
 
 function tests(root) {
@@ -14,7 +15,7 @@ const runtime = process.argv.includes('--runtime');
 const roots = ['packages/core/dist', 'packages/platform/dist', 'packages/cli/dist', 'packages/tui/dist'];
 if (!runtime) roots.push('dist/typescript');
 const files = roots
-  .flatMap(tests).filter(path => !path.endsWith(join('ts-04', 'test', 'installed.test.js'))).sort();
+  .flatMap(tests).map(repositoryTestPath).filter(path => !path.endsWith('ts-04/test/installed.test.js')).sort();
 if (runtime) for (const name of ['platform', 'transactions', 'json-boundaries', 'runtime-numbers']) files.push(`dist/typescript/tools/migration/ts-03/test/${name}.test.js`);
 if (runtime) files.push('dist/typescript/tools/acceptance/test/version-command-input.test.js');
 if (!files.length) throw new Error('No compiled tests found');

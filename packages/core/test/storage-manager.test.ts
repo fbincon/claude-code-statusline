@@ -516,3 +516,91 @@ test('Native backup review pages dense Unicode while the confirmation remains re
     assert(lower.some(row => row.text.includes('last-file.json')));
     assert(lower.some(row => row.key === 'storage-confirm-restore'));
 });
+
+
+test('Native backup detail layout is reused across redraws and refreshed for changed content', async () => {
+    const dense = '/目录👩‍🔬é'.repeat(160);
+    const item = { ...backup };
+    const file = { ...backupReview.files[0]!, path: directory + dense + '/original-file.json' };
+    const review = { ...backupReview, files: [file] };
+    const { backend, calls } = driver(operation => operation === 'storage_inventory' ? inventory([item]) : review);
+    const view = await openStorage(backend);
+    assert.equal(openItem(view, item, 'restore'), 'packages');
+    await performPackage(view, backend);
+
+    const iterate = String.prototype[Symbol.iterator];
+    function render(target: PackageManager, language: 'en' | 'zh-CN' = 'en', width = 220, height = 213) {
+        // Count scans of the long fixture text during this synchronous render.
+        // Always restore the original iterator before making an assertion.
+        let scans = 0;
+        String.prototype[Symbol.iterator] = function (this: string) {
+            if (this.length > 192 && this.includes('目录')) scans++;
+            return iterate.call(this);
+        };
+        try {
+            const rows = packageView(target, language, width, height);
+            return { rows, scans };
+        } finally {
+            String.prototype[Symbol.iterator] = iterate;
+        }
+    }
+
+    const initial = render(view);
+    assert(initial.scans > 0);
+    const redraw = render({ ...view });
+    assert.deepEqual(redraw.rows, initial.rows);
+    assert.equal(redraw.scans, 0);
+
+    const shorter = render({ ...view }, 'en', 220, 12);
+    assert(shorter.rows.length < redraw.rows.length);
+    assert.equal(shorter.scans, 0);
+    assert.equal(shorter.rows.find(row => row.selected)?.key, 'confirm-cancel');
+    assert.equal(packageKey(view, { key: 'end' }), null);
+    const bottom = render(view);
+    assert.equal(bottom.scans, 0);
+    assert(bottom.rows.some(row => row.text.includes('original-file.json')));
+    assert(bottom.rows.some(row => row.key === 'storage-confirm-restore'));
+
+    // Changing only the action state must keep using the same detail text.
+    item.restorable = false;
+    const protectedView = render(view);
+    assert.equal(protectedView.scans, 0);
+    assert(!protectedView.rows.some(row => row.key === 'storage-confirm-restore'));
+    assert.equal(protectedView.rows.find(row => row.selected)?.key, 'confirm-cancel');
+
+    // The review object keeps its identity while its path and revision change.
+    const proposed = revision('9');
+    file.path = directory + dense + '/updated-file.json';
+    file.proposed = proposed;
+    const updated = render(view);
+    assert(updated.scans > 0);
+    assert(!updated.rows.some(row => row.text.includes('original-file.json')));
+    assert(updated.rows.some(row => row.text.includes('updated-file.json')));
+    assert(updated.rows.some(row => row.text.includes(proposed)));
+
+    review.files.push({ ...file, role: 'settings', path: directory + '/added-file.json' });
+    assert(render(view).scans > 0);
+    assert.equal(packageKey(view, { key: 'end' }), null);
+    const extended = render(view);
+    assert.equal(extended.scans, 0);
+    assert(extended.rows.some(row => row.text.includes('added-file.json')));
+
+    const narrower = render({ ...view, detailScroll: 0 }, 'en', 52, 12);
+    assert(narrower.scans > 0);
+    assert(narrower.rows.every(row => displayWidth(row.text) <= 52));
+    const localized = render({ ...view, detailScroll: 0 }, 'zh-CN', 52, 12);
+    assert(localized.scans > 0);
+    assert(localized.rows.some(row => row.selected && row.text.includes(t('ui.hints.cancel', 'zh-CN'))));
+
+    view.storage.dirtyDraft = true;
+    item.restorable = true;
+    const draft = render(view, 'zh-CN', 52);
+    assert(draft.rows.some(row => row.text.includes(t('storage.ui.confirm_keep_draft', 'zh-CN'))));
+    assert.equal(draft.rows.find(row => row.selected)?.key, 'confirm-cancel');
+    assert.equal(packageKey(view, { key: 'enter' }), null);
+    assert.equal(view.mode, 'storage-item');
+    const returned = render(view);
+    assert(returned.rows.some(row => row.text.includes(item.path)));
+    assert(!returned.rows.some(row => row.text.includes('updated-file.json')));
+    assert.deepEqual(calls.map(call => call.operation), ['storage_inventory', 'backup_review']);
+});

@@ -23,6 +23,11 @@ test('local CI supervisors follow live grants and retain a failed file with ever
             assert.equal(process.env.STATUSLINE_CI_GRANT, undefined);
             assert.equal(process.env.STATUSLINE_PRODUCT_GRANT, undefined);
             assert.equal(process.env.CLAUDE_CONFIG_DIR, join(homedir(), '.claude'));
+            assert.equal(process.env.npm_config_cache, join(homedir(), '.npm'));
+            if (process.platform === 'win32') {
+                assert.equal(process.env.npm_config_prefix, join(homedir(), 'npm-prefix'));
+                assert.equal(process.env.APPDATA, join(homedir(), 'AppData', 'Roaming'));
+            }
             assert.equal(process.env.STATUSLINE_TEST_WORKERS, '1');
             for (const path of [homedir(), tmpdir()]) fs.writeFileSync(join(path, 'private'), '', { flag: 'wx' });
             fs.writeFileSync(join(${JSON.stringify(evidence)}, '${index}'), '', { flag: 'wx' });
@@ -60,10 +65,13 @@ test('local CI supervisors follow live grants and retain a failed file with ever
             process.exitCode = 1;
         }
     `];
+    const parentNpm = process.platform === 'win32'
+        ? { NPM_CONFIG_CACHE: join(fixture, 'cache'), NPM_CONFIG_PREFIX: join(fixture, 'prefix') }
+        : {};
     const child = new Promise<{ code: number | string; stderr: string }>((resolve, reject) => {
         execFile(process.execPath, args, {
             timeout: 48_000,
-            env: { ...process.env, NODE_TEST_CONTEXT: undefined, STATUSLINE_TEST_WORKERS: '1',
+            env: { ...process.env, ...parentNpm, NODE_TEST_CONTEXT: undefined, STATUSLINE_TEST_WORKERS: '1',
                 STATUSLINE_CI_GRANT: grantPath, STATUSLINE_PRODUCT_GRANT: grantPath },
         }, (error, _stdout, stderr) => {
             if (error && (error.killed || error.code === undefined)) reject(error);

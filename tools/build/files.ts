@@ -10,14 +10,18 @@ export function npmEntry(): string {
 }
 
 /** Windows passes only one spelling of a case-insensitive environment name.
- * Remove inherited variants before setting the independent build's values. */
+ * Remove inherited variants before setting the selected npm environment. */
+export function npmEnvironment<T extends NodeJS.ProcessEnv>(local: T, inherited = process.env) {
+    const replaced = new Set(Object.keys(local).map(name => name.toUpperCase()));
+    const keep = Object.entries(inherited).filter(([name]) => !replaced.has(name.toUpperCase()));
+    return { ...Object.fromEntries(keep), ...local };
+}
+
 export function buildInputs(cache: string, inherited = process.env) {
     const local = { npm_config_cache: cache, npm_config_audit: 'false', npm_config_fund: 'false',
         TZ: 'UTC', NODE_DISABLE_COMPILE_CACHE: '1' };
-    const replaced = new Set(Object.keys(local).map(name => name.toUpperCase()));
-    const keep = Object.entries(inherited).filter(([name]) => !replaced.has(name.toUpperCase()));
     return {
-        env: { ...Object.fromEntries(keep), ...local },
+        env: npmEnvironment(local, inherited),
         install: [npmEntry(), 'ci', '--cache', cache, '--ignore-scripts', '--no-audit', '--no-fund'],
     };
 }
