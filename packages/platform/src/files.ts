@@ -75,13 +75,19 @@ export function privateDirectory(path: string): void {
 
 export function isLinkOrReparse(path: string, entry?: Pick<fs.Stats, 'isSymbolicLink'>): boolean {
   try {
-    if ((entry ?? fs.lstatSync(path)).isSymbolicLink()) return true;
-    if (process.platform === 'win32') {
+    if (entry?.isSymbolicLink()) return true;
+    // Let lstat reject invalid strings before passing them to a NUL-terminated
+    // Windows API. A caller-supplied observation keeps its existing handling.
+    if (process.platform === 'win32' && (entry !== undefined || !path.includes('\0'))) {
+      // GetFileAttributesW reads a symbolic link's own attributes. A successful
+      // lookup covers the ordinary path without a second filesystem query.
       const attr = nativeFunction('kernel32.dll', 'uint32_t GetFileAttributesW(const char16_t *path)')(toNamespacedPath(resolve(path)));
-      // A caller checking a previously observed entry needs positive evidence
-      // that the path is still ordinary, including when it just disappeared.
-      return attr === 0xffffffff ? entry !== undefined : Boolean(attr & 0x400);
+      if (attr !== 0xffffffff) return Boolean(attr & 0x400);
+      // Loss of a previously observed entry is unsafe. For a fresh path,
+      // lstat distinguishes a missing entry from a lookup error.
+      if (entry !== undefined) return true;
     }
+    return entry === undefined && fs.lstatSync(path).isSymbolicLink();
   } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   return false;
 }
