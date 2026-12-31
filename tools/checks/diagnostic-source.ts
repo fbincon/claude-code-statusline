@@ -69,7 +69,8 @@ function hasPassingCases(tap: string, file: string): boolean {
     if (tapCount(tap, 'pass') === 0) return false;
     // Node reports a passing file when the program registers no tests.
     const fileOnly = tapCount(tap, 'tests') === 1 && [...tap.matchAll(/^ok 1 - ([^\r\n]+)$/gmu)].some(row => {
-        const name = row[1]!.trim().replaceAll('\\', '/');
+        // The TAP reporter escapes the backslashes in Windows file names.
+        const name = row[1]!.trim().replaceAll('\\\\', '\\').replaceAll('\\', '/');
         return name === file || name.endsWith('/' + file);
     });
     return !fileOnly;
