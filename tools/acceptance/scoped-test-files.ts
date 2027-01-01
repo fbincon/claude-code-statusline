@@ -9,6 +9,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const budget = Number(process.argv[2]), admission = Number(process.argv[3]), files = process.argv.slice(4);
     assert(process.env.TS05_PHASE_EVENTS && Number.isSafeInteger(budget) && budget > 0 && Number.isSafeInteger(admission) && admission > 0 && files.length,
         'Scoped test files require their external deadline supervisor');
+    // Only this wrapper reports file boundaries. Nested runners own their own events.
+    const childEnv = { ...process.env };
+    for (const key of Object.keys(childEnv)) {
+        if ((process.platform === 'win32' ? key.toUpperCase() : key) === 'TS05_PHASE_EVENTS') delete childEnv[key];
+    }
     let exitCode = 0;
     const deadline = performance.now() + admission;
     for (const file of files) {
@@ -20,7 +25,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
         const start = performance.now();
         // The parent owns the hard timer and the entire process tree. Retain Node's
         // normal test isolation, console output and behavior after an assertion fails.
-        const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--', file], { stdio: 'inherit' });
+        const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--', file], { stdio: 'inherit', env: childEnv });
         const elapsed = performance.now() - start;
         const passed = !result.error && !result.signal && result.status === 0 && elapsed <= budget;
         if (!passed) {
