@@ -20,7 +20,7 @@ Current guides live under [`docs/development`](../). This directory owns frozen 
 
 | Area | Delivery records |
 | --- | --- |
-| Source testing | [Windows console test cleanup](deliveries/windows-console-cleanup.md) · [Windows parallel validation](deliveries/windows-validation-paths.md) · [Dynamic source tests and concurrent candidate builds](deliveries/elastic-source-tests.md) · [Parallel replay of frozen migration fixtures](deliveries/parallel-fixture-replay.md) · [Parallel workers for source tests](deliveries/source-test-workers.md) |
+| Source testing | [Scoped test phase isolation](deliveries/scoped-test-phases.md) · [Windows console test cleanup](deliveries/windows-console-cleanup.md) · [Windows parallel validation](deliveries/windows-validation-paths.md) · [Dynamic source tests and concurrent candidate builds](deliveries/elastic-source-tests.md) · [Parallel replay of frozen migration fixtures](deliveries/parallel-fixture-replay.md) · [Parallel workers for source tests](deliveries/source-test-workers.md) |
 | Catalog search | [Reuse of prepared multilingual fields](deliveries/catalog-search-reuse.md) |
 | Naming and CLI help | [Naming conventions and command help](deliveries/naming-and-cli-help.md) |
 | Installation and runtime management | [Installation file protection and preference repair](deliveries/installation-file-protection.md) · [Installation migration and package identity](deliveries/installation-layout-and-identity.md) · [Backup recovery, storage cleanup and diagnostics](deliveries/installation-recovery-and-diagnostics.md) · [Plugin registration in installation previews](deliveries/plugin-registry-review.md) |
