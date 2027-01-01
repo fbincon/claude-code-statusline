@@ -31,6 +31,91 @@ function holdWindowsRead(path: string): () => void {
     return () => { assert(kernel.func('bool CloseHandle(void *handle)')(handle)); };
 }
 
+test('a locked Windows test home allows the next file to run and is removed before success', {
+    skip: process.platform !== 'win32' && 'Windows delete sharing', timeout: 30_000,
+}, async () => {
+    const root = mkdtempSync(join(tmpdir(), 'source-home-'));
+    const ready = join(root, 'ready'), release = join(root, 'release'), next = join(root, 'next');
+    const report = join(root, 'groups.json');
+    const jobModule = new URL('../../migration/ts-04/test/windows-pty.js', import.meta.url).href;
+    const fixture = `
+        import { spawn } from 'node:child_process';
+        import { existsSync, writeFileSync } from 'node:fs';
+        import { homedir } from 'node:os';
+        import { join } from 'node:path';
+        import test from 'node:test';
+        import { setTimeout as delay } from 'node:timers/promises';
+        import { attachConsoleTestJob } from ${JSON.stringify(jobModule)};
+        test('private home', async () => {
+            const log = join(homedir(), 'log.txt');
+            writeFileSync(log, 'worker');
+            if (import.meta.url.endsWith('a.test.js')) {
+                attachConsoleTestJob();
+                const helper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], {
+                    stdio: 'ignore', windowsHide: true,
+                });
+                helper.unref();
+                writeFileSync('helper', String(helper.pid));
+                writeFileSync('ready', log);
+                while (!existsSync('release')) await delay(10);
+            } else writeFileSync('next', log);
+        });
+    `;
+    const scratch = join(root, 'tmp');
+    for (const dir of ['tmp', 'packages/core/dist', 'packages/platform/dist', 'packages/cli/dist', 'packages/tui/dist', 'dist/typescript']) {
+        mkdirSync(join(root, dir), { recursive: true });
+    }
+    writeFileSync(join(root, 'package.json'), '{"type":"module"}');
+    for (const name of ['a', 'b']) writeFileSync(join(root, 'packages/core/dist', name + '.test.js'), fixture);
+    const run = new Promise<string>((resolveOutput, reject) => {
+        execFile(process.execPath, [resolve('tools/typescript/test.mjs')], {
+            cwd: root, timeout: 25_000,
+            env: { ...process.env, NODE_TEST_CONTEXT: undefined, STATUSLINE_TEST_WORKERS: '1',
+                TMP: scratch, TEMP: scratch, TMPDIR: scratch,
+                STATUSLINE_PRODUCT_GRANT: join(root, 'workers'), TS05_SOURCE_GROUP_REPORT: report },
+        }, (error, stdout) => { if (error) reject(error); else resolveOutput(stdout); });
+    });
+    void run.catch(() => {});
+    async function marker(path: string) {
+        const deadline = performance.now() + 10_000;
+        while ((!existsSync(path) || !readFileSync(path, 'utf8')) && performance.now() < deadline) await delay(20);
+        return readFileSync(path, 'utf8');
+    }
+    try {
+        const log = await marker(ready);
+        const close = holdWindowsRead(log);
+        const kernel = library('kernel32.dll');
+        const helper = kernel.func('void *OpenProcess(uint32_t access, bool inherit, uint32_t pid)')(
+            0x100000, false, Number(readFileSync(join(root, 'helper'), 'utf8')));
+        try {
+            assert(helper);
+            const wait = kernel.func('uint32_t WaitForSingleObject(void *handle, uint32_t timeout)');
+            assert.equal(wait(helper, 0), 258);
+            writeFileSync(release, '');
+            assert.notEqual(await marker(next), log);
+            assert.equal(wait(helper, 5000), 0, 'The helper outlived the first test worker');
+            const progress = join(root, 'workers-state.json');
+            const deadline = performance.now() + 5000;
+            while (performance.now() < deadline && JSON.parse(readFileSync(progress, 'utf8')).running) await delay(20);
+            assert.equal(JSON.parse(readFileSync(progress, 'utf8')).running, 0);
+            assert.equal(readFileSync(log, 'utf8'), 'worker');
+            assert(!existsSync(report));
+        } finally {
+            close();
+            if (helper) kernel.func('bool CloseHandle(void *handle)')(helper);
+        }
+        assert.match(await run, /^ℹ pass 2$/mu);
+        assert.equal(JSON.parse(readFileSync(report, 'utf8'))[0].files, 2);
+        assert(!existsSync(log));
+        assert.deepEqual(readdirSync(scratch), []);
+    } finally {
+        if (!existsSync(release)) writeFileSync(release, '');
+        await run.catch(() => {});
+        removeTree(root);
+        assert(!existsSync(root));
+    }
+});
+
 test('source tests acquire new slots and publish isolated file coverage while the suite is running', { timeout: 30_000 }, async () => {
     const root = mkdtempSync(join(tmpdir(), 'statusline-source-workers-'));
     const files = ['a', 'b', 'c'].map(name => 'packages/core/dist/' + name + '.test.js');
