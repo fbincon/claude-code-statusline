@@ -60,40 +60,55 @@ export function matchText(text: string, query: string, field = '', prepared?: Re
 }
 
 type SearchField = readonly [string, string, ReturnType<typeof normalize>?];
-type SearchFields = Pick<CatalogItem, 'scope' | 'id' | 'label' | 'description' | 'group'> & {
-  customLabel: string | null;
-  fields: SearchField[];
-};
-const fieldCache = new WeakMap<CatalogItem, SearchFields>();
+type CatalogFields = Pick<CatalogItem, 'scope' | 'id' | 'label' | 'description' | 'group'>;
+type PreparedCatalog = CatalogFields & { fields: readonly SearchField[] };
+const catalogCache = new Map<string, PreparedCatalog>();
+const fieldCache = new WeakMap<CatalogItem, CatalogFields & { customLabel: string | null; fields: SearchField[] }>();
+
+function sameCatalogFields(record: CatalogFields, item: CatalogItem): boolean {
+  return record.scope === item.scope && record.id === item.id && record.label === item.label &&
+    record.description === item.description && record.group === item.group;
+}
 
 function preparedField(name: string, value: string): SearchField {
   return [name, value, normalize(value)];
 }
 
-export function fields(item: CatalogItem, customLabel: string | null = null): readonly SearchField[] {
-  const cached = fieldCache.get(item);
-  if (cached && cached.scope === item.scope && cached.id === item.id && cached.label === item.label &&
-      cached.description === item.description && cached.group === item.group) {
-    if (cached.customLabel !== customLabel) {
-      cached.fields[1 + LANGUAGES.length] = preparedField('custom_label', customLabel ?? '');
-      cached.customLabel = customLabel;
-    }
-    return cached.fields;
-  }
+// Editors receive separate catalog objects. Reuse their translations and
+// original code-point maps without retaining any instance's custom label.
+function prepareCatalogItem(item: CatalogItem): PreparedCatalog {
   const prefix = `items.${item.scope}.${item.id}.`;
+  const previous = catalogCache.get(prefix);
+  if (previous && sameCatalogFields(previous, item)) return previous;
   const result = [
     preparedField('id', item.id),
     ...LANGUAGES.map(code => preparedField('label.' + messageOrigin(prefix + 'label', code), code === 'en' ? item.label : t(prefix + 'label', code))),
-    preparedField('custom_label', customLabel ?? ''),
+    preparedField('custom_label', ''),
     ...LANGUAGES.map(code => preparedField('description.' + messageOrigin(prefix + 'description', code), code === 'en' ? item.description : t(prefix + 'description', code))),
     preparedField('category.id', item.group),
     ...LANGUAGES.map(code => preparedField('category.' + messageOrigin('catalog.categories.' + item.group, code), t('catalog.categories.' + item.group, code, {}, item.group))),
   ];
-  fieldCache.set(item, {
+  const record = {
     scope: item.scope, id: item.id, label: item.label, description: item.description, group: item.group,
-    customLabel, fields: result,
-  });
-  return result;
+    fields: result,
+  };
+  if (!previous && catalogCache.size >= 256) catalogCache.delete(catalogCache.keys().next().value!);
+  catalogCache.set(prefix, record);
+  return record;
+}
+
+export function fields(item: CatalogItem, customLabel: string | null = null): readonly SearchField[] {
+  let cached = fieldCache.get(item);
+  if (!cached || !sameCatalogFields(cached, item)) {
+    const base = prepareCatalogItem(item);
+    cached = { ...base, customLabel: null, fields: base.fields.slice() };
+    fieldCache.set(item, cached);
+  }
+  if (cached.customLabel !== customLabel) {
+    cached.fields[1 + LANGUAGES.length] = preparedField('custom_label', customLabel ?? '');
+    cached.customLabel = customLabel;
+  }
+  return cached.fields;
 }
 
 export function bestMatch(values: readonly SearchField[], query: string): Match | null {
