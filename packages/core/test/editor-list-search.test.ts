@@ -5,6 +5,7 @@ import { defaultDisplay, defaultItem } from '../src/config/display.js';
 import { DEFAULT_HOST } from '../src/config/draft.js';
 import type { DescribeResult, InstanceDraft, ReadResult } from '../src/contracts/ui.js';
 import { Editor } from '../src/editor/draft.js';
+import { bestMatch, fields } from '../src/editor/search.js';
 
 function instance(id: string, type_id: string, label: string | null, text: string | null = null): InstanceDraft {
   return { id, type_id, enabled: true, text, options: { ...defaultItem(), label } };
@@ -26,6 +27,24 @@ function editor(): Editor {
   };
   return new Editor({ catalog } as DescribeResult, current);
 }
+
+test('equivalent catalogs share prepared translations and keep custom labels local', () => {
+  const item = editor().description.catalog[0]!;
+  const copy = { ...item };
+  const left = fields(item, 'left fixture'), right = fields(copy, 'right fixture');
+  assert.notEqual(left, right);
+  assert.equal(left[1], right[1]);
+  assert.equal(bestMatch(left, 'left fixture')?.field, 'custom_label');
+  assert.equal(bestMatch(right, 'right fixture')?.field, 'custom_label');
+  fields(copy, 'changed fixture');
+  assert.equal(bestMatch(left, 'left fixture')?.field, 'custom_label');
+  for (const key of ['label', 'description', 'group'] as const) {
+    const changed = { ...item, [key]: 'new fixture ' + key };
+    const name = key === 'group' ? 'category.id' : key + '.en';
+    assert.equal(fields(changed).find(([field]) => field === name)?.[1], changed[key]);
+    assert.notEqual(fields({ ...item }).find(([field]) => field === name)?.[1], changed[key]);
+  }
+});
 
 test('search preserves rank, instance labels and Unicode positions as the highlight moves', () => {
   const e = editor();

@@ -38,6 +38,8 @@ Manual source checks and supervised acceptance use two groups. The independent g
 
 When the local scheduler supplies a live worker grant for `full-product`, the source runner can start independent files from the full selection as capacity becomes available. Each file has a separate process, home and temporary directory. The scheduler verifies the completed file inventory against the selected source.
 
+On Windows the [real console tests](../../tools/migration/ts-04/test/native-launch.test.ts) put their test process in a private Job before opening a console. The last Job handle closes on process exit, terminating remaining helpers in that Job. The [parallel source runner](../../tools/typescript/parallel-source-tests.mjs) releases worker capacity when the test process exits. It retries a busy test directory within the fixture cleanup budget while other files run. It verifies removal of every private directory before reporting success. Persistent cleanup failures retain the affected test file and cause alongside any assertion failures.
+
 Normal workflows do not launch Python. All 161 frozen cases and the three approved text differences remain; real Node contention, atomic writes, process termination and terminal restoration still run. Missing 2.1.296 declarations are not a typecheck pass. Full D06 measurement belongs to PERF-01; its historical FAIL remains.
 
 Cleanup regressions use isolated temporary directories to verify previews, complete removal, repeated execution, symbolic-link boundaries, and preservation of source and historical records. Before a clean rebuild, use `npm run clean -- --dry-run` and `npm run clean`; see the [development guide](README.md#clean-compiled-outputs) for their scope.

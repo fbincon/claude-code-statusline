@@ -23,6 +23,37 @@ const JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION = 1;
 const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9;
 const KILL_ON_JOB_CLOSE = 0x00002000;
 
+function createTerminalJob() {
+    const kernel = library('kernel32.dll');
+    const job = kernel.func('void *CreateJobObjectW(void *security, const char16_t *name)')(null, null);
+    if (!job) throw winError('CreateJobObjectW');
+    // JOBOBJECT_EXTENDED_LIMIT_INFORMATION (Windows x64).
+    const limits = Buffer.alloc(144);
+    limits.writeUInt32LE(KILL_ON_JOB_CLOSE, 16);
+    if (!kernel.func('bool SetInformationJobObject(void *job, int kind, void *data, uint32_t size)')(
+        job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, limits, limits.length)) {
+        const error = winError('SetInformationJobObject');
+        kernel.func('bool CloseHandle(void *handle)')(job);
+        throw error;
+    }
+    return job;
+}
+
+/** A real console can start input-method helpers that outlive the console itself.
+ * Call once in the dedicated test process before it opens any consoles. */
+export function attachConsoleTestJob(): void {
+    const kernel = library('kernel32.dll');
+    const current = kernel.func('void *GetCurrentProcess()')();
+    const job = createTerminalJob();
+    if (!kernel.func('bool AssignProcessToJobObject(void *job, void *process)')(job, current)) {
+        const error = winError('AssignProcessToJobObject');
+        kernel.func('bool CloseHandle(void *handle)')(job);
+        throw error;
+    }
+    // Windows closes this non-inheritable handle at process exit. Closing it
+    // here would terminate the test process along with its descendants.
+}
+
 function dimensions(x: number, y: number) {
     if (![x, y].every(value => Number.isInteger(value) && value > 0 && value <= 32767))
         throw new RangeError('Invalid ConPTY dimensions');
@@ -80,15 +111,9 @@ export function openWindowsPty(command: Command, columns: number, rows: number, 
     const write = kernel.func('bool WriteFile(void *file, void *buffer, uint32_t count, _Out_ uint32_t *written, void *overlapped)');
     const queryJob = kernel.func('bool QueryInformationJobObject(void *job, int kind, void *data, uint32_t size, void *returned)');
     const inputRead = [null], input = [null], output = [null], outputWrite = [null], console = [null];
-    const job = kernel.func('void *CreateJobObjectW(void *security, const char16_t *name)')(null, null);
-    if (!job) throw winError('CreateJobObjectW');
+    const job = createTerminalJob();
     let childHandle: unknown, childThread: unknown, pid: number;
     try {
-        // JOBOBJECT_EXTENDED_LIMIT_INFORMATION (Windows x64).
-        const limits = Buffer.alloc(144);
-        limits.writeUInt32LE(KILL_ON_JOB_CLOSE, 16);
-        if (!kernel.func('bool SetInformationJobObject(void *job, int kind, void *data, uint32_t size)')(
-            job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, limits, limits.length)) throw winError('SetInformationJobObject');
         if (!createPipe(inputRead, input, null, INPUT_LIMIT) || !createPipe(output, outputWrite, null, 65536))
             throw winError('CreatePipe');
         checkStatus(createConsole(initialSize, inputRead[0], outputWrite[0], 0, console), 'CreatePseudoConsole');

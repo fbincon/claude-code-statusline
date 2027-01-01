@@ -5,6 +5,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { setImmediate as yieldToWorkers, setTimeout as delay } from 'node:timers/promises';
+import { FIXTURE_CLEANUP_MS } from '../../dist/typescript/tools/acceptance/budgets.js';
 import { fileEnvironment, progressWriter, readGrant, takeTestFile } from '../../dist/typescript/tools/checks/test-workers.js';
 import { removeTree } from '../../packages/platform/dist/src/remove-tree.js';
 
@@ -78,6 +80,24 @@ function orderingHints(path) {
   }
 }
 
+// A console helper can keep a private home open after its test process exits.
+// Keep the directory unique and retry independently of worker admission.
+async function removeTestHome(directory) {
+  const deadline = performance.now() + FIXTURE_CLEANUP_MS;
+  await yieldToWorkers();
+  for (let pause = 100; ; pause = Math.min(2000, pause * 2)) {
+    try {
+      removeTree(directory);
+      assert(!existsSync(directory), 'Source test workspace remained');
+      return;
+    } catch (error) {
+      const remaining = deadline - performance.now();
+      if (process.platform !== 'win32' || error.code !== 'EBUSY' || remaining <= 0) throw error;
+      await delay(Math.min(remaining, pause));
+    }
+  }
+}
+
 export async function runParallelSourceTests(files, env, grantPath) {
   const initial = workerCount(env.STATUSLINE_TEST_WORKERS ?? '1');
   const output = dirname(grantPath);
@@ -90,6 +110,7 @@ export async function runParallelSourceTests(files, env, grantPath) {
   const base = mkdtempSync(join(tmpdir(), 'p-'));
   const started = performance.now();
   const failed = [];
+  const cleanups = [];
   let maximumGrant = initial, maxRunning = 0, running = 0, nextIndex = 0;
   try {
     console.log(JSON.stringify({ test_group: 'parallel', files: files.length, workers: initial }));
@@ -107,19 +128,19 @@ export async function runParallelSourceTests(files, env, grantPath) {
               const directory = join(base, (nextIndex++).toString(36));
               running += workers;
               maxRunning = Math.max(maxRunning, running);
-              Promise.resolve().then(async () => {
-                try {
-                  return await testSourceFile(file, fileEnvironment(env, directory, workers));
-                } finally {
-                  removeTree(directory);
-                  assert(!existsSync(directory), 'Source test workspace remained');
-                }
-              }).then(({ counts, duration }) => {
-                for (const key of countFields) totals[key] += counts[key];
-                durations.set(file, Math.round(duration));
-              })
+              Promise.resolve().then(() => testSourceFile(file, fileEnvironment(env, directory, workers)))
+                .then(({ counts, duration }) => {
+                  for (const key of countFields) totals[key] += counts[key];
+                  durations.set(file, Math.round(duration));
+                })
                 .catch(error => { failed.push(new Error(`Source test process did not pass: ${file}`, { cause: error })); })
-                .finally(() => { running -= workers; fill(); });
+                .finally(() => {
+                  running -= workers;
+                  cleanups.push(removeTestHome(directory).catch(error => {
+                    failed.push(new Error(`Source test workspace cleanup failed: ${file}`, { cause: error }));
+                  }));
+                  fill();
+                });
             }
             if (!publish(grant, running, jobs.length)) return;
           }
@@ -135,15 +156,21 @@ export async function runParallelSourceTests(files, env, grantPath) {
       const timer = setInterval(fill, 100);
       fill();
     });
-    if (failed.length) throw new AggregateError(failed, 'Source test files failed');
-    assert(totals.pass > 0, 'No source tests passed');
-    for (const key of countFields) console.log(`ℹ ${key} ${totals[key]}`);
-    console.log(`ℹ duration_ms ${(performance.now() - started).toFixed(6)}`);
-    return { name: 'parallel', files: files.length, exit_code: 0, test_files: files,
-      maximum_grant_seen: maximumGrant, max_running: maxRunning,
-      file_durations_ms: Object.fromEntries(files.map(file => [file, durations.get(file)])) };
-  } finally {
+  } catch (error) {
+    failed.push(error);
+  }
+  await Promise.all(cleanups);
+  try {
     removeTree(base);
     assert(!existsSync(base), 'Source test scratch directory remained');
+  } catch (error) {
+    failed.push(error);
   }
+  if (failed.length) throw new AggregateError(failed, 'Source test files failed');
+  assert(totals.pass > 0, 'No source tests passed');
+  for (const key of countFields) console.log(`ℹ ${key} ${totals[key]}`);
+  console.log(`ℹ duration_ms ${(performance.now() - started).toFixed(6)}`);
+  return { name: 'parallel', files: files.length, exit_code: 0, test_files: files,
+    maximum_grant_seen: maximumGrant, max_running: maxRunning,
+    file_durations_ms: Object.fromEntries(files.map(file => [file, durations.get(file)])) };
 }

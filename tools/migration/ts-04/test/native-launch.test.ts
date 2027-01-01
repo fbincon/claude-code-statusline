@@ -8,6 +8,8 @@ import { startWindows, shellQuote } from '@fbincon/statusline-platform/terminal/
 import { launchEditor } from '@fbincon/statusline-cli/integration/launcher';
 import { which } from '@fbincon/statusline-platform/commands';
 import { openPty } from './pty.js';
+import { attachConsoleTestJob } from './windows-pty.js';
+if (process.platform === 'win32') attachConsoleTestJob();
 const helper = fileURLToPath(new URL('./console-child.js', import.meta.url));
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const windows = { skip: process.platform !== 'win32' ? 'Native Windows console' : false, timeout: 15000 };
