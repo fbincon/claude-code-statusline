@@ -361,7 +361,10 @@ test('each scoped test file owns a fresh deadline and any failed file keeps the 
     // This regression starts its own real Node test runs from inside node:test.
     delete env.NODE_TEST_CONTEXT;
     for (const [i, file] of files.entries()) fs.writeFileSync(file,
-        `const test=require('node:test');test('file ${i}',()=>require('node:fs').appendFileSync(${JSON.stringify(order)},'${i}'));`);
+        `require('node:test')('file ${i}', () => {
+            require('node:assert/strict').equal(process.env.TS05_PHASE_EVENTS, undefined);
+            require('node:fs').appendFileSync(${JSON.stringify(order)}, '${i}');
+        });`);
     const pass = join(root, 'pass');
     await runScopedTestFiles(files, pass, env);
     const receipt = JSON.parse(fs.readFileSync(pass + '.phases.json', 'utf8'));

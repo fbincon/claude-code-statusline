@@ -22,6 +22,7 @@ test('local CI supervisors follow live grants and retain a failed file with ever
         require('node:test')('fixture ${index}', async () => {
             assert.equal(process.env.STATUSLINE_CI_GRANT, undefined);
             assert.equal(process.env.STATUSLINE_PRODUCT_GRANT, undefined);
+            assert.equal(process.env.TS05_PHASE_EVENTS, undefined);
             assert.equal(process.env.CLAUDE_CONFIG_DIR, join(homedir(), '.claude'));
             assert.equal(process.env.npm_config_cache, join(homedir(), '.npm'));
             if (process.platform === 'win32') {
