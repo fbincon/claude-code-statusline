@@ -21,6 +21,7 @@
 | 领域 | 交付记录 |
 | --- | --- |
 | 源码测试 | [Windows 控制台测试清理](deliveries/windows-console-cleanup.zh-CN.md) · [Windows 并行验证](deliveries/windows-validation-paths.zh-CN.md) · [动态分配源码测试与并行构建候选包](deliveries/elastic-source-tests.zh-CN.md) · [并行回放冻结的迁移用例](deliveries/parallel-fixture-replay.zh-CN.md) · [源码测试并行度](deliveries/source-test-workers.zh-CN.md) |
+| 目录搜索 | [复用预建的多语言字段](deliveries/catalog-search-reuse.zh-CN.md) |
 | 命名与命令帮助 | [命名规范与命令帮助](deliveries/naming-and-cli-help.zh-CN.md) |
 | 安装与运行管理 | [安装文件保护与偏好修复](deliveries/installation-file-protection.zh-CN.md) · [安装迁移与软件包身份核验](deliveries/installation-layout-and-identity.zh-CN.md) · [备份还原、空间清理与诊断](deliveries/installation-recovery-and-diagnostics.zh-CN.md) · [安装预演中的插件登记](deliveries/plugin-registry-review.zh-CN.md) |
 | 主会话标签与快捷键 | [主会话标签与快捷键详情](deliveries/session-labels-and-shortcuts.zh-CN.md) |
