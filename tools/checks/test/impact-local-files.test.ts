@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -113,4 +114,61 @@ test('local CI supervisors follow live grants and retain a failed file with ever
         removeTree(fixture);
         assert(!fs.existsSync(fixture));
     }
+});
+
+test('versioned local CI files bind actual cases and retain the empty file failure', { timeout: 30_000 }, async t => {
+    const fixture = fs.mkdtempSync(join(tmpdir(), 'impact-cases-'));
+    t.after(() => { removeTree(fixture); assert(!fs.existsSync(fixture)); });
+    const files = ['normal.test.cjs', 'empty.test.cjs', 'skipped-suite.test.cjs'];
+    fs.writeFileSync(join(fixture, files[0]!), `
+        const test = require('node:test');
+        test('runs one actual check', () => require('node:assert/strict').equal(2 + 2, 4));
+        test('has a platform condition', { skip: 'fixture skip reason' }, () => {});
+    `);
+    fs.writeFileSync(join(fixture, files[1]!), 'module.exports = {};');
+    fs.writeFileSync(join(fixture, files[2]!), `
+        const { suite, test } = require('node:test');
+        suite('host restriction', { skip: 'fixture host unavailable' }, () => test('not applicable', () => {}));
+    `);
+    const reportPath = join(fixture, 'check.source'), grant = join(fixture, 'workers');
+    fs.writeFileSync(grant, JSON.stringify({ generation: 1, workers: 2 }), { mode: 0o600 });
+    const executor = new URL('../impact-local-files.js', import.meta.url).href;
+    const child = await new Promise<{ code: number | string; stderr: string }>((resolve, reject) => {
+        execFile(process.execPath, ['--input-type=module', '-e', `
+            import { runLocalScopedTestFiles } from ${JSON.stringify(executor)};
+            await runLocalScopedTestFiles(${JSON.stringify(files)}, ${JSON.stringify(reportPath)}, ${JSON.stringify(grant)},
+                process.env, { phase: 'source', sourcesByOutput: new Map() });
+        `], { cwd: fixture, env: { ...process.env, NODE_TEST_CONTEXT: undefined, STATUSLINE_TEST_WORKERS: '2' }, timeout: 22_000 },
+        (error, _stdout, stderr) => {
+            if (error && (error.killed || error.code === undefined)) reject(error);
+            else resolve({ code: error?.code ?? 0, stderr });
+        });
+    });
+    assert.equal(child.code, 1);
+    assert.match(child.stderr, /Local scoped test failed: empty\.test\.cjs/u);
+    const receipt = JSON.parse(fs.readFileSync(reportPath + '.phases.json', 'utf8'));
+    assert.equal(receipt.status, 'fail');
+    assert.equal(receipt.file_reports, undefined);
+    const raw = fs.readFileSync(join(fixture, 'check.source.file-reports.ndjson'));
+    const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+    assert.deepEqual(receipt.file_reports_attachment, { rows: 3, sha256: sha(raw), file: 'check.source.file-reports.ndjson' });
+    const rows = raw.toString('utf8').trimEnd().split('\n').map(line => JSON.parse(line));
+    const normal = rows.find(row => row.name === files[0]);
+    const empty = rows.find(row => row.name === files[1]);
+    assert.equal(normal.status, 'pass');
+    assert.equal(empty.status, 'fail');
+    const skipped = rows.find(row => row.name === files[2]);
+    assert.equal(skipped.status, 'pass');
+    const suiteCases = fs.readFileSync(join(reportPath + '.files', skipped.cases.file), 'utf8').trimEnd().split('\n').map(line => JSON.parse(line));
+    assert(suiteCases.some(row => row.event === 'suite_skip' && row.reason === 'fixture host unavailable'));
+    const caseBytes = fs.readFileSync(join(reportPath + '.files', normal.cases.file));
+    assert.equal(normal.cases.sha256, sha(caseBytes));
+    assert.deepEqual(normal.cases.counts, { tests: 2, suites: 0, pass: 1, fail: 0, cancelled: 0, skipped: 1, todo: 0 });
+    const cases = caseBytes.toString('utf8').trimEnd().split('\n').map(line => JSON.parse(line));
+    assert.deepEqual(cases.filter(row => row.event === 'case').map(row => [row.name, row.status]), [
+        ['runs one actual check', 'pass'], ['has a platform condition', 'skip'],
+    ]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(join(fixture, 'workers-state.json'), 'utf8')), {
+        generation: 1, workers: 2, running: 0, remaining: 0, work: { phase: 'source', active: 0, completed: 3 },
+    });
 });

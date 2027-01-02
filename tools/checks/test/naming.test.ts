@@ -169,7 +169,14 @@ test('a test outside the compiled trees cannot silently drop out of the product 
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, '');
     }
+    writeFileSync(join(root, 'tsconfig.json'), JSON.stringify({
+        compilerOptions: { rootDir: '.', outDir: 'dist/typescript' },
+        files: ['tools/checks/test/example.test.ts'], references: [{ path: 'packages/cli' }],
+    }));
+    writeFileSync(join(root, 'packages/cli/tsconfig.json'), JSON.stringify({
+        compilerOptions: { rootDir: '.', outDir: 'dist', composite: true }, files: ['test/example.test.ts'],
+    }));
     assert.deepEqual(checkNaming(root), [
-        'tools/testing/test/ignored.test.ts: missing compiled test dist/typescript/tools/testing/test/ignored.test.js',
+        'tools/testing/test/ignored.test.ts: test source is not in an emitting TypeScript project',
     ]);
 });

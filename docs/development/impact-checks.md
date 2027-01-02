@@ -53,6 +53,8 @@ Check `host_review` even if the task list is empty. A direct change to a Mod can
 
 The versioned `ImpactPlan` contains base/head/tree identities, the classifier digest, per-file reasons, selected checks, concrete tasks and one of four routes. The supported routes are `maintenance`, `product`, `compare` and `blocked`. Resolve a `compare` plan before issuing a scoped receipt.
 
+Ordinary Node tests use the owning family when one is registered. Tests in a new workspace or tool directory can select the general `source` family. The planner works from Git paths before compilation. Repository-wide rules for runtime dependencies, generated inputs, Mod checks and unknown responsibilities still apply. [Test family policy](../../tools/checks/impact-families.ts) · [Source test discovery](testing.md#source-test-discovery)
+
 For package-sensitive maintenance, use a new output path and resolve the comparison.
 
 ```bash
@@ -86,15 +88,15 @@ Resolve new automated failures before merging. Record the original result and th
 
 ## Evidence and promotion
 
-Local receipts identify executed tasks, actual platform, commit and plan digest. Record the results, any reused execution and the remaining gaps in the PR. Release evidence requires the applicable workflow and original execution identities. Historical `ci-maintenance` and `ci-release-binding` readers follow their source-specific rules for the original product baseline, artifacts and jobs. The current release route reuses the original PR package through the equivalent merge and tag. See the [release guide](../RELEASING.md#source-bound-ci-evidence-promotion).
+Local receipts identify executed tasks, actual platform, commit and plan digest. Inventory-aware source checks also record `test_inventory_sha256` and `test_families`. Each family entry gives the selection digest, file count and whether the family ran or was removed. Record the results, any reused execution and the remaining gaps in the PR. Release evidence requires the applicable workflow and original execution identities. Historical `ci-maintenance` and `ci-release-binding` readers follow their source-specific rules for the original product baseline, artifacts and jobs. The current release route reuses the original PR package through the equivalent merge and tag. See the [release guide](../RELEASING.md#source-bound-ci-evidence-promotion).
 
 ## Validation and operation
 
-For a newly scheduled scoped task the planner budgets the test files in the immutable head tree. Execution checks that the compiled file list matches. A serial family can start files for 15 minutes plus five seconds per file. Each admitted file gets its own 15-minute limit. Each task reserves build, setup, upload and cleanup time within the hosted job limit of 360 minutes.
+For a scoped task the planner budgets the test files in the immutable head tree. Execution compares the planned sources with the compiled inventory and resolves the compiled paths for the selected files. When the base contained tests and the head removes the last file in a family, execution records the removal against both trees. A missing compiled file still expected from the head is a coverage error. A serial family can start files for 15 minutes plus five seconds per file. Each admitted file gets its own 15-minute limit. Each task reserves build, setup, upload and cleanup time within the hosted job limit of 360 minutes.
 
 With a live grant from the local scheduler, Linux maintenance checks can build the base and head packages concurrently. Each parallel test file has a separate supervisor, home and temporary directory. In both serial and parallel runs, the [scoped test wrapper](../../tools/acceptance/scoped-test-files.ts) reports file boundaries and removes `TS05_PHASE_EVENTS` from the test process environment. Nested runners can use their own event files. The family admission window and individual file deadlines still apply. Hosted acceptance retains the original phase order.
 
-The maintenance planner splits oversized tasks at check-family boundaries in the plan's original order. The first part keeps its task ID. Later parts get numbered suffixes such as `linux-2`. Every part keeps the original platform and host, with a receipt for its own checks. A check that exceeds the limit on its own blocks the plan. The immutable head selects the scheduling policy, so earlier sources retain their original task lists and receipt identities.
+The maintenance planner splits oversized tasks in the plan's original order at check-family boundaries. If a supported Node family exceeds the job budget by itself, the planner can also divide that family's sorted source files into ranges recorded in `file_range`. The first part keeps its task ID. Later parts get numbered suffixes such as `linux-2`. Each part retains the original platform and host and reports its own selection. Check that the ranges cover the requested family and that every required part completed. The immutable head selects the scheduling policy, so earlier sources retain their original task lists and receipt identities.
 
 For changes to the installed acceptance runner, exercise the affected candidate in addition to the planned tool-family checks. Use the Windows ARM host with an x64 process when investigating emulation or shell startup. Record the actual package SHA-256 separately from the revision of the harness used for a comparison. [Installed language combinations](testing.md#installed-language-combinations).
 

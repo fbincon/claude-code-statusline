@@ -15,7 +15,7 @@ import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { installCandidate, officialEnvironment, reserveInstallFixture } from './install.js';
 import { findGitBash } from './editor-shells.js';
 import { verifyDelivery } from '../build/verify.js';
-import { sourceHashes } from '../migration/ts-03/common.js';
+import { repoRoot, sourceHashes } from '../migration/ts-03/common.js';
 import { sha256 } from '../build/files.js';
 import { nativeCapacityData } from '../generation/native-capacity.js';
 import { openPty } from '../migration/ts-04/test/pty.js';
@@ -41,6 +41,8 @@ import { prepareScopeLabelStyle, scopeLabelStyleJourney } from './editor-usabili
 import { storageRecoveryFixture } from './editor-usability/storage-recovery-fixture.js';
 import { storageRecoveryJourney } from './editor-usability/storage-recovery.js';
 import { narrowShortcutConflictJourney, scopedShortcutJourney, shortcutModifierJourney } from './editor-usability/shortcut-journeys.js';
+import { readInstalledJourneys, selectInstalledJourneys, supportsJourneyHost, verifyJourneyCheckpoints,
+    type Journey, type JourneyCheckpoint } from './editor-usability/installed-journeys.js';
 
 const shortcutCases: readonly { name: string; action: string; external?: boolean; language?: Language }[] = [
     { name: 'editor-shortcuts', action: 'editor-shortcuts' },
@@ -59,10 +61,11 @@ const { values } = parseArgs({ options: {
 } });
 if (!values.artifact || !values.commit || !values.output) throw new Error('Require --artifact TGZ --commit SHA --output NEW_DIRECTORY [--claude EXECUTABLE] [--component-picker | --header-controls | --editor-shortcuts | --version-installation | --item-details | --editor-usability SUITE] [--only-case NAME]');
 const usability = values['editor-usability'];
-const navigationLatency = usability === 'navigation-latency';
-const installedSuites = ['profile-targets', 'save-readback', 'source-feedback', 'tasks', 'item-identities', 'presets', 'icon-presets', 'scope-label-style', 'navigation-latency', 'storage-recovery', 'diagnosis'];
-assert(usability === undefined || ['sources', 'workflow', ...installedSuites].includes(usability), 'Unknown editor usability suite: ' + usability);
-const probeInstalled = !!usability && installedSuites.includes(usability);
+const windows = process.platform === 'win32';
+const platform = process.platform + '-' + process.arch;
+const demonstrations = usability === 'sources' || usability === 'workflow';
+const installedRegistry = usability && !demonstrations ? readInstalledJourneys(repoRoot) : undefined;
+const probeInstalled = installedRegistry !== undefined;
 const focused = [values['component-picker'], values['header-controls'], values['editor-shortcuts'],
     values['version-installation'], values['item-details'], usability].filter(Boolean);
 assert(focused.length <= 1, 'Select one focused PTY journey');
@@ -70,11 +73,11 @@ assert(!values['only-case'] || usability ||
     values['editor-shortcuts'] && shortcutCases.some(item => item.name === values['only-case']) ||
     !focused.length && taskCases.includes(values['only-case']),
     '--only-case requires an editor usability suite, a named shortcut journey or a named task journey');
-const windows = process.platform === 'win32';
 if (windows && process.arch !== 'x64') throw new Error('Windows x64 ConPTY required');
-if (windows && (!NATIVE_CAPACITY_PTY_WIN32 || usability !== 'tasks' || values['only-case'] !== 'native-en-tasks'))
-    throw new Error('Windows ConPTY requires --editor-usability tasks --only-case native-en-tasks');
+if (windows && (!NATIVE_CAPACITY_PTY_WIN32 || !installedRegistry))
+    throw new Error('Windows ConPTY requires a declared installed journey');
 if (!windows && process.platform !== 'linux') throw new Error('This receipt covers Linux PTYs and the Windows Native task journey');
+const selectedJourneys = installedRegistry ? selectInstalledJourneys(installedRegistry, platform, usability!, values['only-case']) : [];
 const artifact = verifyDelivery(resolve(values.artifact), values.commit);
 assert.deepEqual(artifact.source.source_hashes, sourceHashes(), 'PTY collector differs from the candidate source');
 const host = claudeLaunch(values.claude);
@@ -82,7 +85,8 @@ if (windows) assert(host.args.length === 0 && extname(host.executable).toLowerCa
 const output = resolve(values.output); fs.mkdirSync(output);
 const record = (path: string, value: unknown) => fs.writeFileSync(path, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
 const reportIdentity = { commit: artifact.source.commit, tarball_sha256: artifact.sha256,
-    platform: process.platform, arch: process.arch, os: release() };
+    platform: process.platform, arch: process.arch, os: release(),
+    ...(installedRegistry && { journeys_schema_version: 1, journeys_sha256: installedRegistry.sha256 }) };
 function failWindowsStartup(stage: string, error: unknown, cleanup?: () => void): never {
     let cleanupError: unknown;
     try { cleanup?.(); }
@@ -146,7 +150,8 @@ async function prepareInstallation() {
         }
         const versionRun = spawnSync(host.executable, [...host.args, '--version'], { env, encoding: 'utf8', timeout: 10000 });
         const version = versionRun.stdout?.match(/(\d+)\.(\d+)\.(\d+)/u)?.slice(1).map(Number);
-        assert(versionRun.status === 0 && version && version[2]! >= 289, 'An official host with both Mods is required');
+        assert(versionRun.status === 0 && version && supportsJourneyHost(version, installedRegistry?.hostMinimum ?? '2.1.289'),
+            'An official host with both Mods is required');
         fs.mkdirSync(project); fs.mkdirSync(template);
         const publicBin = fs.realpathSync.native(windows ? join(installed.root, 'bin', 'claude-statusline.js') : installed.bin);
         const manifestBytes = fs.readFileSync(join(installed.root, 'candidate.json'));
@@ -309,7 +314,8 @@ function showsText(screen: Capture, text: string, bold: boolean): boolean {
 }
 
 let currentCase: string | undefined, runError: string | undefined;
-async function runCase(name: string, fixtureName: string, action: string, external = false, language: Language = 'en') {
+async function runCase(name: string, fixtureName: string, action: string, external = false, language: Language = 'en',
+    definition?: Journey) {
     if (values['only-case'] && name !== values['only-case']) return;
     currentCase = name;
     const directory = join(output, name); fs.mkdirSync(directory);
@@ -321,6 +327,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     else fs.cpSync(template, config, { recursive: true });
     const cli = (argv: string[], stdin?: string) => command(installed.node, [publicBin, ...argv], { ...env, CLAUDE_CONFIG_DIR: config }, 30000, stdin);
     const data = caseData(fixtureName), draft = (fixtureName === 'import-four-gradients' ? data.review.result.draft : data.draft) as Draft;
+    const navigationLatency = action === 'usability-navigation-latency';
     if (navigationLatency) prepareNavigationLatency(draft);
     const pickerSave = action === 'picker-save';
     const pickerDiscard = action === 'picker-discard';
@@ -350,6 +357,13 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const scopeLabelStyle = action === 'usability-scope-label-style';
     const storageJourney = action === 'usability-storage-recovery';
     const readback = saveReadbackScenarios.find(scenario => action === 'usability-save-readback-' + scenario);
+    if (definition) {
+        assert([diagnosis, sourceFeedback, profileTargets, taskDetails, itemIdentities, presets, iconPresets,
+            scopeLabelStyle, storageJourney, navigationLatency, readback].some(Boolean), 'Unimplemented installed journey ' + definition.action);
+        assert.equal(definition.nativeEntry, taskDetails ? '/statusline-task' : '/statusline-configure-native');
+        assert.equal(definition.evidence, taskDetails ? 'task-details' : 'editor');
+        assert(!windows || !external, 'This ConPTY collector requires a native host journey');
+    }
     const shortcutAudit = action === 'shortcut-modifiers' || action === 'shortcut-scopes' || action === 'shortcut-conflict';
     const audit = sourceJourney || workflow || diagnosis || probeInstalled || shortcutAudit;
     if (sourceJourney) prepareSourceJourney(draft, project, action === 'usability-source-disabled', args =>
@@ -452,7 +466,9 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     if (!windows) p = startPty();
     let screen = new Capture(columns, rows), offset = 0, accepted = false;
     const steps: { name: string; elapsed_ms: number }[] = [], start = Date.now();
-    const registered = windows ? 'statusline-task' : 'statusline-configure-native';
+    const checkpoints: JourneyCheckpoint[] = [], checkpointStart = performance.now();
+    const checkpoint = (id: string) => checkpoints.push({ id, elapsed_ms: Math.floor(performance.now() - checkpointStart) });
+    const registered = definition?.nativeEntry.slice(1) ?? 'statusline-configure-native';
     const hostReady = `$.command.register (statusline-native): /${registered} listed`;
     let observedModelCalls = 0;
     const records = () => {
@@ -497,7 +513,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
     const title = t('native.ui.client.draw.configure_status_line', language);
     const draftSample = t('preview.subject.draft', language);
     let reopened = 0;
-    const journey: EditorJourney = { external, language, project, config, read, key, until, frame: capture, cli, requests: records,
+    const journey: EditorJourney = { external, language, project, config, read, key, until, checkpoint, frame: capture, cli, requests: records,
         evidence: (name, value) => record(join(directory, name + '.json'), value),
         selected(label) { read(); return selectedInFrame(screen, label); },
         resize(nextColumns, nextRows) {
@@ -607,6 +623,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
         if (windows) p = startPty();
         if (!external) {
             await until(text => text.includes('❯') && fs.existsSync(hostLog) && fs.readFileSync(hostLog, 'utf8').includes(hostReady), 'host command ready', 30000);
+            checkpoint('host-ready');
             if (!nativeTask) await key('/statusline-configure-native\r', 'open native command');
         }
         if (!nativeTask) await until(text => text.includes(title) && text.includes('[x]') && (external || completed('preview')), 'main and preview visible');
@@ -615,6 +632,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             else await focusBody();
         }
         if (!nativeTask) capture('before');
+        checkpoint('journey-ready');
         if (navigationLatency) {
             await navigationLatencyJourney(journey, { send: p.send, read: readPty, exited: () => p.child.exitCode !== null }, screen, draft);
             capture('after-navigation');
@@ -1702,12 +1720,18 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             }
             steps.push({ name: 'display, settings and UI preference bytes and modes preserved', elapsed_ms: Date.now() - start });
         }
+        checkpoint('journey-finished');
         if (windows) {
-            await until(text => text.includes('❯') && !text.includes(t('task.title', language)), 'Native task pane closed');
+            const paneTitle = taskDetails ? t('task.title', language) : title;
+            await until(text => text.includes('❯') && !text.includes(paneTitle),
+                taskDetails ? 'Native task pane closed' : 'Native editor pane closed');
+            checkpoint('host-pane-closed');
             await key('/exit\r', 'exit the isolated host');
             await p.exited();
             assert.equal(p.child.exitCode, 0);
+            checkpoint('host-exited');
         }
+        if (definition) verifyJourneyCheckpoints(checkpoints, definition, windows);
         status = 'pass';
     } catch (failure) {
         error = String(failure);
@@ -1757,7 +1781,7 @@ async function runCase(name: string, fixtureName: string, action: string, extern
             model_calls: modelCalls,
             ...(windows && modelCalls === null && observedModelCalls > 0 && { observed_model_calls: observedModelCalls }),
             source_commands: action==='live-command'?1:0, source_commit: artifact.source.commit, tarball_sha256: artifact.sha256, display_before_sha256: sha256(before),
-            display_after_sha256: displayAfterSha, steps };
+            display_after_sha256: displayAfterSha, steps, ...(definition && { checkpoints }) };
         try { record(join(directory, 'result.json'), report); }
         catch (failure) {
             if (!windows) throw failure;
@@ -1773,19 +1797,21 @@ function prepareHost(directory: string, receipt: string): void {
 }
 function usabilityActions(suite: string): string[] {
     if (suite === 'sources') return ['source-new', 'source-disabled'];
-    if (suite === 'source-feedback') return ['source-feedback-new', 'source-feedback-existing'];
-    if (suite === 'save-readback') return saveReadbackScenarios.map(scenario => 'save-readback-' + scenario);
     return [suite];
 }
-const expectedJourneys = values['only-case'] ? 1 : usability ? (navigationLatency ? 2 : 4) * usabilityActions(usability).length : values['editor-shortcuts'] ? shortcutCases.length : values['header-controls'] ? 3 :
+const expectedJourneys = installedRegistry ? selectedJourneys.length : values['only-case'] ? 1 :
+    usability ? 4 * usabilityActions(usability).length : values['editor-shortcuts'] ? shortcutCases.length : values['header-controls'] ? 3 :
     values['component-picker'] ? 2 * pickerLanguages.length * pickerActions.length :
         values['version-installation'] || values['item-details'] ? 4 : 43;
 try {
     record(request, { host, version, launch: { executable: installed.node, args: [probeInstalled ? installed.entry : shim] } });
     fs.copyFileSync(fileURLToPath(new URL('../migration/ts-04/test/installed-driver.js', import.meta.url)), driver);
     if (!probeInstalled) prepareHost(template, join(installed.temporary, 'prepared.json'));
-    if (usability) {
-        for (const external of navigationLatency ? [false] : [false, true]) for (const language of ['en', 'zh-CN'] as const) {
+    if (installedRegistry) {
+        for (const journey of selectedJourneys)
+            await runCase(journey.name, 'plain-main-w72', 'usability-' + journey.action, journey.external, journey.language, journey);
+    } else if (usability) {
+        for (const external of [false, true]) for (const language of ['en', 'zh-CN'] as const) {
             const name = (external ? 'external' : 'native') + '-' + language;
             for (const action of usabilityActions(usability))
                 await runCase(name + '-' + action, usability === 'workflow' ? 'profiles-list-2-w72' : 'plain-main-w72', 'usability-' + action, external, language);

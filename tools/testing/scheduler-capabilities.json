@@ -1,0 +1,147 @@
+{
+  "schema": 1,
+  "required": [
+    "inventory-v1",
+    "worker-grants-v1",
+    "node-events-v1"
+  ],
+  "optional": [
+    "native-cases-v1",
+    "journeys-v1",
+    "impact-files-v1"
+  ],
+  "workers": {
+    "source": "elastic",
+    "ci": "elastic",
+    "progress": 1,
+    "retry_sharing_violations": true
+  },
+  "checks": [
+    {
+      "id": "full-product",
+      "runner": "full-product",
+      "default": true
+    },
+    {
+      "id": "official-full",
+      "runner": "official-full",
+      "default": true
+    },
+    {
+      "id": "docs-check",
+      "runner": "docs-check",
+      "default": true
+    },
+    {
+      "id": "build-only",
+      "runner": "build-only",
+      "default": true
+    },
+    {
+      "id": "official-short",
+      "runner": "official-short",
+      "default": true
+    },
+    {
+      "id": "product-small",
+      "runner": "product-small",
+      "default": true
+    },
+    {
+      "id": "installed-pty",
+      "runner": "installed-pty",
+      "default": true
+    },
+    {
+      "id": "isolated-build",
+      "runner": "isolated-build",
+      "default": true
+    },
+    {
+      "id": "candidate-build",
+      "runner": "candidate-build",
+      "default": false
+    },
+    {
+      "id": "focused-test",
+      "runner": "focused-test",
+      "default": false
+    },
+    {
+      "id": "official-targeted",
+      "runner": "official-targeted",
+      "default": false
+    },
+    {
+      "id": "installed-targeted",
+      "runner": "installed-targeted",
+      "default": false
+    },
+    {
+      "id": "ci-check",
+      "runner": "ci-check",
+      "default": false
+    }
+  ],
+  "groups": {},
+  "sample": [
+    "packages/core/test/alignments.test.ts",
+    "packages/core/test/binding.test.ts",
+    "packages/core/test/config.test.ts",
+    "packages/core/test/draft-history-reuse.test.ts",
+    "packages/core/test/editor-move.test.ts",
+    "packages/core/test/extensions.test.ts",
+    "packages/core/test/gradients.test.ts",
+    "packages/core/test/import-selection.test.ts",
+    "packages/core/test/item-detail.test.ts",
+    "packages/core/test/json-read.test.ts",
+    "packages/core/test/json.test.ts",
+    "packages/core/test/management.test.ts",
+    "packages/core/test/messages.test.ts",
+    "packages/core/test/node-runtime.test.ts",
+    "packages/core/test/ordered-record.test.ts",
+    "packages/core/test/package-manager.test.ts",
+    "packages/core/test/quick-setup.test.ts",
+    "packages/core/test/release.test.ts",
+    "packages/core/test/sample.test.ts",
+    "packages/core/test/setup-appearance.test.ts",
+    "packages/core/test/shortcut-map.test.ts",
+    "packages/core/test/shortcut-recovery.test.ts",
+    "packages/core/test/task-viewer.test.ts",
+    "packages/core/test/text-input.test.ts",
+    "packages/core/test/timer.test.ts",
+    "packages/core/test/unicode.test.ts",
+    "packages/cli/test/render-composition.test.ts",
+    "packages/cli/test/render-items.test.ts",
+    "packages/cli/test/render-language.test.ts",
+    "packages/cli/test/render-layout.test.ts",
+    "packages/cli/test/render-metrics.test.ts",
+    "packages/cli/test/render-observations.test.ts",
+    "packages/cli/test/render-source-cost.test.ts",
+    "packages/cli/test/render-subagents.test.ts"
+  ],
+  "journeys": "tools/testing/installed-journeys.json",
+  "native_short": {
+    "source": "tools/testing/fixtures/native-window.ts.txt",
+    "target": "tests/integration/usability-native-body.test.ts",
+    "sha256": "60ee81d97bb467272bf4497b032994978c0e6dbd287db236c0ff46a0c7bd4c2b",
+    "license": "LICENSE",
+    "license_sha256": "5aa727f63301e18a6e934e95b42f9a2d98bf4c66a759f3bf2887b645432f86ce",
+    "tests": 12
+  },
+  "selectors": {
+    "docs": [
+      {
+        "under": "tools/checks",
+        "prefix": "docs."
+      },
+      {
+        "under": "tools/checks",
+        "prefix": "docs-"
+      },
+      {
+        "under": "tools/checks/test/docs"
+      }
+    ]
+  }
+}

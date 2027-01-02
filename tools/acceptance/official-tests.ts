@@ -22,6 +22,7 @@ export interface OfficialTestInventory {
     test_files: string[];
 }
 export interface OfficialTestSummary { tests: number; files: number; pass: number; fail: number; skip: number }
+export interface OfficialTestCase { ordinal: number; file: string; name: string; status: 'pass' }
 export interface OfficialTestBatch extends OfficialTestSummary {
     index: number;
     test_files: string[];
@@ -87,28 +88,68 @@ export function officialTestInventory(directory: string): OfficialTestInventory 
     return { source_files, host_files, source_sha256: digest(source_files), host_sha256: digest(host_files), test_files };
 }
 
+function officialReport(selected: readonly string[], observe: (row: OfficialTestCase) => void = () => {}) {
+    const expected = new Set(selected);
+    const executed = new Set<string>();
+    const outcomes = new Map<string, number>();
+    let current: string | undefined, summary: { tests: number; files: number } | undefined;
+    let ordinal = 0, passed = 0;
+
+    function accept(rawLine: string): void {
+        const line = rawLine.replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu, '').trimEnd();
+        if (line.startsWith('(pass) ')) {
+            const name = line.slice('(pass) '.length).replace(/ \[\d+(?:\.\d+)?(?:ms|s)\]$/u, '');
+            assert(current && name.trim(), 'Official pass line is missing its file or case name');
+            observe({ ordinal: ++ordinal, file: current, name, status: 'pass' });
+            passed++;
+        } else if (line.endsWith(':') && TEST_FILE.test(line.slice(0, -1))) {
+            const file = line.slice(0, -1).replaceAll('\\', '/').replace(/^\.\//u, '');
+            assert(expected.has(file) && !executed.has(file), 'Official executed-file inventory differs');
+            executed.add(file); current = file; ordinal = 0;
+        } else if (/^\s*\((?:fail|skip|todo)\)/u.test(line) || /^\s*[1-9]\d* (?:error|todo)s?\b/u.test(line)) {
+            throw new Error('Official result contains unsuccessful tests');
+        } else if (/^\s*\d+ (?:pass|fail|skip)$/u.test(line)) {
+            const [value, name] = line.trimStart().split(' ') as [string, string];
+            assert(!outcomes.has(name), 'Missing or duplicate official ' + name + ' summary');
+            outcomes.set(name, Number(value));
+        } else if (line.startsWith('Ran ')) {
+            const match = /^Ran (\d+) tests? across (\d+) files?\.\s*\[[^\]\r\n]+\]$/u.exec(line);
+            if (!match) return;
+            assert(!summary, 'Missing or duplicate official execution summary');
+            summary = { tests: Number(match[1]), files: Number(match[2]) };
+        }
+    }
+
+    function finish(): OfficialTestSummary {
+        const pass = outcomes.get('pass'), fail = outcomes.get('fail'), skip = outcomes.get('skip') ?? 0;
+        assert(pass !== undefined, 'Missing or duplicate official pass summary');
+        assert(fail !== undefined, 'Missing or duplicate official fail summary');
+        assert(summary, 'Missing or duplicate official execution summary');
+        assert(expected.size === selected.length && executed.size === expected.size && summary.files === expected.size,
+            'Official file count differs');
+        assert(pass > 0 && Number.isSafeInteger(pass), 'Official batch must execute tests');
+        assert.equal(summary.tests, pass, 'Official tests were not all successful');
+        assert.equal(fail, 0, 'Official tests failed'); assert.equal(skip, 0, 'Official tests skipped');
+        assert.equal(passed, pass, 'Official pass lines differ from summary');
+        return { ...summary, pass, fail, skip };
+    }
+
+    return { accept, finish };
+}
+
+/** Check the native runner's observed output without retaining the whole log in memory. */
+export async function parseOfficialTestLines(lines: AsyncIterable<string> | Iterable<string>,
+    selected: readonly string[], observe?: (row: OfficialTestCase) => void): Promise<OfficialTestSummary> {
+    const report = officialReport(selected, observe);
+    for await (const line of lines) report.accept(line);
+    return report.finish();
+}
+
 /** Unknown, incomplete, skipped or contradictory official summaries never pass. */
 export function parseOfficialTestSummary(output: string, selected: readonly string[]): OfficialTestSummary {
-    const text = output.replace(/\x1b\[[0-?]*[ -/]*[@-~]/gu, '').replaceAll('\\', '/');
-    const count = (name: string, optional = false): number => {
-        const matches = [...text.matchAll(new RegExp('^\\s*(\\d+) ' + name + '\\s*$', 'gmu'))];
-        if (optional && !matches.length) return 0;
-        assert.equal(matches.length, 1, 'Missing or duplicate official ' + name + ' summary');
-        return Number(matches[0]![1]);
-    };
-    const pass = count('pass'), fail = count('fail'), skip = count('skip', true);
-    const summaries = [...text.matchAll(/^Ran (\d+) tests? across (\d+) files?\.\s*\[[^\]\r\n]+\]\s*$/gmu)];
-    assert.equal(summaries.length, 1, 'Missing or duplicate official execution summary');
-    const tests = Number(summaries[0]![1]), files = Number(summaries[0]![2]);
-    const executed = [...text.matchAll(/^([^\r\n]+\.test\.[cm]?[jt]sx?):\s*$/gmu)].map(match => match[1]!.replace(/^\.\//u, ''));
-    assert.deepEqual(executed.sort(), [...selected].sort(), 'Official executed-file inventory differs');
-    assert.equal(files, selected.length, 'Official file count differs');
-    assert(pass > 0 && Number.isSafeInteger(pass), 'Official batch must execute tests');
-    assert.equal(tests, pass, 'Official tests were not all successful');
-    assert.equal(fail, 0, 'Official tests failed'); assert.equal(skip, 0, 'Official tests skipped');
-    assert(!/^\s*\((?:fail|skip|todo)\)/mu.test(text) && !/^\s*[1-9]\d* (?:error|todo)s?\b/mu.test(text), 'Official result contains unsuccessful tests');
-    assert.equal([...text.matchAll(/^\(pass\) /gmu)].length, pass, 'Official pass lines differ from summary');
-    return { tests, files, pass, fail, skip };
+    const report = officialReport(selected);
+    for (const line of output.split('\n')) report.accept(line);
+    return report.finish();
 }
 
 function selectedSource(source: Hashes, selected: readonly string[]): Hashes {

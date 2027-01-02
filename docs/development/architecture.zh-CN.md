@@ -25,7 +25,7 @@ flowchart TD
 
 ## 当前 TypeScript workspace
 
-私有 workspace 打包到公开 npm 成品中。打包依赖清单会移除生命周期 `scripts`，避免安装器执行已裁剪的构建脚本；原生二进制使用预构建产物。布局将复用规则、系统操作及应用编排分开：
+打包器将运行时工作区纳入公开 npm 包，移除包内依赖清单的生命周期 `scripts`，并使用预构建的原生二进制。仓库按职责组织复用规则、系统操作、应用服务和开发工具。
 
 ```text
 packages/
@@ -54,6 +54,8 @@ archive/python/                  冻结实现及比较证据
 ```
 
 规范目录是 TypeScript 数据，项目 ID 和预设说明由其派生，不在前端契约中重复手改。规范语言资源位于 `packages/core/resources/i18n`，TypeScript 生成器统一输出 Node 和 Mod 资源，不重新生成 Python 归档。
+
+构建沿 TypeScript 项目图执行，并记录测试源码与编译文件的对应关系。命名检查、源码全量及专项运行器使用这份映射。官方宿主测试和安装版终端旅程有各自的运行器。产品向外部调度器提供检查能力和执行证据，调度器负责计划、资源授权和独立覆盖核验。[测试发现](testing.zh-CN.md#source-test-discovery) · [外部调度器契约](contracts.zh-CN.md#test-scheduler-contract)
 
 <a id="当前应用服务"></a>
 

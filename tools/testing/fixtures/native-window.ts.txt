@@ -1,0 +1,221 @@
+import { expect, test } from 'claude-code/testing';
+import { BASE, keys, output, PANE, presentation, reply, RUN, sample, selectSetting, selectedSetting, setup, START, visibleText } from '../fixtures.ts';
+import type { ProfilesResult, SourceDefinition, SourceInspection, SourcesResult } from '../../lib/generated-contracts.ts';
+import { PROTOCOL_VERSION } from '../../lib/generated-contracts.ts';
+import { t, text } from '../../lib/i18n/index.ts';
+import { clip } from '../../ui/layout.ts';
+
+const back = { key: 'g', ctrl: true } as const;
+const format = { key: 'e', ctrl: true } as const;
+const sources = { key: 'y', ctrl: true } as const;
+const profiles = { key: 'o', ctrl: true } as const;
+async function expectSelected(ui: Parameters<typeof visibleText>[0], label: string) {
+  const { frame } = await presentation(ui);
+  expect(frame.some(([type, attributes, children]) => type === 'Text' && attributes.color === 'inverseText' &&
+    attributes.backgroundColor === 'text' && children.join('').trim() === label)).toBe(true);
+}
+
+for (const [columns, rows] of [[72, 26], [32, 12]] as const) for (const language of ['en', 'zh-CN'] as const) {
+  const tr = (key: string, params: Record<string, string | number> = {}) => t(key, language, params);
+  const title = (key: string) => clip(tr(key), columns - 5);
+  const pane = {
+    ...PANE,
+    viewport: { columns: 160, rows: 50 },
+    props: { ...PANE.props, bodyColumns: columns, scroll: { offset: 0, bodyRows: rows } },
+  } as const;
+  const size = columns + '×' + rows;
+
+  async function screen(ui: Parameters<typeof visibleText>[0]) {
+    const client = await ui.find({ type: 'Client' });
+    const view = await presentation(ui);
+    expect([client.props.width, client.props.height]).toEqual([columns, rows]);
+    expect([view.columns, view.rows, view.displayColumns, view.displayRows]).toEqual([columns, rows, columns, rows]);
+    return (await visibleText(ui)).replace(/\s+/gu, ' ').trim();
+  }
+
+  test(`${size} home and both Ctrl+E explanations in ${language}`, { timeoutMs: 20000 }, async ($, on) => {
+    const fixture = setup(on);
+    fixture.store.uiLanguage = language;
+    const before = JSON.stringify(fixture.store.draft);
+    fixture.behavior.process = (request, next) => request.operation === 'explain' ? { value: reply({
+      sample: true, scope: request.payload.scope, width: request.payload.width, actual_availability: 'not_observed',
+      preview: sample('Explained sample'), instances: request.payload.draft.display.instances.map(({ id, type_id, enabled }: any) => ({
+        id, type_id, enabled, reasons: [{ code: 'configured_on', origin: 'configuration' }, { code: 'actual_not_observed', origin: 'unknown' }],
+        samples: [{ row_id: 'main', outcome: 'sample_visible', truncated: false }],
+      })),
+    }) } : next();
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount(pane);
+    const home = await screen(ui);
+    expect(home).toContain(tr('composition.configured_title'));
+    expect(home).toContain('A ' + tr('ui.hints.add'));
+    expect(home).toContain('Ctrl+E');
+    expect(home.includes(tr('native.ui.client.draw.click_region_for_keys', { escape: 'Esc' })) ||
+      home.includes(tr('native.ui.client.draw.click_body_short'))).toBe(true);
+    if (columns === 72) expect(home).toContain('Esc');
+    await keys(ui, format);
+    expect(await screen(ui)).toContain(tr('native.ui.client.draw.item_format').trim());
+    await selectSetting(ui, 'item-explain');
+    await keys(ui, 'return');
+    const explanation = await screen(ui);
+    expect(explanation).toContain(title('explain.title'));
+    const scope = tr('component_detail.main');
+    const name = tr('items.main.model-with-effort.label');
+    const ordinal = ' #1', state = tr('values.on');
+    const instance = tr('component_detail.instance', { ordinal, state });
+    expect(explanation).toContain(instance);
+    expect(explanation).toContain(tr('component_detail.scope_name', { scope, name }));
+    expect(explanation).toContain('Explained sample');
+    expect(explanation).toContain('Ctrl+G');
+    let withExamples = explanation;
+    for (let page = 0; !withExamples.includes(tr('explain.examples')) && page < 12; page++) {
+      await keys(ui, 'pagedown');
+      withExamples = await screen(ui);
+      expect(withExamples).toContain(instance);
+    }
+    expect(withExamples).toContain(tr('explain.examples'));
+    expect(withExamples).toContain('Explained sample');
+    await keys(ui, back);
+    expect(await selectedSetting(ui, 'item-explain')).toBe(true);
+    await selectSetting(ui, 'item-guidance');
+    await keys(ui, 'return');
+    const guidance = await screen(ui);
+    expect(guidance).toContain(title('guidance.title'));
+    expect(guidance).toContain(tr('component_detail.type', { scope, name: '' }).trim());
+    expect(guidance).toContain(tr('component_detail.from_instance', { ordinal, state, name: '' }).trim());
+    expect(guidance).toContain('Ctrl+G');
+    await keys(ui, back, back);
+    expect(await screen(ui)).toContain(tr('composition.configured_title'));
+    expect(fixture.calls.filter(call => call.operation === 'explain')).toHaveLength(1);
+    expect(fixture.calls.some(call => call.operation === 'apply')).toBe(false);
+    expect(JSON.stringify(fixture.store.draft)).toBe(before);
+    await ui.unmount();
+  });
+
+  test(`${size} source actions, enable review and duplicate ID in ${language}`, { timeoutMs: 20000 }, async ($, on) => {
+    const fixture = setup(on);
+    fixture.store.uiLanguage = language;
+    const definition: SourceDefinition = {
+      id: 'geometry-json', name: language === 'en' ? 'Fixture values' : '样本数据',
+      kind: 'json', scope: { project: START.cwd, session: null, agent: null },
+      ttl_seconds: 300, settings: { path: '/values.json', pointer: '/value', observed_at_pointer: '/observed_at', unit: '' },
+      enabled: false, revision: 'r1',
+    };
+    const library: SourcesResult = { version: 4, revision: '1'.repeat(64), sources: [definition], bindings: [], automatic: [] };
+    const inspection: SourceInspection = {
+      source: definition, view: { source_id: definition.id, name: definition.name, state: 'disabled',
+        reason: 'disabled', observed_at: null, freshness: 'unknown', value: null, unit: null },
+      automatic: { state: 'off', reason: 'off', next_at: null, last_attempt: null, last_success: null, interval_seconds: 300 },
+      jobs: [], last_success: null, checks: [], checks_observed_at: null, checks_context: null, offset: 0, total: 0,
+    };
+    fixture.behavior.process = (request, next) => {
+      switch (request.operation) {
+        case 'sources_read': return { value: reply(library) };
+        case 'source_context': return { value: reply({ ...definition.scope, branch: null, head: null }) };
+        case 'source_inspect': return { value: reply(inspection) };
+        case 'source_review': return { value: reply({ source: definition, review_revision: definition.revision }) };
+        case 'sources_apply': {
+          expect(request.payload.action).toBe('add');
+          expect(request.payload.expected_revision).toBe(library.revision);
+          expect(request.payload.id).toBe(definition.id);
+          expect(request.payload.source.settings.path).toBe('/entered.json');
+          const localization = text('sources.error.duplicate_id', { sourceField: 'id' });
+          return { value: output(JSON.stringify({ protocol_version: PROTOCOL_VERSION,
+            error: { code: 'conflict', message: localization.fallback, localization } }), 2) };
+        }
+        default: return next();
+      }
+    };
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount(pane);
+    await keys(ui, sources);
+    const libraryScreen = await screen(ui);
+    expect(libraryScreen).toContain(tr('sources.title'));
+    expect(libraryScreen).toContain(definition.name);
+    await keys(ui, 'return');
+    const actions = await screen(ui);
+    expect(actions).toContain(definition.name);
+    expect(actions).toContain(tr('sources.json'));
+    expect(actions).toContain(tr('sources.disabled'));
+    await expectSelected(ui, tr('sources.review'));
+    expect(actions).not.toContain(tr('sources.refresh'));
+    await keys(ui, 'return');
+    const review = await screen(ui);
+    expect(review).toContain(tr('sources.review_title'));
+    expect(review).toContain(definition.settings.path!);
+    expect(review).toContain(tr('sources.field.pointer') + ': /value');
+    expect(review).toContain(START.cwd);
+    const access = tr('sources.access_json').slice(0, 12);
+    if (!review.includes(access)) {
+      await keys(ui, 'pagedown');
+      expect(await screen(ui)).toContain(access);
+      await keys(ui, 'home');
+      expect(await screen(ui)).toContain(definition.settings.path!);
+    }
+    expect(review).toContain('Enter');
+    if (columns === 72) expect(review).toContain('Enter ' + tr('sources.enable'));
+    expect(review).toContain('Ctrl+G');
+    await keys(ui, back);
+    expect(await screen(ui)).toContain(tr('sources.review'));
+    await expectSelected(ui, tr('sources.review'));
+    await keys(ui, back);
+    expect(await screen(ui)).toContain(tr('sources.title'));
+    await keys(ui, 'down', 'return', 'return', definition.id, 'tab', '/entered.json', { key: 's', ctrl: true });
+    const duplicate = await screen(ui);
+    expect(duplicate).toContain(tr('sources.error.duplicate_id').slice(0, 9));
+    expect(duplicate).toContain(definition.id);
+    await keys(ui, { key: 'u', ctrl: true }, 'new-id', 'tab');
+    const retained = await screen(ui);
+    expect(retained).toContain('new-id');
+    expect(retained).toContain('/entered.json');
+    await keys(ui, back, back, back);
+    expect(await screen(ui)).toContain(tr('composition.configured_title'));
+    expect(fixture.calls.filter(call => call.operation === 'source_review')).toHaveLength(1);
+    expect(fixture.calls.filter(call => call.operation === 'sources_apply')).toHaveLength(1);
+    expect(fixture.calls.some(call => call.operation === 'source_refresh' || call.operation === 'apply')).toBe(false);
+    await ui.unmount();
+  });
+
+  test(`${size} canonical project binding and dirty scheme confirmation in ${language}`, { timeoutMs: 20000 }, async ($, on) => {
+    const fixture = setup(on);
+    fixture.store.uiLanguage = language;
+    const name = language === 'en' ? 'Demo scheme' : '样本方案';
+    const library: ProfilesResult = { version: 1, revision: 'a'.repeat(64),
+      profiles: [{ id: 'scheme', name, display: BASE.display }],
+      bindings: [{ root: '/fixture/existing', profile_id: 'scheme' }] };
+    const alias = '/alias/project';
+    const project = '/real/project';
+    const before = JSON.stringify(fixture.store.draft);
+    fixture.behavior.process = (request, next) => {
+      if (request.operation !== 'profiles_read') return next();
+      if (request.payload.project_path === undefined) return { value: reply(library) };
+      expect(request.payload).toEqual({ project_path: alias, project_action: 'bind' });
+      return { value: reply({ ...library, project_review: { root: project, bindings: [], revision: 'b'.repeat(64) } }) };
+    };
+    await $.session.start(START);
+    await $.command.run(RUN);
+    const ui = await $.ui.mount(pane);
+    await keys(ui, profiles, 'down', 'return', 'down', 'down', 'down', 'down', 'return', alias, 'return');
+    const confirmation = await screen(ui);
+    for (const label of [title('profiles.confirm_title.bind'), tr('profiles.confirm_scheme', { name }),
+      tr('profiles.confirm_project', { path: project }), tr('profiles.confirm_bind_scope').slice(0, 12),
+      'Ctrl+G', 'Enter']) expect(confirmation).toContain(label);
+    expect(confirmation).not.toContain(alias);
+    await expectSelected(ui, tr('profiles.cancel'));
+    await keys(ui, 'return');
+    expect(await screen(ui)).toContain(title('profiles.title'));
+    await keys(ui, back, 'd', profiles, 'down', 'return', 'return');
+    const switching = await screen(ui);
+    for (const label of [title('profiles.switch_title'), tr('profiles.switch_from', { name: tr('profiles.user'), count: 0 }),
+      tr('profiles.switch_to', { name, count: 1 })]) expect(switching).toContain(label);
+    await expectSelected(ui, tr('profiles.cancel'));
+    await keys(ui, 'return');
+    expect(await screen(ui)).toContain(title('profiles.title'));
+    expect(fixture.calls.filter(call => call.operation === 'profiles_read' && call.payload.project_path === alias)).toHaveLength(1);
+    expect(fixture.calls.some(call => call.operation === 'apply' || call.operation === 'profiles_apply')).toBe(false);
+    expect(JSON.stringify(fixture.store.draft)).toBe(before);
+    await ui.unmount();
+  });
+}

@@ -24,7 +24,7 @@
 - [外观与显示选项](#外观与显示选项)
 - [显示项与数据作用域](#显示项与数据作用域)
 - [配置文件](#配置文件)
-- [协议与 schema 版本](#协议与-schema-版本)
+- [协议与 schema 版本](#协议与-schema-版本) · [开发测试格式](#development-test-schemas)
 - [自定义配置目录与环境变量](#自定义配置目录与环境变量)
 - [退出码](#退出码)
 
@@ -1534,6 +1534,12 @@ Schema 2 在 `bindings` 中还可包含非空的 `terminal`、`native` 或这两
 | 包兼容记录 | 1 | 声明读取范围及要求的编辑器／运行时协议。 | `packages/core/src/management/compatibility.ts`；[包操作诊断](../PACKAGE_MANAGEMENT.zh-CN.md#包操作诊断) |
 
 调用 `package_status`、`package_execute_status` 或在 `package_review_start` 的请求对象中带上 `installation_details: true`，可读取补充的安装和审阅证据。执行已审核的构建替换时，`package_execute_start` 须包含 `confirm_replace_build: true`。沿用原请求结构的客户端会收到原有响应字段。参见[操作清单](../development/contracts.zh-CN.md#操作清单)。
+
+<a id="development-test-schemas"></a>
+
+### 开发测试格式
+
+测试调度器依据所选产品提交的[能力声明](../../tools/testing/scheduler-capabilities.json)中的 `schema` 和该提交的[清单生成器](../../tools/checks/test-inventory.ts)所用格式运行。历史结果按当时的运行器和回执解释。[外部测试调度器契约](../development/contracts.zh-CN.md#test-scheduler-contract)
 
 ### 读取范围与包兼容记录
 

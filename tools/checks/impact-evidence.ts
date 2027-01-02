@@ -7,6 +7,8 @@ import { assertPlan, createImpactPlan, scheduleMaintenance, type ImpactPlan } fr
 import { canonical, git, hash, productInputs } from './impact-content.ts';
 import type { ScopedReceipt } from './impact-runner.ts';
 import { verifySourceLanguage, type LanguageEvidence } from './i18n-evidence.ts';
+import { scopedCheckSources, scopedFileRange, scopedTrees } from './impact-budget.ts';
+import { isSourceImpactCheck } from './impact-families.ts';
 
 export interface MaintenanceReference { run_id: number; commit: string; envelope: ArtifactIdentity; sha256: string }
 export interface ExecutionJob { id: number; name: string; attempt: number; started_at: string; completed_at: string }
@@ -30,6 +32,27 @@ export function validateScopedReceipt(receipt: ScopedReceipt, plan: ImpactPlan, 
     assert(Number.isSafeInteger(Number(receipt.execution.attempt)) && Number(receipt.execution.attempt) > 0);
     assert(Date.parse(receipt.started_at) <= Date.parse(receipt.completed_at));
     if (task.checks.includes('packaging')) assert.match(receipt.package_sha256!, /^[a-f0-9]{64}$/u);
+    const familyChecks = task.checks.filter(isSourceImpactCheck);
+    if (!familyChecks.length) return;
+    const sources = scopedTrees(plan);
+    if (!('head' in sources)) return;
+    assert.match(receipt.test_inventory_sha256 ?? '', /^[a-f0-9]{64}$/u, 'Missing scoped test inventory identity');
+    assert.deepEqual(Object.keys(receipt.test_families ?? {}).sort(), familyChecks.sort(), 'Missing scoped test family evidence');
+    for (const check of familyChecks) {
+        const evidence = receipt.test_families?.[check];
+        assert(evidence);
+        const { selected, removed } = scopedCheckSources(check, sources);
+        assert.equal(evidence.file_count, scopedFileRange(task, selected).length);
+        if (selected.length) {
+            assert.equal(evidence.status, 'executed');
+            assert.match(evidence.selection_sha256, /^[a-f0-9]{64}$/u);
+            assert.equal(evidence.removed_sources, undefined);
+        } else {
+            assert.equal(evidence.status, 'removed');
+            assert.deepEqual(evidence.removed_sources, removed);
+            assert.equal(evidence.selection_sha256, hash('[]'));
+        }
+    }
 }
 export function validateMaintenance(record: MaintenanceRecord, run: any, now = Date.now()): void {
     assert.equal(record.schema_version, 1); assert.equal(record.kind, 'maintenance'); assert.equal(record.repository, CI_REPOSITORY);

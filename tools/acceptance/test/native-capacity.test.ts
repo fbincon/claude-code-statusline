@@ -54,8 +54,8 @@ test('Windows ConPTY checks architecture and the exact installed Native English 
         '--editor-usability', 'tasks', '--only-case'];
     for (const [name, error] of [
         ['native-en-tasks', /ENOENT.*absent\.tgz/u],
-        ['native-zh-CN-tasks', /Windows ConPTY requires --editor-usability tasks --only-case native-en-tasks/u],
-        ['external-en-tasks', /Windows ConPTY requires --editor-usability tasks --only-case native-en-tasks/u],
+        ['native-zh-CN-tasks', /tasks\/native-zh-CN-tasks is unavailable on win32-x64/u],
+        ['external-en-tasks', /tasks\/external-en-tasks is unavailable on win32-x64/u],
     ] as const) {
         // The missing candidate stops the supported path before any install or host process.
         const result = spawnSync(process.execPath, [...args, name], { encoding: 'utf8', timeout: 30_000, windowsHide: true });

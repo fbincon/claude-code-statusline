@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, posix, resolve } from 'node:path';
 import { Writable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { retainLog } from '../acceptance/diagnostics.js';
@@ -10,6 +10,8 @@ import { sourcePhases } from '../acceptance/physical-budgets.js';
 import { prepareWindowsPowerShell } from '../acceptance/windows-shell.js';
 import { SCOPED_COMMAND_MS } from './impact-budget.js';
 import { runScopedTestFiles } from './impact-runner.js';
+import { readTestInventory } from './test-inventory.js';
+import { productFileInfo } from './typescript-projects.js';
 
 export const SOURCE_DIAGNOSTICS = [
     'runtime', 'process', 'filesystem', 'windows-source', 'macos-process', 'agent-rows',
@@ -18,31 +20,43 @@ export const SOURCE_DIAGNOSTICS = [
 export type SourceDiagnostic = typeof SOURCE_DIAGNOSTICS[number];
 
 const PROCESS_TESTS = [
-    'packages/platform/dist/test/processes.test.js',
-    'packages/platform/dist/test/source-process.test.js',
-    'packages/platform/dist/test/observation-process.test.js',
-    'packages/cli/dist/test/source-process-timeouts.test.js',
+    'packages/platform/test/processes.test.ts',
+    'packages/platform/test/source-process.test.ts',
+    'packages/platform/test/observation-process.test.ts',
+    'packages/cli/test/source-process-timeouts.test.ts',
 ];
 const WINDOWS_PROCESS_TESTS = [
-    'packages/platform/dist/test/windows-source-target.test.js',
-    'packages/platform/dist/test/windows-pipe-identity.test.js',
+    'packages/platform/test/windows-source-target.test.ts',
+    'packages/platform/test/windows-pipe-identity.test.ts',
 ];
 const FILESYSTEM_TESTS = [
-    'packages/platform/dist/test/file-access.test.js',
-    'packages/platform/dist/test/private-state.test.js',
-    'packages/platform/dist/test/readonly-lock.test.js',
-    'packages/platform/dist/test/remove-tree.test.js',
-    'packages/cli/dist/test/recovery-file-identity.test.js',
-    'packages/cli/dist/test/ordinary-backups.test.js',
-    'packages/cli/dist/test/package-storage.test.js',
+    'packages/platform/test/file-access.test.ts',
+    'packages/platform/test/private-state.test.ts',
+    'packages/platform/test/readonly-lock.test.ts',
+    'packages/platform/test/remove-tree.test.ts',
+    'packages/cli/test/recovery-file-identity.test.ts',
+    'packages/cli/test/ordinary-backups.test.ts',
+    'packages/cli/test/package-storage.test.ts',
 ];
 const WINDOWS_SOURCE_TESTS = [
-    'packages/platform/dist/test/windows-source-target.test.js',
-    'packages/cli/dist/test/source-process-timeouts.test.js',
-    'packages/cli/dist/test/windows-main.test.js',
-    'packages/platform/dist/test/windows-render-collector.test.js',
-    'packages/platform/dist/test/windows-render-pipe.test.js',
+    'packages/platform/test/windows-source-target.test.ts',
+    'packages/cli/test/source-process-timeouts.test.ts',
+    'packages/cli/test/windows-main.test.ts',
+    'packages/platform/test/windows-render-collector.test.ts',
+    'packages/platform/test/windows-render-pipe.test.ts',
 ];
+
+function diagnosticOutputs(sources: readonly string[], inventory = readTestInventory(process.cwd())): string[] {
+    const tests = new Map(inventory.tests.filter(row => row.groups.includes('source')).map(row => [row.source, row.output]));
+    const unmapped = new Map(inventory.unmapped.map(row => [row.source, row.reason]));
+    return sources.map(source => {
+        const output = tests.get(source);
+        const missing = unmapped.get(source) ?? 'run npm run build to refresh the inventory';
+        assert(output, `Missing compiled diagnostic test ${source} (${missing})`);
+        assert(productFileInfo(process.cwd(), output)?.isFile(), `Missing compiled diagnostic output for ${source}: ${output}`);
+        return output;
+    });
+}
 
 function runNode(args: string[], output: string, name: string, env: NodeJS.ProcessEnv): string {
     const result = spawnSync(process.execPath, args, {
@@ -122,7 +136,7 @@ function runPty(output: string, env: NodeJS.ProcessEnv): void {
     const windows = process.platform === 'win32';
     assert(windows ? process.arch === 'x64' : ['linux', 'darwin'].includes(process.platform),
         'PTY diagnostics require Windows x64 Node or a supported POSIX platform');
-    const file = 'dist/typescript/tools/migration/ts-04/test/' + (windows ? 'windows-pty' : 'editor-pty') + '.test.js';
+    const file = diagnosticOutputs([`tools/migration/ts-04/test/${windows ? 'windows-pty' : 'editor-pty'}.test.ts`])[0]!;
     const tap = runNode(['--test', '--test-reporter=tap', '--', file], output, 'pty', env);
     const tests = tapCount(tap, 'tests');
     assert(hasPassingCases(tap, file) && tests === tapCount(tap, 'pass') &&
@@ -153,31 +167,36 @@ export async function runSourceDiagnostic(kind: SourceDiagnostic, output: string
         case 'platform':
             return runSourceGroups(kind === 'runtime', directory, env);
         case 'process':
-            return runScopedTestFiles(windows ? [...PROCESS_TESTS, ...WINDOWS_PROCESS_TESTS] : PROCESS_TESTS,
+            return runScopedTestFiles(diagnosticOutputs(windows ? [...PROCESS_TESTS, ...WINDOWS_PROCESS_TESTS] : PROCESS_TESTS),
                 join(directory, 'process'), env);
         case 'filesystem':
-            return runScopedTestFiles(FILESYSTEM_TESTS, join(directory, 'filesystem'), env);
-        case 'windows-source':
-            await runScopedTestFiles(WINDOWS_SOURCE_TESTS, join(directory, 'process-exit'), env);
-            repeatTest('packages/cli/dist/test/package-management.test.js', 20, directory, 'package-cleanup', env,
+            return runScopedTestFiles(diagnosticOutputs(FILESYSTEM_TESTS), join(directory, 'filesystem'), env);
+        case 'windows-source': {
+            const inventory = readTestInventory(process.cwd());
+            const [cleanup, git] = diagnosticOutputs(['packages/cli/test/package-management.test.ts', 'packages/cli/test/git.test.ts'], inventory);
+            await runScopedTestFiles(diagnosticOutputs(WINDOWS_SOURCE_TESTS, inventory), join(directory, 'process-exit'), env);
+            repeatTest(cleanup!, 20, directory, 'package-cleanup', env,
                 'protected cleanup retains');
             await runSourceGroups(true, directory, env);
-            repeatTest('packages/cli/dist/test/git.test.js', 10, directory, 'git', env);
+            repeatTest(git!, 10, directory, 'git', env);
             return;
-        case 'macos-process':
-            runNode(['--test', '--', 'packages/platform/dist/test/processes.test.js'], directory, 'processes', env);
-            repeatTest('packages/cli/dist/test/sources-editor.test.js', 20, directory, 'source-editor', env);
+        }
+        case 'macos-process': {
+            const [processes, editor] = diagnosticOutputs(['packages/platform/test/processes.test.ts', 'packages/cli/test/sources-editor.test.ts']);
+            runNode(['--test', '--', processes!], directory, 'processes', env);
+            repeatTest(editor!, 20, directory, 'source-editor', env);
             return;
+        }
         case 'agent-rows': {
-            const agentRows = readdirSync('packages/cli/test', { withFileTypes: true })
-                .filter(entry => entry.isFile() && /agent-row.*\.test\.ts$/u.test(entry.name))
-                .map(entry => 'packages/cli/dist/test/' + entry.name.slice(0, -3) + '.js').sort();
+            const inventory = readTestInventory(process.cwd());
+            const agentRows = [...inventory.tests, ...inventory.unmapped].map(row => row.source)
+                .filter(source => source.startsWith('packages/cli/') && /agent-row.*\.test\.ts$/u.test(posix.basename(source))).sort();
             assert(agentRows.length, 'No Agent Rows source tests found');
-            return runScopedTestFiles([
+            return runScopedTestFiles(diagnosticOutputs([
                 ...agentRows,
-                'packages/cli/dist/test/package-management.test.js',
-                'packages/cli/dist/test/recovery-file-identity.test.js',
-            ], join(directory, 'agent-rows'), env);
+                'packages/cli/test/package-management.test.ts',
+                'packages/cli/test/recovery-file-identity.test.ts',
+            ], inventory), join(directory, 'agent-rows'), env);
         }
         case 'pty':
             runPty(directory, env);

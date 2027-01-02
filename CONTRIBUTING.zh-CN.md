@@ -24,6 +24,8 @@ npm ci --ignore-scripts --no-audit --no-fund
 
 源码、测试和接口遵循[命名规范](docs/development/naming.zh-CN.md)。重命名已有代码或文件前，按指南核对使用方。
 
+新增或移动测试时，使用负责该测试的 TypeScript 项目，核对构建清单中的编译文件和所属检查组。参阅[源码测试发现](docs/development/testing.zh-CN.md#source-test-discovery)与[影响检查](docs/development/impact-checks.zh-CN.md#职责与检查)。
+
 普通 PR 默认启动零个项目 CI 作业。开发中先做定向检查，在最终审核提交上完成适用的本地检查。
 
 对维护中的文档和社区模板运行文档检查与空白检查。

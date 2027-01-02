@@ -27,13 +27,19 @@ export function readGrant(path: string, initial: Grant): Grant {
     }
 }
 
+interface WorkProgress {
+    phase: string;
+    active: number;
+    completed: number;
+}
+
 export function progressWriter(path: string) {
     let last = '';
     let staged: string | undefined;
     let sharingFailure: { since: number; error: unknown } | undefined;
     const draft = path + '.' + process.pid + '.tmp';
-    return (grant: Grant, running: number, remaining: number) => {
-        const record = JSON.stringify({ ...grant, running, remaining }) + '\n';
+    return (grant: Grant, running: number, remaining: number, work?: WorkProgress) => {
+        const record = JSON.stringify({ ...grant, running, remaining, ...(work && { work }) }) + '\n';
         if (record === last && staged === undefined) return true;
         if (staged !== record) {
             if (staged !== undefined) fs.rmSync(draft, { force: true });
@@ -78,6 +84,8 @@ export function fileEnvironment(base: NodeJS.ProcessEnv, workspace: string, work
         STATUSLINE_TEST_WORKERS: String(workers), NODE_DISABLE_COLORS: '1',
     };
     const discarded = new Set(['STATUSLINE_CI_GRANT', 'STATUSLINE_PRODUCT_GRANT', 'NODE_TEST_CONTEXT', 'FORCE_COLOR',
+        'STATUSLINE_TEST_EVENTS', 'STATUSLINE_SOURCE_FILE', 'STATUSLINE_SOURCE_FILE_EVENTS', 'STATUSLINE_SOURCE_REPORTER_QUIET',
+        'TS05_SOURCE_GROUP_REPORT', 'TS05_PHASE_EVENTS',
         'CLAUDE_STATUSLINE_RUNTIME_DIR', 'CLAUDE_STATUSLINE_SESSIONS_DIR']);
     const windows = process.platform === 'win32';
     if (windows) {
@@ -97,6 +105,7 @@ export function fileEnvironment(base: NodeJS.ProcessEnv, workspace: string, work
 }
 
 export const frozenReplayFile = 'dist/typescript/tools/migration/ts-03/test/replay.test.js';
+const FROZEN_REPLAY_SOURCE = 'tools/migration/ts-03/test/replay.test.ts';
 
 /** Match the slash-separated keys in Git and compiled test inventories. */
 export function repositoryTestPath(path: string): string {
@@ -104,20 +113,52 @@ export function repositoryTestPath(path: string): string {
 }
 
 /** Charge the nested replay pool to the same grant used for sibling files. */
-export function takeTestFile<T extends { file: string }>(pending: T[], room: number, running: number) {
+export function takeTestFile<T extends { file: string, source?: string }>(pending: T[], room: number, running: number) {
     if (room <= 0 || !pending.length) return;
-    const replay = pending.findIndex(job => repositoryTestPath(job.file) === frozenReplayFile);
+    const replay = pending.findIndex(isFrozenReplay);
     let index = 0;
     if (replay >= 0) {
-        if (room > 1) index = replay;
-        else if (replay === 0 && (running || pending.length > 1)) {
+        if (canStartReplay(room, running, pending.length > 1)) index = replay;
+        else if (replay === 0) {
             if (pending.length === 1) return;
             index = 1;
         }
     }
     const job = pending.splice(index, 1)[0]!;
-    const workers = index === replay
-        ? Math.min(availableParallelism(), pending.length ? Math.max(2, Math.ceil(room / 2)) : room)
-        : 1;
+    const workers = index === replay ? replayWorkers(room, pending.length > 0) : 1;
     return { job, workers };
+}
+
+function isFrozenReplay(job: { file: string, source?: string }): boolean {
+    return job.source === undefined
+        ? repositoryTestPath(job.file) === frozenReplayFile : job.source === FROZEN_REPLAY_SOURCE;
+}
+
+function canStartReplay(room: number, running: number, hasRegular: boolean): boolean {
+    return room > 1 || (!running && !hasRegular);
+}
+
+function replayWorkers(room: number, hasRegular: boolean): number {
+    return Math.min(availableParallelism(), hasRegular ? Math.max(2, Math.ceil(room / 2)) : room);
+}
+
+/** Preserve launch order without scanning and moving every pending file after each launch. */
+export function testFileQueue<T extends { file: string, source?: string }>(ordered: T[]) {
+    const replayIndex = ordered.findIndex(isFrozenReplay);
+    let replay = replayIndex < 0 ? undefined : ordered[replayIndex];
+    const regular = ordered.filter((_, index) => index !== replayIndex);
+    let next = 0;
+    return {
+        get length() { return regular.length - next + Number(replay !== undefined); },
+        take(room: number, running: number) {
+            if (room <= 0) return;
+            const hasRegular = next < regular.length;
+            if (replay !== undefined && canStartReplay(room, running, hasRegular)) {
+                const job = replay;
+                replay = undefined;
+                return { job, workers: replayWorkers(room, hasRegular) };
+            }
+            if (hasRegular) return { job: regular[next++]!, workers: 1 };
+        },
+    };
 }

@@ -74,8 +74,13 @@ test('PTY diagnostics select the native suite and reject exit-zero runs without 
         (process.platform === 'win32' && process.arch === 'x64')),
 }, async t => {
     const { write, output } = fixture(t);
-    const file = 'dist/typescript/tools/migration/ts-04/test/' +
-        (process.platform === 'win32' ? 'windows-pty' : 'editor-pty') + '.test.js';
+    const stem = process.platform === 'win32' ? 'windows-pty' : 'editor-pty';
+    const source = `tools/migration/ts-04/test/${stem}.test.ts`;
+    const file = `build-output/terminal/${stem}.test.js`;
+    const inventoryPath = 'dist/typescript/test-inventory.json';
+    const inventory = { schema: 1, outputs: ['build-output'], tests: [{ source, output: file, groups: ['source'] }] };
+    write(inventoryPath, JSON.stringify(inventory));
+    write(`dist/typescript/tools/migration/ts-04/test/${stem}.test.js`, 'throw new Error("Stale compiled test was selected");\n');
     write(file, `
         const test = require('node:test');
         const assert = require('node:assert/strict');
@@ -96,6 +101,12 @@ test('PTY diagnostics select the native suite and reject exit-zero runs without 
     const fileOnly = readFileSync(join(empty, 'pty.log'), 'utf8');
     assert.match(fileOnly, /^ok 1 - [^\r\n]+-pty\.test\.js\r?$/mu);
     assert.match(fileOnly, /^# pass 1\r?$/mu);
+
+    write(inventoryPath, JSON.stringify({ ...inventory, tests: [], unmapped: [{ source, reason: 'missing-output', output: file }] }));
+    const uncompiled = output('uncompiled');
+    await assert.rejects(runSourceDiagnostic('pty', uncompiled), error => error instanceof Error &&
+        error.message.includes(source) && error.message.includes('missing-output'));
+    assert(!existsSync(join(uncompiled, 'pty.log')), 'The diagnostic must fail before launching a substitute');
 });
 
 test('platform-specific diagnostics refuse a runner that would skip their native assertions', async () => {
