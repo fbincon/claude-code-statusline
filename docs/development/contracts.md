@@ -15,6 +15,7 @@ This page defines the current editor/backend interface and persistence boundarie
 - [Feature contracts](#feature-contracts)
 - [Errors and response handling](#errors-and-response-handling)
 - [Compatibility and migration](#compatibility-and-migration)
+- [External test scheduler contract](#test-scheduler-contract)
 - [Protocol and schema history](#protocol-and-schema-history)
 - [Further references](#further-references)
 
@@ -503,6 +504,30 @@ cache hashes and argv binding before advancing the journal.
 The binding's refresh intent covers interrupted replacement. The separate plugin preference record preserves explicit host choices across removal and reinstall. These journals are independent of display, UI and runtime wire schemas. For the prior behavior, see the [historical TS-04 candidate recovery evidence](typescript-migration/ts-04/recovery.md). The current recovery entry points are in the [CLI reference](../reference/cli.md#package-management-and-recovery).
 
 A forced takeover records the original main `settings.json` snapshot and binds the takeover proof to the owned `statusLine` in the file transaction. The proof and original backup remain linked when layout changes. A reviewed disconnection can restore only that field after verifying both the original and current binding evidence. A later foreign edit or an unverified snapshot blocks restoration. Normal disconnection and npm package removal follow their own scopes. See [install and uninstall options](../reference/cli.md#installation-and-diagnostics).
+
+<a id="test-scheduler-contract"></a>
+
+## External test scheduler contract
+
+The product owns test discovery, classification, runners and assertions. An external scheduler reads the selected product commit, plans check dependencies, grants resources and independently verifies the executed coverage. Contributors can run the product's npm commands directly. [Source test discovery](testing.md#source-test-discovery) · [Development test schemas](../reference/cli.md#development-test-schemas)
+
+| Record | Meaning |
+| --- | --- |
+| Product capability declaration | `tools/testing/scheduler-capabilities.json` describes the supported checks, their runners and dependencies, default participation, applicable platforms, progress and resource grants. It can refer to product-owned groups, fixed samples and installed journeys. |
+| Build inventory | `dist/typescript/test-inventory.json` records build output paths and maps discovered test sources to compiled files and groups. Source and output paths are relative to the checkout and use forward slashes. Keeping both paths lets a consumer verify new, moved or renamed tests against the selected source and the actual output. |
+| Execution evidence | Runners report what actually ran. Source checks can report events for individual cases, official Native checks report host batches, and installed journeys report checks and terminal evidence for the selected candidate. Consumers bind this evidence to the product commit, toolchain, prepared inventory and candidate or host when applicable. |
+
+The declaration's `schema` selects the reader. `required` and `optional` name capabilities, and `checks` lists selectable check IDs. The runner determines the source or candidate prerequisite. `after` adds check dependencies, and `platforms` restricts applicability when supplied. Supported readers can use known checks when an optional extension is unavailable. Missing historical declarations use the corresponding older runner and report format. An unrecognized required capability, malformed declaration or disagreement between the inventory and actual execution leaves the affected scope unresolved. Independently verifiable checks can still finish. Preserve historical receipts with the coverage they certify.
+
+New tests using a supported runner can grow the existing groups. A new check can name a registered `group` with the `focused-test` runner. Define the group as a list of source paths in `groups` and set the check's `default` field if it belongs in the default plan. Changes that alter runner, grant, host or result semantics require matching support before that check can be reported as verified. Maintain the declaration and its execution and verification regressions together.
+
+Use `selectors` for automatic groups. Each rule matches files recursively under its repository-relative `under` directory. An optional `prefix` matches the start of the filename. Explicit members and matching rules are combined without duplicate files. An untracked generated test can identify its tracked generator in the `generated` map.
+
+For live grants, the source and impact runners read `STATUSLINE_PRODUCT_GRANT` or `STATUSLINE_CI_GRANT`. The grant carries `generation` and `workers`. The runner atomically publishes the grant it has read with `running` slots and `remaining` files in `workers-state.json`. Where provided, `work` identifies the phase and counts active and completed files separately. A lower grant limits new starts while work already in flight finishes. [Grant and progress implementation](../../tools/checks/test-workers.ts)
+
+For a supervised Node source run, `STATUSLINE_TEST_EVENTS` identifies a destination for newline-delimited JSON. The records identify the compiled file and report its start, actual case outcomes and final counts. Case IDs are local to the file's execution. Distinguish executed tests from skipped tests and suites, and compare the recorded count with the runner's summary. Dynamically unregistered cases are outside the evidence available from that run. Record absent, incomplete or inconsistent evidence explicitly. [Node source runner](../../tools/typescript/test.mjs)
+
+The product declares the applicable official window sample and installed journeys alongside the source checks. Sample, targeted, local impact, full source and host checks each have their own scope. The capability declaration does not authorize model calls. The [release process](../RELEASING.md#source-bound-ci-evidence-promotion) defines which evidence can be promoted.
 
 <a id="feature-contract-evolution"></a>
 

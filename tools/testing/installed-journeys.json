@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "kind": "installed-journeys",
+  "host_minimum": "2.1.289",
+  "suites": {
+    "diagnosis": {
+      "actions": ["diagnosis"],
+      "editors": ["native", "external"],
+      "languages": ["en", "zh-CN"],
+      "platforms": { "linux-x64": "all" },
+      "native_entry": "/statusline-configure-native",
+      "evidence": "editor",
+      "checkpoints": []
+    },
+    "icon-presets": {
+      "actions": ["icon-presets"],
+      "editors": ["native", "external"],
+      "languages": ["en", "zh-CN"],
+      "platforms": { "linux-x64": "all" },
+      "native_entry": "/statusline-configure-native",
+      "evidence": "editor",
+      "checkpoints": []
+    },
+    "item-identities": {
+      "actions": ["item-identities"],
+      "editors": ["native", "external"],
+      "languages": ["en", "zh-CN"],
+      "platforms": { "linux-x64": "all" },
+      "native_entry": "/statusline-configure-native",
+      "evidence": "editor",
+      "checkpoints": []
+    },
+    "navigation-latency": {
+      "actions": ["navigation-latency"],
+      "editors": ["native"],
+      "languages": ["en", "zh-CN"],
+      "platforms": { "linux-x64": "all" },
+      "native_entry": "/statusline-configure-native",
+      "evidence": "editor",
+      "checkpoints": []
+    },
+    "presets": {
+      "actions": ["presets"],
+      "editors": ["native", "external"],
+      "languages": ["en", "zh-CN"],
+      "platforms": { "linux-x64": "all" },
+      "native_entry": "/statusline-configure-native",
+      "evidence": "editor",
+      "checkpoints": []
+    },
+    "profile-targets": {
+      "actions": ["profile-targets"],
+      "editors": ["native", "external"],
+      "languages": ["en", "zh-CN"],
+      "platforms": { "linux-x64": "all" },
+      "native_entry": "/statusline-configure-native",
+      "evidence": "editor",
+      "checkpoints": []
+    },
+    "save-readback": {
+      "actions": ["save-readback-saved", "save-readback-not-committed", "save-readback-changed", "save-readback-reordered", "save-readback-rebound"],
+      "editors": ["native", "external"],
+      "languages": ["en", "zh-CN"],
+      "platforms": { "linux-x64": "all" },
+      "native_entry": "/statusline-configure-native",
+      "evidence": "editor",
+      "checkpoints": []
+    },
+    "scope-label-style": {
+      "actions": ["scope-label-style"],
+      "editors": ["native", "external"],
+      "languages": ["en", "zh-CN"],
+      "platforms": { "linux-x64": "all" },
+      "native_entry": "/statusline-configure-native",
+      "evidence": "editor",
+      "checkpoints": []
+    },
+    "source-feedback": {
+      "actions": ["source-feedback-new", "source-feedback-existing"],
+      "editors": ["native", "external"],
+      "languages": ["en", "zh-CN"],
+      "platforms": { "linux-x64": "all" },
+      "native_entry": "/statusline-configure-native",
+      "evidence": "editor",
+      "checkpoints": []
+    },
+    "storage-recovery": {
+      "actions": ["storage-recovery"],
+      "editors": ["native", "external"],
+      "languages": ["en", "zh-CN"],
+      "platforms": { "linux-x64": "all" },
+      "native_entry": "/statusline-configure-native",
+      "evidence": "editor",
+      "checkpoints": []
+    },
+    "tasks": {
+      "actions": ["tasks"],
+      "editors": ["native", "external"],
+      "languages": ["en", "zh-CN"],
+      "platforms": { "linux-x64": "all", "win32-x64": ["native-en-tasks"] },
+      "native_entry": "/statusline-task",
+      "evidence": "task-details",
+      "checkpoints": [
+        "task-first-unreadable",
+        "task-repeat-unreadable",
+        "task-partial",
+        "task-readable",
+        "task-search-cancelled",
+        "task-retains-success",
+        "task-following-after-pointer",
+        "task-explicit-not-found",
+        "task-fixed-a",
+        "task-fixed-after-pointer",
+        "task-follow-after-pointer",
+        "task-auto-running",
+        "task-paused-manual-read",
+        "task-auto-resumed",
+        "task-auto-completed",
+        "task-auto-next-prompt",
+        "task-closed"
+      ]
+    }
+  },
+  "defaults": {
+    "linux-x64": [{ "suite": "tasks", "case": "native-en-tasks" }],
+    "win32-x64": [{ "suite": "tasks", "case": "native-en-tasks" }]
+  }
+}

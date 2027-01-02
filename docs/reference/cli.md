@@ -24,7 +24,7 @@ With no subcommand, an interactive invocation opens the reviewed [persistent-ins
 - [Appearance and display options](#appearance-and-display-options)
 - [Display items and scopes](#display-items-and-scopes)
 - [Configuration files](#configuration-files)
-- [Protocol and schema versions](#protocol-and-schema-versions)
+- [Protocol and schema versions](#protocol-and-schema-versions) · [Development test schemas](#development-test-schemas)
 - [Custom configuration directory and environment variables](#custom-configuration-directory-and-environment-variables)
 - [Exit codes](#exit-codes)
 
@@ -1561,6 +1561,10 @@ This chapter is the current source of truth for interface and stored-format vers
 | Package compatibility record | 1 | Declares read ranges and required editor/runtime protocols. | `packages/core/src/management/compatibility.ts`; [package operation diagnosis](../PACKAGE_MANAGEMENT.md#package-operation-diagnosis) |
 
 The package editor operations expose additional installation and review evidence when the caller supplies `installation_details: true` on `package_status`, on `package_execute_status` or in the `package_review_start` request object. A reviewed build replacement requires `confirm_replace_build: true` on `package_execute_start`. Clients using the earlier request shape retain the earlier response fields. [Shared operations](../development/contracts.md#operation-inventory)
+
+### Development test schemas
+
+The test scheduler uses the `schema` in the selected product commit's [capability declaration](../../tools/testing/scheduler-capabilities.json) and the format written by that commit's [test inventory producer](../../tools/checks/test-inventory.ts). Interpret historical results using their original runner and receipt. [External test scheduler contract](../development/contracts.md#test-scheduler-contract)
 
 ### Read ranges and package compatibility
 

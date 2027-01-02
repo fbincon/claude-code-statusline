@@ -26,6 +26,8 @@
 
 选择与改动相关的检查。安装冒烟覆盖安装、配置、渲染和卸载。官方宿主检查覆盖插件校验、官方测试、可用的精确类型声明及已安装候选包的联调。需要容量或历史证据时，选择对应的 Native 容量或历史检查。[目标选择](ci-maintenance.zh-CN.md) · [Native 容量](native-capacity.zh-CN.md)
 
+新增 Native 测试时，将文件放在所属 Mod 的测试目录。官方宿主运行器会发现符合命名的测试文件，并执行文件中已注册的用例。官方窗口样本使用 `native_short` 指定的夹具、许可摘要和预期数量。样本调整时同步更新这些条目，验证 Native 新增覆盖时运行官方全量检查。
+
 执行 `npm run test:agent-rows -- --artifact TGZ --commit FULL_SHA --hosts DIR --output NEW_DIR`，在 `DIR` 放置按精确版本命名的 Linux 官方可执行文件。PTY 探针使用本地回环模拟服务启动真实子代理，对照旧回调、空窗和 Mod 版本的可见行。托管 AgentRow 目标（例如 `agent-rows/windows-2025/2.1.332`）在所选 runner 上运行 CLI、渲染和恢复专项测试，以及已安装候选包的官方 Mod 检查。两类检查的付费模型调用均为零。
 
 Linux 上的 AgentRow PTY 探针包含 2.1.332 的五代理刷新场景。可使用 `--case refresh-natural-332`、`--case refresh-slow-332`、`--case refresh-token-332` 或 `--case refresh-hidden-332` 单跑一项。这些场景记录首次自定义绘制，在预期行全部就绪后继续观察至少 20 秒，跨过至少三个刷新周期。检查自定义绘制后是否退回原生正文、是否混排、已隐藏行是否重新出现及活动行是否消失。慢批和 token 场景通过时间线验证实际时序。token 场景要求一次小于 150 ms 的批次在开始和结束之间收到新指标。将原始 ANSI、单调时间和可重放偏移随候选回执保存。
@@ -34,15 +36,34 @@ Linux 上的 AgentRow PTY 探针包含 2.1.332 的五代理刷新场景。可使
 
 维护改动执行 `npm run ci:plan`，再运行适用的本地 `ci:check` 任务。核心改动执行 `npm run check`，并验证受影响的已安装或宿主行为。记录实际测试的环境和用例。[影响检查](impact-checks.zh-CN.md)
 
-手动源码检查和受监督的验收使用两个测试组。独立组默认使用两个 worker。`STATUSLINE_TEST_WORKERS` 可设为正整数，上限由 Node 可用的 CPU 并行度决定。Node 只有一个可用 CPU 时也可设为 2。串行组每次执行一个文件，两组均完整执行各自选中的用例。[源码测试入口](../../tools/typescript/test.mjs) · [测试分组](../../tools/checks/test-responsibilities.ts)
+直接用 npm 执行源码测试时，运行器使用独立组和串行组。独立组默认使用两个 worker。`STATUSLINE_TEST_WORKERS` 可设为正整数，上限由 Node 可用的 CPU 并行度决定。Node 只有一个可用 CPU 时也可设为 2。串行组每次执行一个文件，两组均完整执行各自选中的用例。[源码测试入口](../../tools/typescript/test.mjs) · [测试分组](../../tools/checks/test-responsibilities.ts)
 
-本机调度器为 `full-product` 提供实时 worker 配额时，源码运行器可在有可用资源时从完整测试清单中启动独立文件。每个文件使用独立的进程、主目录和临时目录。调度器会对照选定源码核对已执行的文件清单。
+本机调度器为 `full-product` 提供实时 worker 配额时，源码运行器按可用资源启动测试文件。每个文件使用独立的进程、主目录和临时目录。调度器对照所选源码核对已执行文件，并核验该运行器提供的用例事件。[执行证据契约](contracts.zh-CN.md#test-scheduler-contract)
 
 在 Windows 上，[真实控制台测试](../../tools/migration/ts-04/test/native-launch.test.ts)在打开控制台前把测试进程加入私有 Job。进程退出时，最后一个 Job 句柄随之关闭，Job 内仍在运行的辅助进程也会终止。[并行源码运行器](../../tools/typescript/parallel-source-tests.mjs)在测试进程退出时释放 worker 配额。若测试目录被占用，运行器会在夹具清理预算内重试，其他文件可以继续执行。报告成功前须核实每个私有目录已删除。持续清理失败时会保留相关文件名、原因和同时发生的断言错误。
 
 默认流程不启动 Python；固定参考保留全部 161 案例和原有三项文本差异，真实 Node 并发、原子写入、终止与终端恢复仍执行。2.1.296 类型声明不可用不计为类型通过。完整 D06 测量归 PERF-01，历史 FAIL 保留。
 
 清理命令的回归测试在隔离临时目录中验证预览、完整删除、重复执行、符号链接边界，以及源码和历史资料的保留。重建检查前可运行 `npm run clean -- --dry-run` 和 `npm run clean`；命令范围见[开发指南](README.zh-CN.md#清理编译输出)。
+
+<a id="source-test-discovery"></a>
+
+### 源码测试发现
+
+普通 Node 测试放在负责相应行为的 TypeScript 项目内，命名为 `<主题>.test.ts`。新增 npm 工作区时，按需更新根工作区配置和锁文件，同时把 TypeScript 项目加入构建引用，将测试目录纳入项目配置。既有项目按配置的输入发现新增文件。
+
+在检出目录执行 `npm run build` 后，检查 `dist/typescript/test-inventory.json`，核对测试源码、编译路径和分组。通过 `unmapped` 区分项目未引用、编译产物缺失或产物对应关系不明确等问题。`orphan_outputs` 列出当前输出目录中源码已移除的编译测试。将运行器选集与清单比对，核对是否遗漏产物。删除或移动测试后，先按[清理编译输出](README.zh-CN.md#清理编译输出)操作并重建，再比对清单或复用产物。
+
+| 预期检查 | 核对范围 |
+| --- | --- |
+| 源码全量 | 在 `source` 组找到该文件，运行适用的源码套件，并从输出核对新增用例。 |
+| 运行时或文档测试 | 检查 `runtime` 或 `docs` 组。文档测试可使用 `tools/checks/` 下的 `docs.test.ts` 或 `docs-*.test.ts` 命名、`tools/checks/test/docs/` 目录，也可在 `groups.docs` 明确登记。 |
+| 固定样本或定向检查 | 核对明确选择的源码或产物。移动或删除样本时检查引用。 |
+| 官方 Native 与安装版验收 | 按平台、宿主和候选包选取[官方宿主清单](../../tools/acceptance/official-tests.ts)或[安装版旅程配置](#installed-terminal-journey-selection)。 |
+
+例如，在新增工作区下创建 `packages/renderer/test/layout.test.ts`，将文件纳入被引用的项目。构建后确认 `source` 组含实际编译路径，并从 `npm run test` 的输出核对用例。若工作区另设输出目录，清单会显示该项目的路径。
+
+普通源码测试文件和用例随构建发现与现有运行器扩展。新独立检查可登记测试分组并指定受支持的运行器。新增运行器、终端或证据语义时，应补上相应集成。参阅[外部调度器契约](contracts.zh-CN.md#test-scheduler-contract)和[命名检查](naming.zh-CN.md#automated-checks)。
 
 <a id="installation-file-checks"></a>
 
@@ -171,6 +192,14 @@ done
 ```
 
 需要其他平台或固定宿主时，选择定向诊断。记录实际检查、平台与运行时身份、软件包摘要、限制及有意跳过的项目。本地候选报告证明其自身的执行结果。[诊断与发布证据规则](ci-maintenance.zh-CN.md)
+
+<a id="installed-terminal-journey-selection"></a>
+
+### 选择安装版终端旅程
+
+[安装版旅程声明](../../tools/testing/installed-journeys.json)列出套件 ID、适用编辑器和语言、平台与默认用例。沿用已有动作新增用例时，更新套件及平台选集，再用匹配的候选和宿主执行。`--editor-usability` 选择套件，`--only-case` 选择单个用例。扩展动作时，用实际采集器核对行为。
+
+按选中的旅程核对已报告的检查点 ID 和顺序。随用例结果保留终端输出、候选与宿主身份、退出状态及清理证据。自动化 PTY 或 ConPTY 证据与实机观察分别记录。
 
 <a id="installed-native-task-journey-on-windows"></a>
 

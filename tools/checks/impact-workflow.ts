@@ -5,8 +5,8 @@ import { join, resolve, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createImpactPlan, assertPlan, scheduleMaintenance, type ImpactPlan } from './impact-plan.ts';
-import { hash, canonical, git, productInputs, tree } from './impact-content.ts';
-import { checkScopedSchedule } from './impact-budget.ts';
+import { hash, canonical, git, productInputs } from './impact-content.ts';
+import { checkScopedSchedule, scopedTrees } from './impact-budget.ts';
 import { selectMaintenanceMain, collectScopedReceipts, verifyScopedJobs, maintenanceSource, type MaintenanceRecord } from './impact-evidence.ts';
 import { independentMaintenance } from './impact-trust.ts';
 import { githubRead, CI_REPOSITORY } from './ci-watch.ts';
@@ -46,7 +46,7 @@ export async function selectImpact(directory: string): Promise<ImpactSelection> 
     }
     if (!selected.reused && plan.route === 'maintenance') {
         selected.plan = scheduleMaintenance(plan);
-        checkScopedSchedule(selected.plan, [...tree(plan.head).keys()]);
+        checkScopedSchedule(selected.plan, scopedTrees(plan));
     }
     assert.notEqual(selected.plan.route, 'compare', 'Missing package comparison');
     if (selected.plan.route === 'product') git('diff','--check',selected.plan.base,selected.plan.head,'--');

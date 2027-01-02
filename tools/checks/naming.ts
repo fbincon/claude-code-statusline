@@ -1,8 +1,10 @@
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { LANGUAGES } from '@fbincon/statusline-core/i18n/registry';
+import { collectTestInventory, type UnmappedTest } from './test-inventory.ts';
+import { compilerLayout, productWorkspaces, relativeProductPath } from './typescript-projects.ts';
 
 export const NAMING_SOURCE_ROOTS = ['packages', 'mods', 'tools'] as const;
 const TYPESCRIPT_EXTENSION = /\.(?:[cm]?ts|tsx)$/iu;
@@ -100,7 +102,7 @@ function checkDeclarations(path: string, tree: ts.SourceFile, errors: string[]):
 }
 
 /** Check repository-relative TypeScript paths without needing a Git baseline. */
-export function sourceNamingErrors(paths: readonly string[], read: (path: string) => string): string[] {
+export function sourceNamingErrors(paths: readonly string[], read: (path: string) => string, additionalTestPaths: ReadonlySet<string> = new Set()): string[] {
     const errors: string[] = [];
     const spellings = new Map<string, string>();
     const checked = new Set<string>();
@@ -140,7 +142,7 @@ export function sourceNamingErrors(paths: readonly string[], read: (path: string
         } else if (!(PATH_WORDS.test(filename.slice(0, dot)) && SOURCE_SUFFIX.test(filename.slice(dot)))) {
             errors.push(`${path}: TypeScript filename must use lowercase words joined by hyphens`);
         }
-        if (testFile && !inTestDirectory(parts)) {
+        if (testFile && !inTestDirectory(parts) && !additionalTestPaths.has(path)) {
             errors.push(`${path}: test file must use its workspace's test directory`);
         }
 
@@ -160,35 +162,52 @@ function ignoredDirectory(path: string, name: string) {
     return /^mods\/[^/]+\/\.claude-plugin\/types$/u.test(path);
 }
 
-function workspacePaths(root: string): string[] {
+function workspacePaths(root: string, roots: readonly string[], generated: ReadonlySet<string>): string[] {
     const paths: string[] = [];
     function walk(directory: string) {
         for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {
             const path = directory + '/' + entry.name;
+            if (generated.has(path)) continue;
             if (entry.isDirectory() && !ignoredDirectory(path, entry.name)) walk(path);
             if (entry.isFile() && TYPESCRIPT_EXTENSION.test(entry.name)) paths.push(path);
         }
     }
-    for (const directory of NAMING_SOURCE_ROOTS) walk(directory);
+    for (const directory of roots) {
+        if (lstatSync(join(root, directory), { throwIfNoEntry: false })?.isDirectory()) walk(directory);
+    }
     return paths;
+}
+
+function describeUnmappedTest(row: UnmappedTest): string {
+    switch (row.reason) {
+        case 'not-in-build': return `${row.source}: test source is not in an emitting TypeScript project`;
+        case 'missing-output': return `${row.source}: missing compiled test ${row.output}`;
+        case 'source-map-mismatch': return `${row.source}: source map does not identify the source for ${row.output}`;
+        case 'ambiguous-output': return `${row.source}: test has multiple compiler outputs (${row.candidates?.join(', ')})`;
+        case 'output-collision': return `${row.source}: compiled test path is shared by multiple sources (${row.output})`;
+    }
 }
 
 /** Scoped tasks already have the exact Git paths. A full build also checks local additions. */
 export function checkNaming(root: string, tracked?: readonly string[]): string[] {
-    const paths = tracked
-        ? tracked.filter(path => TYPESCRIPT_EXTENSION.test(path) &&
-            NAMING_SOURCE_ROOTS.some(directory => path.startsWith(directory + '/')))
-        : workspacePaths(root);
-    const errors = sourceNamingErrors(paths, path => readFileSync(join(root, path), 'utf8'));
-    for (const path of paths) {
-        // Mod tests run directly from TypeScript in the host.
-        if (!path.endsWith('.test.ts') || path.startsWith('mods/')) continue;
-        // A well-named test can still sit outside the compiler's include paths.
-        const js = path.slice(0, -3) + '.js';
-        const compiled = path.startsWith('packages/') ? js.replace('/test/', '/dist/test/') : 'dist/typescript/' + js;
-        if (!lstatSync(join(root, compiled), { throwIfNoEntry: false })?.isFile())
-            errors.push(`${path}: missing compiled test ${compiled}`);
-    }
+    const layout = compilerLayout(root);
+    const workspaces = productWorkspaces(layout.root);
+    const allRoots = new Set<string>([...NAMING_SOURCE_ROOTS, ...workspaces,
+        ...layout.projects.map(({ config }) => dirname(config).replaceAll('\\', '/')).filter(path => path !== '.')]);
+    const roots = [...allRoots].filter(path => ![...allRoots].some(parent => path.startsWith(parent + '/')));
+    const projectInputs = new Set(layout.projects.flatMap(({ command }) => command.fileNames.map(path => relativeProductPath(layout.root, path))));
+    const generated = new Set([...layout.outputs, ...layout.buildFiles]);
+    const inventory = collectTestInventory(layout.root, tracked);
+    const relevant = new Set([...inventory.tests, ...inventory.unmapped].map(row => row.source));
+    const paths = (tracked ?? [...workspacePaths(layout.root, roots, generated), ...projectInputs, ...relevant])
+        .filter(path => TYPESCRIPT_EXTENSION.test(path) && (projectInputs.has(path) ||
+            roots.some(directory => path.startsWith(directory + '/')) || relevant.has(path)));
+    const additionalTestPaths = new Set([...projectInputs].filter(path =>
+        !path.startsWith('mods/') && !workspaces.some(workspace => path.startsWith(workspace + '/src/'))));
+    const errors = sourceNamingErrors(paths, path => readFileSync(join(layout.root, path), 'utf8'), additionalTestPaths);
+    const active = new Set(paths);
+    errors.push(...inventory.unmapped.filter(row => active.has(row.source)).map(describeUnmappedTest));
+    errors.push(...inventory.orphan_outputs.map(output => `${output}: compiled test has no current TypeScript source; clean the build outputs first`));
     return errors;
 }
 

@@ -1,23 +1,28 @@
 /** One impact plan for local checks, Actions scheduling and accepted-base verification. */
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
-import { resolve } from 'node:path';
+import { posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { canonical, emitted, generatedLocalePath, git, hash, localePath, messageShape, productPath, runtimeLock, runtimeManifest, tree, type Blob } from './impact-content.ts';
 import { withoutCiScripts } from './impact-lock.ts';
 import { productionOwners } from './impact-ownership.ts';
 import { AGENT_ROWS_MANIFEST, HOSTS, LEGACY_HOSTS, officialModsForHost } from './runtime-inputs.ts';
-import { checkScopedSchedule } from './impact-budget.ts';
+import { checkScopedSchedule, scopedTrees } from './impact-budget.ts';
 import { partitionScopedTasks } from './impact-schedule.ts';
 import { extraCheck, productResponsibilities } from './impact-product.ts';
 import { DOCUMENT_CONTENT_PATHS } from './impact-documentation.ts';
+import { impactTestFamily, IMPACT_FAMILY_POLICY } from './impact-families.ts';
+import { buildInputsAt } from './impact-build-inputs.ts';
 
 export const CHECKS = ['actions', 'docs', 'assets', 'archive', 'generation', 'approval', 'core', 'platform', 'cli', 'tui',
-    'checks', 'release', 'build', 'acceptance', 'benchmarks', 'migration', 'packaging', 'native', 'runtime', 'agent-rows'] as const;
+    'checks', 'release', 'build', 'acceptance', 'benchmarks', 'migration', 'source', 'packaging', 'native', 'runtime', 'agent-rows'] as const;
 export type Check = typeof CHECKS[number];
 export type Category = 'documentation' | 'presentation' | 'tests' | 'tools' | 'policy' | 'build' | 'product' | 'unknown';
-export interface ImpactTask { id: string; os: string; checks: Check[]; host: string }
+export interface ImpactTask {
+    id: string; os: string; checks: Check[]; host: string;
+    file_range?: { offset: number; count: number };
+}
 export interface ImpactPlan {
     schema_version: 1; kind: 'impact-plan'; base: string; head: string; tree: string; policy_sha256: string;
     route: 'maintenance' | 'product' | 'compare' | 'blocked'; changes: { path: string; category: Category; reason: string }[];
@@ -66,7 +71,7 @@ export function localCheckList(plan: ImpactPlan, platform = process.platform) {
     };
 }
 
-const crossPlatform = new Set<Check>(['platform', 'cli', 'tui', 'checks', 'release', 'build', 'acceptance', 'benchmarks', 'migration', 'packaging']);
+const crossPlatform = new Set<Check>(['platform', 'cli', 'tui', 'checks', 'release', 'build', 'acceptance', 'benchmarks', 'migration', 'source', 'packaging']);
 export function tasksFor(checks: readonly Check[], agentRows = true): ImpactTask[] {
     const tasks = SYSTEMS.map((os, index) => ({ id: ['linux', 'windows', 'macos'][index]!, os, host: '',
         checks: checks.filter(check => !['native', 'runtime', 'agent-rows'].includes(check) && (index === 0 || crossPlatform.has(check))) })).filter(task => task.checks.length);
@@ -78,10 +83,28 @@ export function tasksFor(checks: readonly Check[], agentRows = true): ImpactTask
     return tasks;
 }
 export function impactPolicy(revision: string): string {
-    const entries = [...tree(revision)].filter(([path]) => /^tools\/checks\/(?:impact-|runtime-inputs)/u.test(path) && !path.includes('/test/'));
+    const source = tree(revision);
+    const testPolicy = source.has(IMPACT_FAMILY_POLICY) ? new Set([
+        'tools/checks/test-sources.ts', 'tools/checks/test-inventory.ts', 'tools/checks/typescript-projects.ts',
+    ]) : new Set<string>();
+    const entries = [...source].filter(([path]) => testPolicy.has(path) ||
+        /^tools\/checks\/(?:impact-|runtime-inputs)/u.test(path) && !path.includes('/test/'));
     assert(entries.length); return hash(canonical(entries.map(([path, blob]) => [path, blob.mode, blob.oid])));
 }
-function classify(path: string, before: Blob | undefined, after: Blob | undefined, contentChecks: boolean): { category: Category; checks: Check[]; reason: string } {
+function fixtureFamily(path: string, directories: ReadonlyMap<string, Check>): Check | undefined {
+    for (let parent = posix.dirname(path); parent !== '.'; parent = posix.dirname(parent)) {
+        const family = directories.get(parent);
+        if (family) return family;
+    }
+}
+
+interface SourcePolicy {
+    families: ReadonlyMap<string, Check>;
+    buildInputs: ReadonlySet<string>;
+}
+
+function classify(path: string, before: Blob | undefined, after: Blob | undefined, contentChecks: boolean, sourcePolicy: SourcePolicy | null): { category: Category; checks: Check[]; reason: string } {
+    const sourceFamilies = sourcePolicy?.families;
     const result = (category: Category, checks: Check[], reason: string) => ({ category, checks, reason });
     const both = before && after, equal = (fn: (raw: Buffer) => unknown) => Boolean(both && canonical(fn(before.bytes())) === canonical(fn(after.bytes())));
     if ([before, after].some(blob => blob && !['100644', '100755'].includes(blob.mode))) return result('unknown', [], 'Non-regular file requires an explicit ownership rule');
@@ -96,10 +119,20 @@ function classify(path: string, before: Blob | undefined, after: Blob | undefine
     if (path === 'packages/core/src/release.ts' && equal(raw => emitted(raw.toString(), false, true))) return result('policy', ['core', 'release', 'generation', 'packaging'], 'Version identity only; release and installation checks remain required');
     if (/\/\.claude-plugin\/plugin\.json$/u.test(path) && equal(raw => { const value = JSON.parse(raw.toString()); delete value.version; return value; }))
         return result('policy', ['release', 'generation', 'packaging'], 'Generated Mod version identity');
+    const testFamily = sourceFamilies && !productPath(path) ? impactTestFamily(path) as Check | undefined : undefined;
+    if (testFamily) {
+        return result('tests', [testFamily, ...(testFamily === 'generation' ? ['core' as const] : [])], 'Tracked source test with an impact family');
+    }
+    if (sourcePolicy?.buildInputs.has(path) && !productPath(path))
+        return result('build', ['build', 'packaging'], 'Declared workspace or project input requires payload comparison');
     if (/^(?:packages\/[^/]+\/test\/|mods\/[^/]+\/tests\/|tools\/[^/]+\/test\/)/u.test(path)) {
         const family = path.startsWith('mods/') ? path.split('/')[1]!.replace(/^statusline-/u, '') : path.split('/')[1];
-        const check = family === 'generation' ? 'generation' : family as Check;
-        if (!CHECKS.includes(check)) return result('unknown', [], 'Test family has no check registration');
+        const check = family as Check;
+        if (!CHECKS.includes(check) || check === 'source') {
+            const consumer = sourceFamilies && !path.startsWith('mods/') && fixtureFamily(path, sourceFamilies);
+            if (consumer) return result('tests', [consumer], 'Fixture alongside a tracked source test');
+            return result('unknown', [], 'Test family has no check registration');
+        }
         return result('tests', [check, ...(check === 'generation' ? ['core' as const] : [])], 'Registered test family, including shared fixtures');
     }
     if (/^tests\//u.test(path)) return result('tests', ['core', 'platform', 'cli', 'tui', 'migration', 'archive'], 'Shared fixtures require all consuming source families');
@@ -123,12 +156,18 @@ function classify(path: string, before: Blob | undefined, after: Blob | undefine
     if (/^examples\//u.test(path)) return result('tools', ['core', 'docs'], 'Example configuration validation');
     if (path.startsWith('tools/generation/i18n/data/')) return result('build', ['build', 'generation', 'checks', 'release', 'core', 'tui', 'native', 'packaging'], 'Build-only language state; validate effective resources and compare runtime payload');
     if (path.startsWith('tools/unicode/')) return result('build', ['generation', 'core', 'packaging'], 'Unicode generator inputs require output comparison');
+    if (sourceFamilies && path === 'tools/testing/installed-journeys.json')
+        return result('tests', ['acceptance'], 'Installed terminal journey registry');
+    if (sourceFamilies && (path === 'tools/testing/scheduler-capabilities.json' || path === 'tools/testing/fixtures/native-window.ts.txt'))
+        return result('tests', ['checks'], 'Input to scheduler-managed product validation');
     const tool = path.match(/^tools\/(checks|release|build|generation|acceptance|benchmarks|migration|typescript|testing)\//u)?.[1];
     if (tool) {
         if (['build', 'generation', 'typescript'].includes(tool)) return result('build', ['build', 'generation', 'packaging'], 'Build or generation tool requires payload comparison');
         if (tool === 'checks' || tool === 'release') return result('policy', [tool], 'Check and evidence policy, independent of product behavior');
         return result('tools', tool === 'testing' ? ['core', 'platform', 'cli', 'tui', 'migration'] : [tool as Check], 'Development/acceptance tool and its consuming tests');
     }
+    const consumer = sourceFamilies && fixtureFamily(path, sourceFamilies);
+    if (consumer) return result('tests', [consumer], 'Fixture alongside a tracked source test');
     return result('unknown', [], 'No responsibility mapping; add a reviewed rule');
 }
 export function createImpactPlan(base: string, head: string): ImpactPlan {
@@ -136,10 +175,18 @@ export function createImpactPlan(base: string, head: string): ImpactPlan {
     const owners = new Map([...productionOwners(base), ...productionOwners(head)]);
     // Historical sources predating this suite retain their original obligations.
     const contentChecks = old.has('tools/checks/impact-documentation.ts') || current.has('tools/checks/impact-documentation.ts');
+    const sourceFamilies = current.has(IMPACT_FAMILY_POLICY) ? new Map<string, Check>() : null;
+    const sourcePolicy = sourceFamilies ? { families: sourceFamilies, buildInputs: new Set([...buildInputsAt(old), ...buildInputsAt(current)]) } : null;
+    if (sourceFamilies) {
+        for (const entries of [old, current]) for (const [path, blob] of entries) {
+            const family = impactTestFamily(path) as Check | undefined;
+            if (family && ['100644', '100755'].includes(blob.mode)) sourceFamilies.set(posix.dirname(path), family);
+        }
+    }
     for (const path of [...new Set([...old.keys(), ...current.keys()])].sort()) {
         const before = old.get(path), after = current.get(path);
         if (before?.oid === after?.oid && before?.mode === after?.mode) continue;
-        let classified = classify(path, before, after, contentChecks);
+        let classified = classify(path, before, after, contentChecks, sourcePolicy);
         if (!productPath(path) && owners.has(path) && [before, after].every(blob => !blob || ['100644', '100755'].includes(blob.mode)))
             classified = { category: 'build', checks: [...new Set<Check>([...classified.checks, 'build', 'packaging'])], reason: 'Production dependency of ' + owners.get(path) + '; compare actual runtime output' };
         if (path.startsWith('tests/fixtures/') || [before, after].some(blob => blob && ['100644', '100755'].includes(blob.mode) && blob.bytes().subarray(0, 256).toString().includes('Generated by tools/generation/')))
@@ -160,7 +207,7 @@ export function scheduleMaintenance(plan: ImpactPlan): ImpactPlan {
     if (plan.route !== 'maintenance') return plan;
     const source = tree(plan.head);
     // Historical plans keep the task identities of the source that issued them.
-    return source.has('tools/checks/impact-schedule.ts') ? { ...plan, tasks: partitionScopedTasks(plan.tasks, [...source.keys()]) } : plan;
+    return source.has('tools/checks/impact-schedule.ts') ? { ...plan, tasks: partitionScopedTasks(plan.tasks, scopedTrees(plan, source)) } : plan;
 }
 
 export function assertPlan(value: ImpactPlan): void {
@@ -189,7 +236,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
         await resolveComparison(plan, resolve(values.output) + '.package', { local: values.local });
     }
     plan = scheduleMaintenance(plan);
-    if (plan.route === 'maintenance') checkScopedSchedule(plan, [...tree(plan.head).keys()]);
+    if (plan.route === 'maintenance') checkScopedSchedule(plan, scopedTrees(plan));
     if (values.output) fs.writeFileSync(values.output, JSON.stringify(plan, null, 2) + '\n', { flag: 'wx' });
     const view = values.local ? localCheckList(plan)
         : plan.route === 'product' ? { ...plan, product_checks: productResponsibilities(plan.checks) } : plan;

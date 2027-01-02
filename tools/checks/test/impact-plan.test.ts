@@ -18,6 +18,7 @@ import { assessImpactNeeds, selectImpact } from '../impact-workflow.js';
 import { runLocalNativeTests, runLocalSupplement, runScoped, runScopedTestFiles, scopedTests } from '../impact-runner.js';
 import { checkScopedSchedule, familyEnvelopeMs, scopedSourceFiles, scopedTaskBudget } from '../impact-budget.js';
 import { partitionScopedTasks } from '../impact-schedule.js';
+import { selectScopedFamily } from '../impact-selection.js';
 import { productResponsibilities, runProductChecks, supplementPlan, validateProductChecks, type ProductCheckReceipt } from '../impact-product.js';
 
 test('local check lists keep the complete plan and distinguish exact host requirements from available platforms', t => {
@@ -71,6 +72,130 @@ function repository(t: any) {
     t.after(() => { process.chdir(previous); removeTree(root); assert(!fs.existsSync(root)); });
     return { root, git, write, commit };
 }
+
+test('impact planning discovers new workspaces and relocated test directories from the selected commit', t => {
+    const { write, commit } = repository(t);
+    write('tools/checks/impact-families.ts', '// Current source-based impact families\n');
+    write('tools/checks/impact-schedule.ts', '// Current scheduling policy\n');
+    const base = commit();
+    const files = [
+        'packages/renderer/integration/layout.test.ts',
+        'packages/cli/integration/arguments.test.ts',
+        'packages/renderer/integration/fixtures/layout.json',
+    ];
+    for (const path of files) write(path, path.endsWith('.json') ? '{}\n' : '// Current scoped test\n');
+    const head = commit();
+    const plan = scheduleMaintenance(createImpactPlan(base, head));
+    assert.equal(plan.route, 'maintenance');
+    assert.deepEqual(plan.unknown, []);
+    assert.deepEqual(plan.changes.map(row => row.path), files.toSorted());
+    assert.deepEqual(plan.checks, ['actions', 'cli', 'source']);
+    assert.deepEqual(plan.tasks.map(task => task.checks), [
+        ['actions', 'cli', 'source'], ['cli', 'source'], ['cli', 'source'],
+    ]);
+    assertPlan(plan);
+});
+
+test('impact planning uses declared workspace and referenced project files from both Git trees', t => {
+    const { write, commit } = repository(t);
+    write('tools/checks/impact-families.ts', '// Current source-based impact families\n');
+    write('tools/checks/impact-schedule.ts', '// Current scheduling policy\n');
+    write('package.json', JSON.stringify({ private: true, workspaces: ['packages/*'] }));
+    write('tsconfig.json', '{"files": []}\n');
+    const base = commit();
+    write('package.json', JSON.stringify({ private: true, workspaces: { packages: ['packages/*', 'features/*', '!features/excluded'] } }));
+    write('tsconfig.json', '{ "files": [], "references": [{ "path": "./features/renderer" }, { "path": "./packages/renderer/test" }] }\n');
+    const manifest = 'features/renderer/package.json';
+    const project = 'features/renderer/tsconfig.json';
+    const nested = 'packages/renderer/test/tsconfig.json';
+    const shared = 'compiler/profiles/layout.json';
+    write(manifest, '{"name": "@fixture/renderer", "version": "1.0.0"}\n');
+    write(project, '{ "extends": "../../compiler/profiles/layout.json", "files": ["integration/layout.test.ts"] }\n');
+    write(shared, '{ "compilerOptions": { "strict": true } }\n');
+    write(nested, '{"files": []}\n');
+    write('features/renderer/integration/layout.test.ts', '// Test in a declared workspace\n');
+    write('features/renderer/src/layout.ts', 'export const size = 2;\n');
+    const head = commit();
+    const added = createImpactPlan(base, head);
+    assert.equal(added.route, 'compare');
+    assert.deepEqual(added.checks, ['actions', 'build', 'packaging', 'source']);
+    for (const path of [manifest, project, nested, shared, 'features/renderer/src/layout.ts']) {
+        assert.equal(added.changes.find(row => row.path === path)?.category, 'build');
+    }
+    fs.unlinkSync(project);
+    write('tsconfig.json', '{ "files": [], "references": [{ "path": "./packages/renderer/test" }] }\n');
+    assert.equal(createImpactPlan(head, commit()).changes.find(row => row.path === project)?.category, 'build');
+
+    write('features/excluded/package.json', '{ "name": "@fixture/excluded" }\n');
+    write('features/renderer/tsconfig.unreferenced.json', '{"files": []}\n');
+    const blocked = createImpactPlan(head, commit());
+    assert.equal(blocked.route, 'blocked');
+    assert.deepEqual(blocked.unknown, ['features/excluded/package.json', 'features/renderer/tsconfig.unreferenced.json']);
+});
+
+test('impact planning retains a mechanically verifiable scope when a family loses its last test', t => {
+    const { write, commit } = repository(t);
+    write('tools/checks/impact-families.ts', '// Current source-based impact families\n');
+    write('tools/checks/impact-schedule.ts', '// Current scheduling policy\n');
+    const before = 'packages/cli/test/one.test.ts';
+    const after = 'packages/renderer/integration/layout.test.ts';
+    write(before, '// Current scoped test\n');
+    const base = commit();
+    fs.unlinkSync(before);
+    write(after, '// Current scoped test\n');
+    const head = commit();
+    const plan = scheduleMaintenance(createImpactPlan(base, head));
+    assert.equal(plan.route, 'maintenance');
+    assert.deepEqual(plan.checks, ['actions', 'cli', 'source']);
+    assertPlan(plan);
+    assert(plan.tasks.every(task => task.checks.some(check => check === 'cli') && task.checks.map(String).includes('source')));
+});
+
+test('compiled scope follows emitted paths and rejects shared omissions and stale family entries', () => {
+    const first = 'packages/renderer/integration/layout.test.ts';
+    const second = 'packages/renderer/integration/renderer.test.ts';
+    const cli = 'packages/cli/spec/arguments.test.ts';
+    const task = tasksFor(['source'])[0]!;
+    const files = { head: [first, second, cli], base: [] };
+    const rows = [
+        { source: second, output: 'compiled/renderer/suite/renderer.test.js', groups: ['source', 'impact:source'] },
+        { source: first, output: 'compiled/renderer/suite/layout.test.js', groups: ['source', 'impact:source'] },
+        { source: cli, output: 'packages/cli/dist/spec/arguments.test.js', groups: ['source', 'impact:cli'] },
+    ];
+    const selected = selectScopedFamily(task, 'source', files, rows);
+    assert.deepEqual(selected.files, rows.slice(0, 2).map(row => row.output).sort());
+    assert.deepEqual(selected.evidence, { status: 'executed', file_count: 2, selection_sha256: hash(canonical([
+        [first, rows[1]!.output], [second, rows[0]!.output],
+    ])) });
+    const sliced = selectScopedFamily({ ...task, file_range: { offset: 1, count: 1 } }, 'source', files, rows);
+    assert.deepEqual(sliced.files, [rows[0]!.output]);
+    assert.throws(() => selectScopedFamily(task, 'source', files, rows.slice(1)), /differs from the planned source/u);
+    assert.throws(() => selectScopedFamily(task, 'source', { head: [first], base: [] }, rows), /differs from the planned source/u);
+
+    const deletion = { head: [cli], base: [first, second] };
+    const removed = selectScopedFamily(task, 'source', deletion, [rows[2]!]);
+    assert.deepEqual(removed, { files: [], evidence: {
+        status: 'removed', file_count: 0, selection_sha256: hash('[]'), removed_sources: [first, second],
+    } });
+    assert.throws(() => selectScopedFamily(task, 'source', deletion, rows), /differs from the planned source/u);
+    assert.throws(() => selectScopedFamily(task, 'source', { head: [cli], base: [] }, [rows[2]!]), /Empty scoped test family/u);
+});
+
+test('one large versioned test family splits into disjoint feasible source ranges', () => {
+    const head = Array.from({ length: 4500 }, (_, index) => 'packages/renderer/test/file-' + index + '.test.ts');
+    const files = { head, base: [] };
+    const original = tasksFor(['docs', 'source'])[0]!;
+    const tasks = partitionScopedTasks([original], files);
+    assert.equal(tasks.length, 3);
+    assert.deepEqual(tasks.map(task => task.id), ['linux', 'linux-2', 'linux-3']);
+    assert.deepEqual(tasks[0]?.checks, ['docs']);
+    const shards = tasks.slice(1);
+    assert(shards.every(task => JSON.stringify(task.checks) === '["source"]'));
+    assert.equal(shards[0]?.file_range?.offset, 0);
+    assert.equal(shards[1]?.file_range?.offset, shards[0]?.file_range?.count);
+    assert.equal(shards.reduce((count, task) => count + (task.file_range?.count ?? 0), 0), head.length);
+    for (const task of tasks) scopedTaskBudget(task, files);
+});
 
 test('a scheduled local package comparison starts both isolated builds and drains after either fails', { timeout: 30_000 }, async t => {
     const { git, write, commit } = repository(t);
@@ -456,6 +581,31 @@ test('scoped receipt cannot substitute another commit, task, plan, result or exe
         assert.throws(() => validateScopedReceipt({ ...receipt, [key as string]: value }, plan, 'linux', 12));
     assert.throws(() => validateScopedReceipt(receipt, plan, 'missing', 12));
     assert.throws(() => validateScopedReceipt(receipt, plan, 'linux', 13));
+});
+
+test('versioned scoped receipts require family evidence for the selected Git source', t => {
+    const { write, commit } = repository(t);
+    write('tools/checks/impact-families.ts', '// Current source-based impact families\n');
+    write('tools/checks/impact-schedule.ts', '// Current scheduling policy\n');
+    const source = 'packages/renderer/integration/layout.test.ts';
+    write(source, '// Current scoped test\n');
+    const base = commit();
+    fs.unlinkSync(source);
+    const plan = scheduleMaintenance(createImpactPlan(base, commit()));
+    const task = plan.tasks[0]!;
+    const receipt = {
+        schema_version: 1 as const, kind: 'scoped-checks' as const, status: 'pass' as const,
+        commit: plan.head, plan_sha256: hash(canonical(plan)), task, checks: task.checks,
+        node: 'v24.21.0', platform: 'linux', started_at: '2026-01-01T00:00:00Z', completed_at: '2026-01-01T00:00:01Z',
+        execution: { run_id: '12', attempt: '1', job: 'scoped' },
+        test_inventory_sha256: 'e'.repeat(64), test_families: {
+            source: { status: 'removed' as const, file_count: 0, selection_sha256: hash('[]'), removed_sources: [source] },
+        },
+    };
+    validateScopedReceipt(receipt, plan, task.id, 12);
+    assert.throws(() => validateScopedReceipt({ ...receipt, test_families: {} }, plan, task.id, 12), /Missing scoped test family evidence/u);
+    const wrong = { ...receipt.test_families.source, removed_sources: ['packages/renderer/test/other.test.ts'] };
+    assert.throws(() => validateScopedReceipt({ ...receipt, test_families: { source: wrong } }, plan, task.id, 12));
 });
 test('maintenance aggregate fails closed on skipped checks, failed scope, draft or unexpected product jobs', () => {
     const needs: any = { scope: { result: 'success', outputs: { route: 'maintenance', draft: 'false', impact_reused: 'false' } }, scoped: { result: 'success' }, maintenance: { result: 'success' } };

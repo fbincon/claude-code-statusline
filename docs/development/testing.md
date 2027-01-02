@@ -26,6 +26,8 @@ The historical v2 coverage inventory lists 7 installation targets, 28 Node cases
 
 Choose the check that matches the behavior under review. Package smoke covers installation, configuration, rendering and uninstall. An official host check covers plugin validation, official tests, available declarations and integration with the installed candidate. Select Native capacity or history when the change needs that evidence. [Target selection](ci-maintenance.md) · [Native capacity](native-capacity.md)
 
+Add a Native test to the owning Mod's test directory. The official host runner discovers matching test files and executes the cases registered in each file. An official window sample uses the fixture, license digests and expected count in `native_short`. Update those entries when the sample changes, and use the full official check to verify new Native coverage.
+
 Run `npm run test:agent-rows -- --artifact TGZ --commit FULL_SHA --hosts DIR --output NEW_DIR` with official Linux executables named by exact version in `DIR`. The PTY probe starts real subagents with a loopback model service and verifies visible rows at the legacy, unsupported and Mod boundaries. A hosted AgentRow target such as `agent-rows/windows-2025/2.1.332` runs focused CLI, rendering and recovery tests plus official Mod checks with the installed candidate on the selected runner. Both use zero paid model calls.
 
 The Linux AgentRow PTY probe includes five-agent refresh scenarios on 2.1.332. Use `--case refresh-natural-332`, `--case refresh-slow-332`, `--case refresh-token-332` or `--case refresh-hidden-332` for an individual run. For these cases, the probe records first custom paint and observes at least 20 seconds after the expected rows are ready, spanning at least three refresh periods. It checks for a native body after custom paint, mixed body styles, reappearing hidden rows and missing active rows. The slow and token cases confirm the intended batch timing from the trace. The token case requires a changed observation between the start and end of a batch under 150 ms. Keep the ANSI capture, monotonic times and replay offsets with the candidate receipt.
@@ -34,15 +36,32 @@ AgentRow uses strict plugin validation on 2.1.326 and 2.1.332. Their runtime val
 
 For maintenance, run `npm run ci:plan` and the applicable local `ci:check` tasks. For core changes, run `npm run check` and verify the relevant installed or host behavior. Record the environments and cases actually tested. [Impact checks](impact-checks.md)
 
-Manual source checks and supervised acceptance use two groups. The independent group defaults to two workers. Set `STATUSLINE_TEST_WORKERS` to a positive integer up to the CPU parallelism available to Node. A setting of two also works when Node has one available CPU. The serial group runs one file at a time, and both groups run their full selected coverage. [Source runner](../../tools/typescript/test.mjs) · [Test grouping](../../tools/checks/test-responsibilities.ts)
+Direct npm source checks use independent and serial groups. The independent group defaults to two workers. Set `STATUSLINE_TEST_WORKERS` to a positive integer up to the CPU parallelism available to Node. A setting of two also works when Node has one available CPU. The serial group runs one file at a time, and both groups run their full selected coverage. [Source runner](../../tools/typescript/test.mjs) · [Test grouping](../../tools/checks/test-responsibilities.ts)
 
-When the local scheduler supplies a live worker grant for `full-product`, the source runner can start independent files from the full selection as capacity becomes available. Each file has a separate process, home and temporary directory. The scheduler verifies the completed file inventory against the selected source.
+When the local scheduler supplies a live worker grant for `full-product`, the source runner starts files as capacity becomes available. Each file has a separate process, home and temporary directory. The scheduler verifies the completed file inventory against the selected source and checks case events when that runner provides them. [Execution evidence contract](contracts.md#test-scheduler-contract)
 
 On Windows the [real console tests](../../tools/migration/ts-04/test/native-launch.test.ts) put their test process in a private Job before opening a console. The last Job handle closes on process exit, terminating remaining helpers in that Job. The [parallel source runner](../../tools/typescript/parallel-source-tests.mjs) releases worker capacity when the test process exits. It retries a busy test directory within the fixture cleanup budget while other files run. It verifies removal of every private directory before reporting success. Persistent cleanup failures retain the affected test file and cause alongside any assertion failures.
 
 Normal workflows do not launch Python. All 161 frozen cases and the three approved text differences remain; real Node contention, atomic writes, process termination and terminal restoration still run. Missing 2.1.296 declarations are not a typecheck pass. Full D06 measurement belongs to PERF-01; its historical FAIL remains.
 
 Cleanup regressions use isolated temporary directories to verify previews, complete removal, repeated execution, symbolic-link boundaries, and preservation of source and historical records. Before a clean rebuild, use `npm run clean -- --dry-run` and `npm run clean`; see the [development guide](README.md#clean-compiled-outputs) for their scope.
+
+### Source test discovery
+
+Keep each ordinary Node test in the TypeScript project that owns the behavior and name it `<subject>.test.ts`. For a new npm workspace, register it in the root workspace configuration and lockfile as applicable. Add its TypeScript project to the build references and include its test directory in that project. Existing projects pick up new files through their configured inputs.
+
+Run `npm run build` in the checkout and inspect `dist/typescript/test-inventory.json`. Look for the test's source path, compiled path and group. Use `unmapped` to distinguish missing project references from missing or ambiguous build outputs. `orphan_outputs` identifies compiled tests under the current output roots whose sources are gone. Compare the runner's selection with the inventory to check for unselected outputs. After deleting or moving tests, follow the [compiled-output cleanup procedure](README.md#clean-compiled-outputs) and rebuild before comparing the inventory or reusing outputs.
+
+| Intended check | Where to verify the selection |
+| --- | --- |
+| Full source suite | Find the file in the `source` group. Run the applicable source suite and confirm the new case in its output. |
+| Runtime or document tests | Check the `runtime` or `docs` group. Document tests use the `docs.test.ts` or `docs-*.test.ts` convention under `tools/checks/`, the `tools/checks/test/docs/` directory or an entry in `groups.docs`. |
+| Fixed sample or targeted check | Verify the explicit source or compiled selection. Review references when moving or deleting a sample. |
+| Official Native and installed acceptance | Use the [official host inventory](../../tools/acceptance/official-tests.ts) or [installed journey configuration](#installed-terminal-journey-selection) for the platform, host and candidate. |
+
+For example, add `packages/renderer/test/layout.test.ts` under a new workspace and include it in a referenced project. Confirm that its actual compiled path appears in `source` after the build and that the case appears in the output from `npm run test`. If the workspace uses a different output directory, the inventory shows that project's path.
+
+Ordinary source test files and cases grow through build discovery and the production test runner. A new standalone check can use a registered group and a supported runner. New runner, terminal or evidence behavior needs a corresponding integration. See the [external scheduler contract](contracts.md#test-scheduler-contract) and [naming checks](naming.md#automated-checks).
 
 <a id="installation-file-checks"></a>
 
@@ -171,6 +190,12 @@ done
 ```
 
 Use targeted diagnostics if the change needs another platform or fixed host. Record actual checks, platform and runtime identity, package hash, limitations and any intentional skips. A local candidate report provides evidence for its own execution. [Diagnostic and release evidence rules](ci-maintenance.md)
+
+### Installed terminal journey selection
+
+The [installed journey declaration](../../tools/testing/installed-journeys.json) describes suite IDs, available editors and languages, supported platforms and default cases. For a new case using an existing action, update the suite and platform selection, then run it with the matching candidate and host. The `--editor-usability` option selects a suite and `--only-case` selects an individual case. Exercise the actual collector when extending an action.
+
+Check the reported checkpoint IDs and their order against the selected journey. Keep the terminal output, candidate and host identity, exit status and cleanup evidence with the case result. Record automated PTY or ConPTY evidence and physical observations separately.
 
 ### Installed Native task journey on Windows
 

@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { removeTree } from '@fbincon/statusline-platform/remove-tree';
 import { readTar, sha256 } from '../../build/files.js';
 import { repoRoot } from '../../migration/ts-03/common.js';
-import { officialTestInventory, parseOfficialTestSummary, runOfficialTestBatches, verifyOfficialTestBatches, OFFICIAL_TEST_TIMEOUT_MS, type OfficialTestOptions, type OfficialTestReceipt } from '../official-tests.js';
+import { officialTestInventory, parseOfficialTestLines, parseOfficialTestSummary, runOfficialTestBatches, verifyOfficialTestBatches, OFFICIAL_TEST_TIMEOUT_MS, type OfficialTestOptions, type OfficialTestReceipt } from '../official-tests.js';
 
 const summary = (path: string, count = 2) => path + ':\n' + Array.from({ length: count }, (_, index) => '(pass) case ' + index + ' [1ms]\n').join('') + `\n ${count} pass\n 0 fail\nRan ${count} tests across 1 file. [0.1s]\n`;
 
@@ -109,6 +109,34 @@ test('official summaries require real pass lines, exact executed files and zero 
         valid.replace('Ran 2 tests across 1 file. [0.1s]', ''), valid + '\n 1 error\n',
     ];
     for (const output of invalid) assert.throws(() => parseOfficialTestSummary(output, ['tests/a.test.ts']));
+});
+
+test('streamed Native summaries retain each reported case in its actual file', async () => {
+    const file = 'tests/nested/native.test.ts';
+    async function* lines() {
+        yield 'tests\\nested\\native.test.ts:';
+        yield '\x1b[32m(pass) Unicode 甲 \\ title [1.5ms]\x1b[0m';
+        yield '(pass) Unicode 甲 \\ title [4.22ms]';
+        for (let index = 0; index < 18000; index++) yield 'unrelated output '.repeat(40);
+        yield '(pass) added case';
+        yield ' 3 pass';
+        yield ' 0 fail';
+        yield 'Ran 3 tests across 1 file. [0.1s]';
+    }
+    const cases: unknown[] = [];
+    assert.deepEqual(await parseOfficialTestLines(lines(), [file], row => cases.push(row)),
+        { tests: 3, files: 1, pass: 3, fail: 0, skip: 0 });
+    assert.deepEqual(cases, [
+        { ordinal: 1, file, name: 'Unicode 甲 \\ title', status: 'pass' },
+        { ordinal: 2, file, name: 'Unicode 甲 \\ title', status: 'pass' },
+        { ordinal: 3, file, name: 'added case', status: 'pass' },
+    ]);
+    const output = summary(file);
+    for (const changed of [output.replace('(pass)', '(skip)'), output + file + ':\n',
+        '(pass) outside file\n' + output, output.replace('case 0 [1ms]', ''),
+        output.replace(`Ran 2 tests across 1 file. [0.1s]`, '')]) {
+        await assert.rejects(parseOfficialTestLines(changed.split('\n'), [file]));
+    }
 });
 
 test('capacity batches require their explicit original budget and keep distinct logs for literal source paths', t => {

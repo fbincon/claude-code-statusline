@@ -97,6 +97,8 @@ npm ci --ignore-scripts --no-audit --no-fund
 
 Development is independent of the installed product. Normal workflows need no Python, pip, Ruff, wheel or native compiler.
 
+The npm commands run directly in a product checkout. An external scheduler can use the same toolchain and runners through the [test scheduler contract](contracts.md#test-scheduler-contract).
+
 <a id="运行检查"></a>
 
 ### Run checks
@@ -154,9 +156,9 @@ npm run clean
 npm run build
 ```
 
-Cleanup targets six fixed output directories: the four product packages' `packages/{core,platform,cli,tui}/dist`, test support's `tools/testing/dist` and tools' `dist/typescript`, including their build caches. The command runs directly with Node and needs no prior build; missing directories are harmless on repeated runs. A linked output directory or parent inside the checkout is rejected before any deletion.
+Cleanup uses the current TypeScript project graph to find owned output directories, standalone build files and incremental caches. Use the locked development dependencies from `npm ci`. Cleanup needs no prior build. Preview and clean before changing the project configuration to remove old output roots. On repeated runs, missing targets are harmless. The command rejects a linked output directory or parent before deleting anything.
 
-Source, Node dependencies, archives, release packages and acceptance records remain, including all other root `dist` contents. Ordinary `npm run build` continues to build incrementally.
+Source, Node dependencies, archives, release packages and acceptance records outside the project outputs are preserved. `npm run build` builds incrementally and writes the current [test inventory](testing.md#source-test-discovery).
 
 <a id="从源码构建与安装"></a>
 

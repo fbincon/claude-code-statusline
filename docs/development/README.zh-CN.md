@@ -94,6 +94,8 @@ npm ci --ignore-scripts --no-audit --no-fund
 
 开发环境独立于已安装产品。默认流程不需要 Python、pip、Ruff、wheel 或原生编译器。
 
+可以直接在产品检出中运行 npm 命令。外部调度器可通过[测试调度契约](contracts.zh-CN.md#test-scheduler-contract)使用同一套工具链与运行器。
+
 ### 运行检查
 
 按实际变更职责选择检查。
@@ -149,9 +151,9 @@ npm run clean
 npm run build
 ```
 
-清理固定的六个输出目录：四个产品包 `packages/{core,platform,cli,tui}/dist`、测试支持包 `tools/testing/dist` 和工具目录 `dist/typescript`，包括其中的构建缓存。命令直接使用 Node，无需先构建；目录缺失时可重复执行。任何输出目录或其仓库内父目录为符号链接时，命令会在删除前拒绝执行。
+清理根据当前 TypeScript 项目图定位各项目的输出目录、独立构建文件和增量缓存。使用 `npm ci` 安装的锁定开发依赖，无需先构建。修改项目配置前可先预览并清除旧输出根。重复执行时可跳过缺失项。若输出目录或其仓库内父目录是符号链接，命令会在删除前拒绝。
 
-源码、Node 依赖、归档、发布包和验收记录保留，根目录其余 `dist` 内容也保留。普通 `npm run build` 继续使用增量构建。
+项目产物范围之外的源码、Node 依赖、归档、发布包和验收记录均保留。`npm run build` 采用增量构建并生成当前[测试清单](testing.zh-CN.md#source-test-discovery)。
 
 ### 从源码构建与安装
 

@@ -24,6 +24,8 @@ npm ci --ignore-scripts --no-audit --no-fund
 
 Follow the [naming conventions](docs/development/naming.md) for source, test and interface names. Check the listed consumers before renaming existing code or files.
 
+When adding or moving a test, use the owning TypeScript project and verify that the compiled file and its intended check group are in the build inventory. Follow [source test discovery](docs/development/testing.md#source-test-discovery) and [impact checks](docs/development/impact-checks.md#responsibilities-and-checks).
+
 Ordinary PRs start zero project CI jobs by default. Run focused checks during development and complete the applicable local checks on the final reviewed commit.
 
 Run the documentation and whitespace checks for maintained documentation and community templates.

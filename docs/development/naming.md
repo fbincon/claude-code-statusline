@@ -7,7 +7,7 @@ Use these conventions when adding names or changing existing ones in the TypeScr
 ## Files and directories
 
 - Put new code in the directory that owns its behavior. Use lowercase words joined by hyphens for ordinary source directories and TypeScript filenames, such as `editor-usability` and `source-manager.ts`. Check that paths also work on case-insensitive filesystems. [Workspace layout](architecture.md#current-typescript-workspace)
-- Name test modules `<subject>.test.ts` in the existing test directory for that workspace. For example, Core uses `test/` and Native uses `tests/`. Give helpers and fixtures names suited to their role, such as `render-support.ts`. [Test discovery](../../tools/typescript/test.mjs) · [Native host tests](../../tools/acceptance/official-tests.ts)
+- Name test modules `<subject>.test.ts` and place them in the owning project's test directory. Core uses `test/` and Native uses `tests/`. Include a new Node test directory in its TypeScript project. Give helpers and fixtures names suited to their roles, such as `render-support.ts`. [Test discovery](testing.md#source-test-discovery) · [Native host tests](../../tools/acceptance/official-tests.ts)
 - Keep regional language codes such as `zh-CN` and `pt-BR` in locale resources and generated language tests. Use the language registry and generator to update these files. Use the required spelling for names such as `package.json`, `SKILL.md` and `.claude-plugin`. [Translation resources](i18n.md#resource-ownership) · [Skill resources](skill-workflows.md#canonical-resource-skeleton)
 - Use lowercase names with hyphens for new development guides and add a matching `.zh-CN.md` page. Branch and PR naming follows the contribution guide. [New documentation](README.md#new-current-documentation-page) · [Branch names](../../CONTRIBUTING.md#branch-names)
 
@@ -57,10 +57,10 @@ For root CLI help, compare the old and new English output line by line. The [mig
 
 ## Automated checks
 
-The [source scan](../../tools/checks/naming.ts) checks TypeScript paths in `packages/`, `mods/` and `tools/`. It checks handwritten top-level functions, classes, interfaces, enums, type aliases and simple variable declarations. Destructured bindings can keep the spelling of the original field.
+The [source scan](../../tools/checks/naming.ts) checks TypeScript paths in active source roots, including `packages/`, `mods/`, `tools/` and discovered project and workspace paths. It checks handwritten top-level functions, classes, interfaces, enums, type aliases and simple variable declarations. Destructured bindings can keep the spelling of the original field.
 
-The scan catches direct test registrations with the wrong suffix and verifies the compiled path for package and tool tests. The host runs Mod tests from source.
+The scan checks the file suffix for direct test registrations. It verifies compiled Node tests against the project graph and actual output, including source maps when configured. Mod tests run directly from source in the official host. [Test inventory implementation](../../tools/checks/test-inventory.ts)
 
-`npm run check` scans the workspace before discovering tests, including local additions. Scoped maintenance tasks that build the workspace scan the planned commit's paths. The full suite and the `checks` family also run the [naming tests](../../tools/checks/test/naming.test.ts) for these rules, public config and source actions, display option and catalog IDs, and editor operation names.
+`npm run check` verifies workspace paths and matches test sources to compiled outputs before executing tests. It includes local additions. Scoped maintenance tasks that build the workspace scan the planned commit's paths. The full suite and the `checks` family also run the [naming tests](../../tools/checks/test/naming.test.ts) for these rules, public config and source actions, display option and catalog IDs, and editor operation names.
 
 Reviewers check meaning, side effects and compatibility. Use the impact plan and the actual verification results to confirm coverage of a change. [Impact checks](impact-checks.md) · [Testing and acceptance](testing.md)

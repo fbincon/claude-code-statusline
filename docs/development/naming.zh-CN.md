@@ -9,7 +9,7 @@
 ## 文件与目录
 
 - 把新代码放在负责对应行为的目录内。普通源码目录和 TypeScript 文件名使用小写单词和连字符，如 `editor-usability` 和 `source-manager.ts`。核对路径在大小写不敏感的文件系统上也能使用。[工作区布局](architecture.zh-CN.md#typescript-迁移-workspace)
-- 测试模块使用 `<主题>.test.ts`，放在各工作区既有的测试目录。例如 Core 使用 `test/`，Native 使用 `tests/`。按职责为辅助模块和夹具命名，例如 `render-support.ts`。[测试发现](../../tools/typescript/test.mjs) · [Native 宿主测试](../../tools/acceptance/official-tests.ts)
+- 测试模块使用 `<主题>.test.ts`，放在所属项目的测试目录。Core 使用 `test/`，Native 使用 `tests/`。新增 Node 测试目录时，将其纳入所属 TypeScript 项目。按职责为辅助模块和夹具命名，例如 `render-support.ts`。[测试发现](testing.zh-CN.md#source-test-discovery) · [Native 宿主测试](../../tools/acceptance/official-tests.ts)
 - 语言资源和生成的语言测试保留 `zh-CN`、`pt-BR` 等地区语言代码。通过语言注册表和生成器更新这些文件。`package.json`、`SKILL.md` 和 `.claude-plugin` 等名称遵守各自的格式要求。[翻译资源](i18n.zh-CN.md#资源归属) · [技能资源](skill-workflows.zh-CN.md#canonical-resource-skeleton)
 - 新开发指南使用小写连字符文件名，并配套维护 `.zh-CN.md` 页面。分支和 PR 命名遵循贡献指南。[新增文档](README.zh-CN.md#新增现行文档页面) · [分支命名](../../CONTRIBUTING.zh-CN.md#分支命名)
 
@@ -67,10 +67,10 @@
 
 ## 自动检查
 
-[源码扫描](../../tools/checks/naming.ts)检查 `packages/`、`mods/`、`tools/` 中的 TypeScript 源码路径，以及手写的顶层函数、类、接口、枚举、类型别名和简单变量声明。解构绑定可保留原字段的拼写。
+[源码扫描](../../tools/checks/naming.ts)检查现行源码根目录内的 TypeScript 路径，包括 `packages/`、`mods/`、`tools/` 和发现的项目及工作区路径，以及手写的顶层函数、类、接口、枚举、类型别名和简单变量声明。解构绑定可保留原字段的拼写。
 
-扫描还会检查直接注册测试的文件是否使用正确后缀，并核对各包和工具测试的编译路径。宿主直接从源码运行 Mod 测试。
+扫描检查直接注册测试的文件是否使用正确后缀，并根据项目图和实际产物核验 Node 测试。启用 source map 的项目还会核对源码映射。Mod 测试在官方宿主中直接使用源码。[测试清单实现](../../tools/checks/test-inventory.ts)
 
-`npm run check` 在发现测试前扫描工作区，包括本地新增文件。需要构建工作区的定向维护任务扫描计划中指定提交的路径。完整套件和 `checks` 测试族还会运行[命名测试](../../tools/checks/test/naming.test.ts)，覆盖上述规则、公开的配置和数据源动作名、显示选项和组件目录 ID，以及编辑器操作名。
+`npm run check` 在执行测试前检查工作区路径，核对测试源码和编译产物，并检查本地新增文件。需要构建工作区的定向维护任务扫描计划中指定提交的路径。完整套件和 `checks` 测试族还会运行[命名测试](../../tools/checks/test/naming.test.ts)，覆盖上述规则、公开的配置和数据源动作名、显示选项和组件目录 ID，以及编辑器操作名。
 
 代码审查负责命名含义、副作用和兼容性。依据影响计划和实际检查结果确认变更覆盖。[影响检查](impact-checks.zh-CN.md) · [测试与验收](testing.zh-CN.md)

@@ -76,6 +76,7 @@ export async function taskDetailsJourney(j: EditorJourney, selectedReportRow: (l
         stages.push({ name, requested_task: prompt ?? null, resolved_task: wire.prompt_id, evidence: wire.evidence,
             limits: wire.limitations, completed_reads: reads() - count,
             files: saved.map(file => ({ sha256: sha256(file!.bytes), mode: file!.mode })) });
+        j.checkpoint(name);
         return { screen, wire, displayed };
     };
     const refresh = () => press('r', 'reread the selected task');
@@ -158,6 +159,7 @@ export async function taskDetailsJourney(j: EditorJourney, selectedReportRow: (l
         !screen.includes(retained), 'cancel clears the field error without marking a valid report as old');
     assert.equal(j.requestCount('task_details'), beforeSources, 'Cancelling search requested a read while paused');
     j.frame('task-cancelled-search');
+    j.checkpoint('task-search-cancelled');
     writeFileSync(turns.path, '{');
     writeFileSync(live, '{');
     const retainedReport = await inspect('task-retains-success', refresh, screen => screen.includes(tr('task.viewer.read_failed')) &&
@@ -230,6 +232,7 @@ export async function taskDetailsJourney(j: EditorJourney, selectedReportRow: (l
         assert.deepEqual(files(), publishedFiles);
         observed.push({ name, prompt, state, phase, completed_reads: reads() - count });
         j.frame(name);
+        j.checkpoint(name);
     };
     publish();
     const beforeRunning = reads();
@@ -285,4 +288,5 @@ export async function taskDetailsJourney(j: EditorJourney, selectedReportRow: (l
     j.evidence('task-reads', { stages, display_writes: 0 });
     j.evidence('task-auto-refresh', { observed, paused_automatic_requests: 0, paused_manual_requests: 1,
         preferences_preserved: true });
+    j.checkpoint('task-closed');
 }

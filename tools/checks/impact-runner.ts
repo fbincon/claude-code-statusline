@@ -10,9 +10,12 @@ import type { OfficialTestOptions, OfficialTestReceipt } from '../acceptance/off
 import { assertPlan, needsPackageComparison, supplementalChecks, taskPlatform, type ImpactPlan, type ImpactTask, type Check } from './impact-plan.ts';
 import { canonical, git, hash, tree } from './impact-content.ts';
 import { AGENT_ROW_HOSTS } from './runtime-inputs.ts';
-import { familyAdmissionMs, familyEnvelopeMs, scopedSourceFiles, scopedTaskBudget, SCOPED_COMMAND_MS } from './impact-budget.ts';
+import { familyAdmissionMs, familyEnvelopeMs, scopedSourceFiles, scopedTaskBudget, scopedTrees, SCOPED_COMMAND_MS } from './impact-budget.ts';
 import { checkAssets, checkImageGalleries } from './impact-assets.ts';
 import { repositoryTestPath } from './test-workers.ts';
+import { isSourceImpactCheck } from './impact-families.ts';
+import { selectScopedFamily, type ScopedFamilyEvidence } from './impact-selection.ts';
+import { parseTestInventory, TEST_INVENTORY_FILE } from './test-inventory.ts';
 
 const MOD_TEST_TIMEOUT_MS = 600_000;
 
@@ -33,6 +36,8 @@ interface CheckReceipt {
 export interface ScopedReceipt extends CheckReceipt {
     kind: 'scoped-checks';
     execution: { run_id: string | null; attempt: string | null; job: string | null };
+    test_inventory_sha256?: string;
+    test_families?: Partial<Record<Check, ScopedFamilyEvidence>>;
 }
 export interface LocalSupplementReceipt extends CheckReceipt {
     kind: 'local-supplement';
@@ -54,14 +59,18 @@ export function scopedTests(check: Check, root = '.'): string[] {
 }
 /** Load the built harness only when executing a task; the exported accepted-base
  * verifier reads v1 receipts and never needs the workspace test supervisor. */
-export async function runScopedTestFiles(files: string[], reportPath: string, env = process.env): Promise<void> {
+export async function runScopedTestFiles(files: string[], reportPath: string, env = process.env, audit = false): Promise<void> {
     const supervisor = pathToFileURL(resolve('dist/typescript/tools/acceptance/installed-supervisor.js')).href;
     const { superviseInstalled } = await import(supervisor) as typeof import('../acceptance/installed-supervisor.js');
     const worker = resolve('dist/typescript/tools/acceptance/scoped-test-files.js');
     const phases = files.map(name => ({ name, budgetMs: SCOPED_COMMAND_MS }));
     const admission = familyAdmissionMs(files.length);
-    await superviseInstalled([worker, String(SCOPED_COMMAND_MS), String(admission), ...files], phases, env, reportPath,
-        { maxBudgetMs: familyEnvelopeMs(files.length) });
+    const selection = resolve(reportPath + '.selection.json');
+    fs.mkdirSync(dirname(selection), { recursive: true });
+    fs.writeFileSync(selection, JSON.stringify(files) + '\n', { flag: 'wx', mode: 0o600 });
+    const childEnv = audit ? { ...env, STATUSLINE_SCOPED_CASES: resolve(reportPath + '.cases') } : env;
+    await superviseInstalled([worker, String(SCOPED_COMMAND_MS), String(admission), '--selection', selection], phases, childEnv, reportPath,
+        { maxBudgetMs: familyEnvelopeMs(files.length), scopedTrace: true });
 }
 
 /** Limit peak memory by starting a fresh Native host per file. Keep the
@@ -167,7 +176,7 @@ async function executeChecks<Receipt extends ScopedReceipt | LocalSupplementRece
 ): Promise<Receipt> {
     const { task } = receipt;
     const checks = receipt.kind === 'local-supplement' ? receipt.selected : task.checks;
-    const sources = receipt.kind === 'scoped-checks' ? [...tree(plan.head).keys()] : undefined;
+    const sources = receipt.kind === 'scoped-checks' ? scopedTrees(plan) : undefined;
     const environment = { ...process.env };
     const grant = environment.GITHUB_ACTIONS === undefined ? environment.STATUSLINE_CI_GRANT : undefined;
     delete environment.STATUSLINE_CI_GRANT;
@@ -177,13 +186,28 @@ async function executeChecks<Receipt extends ScopedReceipt | LocalSupplementRece
         const result = spawnSync(process.execPath, args, { env, stdio: 'inherit', timeout: SCOPED_COMMAND_MS, killSignal: 'SIGKILL' });
         assert.equal(result.error, undefined); assert.equal(result.status, 0, 'Scoped check failed: ' + args.join(' '));
     };
+    let compiled: ReturnType<typeof parseTestInventory> | undefined;
     const runFamily = async (check: Check) => {
-        assert(sources, 'Source test families require the full scoped task');
+        assert(sources && receipt.kind === 'scoped-checks', 'Source test families require the full scoped task');
+        const report = reportPath + '.' + check;
+        if ('head' in sources) {
+            assert(compiled && receipt.test_families, 'Missing built test inventory');
+            const selected = selectScopedFamily(task, check, sources, compiled.tests);
+            if (selected.files.length) {
+                if (environment.GITHUB_ACTIONS === undefined) {
+                    const path = pathToFileURL(resolve('dist/typescript/tools/checks/impact-local-files.js')).href;
+                    const { runLocalScopedTestFiles } = await import(path) as typeof import('./impact-local-files.js');
+                    const sourcesByOutput = new Map(compiled.tests.map(({ source, output }) => [output, source]));
+                    await runLocalScopedTestFiles(selected.files, report, grant, environment, { phase: check, sourcesByOutput });
+                } else await runScopedTestFiles(selected.files, report, environment, true);
+            }
+            receipt.test_families[check] = selected.evidence;
+            return;
+        }
         const files = scopedTests(check);
         const inventory = files.map(repositoryTestPath).sort();
         assert.deepEqual(inventory, scopedSourceFiles(check, sources),
             'Scoped compiled test inventory differs from the planned source: ' + check);
-        const report = reportPath + '.' + check;
         if (grant) {
             const path = pathToFileURL(resolve('dist/typescript/tools/checks/impact-local-files.js')).href;
             const { runLocalScopedTestFiles } = await import(path) as typeof import('./impact-local-files.js');
@@ -206,8 +230,15 @@ async function executeChecks<Receipt extends ScopedReceipt | LocalSupplementRece
             // Check names before filtering by .test.js, even for the checks family itself.
             if (sources) {
                 const { checkNaming } = await import('./naming.ts');
-                const namingErrors = checkNaming(root, sources);
+                const namingErrors = checkNaming(root, 'head' in sources ? sources.head : sources);
                 assert.deepEqual(namingErrors, [], namingErrors.join('\n'));
+            }
+            if (receipt.kind === 'scoped-checks' && sources && 'head' in sources && checks.some(isSourceImpactCheck)) {
+                const bytes = fs.readFileSync(TEST_INVENTORY_FILE);
+                compiled = parseTestInventory(bytes.toString('utf8'));
+                receipt.test_inventory_sha256 = hash(bytes);
+                receipt.test_families = {};
+                assert.deepEqual(compiled.orphan_outputs, [], 'Unmapped compiled test files: ' + compiled.orphan_outputs.join(', '));
             }
         }
         for (const check of checks) {

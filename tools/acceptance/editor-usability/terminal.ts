@@ -15,6 +15,7 @@ export interface EditorJourney {
     selected(label: string): boolean;
     key(bytes: string, label: string): Promise<void>;
     until(predicate: (screen: string) => boolean, label: string, timeout?: number): Promise<void>;
+    checkpoint(id: string): void;
     frame(name: string): void;
     resize(columns: number, rows: number): void;
     reopenExternal(): Promise<void>;

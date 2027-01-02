@@ -25,7 +25,7 @@ flowchart TD
 
 ## Current TypeScript workspace
 
-The private workspaces are bundled into the public npm product. Bundled dependency manifests have lifecycle `scripts` removed so installers never execute trimmed build scripts; prebuilt native binaries are used. Their layout separates reusable rules, OS effects and application work:
+The packer bundles the runtime product workspaces into the public npm package. It removes lifecycle `scripts` from bundled dependency manifests and uses prebuilt native binaries. The repository layout gives reusable rules, OS effects, application services and development tooling their own locations.
 
 ```text
 packages/
@@ -54,6 +54,8 @@ archive/python/                  Frozen implementation and comparison evidence
 ```
 
 The canonical catalog is TypeScript data. Item IDs and preset descriptions are derived rather than separately edited in frontend contracts. Canonical languages live under `packages/core/resources/i18n`; the TypeScript generator emits Node and Mod resources without regenerating the Python archive.
+
+The build follows the TypeScript project graph and records the mapping from test sources to emitted files. Naming, source and scoped test runners use this mapping. Official host tests and installed terminal journeys have separate runners. The product supplies check capabilities and execution evidence for external schedulers, which manage planning, resource grants and independent coverage verification. [Test discovery](testing.md#source-test-discovery) · [External scheduler contract](contracts.md#test-scheduler-contract)
 
 <a id="current-application-services"></a>
 

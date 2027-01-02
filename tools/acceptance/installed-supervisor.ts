@@ -80,7 +80,7 @@ function logTail(path: string, stream: Writable): () => boolean {
     };
 }
 /** Event files are private to this invocation. Keep completed/failed diagnostics outside the fixture cleanup. */
-export async function superviseInstalled(args: string[], phases: AcceptancePhase[], env: NodeJS.ProcessEnv, report: string, options: { signal?: AbortSignal; processSignals?: boolean; executable?: string; cwd?: string; overhead?: typeof WORKER_OVERHEAD; maxBudgetMs?: number; fixture?: string; output?: { stdout: Writable; stderr: Writable } } = {}): Promise<void> {
+export async function superviseInstalled(args: string[], phases: AcceptancePhase[], env: NodeJS.ProcessEnv, report: string, options: { signal?: AbortSignal; processSignals?: boolean; executable?: string; cwd?: string; overhead?: typeof WORKER_OVERHEAD; maxBudgetMs?: number; fixture?: string; scopedTrace?: boolean; output?: { stdout: Writable; stderr: Writable } } = {}): Promise<void> {
     const serialBudget = supervisionBudget(phases, options.overhead);
     const budgetMs = Math.min(serialBudget, options.maxBudgetMs ?? serialBudget);
     assert(Number.isSafeInteger(budgetMs) && budgetMs > 0, 'Invalid supervision budget');
@@ -90,6 +90,10 @@ export async function superviseInstalled(args: string[], phases: AcceptancePhase
     const out = logTail(join(temporary, 'stdout'), options.output?.stdout ?? process.stdout), err = logTail(join(temporary, 'stderr'), options.output?.stderr ?? process.stderr);
     const watchdog = new PhaseWatchdog(phases, undefined, options.overhead), controller = new AbortController(), started = performance.now();
     const records: (Event & { elapsed_ms: number })[] = [];
+    // A scoped file contributes a start and one terminal event. Its literal name
+    // is known before launch, including JSON escaping and UTF-8 byte length.
+    const traceLimit = options.scopedTrace ? phases.reduce((total, { name }) =>
+        total + 2 * (Buffer.byteLength(JSON.stringify({ name, event: 'start' })) + 1), 0) : 256 * 1024;
     let consumed = 0, failure: unknown, stderr = '', status = 'fail', owner: Owner | null = null;
     let owners: ReturnType<typeof stopNestedOwners> = [], cleanupError: unknown, fixtureRemoved: boolean | null = null;
     const stop = () => {
@@ -99,7 +103,7 @@ export async function superviseInstalled(args: string[], phases: AcceptancePhase
     };
     const drain = () => {
         const { size } = fs.statSync(path);
-        assert(size >= consumed && size <= 256 * 1024, 'Invalid installed phase trace');
+        assert(size >= consumed && size <= traceLimit, 'Invalid installed phase trace');
         const fd = fs.openSync(path, 'r');
         try {
             const bytes = Buffer.alloc(size - consumed);
