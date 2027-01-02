@@ -500,6 +500,8 @@ Native 和 Runtime 的证据绑定到已核验的资源构建和后端启动方�
 
 使用受支持运行器的新测试可进入既有分组。新增检查可用 `focused-test` 运行器选择已登记的 `group`。在 `groups` 中用源码路径列表定义分组，由检查的 `default` 字段决定是否进入默认计划。改变运行器、授权、宿主或结果语义时，须具备对应实现后才能报告为已核验。同步维护声明及执行、核验回归。
 
+需要自动分组时使用 `selectors`。每条规则按仓库相对目录 `under` 递归匹配测试，可以用 `prefix` 指定文件名前缀。显式成员和规则匹配结果合并去重。未纳入 Git 的生成测试可在 `generated` 中指向受 Git 跟踪的生成程序。
+
 实时授权通过 `STATUSLINE_PRODUCT_GRANT` 或 `STATUSLINE_CI_GRANT` 传给源码及影响检查运行器。授权包含 `generation` 和 `workers`。运行器在 `workers-state.json` 中原子发布已读取的授权、已占用的 `running` 槽位和待派发的 `remaining` 文件数。提供 `work` 时，它单独记录当前阶段及正在执行、已完成的文件数。调低授权会限制新启动，已经派发的工作按原执行过程完成。[授权与进度实现](../../tools/checks/test-workers.ts)
 
 在受监督的 Node 源码测试中，`STATUSLINE_TEST_EVENTS` 指定逐行 JSON 输出位置。记录对应编译文件，包含启动、实际用例结果和最终计数。用例 ID 的范围是单个文件的一次执行。区分实际执行的用例、跳过和套件，并对照运行器汇总。动态条件下未注册的用例超出本次证据范围。将缺失、不完整或矛盾的证据明确记录。[Node 源码运行器](../../tools/typescript/test.mjs)
